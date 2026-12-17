@@ -430,15 +430,15 @@ public sealed class PairVarianceTest
     // original pair's own layer, a premise inside an argument: rdx, r4, rd-dcl, sink-nest) and one proven from no premises (`a outlives a`,
     // `static outlives o`) contribute none (O-797). A written Function Type fit keeps SPEC 3.8's comparison (cmp-v), a named function's own
     // signature has no Function Type part (own-v), and a Reader instance's formation proves its argument's premise (rdx-wf-i, r4-wf-i). A
-    // Field condition (form) is no input premise until PLAN G2138 publishes it (form-i is accepted). A Closure Type's instantiation Origin
-    // (clo) and a held slot of a Type-held definition's Closure, an Origin (held) or a Type (heldg), take the same occurrences, in an owner
-    // instance of a conditional pair layer too (pairh: one variance per declaration). Further sources of a premise: a held Function Type's
-    // fixed Origin, its result's included (hfnr), a Slice layer (slice), the one direction of an equality with `static` that no rule proves
-    // (eq-static) and a clause of a Type declared later (dcl-order). A meet as L is one premise per operand (SPEC 15.3.6): `(r and q)
-    // outlives r` is `q outlives r`, so r stays contravariant and q is invariant, whether the input's layer (meet-self), a clause between
-    // the two (dcl-v, dcl-i: a is r, b is q) or an equality (meet-eq) states it, and in a Closure Type's signature (clo-meet).
-    // A chain of layers relates each stored Origin to the next layer's (chain), through a `static` layer too, and a pair's target to the
-    // layer above the pair's own (pown).
+    // Field condition (form) is an input premise once its declaration publishes it (O-757 C1, PLAN G2138: form-i is rejected). A Closure
+    // Type's instantiation Origin (clo) and a held slot of a Type-held definition's Closure, an Origin (held) or a Type (heldg), take the
+    // same occurrences, in an owner instance of a conditional pair layer too (pairh: one variance per declaration). Further sources of a
+    // premise: a held Function Type's fixed Origin, its result's included (hfnr), a Slice layer (slice), the one direction of an equality
+    // with `static` that no rule proves (eq-static) and a clause of a Type declared later (dcl-order). A meet as L is one premise per
+    // operand (SPEC 15.3.6): `(r and q) outlives r` is `q outlives r`, so r stays contravariant and q is invariant, whether the input's
+    // layer (meet-self), a clause between the two (dcl-v, dcl-i: a is r, b is q) or an equality (meet-eq) states it, and in a Closure
+    // Type's signature (clo-meet). A chain of layers relates each stored Origin to the next layer's (chain), through a `static` layer too,
+    // and a pair's target to the layer above the pair's own (pown).
     [Theory]
     [InlineData(OwnerS + "    origin w.r == static\n    origin w.o == e.o\n    origin w.a == e.a\n    return s@move", "UnprovenOriginRelation_Kd 8:12")] // s-r-i
     [InlineData(OwnerS + "    origin w.r == e.r\n    origin w.o == e.o\n    origin w.a == e.a\n    return s@move", "")] // s-r-v
@@ -485,7 +485,7 @@ public sealed class PairVarianceTest
     [InlineData(DeclaredOriginSlotTest.Reader + "struct R4<U>\n    let call: (Reader<U>) -> i32\nfunc make(p: ref/i32, q: ref/i32) -> i32\n    let z: Option<R4<ref/(ref/i32 during p) during q>> = .None\n    return 0", "UnprovenOriginRelation_Kd 6:22")] // r4-wf-i
     [InlineData(DeclaredOriginSlotTest.Reader + PremiseD + "func widen(s: Reader<D{k}>) -> Reader<D{m}>\n    origin m.x == k.x\n    origin m.y == static\n    return s@move", "")] // rd-dcl
     [InlineData("struct Sink<s/T>\n    s is ref\n    let call: (s/T) -> i32\nstruct F4 {r, o}\n    origin r outlives o\n    let sink: Sink<ref/(ref/i32 during r) during o>\nfunc widen(s: F4{e}) -> F4{w}\n    origin w.r == static\n    origin w.o == e.o\n    return s@move", "")] // sink-nest-v
-    [InlineData(PremiseR + "    origin w.a == static\n    origin w.c == e.c\n    return s@move", "")] // form-i
+    [InlineData(PremiseR + "    origin w.a == static\n    origin w.c == e.c\n    return s@move", "UnprovenOriginRelation_Kd 9:12")] // form-i
     [InlineData(PremiseR + "    origin w.a == e.a\n    origin w.c == static\n    return s@move", "")] // form-v
     [InlineData("func f(r: ref/i32, o: ref/i32, g: (ref/(ref/i32 during r) during o) -> i32) -> i32\n    origin r outlives o\n    let h: (ref/(ref/i32 during static) during o) -> i32 = g@move\n    return 0", "")] // cmp-v
     [InlineData("func g(x: ref/(ref/i32 during r) during o) -> ref/i32 during o\n    return x@follow\nfunc use(p: ref/i32) -> i32\n    let pp = p@ref\n    let y = g(pp)\n    return y@follow", "")] // own-v

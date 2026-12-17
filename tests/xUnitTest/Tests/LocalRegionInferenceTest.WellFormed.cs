@@ -238,11 +238,16 @@ public partial class LocalRegionInferenceTest
         { "jnv-clo-fix-a", "struct Mk<T>\n    Self is Copy\n    public let n: i32\n    public init() => self.n = 0\n\nfunc tag(z: ref/i32) -> Mk<ref/i32 during z> => Mk<ref/i32 during z>.init()\nfunc same(p: Mk<ref/i32 during c>, q: Mk<ref/i32 during c>) -> i32 => 0\n\nstruct I {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let m: Mk<ref/i32 during b>\n    public init(p: Option<ref/i32 during a>, m: Mk<ref/i32 during b>)\n        self.p = p\n        self.m = m\n\nfunc f(y: ref/i32) -> i32\n    let n: i32 = 1\n    let m = tag(n@ref)\n    let t = I.init(p: .Some(y), m: m)\n    let k = func [t, m] () -> i32 => same(t.m, m)\n    return k()\n", string.Empty },
         { "n-let-a", "struct D {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\n\nfunc f(y: ref/i32) -> Option<ref/i32 during y>\n    let t = D.init(p: .None, q: .Some(y))\n    let k = func [t] () -> Option<ref/i32 during y> => t.q\n    return k()\n", string.Empty },
 
-        // Sound, and errors by 15.6.1's letter: the raw Borrow's layer needs `a outlives t`, which nothing says. The repair is the clause, a
-        // `let` (var-of-raw, omitted-result) or the written result; omitted-result is valid, its published Origin has no Semantics case.
+        // Sound, and errors by 15.6.1's letter (var-of-raw, closure-of-raw, omitted-result): the raw Borrow's layer needs `a outlives t`,
+        // which nothing says. The repair is the clause, a `let` (var-of-raw, omitted-result) or the written result; omitted-result is
+        // valid, its published Origin has no Semantics case.
         { "var-of-raw", "struct Node {a}\n    public var key: i32\n    public var value: ref/i32 during a\nunsafe func key(p: raw/(Node during a)) -> ref/i32 during o\n    unsafe\n        var n = (*p)@ref\n        return n.key@ref\n", "UnprovenOriginRelation_Kd: return n.key@ref" },
         { "closure-of-raw", "struct Node {a}\n    public var key: i32\n    public var value: ref/i32 during a\nunsafe func key(p: raw/(Node during a)) -> ref/i32 during o\n    unsafe\n        let n = (*p)@ref\n        let k = func [n] () => n.key@ref\n        return k()\n", "UnprovenOriginRelation_Kd: return k()" },
         { "omitted-result", "unsafe func f<s/T>(p: raw/(s/T)) -> ref/(s/T) during o\n    let k = func [p] ()\n        unsafe\n            var a = (*p)@ref\n            return a\n    return k()\n", "UnprovenOriginRelation_Kd: return k()" },
+        // holder-of-raw, valid (o757 ruling 8, S; O-757 (A), SPEC 15.3.2, 15.3.3): W's Field condition is W's formation, assumed of get's written
+        // result `W<s/T> during o` in its body; the A2 formation twins (a2-let-i, a2-arg-i, a2-fld-i) stay rejected. Refused as on dev until
+        // a construction's slot has a value per Semantics case (JoinOwnerBounds joins the pair's o, stored only in s's borrow cases, into the
+        // one value every case reads; M's design-j item 4, open for F): the record is dev's.
         { "holder-of-raw", "public struct W<T> {a}\n    public let v: ref/T during a\n    public init(v: ref/T during a) => self.v = v@move\nunsafe func get<s/T>(p: raw/(s/T)) -> W<s/T> during o\n    unsafe\n        let w = W.init((*p)@ref)\n        return w@move\n", "UnprovenOriginRelation_Kd: return w@move" },
     };
 

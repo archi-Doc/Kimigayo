@@ -190,7 +190,7 @@ public partial class KimiLibraryShapeTest
         Assert.Empty(TestDiagnostics.Of(c));
         Assert.Equal(atoms, LibraryAtoms(c));
         var program = ProgramAtoms(c);
-        Assert.Equal(2, program.Count); // tryResolve's two inputs, interned once for both bodies.
+        Assert.Equal(2, program.Count); // tryResolve's two inputs, interned once for both bodies; the erased Item reads P's owned atom in its caller's view (G2295).
         Assert.All(program, x => Assert.Same(c.Library.Kotonoha.Syntax, x.Binder!.SyntaxOwner));
         Assert.True(c.Bind().IsComplete);
         Assert.Equal<object>(program, ProgramAtoms(c), ReferenceEqualityComparer.Instance);

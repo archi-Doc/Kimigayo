@@ -5,7 +5,8 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // SPEC 15.3.7, 15.6.1, 15.6.4 step 3: a signature's intrinsic well-formedness (every Origin stored below a borrow layer outlives that
-// layer's Origin, and its Types' own clauses hold) is a premise of its definition and an obligation at each use. For the
+// layer's Origin, and its Types' own clauses hold), with the Types its where clause names (RequireWhereTypes), is a premise of its
+// definition and an obligation at each use. For the
 // result, a relation that the callee's inputs and declared relations already prove needs no premise; only the others, which the
 // definition would otherwise fail, are carried to the uses: each call solves its Origins with them and proves them for its substituted
 // result, and a function reference or a conformance proves them from the required contract. Every input relation is a premise, so each
@@ -55,6 +56,11 @@ public sealed partial class Binding
     // With `discover`, a signature Origin that no bound mentions yet is known too, and becomes a variable (BoundOrigins).
     private static bool KnownToInference(OriginInference inference, BoundOrigin origin, bool discover = true)
     {
+        if (origin.IsOwned)
+        {
+            return true; // An abstract Type's owned atom is a fixed Origin of its declaring scope in every call (SPEC 15.2.3; PLAN G2134).
+        }
+
         if (origin is { Kind: OriginKind.Input, Binder: FunctionTypeKoto, IsRigid: false } && !ReferenceEquals(origin.Binder, inference.Binder))
         {
             return false; // A nested Function Type's declared per-call input is bound by that Type, never by this solve (SPEC 15.3.4).
@@ -152,8 +158,14 @@ public sealed partial class Binding
         var longerVariable = !bound.LongerOwn || inference.NamesSlotVariable(longer);
         if (!result)
         {
-            inference.WellFormed.Add((longer, shorter, longerVariable, condition));
-            inference.Conditional |= !condition.IsNone;
+            // An owned atom is a fixed Origin of the use (DECISIONS R7-M422): its input premise in some cases is no case limit of a call
+            // region; the selected call's row judges it in its cases (RequireInputPremises).
+            if (condition.IsNone || !HoldsOwnedAtom(longer))
+            {
+                inference.WellFormed.Add((longer, shorter, longerVariable, condition));
+                inference.Conditional |= !condition.IsNone;
+            }
+
             return;
         }
 
@@ -171,9 +183,11 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5, 15.6.4 step 3 (RS-6h c3): a result premise bounds the call's solve only in its cases stated in the call's terms, which
-    // the walk under the call's binding (`frame`) gives. The callee's own walk states a Condition in the callee's terms, so there a
-    // conditional premise bounds no solve, and the selected call's obligation (FormResultPremises) keeps it.
-    private static bool BoundsCallSolve(in WellFormedPremise premise, BoundType? frame) => frame is not null || premise.Condition.IsNone;
+    // the walk under the call's binding (`frame`) gives. The callee's own walk states a Condition and a Type parameter's owned atom in the
+    // callee's terms, so there neither a conditional premise nor one over an atom bounds the solve, and the selected call's obligation
+    // (FormResultPremises) keeps it.
+    private static bool BoundsCallSolve(in WellFormedPremise premise, BoundType? frame)
+        => frame is not null || (premise.Condition.IsNone && !HoldsOwnedAtom(premise.Value) && !HoldsOwnedAtom(premise.Substituted));
 
     // SPEC 15.3.4: whether a Function Type the solution holds binds `origin`, an end of a relation of a slot's solution: one of its own per-call
     // inputs; a meet, where it binds every operand.
@@ -193,10 +207,12 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2130, G2105): a premise as a call's solve bounds it. A pattern end (Longer, Outer: the callee's
     // terms) is the call's through `owner`, a member's declaring occurrence (AtCall); an own end, read inside a slot's solution (Value,
     // Substituted: no pattern end), is the call's own Origin, which in recursion is the same object as the callee's; inside a bound
-    // projection the stored end is the callee's where the projection names it (WellFormedPremise.Stored).
+    // projection the stored end is the callee's where the projection names it (WellFormedPremise.Stored). A pattern end naming a Type
+    // parameter's owned atom is the callee's atom, which no substitution maps (OwnedMeet maps it only at the use: G2134's design §10, the
+    // call's fixed bound), so the call reads its own end there.
     private (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) CallBound(in WellFormedPremise premise, BoundType? owner)
-        => (premise.Stored is { } longer ? this.AtCall(longer, owner) : premise.Value, premise.Stored is null,
-            premise.Outer is { } outer ? this.AtCall(outer, owner) : premise.Substituted, premise.Outer is null);
+        => (premise.Stored is { } longer && !HoldsOwnedAtom(longer) ? this.AtCall(longer, owner) : premise.Value, premise.Stored is null || HoldsOwnedAtom(premise.Stored),
+            premise.Outer is { } outer && !HoldsOwnedAtom(outer) ? this.AtCall(outer, owner) : premise.Substituted, premise.Outer is null || HoldsOwnedAtom(premise.Outer));
 
     // A pattern end of a result premise as a member's call sees it: the container's stored Origins are the receiver Type `owner`'s
     // arguments, and a pair's `o` its Type argument's slot, as the call's declared relations are (SubstituteClauseOrigin).
@@ -312,7 +328,7 @@ public sealed partial class Binding
         {
             if (premise.Clause is { } clause)
             {
-                this.RequireClause(use, premise.Value, premise.Substituted, premise.Equality, clause);
+                this.RequireClause(use, premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition);
             }
             else
             {
@@ -345,7 +361,7 @@ public sealed partial class Binding
 
                     if (premise.Clause is { } clause)
                     {
-                        this.RequireClause(use, premise.Value, premise.Substituted, premise.Equality, clause);
+                        this.RequireClause(use, premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition);
                     }
                     else
                     {
@@ -405,9 +421,9 @@ public sealed partial class Binding
     private void FormOwnClauses(BoundType formed, Koto use)
     {
         var cursor = ClausesOf(formed);
-        while (this.NextClause(formed, ref cursor, out var clause))
+        while (this.NextClause(formed, ref cursor, use, out var clause))
         {
-            this.RequireClause(use, clause.Longer, clause.Shorter, clause.Equality, clause.Syntax);
+            this.RequireClause(use, clause.Longer, clause.Shorter, clause.Equality, clause.Syntax, clause.Condition);
         }
     }
 
@@ -415,7 +431,7 @@ public sealed partial class Binding
     // leaves slots open forms no Type, and the construction that solves them does.
     private void FormWrittenClauses(BoundType formed, Koto use)
     {
-        if (this.formingBody.IsBody && formed.OriginArguments.Count != 0 && !formed.OriginArguments.Contains(null!))
+        if (this.formingBody.IsBody && this.StatesClauses(formed))
         {
             this.FormOwnClauses(formed, use);
         }
@@ -428,11 +444,11 @@ public sealed partial class Binding
     // (RequireInputPremises), a written Type's of a local or a nested result (AddTypeClauseObligations) and an inferred binding's (PLAN
     // G1995) are rows of their own sites. Every other Type of a body holds its Origins through one of these, so no derived position asks
     // again.
-    private void RequireClause(Koto use, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto clause)
+    private void RequireClause(Koto use, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto clause, BorrowPattern condition)
     {
         if (ConstrainsRegions(longer, shorter, this.formingBody))
         {
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: equality, Clause: clause));
+            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: equality, Clause: clause, Condition: condition));
         }
     }
 
@@ -513,8 +529,8 @@ public sealed partial class Binding
     // call requires those the argument's own Type does not satisfy (RequireInputPremises). A whole-contract comparison collects the
     // implementation's inputs too, under the comparison (OriginInference.Comparison: a pair layer's cases are read in its scope, PLAN G801),
     // so that its solve shortens the implementation's call Origins by them (the owner's O-802 (A)), and owes each after it (OweInput).
-    // `evidence`, the input's own Type where it has one (a comparison's: its required input), answers for a projection below a layer
-    // (WellFormedPremises.StatedWhole).
+    // `evidence`, the input's own Type where it has one (a comparison's: its required input), is the walk's argument
+    // (WellFormedPremises.ArgumentIsEvidence).
     private void CollectInputPremises(BoundType pattern, BoundType instantiated, BoundType? evidence, OriginInference inference, Koto use, in CallSubstitution pairs)
     {
         if (!instantiated.StoresOrigin)
@@ -524,11 +540,13 @@ public sealed partial class Binding
 
         foreach (var premise in new WellFormedPremises(this, pattern, pairs, instantiated, evidence, WellFormedSubject.Bounds, null, use, inference.Comparison))
         {
-            // G1128 R1.3 (b), theorem (2): over a slot's skeleton a premise shortens only its own node's Origin (a layer's premise its
-            // layer's, by the enumeration; a clause relates Origin arguments of its own Type, since no SPEC form names a component's
-            // Origin in a clause), so the variables one key shares have one solution (Release check).
+            // G1128 R1.3 (b), theorem (2): over a slot's skeleton a premise shortens only its own node's Origins (a layer's premise its
+            // layer's, by the enumeration; a clause its own Type's: its Origin arguments, and where its clauses read its Type arguments,
+            // ReadsTypeArguments, the Origins those hold, a formation row's owned image and pair slot, O-757 (A), O-866 (A)). A component's
+            // key is a function of its parent's sub-Types, so the parent's clause holds alike at every position that shares that key, and
+            // the variables one key shares have one solution (Release check); any other slot variable is a broken contract.
             var bound = this.CallBound(premise, null); // An input pattern is already the call's (SlotSolution.Pattern): no member mapping.
-            if (premise.Clause is not null && (Foreign(inference, premise.Type, bound.Longer) || Foreign(inference, premise.Type, bound.Shorter)))
+            if (premise.Clause is not null && (Foreign(premise.Type, bound.Longer) || Foreign(premise.Type, bound.Shorter)))
             {
                 throw new InvalidOperationException("A clause over a slot's skeleton relates only its own Type's Origins (InternalInvariant).");
             }
@@ -541,8 +559,9 @@ public sealed partial class Binding
             }
         }
 
-        static bool Foreign(OriginInference inference, BoundType type, BoundOrigin end)
-            => inference.SolvesSlotVariable(end) && Array.IndexOf((BoundOrigin[])type.OriginArguments, end) < 0;
+        bool Foreign(BoundType type, BoundOrigin end)
+            => inference.SolvesSlotVariable(end) && Array.IndexOf((BoundOrigin[])type.OriginArguments, end) < 0 &&
+                !(this.ReadsTypeArguments(type) && this.MentionsOrigin(type, end));
     }
 
     // SPEC 15.3.7, 15.6.4 step 3: the selected call's obligations for the instantiated parameter Type of a slot it fills (SPEC 10.1 step 2),
@@ -579,6 +598,28 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.1, 15.3.7, 8.15.1, 10.5.3 (owner O-789 (P), O-873 (B)): the Types the callee's where clause names (WhereType) are premises
+    // of its body, which each use proves under its substitution, as a default's Type (no argument writes them): a selected call under its
+    // solve (JudgeSelectedCall), a Function Item where it is formed (CompleteFunctionItem). An Item's substitution has no per-call image,
+    // so a per-call Origin a where Type names stays the callee's own and is proven for every choice of it (SPEC 15.3.4), as the Item's
+    // Constraints are (ReferenceArgumentProof).
+    private void RequireWhereTypes(Koto use, FunctionKoto callee, in CallSubstitution substitution, BindingScope scope, BoundType? self, OriginInference? solved)
+    {
+        if (this.scopes.GetValueOrDefault(callee)?.Constraints is not { } clauses)
+        {
+            return;
+        }
+
+        foreach (var fact in clauses.DirectFacts)
+        {
+            if (WhereType(fact) is { } type && this.Substitute(self is null ? type : this.ContractType(type, scope, self, normalize: false), substitution) is { } instance)
+            {
+                var pattern = this.ContractType(this.CallMemberPattern(type, substitution.Declaring), scope, self, normalize: false);
+                this.RequireInputPremises(use, pattern, substitution, this.ContractType(instance, scope, self), null, Contribution.Signature, solved);
+            }
+        }
+    }
+
     // SPEC 15.6.1 ("Every written or inferred Type must be well-formed"), 15.4.4, 14.8.2, 15.6.5 (DECISIONS R7-M310, PLAN G1995): where
     // `owner`, an unannotated local, a Pattern binding or a for slot of the forming body, takes `type` from `value`, the body states each
     // relation that the Type needs, as a written Type's occurrences do (AddTypeClauseObligations, RetainLayerOutlives): a Closure body that
@@ -598,7 +639,7 @@ public sealed partial class Binding
     // A value that failed is no instance (SPEC 23.1.2), as for an input (RequireInputPremises). Each row, RelateCarriedAnchors' too, has a
     // region or an anchor of the body at an end, so it is a row whatever a fit says of it (FormBodyRelation (3)): AddObligation takes it, as
     // it takes a written Type's. `initializer`: an unannotated local's initializer Type, which `type` is part by part and which is well
-    // formed, so it answers for a projection below a layer (WellFormedPremises.StatedWhole); null for a Pattern binding and a for slot, whose
+    // formed, so it is the walk's argument (WellFormedPremises.ArgumentIsEvidence); null for a Pattern binding and a for slot, whose
     // Type is not their value's.
     private BoundType FormInferredType(BoundType type, Koto owner, Koto value, BoundType? initializer = null)
     {

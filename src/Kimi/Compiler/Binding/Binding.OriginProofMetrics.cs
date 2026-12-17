@@ -25,7 +25,8 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets every proof request, nested ones included.</summary>
     internal long Entries { get; private set; }
 
-    /// <summary>Gets the premise closures: one per request the structural instances did not answer.</summary>
+    /// <summary>Gets the premise closures: one per request the structural instances did not answer, and one per part of a request asked case
+    /// by case (OriginPremiseClosure.Entails).</summary>
     internal long Closures { get; private set; }
 
     /// <summary>Gets the premise environments built for requests: one per request outside a premise session, one per anchor and Origin
@@ -231,7 +232,8 @@ internal sealed class OriginProofMetrics
 
     internal void Closure(OriginPremiseClosure closure, bool nested, long ticks)
     {
-        this.Closures++;
+        var (closes, insertions, activations, decrements) = closure.LastWork;
+        this.Closures += closes;
         this.ClosureTicks += ticks;
         if (nested)
         {
@@ -243,11 +245,10 @@ internal sealed class OriginProofMetrics
         this.MeetIncidences += closure.MeetIncidences;
         this.MaxNodes = Math.Max(this.MaxNodes, closure.NodeCount);
         this.MaxEdges = Math.Max(this.MaxEdges, closure.EdgeCount);
-        var (insertions, activations, decrements) = closure.LastWork;
         this.Insertions += insertions;
         this.Activations += activations;
         this.Decrements += decrements;
-        if (insertions > closure.NodeCount || activations > closure.EdgeCount || decrements > closure.MeetIncidences)
+        if (insertions > closes * closure.NodeCount || activations > closes * closure.EdgeCount || decrements > closes * closure.MeetIncidences)
         {
             this.BoundViolations++;
         }

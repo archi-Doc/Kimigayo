@@ -6,7 +6,7 @@
 // Bind, and for an atom MIR reads the MIR site it is read at.
 // Output: OriginRows, OriginAtom (an atom's index in the body's table), MeetAtom (a canonical meet's), MeetOperand (an operand of a table
 // meet, as the meet holds it), ReadMeet (a table meet with its regions read as their candidates), ValueBinders (the binders the values
-// the body reads by value depend on, RS-6b), ClassKind (an atom's kind and value in a class, RS-6b) and UniversalRelations.
+// and the premises the body reads depend on, RS-6b), ClassKind (an atom's kind and value in a class, RS-6b) and UniversalRelations.
 // Every site the view publishes or takes is a SourceRef, the one way MIR names syntax (ARCH rows 29 and 90; DECISIONS R4-M113): the view
 // converts its rows' sites once and reads a MIR site's syntax itself.
 // Invariants: built on a pass's first read and immutable after Bind but for the atoms MIR appends; every end and atom resolved once, at its
@@ -124,9 +124,10 @@ internal sealed partial class TyCtxt
     // meet law).
     internal bool ReadsShorter(BoundOrigin origin) => binding.ReadsShorter(origin);
 
-    // SPEC 8.15.2, 15.3.6, 15.6.5 (RS-6b): the binders the values of the regions the body's view reads by value (rows 5 and 6) depend on,
-    // formed at the first read (Binding.ValueBinders).
-    internal BorrowPattern ValueBinders(ExecutableBody body) => binding.ValueBinders(body);
+    // SPEC 8.15.2, 15.3.6, 15.6.5 (RS-6b): the binders the values of the regions the body's view reads by value (rows 5 and 6) and the
+    // premises of `relations`, the body's own oracle (none for a body with one view), depend on, formed at the first read
+    // (Binding.ValueBinders).
+    internal BorrowPattern ValueBinders(ExecutableBody body, Binding.UniversalRelations? relations) => binding.ValueBinders(body, relations);
 
     // SPEC 15.3.6, 15.6.5 (RS-6b rule 7; PLAN G2146): an atom's kind in the class of the body's views whose least case is `borrows` and
     // which agree with it on `fixedBinders` (the class's case set CaseSet(B, F), Close's name), with the value of an atom read by value

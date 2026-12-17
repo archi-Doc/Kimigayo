@@ -152,14 +152,16 @@ public sealed partial class Binding
     // The obligation list's dedup key (R7-N5 B8, the Front's C-521 form (d); DECISIONS BU-220): the obligation with each node it names
     // as its SourceRef (B7's per-pass memo form), equal exactly when the obligations are, since every such node is numbered when its
     // obligation forms (the probe: none without an id). The set is its pass part's, emptied each pass (ResetPass), so no key outlives a
-    // numbering, and a library pass's set keys no library node.
-    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, SourceRef Clause, bool WellFormed, OriginDischarge Discharge, BorrowPattern Condition, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared)
+    // numbering, and a library pass's set keys no library node. A clause row is keyed by being one, not by its clause: two clauses that
+    // substitute to one relation at one use are one row, the first its related location (DECISIONS R7-M422; records were already one per
+    // relation).
+    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, bool Clause, bool WellFormed, OriginDischarge Discharge, BorrowPattern Condition, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared)
     {
         internal ObligationKey(in BindingObligation obligation)
-            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, SourceRef.Written(obligation.Clause), obligation.WellFormed, obligation.Discharge, obligation.Condition, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared)
+            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, obligation.Clause is not null, obligation.WellFormed, obligation.Discharge, obligation.Condition, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared)
         {
             Debug.Assert(
-                Numbered(obligation.Use, this.Use) && Numbered(obligation.Clause, this.Clause) && Numbered(obligation.FixedBy, this.FixedBy) && Numbered(obligation.Site, this.Site),
+                Numbered(obligation.Use, this.Use) && Numbered(obligation.FixedBy, this.FixedBy) && Numbered(obligation.Site, this.Site),
                 "Every node an obligation key names is numbered: an unnumbered one would key as no node (SourceRef.Written's default).");
         }
 

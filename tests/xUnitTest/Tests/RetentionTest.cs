@@ -961,6 +961,23 @@ public sealed partial class RetentionTest
     public void AResultUntiesOnlyWhereItsOwnValueStatesAnUnreachedOrigin(string call, string callee, string expected)
         => Assert.Equal(expected, Calls(Bind(Unties + $"func g()\n    var a = 1\n    let v = {call}\n"), callee)[^1]);
 
+    // SPEC 10.8, 15.4.4, 15.6.1 (O-757 (A); owner O-877 3 (A)): a written Type whose Origin slot is omitted owes its declaration's clauses,
+    // Two's formation `OwnedOrigins(U) outlives o` included, where the slot is bound (the call's result, the local's Type), never with the
+    // slot open: at an explicit Type argument, nested in a holder, a Tuple or a result, with an owned atom or a ref layer's Origin (row
+    // 38's family, each V). A written Type whose slots are all bound owes them where it is written (bound-i, I; bound-v, V).
+    [Theory]
+    [InlineData("t38a", "func g()\n    var a = 1\n    let v: Two<uniq/i32> = make<Two<uniq/i32>>()\n", "")]
+    [InlineData("t38c", "func g()\n    var a = 1\n    let v = mkHold<Two<uniq/i32>>()\n", "")]
+    [InlineData("t38d", "func g()\n    var a = 1\n    let v = make<Hold<Two<uniq/i32>>>()\n", "")]
+    [InlineData("t38e", "func g()\n    var a = 1\n    let v: Two<uniq/i32> = make()\n", "")]
+    [InlineData("t38f", "func g()\n    var a = 1\n    let v = make<Two<ref/i32>>()\n", "")]
+    [InlineData("t38g", "func g()\n    var a = 1\n    let v = make<Two<Hold<uniq/i32>>>()\n", "")]
+    [InlineData("t38j", "func g()\n    var a = 1\n    let v = make<(Two<uniq/i32>, i32)>()\n", "")]
+    [InlineData("bound-i", "func h(p: ref/i32, q: ref/i32)\n    let v = make<Two<ref/i32 during p> during q>()\n", "UnprovenConstraint_Kd: let v = make<Two<ref/i32 during p> during q>()")]
+    [InlineData("bound-v", "func h(p: ref/i32, q: ref/i32)\n    origin p outlives q\n    let v = make<Two<ref/i32 during p> during q>()\n", "")]
+    public void AnOmittedOriginSlotOwesItsClausesWhereItIsBound(string form, string function, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Unties + function + "public func main() => ()\n", records);
+
     // C8 (DECISIONS R4-M41): a Value call is read over the Callable signature its callee declares, a function item's, a Closure's or a
     // Function Type's, whose per-call Origins are the call's fresh regions; a Function Type input stores no per-call Origin of its own. A
     // Closure's parameters follow its call receiver at input 0 (DECISIONS R4-M148).
@@ -1079,8 +1096,8 @@ public sealed partial class RetentionTest
     [InlineData("self", "contract K\n    func pick(self: ref/Self during q, e: ref/i32 during q) -> ref/{0} during q\nfunc g<V>(h: ref/V)\n    V is K\n", "Self", "let r = h.pick(y@ref)")]
     [InlineData("virtual", "open struct Base<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public virtual func pick(self: objref/Self, e: ref/i32 during q) -> ref/{0} during q\n        return $abort(\"no\")\nfunc g<U>(h: objref/Base<U>)\n", "T", "let r = h.pick(y@ref)")]
     [InlineData("virtual item", "open struct Base<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\n    public virtual func pick(self: objref/Self, e: ref/i32 during q) -> ref/{0} during q\n        return $abort(\"no\")\nfunc g<U>(h: objref/Base<U>)\n", "T", "let f = Base<U>.pick\n    let r = f(h, y@ref)")]
-    [InlineData("function", "func g<U>(f: (ref/i32) -> ref/{0})\n", "U", "let r = f(y@ref)")]
-    [InlineData("bound", "func g<F, U>(f: ref/F)\n    F is Callable<(ref/i32) -> ref/{0}>\n", "U", "let r = f(y@ref)")]
+    [InlineData("function", "func g<U>(f: (ref/i32) -> ref/{0})\n    U is Owned\n", "U", "let r = f(y@ref)")] // `U is Owned` keeps the nested result well-formed (owner O-877 (4)); the bare spelling's records: AnErasedCalleesNestedResultIsWellFormedWhereItOccurs
+    [InlineData("bound", "func g<F, U>(f: ref/F)\n    U is Owned\n    F is Callable<(ref/i32) -> ref/{0}>\n", "U", "let r = f(y@ref)")] // as "function"
     [InlineData("write", "contract K<E>\n    func put(self: ref/Self, e: ref/i32 during q, o: uniq/Option<ref/{0} during q>) -> ()\nfunc g<V, U>(h: ref/V)\n    V is K<U>\n", "E", "var r: Option<ref/{1}> = .None\n    h.put(y@ref, r@uniq)")]
     public void AnErasedCalleeKnowsItsAbstractParts(string name, string declarations, string part, string call)
     {
@@ -1090,6 +1107,19 @@ public sealed partial class RetentionTest
             $"{(held ? "    y = 3\n    see(r@ref)\n" : "    see(r@ref)\n    y = 3\n")}public func main() => ()\n");
         Assert.Equal(("ComparisonLoanConflict_Kd y = 3", string.Empty, string.Empty), (Of(part, true), Of(part, false), Of($"({part}, i32)", true)));
     }
+
+    // SPEC 15.3.4 Nested signatures, 15.6.1 Well-formedness (owner O-877 (4)): an erased callee's nested result is well-formed where it
+    // occurs, for every choice of its per-call Origins, so written without `U is Owned` (AnErasedCalleeKnowsItsAbstractParts' function and
+    // bound rows) `ref/U` and `ref/(U, i32)` each record UnprovenOriginRelation_Kd there, g having no premise on U; y's conflict stays.
+    [Theory]
+    [InlineData("func g<U>(f: (ref/i32) -> ref/U)\n    var y = 1\n    let r = f(y@ref)\n    y = 3\n    see(r@ref)\n", "UnprovenOriginRelation_Kd ref/U; ComparisonLoanConflict_Kd y = 3")]
+    [InlineData("func g<U>(f: (ref/i32) -> ref/U)\n    var y = 1\n    let r = f(y@ref)\n    see(r@ref)\n    y = 3\n", "UnprovenOriginRelation_Kd ref/U")]
+    [InlineData("func g<U>(f: (ref/i32) -> ref/(U, i32))\n    var y = 1\n    let r = f(y@ref)\n    y = 3\n    see(r@ref)\n", "UnprovenOriginRelation_Kd ref/(U, i32)")]
+    [InlineData("func g<F, U>(f: ref/F)\n    F is Callable<(ref/i32) -> ref/U>\n    var y = 1\n    let r = f(y@ref)\n    y = 3\n    see(r@ref)\n", "UnprovenOriginRelation_Kd ref/U; ComparisonLoanConflict_Kd y = 3")]
+    [InlineData("func g<F, U>(f: ref/F)\n    F is Callable<(ref/i32) -> ref/U>\n    var y = 1\n    let r = f(y@ref)\n    see(r@ref)\n    y = 3\n", "UnprovenOriginRelation_Kd ref/U")]
+    [InlineData("func g<F, U>(f: ref/F)\n    F is Callable<(ref/i32) -> ref/(U, i32)>\n    var y = 1\n    let r = f(y@ref)\n    y = 3\n    see(r@ref)\n", "UnprovenOriginRelation_Kd ref/(U, i32)")]
+    public void AnErasedCalleesNestedResultIsWellFormedWhereItOccurs(string declarations, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records("func see<T>(t: ref/T) => ()\n" + declarations + "public func main() => ()\n"));
 
     // The same for a length parameter, the one open term of `[N of i32]` (SPEC 4.4, 8.15.1; PLAN G2295, class 1, native): an instance
     // with N = 2 makes it y's Type, so an erased callee's `ref/[N of i32]` may hold y, also on a virtual of `Base<[N of i32]>` (a deriving

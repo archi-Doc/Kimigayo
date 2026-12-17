@@ -23,9 +23,6 @@ public sealed partial class Binding
 
     private readonly OriginAtomRows originAtoms;
 
-    // OwnedOrigin's atoms by projection: a function of the interned Type alone, so an entry never goes stale and the table is never
-    // cleared, as originSummaries.
-    private readonly Dictionary<BoundType, BoundOrigin> ownedOrigins = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<int, List<BoundOrigin>> originExpressions = new();
     private long originRowProbes;
 
@@ -171,21 +168,13 @@ public sealed partial class Binding
         => ReferenceEquals(atom.BorrowRoot ?? atom.Binder, owner) && AtomKey(atom) == key ? atom
             : throw new InvalidOperationException($"{atom} was interned at ({owner}, {key}) (InternalInvariant; DECISIONS BU-220).");
 
-    // SPEC 15.2.3, Unresolved projections (PLAN G2264): the one atom for what the unresolved projection `type` stores, whatever that is. A
-    // layer over the projection relates this atom, never the Origins that the projection names: their relations imply the atom's, and
-    // neither implication holds in reverse. It has no binder, and its Type's Id as its slot, so no reader by binder and slot takes two for
-    // one. Any other Type is a broken contract. Temporary as an atom of its own table until O-757's 2c makes it a Fixed atom of A5's view.
-    private BoundOrigin OwnedOrigin(BoundType type)
-    {
-        if (!this.ownedOrigins.TryGetValue(type, out var origin))
-        {
-            origin = type.Kind == BoundTypeKind.AssociatedProjection ? new(OriginKind.Parameter, slot: type.Id, name: $"OwnedOrigins({type})") { OwnedType = type }
-                : throw new InvalidOperationException($"`{type}` is no unresolved projection, which alone has an atom for what it stores (InternalInvariant; PLAN G2264).");
-            this.ownedOrigins.Add(type, origin);
-        }
-
-        return origin;
-    }
+    // SPEC 15.2.3, Unresolved projections (PLAN G2264): the one atom for what the unresolved projection `type` stores, whatever that is:
+    // O-757 C1's owned atom (OwnedOrigin, keyed by the projection's root). A layer over the projection relates this atom, never the Origins
+    // that the projection names: their relations imply the atom's, and neither implication holds in reverse. Any other Type is a broken
+    // contract. Its readers are temporary until O-757's 2c makes it a Fixed atom of A5's view.
+    private BoundOrigin ProjectionAtom(BoundType type)
+        => type.Kind == BoundTypeKind.AssociatedProjection && this.OwnedOrigin(type) is { } atom ? atom
+            : throw new InvalidOperationException($"`{type}` is no unresolved projection, which alone has an atom for what it stores (InternalInvariant; PLAN G2264).");
 
     // The atom of `binder`'s slot, owned by `borrowRoot` when it names one Borrow (PlaceAtom alone passes it) and else by its binder.
     private BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null)

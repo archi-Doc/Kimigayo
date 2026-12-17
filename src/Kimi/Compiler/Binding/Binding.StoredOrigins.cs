@@ -5,16 +5,17 @@ namespace Kimi.Compiler;
 // The one walk of the Origins a Type stores (StoredOrigins; SPEC 15.2.3's OwnedOrigins, 15.6.1, 15.6.5, 8.1.1; DECISIONS BU-73, BU-19;
 // G2221, M ruling 43).
 // Responsibility: each Origin a Type stores, in the order the walk meets them: its stored slot (StoredSlot: a pair layer's slot, the
-// implicit `o` of an original `s/T` included, with its binder's raw case), the Type slot it is (a Type parameter or a pair's target, whose
-// argument's Origins are stored there: `OwnedOrigins(T)`), its Origin arguments, then its parts (PartCount, Part). An unresolved projection
-// that names an Origin is one item, the atom for what it stores (OwnedOrigin; SPEC 15.2.3; PLAN G2264), never its Origin arguments or what
-// its subject and its Contract reference store. A held Function Type
-// is entered as its closed signature (StoredSignature, BU-73's one owner): its fixed Origins are stored, its per-call Origins never are
-// (SPEC 15.2.3, 15.3.4).
+// implicit `o` of an original `s/T` included, with its binder's raw case), an abstract Type's owned atom (OwnedOrigin, PLAN G2134: the
+// one Origin standing for OwnedOrigins of a Type parameter, a pair target or an unresolved projection), the Type slot it is (a Type
+// parameter or a pair's target, whose argument's Origins are stored there: `OwnedOrigins(T)`), its Origin arguments, then its parts
+// (PartCount, Part). An unresolved projection is one item, its atom for what it stores (SPEC 15.2.3; PLAN G2264), never its Origin
+// arguments or what its subject and its Contract reference store. A held Function Type is entered as its closed signature
+// (StoredSignature, BU-73's one owner): its fixed Origins are stored, its per-call Origins never are (SPEC 15.2.3, 15.3.4).
 // Input: the Type, the use whose binders give a pair slot's case (UseScope) and the Callable comparison the walk belongs to
 // (RelationScope; default outside one).
 // Output: StoredOrigin items: the stored Type the Origin was met in (the closed signature for a held Function Type), the Origin (null: that
-// Type is the Type slot stored there), the raw case of a stored slot (None for an Origin argument and a Type slot: each consumer applies
+// Type is the Type slot stored there; IsOwnedAtom: that Type's owned atom, which each consumer may leave out where its own contract stores
+// none), the raw case of a stored slot (None for an owned atom, an Origin argument and a Type slot: each consumer applies
 // its own contract to BorrowPattern.All), whether it was reached through a held Function Type (Held) and whether it is stored in the walked
 // Type itself rather than in a part (Direct).
 // Consumers: an input's premises (InputPremises, which reads the Type slots too), every other premise's edges (AddStoredPremises) and the
@@ -34,10 +35,10 @@ public sealed partial class Binding
     // The walks' frame stacks: a consumer may begin another walk between the items of one.
     private readonly ScratchBuffers<StoredFrame> storedFrames = new();
 
-    // An Origin `Type` stores: its stored slot (Case its binder's raw case) or an Origin argument (Case None); or, with no Origin, the Type
-    // slot `Type` itself, stored here. Held where the walk reached it through a held Function Type, Direct where `Type` is the walked Type
-    // itself.
-    private readonly record struct StoredOrigin(BoundType Type, BoundOrigin? Origin, BorrowPattern Case, bool Held, bool Direct);
+    // An Origin `Type` stores: its stored slot (Case its binder's raw case), its owned atom or an Origin argument (Case None); or, with no
+    // Origin, the Type slot `Type` itself, stored here. Held where the walk reached it through a held Function Type, Direct where `Type` is the walked Type
+    // itself. IsOwnedAtom where the walk's owned-atom step formed it (OwnedOrigin), not an Origin argument or a stored slot.
+    private readonly record struct StoredOrigin(BoundType Type, BoundOrigin? Origin, BorrowPattern Case, bool Held, bool Direct, bool IsOwnedAtom);
 
     // A stored part of the walk, a held Function Type as its closed signature, and the step it resumes at.
     private record struct StoredFrame(BoundType Type, bool Held)
@@ -79,7 +80,7 @@ public sealed partial class Binding
                 {
                     if (this.binding.StoredSlot(type, ref this.use, out var slot, this.comparison) is { } origin)
                     {
-                        this.Current = new(type, origin, slot, held, this.depth == 1);
+                        this.Current = new(type, origin, slot, held, this.depth == 1, IsOwnedAtom: false);
                         return true;
                     }
 
@@ -88,26 +89,35 @@ public sealed partial class Binding
 
                 if (step == 1)
                 {
-                    if (type is { Kind: BoundTypeKind.AssociatedProjection, StoresOrigin: true })
+                    if (this.binding.OwnedOrigin(type) is { } owned)
                     {
-                        this.Current = new(type, this.binding.OwnedOrigin(type), BorrowPattern.None, held, this.depth == 1);
-                        this.depth--; // The atom is the whole of it.
-                        return true;
-                    }
+                        this.Current = new(type, owned, BorrowPattern.None, held, this.depth == 1, IsOwnedAtom: true);
+                        if (type.Kind == BoundTypeKind.AssociatedProjection)
+                        {
+                            this.depth--; // The atom is the whole of it (PLAN G2264).
+                        }
 
-                    if (IsTypeSlot(type))
-                    {
-                        this.Current = new(type, null, BorrowPattern.None, held, this.depth == 1);
                         return true;
                     }
 
                     continue;
                 }
 
-                var i = step - 2;
+                if (step == 2)
+                {
+                    if (IsTypeSlot(type))
+                    {
+                        this.Current = new(type, null, BorrowPattern.None, held, this.depth == 1, IsOwnedAtom: false);
+                        return true;
+                    }
+
+                    continue;
+                }
+
+                var i = step - 3;
                 if (i < type.OriginArguments.Count)
                 {
-                    this.Current = new(type, type.OriginArguments[i], BorrowPattern.None, held, this.depth == 1);
+                    this.Current = new(type, type.OriginArguments[i], BorrowPattern.None, held, this.depth == 1, IsOwnedAtom: false);
                     return true;
                 }
 

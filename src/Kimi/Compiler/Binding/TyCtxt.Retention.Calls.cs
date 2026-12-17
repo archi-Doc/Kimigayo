@@ -107,7 +107,7 @@ internal sealed partial class TyCtxt
     // the callee and the signature read (CasesOf's rule: a Closure's or nested Item's callee, the whole view), so one case's answer
     // never serves another. An Item whose function is erased under its own substitution (ErasedCallee over SubstOfItem: an open key that
     // may select a specialization, a virtual on a varying Declaring, a requirement on an abstract Self) runs what a call of the function by
-    // name runs, so it is read as InstanceRetention reads that call: erased, by that answer's Binder, Declaring and Relates, in the calling
+    // name runs, so it is read as InstanceRetention reads that call: erased, by that answer's Binder, Types and Relates, in the calling
     // definition's view, keyed by its function, substitution and that view (SPEC 8.13.3, 6.4.1, 15.6.4; PLAN G2295). A closure's or
     // item's that is not erased is a record that the records of what it hands may ask (Record, ValueRetention); an erased one's is not.
     internal CallRetention Retains(BoundType callee, BoundType signature, BindingSymbol? definition, ReadOnlySpan<PairCase> cases)
@@ -399,7 +399,7 @@ internal sealed partial class TyCtxt
             return this.ContractRetains(requirement.Target, this.Synthesized(requirement.Target, requirement.Self!, reference), definition, cases);
         }
 
-        return Numbered(this.ErasedRetention(binding.DefinitionUse(definition), Inputs(signature), signature.Components[1], new(binder, entry.Requirement?.Declaring, Relates: true, host), cases));
+        return Numbered(this.ErasedRetention(binding.DefinitionUse(definition), Inputs(signature), signature.Components[1], new(binder, entry.Requirement, Relates: true, host), cases));
 
         CallRetention Numbered(CallRetention record) => receiverless ? record.WithReceiverInput() : record;
     }
@@ -434,9 +434,9 @@ internal sealed partial class TyCtxt
         var binder = Binding.OriginBinder(declaration); // A direct call chooses its own Origins (Host).
         return declaration switch
         {
-            { IsRequirement: true } when types?.Self?.HasAbstractPart == true => new(binder, types.Declaring, Relates: true, binder),
-            { IsVirtual: true } or { IsOverride: true } when types?.Declaring?.VariesByInstance == true => new(binder, types.Declaring, Relates: false, binder),
-            _ when types is not null && this.Implementation(callee, types, 1) is not null => new(binder, types.Declaring, Relates: false, binder),
+            { IsRequirement: true } when types?.Self?.HasAbstractPart == true => new(binder, types, Relates: true, binder),
+            { IsVirtual: true } or { IsOverride: true } when types?.Declaring?.VariesByInstance == true => new(binder, types, Relates: false, binder),
+            _ when types is not null && this.Implementation(callee, types, 1) is not null => new(binder, types, Relates: false, binder),
             _ => null,
         };
     }

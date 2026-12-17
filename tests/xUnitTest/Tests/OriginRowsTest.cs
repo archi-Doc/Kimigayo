@@ -131,7 +131,9 @@ public sealed partial class OriginRowsTest
     // too: an input's (also in a Closure body or naming a document-local) and a nested Function Type's result its inputs entail are its
     // premises, and one they do not entail is Binding's record (dev left each row to the view's InternalInvariant_Kd finding, PLAN G409).
     [Theory]
-    [InlineData("struct Pair {a, b}\n    public let x: ref/(ref/i32 during b) during a\n    public init(x: ref/(ref/i32 during b) during a) => self.x = x\n", false)]
+    // O-757 C1 (o757 ruling 9.1, group A; O-757 (A), SPEC 15.3.2, 15.3.3): Pair's Field condition `b outlives a` is its published
+    // formation, so the declaration alone is complete; a use proves it.
+    [InlineData("struct Pair {a, b}\n    public let x: ref/(ref/i32 during b) during a\n    public init(x: ref/(ref/i32 during b) during a) => self.x = x\n", true)]
     [InlineData("struct Pair {a, b}\n    public let p: ref/i32 during a\n    public init(p: ref/i32 during a) => self.p = p\n    public computed y: Option<ref/(ref/i32 during b) during a>\n        get() -> Option<ref/(ref/i32 during b) during a> => Option.None\n", true)]
     [InlineData("contract C\n    func f(x: ref/(ref/i32 during b) during a) -> i32\n", true)]
     [InlineData("open struct Base\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref/(ref/i32 during b) during a) -> i32 => 0\nstruct Derived : Base\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/(ref/i32 during b) during a) -> i32 => 1\n", true)]
@@ -215,6 +217,29 @@ public sealed partial class OriginRowsTest
         Assert.Equal((OriginAtomKind.Fixed, OriginAtomKind.Fixed), (longer.Kind, shorter.Kind));
         Assert.False(Entails(c, slice.Layer, longer.Atom, shorter.Atom, row.Condition));
         Assert.True(Entails(c, slice.Body, longer.Atom, shorter.Atom, row.Condition));
+    }
+
+    // M's o757 ruling 48 (SPEC 8.2.3, 8.15.2, 15.3.2): a layer's identity premise numbers its slots' binder in the struct's own scope, so the
+    // layer's oracle proves U's Origins outlive q where s is owner (U is i32) and where it is ref (z's formation gives c outlives q). Read on
+    // the graph, the layer's oracle itself (a Field initializer's written Type forms an abstract Type's owned-atom row as a body row; only
+    // a declaration row is consumed at a StoredTypeSite, owner O-875 (A)).
+    [Fact]
+    public void ALayersIdentityPremiseHoldsInEachOfItsCases()
+    {
+        var c = MirBuildTest.Compile("struct D<s/T, U> {c, q}\n    s is owner or ref\n    U is s/i32 during c\n    public let z: Option<ref/(s/i32 during c) during q>\n" +
+            "    public let n: i32 = 0\n    public init(z: Option<ref/(s/i32 during c) during q>) => self.z = z@move\n" + Main);
+        Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
+        var init = Bodies(c).Single(IsProgramConstructor);
+        var z = init.Locals.ToArray().Single(static x => x.Name == "z").Type!;
+        var slots = c.Kotonoha.RootKoto.NestedDeclarationContainers.OfType<StructKoto>().Single(static x => x.Name == "D").SymbolOf()!.Schema!.GenericSlots;
+        var (u, q) = (c.Binding.OwnedOrigin(slots.Single(static x => x.Symbol.Name == "U").Symbol.Type!)!, z.Components[0].Origin!);
+        using var oracle = c.Types.UniversalRelations(c.Types.OriginRows(init.Key.Body).Layer);
+        Assert.Equal(BorrowPattern.Of(0), oracle.OwnerCases);
+        foreach (var borrows in (BorrowPattern[])[BorrowPattern.None, BorrowPattern.Of(0)])
+        {
+            oracle.Close(q, borrows, BorrowPattern.Of(0));
+            Assert.True(oracle.Outlives(u));
+        }
     }
 
     // DECISIONS R4-M101 E4 (BU's B2): the body key decides the composition: the template of a constructor's default holds only its own rows.
@@ -508,21 +533,28 @@ public sealed partial class OriginRowsTest
         int[] Operands(SourceRef site) => [.. Enumerable.Range(0, slice.Atoms[meet].Atom.Operands.Count).Select(i => c.Types.MeetOperand(outer.Key.Body, meet, i, site))];
     }
 
-    // RS-6b (§2; M's ruling 2.2, artifacts/units/rs-6b/labels.md): a body's ValueBinders, the binders the values its view reads by value
-    // depend on (bits by number, `.`-joined): a Closure carrying r, whose value `a and b` has b under s (e1) and under t (e2), both (tb-up-v);
+    // RS-6b (§2; M's ruling 2.2, artifacts/units/rs-6b/labels.md; M's o757 ruling 47): a body's ValueBinders, the binders the values and the
+    // premises its view reads depend on (bits by number, `.`-joined). The values: a Closure carrying r, whose value `a and b` has b under s (e1) and under t (e2), both (tb-up-v);
     // one carrying r, whose value a is the same in every case, none (same-up-v); the function itself, which carries nothing and has no call
-    // region, none; k, whose region of g5's call is fixed at its call with lv's region a source where s is ref (clo-r5u-v), s.
+    // region, none; k, whose region of g5's call is fixed at its call with lv's region a source where s is ref (clo-r5u-v), s. The premises:
+    // f, whose input `x: s/T` has no Origin where s is owner, s (an OwnerCase edge), and so its Closure's body; one whose `U is s/T during c`
+    // stores c only where s is ref (Identity edges), s.
     [Theory]
     [InlineData("tb-up-v", true, "0.1")]
     [InlineData("tb-up-v", false, "")]
     [InlineData("same-up-v", true, "")]
     [InlineData("clo-r5u-v", false, "0")]
-    public void ABodysValueBindersAreThoseOfTheValuesItReadsByValue(string program, bool closure, string binders)
+    [InlineData("owner-case-v", false, "0")]
+    [InlineData("owner-case-v", true, "0")]
+    [InlineData("id-pair-v", false, "0")]
+    [InlineData("id-pair-v", true, "0")]
+    public void ABodysValueBindersAreThoseOfTheValuesAndPremisesItReads(string program, bool closure, string binders)
     {
         var c = MirBuildTest.Compile(ValueBinderProgram(program));
         Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
         var body = Bodies(c).Single(x => closure ? IsProgramClosure(x) : !IsProgramClosure(x) && x.Key.Decl?.Name is "f" or "k");
-        var read = c.Types.ValueBinders(body.Key.Body);
+        using var relations = c.Types.UniversalRelations(body.Key.Body);
+        var read = c.Types.ValueBinders(body.Key.Body, relations);
         Assert.Equal(binders, string.Join('.', Enumerable.Range(0, 64).Where(j => BorrowPattern.Of(j).PresentIn(read))));
     }
 
@@ -616,6 +648,9 @@ public sealed partial class OriginRowsTest
             "    let e2: Option<t/(ref/i32 during b) during r> = .None\n    let d = func [r@move] () -> ref/i32 during x => r\n    return 0\n" + Main,
         "same-up-v" => "func f<s/T>(a: ref/i32, b: ref/i32, x: ref/i32) -> i32\n    s is owner or ref\n    origin a outlives x\n    var r: ref/i32 = a\n" +
             "    let d = func [r@move] () -> ref/i32 during x => r\n    return 0\n" + Main,
+        "id-pair-v" => "func f<s/T, U>(t: ref/T during b, x: ref/i32 during c) -> i32\n    s is owner or ref\n    U is s/T during c\n    origin c outlives b\n" +
+            "    let d = func () -> i32\n        let w: Option<ref/U during b> = .None\n        return 0\n    return 0\n" + Main,
+        "owner-case-v" => "func f<s/T>(x: s/T) -> i32\n    s is owner or ref\n    let d = func () -> i32 => 0\n    return 0\n" + Main,
         _ => "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
             "func k<s/T>(p: ref/i32, z: s/i32 during m) -> i32\n    s is owner or ref\n    origin m outlives p\n    var lv: s/i32 = z@move\n" +
             "    let t = g5<s/i32>(.Some(p), lv@move)\n    let d = func [t@move] () -> ref/i32 during p => t\n    return 0\n" + Main,

@@ -510,12 +510,13 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // leaves the Constraint unproven, with the cases it was found under in the record; a case limit its own Condition's premises prove
     // to outlive E is not recorded. tw-g944-two was accepted and tw-g944-sel-st rejected before G944 (fail-first); tw-g944-wf2-i and
     // tw-g944-wf3 (record changes) and tw-g944-lit and tw-g944-ovl (named narrowings) take the located limit at the written callee.
-    // tw-g944-e (G944): the ref case's o has no premise, the owner case's static is one (SPEC 8.3.2)
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\nfunc pickc<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    U is Eats<ref/i32 during q>\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    T is Eats<ref/i32 during static>\n    let t = pickc<s/T>(x@move, p)\n    let w: ref/i32 during o = t\n    return 0\n\n", "UnprovenConstraint_Kd@pickc<s/T>(x@move, p")]
+    // tw-g944-e (G944): the ref case's o has no premise, the owner case's static is one (SPEC 8.3.2). O-757 C1 (o757 ruling 13,
+    // counted): the call's per-case read reaches G944's located limit, until G944's per-case rule lands.
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\nfunc pickc<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    U is Eats<ref/i32 during q>\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    T is Eats<ref/i32 during static>\n    let t = pickc<s/T>(x@move, p)\n    let w: ref/i32 during o = t\n    return 0\n\n", "Unsupported_Kd@pickc<s/T>(x@move, p")]
     // tw-g944-not (G944): Refuted where s is ref, Unknown where s is owner: the Conjunction refutes (O-674 (A))
     [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\nfunc pickn<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    U is not Eats<ref/i32 during q>\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    T is Eats<ref/i32 during o>\n    let t = pickn<s/T>(x@move, p)\n    let w: ref/i32 during o = t\n    return 0\n\n", "NoApplicableOverload_Kd@pickn<s/T>(x@move, p")]
-    // tw-g944-two (G944, class 1): the mixed cases have no premise
-    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\nfunc pick2<s2/U, t2/W>(a: s2/U during q, b: t2/W during q, c: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    t2 is owner or ref\n    U is Eats<ref/i32 during q>\n    return $abort(\"no\")\nfunc k<s/T, t/V>(p: ref/i32 during static, x: s/T during l1, y: t/V during l2) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref/i32 during static>\n    T is Eats<ref/i32 during (l1 and l2)>\n    let r = pick2<s/T, t/V>(x@move, y@move, p)\n    return 0\n\n", "UnprovenConstraint_Kd@pick2<s/T, t/V>(x@mo")]
+    // tw-g944-two (G944, class 1): the mixed cases have no premise; O-757 C1 (o757 ruling 13, counted): G944's located limit, as tw-g944-e
+    [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\nfunc pick2<s2/U, t2/W>(a: s2/U during q, b: t2/W during q, c: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    t2 is owner or ref\n    U is Eats<ref/i32 during q>\n    return $abort(\"no\")\nfunc k<s/T, t/V>(p: ref/i32 during static, x: s/T during l1, y: t/V during l2) -> i32\n    s is owner or ref\n    t is owner or ref\n    T is Eats<ref/i32 during static>\n    T is Eats<ref/i32 during (l1 and l2)>\n    let r = pick2<s/T, t/V>(x@move, y@move, p)\n    return 0\n\n", "Unsupported_Kd@pick2<s/T, t/V>(x@mo")]
     // tw-g944-sel (G944): the first pickn is Refuted where s is ref, so inapplicable
     [InlineData("contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickn<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    U is not Eats<ref/i32 during q>\n    return $abort(\"no\")\n\nfunc pickn<s2/U>(a: s2/U during q, b: ref/i32 during q, tag: i32 = 0) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    T is Eats<ref/i32 during o>\n    let t = pickn<s/T>(x@move, p)\n    let w: ref/i32 during o = t\n    return 0\n\n", "")]
     // tw-g944-sel-st (G944): Refuted where s is owner, inapplicable at the trial (O-674 (A))
@@ -715,14 +716,17 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // SPEC 8.15, 23.1.1 (PLAN G944; DIAGNOSTICS "Semantics cases"): a Constraint step five leaves unproven only in some Semantics cases
     // names them in its Note and relates their bindings (tw-g944-mask: Unknown where s is ref; the record had no case before G944).
+    // O-757 C1 (o757 ruling 13; PLAN G2134): with the owned atom a true premise, the closures where s is ref and where it is none differ
+    // by the atom's edge, so the call's per-case judgment is a valid form G944's rule does not cover yet: the located Unsupported_Kd at
+    // the callee, with no Note and no related binding (a location only), both stay rejected; G944's per-case rule restores the record.
     [Fact]
     public void AConstraintUnprovenInSomeCasesNamesThem()
     {
         var source = "contract Eats<A>\n    func eat(self: ref/Self, a: A) -> i32\n\nfunc pickm<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    U is Eats<ref/i32 during q>\n    U is Copy\n    return $abort(\"no\")\n\nfunc k<s/T>(p: ref/i32 during static, x: s/T during o) -> i32\n    s is owner or ref\n    T is Eats<ref/i32 during static>\n    let t = pickm<s/T>(x@move, p)\n    return 0\n\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "pickm<s/T>(x@move, p)"), (error.Code, Text(source, error.Span)));
-        Assert.Equal("Call pickm requires U is Eats<ref/i32 during q>; this condition cannot be proven for T; found under the Semantics case s = ref (SPEC 8.15)", error.Note);
-        Assert.Contains(("declaration", "s/T", "the Semantics binding s"), error.Related!.Select(x => (x.Role, Text(source, x.Span), x.Label)));
+        Assert.Equal((nameof(DiagnosticCode.Unsupported_Kd), "pickm<s/T>"), (error.Code, Text(source, error.Span)));
+        Assert.Null(error.Note);
+        Assert.Null(error.Related);
     }
 
     // SPEC 15.6.1: every failed chain is reported, each at the argument that does not fit.
@@ -761,11 +765,17 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // R7-C3 (F's C2 ruling 307 (2); SPEC 8.2.3, 15.6.1): Type identity decides the structure, the Origin relation the Origins. Under the
     // identity premise the result's Type is T's, so an Origin difference stays the relation's record (`during a`: `(one and a)` needs
     // `one outlives a`), it holds under `origin a outlives one`, and only a structure that differs is a Type mismatch. R7-O1 H: the
-    // mismatch's outer layer is a position of its own, `(one and a)` into `one`, which A5 judges at the value (SPEC 23.1.2: its own
-    // failure; a record added on a rejected program, DECISIONS Q13).
+    // mismatch's outer layer is a position of its own, `(one and a)` into `one`, which A5 judges at the value (SPEC 23.1.2); the premise
+    // below proves it.
     [InlineData(OneOf + "ref/T during a\n    T is uniq/Meter during a\n    return ir(one, 0)\n", "1*UnprovenOriginRelation_Kd")]
     [InlineData(OneOf + "ref/T during one\n    T is uniq/Meter during a\n    origin a outlives one\n    return ir(one, 0)\n", "clean")]
-    [InlineData(OneOf + "ref/i32 during one\n    T is uniq/Meter during a\n    let r = ir(one, 0)\n    return r\n", "1*TypeMismatch_Kd 1*UnprovenOriginRelation_Kd")]
+    [InlineData(OneOf + "ref/i32 during one\n    T is uniq/Meter during a\n    let r = ir(one, 0)\n    return r\n", "1*TypeMismatch_Kd")]
+    // O-757 C1 2b (SPEC 15.6.1, 8.2.3): `uniq/One<T>` is well formed only where OwnedOrigins(T) outlives `one`, and the identity puts `a`
+    // among them, so `a outlives one` needs no clause; the same use without the identity, or at `during w`, is unproven.
+    [InlineData(OneOf + "ref/T during one\n    T is uniq/Meter during a\n    let r = ir(one, 0)\n    return r\n", "clean")]
+    [InlineData(OneOf + "ref/T during w\n    T is uniq/Meter during a\n    let r = ir(one, 0)\n    return r\n", "1*UnprovenOriginRelation_Kd")]
+    [InlineData(OneOf + "i32\n    T is uniq/Meter during a\n    let v: Option<ref/i32 during one> = .Some(w)\n    return 0\n", "clean")]
+    [InlineData(OneOf + "i32\n    let v: Option<ref/i32 during one> = .Some(w)\n    return 0\n", "1*UnprovenOriginRelation_Kd")]
     // R7-C3 (F's C2 ruling 315; SPEC 8.2.3, 15.6.1): the walk's root pair is formed once, at its intake, and published with its parts,
     // so CheckTypeUse's decomposition reads the pair the walk walked: a Closure's input under the identity premise fits the argument's
     // structure and keeps only the Origin relation's record (fail-before: CheckFaulted_Kd; dev a585b50a5 adds NoApplicableOverload_Kd at

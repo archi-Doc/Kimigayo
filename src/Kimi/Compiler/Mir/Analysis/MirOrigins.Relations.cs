@@ -57,8 +57,9 @@ internal sealed partial class MirOrigins
     private int edgesClass = -1; // The class whose edges the query arrays hold for Outlives (-1: none; Judge re-forms classEdges).
     private int edgesNodes; // The node count they were indexed for.
 
-    /// <summary>Gets whether one Origin can outlive another at a site under the class of a view of the body Judge last judged (SPEC
-    /// 15.6.4; DECISIONS R4-M154, Revisions 2 and 4: a call retention's pair).</summary>
+    /// <summary>Gets whether one Origin can outlive another at a site in a view of the body Judge last judged (SPEC 15.6.4; DECISIONS
+    /// R4-M154, Revisions 2 and 4: a call retention's pair). The walks read the view's class; the premises are asked in the view's own case,
+    /// as a missed proof drops a Loan here: the class misses an edge that needs a borrow some view of it lacks.</summary>
     /// <param name="body">The body Judge last judged.</param>
     /// <param name="view">The view.</param>
     /// <param name="longer">The Origin that would outlive.</param>
@@ -106,14 +107,14 @@ internal sealed partial class MirOrigins
         this.Bounds(to, this.queryOutStart, this.queryOut, this.queryHeads, this.below);
         var part = this.slice.InLayer(from) || this.slice.InLayer(to) ? this.slice.Layer : this.key;
         using var oracle = this.below.Count == 0 ? null : types.UniversalRelations(part);
-        if (this.BelowAtStatic(oracle, c))
+        if (this.BelowAtStatic(oracle, c, view))
         {
             return MirRelation.Fails;
         }
 
         foreach (var lower in this.below)
         {
-            oracle!.Close(atoms[lower].Atom, this.classes[c].Borrows, this.valueBinders);
+            oracle!.Close(atoms[lower].Atom, this.viewBorrows[view], BorrowPattern.All);
             foreach (var upper in this.above)
             {
                 if (upper == lower || this.ExclusiveRaw(upper, c))
@@ -134,10 +135,9 @@ internal sealed partial class MirOrigins
     // An exclusive raw borrow's atom of the body in class `c`; one of an enclosing body's is Fixed here.
     private bool ExclusiveRaw(int node, int c) => this.slice.Atoms[node].Atom.Exclusive && this.ClassKind(node, c) == OriginAtomKind.Finite;
 
-    // Whether an exclusive raw borrow's atom is above the longer end and a node below the shorter end is at `static` by the premises every view
-    // of class `c` has (its case set, Classify): such an atom's bound excludes only `static` (SPEC 15.6.5), so the pair can hold anywhere else. An
-    // end at `static` in each view by another premise keeps the pair, and so its Loan.
-    private bool BelowAtStatic(Binding.UniversalRelations? oracle, int c)
+    // Whether an exclusive raw borrow's atom is above the longer end and a node below the shorter end is at `static` by the premises of
+    // `view`'s own case: such an atom's bound excludes only `static` (SPEC 15.6.5), so the pair can hold anywhere else.
+    private bool BelowAtStatic(Binding.UniversalRelations? oracle, int c, long view)
     {
         var (raw, fails) = (false, false);
         foreach (var upper in this.above)
@@ -147,7 +147,7 @@ internal sealed partial class MirOrigins
 
         if (raw)
         {
-            oracle!.Close(BoundOrigin.Static, this.classes[c].Borrows, this.valueBinders);
+            oracle!.Close(BoundOrigin.Static, this.viewBorrows[view], BorrowPattern.All);
             foreach (var lower in this.below)
             {
                 fails |= oracle.Outlives(this.slice.Atoms[lower].Atom);

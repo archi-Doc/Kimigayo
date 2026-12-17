@@ -527,6 +527,25 @@ public sealed partial class MirBorrowsTest
     public void AnErasedCalleesClauseKeepsNoOtherArgument(string function)
         => Assert.Equal(string.Empty, Records(function + "public func main() => ()\n"));
 
+    // SPEC 15.6.4, 8.2.3, 15.2.3 (o757 2c-R; PLAN G2278): a call's retention holds the relations that the callee's own Constraint scopes
+    // give its body, instantiated by the call: under `T is ref/i32 during z` the body may return y's borrow during b (z outlives
+    // OwnedOrigins(T) outlives b), so r may hold it and the write before r's last use conflicts; after it, it is valid. Fail-before on
+    // 3bfde4fad: each invalid twin was accepted (n-ident-i, the Array form of the first row, a use after free).
+    [Theory]
+    [InlineData("func two(t: ref/(ref/i32 during z) during b, y: uniq/i32 during z) -> ref/i32 during b => y@follow@ref\nfunc need<T>(t: ref/T during b, y: uniq/i32 during z) -> ref/i32 during b\n    T is ref/i32 during z\n    return two(t, y@move)\nfunc g(h: ref/(ref/i32 during w) during d, y: uniq/i32 during w) -> i32\n    let r = need<ref/i32 during w>(h, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // the body passes t on as ref/(ref/i32 during z) (b-ident-i)
+    [InlineData("func need<T>(t: ref/T during b, y: uniq/i32 during z) -> ref/i32 during b\n    T is ref/i32 during z\n    return y@follow@ref\nfunc g(h: ref/(ref/i32 during w) during d, y: uniq/i32 during w) -> i32\n    let r = need<ref/i32 during w>(h, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // over a concrete T: w is z
+    [InlineData("func need<T>(t: ref/T during b, y: uniq/i32 during z) -> ref/i32 during b\n    T is ref/i32 during z\n    return y@follow@ref\nfunc g(h: ref/(ref/i32 during w) during d, y: uniq/i32 during w) -> i32\n    let r = need(h, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // T inferred
+    [InlineData("func need<T>(t: ref/T during b, y: uniq/i32 during z) -> ref/i32 during b\n    T is ref/i32 during z\n    return y@follow@ref\nfunc g<V>(h: ref/V during d, y: uniq/i32 during w) -> i32\n    V is ref/i32 during w\n    let r = need<V>(h, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // over an abstract V
+    [InlineData("func need<T>(t: ref/T during b, y: uniq/i32 during z) -> ref/i32 during b\n    T is ref/i32 during z\n    return y@follow@ref\nfunc g<V>(h: ref/V during d, y: uniq/i32 during w) -> i32\n    V is ref/i32 during w\n    let p = y@move\n    let r = need<V>(h, p@follow@uniq)\n", "p@follow = 5", "r@follow")] // through a local
+    [InlineData("func need<T>(t: Option<ref/T during b>, a: ref/i32 during b, y: uniq/i32 during z) -> ref/i32 during b\n    T is ref/i32 during z\n    return y@follow@ref\nfunc g<V>(h: Option<ref/V during d>, a: ref/i32 during d, y: uniq/i32 during w) -> i32\n    V is ref/i32 during w\n    let r = need<V>(h, a, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // the layer in an Option
+    [InlineData("func need<T>(t: ref/T during b, y: uniq/i32 during z) -> uniq/i32 during b\n    T is ref/i32 during z\n    return y@follow@uniq\nfunc g<V>(h: ref/V during d, y: uniq/i32 during w) -> i32\n    V is ref/i32 during w\n    let r = need<V>(h, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // an exclusive result
+    [InlineData("contract M\n    func need<T>(self: ref/Self, t: ref/T during b, y: uniq/i32 during z) -> ref/i32 during b\n        T is ref/i32 during z\nfunc g<V, P>(s: ref/P, h: ref/V during d, y: uniq/i32 during w) -> i32\n    P is M\n    V is ref/i32 during w\n    let r = s.need<V>(h, y@follow@uniq)\n", "y@follow = 5", "r@follow")] // a requirement's own identity (RetainsErased)
+    public void ACalleesOwnIdentityKeepsItsArgument(string head, string write, string use)
+    {
+        Assert.Equal($"ComparisonLoanConflict_Kd {write}", Records($"{head}    {write}\n    return {use}\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records($"{head}    let k = {use}\n    {write}\n    return k\npublic func main() => ()\n"));
+    }
+
     // SPEC 15.6.4, 15.3.7 (DECISIONS R4-M52 as amended; PLAN G2278): where an erased callable's result or written storage lends, names a
     // per-call Origin, its implementation may relate any two fixed Origins of its inputs (as `Self is K<uniq/i32 during c>` on a Type over
     // c does), so it keeps each input: a requirement on an abstract Self, a Function value and a Callable bound, called and handed to a

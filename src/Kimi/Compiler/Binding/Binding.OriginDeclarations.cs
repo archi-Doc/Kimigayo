@@ -783,7 +783,7 @@ public sealed partial class Binding
             return result;
         }
 
-        return origin.OwnedType is { } projection ? this.OwnedOrigin(this.RewriteOrigins(projection, declaration)) : origin; // SPEC 8.2.3: one projection.
+        return origin.Projection is { } projection ? this.ProjectionAtom(this.RewriteOrigins(projection, declaration)) : origin; // SPEC 8.2.3: one projection.
     }
 
     // SPEC 15.3.3, 15.4.1: a declaration's completion binds its clauses, a failed one resting the slots it names
@@ -881,9 +881,9 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.6 (the owner's O-835 (A)): a local's relations and the clauses of the declared Types in which its slots stand
-        // (NextClause; a nested signature's input gives none), taken together, fix each slot they put above `static` to `static`, as a
-        // written equality does, from `static` and each end equal to it by no clause (StaticEnd). They stay obligations
-        // (ValidateOriginRelations, AddTypeClauseObligations).
+        // (NextClause, a formation's rows of every Semantics case; a nested signature's input gives none), taken together, fix each slot
+        // they put above `static` to `static`, as a written equality does, from `static` and each end equal to it by no clause (StaticEnd).
+        // They stay obligations (ValidateOriginRelations, AddTypeClauseObligations).
         var start = this.staticClauses.Count;
         for (var i = 0; declaration.IsLocal && i < declaration.Relations.Length; i++)
         {
@@ -895,9 +895,12 @@ public sealed partial class Binding
             if (Own(pending) is { } type)
             {
                 var cursor = ClausesOf(type);
-                while (this.NextClause(type, ref cursor, out var clause))
+                while (this.NextClause(type, ref cursor, pending.Use, out var clause))
                 {
-                    AddClause(clause);
+                    if (clause.Condition.IsNone)
+                    {
+                        AddClause(clause);
+                    }
                 }
             }
         }

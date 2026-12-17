@@ -465,6 +465,36 @@ public partial class ResultPremiseTest
     public void AComparisonProvesTheResultItsImplementationAssumes(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
+    // SPEC 8.6.3, 15.3.7 (owner O-882, O-885): a conformance's solve reads the implementation's inputs as written, each binder at its own
+    // signature's clauses (G801), and their well-formedness over the requirement's Type parameters, so a method Type parameter's owned atom
+    // below a layer (PLAN G2134) is the required input's, whose well-formedness the comparison assumes: cf-plain-v's identical signature
+    // conforms, as with `T is Owned` (cf-own-v) and a projection (cf-proj-v) on both sides. An implementation's own Constraint that no
+    // premise of the requirement gives keeps the conformance's Constraint record (cf-where-i, cf-wnot-i: 8.6.3's Constraints row). Controls:
+    // the Contract's own Type parameter, one binder on both sides (cf-tl-v), a per-call layer (cf-gen2-v) and no layer (cf-nob-v).
+    [Theory]
+    [InlineData("cf-plain-v", "contract C\n    func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b, y: ref/i32) -> ref/i32 during b\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b, y: ref/i32) -> ref/i32 during b\n        return a\n", "")]
+    [InlineData("cf-where-i", "contract C\n    func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b, y: ref/i32) -> ref/i32 during b\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b, y: ref/i32) -> ref/i32 during b\n        T is ref/i32 during y\n        return a\n", "UnprovenConstraint_Kd: Self is C")]
+    [InlineData("cf-wnot-i", "contract C\n    func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b, y: ref/i32) -> ref/i32 during b\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b, y: ref/i32) -> ref/i32 during b\n        T is Owned\n        return a\n", "UnprovenConstraint_Kd: Self is C")]
+    [InlineData("cf-own-v", "contract C\n    func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b) -> ref/i32 during b\n        T is Owned\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b) -> ref/i32 during b\n        T is Owned\n        return a\n", "")]
+    [InlineData("cf-proj-v", "contract K\n    associate X\ncontract C\n    func m<T>(self: ref/Self, t: Option<ref/T.(K).X during b>, a: ref/i32 during b) -> ref/i32 during b\n        T is K\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: Option<ref/T.(K).X during b>, a: ref/i32 during b) -> ref/i32 during b\n        T is K\n        return a\n", "")]
+    [InlineData("cf-tl-v", "contract C<T>\n    func m(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b) -> ref/i32 during b\nstruct S<U>\n    Self is C<U>\n    public init() => ()\n    public func m(self: ref/Self, t: Option<ref/U during b>, a: ref/i32 during b) -> ref/i32 during b\n        return a\n", "")]
+    [InlineData("cf-gen2-v", "contract C\n    func m<T>(self: ref/Self, t: ref/T, a: ref/i32 during b) -> ref/i32 during b\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: ref/T, a: ref/i32 during b) -> ref/i32 during b\n        return a\n", "")]
+    [InlineData("cf-nob-v", "contract C\n    func m<T>(self: ref/Self, t: Option<T>, a: ref/i32 during b) -> ref/i32 during b\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: Option<T>, a: ref/i32 during b) -> ref/i32 during b\n        return a\n", "")]
+    public void AConformanceSolvesUnderTheRequirementsTypeParameters(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 10.7, 8.6.3 (owner O-885; F1 of F's (C) check): a reference's comparison (ContractFits) reads each input's well-formedness over
+    // its member, already the image under the reference's Type arguments, with no second application: `f<U, T>` within `f<T, U>` is never
+    // substituted back. fs-swaprn-i keeps 7.7.4's Owned record (one more application gave UnprovenOriginContract_Kd in its place); with
+    // `T is Owned` and `U is Owned` fs-swap-v and fs-swapr-v fit, and fs-swapr-i's result is not proven (no premise gives b outlives a).
+    [Theory]
+    [InlineData("fs-swap-v", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> i32\n    T is Owned\n    U is Owned\n    let g: (ref/U during b, ref/T during a) -> i32 = f<U, T>\n    return 0\n", "")]
+    [InlineData("fs-swapr-v", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> ref/T during a\n    T is Owned\n    U is Owned\n    let g: (ref/U during b, ref/T during a) -> ref/U during b = f<U, T>\n    return x\n", "")]
+    [InlineData("fs-swapr-i", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> ref/T during a\n    T is Owned\n    U is Owned\n    let g: (ref/U during b, ref/T during a) -> ref/U during a = f<U, T>\n    return x\n", "UnprovenOriginContract_Kd: let g: (ref/U during b, ref/T during a) -> ref/U during a = f<U, T>")]
+    [InlineData("fs-swaprn-i", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> ref/T during a\n    let g: (ref/U during b, ref/T during a) -> ref/U during b = f<U, T>\n    return x\n", "UnprovenConstraint_Kd: let g: (ref/U during b, ref/T during a) -> ref/U during b = f<U, T>")]
+    public void AReferenceReadsItsInputsUnderItsTypeArgumentsOnce(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
     // SPEC 8.1.2, 8.6.3 (PLAN G2249): a layer that a pair's binding formed and the same layer as written are two parts, whose rows rest on
     // other premises (WellFormedPremise.ByBinding): the answer does not depend on which of them the result Type names first.
     [Fact]

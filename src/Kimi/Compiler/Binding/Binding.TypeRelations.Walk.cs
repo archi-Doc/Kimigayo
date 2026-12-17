@@ -698,7 +698,7 @@ public sealed partial class Binding
             return kind == ComparisonFailureKind.None;
 
             static bool Regional(Binding judge, BoundOrigin longer, BoundOrigin shorter, Koto at, BorrowPattern condition, in CallableInstance instance)
-                => judge.JudgeOriginRelation(longer, shorter, at, judge.formingBody, condition, instance.LiteralAlone) is not (OriginJudgment.Refuted or OriginJudgment.Unknown);
+                => judge.JudgeOriginRelation(longer, shorter, at, judge.formingBody, condition, instance.LiteralAlone) is not (OriginJudgment.Refuted or OriginJudgment.Unknown or OriginJudgment.Undecided);
         }
 
         private bool Fail(in ComparisonFailure failure)

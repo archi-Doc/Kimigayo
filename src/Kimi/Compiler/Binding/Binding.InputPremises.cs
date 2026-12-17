@@ -5,8 +5,9 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // The one enumeration of what a definition is given of one input (InputPremises; SPEC 15.6.1, 15.3.3, 8.1.1, 15.6.5; G2213).
-// Responsibility: the premises a body assumes of a well-formed input Type: each of its Types' declared clauses after substitution
-// (NextClause; an equality one item), and each Origin stored below a well-formedness layer (WellFormedLayer: a borrow or Slice layer in
+// Responsibility: the premises a body assumes of a well-formed input Type: each of its Types' clauses after substitution, in the
+// Semantics cases each holds in (NextClause; an equality one item; a formation row once published, AwaitsPublication), and each Origin
+// stored below a well-formedness layer (WellFormedLayer: a borrow or Slice layer in
 // every case, a pair layer in its binder's borrow cases, SPEC 15.6.5; StoredOrigins) outliving that layer's Origin; each Type slot stored
 // there is one item, `OwnedOrigins(T)` outliving the layer's Origin. A nested Function Type adds none: its inputs' well-formedness is that
 // signature's premise and its result is judged where it is written (SPEC 15.3.4; DECISIONS R4-M137, R4-M162). An input's owner case
@@ -52,7 +53,7 @@ public sealed partial class Binding
     // A part of the walk: the next of its Type's clauses (Clauses) and the step it resumes at.
     private record struct InputFrame(BoundType Type)
     {
-        internal (Koto? Declaration, int Next) Clauses;
+        internal (Koto? Declaration, int Next, int Slot) Clauses;
 
         internal int Step { get; set; }
     }
@@ -163,10 +164,13 @@ public sealed partial class Binding
         private bool NextPart(ref InputFrame frame)
         {
             var type = frame.Type;
-            if (this.binding.NextClause(type, ref frame.Clauses, out var clause))
+            while (this.binding.NextClause(type, ref frame.Clauses, this.at.Use, out var clause))
             {
-                this.Current = new(clause.Longer, null, clause.Shorter, clause.Equality, BorrowPattern.None);
-                return true;
+                if (!this.binding.AwaitsPublication(frame.Clauses))
+                {
+                    this.Current = new(clause.Longer, null, clause.Shorter, clause.Equality, clause.Condition);
+                    return true;
+                }
             }
 
             var step = frame.Step++;

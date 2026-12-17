@@ -17,6 +17,9 @@ public partial class OriginPremiseCatalogTest
 
     private const string Nested = "contract C\n    associate Item(a, b) is ref/(ref/i32 during a) during b\nstruct S\n    Self is C\n";
 
+    // View<s/T> {a} formed at the pair layer ref/i32 during t0 and during a0, input Origins that nothing relates.
+    private const string UseView = "func use(pt: ref/i32 during t0, pa: ref/i32 during a0) -> i32\n    let h: Option<View<ref/i32 during t0> during a0> = .None\n    return 0\n";
+
     private const string Box = "public struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\n";
 
     private const string PairHolder = "struct Holder<s/T>\n    s is ref or uniq\n    public let value: s/T\n    public init(value: s/T) => self.value = value@move\n";
@@ -82,6 +85,12 @@ public partial class OriginPremiseCatalogTest
             Nested + "func f(x: ref/i32 during a, y: ref/i32 during b, keep: uniq/(ref/i32 during b)) -> S.Item(a, b)\n    $abort(\"unused\")\n" +
                 "func g(x: ref/i32 during c, y: ref/i32 during d, keep: uniq/(ref/i32 during d)) -> i32\n    let r = f(x, y, keep)\n    return 0\n" + Main
         },
+        {
+            // R6, SPEC 8.2.3: OwnedOrigins(U) is OwnedOrigins(T), which outlive t's Origin (R2).
+            nameof(OriginPremiseRule.Identity),
+            "func f<T, U>(t: ref/T) -> i32\n    U is T\n    let u: ref/U during t = t\n    return 0\n" + Main,
+            "func f<T, U>(t: ref/T, b: ref/i32) -> i32\n    U is T\n    let u: Option<ref/U during b> = .None\n    return 0\n" + Main
+        },
     };
 
     [Theory]
@@ -100,6 +109,9 @@ public partial class OriginPremiseCatalogTest
     // compilation; B's U3 ruling 43): the row was ABorrowedLocalPlaceSuppliesItsStoredOrigins, whose clause `EdgesOf(LocalPlace) != 0`
     // held only because the library pass shared the compilation's metrics (its 19 LocalPlace edges; this program forms none). R5's edge
     // stays pinned by the rows whose programs form it (ANestedBodyKeepsLocalPlaceForItsOwnLocals, AComparisonInTheDeclaringBodyKeepsLocalPlace).
+    // No closure is formed: the library's one (o757 ruling 18, trace-s5; Storage.sliceUniq<E, R>'s premise fact, DECISIONS R7-M312) is gone
+    // since O-757 C1 and PLAN G2334 publish its `UniqRemainder<E>.init` region's value, so it reads no meet
+    // (OriginProofScalingTest.TheOriginsPremisesProveStaticAreFormedOncePerSignature).
     [Fact]
     public void ABorrowedLocalPlaceProvesItsRelationWithoutAPremise()
     {
@@ -188,22 +200,23 @@ public partial class OriginPremiseCatalogTest
     // in those cases: a fit or Type occurrence at the same slot, also nested under two binders, and never an ordinary relation of a body
     // whose binder admits a value case (A.2: `a outlives c` holds only when `s` is ref).
     [Theory]
-    [InlineData(Box + "func f<s/T>(b: ref/Box<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n    s is owner\n    return x\n", false)]
-    [InlineData(Box + "func f<s/T>(b: ref/Box<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n    s is owner or ref\n    return x\n", false)]
-    [InlineData(Box + "func f<s/T>(b: ref/Box<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n    s is ref\n    return x\n", true)]
-    [InlineData(Box + "func f<s/T>(b: ref/Box<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n    s is owner\n    return x\nfunc g(b: ref/Box<i32>) -> i32\n    var m: i32 = 5\n    let h = f<i32>\n    return h(b, m@ref)@follow\n", false)]
-    [InlineData("func f<s/T, t/U>(x: s/(t/U during b) during a, m: s/T) -> i32\n    s is owner or ref\n    t is owner or ref\n    let y: s/(t/U during b) during a = x@move\n    return 1\n", true)]
-    [InlineData("func f<s/T, t/U>(x: t/U during b, m: s/T during a) -> i32\n    s is owner or ref\n    t is owner or ref\n    let y: Option<s/(t/U during b) during a> = .None\n    return 1\n", false)]
-    [InlineData("func shorten<s/T>(x: ref/(s/T during a) during b, y: s/T during a) -> s/T during b\n    s is owner or ref\n    T is Copy\n    return y\n", true)]
-    [InlineData(Box + "func f<s/T>(b: ref/Box<s/(ref/i32 during q) during a> during c, w: s/T) -> ref/i32 during c\n    s is owner or ref\n    return b.item@follow\n", true)]
-    [InlineData(Box + "func f<s/T>(b: ref/Box<s/(ref/i32 during q) during a> during c, w: s/T, z: ref/i32 during d) -> ref/i32 during d\n    s is owner or ref\n    return b.item@follow\n", false)]
-    [InlineData(Box + Seven + "    h is ref\n    let z: ref/Box<h/H during q> during r = x\n    return y\n", true)]
-    [InlineData(Box + Seven + "    h is owner or ref\n    let z: ref/Box<h/H during q> during r = x\n    $abort(\"unused\")\n", true)]
-    [InlineData(Box + Seven + "    h is owner or ref\n    return y\n", false)]
-    public void APairSlotIsAPremiseOnlyInItsBorrowCases(string body, bool valid)
+    [InlineData(Box + "func f<s/T>(b: ref/Box<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n    s is owner\n    return x\n", 1)]
+    [InlineData(Box + "func f<s/T>(b: ref/Box<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n    s is owner or ref\n    return x\n", 1)]
+    [InlineData(Box + "func f<s/T>(b: ref/Box<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n    s is ref\n    return x\n", 0)]
+    [InlineData(Box + "func f<s/T>(b: ref/Box<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c\n    s is owner\n    return x\nfunc g(b: ref/Box<i32>) -> i32\n    var m: i32 = 5\n    let h = f<i32>\n    return h(b, m@ref)@follow\n", 1)]
+    [InlineData("func f<s/T, t/U>(x: s/(t/U during b) during a, m: s/T) -> i32\n    s is owner or ref\n    t is owner or ref\n    let y: s/(t/U during b) during a = x@move\n    return 1\n", 0)]
+    // ps196: also the owned-atom record of `s/(t/U during b)` (o757 ruling 9.2, group B, counted; SPEC 15.2.3, PLAN G2134).
+    [InlineData("func f<s/T, t/U>(x: t/U during b, m: s/T during a) -> i32\n    s is owner or ref\n    t is owner or ref\n    let y: Option<s/(t/U during b) during a> = .None\n    return 1\n", 2)]
+    [InlineData("func shorten<s/T>(x: ref/(s/T during a) during b, y: s/T during a) -> s/T during b\n    s is owner or ref\n    T is Copy\n    return y\n", 0)]
+    [InlineData(Box + "func f<s/T>(b: ref/Box<s/(ref/i32 during q) during a> during c, w: s/T) -> ref/i32 during c\n    s is owner or ref\n    return b.item@follow\n", 0)]
+    [InlineData(Box + "func f<s/T>(b: ref/Box<s/(ref/i32 during q) during a> during c, w: s/T, z: ref/i32 during d) -> ref/i32 during d\n    s is owner or ref\n    return b.item@follow\n", 1)]
+    [InlineData(Box + Seven + "    h is ref\n    let z: ref/Box<h/H during q> during r = x\n    return y\n", 0)]
+    [InlineData(Box + Seven + "    h is owner or ref\n    let z: ref/Box<h/H during q> during r = x\n    $abort(\"unused\")\n", 0)]
+    [InlineData(Box + Seven + "    h is owner or ref\n    return y\n", 1)]
+    public void APairSlotIsAPremiseOnlyInItsBorrowCases(string body, int unproven)
     {
         var codes = Check(body + Main).Codes;
-        Assert.Equal(valid ? [] : [nameof(DiagnosticCode.UnprovenOriginRelation_Kd)], codes);
+        Assert.Equal(Enumerable.Repeat(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), unproven), codes);
     }
 
     // SPEC 10.7, 15.6.1, 15.6.5 (PLAN G831): at a fit between Function Types, the implementation's pair-layer input is proven well formed
@@ -256,8 +269,12 @@ public partial class OriginPremiseCatalogTest
     [InlineData(Box + Leak + "func g(q: ref/i32) -> i32\n    let m: i32 = 5\n    let pair = leak(q, m@ref)\n    return 0\n", null)]
     [InlineData(Box + Leak + "func h(q: ref/i32) -> ref/i32 during q\n    let m: i32 = 5\n    let pair = leak(q, m@ref)\n    return pair.1\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "UnsatisfiedOriginRelation_Kd pair.1 | ComparisonLoanConflict_Kd let m: i32 = 5")]
     [InlineData(Box + "struct View<s/T> {a}\n    s is owner\n    public let b: ref/Box<s/T> during a\n", null)]
-    [InlineData(Box + "struct View<s/T> {a}\n    s is ref\n    public let b: ref/Box<s/T> during a\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
-    [InlineData(Box + "struct View<s/T> {a}\n    s is owner or ref\n    public let b: ref/Box<s/T> during a\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    // A Field's relation is View's published formation (O-757 (A); o757 ruling 9.1, design §5): the declaration is valid, and the relation
+    // of `o` is proven where View<ref/i32 during t0> is formed during a0 (the borrow case s = ref), one record there.
+    [InlineData(Box + "struct View<s/T> {a}\n    s is ref\n    public let b: ref/Box<s/T> during a\n", null)]
+    [InlineData(Box + "struct View<s/T> {a}\n    s is owner or ref\n    public let b: ref/Box<s/T> during a\n", null)]
+    [InlineData(Box + "struct View<s/T> {a}\n    s is ref\n    public let b: ref/Box<s/T> during a\n" + UseView, nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData(Box + "struct View<s/T> {a}\n    s is owner or ref\n    public let b: ref/Box<s/T> during a\n" + UseView, nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(Box + "struct View<s/T> {a, q}\n    s is ref\n    origin q outlives a\n    public let b: ref/Box<s/T during q> during a\n", null)]
     public void TheImplicitOuterOriginIsAPremiseBelowABorrowLayer(string body, string? code, string? analysis = null)
     {
@@ -319,7 +336,8 @@ public partial class OriginPremiseCatalogTest
     }
 
     // SPEC 15.2.3 (PLAN G2264): an input's, a result's and a local Place's layer over an unresolved projection is one edge, from the atom of
-    // what the projection stores, and no row keeps that atom: the premises state it, or its parts' rows stand for it.
+    // what the projection stores, and no row keeps that atom: the premises state it, or its parts' rows stand for it. P's own owned atom
+    // (O-757 C1, PLAN G2134) is another atom, whose rows are C1's.
     [Theory]
     [InlineData(nameof(OriginPremiseRule.Input), "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/P.(K).X(y) during b\n    P is K\n    return t\n")]
     [InlineData(nameof(OriginPremiseRule.Result), "func f<P>(a: ref/i32 during b, y: ref/i32) -> Option<ref/P.(K).X(y) during b>\n    P is K\n    return .None\n")]
@@ -330,7 +348,7 @@ public partial class OriginPremiseCatalogTest
         var (codes, metrics, _) = Check(program);
         Assert.Empty(codes);
         Assert.NotEqual(0, metrics.EdgesOf(Enum.Parse<OriginPremiseRule>(rule)));
-        Assert.DoesNotContain(MinimalEmissionTest.Analyze(program).Binding.Obligations, static x => x.Longer?.OwnedType is not null || x.Shorter?.OwnedType is not null);
+        Assert.DoesNotContain(MinimalEmissionTest.Analyze(program).Binding.Obligations, static x => x.Longer?.Projection is not null || x.Shorter?.Projection is not null);
     }
 
     // A program's one Closure body and its receiver input's Type as its contract states it (`R/Env during ρ`, or `Env` under owner/Self;

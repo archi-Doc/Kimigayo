@@ -37,15 +37,15 @@ public sealed partial class Binding
 
     // CloseStatics' clauses of a construction (JoinOwnerBounds) or a local declaration (SubstituteOriginEqualities), a nested one's above
     // them, and the ends they make `static` (as OriginInference.StaticClauses and Statics are a call's), read at once.
-    private readonly List<(BoundOrigin Longer, BoundOrigin Shorter, OriginRelationKoto? Clause)> staticClauses = new();
-    private readonly Dictionary<BoundOrigin, OriginRelationKoto?> statics = new(ReferenceEqualityComparer.Instance);
+    private readonly List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> staticClauses = new();
+    private readonly Dictionary<BoundOrigin, Koto?> statics = new(ReferenceEqualityComparer.Instance);
 
     // SPEC 15.3.6 ("Equalities of a local declaration or call"), 15.2.3 (the owner's O-835 (A)): `statics` becomes `static` and the ends
     // that `clauses` (`Longer outlives Shorter`: the relations of one local declaration, call or construction and the clauses that its
     // declared Types publish, from `start` on) put above it, directly or through one another, a meet once each operand is: each is equal to
     // `static`, as by a written equality. Never a borrow layer's relation nor an argument's bound; the clauses stay obligations. Each end
     // keeps the clause that put it there, which a fit to it relates (LocalRegion.StaticClause; SPEC 23.1).
-    private static void CloseStatics(Dictionary<BoundOrigin, OriginRelationKoto?> statics, List<(BoundOrigin Longer, BoundOrigin Shorter, OriginRelationKoto? Clause)> clauses, int start)
+    private static void CloseStatics(Dictionary<BoundOrigin, Koto?> statics, List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, int start)
     {
         statics.Clear();
         for (var grown = statics.TryAdd(BoundOrigin.Static, null) && clauses.Count > start; grown;)
@@ -73,7 +73,7 @@ public sealed partial class Binding
 
     // A relation for CloseStatics, `longer outlives shorter` stated by `clause`, both ways for an equality; a meet at the longer end is
     // its operands, each of which outlives the shorter end exactly when the meet does (SPEC 15.3.6).
-    private static void AddStaticClause(List<(BoundOrigin Longer, BoundOrigin Shorter, OriginRelationKoto? Clause)> clauses, BoundOrigin longer, BoundOrigin shorter, bool equality, OriginRelationKoto? clause)
+    private static void AddStaticClause(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto? clause)
     {
         Add(clauses, longer, shorter, clause);
         if (equality)
@@ -81,7 +81,7 @@ public sealed partial class Binding
             Add(clauses, shorter, longer, clause);
         }
 
-        static void Add(List<(BoundOrigin Longer, BoundOrigin Shorter, OriginRelationKoto? Clause)> clauses, BoundOrigin longer, BoundOrigin shorter, OriginRelationKoto? clause)
+        static void Add(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, BoundOrigin longer, BoundOrigin shorter, Koto? clause)
         {
             for (var i = 0; i < (longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1); i++)
             {
@@ -121,6 +121,26 @@ public sealed partial class Binding
     // A solve variable's row (SPEC 15.3.6): its polarity's bits (OriginInference.Variables: 1 a position giving an upper bound, 2 one giving
     // a lower bound) are OriginVariance's values, both Invariant, neither Unused.
     private static OriginVariance SolveRow(int polarity) => (OriginVariance)polarity;
+
+    // Whether an Origin is or holds an abstract Type's owned atom (SPEC 15.2.3; OwnedOrigin), itself or a meet's operand: a fixed Origin of
+    // the use (BoundOrigins, the solve's Conditional, CallBound).
+    private static bool HoldsOwnedAtom(BoundOrigin origin)
+    {
+        if (origin.IsOwned)
+        {
+            return true;
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (HoldsOwnedAtom(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // SPEC 15.3.6: `value` is a covariant input bound of the callee's Origin `parameter` (CollectOriginInference's covariant row), in
     // the cases `condition` names (OriginInference.Bounds).
@@ -340,7 +360,7 @@ public sealed partial class Binding
         inference.Source = default;
 
         BoundOrigin Project(BoundOrigin origin) => declaringType?.Symbol is { } owner ?
-            this.SubstituteStoredOrigin(origin, owner.Declaration, (BoundOrigin[])declaringType.OriginArguments) : origin;
+            this.SubstituteStoredOrigin(origin, owner.Declaration, OccurrenceOrigins(declaringType, [BoundOrigin.Static])) : origin;
     }
 
     // With `select`, candidate applicability: the bounds are not judged, since the Origin relations of a fit never change a selection
@@ -577,11 +597,13 @@ public sealed partial class Binding
             // whatever they prove, as in Meet: they bound nothing of what is put above it; and any joins beside limits without a candidate,
             // which may take no part (SPEC 15.3.6's exclusion, CandidateMeet), so the proof over them decides nothing (PLAN G2267). An Origin that only positions without evidence
             // name (PremiseSolved; SPEC 15.3.6, DECISIONS BU-99) takes the meet of its premises' longer ends as its upper bound, which
-            // its other bounds are then checked against. A premise only some cases require is a case limit, as a bound's above.
+            // its other bounds are then checked against. A premise only some cases require is a case limit, as a bound's above. An owned
+            // atom (SPEC 15.2.3, 15.6.4 step 3; DECISIONS R7-M422) is a fixed Origin of the use, an input end: its premise only shortens an
+            // existing bound and is never the variable's value (its premise in some cases is never written: BoundOrigins).
             for (var i = 0; (upper is not null || inference.PremiseSolved.Contains(variable)) && shortens && i < inference.WellFormed.Count; i++)
             {
                 var (longer, shorter, substitute, condition) = inference.WellFormed[i];
-                if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored &&
+                if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored && (!HoldsOwnedAtom(stored) || upper is not null) &&
                     (upper is null || this.Candidateless(upper, this.formingBody) || HasAnchor(this.OriginAtUse(stored, use, condition)) || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison, condition)))
                 {
                     folds |= !condition.IsNone && !CaseOpened(variable);
@@ -1461,9 +1483,9 @@ public sealed partial class Binding
         // Types in its instantiated inputs and result publish (Binding.AddPremiseClause), `Longer outlives Shorter` (AddStaticClause), and the variables they make
         // `static`, closed once at each solve's start (CloseStatics): each has that value (Limits, WriteOpenings), every bound judged at it,
         // and keeps the clause that fixed it, which RecordOpenings publishes for a fit to it to relate (LocalRegion.StaticClause).
-        internal List<(BoundOrigin Longer, BoundOrigin Shorter, OriginRelationKoto? Clause)> StaticClauses { get; } = new();
+        internal List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> StaticClauses { get; } = new();
 
-        internal Dictionary<BoundOrigin, OriginRelationKoto?> Statics { get; } = new(ReferenceEqualityComparer.Instance);
+        internal Dictionary<BoundOrigin, Koto?> Statics { get; } = new(ReferenceEqualityComparer.Instance);
 
         // G1128 R1.3 (i) (G147 rulings 23, 26, 29): the solve's published fact, written by each solve: the invariant variables whose own
         // equality failed (two fixed equality partners not proven equal; its record is the partners' `==`, formed by the fits) and every
