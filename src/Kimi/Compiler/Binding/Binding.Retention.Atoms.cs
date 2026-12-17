@@ -52,6 +52,11 @@ public sealed partial class Binding
         => outer is { Kind: OriginKind.Projection, Slot: ClosureValueSlot, Binder: FunctionKoto receiver } &&
             ReferenceEquals(closure?.Symbol?.Declaration, receiver) ? receiver : null;
 
+    // SPEC 15.6.4 (O-838 (A)), 15.3.5 (T3, design 3.2): whether a position of an erased signature's result lies below an exclusive layer
+    // (`below`: one crossed at or above it) reached through no shared layer and outside a callable (the result walk's HiddenWritable,
+    // which AddErasedSignature starts true): what stands there may be the lending input's storage (RetentionAtom.Lent, LendRelations).
+    private static bool Lends(in RetentionAtom at, bool below) => below && at.HiddenWritable && at.Input == CallRetention.ResultOutput;
+
     // BU-225's one predicate at a layer (PLAN G963): whether a walk that meets `type` through no shared layer and outside a callable meets
     // what lies past it so: past a pair layer only where its binder admits an exclusive Semantics (IsInvariantLayer, BU-3); past no
     // callable Type, shared layer (SharedLayer) or raw layer whose step at its position (`step`) is Shared. The atom walk narrows
@@ -207,6 +212,7 @@ public sealed partial class Binding
                 Writable = (here.Writable && this.FreshPast(type, default)) || (at.Writable && exclusive), Layer = slot ?? at.Layer, Signature = written,
                 HiddenWritable = at.HiddenWritable && this.HiddenWritableBelow(type, default),
             };
+            below = below with { Lent = Lends(below, at.Lent || exclusive) };
             this.RetentionWalk(target, below, inner, callable);
             return;
         }
@@ -238,7 +244,8 @@ public sealed partial class Binding
         at = type.Kind == BoundTypeKind.Closure ? at with { Place = at.Place | RetentionPlace.Captured, Signature = Below(at.Signature, null) } : at;
         type = type.Kind == BoundTypeKind.Closure ? this.ClosureEnvironment(type) : type;
         var writable = at.Writable && variance == OriginVariance.Invariant;
-        var layer = this.BorrowReferent(type, out var outer, out _) is not null ? outer ?? at.Layer : at.Layer;
+        var borrow = this.BorrowReferent(type, out var outer, out var exclusive) is not null;
+        var layer = borrow ? outer ?? at.Layer : at.Layer;
         var inside = callable || IsCallable(type);
         var shared = SharedLayer(type);
         if (type is { IsPointer: true } && !inside)
@@ -257,6 +264,7 @@ public sealed partial class Binding
             Layer = layer, Writable = !inside && ((at.Writable && !shared) || (writable && this.FreshPast(type, default))), Place = past ? at.Place | RetentionPlace.Shared : at.Place,
             HiddenWritable = at.HiddenWritable && !callable && !at.Shared && this.HiddenWritableBelow(type, default),
         };
+        below = below with { Lent = Lends(below, at.Lent || (borrow && exclusive)) };
         for (var i = 0; i < type.Components.Count; i++)
         {
             var component = below with { Signature = Below(at.Signature, DeclaredComponent(at.Signature, type, i)) };
@@ -350,11 +358,12 @@ public sealed partial class Binding
     // and whether the walk met it through no shared layer and outside a callable (HiddenWritable, PLAN G963, BU-225: narrowed at each
     // layer by HiddenWritableBelow, false past a shared borrow or handle, a raw layer stepping Shared or a pair layer admitting no
     // exclusive case, and inside a callable Type; the condition on which the storage walk enters a state, StorageAt.HiddenWritable), which
-    // says for a carrier that what its instances hide is written. `Own`: it lies in the binding of an abstract Type of the callee's own
-    // declaration (Hides), set on a kept atom; JoinLent's test, for an erased callee with a declaration.
+    // says for a carrier that what its instances hide is written (for an erased signature's result: lent). `Own`: it lies in the binding of
+    // an abstract Type of the callee's own declaration (Hides), set on a kept atom; JoinLent's test, for an erased callee with a declaration.
+    // `Lent`: an erased signature's result atom below an exclusive layer reached through no shared layer (Lends; LendRelations).
     private readonly record struct RetentionAtom(
         int Input, RetentionKind? Kind, bool Writable, BoundOrigin? Origin, BoundType? Carrier, BoundOrigin? Layer, RetentionPlace Place = RetentionPlace.None,
-        BoundType? Signature = null, bool HiddenWritable = false, bool Own = false)
+        BoundType? Signature = null, bool HiddenWritable = false, bool Own = false, bool Lent = false)
     {
         public bool Shared => (this.Place & RetentionPlace.Shared) != 0;
 

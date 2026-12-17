@@ -813,8 +813,9 @@ public sealed partial class Binding
             this.RetentionInput(inputs[i], i, declared: null);
         }
 
-        var result = new RetentionAtom(CallRetention.ResultOutput, RetentionKind.Value, Writable: false, null, null, null);
+        var result = new RetentionAtom(CallRetention.ResultOutput, RetentionKind.Value, Writable: false, null, null, null, HiddenWritable: true);
         this.RetentionWalk(signature.Components[1], result, OriginVariance.Covariant, callable: false); // An erased signature has no declared counterpart.
+        this.LendRelations(environment, start, entry, rule);
         if (entry.Row == HandedRow.Conformance)
         {
             this.retentionEvidence.Clear();
@@ -828,6 +829,58 @@ public sealed partial class Binding
 
         atoms.RemoveRange(start, atoms.Count - start);
         this.retentionRawSources.RemoveRange(raws, this.retentionRawSources.Count - raws);
+    }
+
+    // SPEC 15.6.4 ("where the result of such a callable, or a part of it, may be an exclusive borrow formed within an input's storage,
+    // that storage keeps whatever the body or a handed callable may write there", O-838 (A)), 15.3.5 (T3, design 3.2): what stands below
+    // an exclusive layer of the entry's result is the lending input's storage, not a copy, so each fixed Origin of the result there (Lent:
+    // its AtomNode) and each carrier of it reached through no shared layer (HiddenWritable: its ReachedNode, which may hide such a layer)
+    // outlives each fixed writable atom of each input that the entry's record's Result keeps (every input for an entry with no record), as
+    // AddErasedRelations' writable ends: an Origin's or a carrier's AtomNode where it is writable, a carrier's ReachedNode where its hidden
+    // storage is written. Under `rule`, the entry's: Handed edges only the Whole closure (the gate's) follows. A shared input has no
+    // writable atom, so it lends nothing; for a record-less entry every path through a lent atom already runs from its inputs to its
+    // writable atoms (AddErasedRelations), so it adds no reach. Beside both branches of AddErasedSignature: a known Self lends too.
+    private void LendRelations(OriginPremiseEnvironment environment, int start, in HandedCallable entry, OriginPremiseRule rule)
+    {
+        var (atoms, binder, record) = (this.retentionAtoms, entry.Binder, entry.Record);
+        for (var i = start; i < atoms.Count; i++)
+        {
+            if (atoms[i].Input != CallRetention.ResultOutput || !IsFixed(atoms[i], binder) || !(atoms[i].Lent || atoms[i] is { HiddenWritable: true, Carrier: not null }))
+            {
+                continue;
+            }
+
+            for (var j = start; j < atoms.Count; j++)
+            {
+                if (atoms[j].Input < 0 || (record is not null && Row(record.Result, atoms[j].Input) == RetentionKind.None) || !IsFixed(atoms[j], binder))
+                {
+                    continue;
+                }
+
+                if (atoms[j].Writable)
+                {
+                    Lend(atoms[i], this.AtomNode(environment, atoms[j]));
+                }
+
+                if (atoms[j] is { HiddenWritable: true, Carrier: { } carrier })
+                {
+                    Lend(atoms[i], this.ReachedNode(environment, carrier));
+                }
+            }
+        }
+
+        void Lend(in RetentionAtom lent, int shorter)
+        {
+            if (lent.Lent)
+            {
+                AddPremiseEdge(environment, this.AtomNode(environment, lent), shorter, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+            }
+
+            if (lent is { HiddenWritable: true, Carrier: { } carrier })
+            {
+                AddPremiseEdge(environment, this.ReachedNode(environment, carrier), shorter, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+            }
+        }
     }
 
     // SPEC 8.2.3, 8.6.1 (design-t 13.3): a Contract argument is invariant, so at a Self with no abstract part the premise's reference and

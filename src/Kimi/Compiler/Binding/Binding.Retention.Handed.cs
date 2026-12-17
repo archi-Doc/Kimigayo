@@ -22,8 +22,9 @@ public sealed partial class Binding
 
     // Compose's values (design-t 5.4, 13.1): the contract's inputs (Callable -1, Row null), then, per callable with a record, its result
     // (the record's Result row) and each storage its record says it may write through an argument, a bound's call receiver at parameter 0
-    // among them (G2401's Rule E: SPEC 15.6.4, "including storage reached through a Closure's captures") (Own, each Reached entry), each
-    // with its declared Type (null: the Abstract entry, which no part shows) and the row that gives what it keeps in itself.
+    // among them (G2401's Rule E: SPEC 15.6.4, "including storage reached through a Closure's captures") (Own, each Reached entry), and,
+    // after the fixpoint, a lent place per exclusive layer of its result (LentPlaces, T3), each with its declared Type (null: the Abstract
+    // entry, which no part shows) and the row that gives what it keeps in itself (none for a lent place).
     private readonly List<(BoundType? Declared, int Callable, StorageRetention? Row)> retentionValues = new();
     private readonly List<RetentionKind[]> retentionKeeps = new(); // Per value: what it keeps in itself, one read below and deeper (In, Below, Deep; each per input).
     private readonly List<(int Callable, int Argument, int Value, int Reads, int Depth)> retentionLinks = new(); // A value at `Reads` reads is a part of an argument's Type at `Depth` (Meets).
@@ -145,6 +146,58 @@ public sealed partial class Binding
             foreach (var (k, start) in this.retentionComposed)
             {
                 changed |= this.Give(k, start, inputs);
+            }
+        }
+
+        this.LentPlaces(inputs);
+    }
+
+    // SPEC 15.6.4 ("where the result of such a callable, or a part of it, may be an exclusive borrow formed within an input's storage,
+    // that storage keeps whatever the body or a handed callable may write there", O-838 (A)), 15.3.5 (T3, design 3.1): per callable with
+    // a record and each exclusive layer of its result's Declared Type (Parts; an abstract referent included), the lent place: an Abstract
+    // entry (Declared null, no row) keeping what each value keeps at every part of it that meets the layer's referent (Meets; a composed
+    // value's part that holds no Loan aside, as Links): the body's writes and a handed writer's alike. Bring places it where a storage's
+    // part is hidden, and the gate picks the lending input's storage by AddErasedSignature's lent relation (LendRelations). Nothing reads a
+    // lent place but Bring, so it is computed once, after the fixpoint, over the values before it; a bare abstract result part has none
+    // (the body cannot write into what it hides), only the relation.
+    private void LentPlaces(int inputs)
+    {
+        var count = this.retentionValues.Count;
+        foreach (var (k, _) in this.retentionComposed)
+        {
+            var (from, parts, _) = this.Parts(this.retentionHanded[k].Declared!.Components[1]);
+            for (var q = from; q < from + parts; q++)
+            {
+                if (this.BorrowReferent(this.retentionPartList[q].Part, out _, out var exclusive) is not { } referent || !exclusive)
+                {
+                    continue;
+                }
+
+                var keep = new RetentionKind[inputs];
+                for (var x = 0; x < count; x++)
+                {
+                    if (this.retentionValues[x].Declared is not { } value)
+                    {
+                        continue;
+                    }
+
+                    var (start, size, _) = this.Parts(value);
+                    for (var p = start; p < start + size; p++)
+                    {
+                        var (part, reads) = this.retentionPartList[p];
+                        if ((x >= inputs && HoldsNoLoan(part)) || !this.Meets(part, referent))
+                        {
+                            continue;
+                        }
+
+                        for (var i = 0; i < inputs; i++)
+                        {
+                            keep[i] |= Read(this.retentionKeeps[x], inputs, 0, i, reads);
+                        }
+                    }
+                }
+
+                this.AddValue(null, k, null, keep);
             }
         }
     }
