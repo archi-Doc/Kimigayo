@@ -78,6 +78,10 @@ public sealed partial class Binding
         return this.ModuleScope(node);
     }
 
+    // A function declared in a definition's body (a function's, a Closure's or an accessor's): its Constraints bind after the formations
+    // (BindBodyFunctionConstraints). A root function's stay with BindConstraints' later steps (its associated bindings, PrepareAssociatedBindings).
+    private static bool BodyFunction(FunctionKoto function) => HirTables.Symbol(function) is { DeclaringBody.Definition: not null };
+
     private static ConstraintProof NegateProof(ConstraintProof value) => value switch
     {
         ConstraintProof.Proven => ConstraintProof.Refuted,
@@ -410,7 +414,10 @@ public sealed partial class Binding
                 var node = this.nodes[i];
                 if (node is FunctionKoto function && pass != 1)
                 {
-                    this.BindFunctionConstraints(function, pass);
+                    if (!BodyFunction(function))
+                    {
+                        this.BindFunctionConstraints(function, pass); // A body's function's: BindBodyFunctionConstraints.
+                    }
                 }
                 else if (node is DeclarationContainerKoto container && pass != 2)
                 {
@@ -469,6 +476,40 @@ public sealed partial class Binding
         this.CheckExpandingRecursion();
         this.bindingConstraintTypes = false;
         this.ValidateConstraintProjectionAccess();
+    }
+
+    // SPEC 15.3.4, 9.3 (PLAN G2426): a body's function's Constraints bind with its rank, after the formations are published and before its
+    // header, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
+    // passes 0 and 2 over those functions, under its Constraint-Type state, then their scopes' Contract premises (ExpandContractPremises').
+    private void BindBodyFunctionConstraints()
+    {
+        var binding = this.bindingConstraintTypes;
+        this.bindingConstraintTypes = true;
+        try
+        {
+            for (var pass = 0; pass < 3; pass += 2)
+            {
+                for (var i = 0; i < this.nodes.Count; i++)
+                {
+                    if (this.nodes[i] is FunctionKoto function && BodyFunction(function))
+                    {
+                        this.BindFunctionConstraints(function, pass);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            this.bindingConstraintTypes = binding;
+        }
+
+        for (var i = 0; i < this.nodes.Count; i++)
+        {
+            if (this.nodes[i] is FunctionKoto function && function.TypeConstraints.Count != 0 && BodyFunction(function))
+            {
+                this.ExpandScopeContractPremises(this.scopes[function]);
+            }
+        }
     }
 
     // A function's Constraint clauses of BindConstraints' pass `pass` (0 or 2).
