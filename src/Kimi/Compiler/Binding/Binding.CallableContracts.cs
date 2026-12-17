@@ -83,9 +83,9 @@ public sealed partial class Binding
             // the written parts; a result that one side lacks takes the required part's place (the verdict is Unknown), a `Never` result is
             // compared as the required result (CompatibleResult); then the walk's Function arm fits the members and owes the rows
             // (ContractRelations.Owe), the result premises, a getter's too, under the conformance (SPEC 15.3.7, 11.9.1). R7-C3 (C-f4;
-            // design §3, J3; SPEC 8.2.3, 8.6.3): the walk reads each pair in the comparison's one view, the requirement's premises at this
-            // conformance (`scope`), both sides in their form there (`formed`); the slots' correspondence above and the solve read the
-            // Types as given.
+            // design §3, J3; SPEC 8.2.3, 8.6.3; DECISIONS BU-209): the walk forms the root's pair in the comparison's one view, its relation
+            // scope, the requirement's premises at this conformance (`scope`), and compares against the required side formed there
+            // (`formed`); the slots' correspondence above and the solve read the Types as given.
             for (int i = 0, j = 0; i < requirement.InputCount; i++)
             {
                 if (requirement.Input(i) is null)
@@ -98,13 +98,13 @@ public sealed partial class Binding
                     return OwedContract.Refused;
                 }
 
-                (written[j], demanded[j]) = (this.ClassForm(actual, scope, out _), this.ClassForm(demanded[j], scope, out _));
+                (written[j], demanded[j]) = (actual, this.ClassForm(demanded[j], scope, out _));
                 j++;
             }
 
             var formed = this.RequirementComparison(demanded.AsSpan(0, count), expected is null ? null : this.ClassForm(expected, scope, out _), requirement.Binder, scope);
             var place = formed.Expected!.Components[1];
-            var result = produced is not null && expected is not null && Translate(produced) is { } translated ? this.ClassForm(translated, scope, out _) : null;
+            var result = produced is not null && expected is not null ? Translate(produced) : null;
             var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [count == 0 ? BoundType.Unit : this.types.Tuple(written.AsSpan(0, count)), result is null ? place : CompatibleResult(result, place)]);
             var owed = this.CompareContracts(new(signature, implementation.Binder, declaringType, pairs, origins, inputs) { Conforming = conformance }, formed, requirement.Binder, OriginPart.Judged, held);
             return result is null && owed.Proof == ConstraintProof.Proven ? OwedContract.Rests : owed;

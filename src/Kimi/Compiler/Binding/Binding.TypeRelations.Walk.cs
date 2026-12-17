@@ -10,7 +10,8 @@ namespace Kimi.Compiler;
 //   nesting when it has a Binding.
 // - Inputs: the walk's owner, the Binding whose member made it (always the maker), which decides its outer-Origin fits and Origin
 //   argument variances; the query: the premises reader, the Binding and use whose premises and Origins the Origin part reads, and in
-//   whose view the root's two sides are formed (ClassForm, R7-C2c2 c2-4b's J3; none: the relation as written), which Origin bindings
+//   whose view, with the root's comparison, the root's two sides are formed (ClassForm, R7-C2c2 c2-4b's J3, in the relation's scope:
+//   RelationScope, DECISIONS BU-209; none: the relation as written), which Origin bindings
 //   count (OriginPart) and the row sink of a reader of a comparison's region conjuncts (CallableInstance.Rows: its root comparisons
 //   take it, a nested one inherits its enclosing comparison's; none: such a conjunct is not proven).
 // - Outputs: whether the relation holds and, when it does not, its first failure where the walk found it (ComparisonFailure), which the
@@ -324,7 +325,7 @@ public sealed partial class Binding
             if (this.fitQuery == 0)
             {
                 // The root's call: the walk's queries (Intake) end with it; a walk is fitted once.
-                (actual, expected) = this.Intake(actual, expected);
+                (actual, expected) = this.Intake(actual, expected, instance);
                 (this.scoped, this.heldMark) = (instance.Scope is not null, this.owner.heldPairs);
                 try
                 {
@@ -382,14 +383,14 @@ public sealed partial class Binding
 
         // SPEC 10.7, 15.3.7, 15.6.1 (RR-1 c2 design 0.1, 2.1 (W)): a whole-contract comparison rooted at the walk's Function arm, the
         // implementation `contract` against `comparison`'s required signature, as a nested comparison is compared; the root's queries open
-        // and end here, its pair formed once in the use's view as a root's is (Intake, Form; J3), and a held part makes it Unknown (Held).
+        // and end here, its pair formed once in its relation scope as a root's is (Intake, Form; J3), and a held part makes it Unknown (Held).
         internal bool Compare(in ComparedContract contract, in CallableInstance comparison)
         {
             this.fitQuery = this.owner.fittingParts.Begin(this.owner.storageVersion);
             (this.scoped, this.heldMark) = (comparison.Scope is not null, this.owner.heldPairs);
             try
             {
-                var (signature, _) = this.Form(contract.Signature, comparison.Expected!);
+                var (signature, _) = this.Form(contract.Signature, comparison.Expected!, comparison);
                 return this.FunctionFits(false, contract with { Signature = signature }, comparison) && !this.Held;
             }
             finally
@@ -400,8 +401,10 @@ public sealed partial class Binding
 
         // The root's pair in its class's form, formed once (Intake's formation), which the walk's reader may read before the root's call
         // (PLAN G2357: JudgeCallFit's Origin gate decides by it whether to walk at all), so no reader forms a pair of its own. A later
-        // call returns the formed pair. Opens no query and publishes nothing: the root's call does (Intake).
-        internal (BoundType Actual, BoundType Expected) Form(BoundType actual, BoundType expected)
+        // call returns the formed pair. Opens no query and publishes nothing: the root's call does (Intake). The view is the relation's scope
+        // (Binding.RelationScope, DECISIONS BU-209): the root comparison's own, a conformance scope, else the use's; a comparison's use is
+        // the Contract's requirement, whose own scope a conformance's pair is not in (SPEC 8.6.3, 8.8.2).
+        internal (BoundType Actual, BoundType Expected) Form(BoundType actual, BoundType expected, in CallableInstance comparison)
         {
             if (this.formed)
             {
@@ -414,7 +417,7 @@ public sealed partial class Binding
             {
                 // The judge decides its domain (R7-C3, C-b: SPEC 8.2.3's abstract Types) before it reads the use's scope, once for the
                 // pair (F's C2 ruling 317 (4)).
-                var view = judge.ConstraintScope(at);
+                var view = judge.RelationScope(at, comparison)!;
                 this.root = (judge.ClassForm(actual, view, out _), judge.ClassForm(expected, view, out _));
             }
 
@@ -477,16 +480,16 @@ public sealed partial class Binding
         }
 
         // R7-C2c2 c2-4b (design R4.12b, J3), F's C2 ruling 315: the relation's one intake, the one formation of the root's pair: at a use,
-        // its two sides in their class's form in the use's view (SPEC 8.2.3: all Type checking in the scope treats identical Types as one
+        // its two sides in their class's form in the relation's view (SPEC 8.2.3: all Type checking in the scope treats identical Types as one
         // Type), the Completion unthreaded (ClassForm's contract; R7-C3: the judge decides its domain); nested parts are parts of formed
         // Types. Without a use (SameStructuralPart, IsSubtype) the walk reads no premise and compares as written. The first recording walk
         // after its reader opened the facts publishes the root pair with them (comparisonRoot), so no reader of the parts or facts forms a
         // pair of its own.
-        private (BoundType Actual, BoundType Expected) Intake(BoundType actual, BoundType expected)
+        private (BoundType Actual, BoundType Expected) Intake(BoundType actual, BoundType expected, in CallableInstance comparison)
         {
             this.fitQuery = this.owner.fittingParts.Begin(this.owner.storageVersion);
             this.partQuery = this.parts is null ? 0 : this.binding!.enteredParts.Begin(this.binding.storageVersion);
-            this.Form(actual, expected);
+            this.Form(actual, expected, comparison);
             if (this.facts is not null && this.owner.comparisonRoot.Actual is null)
             {
                 this.owner.comparisonRoot = this.root;
