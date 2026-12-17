@@ -181,20 +181,20 @@ public sealed partial class Binding
         return node is not IdentifierNameKoto;
     }
 
-    // Whether a declared signature names a per-call input or a universal Origin of `binder`: a test of its Origin summary's Nodes, which
-    // raw layers' Origins are not (Binding.OriginSummaries).
-    private bool HasUnsubstitutedInput(BoundType type, Koto binder)
+    // Whether a declared signature names a per-call input or a universal Origin of `binder` at the binder's own level: LacksImage without
+    // images, entered at the signature's members, since the signature itself quantifies `binder`'s inputs (RR-1 c2 design 2.4).
+    private bool HasUnsubstitutedInput(BoundType signature, Koto binder)
     {
-        var nodes = this.SummaryOf(type).Nodes;
-        for (var i = 0; i < nodes.Length; i++)
+        var inputs = signature.Components[0].Components;
+        for (var i = 0; i < inputs.Count; i++)
         {
-            if (nodes[i].Kind is OriginKind.Input or OriginKind.Parameter && ReferenceEquals(nodes[i].Binder, binder))
+            if (this.LacksImage(inputs[i], binder, []))
             {
                 return true;
             }
         }
 
-        return false;
+        return this.LacksImage(signature.Components[1], binder, []);
     }
 
     // Whether a result names an environment binding of the closure `function` or its call receiver Origin ρ, so it depends on the

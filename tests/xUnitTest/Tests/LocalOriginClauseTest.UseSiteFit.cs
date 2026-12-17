@@ -66,8 +66,10 @@ public partial class LocalOriginClauseTest
         { "veqi", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a == c\n    return 0\nfunc outer(p: ref/i64) -> i32\n    let x = p\n    let f: (uniq/(ref/i64 during x), uniq/(ref/i64 during p)) -> i32 = eqi\n    return 0\n", string.Empty },
         // invalid: `q == p` is not proven. PLAN G913's Revision 2 names the first failing bound, `p outlives q` (the owner's O-348 (a));
         // with PLAN G492-a (iii)'s comparison the record is the equality, `p == q` on (iii) alone, and in the joint landing with (ii),
-        // where x's slot is its region in the comparison (O-363 (a)), named as held: the Middle's text (board C-350, 11-17 22:35).
-        { "veqin", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a == c\n    return 0\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    let x = q\n    let f: (uniq/(ref/i64 during x), uniq/(ref/i64 during p)) -> i32 = eqi\n    return 0\n", "UnprovenOriginContract_Kd@6:72 the 2nd parameter requires p == the omitted Origin of x, which is not proven" },
+        // where x's slot is its region in the comparison (O-363 (a)), named as held: the Middle's text (board C-350, 11-17 22:35). The walk's
+        // Function arm writes the implementation's part on the fit's actual side, so the omitted Origin of x comes first, as in a nested
+        // comparison (RR-1 c2, 2e's remainder: a Q13 text move, F's ruling of 12-17 05:4x).
+        { "veqin", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a == c\n    return 0\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    let x = q\n    let f: (uniq/(ref/i64 during x), uniq/(ref/i64 during p)) -> i32 = eqi\n    return 0\n", "UnprovenOriginContract_Kd@6:72 the 2nd parameter requires the omitted Origin of x == p, which is not proven" },
 
         // An invariant part the relation meets reversed (`uniq/X` in R's contravariant slot, SPEC 15.3.5): its facts are those of the
         // root walk, which passes it in the fit's orientation (R7-T3 R2), a Function Type's one oriented comparison included (10.7); an
@@ -82,9 +84,9 @@ public partial class LocalOriginClauseTest
         { "e3fw", Reader + "func f(a: ref/i32, b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq/((ref/i32 during a) -> i32) during p>) -> i32\n    origin q outlives p\n    origin a == b\n    origin b outlives q\n    let r: R<uniq/((ref/i32 during b) -> i32) during q> = r0@move\n    return 0\n", string.Empty },
         // invalid: e3f's comparison through a returned value (the relation's orientation, `a == b`).
         // F-H-11 (R7-O1 H): the contract record prints the use-site fit's orientation, as that row states it. The result Type's
-        // `b outlives q` is a held Function Type's fixed Origin no whole-contract comparison proves yet: the located limit at the
-        // result's borrow layer (SPEC 15.6.1; R7-O3 O3-B2, F's ruling O3-24; UnprovenOriginRelation_Kd there before).
-        { "e3fr", Reader + "func f(a: ref/i32, b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq/((ref/i32 during a) -> i32) during p>) -> R<uniq/((ref/i32 during b) -> i32) during q>\n    origin q outlives p\n    return r0@move\n", "Unsupported_Kd@5:111|UnprovenOriginContract_Kd@7:12 the 1st parameter requires a == b, which is not proven" },
+        // `b outlives q`, a held Function Type's fixed Origin, is a premise of the body and each use proves it (SPEC 15.6.1; PLAN G1337,
+        // RR-1 c2 commit 4; the located limit before).
+        { "e3fr", Reader + "func f(a: ref/i32, b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq/((ref/i32 during a) -> i32) during p>) -> R<uniq/((ref/i32 during b) -> i32) during q>\n    origin q outlives p\n    return r0@move\n", "UnprovenOriginContract_Kd@7:12 the 1st parameter requires a == b, which is not proven" },
         // invalid: a per-call input against a fixed one: the Function Types do not relate both ways (PLAN G900), and the declared
         // Type needs `b outlives q`.
         { "rq1", Reader + "func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq/((ref/i32) -> i32) during p>) -> i32\n    origin q outlives p\n    let r: R<uniq/((ref/i32 during b) -> i32) during q> = r0@move\n    return 0\n", "UnprovenOriginRelation_Kd@7:14 requires b outlives q, which is not proven|UnprovenOriginContract_Kd@7:59 the 1st parameter requires b == the omitted Origin of ref/i32, which is not proven" },
@@ -98,9 +100,9 @@ public partial class LocalOriginClauseTest
         { "rq1a", Reader + "func g(b: ref/i32, q: ref/i32, r: R<uniq/((ref/i32 during b) -> i32) during q>) -> i32\n    origin b outlives q\n    return 0\nfunc f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq/((ref/i32) -> i32) during p>) -> i32\n    origin q outlives p\n    origin b outlives q\n    return g(b, q, r0@move)\n", "UnprovenOriginContract_Kd@11:20 the 1st parameter requires b == the omitted Origin of ref/i32, which is not proven" },
         // invalid: rq1a through a `var` local.
         { "rq1av", Reader + "func g(b: ref/i32, q: ref/i32, r: R<uniq/((ref/i32 during b) -> i32) during q>) -> i32\n    origin b outlives q\n    return 0\nfunc f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq/((ref/i32) -> i32) during p>) -> i32\n    origin q outlives p\n    origin b outlives q\n    var r1 = r0@move\n    return g(b, q, r1@move)\n", "UnprovenOriginContract_Kd@12:20 the 1st parameter requires b == the omitted Origin of ref/i32, which is not proven" },
-        // invalid: rq1's pair through a returned value. The result Type's `b outlives q` is the located limit, as e3fr's (SPEC 15.6.1;
-        // R7-O3 O3-B2, F's ruling O3-24; UnprovenOriginRelation_Kd there before).
-        { "rq1r", Reader + "func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq/((ref/i32) -> i32) during p>) -> R<uniq/((ref/i32 during b) -> i32) during q>\n    origin q outlives p\n    return r0@move\n", "Unsupported_Kd@5:90|UnprovenOriginContract_Kd@7:12 the 1st parameter requires b == the omitted Origin of ref/i32, which is not proven" },
+        // invalid: rq1's pair through a returned value. The result Type's `b outlives q` is a premise of the body, as e3fr's (SPEC 15.6.1;
+        // PLAN G1337, RR-1 c2 commit 4; the located limit before).
+        { "rq1r", Reader + "func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq/((ref/i32) -> i32) during p>) -> R<uniq/((ref/i32 during b) -> i32) during q>\n    origin q outlives p\n    return r0@move\n", "UnprovenOriginContract_Kd@7:12 the 1st parameter requires b == the omitted Origin of ref/i32, which is not proven" },
         // invalid: rq1 mirrored (the declared Function Type per-call): the Function Types' inequality; the declared Type relates no
         // per-call Origin to `q` (SPEC 15.2.3).
         { "rq2", Reader + "func f(b: ref/i32, p: ref/i32, q: ref/i32, r0: R<uniq/((ref/i32 during b) -> i32) during p>) -> i32\n    origin q outlives p\n    let r: R<uniq/((ref/i32) -> i32) during q> = r0@move\n    return 0\n", "UnprovenOriginContract_Kd@7:50 the 1st parameter requires b == the omitted Origin of ref/i32, which is not proven" },
