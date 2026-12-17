@@ -740,7 +740,7 @@ public sealed partial class Binding
             {
                 if (HirTables.TypeOf(function.Parameters[p].Type) is { } pattern && this.StoredType(pattern, formed) is { StoresOrigin: true } stored)
                 {
-                    foreach (var premise in new WellFormedPremises(this, pattern, arguments, stored, null, WellFormedSubject.Bounds, null, call, default))
+                    foreach (var premise in new WellFormedPremises(this, pattern, arguments, stored, null, null, WellFormedSubject.Bounds, null, call, default))
                     {
                         // SPEC 10.8: an Origin the constructor quantifies is no bound for the construction's (as CollectOriginInference's).
                         // A premise whose shorter end a Type argument gives (no Outer) bounds no slot.
