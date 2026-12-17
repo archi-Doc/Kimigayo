@@ -2357,42 +2357,78 @@ public sealed partial class Binding
         var mask = this.EveryBorrow(binder);
         var (k, u) = (borrows & mask, (conditions & mask).Less(borrows));
         var ends = (Value: this.CaseStrongest(member, variable, body, set), Every: default(BoundOrigin));
-        var top = u.IsNone ? ends.Value : CaseEnd(u);
-        var (exact, dominates) = (true, true); // over each non-empty s within u, u first, descending: u less each step of Next ascending
-        for (var step = BorrowPattern.None; u.Less(step) is { IsNone: false } s && ends.Value is not null; step = step.Next(u))
-        {
-            if ((s == u ? top : CaseEnd(s)) is not { } value)
-            {
-                ends.Value = null;
-                break;
-            }
-
-            exact = exact && this.ProvesOriginOutlives(ends.Value, value, binder, this.formingBody, k | s);
-            dominates = dominates && (s == u || this.ProvesOriginOutlives(top!, value, binder, this.formingBody, k | s));
-        }
-
-        // Exact: each case's candidate outlives L_k, so the two are one Origin in every case, and Every is the one object a `let` member's
-        // publication compares (PLAN G1584 P1).
         if (ends.Value is { } lower)
         {
-            ends.Every = exact ? lower : dominates && this.ProvesOriginOutlives(top!, lower, binder, this.formingBody, k) ? top : null;
+            // Exact: each case's candidate outlives L_k, so the two are one Origin in every case, and Every is the one object a `let`
+            // member's publication compares (PLAN G1584 P1).
+            var cases = new LetCases(this, member, variable, body, borrows, k, lower);
+            var top = u.IsNone ? (lower, lower) : cases.End(u);
+            var (all, _, every) = this.RequestEnds((lower, lower), top, top, k, u, ref cases);
+            ends = (all ? lower : null, all ? every.End : null);
         }
 
         this.caseSets[set] = this.caseSets[set] with { Ends = ends };
         return ends;
+    }
 
-        // The candidate of case k | s, null with none or where it is a meet of upper bounds not proven to outlive L_k there.
-        BoundOrigin? CaseEnd(BorrowPattern s)
+    // SPEC 15.3.6, 15.6.5, 8.15.2 (plan-r9 §5.3: a request over the cases above its least one; the owner's O-758, case interpretation): over
+    // the cases k | s for each non-empty s within u, k | u first (its candidate `top`), then descending (u less each step of Next ascending),
+    // stopping at the first case with no candidate: whether every case has one (All); whether the request's ceiling, read in that case
+    // (LeastIn), outlives each case's candidate there (Exact); and the candidate in every case: `least`, the candidate at k, where Exact, else
+    // `high`, k | u's as the fallback's one Origin, where it outlives each and `least` (Every); none otherwise. The one request loop of a `let`
+    // close (LowerEnds) and the walk (ChainCandidate), which read each case's candidate and compare two of them through `cases`; each caller
+    // reads `top` and `high` before it, in its own read order.
+    private (bool All, bool Exact, (BoundOrigin? End, BoundOrigin? Read) Every) RequestEnds<TCases>(
+        (BoundOrigin? End, BoundOrigin? Read) least, (BoundOrigin? End, BoundOrigin? Read) top, (BoundOrigin? End, BoundOrigin? Read) high, BorrowPattern k, BorrowPattern u, ref TCases cases)
+        where TCases : struct, IRequestCases
+    {
+        var (exact, dominates) = (true, true);
+        for (var step = BorrowPattern.None; u.Less(step) is { IsNone: false } s; step = step.Next(u))
         {
-            var at = this.CaseSet(member, variable, body, borrows | s);
-            if (this.CaseLowers(at, variable, body))
+            var end = s == u ? top : cases.End(s);
+            if (end.End is null)
             {
-                return this.CaseStrongest(member, variable, body, at);
+                return (false, false, default);
             }
 
-            return this.CaseValue(at, variable, body) is { } meet && this.InTurn(meet, body, borrows | s) is var read
-                && ends.Value is { } least && this.ProvesOriginOutlives(read, least, binder, this.formingBody, k | s) ? read : null;
+            exact = exact && cases.Outlives(cases.LeastIn(s), end, k | s);
+            dominates = dominates && (s == u || cases.Outlives(high, end, k | s));
         }
+
+        return (true, exact, exact ? least : dominates && cases.Outlives(high, least, k) ? high : default);
+    }
+
+    // The cases of a request (RequestEnds): the candidate of case k | s with what it is compared as, none where there is none; the request's
+    // ceiling read in that case, the left side of the exact test (LeastIn); and whether one candidate outlives another in a case.
+    private interface IRequestCases
+    {
+        (BoundOrigin? End, BoundOrigin? Read) End(BorrowPattern s);
+
+        (BoundOrigin? End, BoundOrigin? Read) LeastIn(BorrowPattern s);
+
+        bool Outlives((BoundOrigin? End, BoundOrigin? Read) a, (BoundOrigin? End, BoundOrigin? Read) b, BorrowPattern borrows);
+    }
+
+    // A `let` close's cases (LowerEnds) above k, `borrows & mask`, with L_k `least`: the candidate of case k | s as its case variable reads
+    // there (CaseLowers), its strongest lower bound (CaseStrongest) or its upper bounds' meet read in turn where it is proven to outlive L_k
+    // there, and none otherwise; L_k in every case (LeastIn); each compared as itself, through the forming body's premises.
+    [Transitional("RS-7f c2", Reason = "LowerEnds goes with the exact per-case value (M's ruling 14.2)")]
+    private readonly struct LetCases(Binding binding, BoundOrigin member, int variable, Koto? body, BorrowPattern borrows, BorrowPattern k, BoundOrigin least)
+        : IRequestCases
+    {
+        public (BoundOrigin? End, BoundOrigin? Read) End(BorrowPattern s)
+        {
+            var at = binding.CaseSet(member, variable, body, borrows | s);
+            var value = binding.CaseLowers(at, variable, body) ? binding.CaseStrongest(member, variable, body, at)
+                : binding.CaseValue(at, variable, body) is { } meet && binding.InTurn(meet, body, borrows | s) is var read
+                    && binding.ProvesOriginOutlives(read, least, member.Binder!, binding.formingBody, k | s) ? read : null;
+            return (value, value);
+        }
+
+        public (BoundOrigin? End, BoundOrigin? Read) LeastIn(BorrowPattern s) => (least, least);
+
+        public bool Outlives((BoundOrigin? End, BoundOrigin? Read) a, (BoundOrigin? End, BoundOrigin? Read) b, BorrowPattern borrows)
+            => binding.ProvesOriginOutlives(a.Read!, b.Read!, member.Binder!, binding.formingBody, borrows);
     }
 
     // SPEC 15.3.6's contravariant candidate of the case variable at `set`, `member`'s, of `variable`, in its case: the strongest of the

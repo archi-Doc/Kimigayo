@@ -323,8 +323,11 @@ is restricted to Parsing/Binding.
   - G621's, removed at R7-D2 d3 when conformance declarations are read by demand (DECISIONS BU-140):
     `earlyProjections` and `VerifyEarlyProjections` (`Binding.Contracts.Registration`; `BindAssociatedProjection` notes a read), an
     unqualified projection over a declared Type read before the conformance declarations register, read again after they do;
-  - G586's, removed at R7-I2 d (G443's unit; DECISIONS BU-156): `Binding.BindWaitedSources`' row that records the located
+  - G586's, removed with RegionSolution's LocalRegion meet, R7-O2's successor (DECISIONS BU-156; R7-M267, 'What stays (R7-O2)'): `Binding.BindWaitedSources`' row that records the located
     `Unsupported_Kd` at a late source differing from a step-2 Target Result Type in Origins alone;
+  - R7-M191's, removed with G443's last arm and G886 (DECISIONS R7-M191, BU-86, BU-240): `SlotSolution.OriginsAlone`,
+    `PendingJudgmentKind.OriginsAlone` and `CallSelection.OriginsAlone`; what they mark: a call trial whose slots differ from the expected
+    Type in Origins alone, recorded as one located `Unsupported_Kd` at the call;
   - G651 U1's, removed by G651 a4 (DECISIONS BU-161, R7-M93, R7-M99): `Binding.sitelessHeightRefusal` (Transitional, `G651 a4`), a
     refusal past H during Binding's run with no consultation frame open, `InternalInvariant_Kd` at the project; since a1 (R7-M93) the
     proof entries and openers name their site and `SubstituteType`'s family reads the open frame, and since G651 U2b (R7-M99) a
@@ -351,6 +354,9 @@ is restricted to Parsing/Binding.
     fixes the region's binders), removed with the top fallback at RS-6a c3-3.
   - RS-7a's (DECISIONS R7-M347): `LocalRegion.Value`, the one entry of a published `let` row read by its one case-free reader, FixedRegion (RS-7b moved PathRegion, RestingPart, AddRegionValueRows and Reaches to the entries), removed by RS-7f
     once RS-7b (Reaches among them) has moved them.
+  - RS-7f c1a's (DECISIONS R7-M425): `LetCases` (`Binding.LocalRegions.cs`), with `IRequestCases` and `RequestEnds`' type parameter
+    (Transitional `RS-7f c2`), a `let` close's per-case candidates for the one request loop (`RequestEnds`); removed by RS-7f c2
+    (the exact per-case `V_b`, M's ruling 14.2, leaves `LowerEnds` no caller; `ChainCases` stays as the one implementation).
   - G966's (DECISIONS R7-M321): `JoinOwnerClauses` (`Binding.Structs.cs`), removed with `ConstructorType`'s match by PLAN G1957's C4.
   - RR-1 c2's (DECISIONS R7-M417): `ContractRelations.ComparedFit`'s own readings beside `FitOrigin` (a required per-call Origin related only through the required signatures' well-formedness or the comparison's row; a meet operand by operand), removed when `FitOrigin` reads them at every comparison with 0 moves; `StoredOrigin.Held`, read only by `InputPremises.SkipNestedLayer`, removed when that reads the held part from the walk; `ContractRelations.RestsOnSplit`, BU-240's verdict, removed with it (PLAN G886 (R)).
   - O-757 C1's (DECISIONS R7-M422): `WellFormedPremises.TypeClauses`' formation rows beside the same Type only (ArchitectureRulesTest

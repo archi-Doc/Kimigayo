@@ -204,24 +204,18 @@ public sealed partial class Binding
             return (null, null, true);
         }
 
-        // Each loop below visits the non-empty s within u from u down (u less each step of Next ascending), so the Every found first is
-        // the one of the largest such case, as before the type (RS-1 c3 keeps every loop's order). `high`: the top end as the one Origin
-        // the fallback proves above each case's end.
-        var top = u.IsNone ? least : CaseEnd(u);
-        var high = top.End is null || u.IsNone ? top : Ceiled(top, k | u);
+        // RequestEnds and the mixed arm below visit the non-empty s within u from u down (u less each step of Next ascending), so the Every
+        // found first is the one of the largest such case, as before the type (RS-1 c3 keeps every loop's order). `high`: the top end as the
+        // one Origin the fallback proves above each case's end; `ceiling`, a row lookup, comes first, as the cases read it (LeastIn).
         var ceiling = this.FixedAtCall(least.End) ? least.Read! : least.End;
+        var chains = new ChainCases(this, member, variable, body, borrows, k, least, ceiling);
+        var top = u.IsNone ? least : chains.End(u);
+        var high = top.End is null || u.IsNone ? top : Ceiled(top, k | u);
         var value = ReferenceEquals(ceiling, least.End) || this.OneValueAbove(least.End, k, ceiling, least.End.Body) is true ? ceiling : least.End;
-        var (exact, dominates) = (true, true); // over each non-empty s within u, u first
-        for (var step = BorrowPattern.None; u.Less(step) is { IsNone: false } s; step = step.Next(u))
+        var (all, exact, every) = this.RequestEnds(least, top, high, k, u, ref chains);
+        if (!all)
         {
-            var end = s == u ? top : CaseEnd(s);
-            if (end.End is null)
-            {
-                return (null, null, true);
-            }
-
-            exact = exact && this.EndOutlives(this.ReadEnd(ceiling, member, body, k | s), end, member, k | s);
-            dominates = dominates && (s == u || this.EndOutlives(high, end, member, k | s));
+            return (null, null, true);
         }
 
         if (exact)
@@ -229,14 +223,15 @@ public sealed partial class Binding
             return (value, ceiling.Kind == OriginKind.Intersection ? this.CeilingRead(least.End, member, body, k) : ceiling, true);
         }
 
-        var every = dominates && this.EndOutlives(high, least, member, k) ? high.Read : null;
-        for (var step = BorrowPattern.None; run.Uppers && every is null && u.Less(step) is { IsNone: false } s; step = step.Next(u))
+        // Where the direction changes with the case, another case's candidate may be the one that outlives each.
+        var read = every.Read;
+        for (var step = BorrowPattern.None; run.Uppers && read is null && u.Less(step) is { IsNone: false } s; step = step.Next(u))
         {
-            var end = Ceiled(CaseEnd(s), k | s);
-            every = this.EndOutlives(end, least, member, k) && Dominates(end) ? end.Read : null;
+            var end = Ceiled(chains.End(s), k | s);
+            read = this.EndOutlives(end, least, member, k) && Dominates(end) ? end.Read : null;
         }
 
-        return (value, every, true);
+        return (value, read, true);
 
         // `end`, read in the case `c`, as the one Origin the fallback proves above each case's end (CeilingRead).
         (BoundOrigin? End, BoundOrigin? Read) Ceiled((BoundOrigin? End, BoundOrigin? Read) end, BorrowPattern c)
@@ -246,7 +241,7 @@ public sealed partial class Binding
         {
             for (var step = BorrowPattern.None; u.Less(step) is { IsNone: false } s; step = step.Next(u))
             {
-                if (!this.EndOutlives(end, CaseEnd(s), member, k | s))
+                if (!this.EndOutlives(end, chains.End(s), member, k | s))
                 {
                     return false;
                 }
@@ -254,20 +249,33 @@ public sealed partial class Binding
 
             return true;
         }
+    }
 
-        // The candidate of case k | s, read there; none where it is a meet of upper bounds not proven to outlive the one at k there.
-        (BoundOrigin? End, BoundOrigin? Read) CaseEnd(BorrowPattern s)
+    // A walk's cases (ChainCandidate) above k, `borrows & mask`, with `least` the strongest end at k and `ceiling` the request's ceiling: the
+    // candidate of case k | s, read there: its strongest end where its case variable reads its lower bounds there (CaseLowers), else its upper
+    // bounds' meet where it is proven to outlive the one at k read there (LongerRead), none otherwise; the ceiling read in that case (ReadEnd);
+    // compared by the one comparison of two ends (EndOutlives).
+    private readonly struct ChainCases(
+        Binding binding, BoundOrigin member, int variable, Koto? body, BorrowPattern borrows, BorrowPattern k, (BoundOrigin? End, BoundOrigin? Read) least, BoundOrigin ceiling)
+        : IRequestCases
+    {
+        public (BoundOrigin? End, BoundOrigin? Read) End(BorrowPattern s)
         {
-            var at = this.CaseSet(member, variable, body, borrows | s);
-            if (this.CaseLowers(at, variable, body))
+            var at = binding.CaseSet(member, variable, body, borrows | s);
+            if (binding.CaseLowers(at, variable, body))
             {
-                return this.StrongestEnd(member, body, k | s);
+                return binding.StrongestEnd(member, body, k | s);
             }
 
-            return this.CaseValue(at, variable, body) is { } meet &&
-                this.ProvesOriginOutlives(this.ShorterRead(meet, k | s), this.LongerRead(least.End!, member, body, k | s), member.Binder!, this.formingBody, k | s)
-                ? this.ReadEnd(meet, member, body, k | s) : default;
+            return binding.CaseValue(at, variable, body) is { } meet &&
+                binding.ProvesOriginOutlives(binding.ShorterRead(meet, k | s), binding.LongerRead(least.End!, member, body, k | s), member.Binder!, binding.formingBody, k | s)
+                ? binding.ReadEnd(meet, member, body, k | s) : default;
         }
+
+        public (BoundOrigin? End, BoundOrigin? Read) LeastIn(BorrowPattern s) => binding.ReadEnd(ceiling, member, body, k | s);
+
+        public bool Outlives((BoundOrigin? End, BoundOrigin? Read) a, (BoundOrigin? End, BoundOrigin? Read) b, BorrowPattern borrows)
+            => binding.EndOutlives(a, b, member, borrows);
     }
 
     // RowBinders' own bits for `member`, a `var` region of `variable` that may read its lower bounds (RegionTable.Binders' step for such a
@@ -408,9 +416,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"), 15.6.5: the strongest of `region`'s ends in the case whose
-    // borrows are `borrows` (EndsIn), with what it is compared as (ReadEnd); none where no end is proven to outlive each other. No end names an
-    // operand on the region's reading cycle there (EndsIn's choices), so no read of a value ends in itself. One pass leaves the only end that
-    // may be it, a second asks it: 2n proofs. Of equal strongest ends the first is taken: the ends are kept in the tie rule's order. `floor`:
+    // borrows are `borrows` (EndsIn), with what it is compared as (ReadEnd); none where no end is proven to outlive each other (StrongestOf).
+    // No end names an operand on the region's reading cycle there (EndsIn's choices), so no read of a value ends in itself. Of equal strongest
+    // ends the first is taken: the ends are kept in the tie rule's order. `floor`:
     // also what a nested body is told that the region outlives there (15.6.5): that end where it is fixed or finite, else, with none, each
     // fixed or finite end; a call's region with the meet of all its sources, which it outlives in every case. Kept where the region table
     // holds (strongestRows), read there where no floor is asked; Retention reads it
@@ -434,17 +442,7 @@ public sealed partial class Binding
             ends.Add(new(read, BorrowPattern.None));
         }
 
-        var held = count == 0 ? -1 : 0;
-        for (var i = 1; i < count; i++)
-        {
-            held = this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : i;
-        }
-
-        for (var i = 0; held >= 0 && i < count; i++)
-        {
-            held = i == held || this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : -1;
-        }
-
+        var held = this.StrongestOf(start, count, region, borrows);
         var strongest = held < 0 ? default : Pair(held);
         Debug.Assert(strongest.End is not { Kind: OriginKind.Intersection } meet || !this.NamesRingOperand(meet, region, body, borrows), "A gathered end names no operand on the region's reading cycle: EndsIn reads it per choice (InternalInvariant; RS-4b R1).");
 
@@ -470,6 +468,27 @@ public sealed partial class Binding
         return strongest;
 
         (BoundOrigin? End, BoundOrigin? Read) Pair(int i) => (ends[start + i].Origin, ends[start + count + i].Origin);
+    }
+
+    // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"): of the `count` ends of valueAtoms from `start`, each compared as
+    // the Origin `count` further on, the index of the one proven to outlive each other in the case whose borrows are `borrows`
+    // (EndOutlives), the first of equals; -1 with none. One pass leaves the only end that may be it, a second asks it: 2n proofs.
+    private int StrongestOf(int start, int count, BoundOrigin region, BorrowPattern borrows)
+    {
+        var held = count == 0 ? -1 : 0;
+        for (var i = 1; i < count; i++)
+        {
+            held = this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : i;
+        }
+
+        for (var i = 0; held >= 0 && i < count; i++)
+        {
+            held = i == held || this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : -1;
+        }
+
+        return held;
+
+        (BoundOrigin? End, BoundOrigin? Read) Pair(int i) => (this.valueAtoms[start + i].Origin, this.valueAtoms[start + count + i].Origin);
     }
 
     // `region`'s ends in the case (ChainsOf), appended to `into`: its set's kept ones but a meet, or a call's region, that lies within the
