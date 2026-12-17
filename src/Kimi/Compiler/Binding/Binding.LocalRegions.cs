@@ -1246,45 +1246,53 @@ public sealed partial class Binding
             return false;
         }
 
-        HashSet<(BoundOrigin, BorrowPattern)>? read = null; // the regions read in turn by joined Condition, made at the first one
-        for (var i = start; i < into.Count; i++)
+        var scratch = this.RentRegionScratch();
+        try
         {
-            var entry = into[i];
-            if (entry.Origin.Kind == OriginKind.Intersection)
+            var read = scratch.Reads; // the regions read in turn by joined Condition
+            read.Add(new(origin, BorrowPattern.None));
+            for (var i = start; i < into.Count; i++)
             {
-                for (var k = 0; k < entry.Origin.Operands.Count; k++)
+                var entry = into[i];
+                if (entry.Origin.Kind == OriginKind.Intersection)
                 {
-                    into.Add(new(entry.Origin.Operands[k], entry.Condition));
-                }
-            }
-            else if (RegionIn(entry.Origin, body) && !this.FixedWithNoCandidate(entry.Origin))
-            {
-                read ??= new() { (origin, BorrowPattern.None) };
-                var from = into.Count;
-                if (read.Add((entry.Origin, entry.Condition)) && !this.ReadEntries(entry.Origin, entry.Condition, borrows, into))
-                {
-                    into.RemoveRange(from, into.Count - from);
-                    if (!this.VariableOf(entry.Origin).Uppers || this.Table.At(entry.Origin, CaseSet(borrows | entry.Condition, BorrowPattern.None)) is not { } floor)
+                    for (var k = 0; k < entry.Origin.Operands.Count; k++)
                     {
-                        return null;
+                        into.Add(new(entry.Origin.Operands[k], entry.Condition));
                     }
+                }
+                else if (RegionIn(entry.Origin, body) && !this.FixedWithNoCandidate(entry.Origin))
+                {
+                    var from = into.Count;
+                    if (read.Add(entry) && !this.ReadEntries(entry.Origin, entry.Condition, borrows, into))
+                    {
+                        into.RemoveRange(from, into.Count - from);
+                        if (!this.VariableOf(entry.Origin).Uppers || this.Table.At(entry.Origin, CaseSet(borrows | entry.Condition, BorrowPattern.None)) is not { } floor)
+                        {
+                            return null;
+                        }
 
-                    into.Add(new(floor, entry.Condition));
+                        into.Add(new(floor, entry.Condition));
+                    }
                 }
             }
-        }
 
-        var kept = start;
-        for (var i = start; i < into.Count; i++)
-        {
-            if (into[i].Origin.Kind != OriginKind.Intersection && (!RegionIn(into[i].Origin, body) || this.FixedWithNoCandidate(into[i].Origin)))
+            var kept = start;
+            for (var i = start; i < into.Count; i++)
             {
-                into[kept++] = into[i];
+                if (into[i].Origin.Kind != OriginKind.Intersection && (!RegionIn(into[i].Origin, body) || this.FixedWithNoCandidate(into[i].Origin)))
+                {
+                    into[kept++] = into[i];
+                }
             }
-        }
 
-        into.RemoveRange(kept, into.Count - kept);
-        return true;
+            into.RemoveRange(kept, into.Count - kept);
+            return true;
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
     }
 
     // SPEC 15.3.6, 15.6.5, 8.15.2 (DECISIONS R7-M280; PLAN G1801 (3)): PositionValue's cases above the one whose borrows are `borrows`,

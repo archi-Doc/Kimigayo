@@ -81,8 +81,8 @@ internal sealed class OriginProofMetrics
     internal long ClassifyMoves { get; private set; }
 
     /// <summary>Gets the regions whose recorded bounds a local region's candidate reads (<c>Binding.BoundAtoms</c>: one per region whose
-    /// recorded bounds OutlivesCycles or a case variable reads, CaseSet, UpperEntries, CaseBounds, Reaches follows, or whose Targets
-    /// PublishRegionValue reads, one per Target); at most 2W per FixDeclaredRegions close of W waiting regions,
+    /// recorded bounds OutlivesCycles or a case variable reads, CaseSet, UpperEntries, CaseBounds, Reaches or the exclusion's walk
+    /// (LeadsToOrigin) follows, or whose Targets PublishRegionValue reads, one per Target); at most 2W per FixDeclaredRegions close of W waiting regions,
     /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerEnds starts.</summary>
     internal long CandidateSteps { get; private set; }
 

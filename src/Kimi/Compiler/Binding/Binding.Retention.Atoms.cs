@@ -267,7 +267,7 @@ public sealed partial class Binding
         below = below with { Lent = Lends(below, at.Lent || (borrow && exclusive)) };
         for (var i = 0; i < type.Components.Count; i++)
         {
-            var component = below with { Signature = Below(at.Signature, DeclaredComponent(at.Signature, type, i)) };
+            var component = below with { Signature = Below(at.Signature, this.DeclaredComponent(at.Signature, type, i)) };
             this.RetentionWalk(this.RetentionType(type.Components[i]), component, ComposeVariance(variance, ComponentVariance(type, i, this, null, default)), inside);
         }
 

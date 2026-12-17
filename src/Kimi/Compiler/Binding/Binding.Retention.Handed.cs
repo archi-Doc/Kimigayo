@@ -275,11 +275,13 @@ public sealed partial class Binding
         }
     }
 
-    // The declared parts (retentionSites) past an exclusive or raw layer of `declared` whose counterpart in `signature`, walked alike
-    // (FormRun in each reading's view), is the storage Type `stored` (Origins erased), and the abstract parts met whose instance holds a
-    // part of that Type (`abstracts`); through parts held by value and such layers, within StorageBound.
+    // The declared parts (retentionSites) past an exclusive or raw layer of `declared` whose counterpart in `signature`, the declared side
+    // read in the instance's case (Selected) and each walked in its reading's view (FormRun), is the storage Type `stored` (Origins
+    // erased), and the abstract parts met whose instance holds a part of that Type (`abstracts`); through parts held by value and such
+    // layers, within StorageBound.
     private void Sites(BoundType declared, BoundType signature, BoundType stored, List<BoundType> abstracts, int depth)
     {
+        declared = this.Selected(declared, signature);
         if (Abstract(declared))
         {
             var (from, count, _) = this.Parts(signature, this.retentionViews.Instantiated);

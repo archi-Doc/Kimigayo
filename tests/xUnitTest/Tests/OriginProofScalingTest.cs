@@ -2234,16 +2234,26 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             }
         }
 
-        // SPEC 15.3.6, 15.6.5 (PLAN G2214): A5 reads the Binders of the regions a body's view reads by value (Binding.ValueBinders: a call's
-        // region fixed at its call, a region a Closure carries); a rebind's new key empties the table's Binders rows, so its first read
-        // walks again, and the walk keeps its storage across walks, so a warm rebind, its MIR build and A5 allocate nothing (608 B per
-        // rebind before). Labels (V): call, T's region at `pickw(p, n, .None)` has the upper bounds p and n in every case (covariant, 15.3.6)
-        // and is fixed at its call (10.8, `.None` waiting), its value `(p and n)`, which outlives m by f's premises; carried, the Closure
-        // carries v's region, whose value is a, and `v@follow` reads it while g's call holds a.
+        // SPEC 15.3.6, 15.6.5 (PLAN G2214, G2220): A5 reads the Binders of the regions a body's view reads by value (Binding.ValueBinders: a
+        // call's region fixed at its call, a region a Closure carries); a rebind's new key empties the region table's rows, so its first reads
+        // solve again, and every per-call scratch of the solver is Binding's nested scratch, kept across calls and runs, so a warm rebind, its
+        // MIR build and A5 allocate nothing (G2214's walk: 608 B per rebind before; G2220's fills: lr-inv-v 704 B). Labels (V):
+        // - call: T's region at `pickw(p, n, .None)` has the upper bounds p and n in every case (covariant, 15.3.6) and is fixed at its call
+        //   (10.8, `.None` waiting), its value `(p and n)`, which outlives m by f's premises;
+        // - carried: the Closure carries v's region, whose value is a, and `v@follow` reads it while g's call holds a;
+        // - lr-inv-v (RegionTableTest's, rs-6b/c1b/labels.md): the Closure carries x.s, whose end k.s reads its lower bound ha where s is owner
+        //   and its upper bound u2 where s is ref (15.3.6, 8.15.2); `q0 outlives u2` proves the result (LeadsUp's meet arm, ShorterRead);
+        // - lr-chain-v: x.s's end is u.s (e1) and u.s's is w (e2); u.s, a `var` region read in turn, takes w (15.3.6), so x.s's value is w,
+        //   which q0 outlives (GatheredEnds' link);
+        // - ring-c2-v (RingChoices(1, 2)): a0.s lies on r.s's reading cycle, and its ends h0_0 and h0_1 make r.s's meet end read once per
+        //   choice (15.3.6, 15.6.5; Choices).
         [Theory]
         [InlineData("func pickw<T>(x: T, y: T, z: Option<T>) -> T => y@move\nfunc f(p: ref/i32, n: ref/i32, m: ref/i32) -> ref/i32 during m\n    origin p outlives m\n    origin n outlives m\n    let k = pickw(p, n, .None)\n    return k\n")]
         [InlineData("func g(a: ref/i32) -> i32\n    var v = a\n    let c = func [v] () -> i32 => v@follow\n    return c()\n")]
-        public void AWarmRebindReadsItsRegionsBindersWithoutAllocating(string program)
+        [InlineData("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct E {s}\n    public let v: ref/i32 during s\n    public let call: (ref/i32 during s) -> i32\n    public init(v: ref/i32 during s, call: (ref/i32 during s) -> i32)\n        self.v = v\n        self.call = call@move\nfunc f<s/T>(q0: ref/i32, w: ref/i32, ha: ref/i32, y: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    origin w outlives ha\n    origin u2 outlives w\n    origin y outlives w\n    origin q0 outlives w\n    origin q0 outlives u2\n    var kk: Option<E{k}> = .None\n    var h: Option<C{x}> = .None\n    let a0: Option<ref/(ref/i32 during k.s) during ha> = .None\n    let b1: Option<s/(ref/i32 during u2) during k.s> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during (k.s and y)> = .None\n    let d = func [h@move] (z: ref/i32 during q0) -> ref/i32 during x.s => z\n    return 0\n")]
+        [InlineData("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(q0: ref/i32, w: ref/i32) -> i32\n    origin q0 outlives w\n    var h: Option<C{x}> = .None\n    var hu: Option<C{u}> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during u.s> = .None\n    let e2: Option<ref/(ref/i32 during u.s) during w> = .None\n    let d = func [h@move] (z: ref/i32 during q0) -> ref/i32 during x.s => z\n    return 0\n")]
+        [InlineData("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(t: ref/i32, hr: ref/i32, h0_0: ref/i32, h0_1: ref/i32) -> i32\n    origin hr outlives t\n    origin h0_0 outlives t\n    origin h0_1 outlives t\n    origin hr outlives h0_0\n    origin hr outlives h0_1\n    var rk: Option<C{r}> = .None\n    let er: Option<ref/(ref/i32 during r.s) during hr> = .None\n    var ak0: Option<C{a0}> = .None\n    let m0: Option<ref/(ref/i32 during a0.s) during (r.s and t)> = .None\n    let l0_0: Option<ref/(ref/i32 during a0.s) during h0_0> = .None\n    let l0_1: Option<ref/(ref/i32 during a0.s) during h0_1> = .None\n    let e: Option<ref/(ref/i32 during r.s) during (a0.s and t)> = .None\n    let d = func [rk@move] (z: ref/i32 during r.s) -> ref/i32 during t => z\n    return 0\n")]
+        public void AWarmRebindSolvesItsRegionsWithoutAllocating(string program)
         {
             var c = Carried(program + "public func main() => ()\n");
             _ = CarriedMetrics(c);
