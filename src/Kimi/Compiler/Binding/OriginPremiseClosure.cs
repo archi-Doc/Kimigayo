@@ -34,8 +34,8 @@ internal enum OriginPremiseRule : byte
     Result,
 
     /// <summary>R3's part inside a held Function Type: the fixed Origins it stores outliving the outer borrow (SPEC 15.2.3, 15.6.1), the one
-    /// part of R3 no call carries yet (WellFormedPremises.EnterStored), so a HeldResult row's proof excludes it (OriginDischarge.HeldResult).
-    /// It goes with OriginDischarge.HeldResult (PLAN's O3-B2 issue).</summary>
+    /// part of R3 no comparison proves yet (WellFormedPremises.EnterStored), so a HeldResult row's proof excludes it (OriginDischarge.HeldResult).
+    /// It goes with OriginDischarge.HeldResult (PLAN G1337).</summary>
     HeldResult,
 
     /// <summary>R4: associated formation and requirement relations.</summary>
