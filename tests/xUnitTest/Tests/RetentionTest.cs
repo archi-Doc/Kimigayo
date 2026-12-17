@@ -1508,7 +1508,9 @@ public sealed partial class RetentionTest
     // its instance is a concrete Function Type, is that Type's erased record (its stated result, its per-call Origins with its Binder), not
     // the bound's signature's: F := (Option<ref/i32>, Option<ref/i32>) -> Option<ref/i32 during static> keeps nothing, where the bound's
     // (A, B) -> B over abstract A and B keeps every input wherever it may (BU-66). F still abstract, the record is the bound's, its receiver at
-    // input 0 (twins for T2d: ret-hold/t2bfix/p/t2bf-st-*).
+    // input 0 (twins for T2d: ret-hold/t2bfix/p/t2bf-st-*): `ref/F`, since SPEC 8.10's `Callable<S>` means `Callable<ref, S>` and a Shared
+    // call only reads it (7.7), so input 0 is Content and no store (design-t 13.2), as the direct `ref/F` rows of
+    // ABoundedCallWritesWhatItsReceiverHoldsIntoItsArgument and CallableBoundsRelateTheirFixedOrigins read it (15.6.4).
     [Fact]
     public void AHandedFunctionValueIsRecordedByItsOwnType()
     {
@@ -1523,11 +1525,48 @@ public sealed partial class RetentionTest
         Assert.True(c.Binding.HandedSignatures(run, declared, handed, [], []));
         var bound = handed.Single(static x => x.Instance is { Kind: BoundTypeKind.Parameter });
         var value = c.Types.SubstOf(Retentions(c, "run").Single().Call)!.Types.ToArray().Single(static x => x is { Kind: BoundTypeKind.Function })!;
-        var own = c.Types.RecordOf(bound with { Instance = value }, symbol, Binding.OriginBinder(run), [])!;
-        var abstractF = c.Types.RecordOf(bound, symbol, Binding.OriginBinder(run), [])!;
-        var every = "reached {0 Value, 1 Value, 2 Value}";
+        var own = c.Types.RecordOf(bound with { Instance = value }, symbol, Binding.OriginBinder(run), [], out _)!;
+        var abstractF = c.Types.RecordOf(bound, symbol, Binding.OriginBinder(run), [], out _)!;
+        var every = "reached {0 Content, 1 Value, 2 Value}";
         Assert.Equal(string.Empty, Show(own));
-        Assert.Equal($"result {{0 Value, 1 Value, 2 Value}}, store 0: own {{}}, {every}, store 1: own {{}}, {every}, store 2: own {{}}, {every}", Show(abstractF));
+        Assert.Equal($"result {{0 Content, 1 Value, 2 Value}}, store 1: own {{}}, {every}, store 2: own {{}}, {every}", Show(abstractF));
+    }
+
+    // SPEC 15.6.4 ("These rules compose through any number of such calls"; G2401 design section 3, s-chain and s-caps): Rule E adds no
+    // record, walk or round. s-chain-n hands f on through n generic callees (k -> g -> h1 ... hn -> put), each its `uniq/F`; s-caps-n hands
+    // on twice (k -> g -> put) one Closure of n `uniq` captures, each writing its own slot. Both are valid (V: nothing is written after),
+    // and the retention computations A5 asks for (RetentionWork) grow linearly in n (n = 8, 16, 32 and 64): a re-walk would grow them
+    // with the chain or the captures.
+    [Fact]
+    public void AReceiversWritesComposeInLinearWork()
+    {
+        const string Head = "struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\n";
+        const string Bound = "    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n";
+        int[] sizes = [8, 16, 32, 64];
+        foreach (var caps in new[] { false, true })
+        {
+            var work = new long[sizes.Length];
+            for (var s = 0; s < sizes.Length; s++)
+            {
+                var n = sizes[s];
+                var source = Head + "func put<F>(f: uniq/F, c: Ca during w) -> ()\n" + Bound + "    f@follow(c@move)\n" + (caps
+                    ? "func g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n" + Bound + "    put(f, Ca.init(y@follow[0]@ref))\n" +
+                        $"func k(y: uniq/Array<i32> during w, {string.Join(", ", Enumerable.Range(0, n).Select(static i => $"s{i}: uniq/(ref/i32 during w)"))}) -> ()\n" +
+                        $"    var f = func [{string.Join(", ", Enumerable.Range(0, n).Select(static i => $"s{i}@move"))}] (x: Ca during w)\n" +
+                        string.Concat(Enumerable.Range(0, n).Select(static i => $"        s{i}@follow = x.v\n")) + "    g(y, f@uniq)\n"
+                    : string.Concat(Enumerable.Range(1, n).Select(i => $"func h{i}<F>(f: uniq/F, c: Ca during w) -> ()\n" + Bound + $"    {(i < n ? $"h{i + 1}" : "put")}(f, c@move)\n")) +
+                        "func g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n" + Bound + "    h1(f, Ca.init(y@follow[0]@ref))\n" +
+                        "func k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n") +
+                    "public func main() => ()\n";
+                var c = MirBuildTest.Compile(source);
+                var before = c.Binding.RetentionWork;
+                var program = c.BuildMir();
+                Assert.Empty(program.Findings);
+                work[s] = c.Binding.RetentionWork - before;
+            }
+
+            Assert.True((caps || work[0] < work[1]) && MirBorrowsTest.Grows(work[..3], 2) && MirBorrowsTest.Grows(work[1..], 2), $"{(caps ? "s-caps" : "s-chain")}: work {string.Join(", ", work)}");
+        }
     }
 
     // SPEC 15.6.4 ("of a part it holds by value", "a payload's holder being that of the handle it is reached through", "or a borrow formed

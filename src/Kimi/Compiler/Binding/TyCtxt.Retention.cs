@@ -178,6 +178,11 @@ internal sealed class StorageRetention(RetentionKind[] kinds, (int Input, BoundO
     /// <returns>Whether kinds, pairs and untie are equal.</returns>
     internal bool Same(StorageRetention other)
         => this.kinds.AsSpan().SequenceEqual(other.kinds) && this.pairs.AsSpan().SequenceEqual(other.pairs) && this.Untie == other.Untie;
+
+    /// <summary>These rows with a row-less input 0 before the inputs (<see cref="CallRetention.WithReceiverInput"/>).</summary>
+    /// <returns>The rows, each input one slot later.</returns>
+    internal StorageRetention WithReceiverInput()
+        => new(this.kinds.Length == 0 ? [] : [RetentionKind.None, .. this.kinds], [.. this.pairs.Select(static pair => pair with { Input = pair.Input + 1 })], this.Untie);
 }
 
 /// <summary>What a call may retain in the storage it may write through one input (<see cref="Output"/>; DECISIONS R4-M154): its root
@@ -253,6 +258,11 @@ internal sealed class OutputRetention(int output, StorageRetention own, BoundTyp
 
         return true;
     }
+
+    /// <summary>This output one slot later, its storages' rows too (<see cref="CallRetention.WithReceiverInput"/>).</summary>
+    /// <returns>The output with a row-less input 0.</returns>
+    internal OutputRetention WithReceiverInput()
+        => new(this.Output + 1, this.Own.WithReceiverInput(), this.ownTypes, [.. this.reached.Select(static entry => (entry.Type, entry.Retention.WithReceiverInput()))], this.All.WithReceiverInput(), this.Kept, this.handed);
 }
 
 /// <summary>A call's retention: what its result retains (<see cref="Result"/>), what the storage it may write through each input
@@ -379,4 +389,13 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
 
         return true;
     }
+
+    /// <summary>This record with a row-less call receiver input at 0, every input one slot later (SPEC 8.10, 15.6.4; design-t 13.2): the
+    /// record of a callable value whose own call has no receiver input (a Function value, whose environment is Owned and keeps nothing; a
+    /// function item, which has none) where a Callable bound hands it, whose entry numbers the bound's receiver at input 0
+    /// (TyCtxt.RecordOf). The Limit and the Unsupported record stay themselves.</summary>
+    /// <returns>The record in the bound's numbering.</returns>
+    internal CallRetention WithReceiverInput()
+        => this.result is null ? this
+            : new(this.result.WithReceiverInput(), [.. this.writes.Select(static written => written.WithReceiverInput())], [.. this.referentStores.Select(static store => store + 1)], this.Composes, this.IsDeep);
 }

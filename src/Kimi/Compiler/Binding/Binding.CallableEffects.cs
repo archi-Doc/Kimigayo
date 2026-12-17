@@ -213,7 +213,7 @@ public sealed partial class Binding
             // SPEC 8.6.4: a selected requirement call's clause reads the Contract's parameters at its reference, as AvailableEffectBounds does.
             substituted = this.ContractConstraint(substituted, scope, null, reference: call?.RequirementContract);
             var subject = substituted.Subject!;
-            var receiver = substituted.Mask == SemanticsMask.Ref ? SemanticsKind.Ref : substituted.Mask == SemanticsMask.Uniq ? SemanticsKind.Uniq : SemanticsKind.Owner;
+            var receiver = CallableReceiver(substituted.Mask);
             var at = use;
             // A written generic callee's Type argument locates the use; a pinned call has no written callee (DECISIONS R7-M210).
             if ((use is InvocationKoto invocation ? invocation.Method : use) is { } written && KotoHelper.UnwrapParentheses(written) is GenericsKoto generic &&
