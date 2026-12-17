@@ -34,10 +34,11 @@ namespace Kimi.Compiler;
 // to a range of floorBlocks, the reading and the meet), StrongestEnd's rows (strongestRows: (region, borrows) to (End, Read)), the
 // kept walk (Chains: endIndex, endSets, keptEnds), Binders' rows (binderRows, T6: region to its Binders), the body-time entries of the
 // reading-cycle partition (cycleWalk; RS-4b R1), the kept outlives variables (outlivesKept) and ValueIn's reads
-// (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased). The case-free value
-// (D1) is the null request's row (M2's one rule). The plan's "no table yet" (a null table where the body is being bound) is RS-4b's: in
-// RS-3 a published value and a call-fixed region's value are read through the same reads during their body's binding (ResultPremises'
-// Read, ReadValueIn's own call region), so the reads keep RegionBounded's gate inside them (NoAnswerYet).
+// (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased). A solver call's
+// per-call scratch is no row: it is Binding's nested scratch (RentRegionScratch). The case-free value (D1) is the null request's row (M2's
+// one rule). The plan's "no table yet" (a null table where the body is being bound) is RS-4b's: in RS-3 a published value and a
+// call-fixed region's value are read through the same reads during their body's binding (ResultPremises' Read, ReadValueIn's own call
+// region), so the reads keep RegionBounded's gate inside them (NoAnswerYet).
 // Validity: one test, TableHolds (no body being bound, no reading-cycle pass open, no `let` fix running, the stores at the current key
 // (regionVersion, regionValues, completedDefaults)), gates every read and every write of every row; where it fails a read solves in
 // per-read scratch (caseSets ranges, nestedReads, a walk not kept) and neither reads nor writes a row. A completed default (Final's proof of a
@@ -70,11 +71,6 @@ public sealed partial class Binding
     // Binders' rows (T6; RegionBinders' fill).
     private readonly Dictionary<BoundOrigin, BorrowPattern> binderRows = new();
 
-    // RegionBinders' walk storage, one set per nested fill depth (binderWalkDepth: the fills open), kept across walks and runs and
-    // cleared at its reuse, so a walk allocates only beyond the largest earlier walk at its depth (PLAN G2214): the walk's nodes, edges,
-    // stacks and index, and the work list of its RowBinders steps' UpperConditions.
-    private readonly List<(List<BinderNode> Nodes, List<BoundOrigin> Edges, List<int> Open, List<int> Path, Dictionary<BoundOrigin, int> Index, List<BoundOrigin> Work)> binderWalks = new();
-
     // The floors' rows (T5): each a range (Block, Start, Length) of floorBlocks, with its reading and meet; the blocks, kept across runs, and
     // the one being filled with its used length, at the key it was reset at (floorFill).
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Least), ((int Block, int Start, int Length) Range, OriginVariance Reading, BoundOrigin? Meet)> floorRows = new();
@@ -91,7 +87,6 @@ public sealed partial class Binding
 
     private (int Version, int Values, int Defaults) tableAt = NoTableKey; // the key the stores were cleared at
     private (int Block, int Used, (int Version, int Values, int Defaults) At) floorFill = (0, 0, NoTableKey); // floorBlocks' fill (above)
-    private int binderWalkDepth; // binderWalks' sets in use (above)
 
     // The region table's reads (above).
     internal RegionTable Table => new(this);
@@ -272,8 +267,8 @@ public sealed partial class Binding
     // Invariant, checked in every build where a successor is admitted: it has the walk's body and pair binders, so a row is a function of
     // its region alone (a nested body's region is never reached from an outer start: BU-28, SPEC 15.3.4); were it to fail, the walk would
     // stop there and read that region's own row (ruling 19.3 (b)). A RowBinders step may reach a request and so another fill: each fill's
-    // scratch is its own, the walk storage's set at its depth (binderWalks), rented for the walk and cleared at its reuse. Where the table
-    // does not hold (a body being bound), the walk runs per read and writes nothing (measured rare and region-sized, ruling 19.4).
+    // scratch is its own, the set it rents (RentRegionScratch). Where the table does not hold (a body being bound), the walk runs per read
+    // and writes nothing (measured rare and region-sized, ruling 19.4).
     private BorrowPattern RegionBinders(BoundOrigin origin)
     {
         this.KeepTable();
@@ -283,18 +278,8 @@ public sealed partial class Binding
             return known;
         }
 
-        var (body, mask) = (origin.Body, (BorrowPattern?)null);
-        if (this.binderWalkDepth == this.binderWalks.Count)
-        {
-            this.binderWalks.Add((new(), new(), new(), new(), new(), new()));
-        }
-
-        var (nodes, edges, open, path, index, work) = this.binderWalks[this.binderWalkDepth++];
-        nodes.Clear();
-        edges.Clear();
-        open.Clear();
-        path.Clear();
-        index.Clear();
+        var (body, mask, scratch) = (origin.Body, (BorrowPattern?)null, this.RentRegionScratch());
+        var (nodes, edges, open, path, index) = (scratch.Nodes, scratch.Work, scratch.Open, scratch.Path, scratch.Index);
         try
         {
             Visit(origin);
@@ -354,7 +339,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.binderWalkDepth--;
+            this.ReturnRegionScratch(scratch);
         }
 
         // `region` as the walk's next node: its own row, and its successors, each admitted under the invariant above.
@@ -362,7 +347,7 @@ public sealed partial class Binding
         {
             var (v, first) = (nodes.Count, edges.Count);
             index.Add(region, v);
-            var own = this.RowBinders(region, edges, work);
+            var own = this.RowBinders(region, edges);
             var kept = first;
             for (var e = first; e < edges.Count; e++)
             {
@@ -401,7 +386,7 @@ public sealed partial class Binding
     // (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any
     // other row (whose At is none in every case: F's re-check R3; a meet, read as its operands in turn, and a Borrow's Origin, read as
     // itself: M's rs-6b ruling 7), with no row or with no answer yet. A frozen row of the library layer reads as any row of its kind.
-    private BorrowPattern RowBinders(BoundOrigin origin, List<BoundOrigin> into, List<BoundOrigin> work)
+    private BorrowPattern RowBinders(BoundOrigin origin, List<BoundOrigin> into)
     {
         this.OriginProofMetrics?.BinderRow();
         var region = this.Region(origin);
@@ -425,7 +410,7 @@ public sealed partial class Binding
                 // PremiseCases runs once per region per key, with RowBinders (F's leaf review L2; M's rs-6b ruling 17.4: Binders' rows bound it,
                 // OriginProofMetrics.BinderRows).
                 this.ChainEnds(origin, body, into);
-                return this.ChainBits(origin, variable, body, into, work) | (this.PremiseCases(origin.Binder!, this.formingBody) & mask);
+                return this.ChainBits(origin, variable, body, into) | (this.PremiseCases(origin.Binder!, this.formingBody) & mask);
             }
             finally
             {
