@@ -548,6 +548,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2378 (Front, class 2):** the `ev` forms of G2377's routes ended in InternalInvariant_Kd natively (`store` instantiated at two Origins); closed with G2377 by 8a7abea42 (Q-1309): the forms are refused at check.
 - **G2266 (Front, class 1; the owner's O-822 (B)):** the Origin of a raw Place's shared Borrow counted as `static` for `Owned`, and two raw Borrows of one Place agreed as one Origin; closed by commits 1 to 6 (Q-1299, Q-1305, Q-1282; DECISIONS R7-M403, R7-M406, R7-M409 to R7-M411) and its last route G2377 (8a7abea42, Q-1309, DECISIONS R7-M413).
 - **G2404 (Back, class 1):** SPEC 15.5's lender walk crosses a raw layer (O-874 (I)+(R), O-876 (A), O-878 (R4) as O-881 (A) and O-888 (A) word it, O-883 (1), O-887 (B), O-889 (A'), O-891 (a)); closed by f3806c50e (Q-1320, D-1970; DECISIONS R7-M421); open: G2411, G2415.
+- **G2218 (Middle, class 4):** closed by the Middle's ruling 15 (12-15): no compiler change; retention is decided by the function's contract (SPEC 15.6.4); its guard rows and six V moved to G2199's unit.
 
 ## Retired audit records
 

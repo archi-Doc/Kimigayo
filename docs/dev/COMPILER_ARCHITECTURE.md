@@ -323,8 +323,11 @@ is restricted to Parsing/Binding.
   - G621's, removed at R7-D2 d3 when conformance declarations are read by demand (DECISIONS BU-140):
     `earlyProjections` and `VerifyEarlyProjections` (`Binding.Contracts.Registration`; `BindAssociatedProjection` notes a read), an
     unqualified projection over a declared Type read before the conformance declarations register, read again after they do;
-  - G586's, removed at R7-I2 d (G443's unit; DECISIONS BU-156): `Binding.BindWaitedSources`' row that records the located
+  - G586's, removed with RegionSolution's LocalRegion meet, R7-O2's successor (DECISIONS BU-156; R7-M267, 'What stays (R7-O2)'): `Binding.BindWaitedSources`' row that records the located
     `Unsupported_Kd` at a late source differing from a step-2 Target Result Type in Origins alone;
+  - R7-M191's, removed with G443's last arm and G886 (DECISIONS R7-M191, BU-86, BU-240): `SlotSolution.OriginsAlone`,
+    `PendingJudgmentKind.OriginsAlone` and `CallSelection.OriginsAlone`; what they mark: a call trial whose slots differ from the expected
+    Type in Origins alone, recorded as one located `Unsupported_Kd` at the call;
   - G651 U1's, removed by G651 a4 (DECISIONS BU-161, R7-M93, R7-M99): `Binding.sitelessHeightRefusal` (Transitional, `G651 a4`), a
     refusal past H during Binding's run with no consultation frame open, `InternalInvariant_Kd` at the project; since a1 (R7-M93) the
     proof entries and openers name their site and `SubstituteType`'s family reads the open frame, and since G651 U2b (R7-M99) a
