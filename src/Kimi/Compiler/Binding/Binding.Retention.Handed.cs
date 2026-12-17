@@ -47,8 +47,8 @@ public sealed partial class Binding
     // it (a scalar, an Origin-free aggregate), held by the owner's O-867 (A): without it, revision 2 refused valid programs dev accepts
     // (t-restart/out/r2-vs-r1.txt), each on its string-interpolation line (the library writer's record). That arm departs from 15.6's
     // Holders sentence for a composed value: it leaves only `hc-i` (with `hc2-i` and `hc-tup-i`) accepted, as dev does; `lend-i`,
-    // `lendf-i`, `alias-i` and `n-lendreq-i` are PLAN G2304's and G2307's (T3), `m-v-virt-i` G2311's, `n-hclo-i` and `ne-hand-i` G2401's
-    // (the receiver's writes). Removal: PLAN G2401's held rows (M's `Loan<T>` answer, then H1 rerun). A composed value's part of this kind
+    // `lendf-i`, `alias-i` and `n-lendreq-i` are PLAN G2304's and G2307's (T3), `m-v-virt-i` G2311's, and `n-hclo-i` and `ne-hand-i` are
+    // closed by G2401's Rule E. Removal: PLAN G2401's held rows (M's `Loan<T>` answer, then H1 rerun). A composed value's part of this kind
     // holds nothing of the composition (Bring, Links); an input's own part is its own value (a raw source's address) and links as any part.
     private static bool HoldsNoLoan(BoundType part) => part.IsPointer ? StepOf(part) == HoldStep.Address : !part.CarriesAnyOrigin && !part.HasAbstractPart;
 
