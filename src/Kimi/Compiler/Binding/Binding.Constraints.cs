@@ -78,9 +78,8 @@ public sealed partial class Binding
         return this.ModuleScope(node);
     }
 
-    // A function declared in a definition's body (a function's, a Closure's or an accessor's): its Constraints bind after the formations
-    // (BindBodyFunctionConstraints). A root function's stay with BindConstraints' later steps (its associated bindings, PrepareAssociatedBindings).
-    private static bool BodyFunction(FunctionKoto function) => HirTables.Symbol(function) is { DeclaringBody.Definition: not null };
+    // A function of HeaderRank's BodyRank: its Constraints bind after the formations (BindBodyFunctionConstraints), before its header.
+    private static bool BodyFunction(FunctionKoto function) => HirTables.Symbol(function) is { } symbol && HeaderRank(symbol) == BodyRank;
 
     private static ConstraintProof NegateProof(ConstraintProof value) => value switch
     {
