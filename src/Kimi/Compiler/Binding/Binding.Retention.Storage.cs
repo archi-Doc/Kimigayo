@@ -650,8 +650,8 @@ public sealed partial class Binding
 
     // O-889 (A'), until PLAN G2415 (the crossing bound read as the pointee's OwnedOrigins): whether a crossing's pointee is a nominal Type
     // OwnNodes names by its Origin arguments whose Type arguments hold an abstract part or an Origin other than those and `static`, which
-    // OwnedOrigins counts (SPEC 15.2.3), or a pair layer, which OwnNodes names by its slot, whose target is such a Type argument in a case
-    // that holds it by value (no well-formedness binds a non-borrow case, 15.6.1). A borrow layer is not one: its well-formedness makes
+    // OwnedOrigins counts (SPEC 15.2.3), or a pair layer, which OwnNodes names by its slot, whose target is such a Type argument and which
+    // admits a non-borrow case (no well-formedness binds one, 15.6.1; a raw case is U3b's unstepped one). A borrow layer is not one: its well-formedness makes
     // its referent's Origins outlive its own, as OwnOccurrences reads it. Lent's crossing step reads it.
     private bool OwnNodesOmit(BoundType type)
     {
