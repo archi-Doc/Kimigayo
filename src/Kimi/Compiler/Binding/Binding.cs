@@ -298,9 +298,10 @@ public sealed partial class Binding
             return false;
         }
 
-        // SPEC 15.3.2, 15.3.3 (O-757 (A); PLAN G2426): every Type's formation exists before any body binds (RequirePublishedFormation), so a
-        // part whose binding can enter a body binds after it: an inferred stored Property's header (its initializer, SPEC 11.6), a body's
-        // functions' Constraints and headers, and a stored Property's left bodies and accessors (with the bodies, BindStoredParts).
+        // SPEC 15.3.2, 15.3.3 (O-757 (A); PLAN G2426): every Type's formation exists before any body binds, by this order, so a part whose
+        // binding can enter a body binds after it: an inferred stored Property's header (its initializer, SPEC 11.6), a body's functions'
+        // Constraints and headers, and a stored Property's left bodies and accessors (with the bodies, BindStoredParts). The order is the
+        // rule; a read before the publication by no ordered step is G2427's to note (PLAN G2427).
         this.PublishFormations();
         this.BindHeaders(InferredRank);
         this.PrepareStorage();

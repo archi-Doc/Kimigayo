@@ -223,17 +223,6 @@ public sealed partial class Binding
         => type.OriginArguments.Count == (type.Symbol?.Schema?.Origins.Count ?? type.OriginArguments.Count) && !type.OriginArguments.Contains(null!) &&
             (OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 || this.ReadsTypeArguments(type));
 
-    // PLAN G2426 (DECISIONS R7-M422, rule W's mirror): a body forms a use's clauses only against a published formation, since every part
-    // that binds a body binds after PublishFormations (BindDeclarations' order). A body-frame use of a declaration whose formation is not
-    // published yet comes by no ordered step: the located limit at the use (SPEC 23.1.2), never an obligation formed short.
-    private void RequirePublishedFormation(BoundType type, Koto use)
-    {
-        if (this.formingBody.IsBody && type.Symbol?.Declaration is { } declaration && this.originDeclarations.TryGetValue(declaration, out var stated) && !stated.FormationPublished)
-        {
-            _ = this.Fail(use, BindingFailure.Unsupported);
-        }
-    }
-
     // Whether `type`'s clauses (NextClause) read its Type arguments: its declaration publishes a formation, which its Type arguments alone
     // may instantiate (O-757 (A): `Z<ref/i32 during o>`). Its declared relations and its containers' clauses read its Origin arguments alone.
     private bool ReadsTypeArguments(BoundType type)
@@ -924,7 +913,6 @@ public sealed partial class Binding
     private void ClauseObligationPart(BoundType type, Koto occurrence, uint query)
     {
         this.termWalks++;
-        this.RequirePublishedFormation(type, occurrence);
         var cursor = this.StatesClauses(type) ? ClausesOf(type) : default;
         while (this.NextClause(type, ref cursor, occurrence, out var clause))
         {

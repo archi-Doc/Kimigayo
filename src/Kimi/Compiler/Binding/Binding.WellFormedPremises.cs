@@ -344,7 +344,6 @@ public sealed partial class Binding
         private readonly (Koto? Declaration, int Next, int Slot) TypeClauses(BoundType type, BoundType? argument, out bool covered)
         {
             covered = !this.ArgumentIsEvidence && SameOriginArguments(type, argument);
-            this.binding.RequirePublishedFormation(type, this.use);
             return !this.binding.StatesClauses(type) || (covered && (ReferenceEquals(type, argument) || !this.binding.ReadsTypeArguments(type))) ? default : ClausesOf(type);
         }
 
