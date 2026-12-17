@@ -84,6 +84,13 @@ public sealed partial class Binding
     // Whether a request is made in a Callable comparison, whose required signatures' premises it assumes (ExtractOriginPremises).
     private static bool InComparison(in CallableInstance comparison) => comparison.Expected is not null || comparison.Outer is not null;
 
+    // SPEC 15.6.1, 15.3.3, 15.3.7, 8.15.1 (owner O-789 (P)): the Type a direct fact of a declaration's own where clause names, whose
+    // well-formedness is part of the declaration's public well-formedness: a Contract fact's reference Type, whose components are its
+    // arguments, or a Type identity's required Type; null for any other fact. A fact under `or` or `not` is none (8.2.3). Its readers: a
+    // function's premises (ExtractOriginPremises) and each call's proof of them substituted (JudgeSelectedCall).
+    private static BoundType? WhereType(BoundConstraint fact)
+        => fact is { Kind: ConstraintKind.Contract, Contract.Type: { } reference } ? reference : fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: { } required } ? required : null;
+
     // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.
     // The structural instances of reflexivity, `static` and meets (I1, I2, I4) answer first; an anchor's top reading in its own body (I3,
     // AnchorsTopIn) is the closure's alone (OriginPremiseRule.Anchor), which a request excludes where it records no row. Otherwise one
@@ -543,11 +550,11 @@ public sealed partial class Binding
     }
 
     // The catalog's context-dependent premises from `from` outward (for a request, its use), but the contract the requests judge
-    // (proofSubject): associated formation and requirements (R4), the inputs (R2, a Closure's call receiver among them) and result (R3) of
-    // each enclosing signature, a computed or requirement Property's header being its getter's result (SPEC 11.4), and the clauses of each
-    // established enclosing declaration (R1). Then the premises of the comparisons the request is made in, and every borrowed complete
-    // local Place of the use's own body among the graph's expressions adds its stored Origins (R5), including Places that those Origins
-    // introduce, so the closure applies R5 at every expression it reaches.
+    // (proofSubject): associated formation and requirements (R4), the inputs (R2, a Closure's call receiver among them), the Types its where
+    // clause names (R2, WhereType) and result (R3) of each enclosing signature, a computed or requirement Property's header being its
+    // getter's result (SPEC 11.4), and the clauses of each established enclosing declaration (R1). Then the premises of the comparisons the
+    // request is made in, and every borrowed complete local Place of the use's own body among the graph's expressions adds its stored
+    // Origins (R5), including Places that those Origins introduce, so the closure applies R5 at every expression it reaches.
     private void ExtractOriginPremises(OriginPremiseEnvironment environment, Koto? from)
     {
         Koto? previous = null;
@@ -576,6 +583,19 @@ public sealed partial class Binding
                     {
                         this.AddTypePremises(environment, input, OriginPremiseRule.Input);
                         this.AddOwnerCase(environment, input);
+                    }
+                }
+
+                // SPEC 15.6.1, 15.3.7, 8.15.1 (owner O-789 (P)): the Types its where clause names are premises beside them, which each
+                // call proves substituted (JudgeSelectedCall).
+                if (this.scopes.GetValueOrDefault(signature)?.Constraints is { } clauses)
+                {
+                    foreach (var fact in clauses.DirectFacts)
+                    {
+                        if (WhereType(fact) is { } type)
+                        {
+                            this.AddTypePremises(environment, type, OriginPremiseRule.Input);
+                        }
                     }
                 }
 

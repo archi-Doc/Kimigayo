@@ -119,6 +119,19 @@ public sealed partial class Binding
             this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, solved);
         }
 
+        // SPEC 15.6.1, 15.3.7, 8.15.1 (owner O-789 (P)): the Types the callee's where clause names are its premises (WhereType), which the
+        // call proves substituted, as a default's Type: no argument writes them.
+        if (this.scopes.GetValueOrDefault(selected)?.Constraints is { } clauses)
+        {
+            foreach (var fact in clauses.DirectFacts)
+            {
+                if (WhereType(fact) is { } type && solution.Type(type) is { } instance)
+                {
+                    this.RequireInputPremises(call, solution.Pattern(type)!, solution.Pairs, instance, null, Contribution.Signature, solved);
+                }
+            }
+        }
+
         this.FormCallClauses(call, selected, solution.Signature, operations, solution.Origins, solution.Inputs, solution.DeclaringType, solved);
         this.CollectFitBounds(operations, argumentCount);
     }

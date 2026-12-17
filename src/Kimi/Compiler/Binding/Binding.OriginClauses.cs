@@ -15,7 +15,9 @@ namespace Kimi.Compiler;
 //   through R4-M118's chain rule for a row with an Unbound end (Binding.OriginClauses.Chains.cs; DECISIONS BU-62).
 // - Inputs: the completed Origin declarations, the pass's obligations, the pass's nodes with their FormedTypes rows' frames, and the proof
 //   and relation judge (Binding.OriginProof.cs, JudgeDeclarationPosition).
-// - Outputs: a struct's or enum's formation (OriginDeclaration.FormationRows, its one writer), Origin relation records (RecordOrigin;
+// - Outputs: a struct's or enum's formation (OriginDeclaration.FormationRows, its one writer), its where clauses' Types included: a
+//   declaration's where clause writes Types whose well-formedness is part of its public well-formedness (SPEC 15.3.3, 15.3.7, 8.15.1;
+//   owner O-789 (P)), a function's premises beside its signature Types (ExtractOriginPremises), Origin relation records (RecordOrigin;
 //   a declaration row's and a chain's through PublishCallRelations), a row with an
 //   Unbound end resting on its atom's failed cause (UnboundCause; rule W, no failure), or the located Unsupported limit where the atom
 //   has none, obligations for the clauses the judge leaves to region inference, and a local clause's row (FormLocalClause; a body
@@ -68,8 +70,9 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.3.2, 15.3.3, 8.5.4 (O-757 (A), O-819 (B)): the struct or enum whose formation the rows of a declaration Type `node` are: a Type
-    // written in one of its Field's (instance storage), payload's or associated specification's declared Types or in its base Type, through
+    // SPEC 15.3.2, 15.3.3, 8.5.4 (O-757 (A), O-819 (B), O-789 (P)): the struct or enum whose formation the rows of a declaration Type `node`
+    // are: a Type written in one of its Field's (instance storage), payload's or associated specification's declared Types, in one of its
+    // where clauses' requirements or in its base Type, through
     // every Type argument, outside a nested Function Type (whose result is judged where it occurs, SPEC 15.6.1); null for every other Type,
     // a conformance argument's and a Field initializer's included. The walk ends at the first parent that is no Type argument's: its
     // formation root's (FormationRoot).
@@ -86,15 +89,16 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.3.2, 8.5.4 (O-757 (A), O-819 (B); DECISIONS R7-M<m> L1): the struct or enum whose formation root `node` is, a Type written
-    // directly as one of its Field's (instance storage), payload's or associated specification's declared Types or as its base
-    // (FormationOwner's first step, which FormationOwner reads at the end of its walk); null for every other node, a Type nested in a root
-    // included.
+    // SPEC 15.3.2, 8.5.4, 15.3.3, 8.15.1 (O-757 (A), O-819 (B), O-789 (P); DECISIONS R7-M<m> L1): the struct or enum whose formation root
+    // `node` is, a Type written directly as one of its Field's (instance storage), payload's or associated specification's declared Types,
+    // as the requirement of one of its where clauses (a Constraint clause other than a conformance `Self is C`, which SPEC 8.6.1 keeps an
+    // obligation of the declaration) or as its base (FormationOwner's first step, which FormationOwner reads at the end of its walk); null
+    // for every other node, a Type nested in a root included.
     private static Koto? FormationRoot(Koto node) => node.Parent switch
     {
         PropertyKoto { Parent: StructKoto container } field => IsStoredVariable(field) && ReferenceEquals(field.TypeKoto, node) ? container : null,
         SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto container } } => container,
-        IsKoto { IsAssociatedConstraint: true, Parent: StructKoto or EnumKoto } specification => ReferenceEquals(specification.Right, node) ? specification.Parent : null, // Parser.ParseAssociatedTypeItem's form.
+        IsKoto { Parent: StructKoto or EnumKoto } clause when !IsSelfConstraint(clause) => ReferenceEquals(clause.Right, node) ? clause.Parent : null, // Parser.ParseAssociatedTypeItem's form too.
         StructKoto { BaseClause: { } clause } heir => ReferenceEquals(clause, node) ? heir : null,
         _ => null,
     };
