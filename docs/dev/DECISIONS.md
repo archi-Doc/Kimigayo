@@ -34248,7 +34248,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     (B1 (a): it accepted `g269c/o802/p/sx-1561-c`, I).
 - **R7-M418 An input lends an exclusive layer only on one path of its lender walk that gives access, Type and lifetime; the declaration
   check reads one fact (SPEC 15.5; PLAN G2348, G2374)** (Back; class 1; Major, an acceptance mover, accepted to refused; Q-1317, D-1967;
-  landing a3d772b05)
+  landing 97bac1248)
   - **Basis:** the owner's O-844 (A), O-846 (b)(R), O-852 (A), O-853 (I), O-856 (A), O-861 (B) and O-863; M's R1, R2, B1 and B2, the blind
     labels `m-blind-o856`, M's reads `restart/m-read/read.md`, `pph-read/read.md`, `r4-read/read.md` (C1 to C3) and rulings
     `r4-read/ruling-2c.md`, `ruling-need-noown.md`, `ruling-review.md`; B's rulings 1 to 5.
@@ -34271,6 +34271,10 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
       input's written Type, never site-less; a memo hit fails that site again. An output walk's or a referent's limit rests their positions.
       An input walk's limit rests a position only through its Undecided lender on a path that lasts the position, so the judgment, never the
       order of the walks, decides; every other position is judged.
+    - **The named LIM class, widened (O-880 (a), M 16:02):** an exclusive input whose storage reaches a Type past H through any layer (by
+      value, `ref`, `rc` or raw) is refused with one located `TypeHeightLimit_Kd` at that input. HeldRun's verdict (BU-12, BU-36, BU-309)
+      covers every Type reachable from the input's storage, and the during-run site records it at the input. It is the class of pph-wr-lim,
+      widened by the layer it is reached through; PLAN G2410 removes it.
     - **Must polarity:** hiding a row reads the shown fit alone, an accessor requirement's too (no may-fit for its unknown implementation).
       `TyCtxt.Punnable` answers No, May or Every; KeepsRead reads `!= No` (P2, R7-M412). A row whose referent is Every-punnable, where a
       lasting exclusive layer met with write authority could hold it, is **Punned**: one location-only `Unsupported_Kd` at the layer, until
@@ -34290,6 +34294,11 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
       parameters, shared by Retains and the Closure fact. The `ArchitectureRulesTest` row `TyCtxt.Retention.Calls.cs:ValueInputs=1 kind` is
       gone; T's `Inputs=1 kind` row covers it. `RetentionPremises`' split now runs over T's handed list: `OwnPremises` (the written Types)
       and `HandedPremises(env, binder, bounds)` (T's `HandedCallable` list).
+    - **The receiver of a Closure's fact (G622):** a Closure literal's non-Owner call receiver (`R/Env during ρ`) is fixed data of the fact
+      (`LendingPremises.Receiver`), formed once where the fact's premises enter (`LendingPremisesOf`), as input 0 with its declared Type.
+      The census walks output 0 by RootWalk's own receiver rule (`ReceiverWalk(literal, exclusive, Env)`), which reads no atom, so a cold
+      Classify stores nothing by the module (before, ρ's intern was the module's first OriginAtoms row and allocated the PagedColumn
+      directory). An Owner receiver is the Closure itself.
   - **Consumer:** the declaration check alone, `Binding.Origins.SharedLending.cs` (Final's prologue, under `OpenQuerySite`). It proves
     `Owned`, then records UC or UnsatisfiedConstraint, or `Unsupported_Kd` for a Punned row. A5 and calls see nothing of it: the whole
     contract is G2375's again.
