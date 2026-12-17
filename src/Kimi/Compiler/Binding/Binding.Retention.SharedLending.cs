@@ -22,7 +22,8 @@ namespace Kimi.Compiler;
 // Must not: read handed callables (HandedPremises), atoms, Value sources, Value rows or a contract; walk past a shared step or a raw layer
 // for a position some input's own run lends through no shared layer, or past a shared step for one some input lends through no shared
 // layer; count a lender of an input the position's output cannot retain (SPEC 15.6.4: retention is per argument, a Type-level test) but
-// one met past a raw layer stating no Origin (O-874's 15.6.4 sentence: those rules do not limit 15.5's examination).
+// one met past a raw layer stating no Origin (O-874's 15.6.4 sentence: those rules do not limit 15.5's examination); count storage the
+// body owns (a lender no layer bounds, met with write authority) as lasting an Origin of the contract (SPEC 15.6.5, O-881).
 public sealed partial class Binding
 {
     private readonly List<LendingRow> lendingRows = new(); // LendingRows' rows, per computation.
@@ -233,8 +234,8 @@ public sealed partial class Binding
 
     // SPEC 15.5 as the owner's O-853 (I) reads it (DECISIONS R7-M418): an input lends an exclusive position (`layer`, of output `output`'s
     // storage or the result's) on one path of its Lent walk that gives access, Type and lifetime together. Lifetime: the path's bounding
-    // layer (Lender.Life) lasts the position's own Origin, every node of it in the position's closure (marked `stamp`); never an Origin the
-    // input only shares. Access and Type: an own-authority lender met with write authority, or an exclusive layer met with it (the input's
+    // layer (Lender.Life) lasts the position's own Origin, every node of it in the position's closure (marked `stamp`), and storage the body
+    // owns lasts none (Lasts); never an Origin the input only shares. Access and Type: an own-authority lender met with write authority, or an exclusive layer met with it (the input's
     // own one included) whose referent can hold the position's by the shown fit alone (LayerHolds: a must fact, which hides a row, reads no
     // Punnable May), lends it through no shared layer, as does an undecided part (it rests on its failure, or Binding's Limit); an
     // own-authority lender met only without write authority lends it past a shared layer. Nothing met past a Type argument counts (C-b).
@@ -347,7 +348,7 @@ public sealed partial class Binding
         {
             var lender = this.retentionLentLayers[i];
             unsupported |= lender is { Kind: LenderKind.Unsupported, Loan: false };
-            if (rawThrough || lender.Loan || lender.Kind is LenderKind.Past or LenderKind.Cross or LenderKind.Unsupported || (through && !lender.Raw) || !this.Lasts(environment, lender.Life, marks, stamp))
+            if (rawThrough || lender.Loan || lender.Kind is LenderKind.Past or LenderKind.Cross or LenderKind.Unsupported || (through && !lender.Raw) || !this.Lasts(environment, lender, marks, stamp))
             {
                 continue;
             }
@@ -362,14 +363,18 @@ public sealed partial class Binding
         return (through, shared, layered, rawThrough, rawShared, unsupported);
     }
 
-    // Whether a path's bounding layer (`life`; null: none) lasts a position's Origin: the position's closure (marked `stamp`) reaches every
-    // node naming the layer's own value (OwnNodes) but `static`, which lasts every Origin (SPEC 15.6.3; M's C1: a borrow past a shared layer
-    // whose Origin is static lasts the position).
-    private bool Lasts(OriginPremiseEnvironment environment, BoundType? life, int[] marks, int stamp)
+    // Whether a lender's path lasts a position's Origin: its bounding layer (Lender.Life) where the position's closure (marked `stamp`)
+    // reaches every node naming the layer's own value (OwnNodes) but `static`, which lasts every Origin (SPEC 15.6.3; M's C1: a borrow past
+    // a shared layer whose Origin is static lasts the position). A path no layer bounds (Life null) met with write authority (Authority) is
+    // storage the body owns, a by-value input's own Places, its parts by value and what it owns through an owning raw layer: the body bounds
+    // it, so it lasts no Origin of the contract (SPEC 15.5, 15.6.5 with O-881; DECISIONS R7-M<g2416>, superseding R7-M418's null Life that
+    // lasts every Origin). Met without write authority (Shared: a handle's payload, which other handles keep past the call, 15.5 ¶1) or not
+    // walked (Undecided, which rests the position, SPEC 23.1.2) it lasts every Origin.
+    private bool Lasts(OriginPremiseEnvironment environment, in Lender lender, int[] marks, int stamp)
     {
-        if (life is null)
+        if (lender.Life is not { } life)
         {
-            return true;
+            return lender.Kind != LenderKind.Authority;
         }
 
         foreach (var (node, _) in this.OwnNodes(environment, life))
