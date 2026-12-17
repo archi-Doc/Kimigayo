@@ -178,22 +178,31 @@ public class FixedArrayEntryTest
     [InlineData("field", Entries + "struct W\n    public let it: [2 of i32].(IntoIterable).IteratorType\n    public init(it: [2 of i32].(IntoIterable).IteratorType) => self.it = it@move\nlet a: [2 of i32] = [1, 2]\nlet w = W.init(E.into(a@move))\n_ = w@move")]
     [InlineData("requirement", Entries + "contract K\n    func get(self: ref/Self, a: ref/[2 of i32] during s) -> [2 of i32].(Iterable).IteratorType(s)\nvar a: [2 of i32] = [1, 2]\nvar it = E.entry(a)\n_ = it.next()\na[0] = 5")]
     [InlineData("formation", "group H\n    public func f(x: ref/i32 during a, y: ref/i32 during b) -> [2 of ref/i32 during b].(Iterable).IteratorType(a)\n        origin b outlives a\n        $abort(\"unused\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("formationPremise", "group H\n    public func f(x: ref/i32 during a, y: ref/i32 during b) -> [2 of ref/i32 during b].(Iterable).IteratorType(a)\n        $abort(\"unused\")\nConsole.writeLine(\"ok\")")] // V: the result Type's formation is a premise of f, proven at each call (SPEC 15.6.1, 8.5.4; owner O-877 (4)); its use rows: AUseOfTheEntryIteratorTypeProvesItsFormation
     public void DeclarationPositionsNameTheEntryIteratorType(string name, string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Accepts, $"{name}: {MinimalEmissionTest.Describe(c)}");
     }
 
-    // The invalid counterparts: a header iterator Type of another element rejects the entry's result, and the formation's Origin
-    // condition is required at a fixed-array subject (SPEC 8.5.4).
+    // The invalid counterpart: a header iterator Type of another element rejects the entry's result (SPEC 8.5.4).
     [Theory]
     [InlineData(DiagnosticCode.NoApplicableOverload_Kd, Entries + "group H\n    public func f(a: ref/[2 of i32] during s) -> [2 of i64].(Iterable).IteratorType(s)\n        return E.entry(a)\nConsole.writeLine(\"ok\")")]
-    [InlineData(DiagnosticCode.InvalidOriginBinding_Kd, "group H\n    public func f(x: ref/i32 during a, y: ref/i32 during b) -> [2 of ref/i32 during b].(Iterable).IteratorType(a)\n        $abort(\"unused\")\nConsole.writeLine(\"ok\")")]
     public void DeclarationPositionsRejectWhatTheEntryTypeRejects(DiagnosticCode code, string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.Equal([code], c.Binding.Issues.Select(static x => x.Code));
     }
+
+    // SPEC 15.6.1 Published conditions, 8.5.4 (owner O-877 (4), formerly InvalidOriginBinding_Kd at f's result): a use proves the
+    // substituted formation `b outlives a` where a written Type fixes it; with `q outlives p` the use is valid. The I row is pinned as
+    // O-757 C1 gives it: the 5:13 pair is one relation recorded twice (declared and wellFormed, a duplicate by ruling 9.3, a PLAN row), and
+    // the two UnprovenConstraint_Kd records carry no label yet; the records SPEC gives are UnprovenOriginRelation_Kd 5:13 and 6:9.
+    [Theory]
+    [InlineData("group H\n    public func f(x: ref/i32 during a, y: ref/i32 during b) -> [2 of ref/i32 during b].(Iterable).IteratorType(a)\n        $abort(\"unused\")\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    var it: [2 of ref/i32 during q].(Iterable).IteratorType(p) = H.f(p, q)\n    _ = it.next()\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 5:13 | UnprovenOriginRelation_Kd 5:13 | UnprovenConstraint_Kd 5:66 | UnprovenConstraint_Kd 6:9 | UnprovenOriginRelation_Kd 6:9")] // fae-ann-i: I
+    [InlineData("group H\n    public func f(x: ref/i32 during a, y: ref/i32 during b) -> [2 of ref/i32 during b].(Iterable).IteratorType(a)\n        $abort(\"unused\")\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    origin q outlives p\n    var it: [2 of ref/i32 during q].(Iterable).IteratorType(p) = H.f(p, q)\n    _ = it.next()\n    return 0\npublic func main() => ()\n", "")] // fae-ann-v: V
+    public void AUseOfTheEntryIteratorTypeProvesItsFormation(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
 
     // SPEC 15.6.1: the iterator a header's applied family names keeps the source Loan, so a write while it lives conflicts.
     [Fact]
