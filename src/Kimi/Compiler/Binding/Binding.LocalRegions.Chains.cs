@@ -17,11 +17,22 @@ namespace Kimi.Compiler;
 // both at its own case (LongerRead), and a request's bits count the binders of each region it so reads (RegionTable.Binders; RS-6a c3 R1). A read
 // ends: a meet end's operand on the reading cycle of the region asked in the case is read through its chain ends, which read no
 // candidate, one end per choice (EndsIn; RS-4b R1); any other operand is read at its own case as every LongerRead reader reads it.
+// One table says what a node met is to the walk (NodeOf).
 // Must not: record, read the candidate of a region while its set is open (VisitChains forms no value but of an enclosing body's region; a
-// request's bits are read once its walk has closed), or take a relation absent in the case. A `let` region's declaration keeps LowerEnds
-// (15.3.6's exception).
+// request's bits are read once its walk has closed), take a relation absent in the case, or decide elsewhere than in NodeOf what a node is. A
+// `let` region's declaration keeps LowerEnds (15.3.6's exception).
 public sealed partial class Binding
 {
+    // What a node of a body's recorded relations is to the walk for lower bounds (NodeOf): an end (End) and followed (Inner). None: it rests
+    // on a failure and is no end.
+    [Flags]
+    private enum RelationNode : byte
+    {
+        None = 0,
+        End = 1,
+        Inner = 2,
+    }
+
     // The kept walk: each (region, the case's borrows) its set of regions that reach each other there, an index into endSets, complemented
     // endStack position while open; each set's ends, one range of keptEnds, each with the length of the shortest path from the set to it; the
     // graph it holds for. gatheredEnds: CloseChains' ends while it gathers them; passedEnds: the ends a set does not keep and its links to
@@ -502,6 +513,20 @@ public sealed partial class Binding
         into.RemoveRange(start, raw - start);
     }
 
+    // SPEC 15.6.5 (fixed and finite Origins, inferred regions), 15.3.6: what `origin`, met over `body`'s recorded relations, is to the walk for
+    // lower bounds (CloseChains): one row per kind, the first that holds; the one place that decides it. A meet is no inner node; an Origin
+    // resting on a failure is an end only where it is fixed or finite, so that no second record arises (23.1.2).
+    private RelationNode NodeOf(BoundOrigin origin, ExecutableBody body)
+    {
+        // Ends: a fixed Origin (an enclosing body's region too), a Borrow's Origin, a call's region (its value is its sources), and a pending
+        // Origin that rests on no failure. Any other inner node is followed only: a `var` region, a local input, an open call's, a `let` one,
+        // an omitted Origin, a raw anchor.
+        var inner = origin.Kind != OriginKind.Intersection && InnerNodeIn(origin, body) ? RelationNode.Inner : RelationNode.None;
+        return FixedIn(origin, body) || (BodyLocalIn(origin, body) && origin.Kind != OriginKind.Anchor) || this.FixedAtCall(origin) ? RelationNode.End | inner
+            : inner == RelationNode.None ? (this.Rests(origin) ? RelationNode.None : RelationNode.End)
+            : inner;
+    }
+
     // SPEC 15.3.6 ("every variable on that reading cycle ... takes its own candidate, in which a bound that is another of them stays that
     // variable, its candidate not read in turn"), 15.6.5 ("for each choice of one fixed or finite Origin per operand that a chain from it
     // reaches"): `end`, an end of `region`, appended to `into` once per choice of its operands on `region`'s reading cycle in the case
@@ -809,9 +834,9 @@ public sealed partial class Binding
                 }
 
                 var read = this.ReadTarget(target.Origin, body, borrows);
-                var inner = read.Kind != OriginKind.Intersection && InnerNodeIn(read, asked.Body);
-                if (FixedIn(read, asked.Body) || (BodyLocalIn(read, asked.Body) && read.Kind != OriginKind.Anchor) || this.FixedAtCall(read) ||
-                    !(inner || this.Rests(read)))
+                var node = this.NodeOf(read, asked.Body);
+                var inner = (node & RelationNode.Inner) != 0;
+                if ((node & RelationNode.End) != 0)
                 {
                     Add(read, 1);
                 }

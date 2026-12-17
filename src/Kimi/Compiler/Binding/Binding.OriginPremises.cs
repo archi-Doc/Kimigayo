@@ -84,6 +84,11 @@ public sealed partial class Binding
     // Whether a request is made in a Callable comparison, whose required signatures' premises it assumes (ExtractOriginPremises).
     private static bool InComparison(in CallableInstance comparison) => comparison.Expected is not null || comparison.Outer is not null;
 
+    // R5's region for `origin` at a request whose use is `use` (the one test of the premise graph's nodes).
+    private static BoundOrigin? LocalRegionOf(BoundOrigin? origin, Koto use, Koto? body)
+        => origin is { Kind: OriginKind.Inference, Binder: { } owner } region && DeclaringPart(owner) is { } declared &&
+            IsLocalRegion(region) && !IsWithin(use, declared) && ReferenceEquals(PremiseSignature(owner), body) ? region : null;
+
     // SPEC 15.6.1, 15.3.3, 15.3.7, 8.15.1 (owner O-789 (P)): the Type a direct fact of a declaration's own where clause names, whose
     // well-formedness is part of the declaration's public well-formedness: a Contract fact's reference Type, whose components are its
     // arguments, or a Type identity's required Type; null for any other fact. A fact under `or` or `not` is none (8.2.3). Its readers: a
@@ -736,8 +741,7 @@ public sealed partial class Binding
     // one being declared (the use is not within its DeclaringPart); otherwise null. A nested body or signature has no such premise: there
     // the region is a fixed Origin (SPEC 15.3.4, 15.6.5).
     private BoundOrigin? LocalRegionOf(OriginPremiseEnvironment environment, int node, Koto? body)
-        => environment.Closure.Origin(node) is { Kind: OriginKind.Inference, Binder: { } owner } region && DeclaringPart(owner) is { } declared &&
-            IsLocalRegion(region) && !IsWithin(environment.Use, declared) && ReferenceEquals(PremiseSignature(owner), body) ? region : null;
+        => LocalRegionOf(environment.Closure.Origin(node), environment.Use, body);
 
     // R1: an established enclosing declaration's clauses.
     private void AddDeclarationPremises(OriginPremiseEnvironment environment, ReadOnlySpan<OriginRelation> relations)
