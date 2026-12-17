@@ -503,7 +503,7 @@ public sealed partial class Binding
     // `ref/U` may hold a borrow of an i32 and its `ref/[N of i32]` one of a `[2 of i32]`, its `ref/(U, i32)` none. An identity premise is
     // read, as every erased callee's Types are premised in the calling definition's view (`E is Node`: Node never meets an i32); no other
     // Constraint is: a `U is Copy` still meets a `string`. Retention's one Origins-erased Type test, Sites' too (a written storage's
-    // parts, Binding.Retention.Handed.cs).
+    // parts, Binding.Retention.Handed.cs), and MayHold's (CallMayCarry's filter, outside a computation, so without the MayUnify arm).
     private bool Fits(BoundType position, BoundType value)
         => ReferenceEquals(this.types.Erase(position), this.types.Erase(value)) || this.CaseFits(position, value) || this.CaseFits(value, position) ||
             (this.retentionErased && (position.VariesByInstance || value.VariesByInstance) && this.MayUnify(position, value));

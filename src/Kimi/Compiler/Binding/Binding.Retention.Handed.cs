@@ -35,20 +35,19 @@ public sealed partial class Binding
     private RetentionKind[] retentionGates = []; // Per storage of the walk made and input: what its Whole closures let through (Gate).
     private RetentionKind[] retentionBrought = []; // Bring's row, reused.
 
-    // A Function Type's parameters, none for `()`.
-    private static IReadOnlyList<BoundType> Parameters(BoundType callable)
-        => ReferenceEquals(callable.Components[0], BoundType.Unit) ? [] : callable.Components[0].Components;
-
     // What a value keeps after `reads` reads (design-t 5.4's read): one read moves Below to In and Deep to Below and Deep. A written
     // storage keeps one level (design-t 14.3): the storages past its layers are the record's other entries, so a read through it keeps none.
     private static RetentionKind Read(RetentionKind[] keep, int inputs, int level, int input, int reads)
         => keep.Length == Levels * inputs ? keep[(Math.Min(level + reads, 2) * inputs) + input]
             : level + reads == 0 ? keep[input] : RetentionKind.None;
 
-    // SPEC 15.6.4, 15.3.5 (design-t 14.2, 15.2): a part in which no Loan can stand: a raw layer whose step is Address (StepOf, the raw
-    // step's owner), which carries an address, and a part with no Origin and no abstract part at or below it (a scalar, an Origin-free
-    // aggregate). A composed value's part of this kind holds nothing of the composition (Bring, Links); an input's own part is its own
-    // value (a raw source's address) and links as any part.
+    // A part in which no Loan of the composition stands (design-t 14.2, 15.2): SPEC 15.6.4's raw sentence, a raw layer whose step is
+    // Address (StepOf, the raw step's owner) carries an address, never a Loan; and a part with no Origin and no abstract part at or below
+    // it (a scalar, an Origin-free aggregate), held by the owner's O-867 (A): without it, revision 2 refused valid programs dev accepts
+    // (t-restart/out/r2-vs-r1.txt). That arm departs from 15.6's Holders sentence for a composed value: it leaves `hc-i`, `lend-i`, `lendf-i`,
+    // `alias-i`, `n-lendreq-i` (PLAN G2304, G2307), `m-v-virt-i` (G2311), `n-hclo-i` and `ne-hand-i` accepted, as dev does; removal: the
+    // unit of their open issue. A composed value's part of this kind holds nothing of the composition (Bring, Links); an input's own part
+    // is its own value (a raw source's address) and links as any part.
     private static bool HoldsNoLoan(BoundType part) => part.IsPointer ? StepOf(part) == HoldStep.Address : !part.CarriesAnyOrigin && !part.HasAbstractPart;
 
     // A record's kinds for its input `input` (never indexed past its Kinds: CallRetention.None has none), a pair counted as Value (5.7).
@@ -102,7 +101,7 @@ public sealed partial class Binding
 
             var receiver = this.types.HandedReceiver(handed[k].Instance) is not null;
             this.retentionComposed.Add((k, receiver, this.retentionArgs.Count));
-            for (var j = receiver ? -1 : 0; j < Parameters(declared).Count; j++)
+            for (var j = receiver ? -1 : 0; j < TyCtxt.Inputs(declared).Length; j++)
             {
                 this.retentionArgs.Add(new RetentionKind[Levels * inputs]);
             }
@@ -129,7 +128,7 @@ public sealed partial class Binding
                 var parameter = written.Output - (receiver ? 1 : 0);
                 if (parameter >= 0)
                 {
-                    this.WrittenValues(k, Parameters(declared)[parameter], Parameters(handed[k].Signature)[parameter], written, inputs); // Removal: T2e's receiver (13.2).
+                    this.WrittenValues(k, TyCtxt.Inputs(declared)[parameter], TyCtxt.Inputs(handed[k].Signature)[parameter], written, inputs); // Removal: T2e's receiver (13.2).
                 }
             }
         }
@@ -262,8 +261,8 @@ public sealed partial class Binding
         foreach (var (k, receiver, start) in this.retentionComposed)
         {
             var entry = this.retentionHanded[k];
-            var parameters = Parameters(entry.Declared!);
-            for (var a = receiver ? -1 : 0; a < parameters.Count; a++)
+            var parameters = TyCtxt.Inputs(entry.Declared!);
+            for (var a = receiver ? -1 : 0; a < parameters.Length; a++)
             {
                 var argument = start + a + (receiver ? 1 : 0);
                 for (var x = 0; x < this.retentionValues.Count; x++)
@@ -332,7 +331,7 @@ public sealed partial class Binding
     private bool Give(int k, bool receiver, int start, int inputs)
     {
         var record = this.retentionHanded[k].Record!;
-        var count = Parameters(this.retentionHanded[k].Declared!).Count + (receiver ? 1 : 0);
+        var count = TyCtxt.Inputs(this.retentionHanded[k].Declared!).Length + (receiver ? 1 : 0);
         foreach (var (callable, argument, value, reads, depth) in this.retentionLinks)
         {
             if (callable != k)

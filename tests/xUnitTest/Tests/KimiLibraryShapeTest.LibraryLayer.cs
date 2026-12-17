@@ -499,6 +499,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.storageTargets"] = Rule.Program, // With the walked signature (Admits; PLAN G935).
             ["Binding.storageBound"] = Rule.Program, // The kept Type's bindings' written roots (HiddenKinds).
             ["Binding.storageKept"] = Rule.Program, // The kept abstract Types the output's walk met (Handed).
+            ["Binding.storageOwn"] = Rule.Program, // The Own roots' Types the output's walk entered (Written's OwnTypes).
             ["Binding.storageResultLeaves"] = Rule.Program, // ResultLeaves' walk and its answer, per computation (PLAN G935).
             ["Binding.storageResultSeen"] = Rule.Program,
             ["Binding.retentionOccurred"] = Rule.Program,

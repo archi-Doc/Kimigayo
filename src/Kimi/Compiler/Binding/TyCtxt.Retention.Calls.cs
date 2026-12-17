@@ -44,6 +44,11 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<BoundType, bool> handedPast = new(ReferenceEqualityComparer.Instance); // HandedPast's answers, per query.
     private int recordAsker = -1; // Record's asking frame (recordStack).
 
+    // A Callable signature's inputs: its first component's, none for `()`; the one reading of a Function Type's parameters (Binding's
+    // Compose reads it too).
+    internal static BoundType[] Inputs(BoundType signature)
+        => ReferenceEquals(signature.Components[0], BoundType.Unit) ? [] : (BoundType[])signature.Components[0].Components;
+
     // SPEC 15.6.4: the retention of a direct call of a callee under its Subst (a Fn, Requirement or Virtual MIR callee, the function the
     // Subst targets, or an Intrinsic one's library declaration; its default templates are A5's), called in `definition`, in the Semantics
     // case `cases` (SPEC 8.15; none for a case-free reading): the contract of the function the call runs (ContractRetains). A requirement
@@ -317,10 +322,6 @@ internal sealed partial class TyCtxt
 
         return found;
     }
-
-    // A Callable signature's inputs: its first component's, none for `()`.
-    private static BoundType[] Inputs(BoundType signature)
-        => ReferenceEquals(signature.Components[0], BoundType.Unit) ? [] : (BoundType[])signature.Components[0].Components;
 
     // SPEC 15.6.4 (β′, DECISIONS R4-M154 rule 3, Revision 9): what a call knows of a callee (Binding.ErasedCallee) whose implementation is
     // erased at the call, read as its own instantiated signature (Binding.RetainsErased), else null: a requirement on a Self with an

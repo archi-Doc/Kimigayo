@@ -548,6 +548,7 @@ public sealed partial class Binding
         this.retentionRegions.Clear();
         this.retentionEnvironments.Clear();
         this.retentionParts.Clear();
+        this.retentionEvidence.Clear();
         this.EndCompose();
     }
 

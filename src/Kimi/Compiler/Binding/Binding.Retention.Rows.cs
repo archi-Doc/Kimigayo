@@ -124,7 +124,7 @@ public sealed partial class Binding
             carries = !whole || this.MayHold(signature.Components[1], true, inputs, cases, ref complete);
             for (var j = 0; !carries && j < outputs; j++)
             {
-                carries = !Shared(Output(j)) && this.MayHold(Referent(Output(j)), Exclusive(Output(j)), inputs, cases, ref complete);
+                carries = !Shared(Output(j)) && this.MayHold(Referent(Output(j)), Exclusive(Output(j)) && j != i, inputs, cases, ref complete); // An input's own storage is no holder of itself.
             }
         }
 
