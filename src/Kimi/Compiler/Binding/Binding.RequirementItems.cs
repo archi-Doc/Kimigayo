@@ -37,7 +37,7 @@ public sealed partial class Binding
                 var item = this.types.Intern(BoundTypeKind.FunctionItem, member, SemanticsKind.Owner, [group.Self, contract.Type!]);
                 var signature = this.FunctionItemSignature(item);
                 signatures[i] = signature is null ? null : this.ContractType(signature, scope);
-                if (required is not null && (signatures[i] is null || !this.DefinitionContractFits(item, required, use, null, out _)))
+                if (required is not null && (signatures[i] is null || this.DefinitionContractFits(item, required, use, null).Proof != ConstraintProof.Proven))
                 {
                     continue;
                 }

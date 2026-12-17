@@ -151,9 +151,6 @@ public partial class ResultPremiseTest
     // HeldFixed's control: the same well-formedness without a Function Type.
     private const string StoredFixed = "func mk(b: ref/i32, q: ref/i32) -> Option<ref/(ref/i32 during b) during q>\n";
 
-    // The located limit at HeldFixed's result layer (F's ruling O3-24).
-    private const string HeldLimit = nameof(DiagnosticCode.Unsupported_Kd) + "|ref/((ref/i32 during b) -> i32) during q|";
-
     private const string Loan = nameof(DiagnosticCode.ComparisonLoanConflict_Kd) + "|";
 
     // leak_mk: mk stores b in the caller's array as `during q` on its result premise; leak_use calls it with a local borrow.
@@ -279,7 +276,7 @@ public partial class ResultPremiseTest
         Assert.True(DiagnosticCorpus.Check(source.Replace("    origin h.a outlives x\n", "    origin h.a outlives x\n    origin x outlives s\n", StringComparison.Ordinal)).Accepted);
     }
 
-    // SPEC 15.3.7 (PLAN G778): a recursive call's result premises are proven without the definition's own (proofSubject), each
+    // SPEC 15.3.7 (PLAN G778): a recursive call's result premises are proven without the definition's own (DefinitionProves: without the rule Result), each
     // a request at the definition; each one the definition does not prove becomes an obligation of the call, which changes the Origin
     // state, so the next request rebuilds the definition's premise environment in place. Three nested layers give three such premises:
     // the call passing its inputs in order is valid, and its twin passing q for p needs q outlives p, which is unproven.
@@ -495,6 +492,19 @@ public partial class ResultPremiseTest
             var error = Assert.Single(DiagnosticCorpus.Check(PairClause.Replace("origin a outlives b", clause, StringComparison.Ordinal) + Stores + Reference(premise) + Main).Diagnostics);
             Assert.Equal((nameof(DiagnosticCode.UnprovenOriginContract_Kd), label), (error.Code, error.Label));
         }
+    }
+
+    // SPEC 15.3.7 (PLAN G1084's input half): a reference's comparison that fails an input's clause, here `s.m outlives s.n` read as
+    // `h.m outlives h.n` with h's Origins only equal to t's, is the comparison's record, as the result's is; never an internal error.
+    [Fact]
+    public void AnInputClausesFailureIsTheComparisonsRecord()
+    {
+        const string Source = "struct Two {m, n}\n    origin m outlives n\n    public let x: ref/i32 during m\n    public let y: ref/i32 during n\n" +
+            "func pickt(r: Two{s}, v: ref/i32 during s.m) -> ref/i32 during s.n\n    return v\n" +
+            "func k(t: Two, o: ref/i32 during b) -> i32\n    let f: (Two{h}, ref/i32 during b) -> ref/i32 during t.n = pickt\n        origin h.m == t.m\n" +
+            "        origin h.n == t.n\n    return 0\n" + Main;
+        var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.UnprovenOriginContract_Kd), "pickt"), (error.Code, Text(Source, error.Span))); // At the reference (8:63).
     }
 
     // SPEC 15.3.6, 15.6.1: a meet at the longer end of a fit is decomposed; the record names its failing operand, and either a premise
@@ -719,46 +729,41 @@ public partial class ResultPremiseTest
         Assert.Equal(records, DiagnosticCorpus.Check(text).Diagnostics.Select(x => $"{x.Code}|{Text(text, x.Span)}|{x.Label}"));
     }
 
-    // SPEC 15.6.1, 15.2.3, 15.6.4 step 3 (DECISIONS BU-73's amendment, R7-O3 O3-B2, F's rulings O3-24, O3-27): a definition's result premise
-    // holds a held Function Type's fixed Origins, but no whole-contract comparison proves that part yet (WellFormedPremises.EnterStored, PLAN
-    // G1337), so a row they form at the result Type that the definition's premises without that part do not prove is the located Unsupported_Kd at the
-    // written borrow layer (HeldResult; dev: UnprovenOriginRelation_Kd there, a Language record on a valid definition), and no program is
-    // accepted on that part: sres_fix, sres_use, leak_mk, ret_mk (valid) the limit only; call_ok (valid) by mk's limit alone; call_bad, leak_use,
-    // ret_use (invalid, SPEC 15.6.4 step 3) by mk's limit and, beside it, the records of their _ctl twins, the call's own: each call proves
-    // its instantiated result's held part whatever mk's definition takes (an independent failure, SPEC 23.1.2; PLAN G269 (C)); sres_bad keeps its own
-    // record at `g`. Every other part of the result premise, which the calls carry, proves such a row: tw_pair's second component stores b
-    // below q (valid, accepted), and so does tw_a1's element, the same part met inside and outside the held Function Type in one walk (F's
-    // ruling O3-29 C1). The controls without a Function Type, and the input premise (in_prem, in_prem_bad), are unchanged. A row the limit
-    // could hide stays a Judgment row and keeps its record beside the limit (F's ruling O3-30, the Middle's C-571 twins): h_nres_fixed_bad's
-    // nested result is judged where it occurs (SPEC 15.3.4), and s_local_hide's local Type is not assumed (SPEC 15.3.3, 15.6.1).
-    // rp_conv and rp_con (invalid: the result premise needs o outlives e, b outlives e) have the limit alone: no bound of a comparison's
-    // solve reads the held part either (AddResultBounds; F's G269 (C) ruling 2), until the comparison proves it (PLAN G1337).
+    // SPEC 15.6.1, 15.2.3, 15.6.4 step 3 (DECISIONS BU-73's amendment, R7-O3 O3-27; PLAN G1337, RR-1 c2 commit 4): a definition's result
+    // premise holds a held Function Type's fixed Origins, a premise of its body, which every use proves: each call its instantiated result's
+    // held part, and each whole-contract comparison the implementation's (ContractRelations.OweResult). So each row is its _ctl twin's:
+    // sres_fix, sres_use, leak_mk, ret_mk and call_ok (valid) are accepted; call_bad, leak_use and ret_use (invalid, SPEC 15.6.4 step 3)
+    // keep the call's own records; sres_bad keeps its record at `g`. tw_pair's second component and tw_a1's element store b below q (valid,
+    // accepted; F's ruling O3-29 C1). The controls without a Function Type and the input premise (in_prem, in_prem_bad) are unchanged.
+    // h_nres_fixed_bad's nested result is judged where it occurs (SPEC 15.3.4), and s_local_hide's local Type is not assumed (SPEC 15.3.3,
+    // 15.6.1). rp_conv and rp_con are invalid (the result premise needs o outlives e, b outlives e): the conversion's and the conformance's
+    // comparison owe the held part (UnprovenOriginContract_Kd, IncompatibleContractImplementation_Kd).
     [Theory]
-    [InlineData(HeldFixed + "    return .None\n\n", HeldLimit)] // sres_fix
-    [InlineData(HeldFixed + "    let r: ref/i32 during q = b\n    return .None\n\n", HeldLimit)] // sres_use: the premise decides the initializer
+    [InlineData(HeldFixed + "    return .None\n\n")] // sres_fix
+    [InlineData(HeldFixed + "    let r: ref/i32 during q = b\n    return .None\n\n")] // sres_use: the premise decides the initializer
     [InlineData(StoredFixed + "    return .None\n\n")] // sres_fix_ctl
     [InlineData(StoredFixed + "    let r: ref/i32 during q = b\n    return .None\n\n")] // sres_use_ctl
     [InlineData("func mk(b: ref/i32, q: ref/i32) -> (Option<ref/((ref/i32 during b) -> i32) during q>, Option<ref/(ref/i32 during b) during q>)\n    return (.None, .None)\n\n")] // tw_pair
     [InlineData("func mk(b: ref/i32, q: ref/i32) -> Option<ref/(((ref/i32 during b) -> i32), ref/i32 during b) during q>\n    return .None\n\n")] // tw_a1
-    [InlineData("func mk(b: ref/i32, q: ref/i32, g: ref/((ref/i32 during b) -> i32)) -> Option<ref/((ref/i32 during b) -> i32) during q>\n    return .Some(g)\n\n", HeldLimit, Unproven + "g|requires g outlives q, which is not proven")] // sres_bad
-    [InlineData("func mk(b: ref/i32, c: ref/i32, q: ref/i32) -> Option<ref/(() -> ref/(ref/i32 during b) during c) during q>\n    return .None\n\n", nameof(DiagnosticCode.Unsupported_Kd) + "|ref/(() -> ref/(ref/i32 during b) during c) during q|", Unproven + "ref/(ref/i32 during b) during c|requires b outlives c, which is not proven")] // h_nres_fixed_bad
-    [InlineData("func mk(b: ref/i32, q: ref/i32, x: ref/i32) -> Option<ref/((ref/i32 during b) -> i32) during q>\n    let g: Option<ref/((ref/i32 during x) -> i32) during q> = .None\n    return .None\n\n", HeldLimit, Unproven + "ref/((ref/i32 during x) -> i32) during q|requires x outlives q, which is not proven")] // s_local_hide
+    [InlineData("func mk(b: ref/i32, q: ref/i32, g: ref/((ref/i32 during b) -> i32)) -> Option<ref/((ref/i32 during b) -> i32) during q>\n    return .Some(g)\n\n", Unproven + "g|requires g outlives q, which is not proven")] // sres_bad
+    [InlineData("func mk(b: ref/i32, c: ref/i32, q: ref/i32) -> Option<ref/(() -> ref/(ref/i32 during b) during c) during q>\n    return .None\n\n", Unproven + "ref/(ref/i32 during b) during c|requires b outlives c, which is not proven")] // h_nres_fixed_bad
+    [InlineData("func mk(b: ref/i32, q: ref/i32, x: ref/i32) -> Option<ref/((ref/i32 during b) -> i32) during q>\n    let g: Option<ref/((ref/i32 during x) -> i32) during q> = .None\n    return .None\n\n", Unproven + "ref/((ref/i32 during x) -> i32) during q|requires x outlives q, which is not proven")] // s_local_hide
     [InlineData("func f(b: ref/i32, q: ref/i32, g: ref/((ref/i32 during b) -> i32) during q) -> ref/i32 during q\n    return b\n\n")] // in_prem: the input's premise b outlives q
     [InlineData("func f(b: ref/i32, q: ref/i32, g: ref/(ref/i32 during b) during q) -> ref/i32 during q\n    return b\n\n")] // in_prem_ctl
     [InlineData("func f(b: ref/i32, q: ref/i32, g: ref/((ref/i32) -> i32) during q) -> ref/i32 during q\n    return b\n\n", Unproven + "b|requires b outlives q, which is not proven")] // in_prem_bad: per-call Origins relate nothing
-    [InlineData(HeldFixed + "    return .None\n\nfunc use(x: ref/i32) -> i32\n    let local: i32 = 1\n    let o = mk(local@ref, x)\n    return 0\n\n", HeldLimit)] // call_ok: mk's limit
+    [InlineData(HeldFixed + "    return .None\n\nfunc use(x: ref/i32) -> i32\n    let local: i32 = 1\n    let o = mk(local@ref, x)\n    return 0\n\n")] // call_ok: mk's limit
     [InlineData(StoredFixed + "    return .None\n\nfunc use(x: ref/i32) -> i32\n    let local: i32 = 1\n    let o = mk(local@ref, x)\n    return 0\n\n")] // call_ok_ctl
-    [InlineData(HeldFixed + "    return .None\n\nfunc use(x: ref/i32) -> Option<ref/((ref/i32 during x) -> i32) during x>\n    let local: i32 = 1\n    return mk(local@ref, x)\n\n", HeldLimit, nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|mk(local@ref, x)|requires the borrow local@ref outlives x, which is false")] // call_bad: mk's limit and call_bad_ctl's record
+    [InlineData(HeldFixed + "    return .None\n\nfunc use(x: ref/i32) -> Option<ref/((ref/i32 during x) -> i32) during x>\n    let local: i32 = 1\n    return mk(local@ref, x)\n\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|mk(local@ref, x)|requires the borrow local@ref outlives x, which is false")] // call_bad: mk's limit and call_bad_ctl's record
     [InlineData(StoredFixed + "    return .None\n\nfunc use(x: ref/i32) -> Option<ref/(ref/i32 during x) during x>\n    let local: i32 = 1\n    return mk(local@ref, x)\n\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|mk(local@ref, x)|requires the borrow local@ref outlives x, which is false")] // call_bad_ctl: the return's fit itself
-    [InlineData(HeldLeak, HeldLimit)] // leak_mk: the premise decides the store
-    [InlineData(HeldLeak + LeakUse, HeldLimit, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|mk(local@ref, x, arr@uniq)|requires the borrow local@ref outlives x, which is false")] // leak_use: and leak_use_ctl's
+    [InlineData(HeldLeak)] // leak_mk: the premise decides the store
+    [InlineData(HeldLeak + LeakUse, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|mk(local@ref, x, arr@uniq)|requires the borrow local@ref outlives x, which is false")] // leak_use: and leak_use_ctl's
     [InlineData(StoredLeak + StoredLeakUse, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|mk(local@ref, x, arr@uniq)|requires the borrow local@ref outlives x, which is false")] // leak_use_ctl
-    [InlineData(HeldPair, HeldLimit)] // ret_mk: the premise decides the return
-    [InlineData(HeldPair + PairUse, HeldLimit, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|t.1|requires the borrow local@ref outlives x, which is false")] // ret_use: and ret_use_ctl's
+    [InlineData(HeldPair)] // ret_mk: the premise decides the return
+    [InlineData(HeldPair + PairUse, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|t.1|requires the borrow local@ref outlives x, which is false")] // ret_use: and ret_use_ctl's
     [InlineData(StoredPair + PairUse, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|t.1|requires the borrow local@ref outlives x, which is false")] // ret_use_ctl
-    [InlineData("func mk(v: ref/i32 during b, q: ref/i32) -> (Option<ref/((ref/i32 during b) -> i32) during q>, ref/i32 during q) => (.None, v)\n\nfunc k(o: ref/i32, e: ref/i32, g: ref/i32) -> i32\n    origin g outlives o\n    origin g outlives e\n    let f: (ref/i32 during o, ref/i32 during e) -> (Option<ref/((ref/i32 during g) -> i32) during e>, ref/i32 during e) = mk\n    return 0\n\n", HeldLimit)] // rp_conv: no record of the conversion
-    [InlineData("contract M\n    func mk(self: ref/Self, v: ref/i32 during b, q: ref/i32 during e, y: ref/i32 during g) -> (Option<ref/((ref/i32 during g) -> i32) during e>, ref/i32 during e)\n        origin g outlives b\n\nstruct H\n    Self is M\n    public init() => ()\n    public func mk(self: ref/Self, v: ref/i32 during c, q: ref/i32 during d, y: ref/i32) -> (Option<ref/((ref/i32 during c) -> i32) during d>, ref/i32 during d) => (.None, v)\n\n", nameof(DiagnosticCode.Unsupported_Kd) + "|ref/((ref/i32 during g) -> i32) during e|", nameof(DiagnosticCode.Unsupported_Kd) + "|ref/((ref/i32 during c) -> i32) during d|")] // rp_con: nor of the conformance
-    public void AHeldFunctionTypeInADefinitionsResultIsTheLocatedLimit(string program, params string[] records)
+    [InlineData("func mk(v: ref/i32 during b, q: ref/i32) -> (Option<ref/((ref/i32 during b) -> i32) during q>, ref/i32 during q) => (.None, v)\n\nfunc k(o: ref/i32, e: ref/i32, g: ref/i32) -> i32\n    origin g outlives o\n    origin g outlives e\n    let f: (ref/i32 during o, ref/i32 during e) -> (Option<ref/((ref/i32 during g) -> i32) during e>, ref/i32 during e) = mk\n    return 0\n\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd) + "|mk|the result requires (o and e and g) outlives e, which is not proven")] // rp_conv: the conversion's record
+    [InlineData("contract M\n    func mk(self: ref/Self, v: ref/i32 during b, q: ref/i32 during e, y: ref/i32 during g) -> (Option<ref/((ref/i32 during g) -> i32) during e>, ref/i32 during e)\n        origin g outlives b\n\nstruct H\n    Self is M\n    public init() => ()\n    public func mk(self: ref/Self, v: ref/i32 during c, q: ref/i32 during d, y: ref/i32) -> (Option<ref/((ref/i32 during c) -> i32) during d>, ref/i32 during d) => (.None, v)\n\n", nameof(DiagnosticCode.IncompatibleContractImplementation_Kd) + "|Self is M|")] // rp_con: the conformance's record
+    public void AHeldFunctionTypeInADefinitionsResultIsAPremiseEachUseProves(string program, params string[] records)
     {
         var text = program + Main;
         Assert.Equal(records, DiagnosticCorpus.Check(text).Diagnostics.Select(x => $"{x.Code}|{Text(text, x.Span)}|{x.Label}"));

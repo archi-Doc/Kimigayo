@@ -3869,8 +3869,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.5: `longer`, a region judged through its sources, outlives `shorter` in the request's case `condition` (k) when each source
     // does, each at the entry rule's k | its Condition. k is numbered by the use's pair binders, a source's Condition by the region's body
-    // (InBody), whose list is a prefix of the use's, so the join reads one numbering.
-    private OriginJudgment JudgeLocalRegion(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, BorrowPattern condition = default)
+    // (InBody), whose list is a prefix of the use's, so the join reads one numbering. `comparison`: JudgeOriginRelation's.
+    private OriginJudgment JudgeLocalRegion(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, BorrowPattern condition, in CallableInstance comparison)
     {
         if (!FixedIn(shorter, body))
         {
@@ -3881,8 +3881,8 @@ public sealed partial class Binding
         var result = OriginJudgment.Proven;
         foreach (var source in sources)
         {
-            var judgment = this.ReachedRegion(source.Origin, longer) ? this.JudgeLocalRegion(source.Origin, shorter, use, body, condition | source.Condition)
-                : this.JudgeOriginAtoms(source.Origin, shorter, use, body, condition | source.Condition);
+            var judgment = this.ReachedRegion(source.Origin, longer) ? this.JudgeLocalRegion(source.Origin, shorter, use, body, condition | source.Condition, comparison)
+                : this.JudgeOriginAtoms(source.Origin, shorter, use, body, condition | source.Condition, comparison);
             if (judgment == OriginJudgment.Refuted)
             {
                 return judgment;
