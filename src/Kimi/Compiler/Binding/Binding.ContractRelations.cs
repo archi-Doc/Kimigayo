@@ -330,8 +330,9 @@ public sealed partial class Binding
         return default;
     }
 
-    // The first relation of `premises` that the premises at `use` do not prove under `comparison` (ComparedFit, or left to the body's rows;
-    // a projection's atom also by its parts, OwedFit), an equality's failed direction, or null when each holds; it consumes the enumeration.
+    // The first relation of `premises` that the premises at `use` do not prove under `comparison` (ComparedFit, whose proof takes a projection's
+    // atom by its parts, SPEC 15.2.3; or left to the body's rows), an equality's failed direction, or null when each holds; it consumes the
+    // enumeration.
     // A row the conforming Type's well-formedness may prove (ReadsConformingType) is asked with the comparison's conformance, any other
     // without it. Every row a comparison owes is read here: a definition's inputs and named result, an anonymous implementation's result
     // and a nested comparison's parts (an image part's own well-formedness: its stored relations and its Types' clauses).
@@ -340,8 +341,8 @@ public sealed partial class Binding
         foreach (var premise in premises)
         {
             var row = ReadsConformingType(premise, premises.Definition) ? comparison : comparison with { Conforming = null };
-            var forward = this.OwedFit(premise, premise.Value, premise.Substituted, use, row);
-            if (!forward || (premise.Equality && !this.OwedFit(premise, premise.Substituted, premise.Value, use, row)))
+            var forward = this.ComparedFit(premise.Value, premise.Substituted, use, row, premise.Condition, premise.Clause);
+            if (!forward || (premise.Equality && !this.ComparedFit(premise.Substituted, premise.Value, use, row, premise.Condition, premise.Clause)))
             {
                 return forward ? (premise.Substituted, premise.Value, premise.Condition) : (premise.Value, premise.Substituted, premise.Condition);
             }
@@ -349,12 +350,6 @@ public sealed partial class Binding
 
         return null;
     }
-
-    // One direction of a row the comparison owes (FirstUnproven): the comparison's leaf (ComparedFit) or, for a projection's atom, its parts
-    // (PartsOutlive; SPEC 15.2.3), tried last, where no premise states the whole.
-    private bool OwedFit(in WellFormedPremise premise, BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison)
-        => this.ComparedFit(longer, shorter, use, comparison, premise.Condition, premise.Clause) ||
-            (longer.Projection is { } projection && this.PartsOutlive(projection, shorter, use, comparison, premise.Condition, new ProofLeaf(this, use, comparison)));
 
     // The leaf of every comparison (RelationWalk.OriginFits under a required signature, FirstUnproven, the record's operand): `longer` outlives
     // `shorter` in a comparison where the fit says so (FitOrigin), but for the comparison's own readings (F's ruling of 12-17 02:1x, (b)):

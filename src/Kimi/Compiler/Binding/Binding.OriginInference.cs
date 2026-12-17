@@ -496,7 +496,7 @@ public sealed partial class Binding
             // well-formedness premise that the comparison's owning check judges after the solve, once (ContractFits,
             // CompareCallableContracts). Outside a comparison (a call) the solve's check is the judge.
             if (longer is null || shorter is null || (!InComparison(inference.Comparison) && !this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, inference.Comparison, bound.Condition) &&
-                !this.HoldsResting(longer, shorter, bound.Condition, new ProofLeaf(this, use, inference.Comparison))))
+                !this.HoldsResting(longer, shorter, bound.Condition, new ProofLeaf(this, use, this.formingBody, inference.Comparison))))
             {
                 // An end left open holds a variable without a representative, itself or as an operand of a meet: no upper bound, and
                 // lower bounds none of which outlives the others, whose first such pair fails here; or no bound that reached a fixed

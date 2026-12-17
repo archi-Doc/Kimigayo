@@ -493,19 +493,17 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.2.3's forward implication, in a comparison (PLAN G2264; owner O-877 3 (A)): whether the atom of `projection` outlives `shorter`
-    // at `use` under `comparison` by its parts (AtomParts), the parts the body's rows take for the atom's row (RetainParts): each part
-    // outlives `shorter` by the reader's leaf (the proof's, ProofLeaf) or, a projection's atom again, by its own parts. Never in reverse: a
-    // part's relation does not follow from the atom's.
+    // SPEC 15.2.3's forward implication (PLAN G2264; owner O-877 3 (A); G2421): whether the atom of `projection` outlives `shorter` at `use`
+    // under `comparison` by its parts (AtomParts), the parts the body's rows take for the atom's row (RetainParts): each part outlives
+    // `shorter` by the reader's leaf (the proof's, ProofLeaf, from AnswerOriginOutlives; a formation's, FormationLeaf), which takes a
+    // projection part through this walk again. Never in reverse: a part's relation does not follow from the atom's.
     private bool PartsOutlive<TLeaf>(BoundType projection, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, TLeaf leaf)
         where TLeaf : struct, IOriginConjunct
     {
         var at = new UseScope(use);
         foreach (var part in new AtomParts(this, projection, ref at, comparison))
         {
-            var cases = condition | RequiredCondition(part.Case);
-            if (part.Origin is { } origin && !leaf.Holds(origin, shorter, cases) &&
-                !(origin.Projection is { } inner && this.PartsOutlive(inner, shorter, use, comparison, cases, leaf)))
+            if (part.Origin is { } origin && !leaf.Holds(origin, shorter, condition | RequiredCondition(part.Case)))
             {
                 return false;
             }
@@ -904,7 +902,8 @@ public sealed partial class Binding
     // SPEC 15.2.3's forward implication (PLAN G2264): the parts of the atom of `projection` (OwnedOrigin) whose relations to an Origin imply
     // its own: each Origin argument of the projection (Direct: stored in the projection itself), then each item of the Origins its subject
     // and its Contract reference store (StoredOrigins, in `comparison`'s scope, none Direct; a projection among them is one atom again, a
-    // Type slot an item with no Origin). The one list of the implication: the body's rows (RetainParts) and a comparison's proof (PartsOutlive) read it.
+    // Type slot an item with no Origin). The one list of the implication: the body's rows (RetainParts), the proof and a formation's set
+    // (PartsOutlive) read it.
     // Temporary, as RetainRow's branch.
     private ref struct AtomParts
     {

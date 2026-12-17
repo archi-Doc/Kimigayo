@@ -493,6 +493,25 @@ public sealed partial class Binding
         BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition = default, OriginPremiseRules excluded = default)
         => this.AnswerOriginOutlives(longer, shorter, use, body, comparison, condition, excluded) == OriginEntailment.Proven;
 
+    // Whether `longer`, a projection's atom or a meet, outlives `shorter` by 15.2.3's parts or by its operands, each proven by `leaf`.
+    private bool ProvesByParts(BoundOrigin longer, BoundOrigin shorter, Koto use, BorrowPattern condition, ProofLeaf leaf, in CallableInstance comparison)
+    {
+        if (longer.Projection is { } projection)
+        {
+            return this.PartsOutlive(projection, shorter, use, comparison, condition, leaf);
+        }
+
+        for (var i = 0; i < longer.Operands.Count; i++)
+        {
+            if (!leaf.Holds(longer.Operands[i], shorter, condition))
+            {
+                return false;
+            }
+        }
+
+        return longer.Operands.Count != 0;
+    }
+
     // The question's answer, for the readers that record a failure, which a limit is not (JudgeOriginAtoms, CheckTypeOriginRelations and
     // AssociatedOriginsOutlive); every other reader needs the proof alone.
     private OriginEntailment AnswerOriginOutlives(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRules excluded)
@@ -502,6 +521,18 @@ public sealed partial class Binding
         shorter = this.OriginAtUse(shorter, use, comparison, condition);
         this.OriginProofMetrics?.Enter(this.originPremiseDepth);
         var answer = this.EntailsOrigin(longer, shorter, use, body, comparison, condition, excluded);
+
+        // SPEC 15.2.3 Unresolved projections (PLAN G2421): at the proof's longer end, the atom of an unresolved projection outlives `shorter`
+        // when each of its parts does (PartsOutlive), each proven by this request (its body and exclusions), a projection part by this rule
+        // again: a published formation row over `T.Next` then gives the row over `T.Next.Next` that a substituted occurrence asks (an
+        // accessor's result, a nested occurrence's clauses), and a comparison's owed row (FirstUnproven) through ComparedFit.
+        // A meet at the longer end outlives `shorter` where each operand does (SPEC 15.2.2), so each operand takes this rule too.
+        if (answer != OriginEntailment.Proven && (longer.Projection is not null || longer.Kind == OriginKind.Intersection) &&
+            this.ProvesByParts(longer, shorter, use, condition, new ProofLeaf(this, use, body, comparison, excluded), comparison))
+        {
+            answer = OriginEntailment.Proven;
+        }
+
         if (version != this.originStateVersion)
         {
             throw new InvalidOperationException($"The Origin proof of `{longer} outlives {shorter}` changed inference or obligation state (PLAN G74).");
@@ -971,11 +1002,12 @@ public sealed partial class Binding
             => binding.FitConjunct(longer, shorter, use, comparison, condition);
     }
 
-    // The proof's leaf of HoldsResting: one conjunct's proof at `use` in `comparison` (ProvesOriginOutlives), for the Origin inference's
-    // bounds (SolveOriginInference) and an implementation's claims (ClaimHolds).
-    private readonly struct ProofLeaf(Binding binding, Koto use, CallableInstance comparison) : IOriginConjunct
+    // The proof's leaf of HoldsResting and of 15.2.3's parts (AnswerOriginOutlives): one conjunct's proof at `use` in `body` and `comparison`,
+    // without the `excluded` premise rules (ProvesOriginOutlives), for the Origin inference's bounds (SolveOriginInference), an
+    // implementation's claims (ClaimHolds) and a projection atom's parts, which keep their request's body and exclusions (PLAN G2421).
+    private readonly struct ProofLeaf(Binding binding, Koto use, ExecutableBody body, CallableInstance comparison, OriginPremiseRules excluded = default) : IOriginConjunct
     {
         public bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-            => binding.ProvesOriginOutlives(longer, shorter, use, binding.formingBody, comparison, condition);
+            => binding.ProvesOriginOutlives(longer, shorter, use, body, comparison, condition, excluded);
     }
 }
