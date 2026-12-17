@@ -210,8 +210,7 @@ internal sealed partial class TyCtxt
             return known;
         }
 
-        BoundType[] inputs = [binding.ClosureReceiver(owner, receiver, closure), .. Inputs(signature)];
-        var fact = binding.SharedLending(owner, inputs, signature.Components[1], HeldType(closure), new(binding.ConstraintScope(owner), held));
+        var fact = binding.SharedLending(owner, closure, receiver, Inputs(signature), signature.Components[1], HeldType(closure), new(binding.ConstraintScope(owner), held));
         this.sharedLending.Add(key, fact);
         return fact;
     }

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -29,6 +30,7 @@ public sealed partial class Binding
     private readonly List<int> lendingNodes = new(); // One input's Occurrences (LendingPremisesOf), reused.
     private bool[] lendingRetained = []; // Per input, whether the output walked may retain it (LendingRows), reused.
     private bool[] lendingShared = []; // Per input, phase 0's past-a-shared-layer answer over its own run (PositionRows), reused.
+    private FunctionKoto? lendingReceiver; // The Closure literal whose shared call receiver (input 0) is not formed yet (SharedLending's Closure form).
 
     // SPEC 15.5's fact of a callee's own contract with no Subst (TyCtxt.SharedLending): Retains' entry, then the rows (LendingRows) under
     // the declaration's own premises (LendingPremises: its clauses at its Origin binder, its enclosing declarations' read under `held`, the
@@ -49,6 +51,26 @@ public sealed partial class Binding
         finally
         {
             this.EndRetention(environment);
+        }
+    }
+
+    // SPEC 15.5's fact of a Closure literal's own contract over its Value signature (TyCtxt.SharedLending): its call receiver at input 0
+    // (`R/Env during ρ`, ClosureReceiver; `callee`, the literal's Closure Type, by value where R is Owner) and its parameters. A shared
+    // receiver (R Ref, SPEC 15.8.2: the call reads its environment and writes none of it) holds no lending position (R1: past a shared
+    // layer every position is NoAccess), so the census never reads it, and it is formed only where the premises enter (ReceiverInput): its
+    // atom ρ is no row of the module's atom column before a judgment needs it (G622: a Closure pays no store by the module).
+    internal SharedLendingFact SharedLending(FunctionKoto closure, BoundType callee, SemanticsKind receiver, ReadOnlySpan<BoundType> parameters, BoundType result, BoundType? held, RetentionView view)
+    {
+        var shared = receiver == SemanticsKind.Ref;
+        BoundType[] inputs = [shared ? callee : this.ClosureReceiver(closure, receiver, callee), .. parameters];
+        try
+        {
+            this.lendingReceiver = shared ? closure : null;
+            return this.SharedLending(closure, inputs, result, held, view);
+        }
+        finally
+        {
+            this.lendingReceiver = null;
         }
     }
 
@@ -99,7 +121,7 @@ public sealed partial class Binding
             var site = this.OpenRetentionSite(callee, output);
             var (at, refused) = this.RunningLimit();
             this.retentionLimit = false;
-            var walked = this.OutputWalk(environment, output, output < 0 ? result : inputs[output], callee, parametric);
+            var walked = (output != 0 || this.lendingReceiver is null) && this.OutputWalk(environment, output, output < 0 ? result : this.retentionArguments[output], callee, parametric);
             var limited = this.Limited(at, refused);
             this.Restore(site);
             if (!walked || limited || this.retentionLimit || !this.storagePositions.Exists(static x => Lending(x.Node, x.Reads, x.NoAccess)))
@@ -109,7 +131,7 @@ public sealed partial class Binding
 
             if (first is null || next is null)
             {
-                if (!this.LendingPremisesOf(environment, inputs, result, premises))
+                if (!this.LendingPremisesOf(environment, this.ReceiverInput(), result, premises))
                 {
                     return SharedLendingFact.None;
                 }
@@ -156,6 +178,25 @@ public sealed partial class Binding
         this.lendingRows.Clear();
         this.lendingLimits.Clear();
         return fact;
+    }
+
+    // The computation's inputs (retentionArguments) with a shared Closure receiver formed (SharedLending's Closure form), as the premises,
+    // the lenders and the retention test read them.
+    private ReadOnlySpan<BoundType> ReceiverInput()
+    {
+        if (this.lendingReceiver is { } closure)
+        {
+            var receiver = this.ClosureReceiver(closure, SemanticsKind.Ref, this.retentionArguments[0]);
+            this.retentionArguments[0] = receiver;
+            if (this.retentionDeclared.Count == this.retentionArguments.Count + 1)
+            {
+                this.retentionDeclared[0] = receiver; // A Closure's declared Types are its inputs (DeclareSignature).
+            }
+
+            this.lendingReceiver = null;
+        }
+
+        return CollectionsMarshal.AsSpan(this.retentionArguments);
     }
 
     // The declaration's own premises (SPEC 15.6.3 "lies within", proven from 15.6.1 and its clauses), entered once at a contract's first
