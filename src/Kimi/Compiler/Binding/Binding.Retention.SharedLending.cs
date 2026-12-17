@@ -249,8 +249,7 @@ public sealed partial class Binding
     // output may retain it (`retained`, SPEC 15.6.4: per argument), else one met past a raw layer stating no Origin alone (Lender.Raw;
     // O-874's 15.6.4 sentence: the raw-layer retention rules do not limit 15.5's examination; G2348 R4.1's walker 3 the cost). A crossing
     // no bound is read for (LenderKind.Unsupported, O-889 (A'), until PLAN G2415) rests the position, with its input's located
-    // Unsupported_Kd, only where the position's verdict depends on it: no input lends the position through, in any order, and an input
-    // lends it past a shared layer (a row) or the crossing itself lies past one; otherwise the position is judged without it. Punned where the
+    // Unsupported_Kd, only where its phases (0 and 1 together, or 2) find no input that lends the position through, in any order. Punned where the
     // referent is punnable for every binding (TyCtxt.Punnable Every) and an exclusive layer some input met with write authority, outside a
     // Type argument, on a path that lasts the position, could hold it as a punned Place (SPEC 5.2), which only G562's sized fit decides:
     // the position keeps its first row alone, which the declaration check records as the located Unsupported_Kd. Each walk runs under its
@@ -271,7 +270,7 @@ public sealed partial class Binding
         }
 
         var (rows, punned, runShared) = (this.lendingRows.Count, false, Reused(ref this.lendingShared, this.retentionArguments.Count));
-        var (sites, resting, past) = (this.lendingUnsupported.Count, false, false); // O-889 (A')'s Unsupported crossings met for this position, and past a shared layer.
+        var (sites, resting) = (this.lendingUnsupported.Count, false); // O-889 (A')'s Unsupported crossings met for this position.
         for (var phase = 0; phase < 3; phase++)
         {
             var lent = false; // Phase 1 decides once every input's crossings are walked (M's R1-C1: their limits are the position's in any order).
@@ -295,7 +294,8 @@ public sealed partial class Binding
                     this.lendingUnsupported.Add(at);
                 }
 
-                (resting, past) = (resting || unsupported, past || (unsupported && phase == 2));
+                resting |= unsupported;
+
                 runShared[input] = phase == 0 ? met.Shared : runShared[input]; // Phase 2 reads phase 0's answer over the same run (the same position, marks and lenders).
                 var (through, shared) = phase < 2 ? (met.Through, false)
                     : retained[input] ? (met.Through || crossed.Through, runShared[input] || met.Shared || crossed.Shared)
@@ -320,14 +320,10 @@ public sealed partial class Binding
                 return; // Phase 1 forms no row.
             }
 
-            if (resting && phase == 2 && this.lendingRows.Count == rows && !past)
-            {
-                this.lendingUnsupported.RemoveRange(sites, this.lendingUnsupported.Count - sites); // No input lends it past a shared layer.
-            }
-            else if (resting && phase == 2)
+            if (resting && phase > 0)
             {
                 this.lendingRows.RemoveRange(rows, this.lendingRows.Count - rows);
-                return; // The position's verdict depends on the crossing: it rests, its sites recorded.
+                return; // An Unsupported crossing rests the position only where no input lends it through (the code review's RA1).
             }
         }
 
