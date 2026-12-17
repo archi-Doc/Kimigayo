@@ -40,9 +40,9 @@ public partial class ResultPremiseTest
     public void AComparisonOwesAHeldFunctionTypesPartOfTheImplementationsInputs(string form, string program, string record) => AssertHeldRecords(form, program, record);
 
     // Known limit, PLAN G2233 (class 3, RR-2; valid, rejected; SPEC 15.3.4, 15.6.1, 15.6.4 step 3): a `.None` waiting at a named call's
-    // argument takes its Type with the call's own region for the callee's Origin (`b and <the call>`), and its fit owes the parameter's
-    // well-formedness from that Type, whose region conjunct no premise of the comparison relates (the parameter's own `b outlives e`
-    // holds). The non-held rows are refused on dev; the held rows were accepted there only because a comparison owed no held part (routes
+    // argument takes its Type with the call's own region for the callee's Origin (`b and <the call>`), and its fit owes the well-formedness
+    // of that Type's Function Type input, `(b and <the call>) outlives e` (OweSignature), whose region conjunct no premise of the comparison
+    // relates (the callee parameter's own `b outlives e` holds). The non-held rows are refused on dev; the held rows were accepted there only because a comparison owed no held part (routes
     // R26 to R32), so RR-1 c2's commit 4 loses them: named losses for the owner (O-678). A value call through a Function value opens no
     // such region (vc-h-v). Regained by G2233's fix (the named call's own regions in its arguments' fits): every row then accepted.
     [Theory]

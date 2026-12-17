@@ -102,8 +102,9 @@ public class AssociatedCapabilityOriginTest
     // SPEC 15.4.4, 15.3.6, 15.6.4 step 3 (PLAN G2264): a local without a written Type and a call's argument bring a projection below the
     // same layer as their own value's, whose Type is well formed, so neither adds a bound: the local comes back, and the result of the
     // call keeps the argument's layer. None gives `y outlives b` back, and a layer that the parameter makes longer is asked (contravariance).
-    // SPEC 15.3.7: a comparison's required input is its solve's evidence likewise (conv-l-v); a required input at its own per-call Origin
-    // gives the implementation's result no fixed layer (c2-conv-pc-i).
+    // SPEC 15.3.7: a comparison's required input is its solve's evidence likewise (conv-l-v, in
+    // ALayerOverAProjectionRelatesWhatTheProjectionStoresAlone); a required input at its own per-call Origin gives the implementation's
+    // result no fixed layer (c2-conv-pc-i).
     [Theory]
     [InlineData("var-l-v", Family + "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/P.(K).X(y) during b\n    P is K\n    var r = t\n    return r\n", "")]
     [InlineData("varas-l-v", Family + "func f<P>(t: ref/P.(K).X(y) during b, u: ref/P.(K).X(y) during b, y: ref/i32, n: i32) -> ref/P.(K).X(y) during b\n    P is K\n    var r = t\n    if n == 0\n        r = u\n    return r\n", "")]
@@ -124,8 +125,8 @@ public class AssociatedCapabilityOriginTest
     // in its own body, unchanged or converted (covariant results, b outlives e), in both orders. Where an end is one the comparison quantifies
     // (the value's own per-call Origin, CallableInstance.Quantifies), the parts are asked, and the result at that Origin need not outlive a
     // fixed one. A Function value's input at its own per-call Origin, compared with the required input at the fixed e (inpc-l-v, G2264's
-    // review r2 L1, accepted since RR-1 c2's 2b; inpc-o-v states the relation): t's layer and the required input's well-formedness, a
-    // premise of the comparison, give the atom's relation (SPEC 15.3.4, 15.6.1).
+    // review r2 L1, accepted since RR-1 c2's 2b; inpc-o-v states the relation): t's layer gives the atom's relation (SPEC 15.3.4, 15.6.1).
+    // The required input's well-formedness alone does not at this nested level (inpc-nt-v, ARelationOfTheWholeThatAPartIsAskedForIsAKnownLimit).
     [Theory]
     [InlineData("c2-fnres-v", Family + "func ap<Q>(t: ref/Q.(K).X(z) during c, h: (ref/i32) -> Option<ref/Q.(K).X(z) during c>, z: ref/i32, u: uniq/(ref/i32 during c)) -> i32\n    Q is K\n    return 0\nfunc f<P>(t: ref/P.(K).X(y) during b, h: (ref/i32) -> Option<ref/P.(K).X(y) during b>, y: ref/i32, u: uniq/(ref/i32 during e)) -> i32\n    P is K\n    origin b outlives e\n    return ap<P>(t, h@move, y, u)\n", "")]
     [InlineData("fnres-r-v", Family + "func ap<Q>(u: uniq/(ref/i32 during c), z: ref/i32, h: (ref/i32) -> Option<ref/Q.(K).X(z) during c>, t: ref/Q.(K).X(z) during c) -> i32\n    Q is K\n    return 0\nfunc f<P>(u: uniq/(ref/i32 during e), y: ref/i32, h: (ref/i32) -> Option<ref/P.(K).X(y) during b>, t: ref/P.(K).X(y) during b) -> i32\n    P is K\n    origin b outlives e\n    return ap<P>(u, y, h@move, t)\n", "")]
@@ -148,10 +149,13 @@ public class AssociatedCapabilityOriginTest
     // reaches no region, no bound of a call's solve and no end that a comparison of whole contracts quantifies, so the parts are asked there;
     // and no premise relates the atom to a part that it implies (15.2.3's second implication, e2; an identity premise, ident). Each with its way
     // out, `origin y outlives b`, but fnres-pc-l-v (a Function value's result layer at its own per-call Origin), whose way out is a fixed one
-    // (AComparisonAsksTheWholeWhereEveryEndIsFixed). One more of a comparison, G2264's review r2 L2 (its L1, inpc-l-v, is accepted since
-    // RR-1 c2's 2b: AComparisonAsksTheWholeWhereEveryEndIsFixed): contra-l-v (g2264/q/c2-contra-i, relabelled V: SPEC 15.3.7, BU-93), a
-    // required input whose own well-formedness, a premise of the comparison, gives it, which no request of the atom reads (way out
-    // c2-contra-v, AProjectionBelowItsEvidencesLayerAddsNoBound).
+    // (AComparisonAsksTheWholeWhereEveryEndIsFixed). Two more of a comparison: G2264's review r2 L2, contra-l-v (g2264/q/c2-contra-i,
+    // relabelled V: SPEC 15.3.7, BU-93), a required input whose own well-formedness, a premise of the comparison, gives it, which no request
+    // of the atom reads (way out c2-contra-v, AProjectionBelowItsEvidencesLayerAddsNoBound); and what is left of its L1 (inpc-l-v is
+    // accepted since RR-1 c2's 2b, by t's layer: AComparisonAsksTheWholeWhereEveryEndIsFixed), inpc-nt-v, inpc-l-v without t. The
+    // comparison's solve reads the required input as evidence at every level (h's per-call Origin := e), but the owe at a nested level
+    // (OweSignature) does not, so a nested form whose only proof of the atom's relation is the required input's well-formedness stays
+    // refused, as on dev (way out inpc-nt-o-v).
     [Theory]
     [InlineData("varom-l-v", Family + "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/P.(K).X(y) during b\n    P is K\n    var r: ref/P.(K).X(y) = t\n    return r\n", "UnprovenOriginRelation_Kd: return r")]
     [InlineData("varom-o-v", Family + "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/P.(K).X(y) during b\n    P is K\n    origin y outlives b\n    var r: ref/P.(K).X(y) = t\n    return r\n", "")]
@@ -168,6 +172,8 @@ public class AssociatedCapabilityOriginTest
     [InlineData("ident-l-v", Family + "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/i32 during b\n    P is K\n    P.(K).X(y) is ref/i32 during y\n    return y\n", "UnprovenOriginRelation_Kd: return y")]
     [InlineData("ident-o-v", Family + "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/i32 during b\n    P is K\n    P.(K).X(y) is ref/i32 during y\n    origin y outlives b\n    return y\n", "")]
     [InlineData("fnres-pc-l-v", Family + "func ap<Q>(t: ref/Q.(K).X(z) during c, h: (ref/Q.(K).X(z)) -> Option<ref/Q.(K).X(z)>, z: ref/i32) -> i32\n    Q is K\n    return 0\nfunc f<P>(t: ref/P.(K).X(y) during b, h: (ref/P.(K).X(y)) -> Option<ref/P.(K).X(y)>, y: ref/i32) -> i32\n    P is K\n    return ap<P>(t, h@move, y)\n", "UnprovenOriginContract_Kd: return ap<P>(t, h@move, y)")]
+    [InlineData("inpc-nt-v", Family + "func f<P>(h: (ref/P.(K).X(y)) -> i32, y: ref/i32, w: ref/i32 during e) -> i32\n    P is K\n    let g: (ref/P.(K).X(y) during e) -> i32 = h@move\n    return 0\n", "UnprovenOriginContract_Kd: let g: (ref/P.(K).X(y) during e) -> i32 = h@move")]
+    [InlineData("inpc-nt-o-v", Family + "func f<P>(h: (ref/P.(K).X(y)) -> i32, y: ref/i32, w: ref/i32 during e) -> i32\n    P is K\n    origin y outlives e\n    let g: (ref/P.(K).X(y) during e) -> i32 = h@move\n    return 0\n", "")]
     [InlineData("contra-l-v", Family + "func ap<Q>(h: (ref/Q.(K).X(z) during c) -> i32, v: ref/i32 during z, u: uniq/(ref/i32 during c)) -> i32\n    Q is K\n    return 0\nfunc f<P>(h: (ref/P.(K).X(y) during b) -> i32, y: ref/i32, u: uniq/(ref/i32 during e), w: ref/i32 during b) -> i32\n    P is K\n    origin e outlives b\n    return ap<P>(h@move, y, u)\n", "UnprovenOriginContract_Kd: return ap<P>(h@move, y, u)")]
     public void ARelationOfTheWholeThatAPartIsAskedForIsAKnownLimit(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
