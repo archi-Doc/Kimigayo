@@ -597,17 +597,20 @@ public sealed partial class Binding
                 this.retentionLentLayers.Add(new(LenderKind.Exclusive, entry, life ?? type, loan, raw));
             }
 
+            // A raw layer met here (a pair's raw case, stepped as no crossing) bounds its pointee by the pointee's own Origins, as Address does
+            // (O-878 (R4)).
             var step = EntryStep(entry);
-            var (bound, argument) = (!borrow ? life : step == HoldStep.Shared ? type : life ?? type, loan || entry.Step == HoldStep.Loan);
+            var (bound, argument) = ((entry.Flags & HoldFlags.Raw) != 0 ? part : !borrow ? life : step == HoldStep.Shared ? type : life ?? type, loan || entry.Step == HoldStep.Loan);
             if (!StepWrites(step))
             {
                 this.retentionLentLayers.Add(new(LenderKind.Past, entry, bound, argument, raw));
                 continue;
             }
 
-            // A handle's payload, the one step that keeps the path's bound while it leaves the holder's storage, is a shared step (EntryStep),
-            // resumed without write authority (ResumePast): a Life still null with write authority is storage the body owns (Lender, Lasts).
-            Debug.Assert(!written || borrow || (entry.Flags & HoldFlags.ReadOnly) == 0, "A handle's payload is walked without write authority (SPEC 15.6.2).");
+            // No step keeps a null Life while it leaves the holder's storage with write authority: a handle's payload is a shared step
+            // (EntryStep) resumed without it (ResumePast), and a raw layer is bounded by its pointee. A Life still null with write authority is
+            // storage the body owns (Lender, Lasts).
+            Debug.Assert(!written || bound is not null || (entry.PassesOn && (entry.Flags & HoldFlags.ReadOnly) == 0), "A step out of the holder's storage keeps a null Life with write authority (SPEC 15.6.2, 15.6.5).");
             this.Lent(input, part, written, bound, argument, raw);
         }
 
