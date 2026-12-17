@@ -110,7 +110,8 @@ public sealed partial class Binding
     }
 
     // A set of the region solver's scratch (above): Nodes, Open, Path and Index, the binders walk's (RegionBinders); Work, the call's
-    // Origins (the walk's edges, a fill's work list).
+    // Origins (the walk's edges, a fill's work list, Choices' products and reached ends); Sets, GatheredEnds' linked sets; Reads, the
+    // entries a call has read (EntriesInTurn's regions by joined Condition, Choices' distinct choices at None).
     private sealed class RegionScratch
     {
         internal List<BinderNode> Nodes { get; } = new();
@@ -123,6 +124,10 @@ public sealed partial class Binding
 
         internal Dictionary<BoundOrigin, int> Index { get; } = new();
 
+        internal HashSet<int> Sets { get; } = new();
+
+        internal HashSet<RegionEntry> Reads { get; } = new();
+
         internal void Clear()
         {
             this.Nodes.Clear();
@@ -130,6 +135,8 @@ public sealed partial class Binding
             this.Open.Clear();
             this.Path.Clear();
             this.Index.Clear();
+            this.Sets.Clear();
+            this.Reads.Clear();
         }
     }
 }
