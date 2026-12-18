@@ -481,7 +481,8 @@ public sealed partial class Binding
     // header, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
     // per-function work for those functions, in the state BindConstraints leaves (its associated bindings prepared, so a projection is
     // normalized as it binds; bindingConstraintTypes is BindConstraints' own): passes 0 and 2, their scopes' Contract premises
-    // (ExpandContractPremises') and their projections' access (ValidateConstraintProjectionAccess').
+    // (ExpandContractPremises') and their projections' access (ValidateConstraintProjectionAccess'). The functions of laterHeaders are
+    // BodyRank's alone, exactly those that BindConstraints leaves out (BodyFunction).
     private void BindBodyFunctionConstraints()
     {
         var uses = this.projectionUses.Count;

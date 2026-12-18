@@ -38,7 +38,7 @@ public sealed partial class Binding
     private readonly TyCtxt types;
 
     // The headers the running BindDeclarations has left for after the formations (HeaderRank: InferredRank's and BodyRank's), in
-    // declaration order: the first header walk fills it, so the later ranks walk no other node (PLAN G2474). Empty outside BindDeclarations.
+    // declaration order: the first header walk fills it, so the later ranks walk no other node. Emptied after its last reader.
     private readonly List<BindingSymbol> laterHeaders = new();
 
     // The running pass's part (PassPart), which its steps write; the driver hands it over (EnterPass), Binding's own between Binds.
