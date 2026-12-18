@@ -35021,6 +35021,40 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Records on refused programs (DECISIONS Q13; M's ruling, `o757-2c/m-ruling-r2.md` point 4):** `fnres-q-i`, `fnres-r-q-i`, `fnres-let-q-i`, `rec-q-i`, `rec-r-q-i` stay refused by `UnprovenOriginContract_Kd`; their `UnprovenOriginRelation_Kd` at the signature goes, a record SPEC does not give (the layer states the whole atom; 15.2.3 gives nothing for `y` in reverse).
   - **Generator rows (the owner's O-929 (5)):** `c1-unit/gen_region.py`, row REGION (slot x holder x end, each I beside its V twin, the slot `bare T` the twin of every other; 168 programs): dev accepts 56 of 56 invalid ones over a projection with no Origin argument and refuses 14 of 14 over `T`; the head refuses all, loses no V, and gives a projection the records of `T`. `c1-unit/gen_inner.py`, row INNER (80; `X(r.p)` at a call, a local, a receiver and a Closure): 14 of its 60 invalid ones stay accepted, as on dev: part of the 33 that PLAN G2422 names.
   - **Rejected:** C′ (Unsupported where the proof fails: 50 valid programs lost, two vocabulary entries) and commit 3 of G2227b (O-902 (C)); the atom whole also where the projection names a region (its readers would miss the region); the subject owed there too (the 68).
+- **R7-M442 Nothing is proven from the length of a raw Borrow's region: the body's requirement of it and a proof over it are two questions**
+  (Front, 2026-12-18; Binding; PLAN G2477, class 1, native leaks; Major, an acceptance mover; Q-1344, D-1987; `artifacts/units/rawanchor/`:
+  design.md, m-reading.md, review/review.md, blind labels 1 to 3) SPEC 5.2.2, 15.2.3, 15.3.6, 15.6.5.
+  - **Rule.** A relation that a body requires of the region of its own raw Borrow holds without evidence and stays the body's row, which A5
+    judges with the Loans that the region carries. Every proof (a premise, the order of two bounds, a candidate, a Type identity) reads from
+    the region only what the relations of its body state, followed through the body's other regions (the owner's O-788 (A)). A comparison
+    takes none of them as a premise (SPEC 15.6.1: "a relation between fixed Origins is never proven by a chain through a local region of the
+    body"); a relation with the region at an end is the body's own there.
+  - **Cause.** Rule I3 (`OriginPremiseRule.Anchor`) answered both questions. The region is an inferred one, which a use may narrow ("a call
+    accepts a shorter Borrow for it"), so "longer than every Origin" is true of what is asked of it and false as evidence: the order of
+    `(ra and y)` before `(k and y)` made the first x.s's candidate, and a Closure returned a Borrow of a dead local (`ord-ref-var-i`,
+    `ord-uniq-var-i`, `fx-uniq-i`; "leak 0 1066" at O0 and O2).
+  - **Owners.** `AnswerRequired` (`Binding.OriginProof.cs`): the requirement, at a fit, its applicability, a formed relation's judgment and a
+    call's bound check; a meet operand by operand; an exclusive region never reaches an Origin at `static`. `AddAnchorRelations`
+    (`Binding.OriginPremises.cs`): the evidence, one worklist by premise node, so a region that is its own recorded lower bound
+    (`(ra and j) outlives j`) ends it. `MayBeCandidate` (`Binding.LocalRegions.Chains.cs`): a meet that names a raw Borrow's region is a
+    lower bound that the candidate must outlive, also where the region's variable outlives the raw Borrow's region itself; it is no
+    candidate while that region is a bound that takes part (R7-M409's question, `TakesPart`).
+  - **Removes.** The reading "a raw Borrow answers anything" at four consumers (a call's bound check, a Type's bounds, a conformance's
+    conditions, the result premises), the region's share in `BodyLocalIn`, and the evidence of a stated relation in a Type identity
+    (`OriginOutlivesAt` excludes `LocalPlace` beside `Anchor` and `Identity`; SPEC 8.2.3, O-851 (B)).
+  - **Moves.** Closed: 20 of the unit's twins, 112 invalid programs of the review that dev accepts (24 leak natively). Gained: `la-v`, `la2-v`,
+    `la0-v`, `lk2-v`, `ta7-v`, `xa0-i`, `lu-only-ref-let-v`, the review's `v-up2-ref-let-v`; `v-up2-{ref,uniq}-var-v` (valid) stay refused as on dev until O-940's rule (PLAN G2458's third commit). Counts of the landed head: `final-p12.txt`.
+  - **Price.** (a) `rs-6b/cover/p/lk-v`, `rs-6b/twins-a/p/{ta5-v,ta6-v,ta11-v}` and their copies (`g2255`, `g2267/c2/respell`) are refused: M's
+    reading of 15.3.6, "it stays an operand of a meet that names it" (12-18, m-reading.md), makes the older label wrong.
+    (b) `g2199/u1/shape/vl-rawin-{off,plain}-one-Y-w1.y-{let,var}`, valid: the located limit (PLAN G2191), until G2458. (c) `w-c-*-v`, refused
+    as before (class 3): the region's own well-formedness leaves no row, so it is no evidence. (d) 34 refused programs gain a record: each
+    operand of a meet is judged by itself (SPEC 23.1.2).
+  - **Rejected:** dropping rule I3 everywhere (retention then loses Loans: p3 to p6); keeping it for the order alone (native leaks stay); the
+    drop of a meet whose raw operand leads up (p7: 13 invalid programs accepted); stopping the evidence's walk at `States` (p9: a stack overflow,
+    122 of the review's programs); the evidence in a comparison too, in one direction or in both (p9 to p11: `z outlives k`
+    through `z outlives ra`, `ra outlives k`, one from the compared slot's own parameter and one from the body; 32 programs of the review).
+  - **Amends** BU-303 ("The anchor rule": top for a requirement of its own body only) and R7-M413 (I3 is excluded by every proof, where it
+    was by Type identity alone; `AnswerRequired` is its reader for a requirement).
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
