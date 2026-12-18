@@ -250,6 +250,29 @@ public class OriginPremiseClosureTest
         static BorrowPattern OwnerFixed((BorrowPattern Fixed, BorrowPattern Free) cases) => BorrowPattern.All.Less(cases.Fixed | cases.Free);
     }
 
+    // SPEC 15.3.6 (PLAN G2519): a node interned after a closure has no edge, so it outlives the closure's target by the rules needing none:
+    // a meet each of whose operands does (one, nested or with `static`), and `static`; a fresh atom does not. A node the closure saw gets
+    // the closure's own answer, and the copied marks are not written.
+    [Fact]
+    public void ANodeInternedAfterAClosureOutlivesItsTargetByTheRulesNeedingNoEdge()
+    {
+        var closure = new OriginPremiseClosure();
+        var (u, x, y, z) = (Atom("u"), Atom("x"), Atom("y"), Atom("z"));
+        var (nu, nx, ny, nz) = (closure.Node(u, out _), closure.Node(x, out _), closure.Node(y, out _), closure.Node(z, out _));
+        var early = closure.Node(Meet(x, z), out _);
+        var every = Binding.CaseSet(BorrowPattern.None, BorrowPattern.None);
+        closure.AddEdge(nx, nu, OriginPremiseRule.Declaration, every);
+        closure.AddEdge(ny, nu, OriginPremiseRule.Declaration, every);
+        closure.Close(nu, -1, every);
+        var marks = Enumerable.Range(0, closure.NodeCount).Select(n => closure.Reached(n) ? 7 : 0).ToArray();
+        var copy = marks.ToArray();
+        var late = new[] { Meet(x, y), Meet(Meet(x, y), BoundOrigin.Static), Meet(x, z), BoundOrigin.Static, Atom("w") };
+        var answers = late.Select(origin => closure.Outlives(closure.Node(origin, out _), marks, 7)).ToArray();
+        Assert.Equal(new[] { true, true, false, true, false }, answers);
+        Assert.Equal((true, true, false, false), (closure.Outlives(nx, marks, 7), closure.Outlives(ny, marks, 7), closure.Outlives(nz, marks, 7), closure.Outlives(early, marks, 7)));
+        Assert.Equal(copy, marks);
+    }
+
     // SPEC 15.3.6: adding a premise never removes an entailment.
     [Fact]
     public void AddingAPremiseIsMonotone()
