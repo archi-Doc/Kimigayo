@@ -747,7 +747,7 @@ public sealed partial class Binding
     {
         longer = this.ComparedEnd(longer, use, comparison, condition);
         shorter = this.ComparedEnd(shorter, use, comparison, condition);
-        if (this.OutlivesOwnBorrow(this.OriginAtUse(longer, use, condition), this.OriginAtUse(shorter, use, condition), this.formingBody))
+        if (this.OutlivesOwnBorrow(longer, shorter, this.formingBody))
         {
             return true; // Established: no premise, no row and no later use decides it.
         }

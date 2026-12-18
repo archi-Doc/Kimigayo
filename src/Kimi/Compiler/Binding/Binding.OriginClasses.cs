@@ -430,8 +430,10 @@ public sealed partial class Binding
     // SPEC 15.6.5 ("a fixed Origin contains every point of the body"), 15.6.1 (a condition "that requires a fixed Origin to outlive a finite
     // Origin whose bound is the body" holds without premises): whether `longer`, fixed around `body` (FixedAround: no required per-call Origin,
     // which a call in `body` may bind to a shorter one), outlives `shorter` so: a Borrow that `body` bounds (BoundByItsBody), also as one
-    // operand of a meet (15.3.6). A `let` region whose value is such a Borrow lies inside it, so no bound that a later use adds decides the
-    // relation (LeavesBodyRows). In every Semantics case or not at all: a Borrow through a pair layer that admits owner is named by the operand's
+    // operand of a meet (15.3.6). The ends are the comparison's (ComparedEnd, LeavesBodyRows): a `let` region equal to its value is that value,
+    // and one published as an inclusion stays the region, which may lie inside its value (the owner's O-363 (a)); only that region reading
+    // decides it, so its direction is not answered here but by ComparedRegionLimit (O-400 (b)'s located limit until PLAN G1100; x1, x1m of
+    // OriginPremiseCatalogTest.LocalPlaceIsNoPremiseOfANestedSignatureOrBody). In every Semantics case or not at all: a Borrow through a pair layer that admits owner is named by the operand's
     // own Place (PairSlot), but has the layer's outer Origin where the binder is a borrow (13.5.5), which the atom does not tell, so a body with
     // a binder that mixes the two (VaryingBinders) has no answer here.
     private bool OutlivesOwnBorrow(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
