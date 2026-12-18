@@ -527,6 +527,9 @@ public sealed partial class Binding
         // again: a published formation row over `T.Next` then gives the row over `T.Next.Next` that a substituted occurrence asks (an
         // accessor's result, a nested occurrence's clauses), and a comparison's owed row (FirstUnproven) through ComparedFit.
         // A meet at the longer end outlives `shorter` where each operand does (SPEC 15.2.2), so each operand takes this rule too.
+        // The same law is an edge of the graph (AddProjectionPremises), for a projection in the middle of a chain. It does not replace this
+        // step: a part here is read at the use, a region of the body as its value, which an edge's end outside a comparison is not
+        // (PremiseNode): a local of a struct whose Field publishes such a row (PLAN G2452, f-ty-v).
         if (answer != OriginEntailment.Proven && (longer.Projection is not null || longer.Kind == OriginKind.Intersection) &&
             this.ProvesByParts(longer, shorter, use, condition, new ProofLeaf(this, use, body, comparison, excluded), comparison))
         {

@@ -423,9 +423,12 @@ public sealed partial class Binding
 
     // SPEC 15.2.3, 8.3.2, 8.2.3 (PLAN G2134; DECISIONS R7-M422; o757 ruling 38, O-789 (P)): the Origin premises the Constraints in scope
     // supply, the one producer of their edges, each a premise of A's declaring scope (R1). `A is K` whose Contract is Owned or implies it
-    // (BoundContract.ImpliesOwned): every Origin of OwnedOrigins(A) is `static`, so A's owned atom outlives `static`. A Type identity `A is Y` (A abstract; o757 ruling 40, design-2b-cs 1.2): OwnedOrigins(A)
-    // is OwnedOrigins(Y), so A's atom outlives the meet of what Y stores, exactly per Semantics case (IdentityPremises), and each Origin Y
-    // stores outlives A's atom in its cases (AddStoredPremises); both sides of a fact are read, so neither member a request names decides.
+    // (BoundContract.ImpliesOwned): every Origin of OwnedOrigins(A) is `static`, so A's owned atom outlives `static`. `A is K` whose Contract
+    // declares or inherits an associated Type (15.2.3's second implication; owner O-830 (A); PLAN G2452): each Origin the bound reference
+    // stores, its Type arguments' and its own Origin arguments, enclosing declarations' included, outlives A's atom. A Type identity
+    // `A is Y` (A abstract; o757 ruling 40, design-2b-cs 1.2): OwnedOrigins(A) is OwnedOrigins(Y), so A's atom outlives the meet of what Y
+    // stores, exactly per Semantics case (IdentityPremises), and each Origin Y stores outlives A's atom in its cases (AddStoredPremises);
+    // both sides of a fact are read, so neither member a request names decides.
     // Each edge comes from a fact the scope supplies, never from a proof: a positive, top-level fact among the facts of each Constraint
     // scope from `from` outward, stated or supplied by ExpandScopeContractPremises and AddContractPremises (a Contract premise's own
     // premises and ancestors, an associated requirement, a Contract scope's own `Self is Owned`). Nothing here asks the judge: a requirement
@@ -452,11 +455,25 @@ public sealed partial class Binding
 
             foreach (var fact in constraints.Facts)
             {
-                if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract.Declaration: { } contract } &&
-                    HirTables.Symbol(contract)?.Contract is { ImpliesOwned: true } &&
-                    this.OwnedAtomNode(environment, subject, from, types) is var owned and >= 0)
+                if (fact is not { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } || HirTables.Symbol(contract.Declaration)?.Contract is not { } shape)
+                {
+                    continue;
+                }
+
+                var bounds = shape.AssociatedTypes.Count != 0 && IsBoundContractReference(contract);
+                if (!(shape.ImpliesOwned || bounds) || this.OwnedAtomNode(environment, subject, from, types) is not (>= 0 and var owned))
+                {
+                    continue;
+                }
+
+                if (shape.ImpliesOwned)
                 {
                     AddPremiseEdge(environment, owned, environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.Declaration, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                }
+
+                if (bounds && this.Instantiated(contract.Type!, types) is { } reference)
+                {
+                    this.AddStoredPremises(environment, reference, owned, OriginPremiseRule.Associated);
                 }
             }
 
@@ -509,13 +526,34 @@ public sealed partial class Binding
     // Under a call's substitution (`types`) both sides are instantiated (OwnedAtomNode, Instantiated).
     private void IdentityPremises(OriginPremiseEnvironment environment, BoundType side, BoundType other, Koto from, Subst? types)
     {
-        if (this.OwnedAtomNode(environment, side, from, types) is not (>= 0 and var atom) || this.Instantiated(other, types) is not { } instance)
+        if (this.OwnedAtomNode(environment, side, from, types) is >= 0 and var atom && this.Instantiated(other, types) is { } instance)
         {
-            return;
+            this.AddMeetPremises(environment, atom, instance, [], OriginPremiseRule.Identity, from);
+            this.AddStoredPremises(environment, instance, atom, OriginPremiseRule.Identity);
+        }
+    }
+
+    // SPEC 15.2.3's first implication as a premise (PLAN G2452): where `node` is an unresolved projection's atom, it outlives the meet of what
+    // the projection's subject stores and its Origin arguments, a law of the Type that rests on no fact. Asked once per node by R5's walks,
+    // which read every node of the graph, so a subject's own projection is read in turn and a chain of n adds n edges.
+    private void AddProjectionPremises(OriginPremiseEnvironment environment, int node)
+    {
+        if (environment.Closure.Origin(node)?.Projection is { } projection)
+        {
+            this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
+        }
+    }
+
+    // `longer outlives` the meet of what `within` stores and `arguments`, exact per Semantics case: IdentityPremises' forward edges.
+    private void AddMeetPremises(OriginPremiseEnvironment environment, int longer, BoundType within, IReadOnlyList<BoundOrigin> arguments, OriginPremiseRule rule, Koto from)
+    {
+        var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
+        var stored = this.StoredMeetAt(within, from, ref slots);
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            stored = stored is null ? arguments[i] : this.Meet(stored, arguments[i]);
         }
 
-        var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var stored = this.StoredMeetAt(instance, from, ref slots);
         var named = BorrowPattern.None;
         for (var i = 0; i < (slots?.Count ?? 0); i++)
         {
@@ -534,10 +572,9 @@ public sealed partial class Binding
                 }
             }
 
-            AddPremiseEdge(environment, atom, this.PremiseNode(environment, meet ?? BoundOrigin.Static), OriginPremiseRule.Identity, CaseSet(pattern, varying.Less(pattern)));
+            AddPremiseEdge(environment, longer, this.PremiseNode(environment, meet ?? BoundOrigin.Static), rule, CaseSet(pattern, varying.Less(pattern)));
         }
         while (!(pattern = pattern.Next(varying)).IsNone);
-        this.AddStoredPremises(environment, instance, atom, OriginPremiseRule.Identity);
     }
 
     // A premise in the Semantics cases `condition` (None: every case; a formation row's, SPEC 15.6.5).
@@ -710,6 +747,7 @@ public sealed partial class Binding
         // stored premises).
         for (var node = from; node < closure.NodeCount; node++)
         {
+            this.AddProjectionPremises(environment, node);
             if (!closure.IsPlace(node) && this.LocalRegionOf(environment, node, body) is { } named)
             {
                 this.AddRegionBounds(environment, named, node);
@@ -723,6 +761,7 @@ public sealed partial class Binding
         var body = PremiseSignature(environment.Use);
         for (var closure = environment.Closure; environment.LocalPlaces < closure.NodeCount; environment.LocalPlaces++)
         {
+            this.AddProjectionPremises(environment, environment.LocalPlaces);
             if (this.LocalPlaceType(environment, environment.LocalPlaces, body) is { } stored)
             {
                 this.AddStoredPremises(environment, stored, environment.LocalPlaces, OriginPremiseRule.LocalPlace);
