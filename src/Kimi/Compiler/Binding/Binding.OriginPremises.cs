@@ -126,7 +126,7 @@ public sealed partial class Binding
             this.EndRequest(environment);
         }
 
-        // SPEC 15.3.6, 15.6.1: in a comparison R5 depends on the request's shorter end (ExtractOriginPremises), so a meet there is judged
+        // SPEC 15.3.6, 15.6.1: in a comparison R5 depends on the request's shorter end (AddPlacePremises), so a meet there is judged
         // operand by operand: `(a and b) outlives c` needs `a outlives c` and `b outlives c`, and `x outlives a` proves
         // `x outlives (a and b)`.
         if (entailed == OriginEntailment.Proven || !InComparison(comparison))
