@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -111,8 +113,9 @@ public sealed partial class MirBorrowsTest
     // SPEC 8.2.3, 8.13.2 ("read as for the original's own checking"), 15.6.4: the original's Types are read with its identity premises
     // (Binding.StatedSignature): under `T is i32` a `ref/Tag<T>` is a `ref/Tag<i32>`, under `T is (U, i32)` a borrow of `a.0` is a `ref/U`,
     // so a body that gives what the premise makes one Type, or repeats the original's, is accepted, in either declaration order. Without
-    // the premise, or with it on a slot that the value's Type does not name, the error stays; where the part is no U (`Tag<U>`'s `n`), the
-    // limit: the record keeps what a read through `a` carries, and a `Tag<U>` may hold a Loan by its Type (HoldsNoLoan).
+    // the premise, or with it on a slot that the value's Type does not name, the error stays. `Tag<U>`'s `n` is no U, and U is a Phantom slot
+    // of Tag (SPEC 15.3.5), so that row is invalid too; HoldsNoLoan does not read Phantom storage, so the record keeps a read's Content and
+    // decides nothing: the limit, which O-947 (A) allows for this I (its expectation was set after a run: the prediction was the error).
     [Theory]
     [InlineData("T is i32", "func pick<T>(o: ref/Tag<T> during q, e: ref/Tag<i32> during q) -> ref/Tag<i32> during q", "e", "specialize func pick<i32>(o: ref/Tag<i32> during q, e: ref/Tag<i32> during q) -> ref/Tag<i32> during q => o", "")]
     [InlineData("T is i32", "func pick<T>(o: ref/Tag<T> during q, e: ref/Tag<i32> during q) -> ref/Tag<i32> during q", "o", "specialize func pick<i32>(o: ref/Tag<i32> during q, e: ref/Tag<i32> during q) -> ref/Tag<i32> during q => o", "")]
@@ -130,6 +133,19 @@ public sealed partial class MirBorrowsTest
         string Of(string first, string second) => Records("struct Tag<U>\n    public var n: i32\n    public init(n: i32) => self.n = n\nstruct Bx<T>\n    public var v: T\n" +
             $"    public init(v: T) => self.v = v@move\n{first}{second}public func main() => ()\n");
         Assert.Equal((records, records), (Of(original, specialization + "\n"), Of(specialization + "\n", original)));
+    }
+
+    // SPEC 8.3.3, 8.2.3 (F's re-read of revision 3, C1): an identity reading that the closure bound cuts may miss a member of a class, and
+    // View reads no flag, so StatedSignature names no position there and what rests on it is at most the limit. Mk's
+    // `Self.(Mk).Next.(Mk).Up is Self` gives T a closure the round limit cuts (TypeIdentityTest's `recn`); a Type with no abstract part reads
+    // no closure.
+    [Fact]
+    public void AStatedTypeOverALimitedIdentityReadingNamesNoPosition()
+    {
+        var c = MirBuildTest.Compile("contract Mk\n    associate Next is Mk\n    associate Up\n    Self.(Mk).Next.(Mk).Up is Self\n" +
+            "func f<T>(t: ref/T, u: ref/i32)\n    T is Mk\n    T.(Mk).Up is T\n    return\npublic func main() => ()\n");
+        var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").SymbolOf()!;
+        Assert.Equal((true, false), (c.Types.StatedSignature(f, 0) is null, c.Types.StatedSignature(f, 1) is null));
     }
 
     // SPEC 8.13.2, 15.6.4: what a callable that a helper is handed may give counts for the helper's result, held by a Tuple, a struct or an

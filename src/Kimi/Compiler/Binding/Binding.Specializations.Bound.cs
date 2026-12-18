@@ -81,13 +81,20 @@ public sealed partial class Binding
 
     // A function's stated Type at a slot (-1: its result) as its own body sees it (SPEC 8.2.3; 8.13.2: "read as for the original's own
     // checking"): Viewed in its constraint scope where premises identify Types, so under `T is (U, i32)` a `ref/T` is a `ref/(U, i32)`; null
-    // where a part lies past Viewed's bound: no position is named there, so at most the limit.
+    // where its identity reading is Limited (SPEC 8.3.3: a class cut at the closure bound may miss a member, and View reads no flag) or a
+    // part lies past Viewed's bound: no position is named there, so at most the limit.
     internal BoundType? StatedSignature(BindingSymbol function, int slot)
     {
         var declared = this.types.Signature(function, null, slot, out _);
-        if (declared is null || !HasTypeIdentity(this.ConstraintScope(function.Declaration)))
+        var scope = this.ConstraintScope(function.Declaration);
+        if (declared is null || !HasTypeIdentity(scope))
         {
             return declared;
+        }
+
+        if (this.ClassesOf(scope, [declared], out _) is { Limited: true })
+        {
+            return null;
         }
 
         var viewed = this.Viewed(declared, out var past);
