@@ -381,7 +381,7 @@ public sealed partial class Binding
     // abstract part whose atom `Self is reference` (EvidenceAtom) has a declared or built-in evidence (HasEvidence); any other entry takes
     // 15.6.4's erased reading (R4-M52): a known Self whose atom has none is a rejected program's, whose use has its record.
     internal bool HasHandedEvidence(in HandedCallable entry)
-        => entry.Requirement is { Self.HasAbstractPart: false, Target.Property: null } requirement && this.HasEvidence(this.EvidenceAtom(requirement));
+        => entry.Function is { Self.HasAbstractPart: false } requirement && this.HasEvidence(this.EvidenceAtom(requirement));
 
     // The declaration that states a callee's signature (DeclareSignature's `target`): a call's target, else the callee's own symbol; null
     // for a Closure.
@@ -799,7 +799,8 @@ public sealed partial class Binding
     // parameter 0 (Hand). A requirement read at its conformance (HandedRow.Conformance, its record's row) relates its Contract
     // arguments to those of the conformance its reference selects (KnownConformance, ConformanceArguments) and assumes what that evidence
     // owes (AssumeEvidence, reading G2389's PathConditions and SupplyPremises), in place of an erased callee's relations (R4-M52's,
-    // AddErasedRelations and JoinLent; design-t 14.4, 15.1), which any other entry reads (15.6.4).
+    // AddErasedRelations and, as for a direct call, JoinLent where its implementation may relate its inputs, HandedCallable.Relates;
+    // design-t 14.4, 15.1), which any other entry reads (15.6.4).
     private void AddErasedSignature(OriginPremiseEnvironment environment, in HandedCallable entry, Koto? callee, OriginPremiseRule rule)
     {
         var (signature, binder) = (entry.Signature, entry.Binder);
@@ -819,12 +820,15 @@ public sealed partial class Binding
         if (entry.Row == HandedRow.Conformance)
         {
             this.retentionEvidence.Clear();
-            this.AssumeEvidence(environment, this.EvidenceAtom(entry.Requirement!), rule); // In place of R4-M52's relations: a known Self is no erased callee.
+            this.AssumeEvidence(environment, this.EvidenceAtom(entry.Member!), rule); // In place of R4-M52's relations: a known Self is no erased callee.
         }
         else
         {
             this.AddErasedRelations(environment, start, binder, rule);
-            this.JoinLent(environment, start, binder, callee, rule);
+            if (entry.Relates)
+            {
+                this.JoinLent(environment, start, binder, callee, rule);
+            }
         }
 
         atoms.RemoveRange(start, atoms.Count - start);
@@ -1353,16 +1357,22 @@ public sealed partial class Binding
     // Signature, Declared under the callee's instance, in the view's cases (the
     // instantiated reading, whose relations the computation adds: AddErasedSignature); Binder, the declaration binding its per-call Origins
     // (a Function Type's FunctionTypeKoto, a requirement's own declaration, a Property accessor's Binder); Instance, the callable value's
-    // Type there (a Callable bound's subject, a Function part itself), null for a requirement; Requirement, a requirement's call on its Self
-    // and Contract reference there (TyCtxt.Synthesized, case-free), null for another; Record, what it keeps (TyCtxt.RecordOf),
-    // ReceiverLift, the reads by which that record's input 0 lies above the entry's parameter 0 (RecordOf's lift: 1 or 0), and Row, which
-    // reading RecordOf took (HandedRow), decided for every entry it reads, also one with no record.
+    // Type there (a Callable bound's subject, a Function part itself), null for a Member's; Member, the member that a call of it names, at its
+    // instance there (TyCtxt.Synthesized, case-free: a requirement on its Self and Contract reference), null for a callable value; Record,
+    // what it keeps (TyCtxt.RecordOf), ReceiverLift, the reads by which that record's input 0 lies above the entry's parameter 0
+    // (RecordOf's lift: 1 or 0), Row, which reading RecordOf took (HandedRow), and Relates, whether its implementation may relate the fixed
+    // Origins of its inputs (ErasedCallee.Relates), both decided for every entry it reads, also one with no record. Function: the Member
+    // where it names a function; a Property's accessor has no declaration that a direct call's contract reads, so its Member is its erased
+    // signature's substitution alone (ErasedCallee.Types).
     // HandedSignatures lists the Callable bounds and requirements and the Function parts of the declared Types and of the bounds, in the callee's terms, which TyCtxt instantiates
     // (HandedInstances); TyCtxt.InstanceParts then adds the Function parts of the instance's Types that no entry's Signature is, Declared
     // null: a part only the instance shows (`T := (A) -> B`), which the body cannot call by its declaration; a Closure's own, its
     // instance's already (BU-60); an erased signature's (RetainsErased). The list is complete before the computation opens.
     internal readonly record struct HandedCallable(
-        BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Requirement, CallRetention? Record, int ReceiverLift = 0, HandedRow Row = HandedRow.Erased);
+        BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Member, CallRetention? Record, int ReceiverLift = 0, HandedRow Row = HandedRow.Erased, bool Relates = true)
+    {
+        internal Subst? Function => this.Member is { Target.Property: null } ? this.Member : null;
+    }
 
     // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4; T3's c0): the row of a handed callable's record, TyCtxt.RecordOf's one decision, which
     // AddErasedSignature reads: Erased, 15.6.4's erased reading by the entry's signature (R4-M52's relations), every entry RecordOf does not
