@@ -11,6 +11,11 @@ public sealed partial class Binding
     // next environment; a deeper nesting means the construction depends on itself and is never a negative answer.
     private const int MaxOriginPremiseDepth = 16;
 
+    // The rules EqualOrigins' proof rests on none of: the result's premise, a Type identity's, an anchor's top reading, a local's rows, a region's
+    // value and a handed relation.
+    private static readonly OriginPremiseRules NotOfTypes = OriginPremiseRules.Of(OriginPremiseRule.Result).With(OriginPremiseRule.Identity).With(OriginPremiseRule.Anchor)
+        .With(OriginPremiseRule.LocalPlace).With(OriginPremiseRule.Value).With(OriginPremiseRule.Handed);
+
     // One reusable premise environment per active proof request (PLAN G74).
     private readonly List<OriginPremiseEnvironment> originPremiseEnvironments = new();
 
@@ -557,12 +562,63 @@ public sealed partial class Binding
 
     // SPEC 15.2.3's first implication as a premise (PLAN G2452): where `node` is an unresolved projection's atom, it outlives the meet of what
     // the projection's subject stores and its Origin arguments, a law of the Type that rests on no fact. Asked once per node by R5's walks,
-    // which read every node of the graph, so a subject's own projection is read in turn and a chain of n adds n edges.
+    // which read every node of the graph, so a subject's own projection is read in turn and a chain of n adds n edges. And SPEC 8.2.3: two
+    // projections that are one Type (EqualOrigins) have one atom, so `X(a)`'s outlives `X(b)`'s and the reverse where a == b is proven
+    // (PLAN G2414); each is compared with the atoms the graph named before it.
     private void AddProjectionPremises(OriginPremiseEnvironment environment, int node)
     {
-        if (environment.Closure.Origin(node)?.Projection is { } projection)
+        var closure = environment.Closure;
+        if (closure.Origin(node)?.Projection is not { } projection)
         {
-            this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
+            return;
+        }
+
+        var every = CaseSet(BorrowPattern.None, BorrowPattern.None);
+        this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
+        for (var other = 0; projection.CarriesAnyOrigin && other < node; other++)
+        {
+            if (closure.Origin(other)?.Projection is { } earlier && ReferenceEquals(this.types.Erase(projection), this.types.Erase(earlier)) &&
+                this.EqualOrigins(environment, projection, earlier))
+            {
+                AddPremiseEdge(environment, node, other, OriginPremiseRule.Associated, every);
+                AddPremiseEdge(environment, other, node, OriginPremiseRule.Associated, every);
+            }
+        }
+    }
+
+    // SPEC 8.2.3, 15.2.2 (PLAN G2414): whether each Origin of `a` is proven equal, in every case, to the one at its position in `b`, a Type equal
+    // to it modulo Origins (TyCtxt.Erase). The proof rests on the declared, the input and the associated premises alone: a request that sets
+    // another rule aside (NotOfTypes) would read it back through the atoms' edges, which are of rule Associated.
+    private bool EqualOrigins(OriginPremiseEnvironment environment, BoundType a, BoundType b)
+    {
+        if (ReferenceEquals(a, b))
+        {
+            return true;
+        }
+
+        var (x, y) = (this.PartsOf(a), this.PartsOf(b));
+        var equal = Proven(a.Origin, b.Origin);
+        for (var i = 0; equal && i < x.Origins.Count; i++)
+        {
+            equal = Proven(x.Origins[i], y.Origins[i]);
+        }
+
+        for (var i = 0; equal && i < x.Types.Count; i++)
+        {
+            equal = this.EqualOrigins(environment, x.Types[i], y.Types[i]);
+        }
+
+        return equal;
+
+        bool Proven(BoundOrigin? p, BoundOrigin? q)
+        {
+            if (ReferenceEquals(p, q) || p is null || q is null)
+            {
+                return ReferenceEquals(p, q);
+            }
+
+            var (m, n, every) = (this.PremiseNode(environment, p), this.PremiseNode(environment, q), CaseSet(BorrowPattern.None, BorrowPattern.None));
+            return environment.Closure.Entails(m, n, every, NotOfTypes) == OriginEntailment.Proven && environment.Closure.Entails(n, m, every, NotOfTypes) == OriginEntailment.Proven;
         }
     }
 

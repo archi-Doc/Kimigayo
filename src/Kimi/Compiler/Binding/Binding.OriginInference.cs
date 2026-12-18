@@ -1179,7 +1179,7 @@ public sealed partial class Binding
         {
             if (!substitute)
             {
-                return expression;
+                return this.AtomsAtUse(expression, inference.Use);
             }
 
             if (inference.IsVariable(expression))
@@ -1187,9 +1187,24 @@ public sealed partial class Binding
                 return Get(expression, origins, inputs, slotValues);
             }
 
+            if (expression.Projection is { } projection && this.AtomNamesVariable(inference, expression))
+            {
+                // SPEC 8.2.3 (PLAN G2414): the atom of the projection with each variable it names read as its value; open while one is.
+                foreach (var node in this.SummaryOf(projection).Nodes)
+                {
+                    if (inference.NamesVariable(node) && Resolve(node, true, origins, inputs, slotValues) is null)
+                    {
+                        return null;
+                    }
+                }
+
+                return this.SubstituteType(this.SlotValuesOf(projection, inference, slotValues), inference.Binder, [], default, origins, inputs) is { Kind: BoundTypeKind.AssociatedProjection } image
+                    ? this.AtomsAtUse(this.ProjectionAtom(image), inference.Use) : expression;
+            }
+
             if (expression.Kind != OriginKind.Intersection)
             {
-                return expression;
+                return this.AtomsAtUse(expression, inference.Use);
             }
 
             var meet = BoundOrigin.Static;

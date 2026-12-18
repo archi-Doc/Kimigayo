@@ -355,6 +355,21 @@ public sealed partial class Binding
     // (SuppliedAtUse with the row) and its premises' (PremiseNode); and for a nested function's written result, the other row that names the slot.
     private BoundOrigin EqualValue(BoundOrigin origin, Koto use, BorrowPattern least)
     {
+        if (this.regionValues != 0 && origin.Projection is { } projection)
+        {
+            // The owner's O-363 (a): an atom is read through its projection where an equality fixed each region of the body it names. Never split
+            // into its parts here (AtomsAtUse): a premise and a row's first reading at the function around it pass through this.
+            foreach (var node in this.SummaryOf(projection).Nodes)
+            {
+                if (this.ValueRow(node, BodyOwner(use)) is { Equality: false })
+                {
+                    return origin;
+                }
+            }
+
+            return this.ProjectionAtom(this.RegionValuesAt(projection, use));
+        }
+
         if (this.regionValues == 0 || origin.Kind is not (OriginKind.Inference or OriginKind.Intersection))
         {
             return origin;
@@ -493,17 +508,13 @@ public sealed partial class Binding
         BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition = default, OriginPremiseRules excluded = default)
         => this.AnswerOriginOutlives(longer, shorter, use, body, comparison, condition, excluded) == OriginEntailment.Proven;
 
-    // Whether `longer`, a projection's atom or a meet, outlives `shorter` by 15.2.3's parts or by its operands, each proven by `leaf`.
-    private bool ProvesByParts(BoundOrigin longer, BoundOrigin shorter, Koto use, BorrowPattern condition, ProofLeaf leaf, in CallableInstance comparison)
+    // SPEC 15.2.2: whether the meet `longer` outlives `shorter`, where each operand does, proven by the same request.
+    private bool ProvesByOperands(
+        BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRules excluded)
     {
-        if (longer.Projection is { } projection)
-        {
-            return this.PartsOutlive(projection, shorter, use, comparison, condition, leaf);
-        }
-
         for (var i = 0; i < longer.Operands.Count; i++)
         {
-            if (!leaf.Holds(longer.Operands[i], shorter, condition))
+            if (!this.ProvesOriginOutlives(longer.Operands[i], shorter, use, body, comparison, condition, excluded))
             {
                 return false;
             }
@@ -522,16 +533,8 @@ public sealed partial class Binding
         this.OriginProofMetrics?.Enter(this.originPremiseDepth);
         var answer = this.EntailsOrigin(longer, shorter, use, body, comparison, condition, excluded);
 
-        // SPEC 15.2.3 Unresolved projections (PLAN G2421): at the proof's longer end, the atom of an unresolved projection outlives `shorter`
-        // when each of its parts does (PartsOutlive), each proven by this request (its body and exclusions), a projection part by this rule
-        // again: a published formation row over `T.Next` then gives the row over `T.Next.Next` that a substituted occurrence asks (an
-        // accessor's result, a nested occurrence's clauses), and a comparison's owed row (FirstUnproven) through ComparedFit.
-        // A meet at the longer end outlives `shorter` where each operand does (SPEC 15.2.2), so each operand takes this rule too.
-        // The same law is an edge of the graph (AddProjectionPremises), for a projection in the middle of a chain. It does not replace this
-        // step: a part here is read at the use, a region of the body as its value, which an edge's end outside a comparison is not
-        // (PremiseNode): a local of a struct whose Field publishes such a row (PLAN G2452, f-ty-v).
-        if (answer != OriginEntailment.Proven && (longer.Projection is not null || longer.Kind == OriginKind.Intersection) &&
-            this.ProvesByParts(longer, shorter, use, condition, new ProofLeaf(this, use, body, comparison, excluded), comparison))
+        // A projection's atom at the longer end needs no step of its own: its parts are edges of the graph (AddProjectionPremises).
+        if (answer != OriginEntailment.Proven && longer.Kind == OriginKind.Intersection && this.ProvesByOperands(longer, shorter, use, body, comparison, condition, excluded))
         {
             answer = OriginEntailment.Proven;
         }
@@ -1005,12 +1008,11 @@ public sealed partial class Binding
             => binding.FitConjunct(longer, shorter, use, comparison, condition);
     }
 
-    // The proof's leaf of HoldsResting and of 15.2.3's parts (AnswerOriginOutlives): one conjunct's proof at `use` in `body` and `comparison`,
-    // without the `excluded` premise rules (ProvesOriginOutlives), for the Origin inference's bounds (SolveOriginInference), an
-    // implementation's claims (ClaimHolds) and a projection atom's parts, which keep their request's body and exclusions (PLAN G2421).
-    private readonly struct ProofLeaf(Binding binding, Koto use, ExecutableBody body, CallableInstance comparison, OriginPremiseRules excluded = default) : IOriginConjunct
+    // The proof's leaf of HoldsResting: one conjunct's proof at `use` in `body` and `comparison` (ProvesOriginOutlives), for the Origin
+    // inference's bounds (SolveOriginInference) and an implementation's claims (ClaimHolds).
+    private readonly struct ProofLeaf(Binding binding, Koto use, ExecutableBody body, CallableInstance comparison) : IOriginConjunct
     {
         public bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-            => binding.ProvesOriginOutlives(longer, shorter, use, body, comparison, condition, excluded);
+            => binding.ProvesOriginOutlives(longer, shorter, use, body, comparison, condition);
     }
 }

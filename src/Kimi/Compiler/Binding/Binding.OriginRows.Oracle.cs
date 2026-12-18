@@ -93,6 +93,7 @@ public sealed partial class Binding
         private BorrowPattern live; // The condition the closure's stamp holds, of size liveSize.
         private int liveSize;
         private int targetNode;
+        private int related; // Per Open: the nodes whose projection's edges the graph holds (RelateAtoms).
         private (int Stamp, int Nodes, int Edges) closedAt = (-1, 0, 0); // The graph and closure the live condition's closure left (CloseUnder).
         private bool? atStatic; // Per Close: whether the target is at `static` (AtStatic).
         private BorrowPattern fixedBinders; // Per Close: F, the binders its cases take from its borrows (all: that case alone; none: a proof).
@@ -154,6 +155,7 @@ public sealed partial class Binding
             this.carrier = binding.formingBody.IsBody ? null : body.Definition?.Declaration;
             binding.CollectOriginResolvers(this.environment);
             binding.ExtractOriginPremises(this.environment, root);
+            this.related = this.environment.LocalPlaces;
             this.Equate(0);
             this.version = binding.originStateVersion;
             return this;
@@ -248,6 +250,14 @@ public sealed partial class Binding
                 var holds = this.EntriesOutlive(start, k, inTurn || isCarried, lowers);
                 this.solved[(source, k, inTurn)] = holds;
                 return holds;
+            }
+
+            if (!named && source.Projection is not null)
+            {
+                // A projection's atom the graph does not name yet enters it with its edges (RelateAtoms), and the Close starts again.
+                closure.Node(source, out _);
+                this.Close(this.target, this.condition, this.fixedBinders);
+                return this.Outlives(source, k, inTurn);
             }
 
             if (source.Kind != OriginKind.Intersection)
@@ -412,10 +422,24 @@ public sealed partial class Binding
                 this.EquateWork();
             }
 
+            this.RelateAtoms();
             (this.live, this.liveSize) = (k, closure.NodeCount);
             closure.Close(this.targetNode, -1, CaseSet(k, this.fixedBinders));
             this.closedAt = (closure.Stamp, closure.NodeCount, closure.EdgeCount);
             binding.OriginProofMetrics?.OracleClosure();
+        }
+
+        // SPEC 15.2.3's first implication at each projection's atom that entered the graph since the last closure, as a source (Outlives), an end
+        // of a region's value (ValueEdge) or a part of another atom: its edges (AddProjectionPremises), each region they name equated. So no
+        // closure reads an atom without its parts.
+        private void RelateAtoms()
+        {
+            for (var closure = this.environment!.Closure; this.related < closure.NodeCount; this.related++)
+            {
+                var from = closure.NodeCount;
+                binding.AddProjectionPremises(this.environment, this.related);
+                this.Equate(from);
+            }
         }
 
         // The walk under the closed condition `k` (RS-6b c2a's fourth commit, M's rs-6b rulings 23 and 24): `region`'s value edges over the
