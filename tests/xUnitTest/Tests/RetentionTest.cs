@@ -1322,6 +1322,65 @@ public sealed partial class RetentionTest
         }
     }
 
+    // SPEC 15.6 Holders, 15.6.1 (PLAN G2498, G2485): the domain of an associated Type that an enclosing declaration applies among a nested
+    // signature's inputs (its input, a where Type, its result), or that a Field's nested signature applies (Hf's formation), relates the
+    // enclosing Origins in the nested body and ties nothing: the nested result stays untied. One rule for every walk (OriginPremiseRule.Domain).
+    // Fail-before on 7eb649966: the write was accepted (natives of the same shapes, g2485/rd/p/ta-*-d-i: 77 for 5).
+    [Theory]
+    [InlineData("<X>", ", o: X, h: (Option<X.(KV).View(a, b)>) -> i32", "    X is KV\n", false)]
+    [InlineData("<X, K>", ", o: X, k: K", "    X is KV\n    K is Mark<(Option<X.(KV).View(a, b)>) -> i32>\n", false)]
+    [InlineData("<X>", ", o: X", "    X is KV\n    X is Owned\n", true)]
+    [InlineData("", ", k: Option<Hf<S0>{h}>", "    origin h.q == a\n    origin h.w == b\n", false)]
+    public void AnEnclosingDomainTiesNothing(string generics, string inputs, string clauses, bool result)
+    {
+        foreach (var write in new[] { "m.append(7)", "()" })
+        {
+            Assert.Equal(write == "()" ? string.Empty : "CallActivationConflict_Kd m.append(7)", MirBorrowsTest.Records(
+                $"{Domains}struct Sk {{a}}\n    public var t: uniq/(ref/i32 during a) during a\n    public init(t: uniq/(ref/i32 during a) during a) => self.t = t@move\n" +
+                "    public func put(self: uniq/Self, v: ref/i32 during a) => self.t@follow = v\nfunc eat<T>(t: T) => ()\n" +
+                $"func u{generics}(x: ref/i32 during a, m: uniq/Array<i32> during b{inputs}){(result ? " -> (Option<X.(KV).View(a, b)>) -> i32" : string.Empty)}\n{clauses}" +
+                "    func mkn(y: ref/i32 during a) -> Sk during b\n        return $abort(\"x\")\n" +
+                $"    var s = mkn(x)\n    s.put(m[0]@ref)\n    eat(s@move)\n    {write}\n{(result ? "    return $abort(\"x\")\n" : string.Empty)}public func main() => ()\n"));
+        }
+    }
+
+    // SPEC 15.5 (PLAN G2498, G2485, G2490): the same domain lends nothing to an exclusive lender: `ww`'s storage holds static borrows only,
+    // and its layer lasts the result's position by no domain, of the enclosing declaration's input, a Field's or a Case payload's in it, or
+    // a Field's or a Case payload's in the callee's own input; in either declaration order. Fail-before on 7eb649966: each was accepted
+    // (natives of the same shapes, g2485/rd/p/lk-*-d-i: 9 for 7; the payloads g2485/m-review/r3/p/lk-own-ed2-i, ln-edom-i).
+    [Theory]
+    [InlineData("<X>", ", o: X, h: (Option<X.(KV).View(u2, u)>) -> i32", "    X is KV\n", true)]
+    [InlineData("", ", m: Option<Hf<S0>{h}>", "    origin h.q == u2\n    origin h.w == u\n", true)]
+    [InlineData("", ", m: Option<Hf<S0>{h}>", "    origin h.q == u2\n    origin h.w == u\n", false)]
+    [InlineData("", ", m: Option<Ef<S0>{h}>", "    origin h.q == u2\n    origin h.w == u\n", true)]
+    [InlineData("", ", m: Option<Ef<S0>{h}>", "    origin h.q == u2\n    origin h.w == u\n", false)]
+    public void ADomainLendsNothing(string generics, string inputs, string clauses, bool enclosing)
+    {
+        const string P = "func p(kk: (rc/Q0, ref/i32 during static), ww: uniq/(ref/i32 during static) during u2, zz: ref/(ref/i32 during a) during u";
+        const string Lender = " -> uniq/(ref/i32 during a) during u\n";
+        var declarations = "struct Q0\n    public let cellar: raw/u8 during self\n" + (enclosing
+            ? $"func stash{generics}(k: (rc/Q0, ref/i32 during static), w: uniq/(ref/i32 during static) during u2, z: ref/(ref/i32 during a) during u{inputs})\n{clauses}    {P}){Lender}        return $abort(\"x\")\n"
+            : $"{P}{inputs}){Lender}{clauses}    return $abort(\"x\")\n") + "public func main() => ()\n";
+        foreach (var source in new[] { Domains + declarations, declarations + Domains })
+        {
+            Assert.StartsWith("UnprovenConstraint_Kd", MirBorrowsTest.Records(source));
+        }
+    }
+
+    // SPEC 15.6.1, 15.6.4 (PLAN G2498, G2485): the valid twin of the first row above: the nested body assumes the enclosing domain, so `ww`
+    // outlives the result's position by u2 outlives u (g2485/rd/p/lk-in-d-v). Refused on 4bb46f279, before the domain was a relation.
+    [Fact]
+    public void ANestedBodyAssumesAnEnclosingDomain()
+    {
+        const string Declarations = "func stash<X>(w: uniq/(ref/i32 during a) during u2, z: ref/(ref/i32 during a) during u, o: X, h: (Option<X.(KV).View(u2, u)>) -> i32) -> " +
+            "uniq/(ref/i32 during a) during u\n    X is KV\n    func p(ww: uniq/(ref/i32 during a) during u2, zz: ref/(ref/i32 during a) during u) -> " +
+            "uniq/(ref/i32 during a) during u\n        return ww\n    return p(w, z)\npublic func main() => ()\n";
+        foreach (var source in new[] { Domains + Declarations, Declarations + Domains })
+        {
+            Assert.Equal(string.Empty, MirBorrowsTest.Records(source));
+        }
+    }
+
     // SPEC 15.6.4 (DECISIONS R4-M52 as amended; PLAN G2278): where an output of an erased callable lends, names a per-call Origin, its
     // implementation may relate any two fixed Origins of its inputs, so each input that the result can hold is kept. The last: the bounded
     // callee may keep `x` in its environment, past its call receiver, input 0 (SPEC 15.6.4, 8.10; PLAN G2296; fail-before on ff7caa359:
@@ -3117,6 +3176,13 @@ public sealed partial class RetentionTest
 
     // A function's own contract, with no call substitution.
     internal static string Declared(Compilation c, string name) => Show(c.Types.Retains(Function(c, name).SymbolOf()!, null, null, []));
+
+    // KV's family, whose domain is `a outlives b`; S0 binds it to i32; Hf's Field and Ef's payload apply it among a nested signature's inputs
+    // (PLAN G2498, G2485).
+    private const string Domains = "contract Mark<E>\ncontract KV\n    associate View(a, b)\n        origin a outlives b\nstruct S0\n    Self is Copy\n    Self is KV\n" +
+        "    associate View(a, b) is i32\n    public init() => ()\nstruct Hf<X> {q, w}\n    X is KV\n    X is Owned\n    public let x: Option<ref/i32 during q>\n" +
+        "    public let y: Option<ref/i32 during w>\n    public let f: (Option<X.(KV).View(q, w)>) -> i32\nenum Ef<X> {q, w}\n    X is KV\n    X is Owned\n" +
+        "    Val(Option<ref/i32 during q>, Option<ref/i32 during w>, (Option<X.(KV).View(q, w)>) -> i32)\n";
 
     // The rows of `slot`'s fact, each output's lender and its layer's referent.
     private static string LentRows(Compilation c)

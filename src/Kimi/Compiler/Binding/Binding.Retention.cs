@@ -174,7 +174,6 @@ public sealed partial class Binding
             this.OwnPremises(environment, callee, inputs, result, declaring);
             this.HandedPremises(environment, use, bounds);
             this.AddClausePremises(environment, use, clauses);
-            this.AddStatedPremises(environment, use, clauses, OriginPremiseRule.Associated);
             this.AddConstraintPremises(environment, callee, types);
             if (this.retentionLimit)
             {
@@ -236,7 +235,6 @@ public sealed partial class Binding
             this.OwnPremises(environment, null, inputs, result, null);
             this.HandedPremises(environment, callee.Binder, bounds);
             this.AddClausePremises(environment, callee.Binder, callee.Types);
-            this.AddStatedPremises(environment, callee.Binder, callee.Types, OriginPremiseRule.Associated);
             if (callee.Types is { } types)
             {
                 this.AddConstraintPremises(environment, callee.Binder, types); // A Function value's, an abstract F's and a destruction's state none.
@@ -716,14 +714,12 @@ public sealed partial class Binding
         }
 
         this.AddWherePremises(environment, binder, types, OriginPremiseRule.Associated);
-        this.AddStatedPremises(environment, binder, types, OriginPremiseRule.Declaration);
+        this.AddStatedPremises(environment, binder, types);
     }
 
-    // The relations of `binder`'s contract under one rule, substituted as AddClausePremises states: its clauses (Declaration), or the domains of
-    // the associated Types that its signature applies (Associated, which the untie leaves out; StateDomains, PLAN G2498). SPEC 15.5's fact
-    // reads the clauses alone (LendingPremisesOf): a relation that its exclusive lender lasts by excuses a position (PLAN G2490), and the
-    // domains outside a nested signature reach it by the Types that apply them.
-    private void AddStatedPremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types, OriginPremiseRule rule)
+    // The relations of `binder`'s contract, substituted as AddClausePremises states: its clauses, and the domains of the associated Types that
+    // its signature applies (StateDomains, PLAN G2498), each under PremiseRule, as an enclosing declaration's (AddDeclarationPremises).
+    private void AddStatedPremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types)
     {
         if (binder is null || !this.originDeclarations.TryGetValue(binder, out var declaration) || !declaration.Completed)
         {
@@ -733,11 +729,8 @@ public sealed partial class Binding
         var substitution = SubstitutionOf(binder, types?.Declaring, default, default);
         foreach (var relation in declaration.Relations)
         {
-            if (relation.Domain == (rule == OriginPremiseRule.Associated))
-            {
-                var longer = this.Substitute(relation.Longer, substitution);
-                this.AddPremise(environment, longer, this.Substitute(relation.Shorter, substitution), relation.Equality, rule, BorrowPattern.None);
-            }
+            var longer = this.Substitute(relation.Longer, substitution);
+            this.AddPremise(environment, longer, this.Substitute(relation.Shorter, substitution), relation.Equality, PremiseRule(relation.Domain, OriginPremiseRule.Declaration), BorrowPattern.None);
         }
     }
 

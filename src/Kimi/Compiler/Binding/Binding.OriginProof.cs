@@ -936,7 +936,7 @@ public sealed partial class Binding
     // DECISIONS BU-19: one call is a query of `visitedParts`, its occurrence and frame fixed, so each distinct part is decided once. A part
     // met again forms nothing new: its rows are a function of the part, the occurrence and the frame (the obligation set keeps one), and
     // the premises at the occurrence only grow during the walk (a row adds a region bound), so a clause its first visit proved stays proven.
-    private void AddTypeClauseObligations(BoundType type, Koto occurrence, byte at = 1)
+    private void AddTypeClauseObligations(BoundType type, Koto occurrence, byte at = Outside)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
@@ -949,15 +949,16 @@ public sealed partial class Binding
         }
     }
 
-    // `at`, the part's bit in `visitedParts`: 1 outside every nested signature, 2 among a nested signature's inputs, 4 in its result.
+    // `at`, where the part stands and its bit in `visitedParts` (NestedPart): outside it owes every clause, among a nested signature's inputs a
+    // domain alone (CountsOutside), which a container's formation keeps as one (BindingObligation.Domain).
     private void ClauseObligationPart(BoundType type, Koto occurrence, uint query, byte at)
     {
         this.termWalks++;
-        var cursor = this.StatesClauses(type) && (at == 1 || (at == 2 && type.Kind == BoundTypeKind.AssociatedProjection)) ? ClausesOf(type) : default;
+        var cursor = this.StatesClauses(type) && (at == Outside || CountsOutside(type, at)) ? ClausesOf(type) : default;
         while (this.NextClause(type, ref cursor, occurrence, out var clause))
         {
             var (a, b) = (clause.Longer, clause.Shorter);
-            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: clause.Condition);
+            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: clause.Condition, Domain: at == NestedInput);
             if (!ReferenceEquals(a, b) &&
                 (ConstrainsRegions(this.OriginAtUse(a, occurrence, BorrowPattern.None), this.OriginAtUse(b, occurrence, BorrowPattern.None), this.formingBody) || !this.PublishedPremise(obligation, a, b)))
             {
@@ -965,14 +966,14 @@ public sealed partial class Binding
             }
         }
 
-        if ((at != 1 || type.Kind == BoundTypeKind.Function) && !type.NamesAssociatedProjection)
+        if ((at != Outside || type.Kind == BoundTypeKind.Function) && !type.NamesAssociatedProjection)
         {
             return;
         }
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            var part = type.Kind != BoundTypeKind.Function ? at : i == 0 ? (byte)2 : (byte)4;
+            var part = NestedPart(type, i, at);
             if (FirstVisit(this.visitedParts, type.Components[i], query, part))
             {
                 this.ClauseObligationPart(type.Components[i], occurrence, query, part);

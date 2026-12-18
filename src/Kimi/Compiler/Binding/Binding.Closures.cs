@@ -403,7 +403,7 @@ public sealed partial class Binding
                 ? null : HirTables.TypeOf(function.Parameters[i].Type);
             if (this.ParameterSymbol(function, i).Type is { } input)
             {
-                this.AddTypeClauseObligations(input, function, 2); // SPEC 15.6.1: what its applied associated Types need counts as outside the literal.
+                this.AddTypeClauseObligations(input, function, NestedInput); // SPEC 15.6.1: what its applied associated Types need counts as outside the literal.
             }
         }
 

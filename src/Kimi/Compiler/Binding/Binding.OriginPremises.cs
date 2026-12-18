@@ -96,6 +96,11 @@ public sealed partial class Binding
     private static BoundType? WhereType(BoundConstraint fact)
         => fact is { Kind: ConstraintKind.Contract, Contract.Type: { } reference } ? reference : fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: { } required } ? required : null;
 
+    // SPEC 8.5.4, 15.6.1 (PLAN G2498, G2485): the one rule under which a premise walk enters a stated relation, a declaration's (R1), a callee's
+    // (AddStatedPremises) or a Type's clause (R2, R3): a domain (OriginRelation.Domain) under OriginPremiseRule.Domain, whatever walk reads it, so
+    // that its readers decide by the rule alone (TieLeavesOut, LendingLeavesOut); any other under the walk's `rule`.
+    private static OriginPremiseRule PremiseRule(bool domain, OriginPremiseRule rule) => domain ? OriginPremiseRule.Domain : rule;
+
     // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.
     // The structural instances of reflexivity, `static` and meets (I1, I2, I4) answer first; an anchor's top reading in its own body (I3,
     // AnchorsTopIn) is the closure's alone (OriginPremiseRule.Anchor), which a request excludes where it records no row. Otherwise one
@@ -792,12 +797,12 @@ public sealed partial class Binding
     private BoundOrigin? LocalRegionOf(OriginPremiseEnvironment environment, int node, Koto? body)
         => LocalRegionOf(environment.Closure.Origin(node), environment.Use, body);
 
-    // R1: an established enclosing declaration's clauses.
+    // R1: an established enclosing declaration's clauses, and its domains (PremiseRule).
     private void AddDeclarationPremises(OriginPremiseEnvironment environment, ReadOnlySpan<OriginRelation> relations)
     {
         foreach (var relation in relations)
         {
-            this.AddPremise(environment, relation.Longer, relation.Shorter, relation.Equality, OriginPremiseRule.Declaration, relation.Condition);
+            this.AddPremise(environment, relation.Longer, relation.Shorter, relation.Equality, PremiseRule(relation.Domain, OriginPremiseRule.Declaration), relation.Condition);
         }
     }
 
@@ -875,10 +880,11 @@ public sealed partial class Binding
             if (premise.Longer is { } longer)
             {
                 var (a, b) = (this.PremiseNode(environment, longer), this.PremiseNode(environment, premise.Shorter));
-                AddPremiseEdge(environment, a, b, rule, CaseSet(premise.Condition, BorrowPattern.None));
+                var by = PremiseRule(premise.Domain, rule);
+                AddPremiseEdge(environment, a, b, by, CaseSet(premise.Condition, BorrowPattern.None));
                 if (premise.Equality)
                 {
-                    AddPremiseEdge(environment, b, a, rule, CaseSet(premise.Condition, BorrowPattern.None));
+                    AddPremiseEdge(environment, b, a, by, CaseSet(premise.Condition, BorrowPattern.None));
                 }
             }
         }
@@ -907,7 +913,7 @@ public sealed partial class Binding
         {
             if (!this.AwaitsPublication(cursor))
             {
-                this.AddPremise(environment, clause.Longer, clause.Shorter, clause.Equality, rule, clause.Condition);
+                this.AddPremise(environment, clause.Longer, clause.Shorter, clause.Equality, PremiseRule(clause.Domain, rule), clause.Condition);
             }
         }
     }
