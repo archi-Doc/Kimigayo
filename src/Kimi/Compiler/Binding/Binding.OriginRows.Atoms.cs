@@ -17,6 +17,7 @@
 // resolves a table atom or a part of one again (PLAN G492-a (ii), the owner's O-385 (a)).
 // Must not: let a slot or binder leave the view (only ProjectionRole does, D7).
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -36,6 +37,7 @@ public sealed partial class Binding
         var slice = this.OriginRows(body);
         var use = this.compilation.SyntaxOf(site);
         var atom = this.OriginAtUse(origin, use, BorrowPattern.None);
+        Debug.Assert(InMeetOrder(atom), "A meet's operands are in Meet's order: every meet is Meet's, and one built outside it bypasses the owner (PLAN G2066).");
         return this.InternAtom(slice, atom, use, PartOf(atom, slice));
     }
 

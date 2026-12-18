@@ -120,7 +120,8 @@ public sealed partial class OriginRowsTest
     // (`a`'s Input Origin), so only the unclassed operand makes it Dependent. No program forms such a meet: it is built in one compilation
     // from FailedClause's failure and an operand no row classes that sorts before f's atom (`put`'s own Parameter atom, taken from its
     // declaration, since a caller's rows name call regions instead) or after it (an anchor formed in another body, `mt`), since a canonical
-    // meet orders its operands by kind. The operands' own classes are ABrokenContractThrowsInACompleteCompilationOnly's.
+    // meet orders its operands by kind. The meet is formed through Meet, the one producer of a meet (PLAN G2066: one built outside it
+    // bypasses OriginAtomIn's contract). The operands' own classes are ABrokenContractThrowsInACompleteCompilationOnly's.
     [Fact]
     public void AnAtomNoRowClassesIsDependentInAnIncompleteCompilation()
     {
@@ -130,10 +131,11 @@ public sealed partial class OriginRowsTest
         var site = c.SyntaxOf(c.Types.OriginRows(f).Rows.First(x => Site(c, x) == "local@ref").Site);
         var own = ((FunctionKoto)f.Definition!.Declaration!).Parameters[0].Type.TypeOf()!.Origin!;
         var (foreign, anchor) = NoRowClasses(c);
+        var met = typeof(Binding).GetMethod("Meet", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         Assert.Equal((OriginKind.Input, OriginAtomKind.Fixed), (own.Kind, Atom(c, f, own, site).Kind));
         foreach (var (other, order) in new[] { (foreign, "Parameter Input"), (anchor, "Input Anchor") })
         {
-            var meet = Atom(c, f, new BoundOrigin(OriginKind.Intersection, operands: [own, other]), site);
+            var meet = Atom(c, f, (BoundOrigin)met.Invoke(c.Binding, [own, other])!, site);
             Assert.Equal((order, OriginAtomKind.Dependent), (string.Join(' ', meet.Atom.Operands.Select(static x => x.Kind)), meet.Kind));
         }
     }

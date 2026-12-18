@@ -77,6 +77,20 @@ public sealed partial class Binding
         return order != 0 || a.Binder is not { } x || b.Binder is not { } y ? order : CompareNodes(x, y);
     }
 
+    // Whether `origin`, where it is a meet, has its operands in Meet's order (CompareOrigins, kept stable), as every meet Meet forms has.
+    private static bool InMeetOrder(BoundOrigin origin)
+    {
+        for (var i = 1; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
+        {
+            if (CompareOrigins(origin.Operands[i - 1], origin.Operands[i]) > 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // A declaration node's place among every source: its module, its source path, its span and, for a source-less generated fragment,
     // its immutable source snapshot. Never order by addresses.
     private static int CompareNodes(Koto left, Koto right)
