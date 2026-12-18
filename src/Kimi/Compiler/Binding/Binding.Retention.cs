@@ -486,13 +486,7 @@ public sealed partial class Binding
     // The Function parts of a declared Type into the list, each once among the Declared (DeclaredParts).
     private void DeclaredPart(BoundType type, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
     {
-        var callables = this.types.HandedCallables(type, out var past);
-        foreach (var part in past)
-        {
-            subjects.Add((part, cases));
-        }
-
-        foreach (var part in callables)
+        foreach (var part in this.types.HandedFunctions(type, subjects, cases))
         {
             var listed = false;
             for (var k = 0; !listed && k < handed.Count; k++)

@@ -46,6 +46,8 @@ internal sealed partial class TyCtxt
     private readonly List<BoundType> handedFound = new();
     private readonly Dictionary<BoundType, int> handedSeen = new(ReferenceEqualityComparer.Instance); // Each part's shallowest depth (Binding.Enters).
     private readonly Dictionary<BoundType, bool> handedPast = new(ReferenceEqualityComparer.Instance); // HandedPast's answers, per query.
+    private readonly HashSet<BoundType> handedHeld = new(ReferenceEqualityComparer.Instance); // The held Closures HandedFunctions has read, per query.
+    private readonly List<BoundType> handedFunctions = new(); // HandedFunctions' answer, reused.
     private int recordAsker = -1; // Record's asking frame (recordStack).
 
     // A Callable signature's inputs: its first component's, none for `()`; the one reading of a Function Type's parameters (Binding's
@@ -295,13 +297,16 @@ internal sealed partial class TyCtxt
         return SemanticsKind.Ref;
     }
 
+    /// <summary>Gets the parts the handed-callable walks entered (Handed) and the Types HandedFunctions read, for the scaling tests.</summary>
+    internal int HandedWork { get; private set; }
+
     // SPEC 15.6.4, 8.10 (DECISIONS R4-M52, R4-M154): the callables a value of a Type hands a callee's body that holds it, each an erased
-    // callable whose relations its retention adds: every Function Type at any depth of its components, a pair layer's target and a
-    // Closure part's environment as its body sees it (ClosureEnvironment) included, the Type itself among them; walked once per interned
-    // Type (each part once) and kept until an edit, as the retentions are. `past`: the parts the walk met past HandedBound where Handed asks
-    // and never entered within the bound (Binding.Enters), in the order met, so the list may lack a callable in one of them: its reader
-    // (Binding.DeclaredPart, InstancePart) makes each a subject of the contract's Limit (G408B-17). It names parts and asks no Binding
-    // predicate of them.
+    // callable whose relations its retention adds: every Function Type and held Closure (HandedStep) at any depth of its components, a pair
+    // layer's target included, the Type itself among them; a held Closure is one part, whose captures the body that holds it cannot name.
+    // Walked once per interned Type (each part once) and kept until an edit, as the retentions are. `past`: the parts the walk met past
+    // HandedBound where Handed asks and never entered within the bound (Binding.Enters), in the order met, so the list may lack a callable
+    // in one of them: its reader (HandedFunctions) makes each a subject of the contract's Limit (G408B-17). It names parts and asks no
+    // Binding predicate of them.
     internal ReadOnlySpan<BoundType> HandedCallables(BoundType type, out ReadOnlySpan<BoundType> past)
     {
         if (!this.handedCallables.TryGetValue(type, out var known))
@@ -317,6 +322,43 @@ internal sealed partial class TyCtxt
 
         past = known.Past;
         return known.Callables;
+    }
+
+    // The Function parts of a Type (HandedCallables) and, in place of each Closure it holds, those of that Closure's environment as its body
+    // sees it (ClosureEnvironment), whose depth is counted from there. That ends: a Closure Type enters a Type only as a Type argument or a
+    // capture, so a finite Type holds finitely many, and each is read once (handedHeld). Each part left unentered past HandedBound is added
+    // to `subjects` in `cases`. Until the next query.
+    internal ReadOnlySpan<BoundType> HandedFunctions(BoundType type, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
+    {
+        this.handedHeld.Clear();
+        this.handedFunctions.Clear();
+        Read(type);
+        return CollectionsMarshal.AsSpan(this.handedFunctions);
+
+        void Read(BoundType type)
+        {
+            this.HandedWork++;
+            var callables = this.HandedCallables(type, out var past);
+            foreach (var part in past)
+            {
+                subjects.Add((part, cases));
+            }
+
+            foreach (var callable in callables)
+            {
+                if (callable.Kind == BoundTypeKind.Function)
+                {
+                    this.handedFunctions.Add(callable);
+                    continue;
+                }
+
+                var environment = this.handedHeld.Add(callable) ? this.ClosureEnvironment(callable) : null;
+                for (var i = 0; environment is not null && i < environment.Components.Count; i++)
+                {
+                    Read(environment.Components[i]);
+                }
+            }
+        }
     }
 
     // The subjects of the last list's walks (retentionSubjects: HandedSignatures', InstanceParts'), which the contract computed over the
@@ -681,7 +723,7 @@ internal sealed partial class TyCtxt
     private BindingScope InstanceScope(Subst? instance, Koto declaration, BindingScope premises)
         => instance is not null && HasAbstractPart(instance) ? premises : binding.ConstraintScope(declaration);
 
-    // SPEC 15.6.4 (PLAN G2301): the Function parts the Types of the instance hand the contract computed over them (HandedCallables), added
+    // SPEC 15.6.4 (PLAN G2301): the Function parts the Types of the instance hand the contract computed over them (HandedFunctions), added
     // to the list (retentionBounds) after its entries where no entry's Signature is the part, each once, Declared null: the parts of each
     // input (a Closure's call receiver first), of the result, of the declaring Type and of each entry's Signature. The body cannot call a
     // part only the instance shows (`T := (A) -> B`) by its declaration, a Closure's own parts are its instance's already (BU-60: never
@@ -708,27 +750,21 @@ internal sealed partial class TyCtxt
         }
     }
 
-    // The Function parts of one instantiated Type into the list, each once among the Signatures (InstanceParts).
+    // The Function parts of one instantiated Type (HandedFunctions) into the list, each once among the Signatures (InstanceParts).
     private void InstancePart(BoundType type, PairCase[] cases)
     {
-        var callables = this.HandedCallables(type, out var past);
-        foreach (var part in past)
-        {
-            this.retentionSubjects.Add((part, cases));
-        }
-
         var handed = this.retentionBounds;
-        foreach (var callable in callables)
+        foreach (var function in this.HandedFunctions(type, this.retentionSubjects, cases))
         {
             var listed = false;
             for (var k = 0; !listed && k < handed.Count; k++)
             {
-                listed = ReferenceEquals(handed[k].Signature, callable);
+                listed = ReferenceEquals(handed[k].Signature, function);
             }
 
             if (!listed)
             {
-                handed.Add(new(null, callable, callable.Binder, callable, null, null));
+                handed.Add(new(null, function, function.Binder, function, null, null));
             }
         }
     }
@@ -928,6 +964,7 @@ internal sealed partial class TyCtxt
             return;
         }
 
+        this.HandedWork++;
         if (this.HandedStep(type, out var target, out var parts, out var stored, out var parent) && !met)
         {
             this.handedFound.Add(type);
@@ -948,8 +985,7 @@ internal sealed partial class TyCtxt
     }
 
     // Handed's past test (G408B-4 C-B1, C-S1): whether a form HandedStep names occurs at a part or among its components, where Handed
-    // would ask: a Function, a pair layer, a Closure with a bound environment (ClosureEnvironment's case, G408B-11) or a part with stored
-    // parts or a parent (a plain type parameter has none, C-B2).
+    // would ask: a callable it lists, a pair layer or a part with stored parts or a parent (a plain type parameter has none, C-B2).
     // Memoized per Type for the HandedCallables query (handedPast); a Type's components end with it (IMPL A.4's height).
     private bool HandedPast(BoundType? type)
     {
@@ -963,8 +999,7 @@ internal sealed partial class TyCtxt
             return known;
         }
 
-        var asks = this.HandedStep(type, out var target, out _, out var stored, out var parent) || target is not null || !stored.IsEmpty ||
-            parent is not null || (type.Kind == BoundTypeKind.Closure && BoundClosure.Of(type)?.EnvironmentType is not null);
+        var asks = this.HandedStep(type, out var target, out _, out var stored, out var parent) || target is not null || !stored.IsEmpty || parent is not null;
         for (var i = 0; !asks && i < type.Components.Count; i++)
         {
             asks = this.HandedPast(type.Components[i]);
@@ -975,8 +1010,9 @@ internal sealed partial class TyCtxt
     }
 
     // Handed's step predicate (G408B-4 C-B1), the one place naming the forms of a part at which Handed's body asks: whether the part is a
-    // callable it lists (a Function), and the parts below it: a pair layer's target alone (`target`), else the components of the part, or
-    // of a Closure's environment as its body sees it (`parts`), the part's stored parts and its parent (StoredParts, TyCtxt.Raw.cs).
+    // callable it lists (a Function, or a Closure with a bound environment, G408B-11), and the parts below it: a pair layer's target alone
+    // (`target`), none below such a Closure, else the components of the part (`parts`), its stored parts and its parent (StoredParts,
+    // TyCtxt.Raw.cs).
     private bool HandedStep(BoundType type, out BoundType? target, out BoundType? parts, out ReadOnlySpan<BoundType?> stored, out BoundType? parent)
     {
         if (Binding.TryPairLayer(type, out _, out target))
@@ -987,9 +1023,10 @@ internal sealed partial class TyCtxt
         }
 
         target = null;
-        parts = type.Kind == BoundTypeKind.Closure ? this.ClosureEnvironment(type) : type;
+        var held = BoundClosure.Of(type)?.EnvironmentType is not null;
+        parts = held ? null : type;
         stored = this.StoredParts(type, out parent);
-        return type.Kind == BoundTypeKind.Function;
+        return held || type.Kind == BoundTypeKind.Function;
     }
 
     // A contract's memo key (RetentionKey) at the retention state (Binding.RetentionState): the one construction of every key form

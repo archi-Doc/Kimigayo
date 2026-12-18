@@ -183,6 +183,43 @@ public partial class TypeDagScalingTest
         Assert.True(MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), text);
     }
 
+    // SPEC 15.6.4, PLAN G2311: a held Closure is one part of the handed-callable walk (TyCtxt.HandedStep), and a contract's list reads its
+    // captures once (InstanceParts). c_k captures p = (c_(k-1)@ref, c_(k-1)@ref), so a second reading of a held Closure would double the
+    // work at each of 50, 100 and 200 levels, past HandedBound. The work (HandedWork) of the last one's call is the program's less that of
+    // the same program without the call: it grows linearly in the levels, over one Function Type that every level captures (`same`) and over
+    // a distinct one per level.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AChainOfHeldClosuresIsReadOnceAtEachLevel(bool same)
+    {
+        int[] levels = [50, 100, 200];
+        var steps = levels.Select(n => Work(n, $"    take(c{n}(k0))\n") - Work(n, string.Empty)).ToArray();
+        var text = $"same {same} n {string.Join(", ", levels)}: work {string.Join(", ", steps)}";
+        TestContext.Current.TestOutputHelper?.WriteLine(text);
+        Assert.True(steps[0] >= levels[0] && MirBorrowsTest.Grows(steps, 2), text);
+
+        long Work(int n, string call)
+        {
+            var c = MirBuildTest.Compile(HeldChain(n, same, "p", call));
+            c.Analyze(); // The call's contract is read there.
+            Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.InternalInvariant_Kd);
+            return c.Types.HandedWork;
+        }
+    }
+
+    // The same chain by Move, each level called (the probes chain-same-50 and chain-dist-50): valid, and where the innermost Closure keeps y,
+    // each level holds its Loan, so the write before the last call is invalid.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AChainOfHeldClosuresKeepsWhatTheInnermostHolds(bool same)
+    {
+        const string Write = "    y = [4]\n";
+        Assert.Equal(string.Empty, MirBorrowsTest.Records(HeldChain(50, same, "move", $"    take(c50(k0))\n    take(c50@move)\n{Write}")));
+        Assert.Equal("ComparisonLoanConflict_Kd y = [4]", MirBorrowsTest.Records(HeldChain(50, same, "move", $"{Write}    take(c50(k0))\n")));
+    }
+
     // PLAN G348, R7-D3: a Closure's call signature is an edge BoundType.Height does not count (BU-71), so the walk of the enclosing
     // anonymous functions' atoms at each Closure's formation (FixedAtoms) does not descend it. In a chain of closures each taking the
     // previous (G348-d's `sclo`), the walks grow linearly in the links; descending each signature walked the whole chain at every link.
@@ -300,6 +337,24 @@ public partial class TypeDagScalingTest
     }
 
     private static string Operand(string type) => type.Contains('/') || type.Contains(' ') ? $"({type})" : type;
+
+    // `levels` nested Closures c1..cn of outer, the first capturing y, a local Array, by shared borrow, each other one the Closure before it
+    // (twice by shared borrow through a Tuple: `p`; by Move, called before it is captured: `move`) and each a Function value of one Type
+    // (`same`) or of its own; then `end`.
+    private static string HeldChain(int levels, bool same, string form, string end)
+    {
+        var parameters = string.Join(", ", Enumerable.Range(1, levels).Select(k => same ? $"h{k}: (ref/Q during s) -> T" : $"h{k}: (ref/Q during s, [{k} of i32]) -> T"));
+        var source = new System.Text.StringBuilder($"func take<X>(x: X) => ()\nstruct Q\n    let h: i32\nfunc outer<T>(k0: ref/Q during s, {parameters})\n    var y: Array<i32> = [1]\n");
+        for (var k = 1; k <= levels; k++)
+        {
+            var held = k == 1 ? "y@ref" : form == "p" ? $"p{k}" : $"c{k - 1}@move";
+            source.Append(k > 1 && form == "p" ? $"    let p{k} = (c{k - 1}@ref, c{k - 1}@ref)\n" : string.Empty);
+            source.Append(k > 1 && form == "move" ? $"    take(c{k - 1}(k0))\n" : string.Empty);
+            source.Append($"    let c{k} = func [{held}, h{k}@move] (k: ref/Q during s) -> T => $abort(\"x\")\n");
+        }
+
+        return source.Append(end).Append(LayerMain).ToString();
+    }
 
     // The Binding's work (TermWalkWork), the relation's walks (RelationVisitWork) and the milliseconds of one compilation and its
     // analysis, which records no internal failure.
