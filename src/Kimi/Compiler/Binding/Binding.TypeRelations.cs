@@ -177,29 +177,15 @@ public sealed partial class Binding
     // a pair's `o` through its Type argument (PairOuterImage); a meet is rebuilt from its operands' images only when one of them changes.
     private BoundOrigin SubstituteSlotOrigin(BoundOrigin origin, in CallSubstitution substitution)
     {
-        if (origin.Kind != OriginKind.Intersection)
-        {
-            return this.AtomImage(origin, substitution) ?? origin;
-        }
+        var image = new SubstitutedImage(this, substitution);
+        return this.MeetImage(origin, ref image, out _);
+    }
 
-        var changed = false;
-        for (var i = 0; i < origin.Operands.Count && !changed; i++)
-        {
-            changed = this.AtomImage(origin.Operands[i], substitution) is { } image && !ReferenceEquals(image, origin.Operands[i]);
-        }
+    private readonly ref struct SubstitutedImage(Binding binding, in CallSubstitution substitution) : IOriginImage
+    {
+        private readonly CallSubstitution substitution = substitution;
 
-        if (!changed)
-        {
-            return origin;
-        }
-
-        var result = this.AtomImage(origin.Operands[0], substitution) ?? origin.Operands[0];
-        for (var i = 1; i < origin.Operands.Count; i++)
-        {
-            result = this.Meet(result, this.AtomImage(origin.Operands[i], substitution) ?? origin.Operands[i]);
-        }
-
-        return result;
+        public BoundOrigin Of(BoundOrigin atom) => binding.AtomImage(atom, this.substitution) ?? atom;
     }
 
     // Without images no atom has a SlotImage, so the common substitution of Type slots alone reads the pair arm only, through the one

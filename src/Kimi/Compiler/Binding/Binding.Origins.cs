@@ -209,13 +209,14 @@ public sealed partial class Binding
                 : this.OriginAtom(origin.Binder!, OriginKind.Anchor, BoundOrigin.ExclusiveAnchorSlot, origin.Name);
         }
 
-        var met = this.LentOrigin(origin.Operands[0], exclusive);
-        for (var i = 1; i < origin.Operands.Count; i++)
-        {
-            met = this.Meet(met, this.LentOrigin(origin.Operands[i], exclusive));
-        }
+        var image = new LentImage(this);
+        return this.MeetImage(origin, ref image, out _);
+    }
 
-        return met;
+    // LentOrigin's exclusive image of one atom.
+    private readonly struct LentImage(Binding binding) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.LentOrigin(atom, exclusive: true);
     }
 
     // SPEC 13.5.6, 5.2.2: the Type of the borrow of `referent` in `semantics` this body forms, at the Origin of the Place it lends

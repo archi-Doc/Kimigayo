@@ -658,16 +658,21 @@ public sealed partial class Binding
 
         if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
         {
-            var result = this.SubstituteStoredOrigin(origin.Operands[0], binder, arguments, images, types);
-            for (var i = 1; i < origin.Operands.Count; i++)
-            {
-                result = this.Meet(result, this.SubstituteStoredOrigin(origin.Operands[i], binder, arguments, images, types));
-            }
-
-            return result;
+            var stored = new StoredImage(this, binder, arguments, images, types);
+            return this.MeetImage(origin, ref stored, out _);
         }
 
         return origin;
+    }
+
+    private readonly ref struct StoredImage(
+        Binding binding, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, ReadOnlySpan<BoundType?> types) : IOriginImage
+    {
+        private readonly ReadOnlySpan<BoundOrigin> arguments = arguments;
+        private readonly PerCallImages images = images;
+        private readonly ReadOnlySpan<BoundType?> types = types;
+
+        public BoundOrigin Of(BoundOrigin atom) => binding.SubstituteStoredOrigin(atom, binder, this.arguments, this.images, this.types);
     }
 
     // SPEC 15.3.6, 15.6.4: an atom's image under a substitution of `binder`'s slots, null where it has none. A declared slot takes its

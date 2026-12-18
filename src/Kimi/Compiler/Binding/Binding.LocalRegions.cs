@@ -685,23 +685,9 @@ public sealed partial class Binding
         // it or without it, and MeetAt reads only their flags.
         BoundOrigin? ValueIn(BorrowPattern? borrows)
         {
-            var value = BoundOrigin.Static;
-            for (var i = 0; i < count; i++)
-            {
-                var part = Part(i);
-                var read = !RegionIn(part, body) ? borrows is null || this.ClassedIn(part, body) ? part : BoundOrigin.Static
-                    : borrows is { } cases ? this.ValueAt(part, cases, position.At, body)
-                    : this.PublishesSources(part) ? this.SourcesValue(part, BorrowPattern.All)
-                    : this.Table.CaseFreeValue(part);
-                if (read is null)
-                {
-                    return null;
-                }
-
-                value = this.Meet(value, read);
-            }
-
-            return value;
+            var image = new PartValueImage(this, body, borrows, position.At);
+            var value = this.MeetImage(origin, ref image, out var none);
+            return none ? null : value;
         }
 
         // The value at an occurrence's weakest case, the case whose borrows are `borrows` (ValueIn), and whether it is the value in every
@@ -1045,22 +1031,35 @@ public sealed partial class Binding
 
         if (value.Kind == OriginKind.Intersection)
         {
-            var (meet, changed) = (BoundOrigin.Static, false);
-            for (var i = 0; i < value.Operands.Count; i++)
-            {
-                if (this.CarriedRead(value.Operands[i]) is not { } operand)
-                {
-                    return null;
-                }
-
-                (meet, changed) = (this.Meet(meet, operand), changed || !ReferenceEquals(operand, value.Operands[i]));
-            }
-
-            return changed ? meet : value;
+            var image = new CarriedReadImage(this);
+            var meet = this.MeetImage(value, ref image, out var none);
+            return none ? null : meet;
         }
 
         return this.FixedAtCall(value) && this.SourcesValue(value, BorrowPattern.All) is { } called && !ReferenceEquals(called, value) &&
             this.CarriedRead(called) is { } turn && !ReferenceEquals(turn, called) ? turn : value;
+    }
+
+    private readonly struct CarriedReadImage(Binding binding) : IOriginImage
+    {
+        public BoundOrigin? Of(BoundOrigin atom) => binding.CarriedRead(atom);
+    }
+
+    private readonly struct ValueAtImage(Binding binding, BorrowPattern borrows, OriginVariance at, ExecutableBody body) : IOriginImage
+    {
+        public BoundOrigin? Of(BoundOrigin atom) => binding.ValueAt(atom, borrows, at, body);
+    }
+
+    // PositionValue's ValueIn of a part: a region part's value (case-free where `borrows` is null: its sources' meet where it publishes
+    // them, else its table's case-free value; else ValueAt in the case whose borrows are `borrows`), null where it has none; a fixed part
+    // itself, `static` where the body's view does not class it in a case (the meet's unit, DECISIONS R7-M265).
+    private readonly struct PartValueImage(Binding binding, ExecutableBody body, BorrowPattern? borrows, OriginVariance at) : IOriginImage
+    {
+        public BoundOrigin? Of(BoundOrigin atom)
+            => !RegionIn(atom, body) ? borrows is null || binding.ClassedIn(atom, body) ? atom : BoundOrigin.Static
+                : borrows is { } cases ? binding.ValueAt(atom, cases, at, body)
+                : binding.PublishesSources(atom) ? binding.SourcesValue(atom, BorrowPattern.All)
+                : binding.Table.CaseFreeValue(atom);
     }
 
     // SPEC 15.3.6, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (11)): `origin` in the case whose borrows are `borrows` and no other binder's
@@ -1079,18 +1078,9 @@ public sealed partial class Binding
     {
         if (origin.Kind == OriginKind.Intersection)
         {
-            var value = BoundOrigin.Static;
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (this.ValueAt(origin.Operands[i], borrows, at, body) is not { } operand)
-                {
-                    return null;
-                }
-
-                value = this.Meet(value, operand);
-            }
-
-            return value;
+            var image = new ValueAtImage(this, borrows, at, body);
+            var value = this.MeetImage(origin, ref image, out var none);
+            return none ? null : value;
         }
 
         if (!RegionIn(origin, body))
@@ -1440,17 +1430,22 @@ public sealed partial class Binding
             return (origin, cased);
         }
 
-        var read = BoundOrigin.Static;
-        var (changed, anyCased) = (false, false);
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            var operand = this.ValueIn(origin.Operands[i], function, request);
-            changed |= !ReferenceEquals(operand.Read, origin.Operands[i]);
-            anyCased |= operand.Cased;
-            read = this.Meet(read, operand.Read);
-        }
+        var image = new ValueInImage(this, function, request);
+        var read = this.MeetImage(origin, ref image, out _);
+        return (read, image.Cased);
+    }
 
-        return (changed ? read : origin, anyCased);
+    // ValueIn's Read of each atom, with whether any of them reads by case.
+    private struct ValueInImage(Binding binding, Koto? function, BorrowPattern request) : IOriginImage
+    {
+        internal bool Cased;
+
+        public BoundOrigin Of(BoundOrigin atom)
+        {
+            var (read, cased) = binding.ValueIn(atom, function, request);
+            this.Cased |= cased;
+            return read;
+        }
     }
 
     // SPEC 15.3.6 (R7-O2 A1): whether a local region's recorded bounds are complete, so that its candidate has an answer: its body is not
@@ -2536,13 +2531,8 @@ public sealed partial class Binding
     {
         if (origin.Kind == OriginKind.Intersection)
         {
-            var meet = BoundOrigin.Static;
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                meet = this.Meet(meet, this.InTurn(origin.Operands[i], body, borrows));
-            }
-
-            return meet;
+            var image = new InTurnImage(this, body, borrows);
+            return this.MeetImage(origin, ref image, out _);
         }
 
         if (!this.Waiting(origin))
@@ -2558,6 +2548,11 @@ public sealed partial class Binding
             null => origin,
             var read => lowers ? read : this.InTurn(read, body, borrows),
         };
+    }
+
+    private readonly struct InTurnImage(Binding binding, Koto? body, BorrowPattern borrows) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.InTurn(atom, body, borrows);
     }
 
     // The atoms of a region's recorded bounds as OutlivesCycles and the case variables read them, unfiltered, appended to `into` (each
@@ -2822,35 +2817,13 @@ public sealed partial class Binding
             return value ?? origin;
         }
 
-        var first = 0;
-        var read = origin;
-        for (; first < origin.Operands.Count; first++)
-        {
-            read = this.RegionValueIn(origin.Operands[first], body, least);
-            if (!ReferenceEquals(read, origin.Operands[first]))
-            {
-                break;
-            }
-        }
+        var image = new RegionValueImage(this, body, least);
+        return this.MeetImage(origin, ref image, out _);
+    }
 
-        if (first == origin.Operands.Count)
-        {
-            return origin;
-        }
-
-        var resolved = BoundOrigin.Static;
-        for (var i = 0; i < first; i++)
-        {
-            resolved = this.Meet(resolved, origin.Operands[i]);
-        }
-
-        resolved = this.Meet(resolved, read);
-        for (var i = first + 1; i < origin.Operands.Count; i++)
-        {
-            resolved = this.Meet(resolved, this.RegionValueIn(origin.Operands[i], body, least));
-        }
-
-        return resolved;
+    private readonly struct RegionValueImage(Binding binding, Koto? body, BorrowPattern least) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.RegionValueIn(atom, body, least);
     }
 
     // The row of `origin` where it is a region of `body` with a published value, which that body reads as the value; null otherwise.

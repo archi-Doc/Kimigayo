@@ -35,7 +35,7 @@ public sealed partial class Binding
     {
         var slice = this.OriginRows(body);
         var use = this.compilation.SyntaxOf(site);
-        var atom = this.CanonicalOrigin(this.OriginAtUse(origin, use, BorrowPattern.None));
+        var atom = this.OriginAtUse(origin, use, BorrowPattern.None);
         return this.InternAtom(slice, atom, use, PartOf(atom, slice));
     }
 
@@ -165,21 +165,9 @@ public sealed partial class Binding
         => kind == OriginAtomKind.Dependent || operand == OriginAtomKind.Dependent ? OriginAtomKind.Dependent
             : operand == OriginAtomKind.Fixed ? kind : OriginAtomKind.Inferred;
 
-    // SPEC 15.3.6: a meet in its canonical form, operands flattened, deduplicated and ordered, static dropped (Meet).
-    private BoundOrigin CanonicalOrigin(BoundOrigin origin)
+    private readonly struct ReadAtImage(Binding binding, (BorrowPattern Fixed, BorrowPattern Free) cases, ExecutableBody body) : IOriginImage
     {
-        if (origin.Kind != OriginKind.Intersection)
-        {
-            return origin;
-        }
-
-        var result = BoundOrigin.Static;
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            result = this.Meet(result, origin.Operands[i]);
-        }
-
-        return result;
+        public BoundOrigin Of(BoundOrigin atom) => binding.ReadAt(atom, cases, body);
     }
 
     // `origin` with each region of `body` read as its candidate in turn (ReadMeetIn), `origin` itself where nothing is read; each region
@@ -191,14 +179,8 @@ public sealed partial class Binding
     {
         if (origin.Kind == OriginKind.Intersection)
         {
-            var (read, moved) = (BoundOrigin.Static, false);
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                var operand = this.ReadAt(origin.Operands[i], cases, body);
-                (read, moved) = (this.Meet(read, operand), moved || !ReferenceEquals(operand, origin.Operands[i]));
-            }
-
-            return moved ? read : origin;
+            var image = new ReadAtImage(this, cases, body);
+            return this.MeetImage(origin, ref image, out _);
         }
 
         if (!RegionIn(origin, body))

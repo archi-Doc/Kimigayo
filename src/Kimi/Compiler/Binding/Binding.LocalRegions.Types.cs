@@ -549,18 +549,9 @@ public sealed partial class Binding
                     return x;
                 }
 
-                var image = BoundOrigin.Static;
-                for (var i = 0; i < key.Operands.Count; i++)
-                {
-                    if ((ReferenceEquals(key.Operands[i], region) ? x : this.ValueAt(key.Operands[i], borrows, at, body)) is not { } operand)
-                    {
-                        return null;
-                    }
-
-                    image = this.Meet(image, operand);
-                }
-
-                return image;
+                var image = new KeyImage(this, region, x, borrows, at, body);
+                var read = this.MeetImage(key, ref image, out var none);
+                return none ? null : read;
             }
         }
 
@@ -590,20 +581,11 @@ public sealed partial class Binding
     private readonly struct LocalResultReading(Binding binding, BoundType root, ExecutableBody body)
     {
         // `named` with `region` read as `one` (OneOrigin's), each other operand as Resolve reads it: Resolve(named) where `one` is the fold.
+        // An atom `named` is `one`: At's `region` is FirstRegion(named), which for an atom is `named` itself.
         internal BoundOrigin With(BoundOrigin named, BoundOrigin region, BoundOrigin one)
         {
-            if (named.Kind != OriginKind.Intersection)
-            {
-                return one;
-            }
-
-            var value = BoundOrigin.Static;
-            for (var i = 0; i < named.Operands.Count; i++)
-            {
-                value = binding.Meet(value, ReferenceEquals(named.Operands[i], region) ? one : this.Resolve(named.Operands[i]));
-            }
-
-            return value;
+            var image = new WithOneImage(this, region, one);
+            return binding.MeetImage(named, ref image, out _);
         }
 
         // A part's Origin: each region of the body read at its own position in `root`, each group of its occurrences judged at its own
@@ -614,13 +596,8 @@ public sealed partial class Binding
         {
             if (origin.Kind == OriginKind.Intersection)
             {
-                var resolved = BoundOrigin.Static;
-                for (var i = 0; i < origin.Operands.Count; i++)
-                {
-                    resolved = binding.Meet(resolved, this.Resolve(origin.Operands[i]));
-                }
-
-                return resolved;
+                var image = new ResolvedPartImage(this);
+                return binding.MeetImage(origin, ref image, out _);
             }
 
             if (!RegionIn(origin, body))
@@ -651,13 +628,8 @@ public sealed partial class Binding
         {
             if (origin.Kind == OriginKind.Intersection)
             {
-                var resolved = BoundOrigin.Static;
-                for (var i = 0; i < origin.Operands.Count; i++)
-                {
-                    resolved = binding.Meet(resolved, this.OperandAt(origin.Operands[i], position));
-                }
-
-                return resolved;
+                var image = new OperandAtImage(this, position);
+                return binding.MeetImage(origin, ref image, out _);
             }
 
             return !RegionIn(origin, body) || binding.PositionValue(origin, position, body).Value is not { } value ? origin
@@ -697,6 +669,28 @@ public sealed partial class Binding
             var (value, exact, differs) = binding.PositionValue(origin, position, body);
             return differs ? binding.RegionLimit(origin) : value is null ? origin : exact ? value : this.OperandAt(value, position);
         }
+    }
+
+    private readonly struct WithOneImage(LocalResultReading reading, BoundOrigin region, BoundOrigin one) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? one : reading.Resolve(atom);
+    }
+
+    private readonly struct ResolvedPartImage(LocalResultReading reading) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => reading.Resolve(atom);
+    }
+
+    private readonly struct OperandAtImage(LocalResultReading reading, RegionPosition position) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => reading.OperandAt(atom, position);
+    }
+
+    // ResolveLocalResultPart's KeyAt: the region read as `x`, each other atom as ValueAt reads it in the case whose borrows are `borrows`;
+    // none where one has no value there.
+    private readonly struct KeyImage(Binding binding, BoundOrigin region, BoundOrigin x, BorrowPattern borrows, OriginVariance at, ExecutableBody body) : IOriginImage
+    {
+        public BoundOrigin? Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? x : binding.ValueAt(atom, borrows, at, body);
     }
 
     // LocalBorrowType's opening of `owner`'s Type: a `let` local opens each distinct part once (Query, its rewrittenParts query; 0 for a

@@ -1197,18 +1197,25 @@ public sealed partial class Binding
             return expression;
         }
 
-        var meet = BoundOrigin.Static;
-        for (var i = 0; i < expression.Operands.Count; i++)
-        {
-            if (this.SolvedOrigin(inference, expression.Operands[i], substitute: true, origins, inputs, slotValues) is not { } operand)
-            {
-                return null;
-            }
+        var image = new SolvedImage(this, inference, origins, inputs, slotValues);
+        var meet = this.MeetImage(expression, ref image, out var none);
+        return none ? null : meet;
+    }
 
-            meet = this.Meet(meet, operand);
-        }
+    private readonly ref struct SolvedImage(
+        Binding binding, OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues) : IOriginImage
+    {
+        private readonly Span<BoundOrigin> origins = origins;
+        private readonly Span<BoundOrigin> inputs = inputs;
+        private readonly Span<BoundOrigin> slotValues = slotValues;
 
-        return meet;
+        public BoundOrigin? Of(BoundOrigin atom) => binding.SolvedOrigin(inference, atom, substitute: true, this.origins, this.inputs, this.slotValues);
+    }
+
+    // OriginInference.Limit's image of an operand: the variable's region read as `static` (Meet drops it), any other atom itself.
+    private readonly struct StaticRegionImage(BoundOrigin region) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? BoundOrigin.Static : atom;
     }
 
     // The call solve's reading of SPEC 15.3.6's table (DECISIONS BU-221; R7-O2 A1), read by the solve's fixpoint and the representative:
@@ -1698,13 +1705,8 @@ public sealed partial class Binding
         {
             if (HoldsOrigin(limit, region))
             {
-                var others = BoundOrigin.Static;
-                for (var i = 0; i < limit.Operands.Count; i++)
-                {
-                    others = ReferenceEquals(limit.Operands[i], region) ? others : binding.Meet(others, limit.Operands[i]);
-                }
-
-                limit = others;
+                var image = new StaticRegionImage(region);
+                limit = binding.MeetImage(limit, ref image, out _);
             }
 
             if (!this.Opened.Contains((region, limit, condition)))
