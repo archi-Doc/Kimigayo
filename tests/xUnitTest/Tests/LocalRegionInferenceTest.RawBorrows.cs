@@ -75,15 +75,18 @@ public partial class LocalRegionInferenceTest
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G2477]", program, records);
 
     // SPEC 15.3.6, 15.6.5 (PLAN G2477): the body's relations that order a raw Borrow's region lead through each inner node of a chain: through x.s
-    // itself, whose bounds are ordered (own-*), from each operand of a meet (meet-*), by what is present in the asked Semantics case (case-*),
-    // the Origins that a local stores among it (part-*: lb, a Borrow of another part of l, holds no relation of ra; 15.6.5's local Place), and
-    // where relations lead in a circle (circle-*). `a > b` is a Type that states `a outlives b`, `s:` in the cases where s is a borrow.
+    // itself, whose bounds are ordered (own-*), from each operand of a meet (meet-*; a meet on the right is never split: meet2-i), by what is
+    // present in the asked Semantics case (case-*), the Origins that a local stores among it (part-*: lb, a Borrow of another part of l, holds no
+    // relation of ra; 15.6.5's local Place), where relations lead in a circle (circle-*), and the other way, the fixed bound above it (rev-v).
+    // `a > b` is a Type that states `a outlives b`, `s:` in the cases where s is a borrow.
     [Theory]
     [InlineData("own-v", "let", "x.s > (ra and y); x.s > k; ra > x.s", "y", true)]
     [InlineData("own-i", "let", "x.s > (ra and y); x.s > k", "y", false)]
+    [InlineData("rev-v", "let", "x.s > (ra and y); x.s > k; k > ra", "y", true)]
     [InlineData("meet-v", "let", "x.s > (ra and y); x.s > k; ra > (q.s and y); q.s > k", "y", true)]
     [InlineData("meet-var-v", "var", "x.s > (ra and y); x.s > k; ra > (q.s and y); q.s > k", "y", true)]
     [InlineData("meet-i", "let", "x.s > (ra and y); x.s > k; ra > (q.s and y); q.s > z", "y", false)]
+    [InlineData("meet2-i", "let", "x.s > (ra and y); x.s > k; ra > (q.s and z); q.s > k", "y", false)]
     [InlineData("case-v", "let", "x.s > (ra and y); s: x.s > k; s: ra > k", "y", true)]
     [InlineData("case-i", "let", "x.s > (ra and y); x.s > k; s: ra > k", "y", false)]
     [InlineData("part-v", "let", "x.s > (ra and y); s: x.s > lb", "y", true)]

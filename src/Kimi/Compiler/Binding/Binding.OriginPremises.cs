@@ -392,10 +392,12 @@ public sealed partial class Binding
     // that answers Provisional instead of failing where the construction would depend on itself (Binding.TypeIdentity's Origin attribute).
     private bool OriginPremisesAvailable => this.originPremiseDepth < MaxOriginPremiseDepth;
 
-    // SPEC 15.6.5 (RS-6b's Binders column, M's rs-6b ruling 11): the binders that a comparison of `region`'s row may vary by: those that the
-    // union of its requests' graphs holds in some cases only (OriginPremiseClosure.Cases), built as they build it at their use, the region's
-    // binder: the premises visible there, the Origins compared, `ends` from `start`, and R5 over them (BeginRequest); where one names a raw
-    // Borrow's region of the body, also the relations that order it (OrderedInBody; PLAN G2477). All where no environment can be rented now.
+    // SPEC 15.6.5 (RS-6b's Binders column, M's rs-6b ruling 11.1): the binders that a comparison of `region`'s row may vary by: those that a
+    // graph holds in some cases only (OriginPremiseClosure.Cases) that its requests build at their use, the region's binder, from all their
+    // ends at once: the premises visible there, the Origins compared, `ends` from `start`, and R5 over them (BeginRequest); where one names a
+    // raw Borrow's region of the body, also the relations that order it (OrderedInBody; PLAN G2477). A request's session environment may
+    // hold more nodes, which earlier requests at its anchor left (AddBodyRelations); a path through one costs no cover, as the premise that
+    // its chain between fixed Origins rests on is in this graph with its Cases. All where no environment can be rented now.
     private BorrowPattern PremiseCases(BoundOrigin region, List<BoundOrigin> ends, int start)
     {
         if (this.RentPremises(region.Binder!, this.formingBody) is not { } environment)
@@ -864,8 +866,11 @@ public sealed partial class Binding
     // chains (InnerNodeIn) or a meet that names one, every bound recorded on it (Parents) and every Origin it is recorded to outlive (Below, a
     // meet's among them), as edges in the cases of their Conditions, the other end as recorded, its receivers resolved, never read as a value
     // (a region may lie inside its value: O-363); and R5 over every node, until no node is added. So no end and no direction is a start: a
-    // relation that R5 joins (`ra > lm > lc`, lm a Borrow of a part of a local that stores ra) is found from either end. Each node is read
-    // once, so it ends where relations lead in a circle, and it asks no candidate, so it starts no other request.
+    // relation that R5 joins (`ra > lm > lc`, lm a Borrow of a part of a local that stores ra) is found from either end. It reads every node
+    // of the environment, in a session environment also those that earlier requests at the same anchor left: such a node, which no row of
+    // a node of this request reaches, is reached only from a fixed Origin, so a path through it holds a chain between fixed Origins, which
+    // A5 judges against a premise. Each node is read once, so it ends where relations lead in a circle, and it asks no candidate, so it
+    // starts no other request.
     private void AddBodyRelations(OriginPremiseEnvironment environment, ExecutableBody body)
     {
         var closure = environment.Closure;

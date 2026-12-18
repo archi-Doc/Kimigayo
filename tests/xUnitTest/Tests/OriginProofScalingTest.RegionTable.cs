@@ -68,9 +68,9 @@ public partial class OriginProofScalingTest
         // which t's `let` row publishes: v's bound u2 under s; artifacts/units/g2191/impl/twins/labels.md); a raw anchor, which no reader keyed by Binders reads by its sources (PLAN G2191;
         // DECISIONS R7-M359 as amended), none (la-v's `(*p)@ref`); a meet, read as its operands, and a Borrow's Origin, read as itself, none
         // (lr-inv-v's `(k.s and y)`; adapt-poke-v's `slot@objuniq/Base`, golden/adaptations' poke; M's rs-6b ruling 7); a row that may read
-        // its lower bounds, also every input of its ends' comparisons in any case (M's rs-6b ruling 11): a premise under a Condition (pv-v's
-        // h: hv's `v outlives w` where s is ref), and none from an end its mask case does not keep that is a raw anchor, read by the table
-        // (la-v's h: `(u and y)`; PLAN G2191).
+        // its lower bounds, also every input of its ends' comparisons in any case (M's rs-6b ruling 11.1): a premise under a Condition (pv-v's
+        // h: hv's `v outlives w` where s is ref), and a relation of the body that orders a raw Borrow's region among its ends (la-v's h:
+        // `(u and y)`, whose u2 outlives u where s is ref, which with `w outlives u2` orders w above it there alone; PLAN G2477, M 12-18 22:05).
         public static TheoryData<string, string, string> Binders => new()
         {
             { "lower-partner-v", "x1", "0" },
@@ -79,7 +79,7 @@ public partial class OriginProofScalingTest
             { "p2a-none-t-i", "b", "0.1" },
             { "cr-src-v", "Inference-1073741824", "0" },
             { "la-v", "Anchor0", string.Empty },
-            { "la-v", "h", string.Empty },
+            { "la-v", "h", "0" },
             { "pv-v", "h", "0" },
             { "lr-inv-v", "(Input3 and kk)", string.Empty },
             { "adapt-poke-v", "slot@", string.Empty },
