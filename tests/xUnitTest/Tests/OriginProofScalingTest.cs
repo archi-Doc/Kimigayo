@@ -167,6 +167,21 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrows(rows, factor);
     }
 
+    // SPEC 15.3.6 (PLAN G2420): a ring of n `var` regions v_i, one variable, each over its own later `let` region h_i.s without a candidate,
+    // which reaches only w.s, one more without a candidate, and x: each h_i.s is left out of the ring's candidate z and checked against it,
+    // x -> w.s -> h_i.s -> z, which `origin x outlives z` proves, so each size is valid. A5 asks the check at every member (ReadsShorter); the
+    // first ask in a case reads the ring once and answers every member (RegionTable's leftRows), so the exclusion's walks (CandidateSteps)
+    // grow linearly with n = 16 to 128 (asserted; every counter and the time are printed). Asked member by member, each ask read the whole
+    // ring: quadratic (G2420's p1, `artifacts/units/g2420/design/scale/`: n = 1,600 took 80 s against dev's 7 s).
+    [Fact]
+    public void ARingsLeftOutBoundsAreCheckedOncePerCase()
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(static n => Measured(LeftOutRing(n))).ToArray();
+        output.WriteLine($"left-out ring, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps);
+    }
+
     // RS-4b R1 (SPEC 15.3.6's reading-cycle sentence, 15.6.5's choices; design §6's ring row): a ring of n `var` regions joined by meet
     // ends, r_i outlives (r_{i+1}.s and t), or (r_{i-1}.s and t) where `reverse`, closed at the last, each over its own h_i.s (which outlives
     // t), with d carrying r0 and judging `r0.s outlives t`. Each size is valid: each region's meet end reads its ring operand through that
@@ -2173,6 +2188,18 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var value = kept == 1 ? "z1" : $"({string.Join(", ", Enumerable.Range(1, kept).Select(static i => $"z{i}"))})";
         return source.Append(CultureInfo.InvariantCulture, $"    a = z{n - 1}\n    let k = keep({value})\n    return 0\npublic func main() => ()\n").ToString();
     }
+
+    // ARingsLeftOutBoundsAreCheckedOncePerCase's program (`artifacts/units/g2420/design/scale/gen.py`'s ring-v): v0 .. v{n-1} assign
+    // each other in a ring, and each v_i its own y_i, of h_i.s.
+    private static string LeftOutRing(int n)
+        => "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+            "func g(z: ref/i32, x: ref/i32) -> ref/i32 during z\n    origin x outlives z\n" +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"    var v{i} = z\n")) +
+            "    let ew: Option<D{w}> = .None\n    let y: ref/i32 during w.s = x\n" +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"    let e{i}: Option<D{{h{i}}}> = .None\n    let y{i}: ref/i32 during h{i}.s = y\n")) +
+            string.Concat(Enumerable.Range(0, n).Select(i => $"    v{i} = v{(i + 1) % n}\n")) +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"    v{i} = y{i}\n")) +
+            "    let d = func [v0] () -> ref/i32 during z => v0\n    return d()\npublic func main() => ()\n";
 
     // IndependentBodiesRegionsAreReadLinearlyUnderOneVersion's program: v bodies body{i}, each with the `var` chain a0, a1, a2 from s, two
     // Closures erased to `() -> i32` (JudgeErasedOwned) and one returning a2 at `static`.
