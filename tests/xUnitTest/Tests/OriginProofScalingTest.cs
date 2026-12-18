@@ -1211,6 +1211,31 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
                 "    return x@follow\npublic func main() => ()\n";
     }
 
+    // SPEC 15.2.2, 15.6.1 (PLAN G2485; M's review r3, condition 1): u's call of g owes the chain p{k-1} outlives p{k} through the domains of
+    // n applications `X.(KV).View(p{k-1}, p{k})` among a nested signature's inputs (g2485/rv1/scale/s-call<n>), which u's clauses give.
+    // The call's solve reads each domain as an input's well-formedness, so each p{k}'s value meets the values before it, and Conditional
+    // asks each operand of such a meet once in the solve (OriginInference.Proofs). Asked whole, each new meet was one more node that every
+    // later closure walked: n = 128 took 457 s. From n = 32 to 64 the proof requests and their closures grow as n^2, the meets formed as
+    // about n^2.4, as the check's time does past 64 (PLAN G2485's open growth: 7.9 s at 128, the clause spelling 3.9 s).
+    [Fact]
+    public void ACallOwingDomainsAsksEachOperandOnce()
+    {
+        var rows = new[] { 32, 64 }.Select(static n => CarriedMetrics(DomainCall(n))).Select(static x => (x.Requests, x.Closures, x.Unions)).ToArray();
+        var text = $"n 32, 64: requests, closures, meets formed {string.Join(' ', rows)}";
+        output.WriteLine(text);
+        Assert.True(rows[1].Requests <= (4 * rows[0].Requests) + 64 && rows[1].Closures <= (4 * rows[0].Closures) + 64 && rows[1].Unions <= 6 * rows[0].Unions, text);
+
+        static string DomainCall(int n)
+        {
+            var inputs = string.Concat(Enumerable.Range(0, n + 1).Select(static k => $"x{k}: ref/i32 during p{k}, "));
+            var nested = string.Concat(Enumerable.Repeat("(", n)) + string.Join(", ", Enumerable.Range(1, n).Select(static k => $"Option<X.(KV).View(p{k - 1}, p{k})>) -> i32"));
+            return "contract KV\n    associate View(a, b)\n        origin a outlives b\nstruct S0\n    Self is Copy\n    Self is KV\n    associate View(a, b) is i32\n" +
+                $"    public init() => ()\nfunc g<X>({inputs}o: X, f: Option<{nested}>) -> i32\n    X is KV\n    return 0\nfunc u<Y>({inputs}o: Y) -> i32\n    Y is KV\n    Y is Copy\n" +
+                string.Concat(Enumerable.Range(1, n).Select(static k => $"    origin p{k - 1} outlives p{k}\n")) +
+                $"    return g({string.Concat(Enumerable.Range(0, n + 1).Select(static k => $"x{k}, "))}o, .None)\npublic func main() => ()\n";
+        }
+    }
+
     // A chain of n borrows, each of the one before: each local's Type has as many layers as its place in the chain and each layer one relation,
     // to the nearest layer below it (NextStored), so the parts of n locals grow as n^2. A `let` states no row, since its layers are a
     // local's Borrows; a `var` one for each pair of its own regions. The form withdrawn before R7-M310 took n^4 steps here. Rows counts the

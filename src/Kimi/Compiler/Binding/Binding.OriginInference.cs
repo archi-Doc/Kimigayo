@@ -391,6 +391,7 @@ public sealed partial class Binding
         }
         finally
         {
+            inference.Proofs.Clear();
             session?.Close();
         }
     }
@@ -597,7 +598,7 @@ public sealed partial class Binding
             {
                 var bound = inference.Bounds[i];
                 if (!bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit &&
-                    (unconditional is null || HasAnchor(this.OriginAtUse(limit, use, bound.Condition)) || !this.ProvesOriginOutlives(limit, unconditional, use, this.formingBody, inference.Comparison, bound.Condition)))
+                    (unconditional is null || HasAnchor(this.OriginAtUse(limit, use, bound.Condition)) || !Outlives(limit, unconditional, bound.Condition)))
                 {
                     (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : upper is null ? limit : this.CandidateMeet(upper, limit, use), true);
                 }
@@ -616,7 +617,7 @@ public sealed partial class Binding
             {
                 var (longer, shorter, substitute, condition) = inference.WellFormed[i];
                 if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored && (!HoldsOwnedAtom(stored) || upper is not null) &&
-                    (upper is null || this.Candidateless(upper, this.formingBody) || HasAnchor(this.OriginAtUse(stored, use, condition)) || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison, condition)))
+                    (upper is null || this.Candidateless(upper, this.formingBody) || HasAnchor(this.OriginAtUse(stored, use, condition)) || !Outlives(stored, upper, condition)))
                 {
                     folds |= !condition.IsNone && !CaseOpened(variable);
                     upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.CandidateMeet(upper, stored, use);
@@ -625,6 +626,43 @@ public sealed partial class Binding
 
             inference.Fold(variable, folds);
             return upper;
+        }
+
+        // Conditional's question, whether `value`, read from the solution reached, outlives `meet`, the meet so far, in the cases
+        // `condition` names: ProvesOriginOutlives' answer, a meet at the use by its operands alone (SPEC 15.2.2: it outlives `meet`
+        // where each operand does, ProvesByParts), each request asked once in the solve (OriginInference.Proofs). A value's operands
+        // recur across the variables and the stages of a solve while the meets that hold them are new at each reading; asked whole, each
+        // such meet is one more node of the session's graph that every later closure reaching an operand walks (PLAN G2485, s-call).
+        bool Outlives(BoundOrigin value, BoundOrigin meet, BorrowPattern condition)
+        {
+            var read = this.OriginAtUse(value, use, inference.Comparison, condition);
+            if (read.Kind != OriginKind.Intersection)
+            {
+                return Proves(value, meet, condition);
+            }
+
+            var shorter = this.OriginAtUse(meet, use, inference.Comparison, condition);
+            for (var i = 0; i < read.Operands.Count; i++)
+            {
+                if (!Proves(read.Operands[i], shorter, condition))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // One request of that question, `longer outlives shorter` in the cases `condition` names, asked once in the solve.
+        bool Proves(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
+        {
+            if (!inference.Proofs.TryGetValue((longer, shorter, condition), out var proven))
+            {
+                proven = this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, inference.Comparison, condition);
+                inference.Proofs.Add((longer, shorter, condition), proven);
+            }
+
+            return proven;
         }
 
         // The fixed point over the variables not held: each takes its candidate from the solution reached (Limits) until a pass changes
@@ -1568,6 +1606,11 @@ public sealed partial class Binding
 
         // Whether a bound or an input's premise was added with a condition, so a solve folds conditional limits (SolveOriginInference).
         internal bool Conditional { get; set; }
+
+        // The answers of the solve's request `Longer outlives Shorter` in the cases `Condition` names that Conditional's question asks
+        // (the solve's Outlives): each asked once in a solve, cleared at its end (SolveOriginInference). A solve records nothing, so every
+        // request of one solve reads one Origin state, as its premise session does.
+        internal Dictionary<(BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition), bool> Proofs { get; } = new();
 
         // Whether `origin` or an operand of its meet is a variable of `facts` (Marked, Folded): the variable itself or a pattern's
         // spelling of it, the same kind, binder and slot.
