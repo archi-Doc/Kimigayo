@@ -396,8 +396,9 @@ public sealed partial class Binding
 
     // A premise endpoint's node: the endpoint resolved at the use (I5 resolves `==` substitutions before proof), once per endpoint; in a
     // walk read under a held instance (ExtractHeldPremises), the endpoint's image under that instance first, a projection's atom
-    // (OwnedOrigin) that of its Type's image, or `static`, a premise without content, where the Type has none; in a Callable comparison as
-    // its ends are read (EqualValue), so a premise and a request that name one slot name one node.
+    // (OwnedOrigin) that of its Type's image, or `static`, a premise without content, where the Type has none; then as the request's ends
+    // are read, so a premise and a request that name one slot name one node: in a Callable comparison by EqualValue, otherwise a region of
+    // the body the request is made in as its value (SuppliedAtUse; a nested signature's premise over a `let` region, PLAN G974, G2309).
     private int PremiseNode(OriginPremiseEnvironment environment, BoundOrigin origin)
     {
         if (environment.Instance is { Symbol: { } held } instance)
@@ -414,7 +415,9 @@ public sealed partial class Binding
                 resolved = this.ResolveOrigin(resolved, environment.Resolvers[i]);
             }
 
-            resolved = InComparison(environment.Comparison) ? this.EqualValue(resolved, environment.Use, BorrowPattern.None) : resolved;
+            resolved = InComparison(environment.Comparison) ? this.EqualValue(resolved, environment.Use, BorrowPattern.None)
+                : environment.Closure.Body is { IsBody: true } body ? this.CompletedOrigin(this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.None))
+                : resolved;
             environment.Resolved.Add(origin, resolved);
         }
 

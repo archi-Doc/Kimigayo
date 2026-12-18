@@ -495,10 +495,10 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4 (PLAN G492-a (ii), revision 2): the Origin a region of a `let` local stands for where its own body reads it, its
     // value, which its declaration fixes (the initializer's Origin at that slot, or the slot's solved annotation candidate): a body nested
-    // in that body, or a nested signature, reads the region itself, fixed there (15.3.4; DECISIONS BU-28; equal to its value where the body
-    // carries it, which the oracle and ValueIn read, not this). A value holds no region of its
-    // own body with a value (PublishRegionValue reads each through once), so a read is one step per region and a meet's operands are read
-    // once each per read (at `least`, and again at All where that read changes the Origin). A Callable
+    // in that body, or a named function's signature, reads the region itself, fixed there (15.3.4; DECISIONS BU-28; equal to its value where
+    // the body carries it, which the oracle and ValueIn read, not this). A value holds no region of its own body with a value
+    // (PublishRegionValue reads each through once), so a read is one step per region and a meet's operands are read once each per read (at
+    // `least`, and again at All where that read changes the Origin). A Callable
     // comparison's relation reads the region where that may lie inside its value (EqualValue; the owner's O-363 (a); the contract above).
     // SPEC 8.15.2, 15.6.5 (Rule 3's equality over an up-set; RS-7d): a judgment required in the cases from `least` up (None where it is
     // required in every case, a case-free use) reads the value where it is one Origin in every one of them: the read at `least`
@@ -924,12 +924,14 @@ public sealed partial class Binding
         return false;
     }
 
-    // The innermost function whose body holds `node`: a Closure's and a nested function's signature and body are their own.
+    // The innermost function whose body holds `node`: a nested function's signature and body are its own, an anonymous function's body alone.
+    // Its header and captures are the evaluating body's (Binding.ExecutableBodies.cs), and its written result is a Type of that body (SPEC
+    // 15.3.4; PLAN G2309), so a `let` region named there is read as its value, which the body reads, as in a Function Type written there.
     private static Koto? BodyOwner(Koto node)
     {
-        for (var current = node.Parent; current is not null; current = current.Parent)
+        for (var (child, current) = (node, node.Parent); current is not null; (child, current) = (current, current.Parent))
         {
-            if (current is FunctionKoto)
+            if (current is FunctionKoto function && (!function.IsAnonymous || ReferenceEquals(child, function.Body) || ReferenceEquals(child, function.ExpressionBody)))
             {
                 return current;
             }
@@ -1025,8 +1027,10 @@ public sealed partial class Binding
     // SPEC 15.3.4: the function whose body owns `origin`, a local region (BoundOrigin.Body, the body that formed it), named as BodyOwner and a
     // scope's Function name a body: its definition where that is a function, else the function enclosing it (an accessor's body, a Property's
     // initializer), a module's generated function for its top-level statements.
-    private Koto? RegionBody(BoundOrigin origin)
-        => this.BodyRoot(origin.Body) is { } root ? root as FunctionKoto ?? BodyOwner(root) : null;
+    private Koto? RegionBody(BoundOrigin origin) => this.BodyFunction(origin.Body);
+
+    // The function that owns the body `body`, as RegionBody and BodyOwner name it; null for no body.
+    private Koto? BodyFunction(ExecutableBody body) => this.BodyRoot(body) is { } root ? root as FunctionKoto ?? BodyOwner(root) : null;
 
     // Whether `origin` is a `var` region of `body` (a region variable on the `var` path; O-422 (a)).
     private bool OwnVarRegion(BoundOrigin origin, Koto? body)

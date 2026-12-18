@@ -323,23 +323,11 @@ public sealed partial class Binding
 
     // An end of a body row at its use, as the row's producer read it (the owner's O-385 (a): one reading per stored Origin): a Callable
     // comparison's row (Compared) as the comparison does, the slot unless it equals its value (EqualValue), every other row as its value
-    // at its Condition (SuppliedAtUse). A row of an anonymous function's written result, a Type of the body around the function (SPEC
-    // 15.3.4) at a node of the function's own, names that body's slot, read first as the row's body reads it, as its value, an inclusion's
-    // too (RegionValueAtUse at the function): a relation on a `let` local's region is one on the Origin its declaration fixes (SPEC 15.6.5;
-    // PLAN G2309: judged on the region it held, and then bounded what the body reads as the value). So a premise shortens the meet with
-    // the slot's value in it (PremiseMeet), as where the value is written in the slot's place. The one reading of a row's ends and the one
-    // reader of Compared: every reader of a row (the C1-F4 view, the local-region graph, the pending list) reads its ends so, and what it
-    // stores from them it keeps as read.
+    // at its Condition (SuppliedAtUse). The one reading of a row's ends and the one reader of Compared: every reader of a row (the C1-F4
+    // view, the local-region graph, the pending list) reads its ends so, and what it stores from them it keeps as read.
     private BoundOrigin SuppliedAtUse(BoundOrigin origin, in BindingObligation obligation)
-    {
-        if (BodyOwner(obligation.Use) is { } function && !ReferenceEquals(obligation.Body.Definition?.Declaration, function))
-        {
-            origin = this.CompletedOrigin(this.RegionValueAtUse(this.DeclaredAtUse(origin, obligation.Use), function, obligation.Condition));
-        }
-
-        return obligation.Compared ? this.EqualValue(this.DeclaredAtUse(origin, obligation.Use), obligation.Use, obligation.Condition)
+        => obligation.Compared ? this.EqualValue(this.DeclaredAtUse(origin, obligation.Use), obligation.Use, obligation.Condition)
             : this.SuppliedAtUse(origin, obligation.Use, obligation.Condition);
-    }
 
     // A row's end as its producer read it (SuppliedAtUse with the row), its receivers resolved: OriginAtUse's composition for a row.
     private BoundOrigin OriginAtUse(BoundOrigin origin, in BindingObligation obligation)
@@ -952,7 +940,7 @@ public sealed partial class Binding
             var (a, b) = (clause.Longer, clause.Shorter);
             var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: clause.Condition);
             if (!ReferenceEquals(a, b) &&
-                (ConstrainsRegions(this.OriginAtUse(a, occurrence, BorrowPattern.None), this.OriginAtUse(b, occurrence, BorrowPattern.None), this.formingBody) || !this.PublishedPremise(obligation, a, b)))
+                (ConstrainsRegions(this.OriginAtUse(a, occurrence, BorrowPattern.None), this.OriginAtUse(b, occurrence, BorrowPattern.None), this.formingBody) ? !this.ProvenBySignature(obligation) : !this.PublishedPremise(obligation, a, b)))
             {
                 this.AddObligation(obligation);
             }
