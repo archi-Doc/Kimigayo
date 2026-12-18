@@ -1243,9 +1243,9 @@ public sealed partial class Binding
         return node;
     }
 
-    // Each atom's node, interned before the catalog's walk, so its local-Place premises (R5) reach them; a carrier's hidden Origins outlive
-    // the layer above each of its occurrences (R2, SPEC 15.6.1), and a local region equals its solved value or reaches the meet of its
-    // sources (AddRegionMeet), each region read once per computation.
+    // Each atom's node, interned before the catalog's walk, so the law of a projection reaches them (no R5: a contract's environment holds
+    // no fact of a body, PLAN G2532); a carrier's hidden Origins outlive the layer above each of its occurrences (R2, SPEC 15.6.1), and a
+    // local region equals its solved value or reaches the meet of its sources (AddRegionMeet), each region read once per computation.
     private int[] RetentionNodes(OriginPremiseEnvironment environment)
     {
         var atoms = this.retentionAtoms;
