@@ -160,7 +160,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: whether `bound`, one recorded on `region`, takes part in the region's candidate, the region alone its variable (as LeavesOut
-    // asks): the outlives cycles' `always` (VisitOutlives), as a bound that takes no part bounds the variable in no case. It asks TakesNoPart
+    // asks): the outlives cycles' `always` (VisitOutlives), as a bound that takes no part bounds the variable in no case, and a raw Borrow's
+    // region beside a meet that names it, the strongest of the region's ends (MayBeCandidate; PLAN G2477). It asks TakesNoPart
     // per atom, for the region alone, during an open cycle visit, where CaseAtoms asks for a case variable's earliest member on whole bounds;
     // where the two differ, a bound read as taking part only withholds `always`'s lower bounds: a valid program lost at worst.
     private bool TakesPart(BoundOrigin region, BoundOrigin bound)

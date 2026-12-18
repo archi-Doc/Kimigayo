@@ -148,7 +148,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.1: whether a relation is Refuted in `body`: its longer end is a finite Origin local to it and its shorter end fixed in it.
     internal static bool RefutesOriginRelation(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
-        => BodyLocalIn(longer, body) && FixedIn(shorter, body);
+        => (BodyLocalIn(longer, body) || (longer.Exclusive && FormedIn(longer, body))) && FixedIn(shorter, body);
 
     // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`, an exclusive borrow's
     // every one not at `static` (OriginPremiseClosure.AtStatic): an anchor `body` formed
@@ -342,14 +342,13 @@ public sealed partial class Binding
     private static bool FormedIn(BoundOrigin atom, ExecutableBody body)
         => atom.Kind is OriginKind.Projection or OriginKind.Anchor && !EnclosingAtom(atom, body) && !PendingAtom(atom);
 
-    // SPEC 15.6.5: a finite Origin local to `body`, a Borrow's or an exclusive raw borrow's anchor, or a meet with one. The anchor's bound
-    // excludes only `static`: a fixed Origin it does not outlive is at `static` (OriginPremiseClosure.AtStatic), since the judge asks after its
-    // proof failed and splits a meet before it asks (JudgeOriginRelation; LocalRegionSources holds operands, never a meet), so a meet here
-    // hides no other operand's failure. An enclosing body's Borrow is fixed in it, a pending atom neither, and a shared raw borrow's anchor is
-    // never finite (AnchorsTopIn).
+    // SPEC 15.6.5: a finite Origin local to `body`, a Borrow's, whose bound is the body, or a meet with one. The judge splits a meet before it
+    // asks (JudgeOriginRelation; LocalRegionSources holds operands, never a meet), so a meet here hides no other operand's failure. An
+    // enclosing body's Borrow is fixed in it, a pending atom neither. No raw Borrow's anchor is one (PLAN G2477): an exclusive one's bound
+    // excludes `static` alone, so a fixed Origin is not known to outlive it (RefutesOriginRelation names it itself).
     private static bool BodyLocalIn(BoundOrigin origin, ExecutableBody body)
     {
-        if (origin.Kind == OriginKind.Projection || origin.Exclusive)
+        if (origin.Kind == OriginKind.Projection)
         {
             return FormedIn(origin, body);
         }

@@ -410,10 +410,10 @@ public partial class OriginProofScalingTest
         }
 
         // A program by its name compiled: a valid one (Compiled), or one still rejected at this commit, whose records, each UOR, are kept
-        // (M's rs-6b ruling 6): an I twin (`-i`), or a V twin rejected until PLAN G2155 (la-v; M's rs-6a ruling 12).
+        // (M's rs-6b ruling 6): an I twin (`-i`).
         private static Compilation Read(string program)
         {
-            if (!program.EndsWith("-i", StringComparison.Ordinal) && program is not "la-v")
+            if (!program.EndsWith("-i", StringComparison.Ordinal))
             {
                 return Compiled(Source(program));
             }

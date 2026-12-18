@@ -20,7 +20,8 @@ namespace Kimi.Compiler;
 // (SourcesValue) depends on (RS-6b, by row kind: a published value's entries' Conditions; a row reading its upper bounds, its run's Split
 // and its members' bound Conditions, a fellow's that its floor keeps as itself included; for a row that may read its lower bounds, those of
 // every input of its comparisons in any case (M's rs-6b ruling 11): its own bits (ChainBits), the binders the
-// premises at its use hold in some cases only (PremiseCases), and the Binders of each end its walk gathers, kept or not, and of each
+// premises at its use hold in some cases only (PremiseCases), those of the body's relations that order a raw Borrow's region
+// (OrderConditions; PLAN G2477), and the Binders of each end its walk gathers, kept or not, and of each
 // region it reads in turn (the closure, RS-6a c3-1c); for a call's region, read by its sources (SourcesAreValue), its sources' Conditions;
 // none for any other row, a raw anchor's, a meet's and a Borrow's Origin's included, with no row or with no answer yet: the Conditions
 // that computing At(region, ·) tests for presence, closed over what it reads in turn; a case-free read and a read whose cases Binders
@@ -381,8 +382,8 @@ public sealed partial class Binding
     // RegionBinders' step (RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2), by the row kind RegionValue reads, the bits of the facts its value
     // is read from: a published value, its entries' Conditions; a row reading its upper bounds alone, its run's (BoundConditions: what CaseSet
     // and CaseValue read in any case, so also the bounds of a fellow its floor keeps as itself, which a larger case reads in turn; F's c1
-    // review B1); a row that may read its lower bounds, its own bits (ChainBits, the Split included) and the binders its comparisons'
-    // premises hold in some cases only (PremiseCases), every end its walk gathers in any case and what it reads in turn appended to `into`
+    // review B1); a row that may read its lower bounds, its own bits (ChainBits, the Split included), the binders its comparisons'
+    // premises hold in some cases only (PremiseCases) and those of the relations that order a raw Borrow's region (OrderConditions), every end its walk gathers in any case and what it reads in turn appended to `into`
     // (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any
     // other row (whose At is none in every case: F's re-check R3; a meet, read as its operands in turn, and a Borrow's Origin, read as
     // itself: M's rs-6b ruling 7), with no row or with no answer yet. A frozen row of the library layer reads as any row of its kind.
@@ -410,7 +411,7 @@ public sealed partial class Binding
                 // PremiseCases runs once per region per key, with RowBinders (F's leaf review L2; M's rs-6b ruling 17.4: Binders' rows bound it,
                 // OriginProofMetrics.BinderRows).
                 this.ChainEnds(origin, body, into);
-                return this.ChainBits(origin, variable, body, into) | (this.PremiseCases(origin.Binder!, this.formingBody) & mask);
+                return this.ChainBits(origin, variable, body, into) | (mask.IsNone ? mask : (this.PremiseCases(origin.Binder!, this.formingBody) | this.OrderConditions(origin)) & mask);
             }
             finally
             {

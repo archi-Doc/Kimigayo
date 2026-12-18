@@ -311,8 +311,8 @@ public sealed partial class Binding
     private readonly record struct OwnedRest(CapabilityWork? Work, BindingScope Scope);
 
     // SPEC 15.2.3, 15.6.5 (the owner's O-766 (B), O-770 (B2), O-822 (B)): whether `origin` is or meets a raw anchor `body` formed: an inferred
-    // region with no candidate, whatever its body's relations put above it, so not `static`. The premises answer another question of it,
-    // a fit's: it is above every Origin of its body (AnchorsTopIn). In a body that carries it, it is a fixed Origin with no premise.
+    // region with no candidate, whatever its body's relations put above it, so not `static`. A relation the body requires of it is
+    // another question (AnswerRequired): it asks nothing. In a body that carries it, it is a fixed Origin with no premise.
     private static bool NamesOwnAnchor(BoundOrigin origin, ExecutableBody body)
     {
         for (var i = 0; i < origin.Operands.Count; i++)

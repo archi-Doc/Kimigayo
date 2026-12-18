@@ -97,15 +97,16 @@ public sealed partial class Binding
         => fact is { Kind: ConstraintKind.Contract, Contract.Type: { } reference } ? reference : fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: { } required } ? required : null;
 
     // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.
-    // The structural instances of reflexivity, `static` and meets (I1, I2, I4) answer first; an anchor's top reading in its own body (I3,
-    // AnchorsTopIn) is the closure's alone (OriginPremiseRule.Anchor), which a request excludes where it records no row. Otherwise one
-    // environment collects the catalog's premises (OriginPremiseRule) as the edges of a finite graph over the Origin expressions they name,
+    // The structural instances of reflexivity, `static` and meets (I1, I2, I4) answer first. A proof never rests on an anchor's top reading in
+    // its own body (OriginPremiseRule.Anchor; PLAN G2477): a raw Borrow's region is an inferred one that a use may narrow, so its length
+    // proves nothing. What the body requires of it is AnswerRequired's, what the body states of it OrderedInBody's. Otherwise one environment
+    // collects the catalog's premises (OriginPremiseRule) as the edges of a finite graph over the Origin expressions they name,
     // and the closure from `shorter` decides the relation in each case that has `condition`'s borrows (OriginPremiseClosure.Entails); its
     // work is linear in the graph. The closure reaches no node by a rule of `excluded`, as an edge or as a top seed (the empty set excludes
     // none). `body` is the body the request is made in.
     private OriginEntailment EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRules excluded = default)
     {
-        if (AnchorsTopIn(longer, body) && OriginOutlives(longer, shorter))
+        if (OriginOutlives(longer, shorter))
         {
             return OriginEntailment.Proven;
         }
@@ -117,7 +118,7 @@ public sealed partial class Binding
         try
         {
             var closure = environment.Closure;
-            entailed = closure.Entails(closure.Node(longer, out _), closure.Node(shorter, out _), CaseSet(condition, BorrowPattern.None), excluded);
+            entailed = closure.Entails(closure.Node(longer, out _), closure.Node(shorter, out _), CaseSet(condition, BorrowPattern.None), excluded.With(OriginPremiseRule.Anchor));
             this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
         }
         finally
@@ -151,6 +152,57 @@ public sealed partial class Binding
         }
 
         return entailed;
+    }
+
+    // SPEC 15.3.6 (the owner's O-788 (A); PLAN G2477): whether `longer` outlives `shorter` where `region`'s candidate orders its ends, each end as
+    // it is read in the case whose borrows are `borrows` (EndOutlives and the cases' readers): the premises prove it or, where an end names a
+    // raw Borrow's region, "the body's Proven relations, with the premises, also prove the one they lead from to outlive the other". This
+    // request alone asks them: "they are no premise" (15.6.1), so the graph is cut back once it is answered, and no other request of a shared
+    // environment, no comparison and no contract reads one. A meet is asked operand by operand, so none proves "a relation between fixed
+    // Origins". Each is a row of the body, so what the region then holds is judged against all that it outlives (A5's chains).
+    private bool OrderedInBody(BoundOrigin longer, BoundOrigin shorter, BoundOrigin region, BorrowPattern borrows)
+    {
+        var use = region.Binder!;
+        if (this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, borrows))
+        {
+            return true;
+        }
+
+        (longer, shorter) = (this.OriginAtUse(longer, use, borrows), this.OriginAtUse(shorter, use, borrows));
+        if (!HasAnchor(longer) && !HasAnchor(shorter))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < longer.Operands.Count; i++)
+        {
+            if (!this.OrderedInBody(longer.Operands[i], shorter, region, borrows))
+            {
+                return false;
+            }
+        }
+
+        if (longer.Operands.Count != 0)
+        {
+            return true;
+        }
+
+        var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
+        var environment = this.BeginRequest(use, this.formingBody, default, shorter, longer) ??
+            throw new InvalidOperationException($"The premise environment of `{longer} outlives {shorter}` is not ready: its construction depends on itself (PLAN G74).");
+        var (closure, mark) = (environment.Closure, environment.Closure.Mark);
+        try
+        {
+            this.AddBodyRelations(environment, longer, shorter, region, borrows);
+            var entailed = closure.Entails(closure.Node(longer, out _), closure.Node(shorter, out _), CaseSet(borrows, BorrowPattern.None), OriginPremiseRules.Of(OriginPremiseRule.Anchor));
+            this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
+            return entailed == OriginEntailment.Proven;
+        }
+        finally
+        {
+            environment.Cut(mark);
+            this.EndRequest(environment);
+        }
     }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): whether the premises of the signature `use` is in prove the declaration Origin
@@ -188,7 +240,7 @@ public sealed partial class Binding
                     return false;
                 }
 
-                closure.Close(target, -1, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                closure.Close(target, -1, CaseSet(BorrowPattern.None, BorrowPattern.None), OriginPremiseRules.Of(OriginPremiseRule.Anchor));
                 this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
                 this.OriginProofMetrics?.StaticPremise(closure);
                 for (var i = 0; i < closure.LastWork.Insertions; i++)
@@ -318,9 +370,7 @@ public sealed partial class Binding
 
         if (InComparison(environment.Comparison))
         {
-            environment.Closure.Truncate(environment.Base, environment.Places);
-            environment.Places.Clear();
-            environment.Projections = environment.Base.Nodes;
+            environment.Cut(environment.Base);
         }
 
         environment.Shorter = null;
@@ -775,6 +825,56 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.5, 15.3.6 (OrderedInBody): the relations of `region`'s body present in the case whose borrows are `borrows` that lead from
+    // `longer`, the region of a raw Borrow of that body, and to each such region that `shorter` is or names, as edges, with the premises on
+    // what they name: through the inner nodes of a chain, a meet's operands among them, each end as the walk for lower bounds reads it
+    // (ReadTarget). Each inner node is followed once (QueueInnerNodes), so the walk ends where relations lead in a circle; it reads no candidate
+    // and forms no meet, so it starts no other. The cases it varies by are the region's Binders' (OrderConditions).
+    private void AddBodyRelations(OriginPremiseEnvironment environment, BoundOrigin longer, BoundOrigin shorter, BoundOrigin region, BorrowPattern borrows)
+    {
+        var (body, scratch) = (this.RegionBody(region), this.RentRegionScratch());
+        try
+        {
+            Walk(longer, up: false);
+            Walk(shorter, up: true);
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
+
+        this.AddLocalPlacePremises(environment);
+
+        // The relations that lead from each raw Borrow's region that `start` is or names, or `up`, to it.
+        void Walk(BoundOrigin start, bool up)
+        {
+            scratch.Clear();
+            for (var k = 0; k < (start.Kind == OriginKind.Intersection ? start.Operands.Count : 1); k++)
+            {
+                if ((start.Kind == OriginKind.Intersection ? start.Operands[k] : start) is { Kind: OriginKind.Anchor } raw)
+                {
+                    QueueInnerNodes(scratch, raw, region.Body);
+                }
+            }
+
+            for (var i = 0; i < scratch.Work.Count; i++)
+            {
+                var (row, node) = (this.Region(scratch.Work[i]), this.PremiseNode(environment, scratch.Work[i]));
+                for (var b = 0; b < (up ? row?.Parents.Count : row?.BelowCount); b++)
+                {
+                    var (origin, condition) = up ? (row!.Parents[b].Origin, row.Parents[b].Condition) : (row!.Below(b).Origin, row.Below(b).Condition);
+                    if (condition.PresentIn(borrows))
+                    {
+                        origin = this.ReadTarget(origin, body, borrows);
+                        QueueInnerNodes(scratch, origin, region.Body);
+                        var end = this.PremiseNode(environment, origin);
+                        AddPremiseEdge(environment, up ? end : node, up ? node : end, OriginPremiseRule.LocalPlace, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                    }
+                }
+            }
+        }
+    }
+
     // R5's Place: the stored Type of the local that `node` borrows (a Borrow of a part of it has the local's Origin, PlaceOrigin), when it
     // is a local of the use's own body other than the one being declared, at an owning or borrow layer; otherwise null.
     private BoundType? LocalPlaceType(OriginPremiseEnvironment environment, int node, Koto? body)
@@ -1050,6 +1150,14 @@ public sealed partial class Binding
 
         // The graph built as the environment's base (BeginRequest), before any request's endpoints (PLAN G1082).
         internal (int Nodes, int Edges, int Links, int Operands, int Tops) Base { get; set; }
+
+        // Cuts the graph back to `mark`, with R5's Places and the positions of the walks over the nodes (EndRequest, OrderedInBody).
+        internal void Cut((int Nodes, int Edges, int Links, int Operands, int Tops) mark)
+        {
+            this.Closure.Truncate(mark, this.Places);
+            this.Places.Clear();
+            (this.LocalPlaces, this.Projections) = (mark.Nodes, mark.Nodes);
+        }
 
         internal void Clear()
         {

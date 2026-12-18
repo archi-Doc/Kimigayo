@@ -250,7 +250,7 @@ public sealed partial class Binding
             return OriginJudgment.Proven;
         }
 
-        var answer = this.AnswerOriginOutlives(longer, shorter, use, body, comparison, condition, default);
+        var answer = this.AnswerRequired(longer, shorter, use, body, comparison, condition);
         if (answer == OriginEntailment.Proven)
         {
             return OriginJudgment.Proven;
@@ -544,6 +544,49 @@ public sealed partial class Binding
         return answer;
     }
 
+    // SPEC 15.6.5, 5.2.2: whether `longer outlives shorter`, a relation that `body` requires and leaves as its row, holds at the use: the
+    // premises prove it, or each end left begins no chain. A raw Borrow's region in the body that formed it is such an end
+    // (AnchorsTopIn): the requirement asks nothing of it, but that an exclusive one, whose bound excludes `static`, never reaches an Origin
+    // at `static` (OriginPremiseClosure.AtStatic). It proves nothing else: what A5 finds on the chains through the region decides. A request
+    // that leaves no row asks the proof (ProvesOriginOutlives), where the region is as any inferred region, one that a use may narrow.
+    private OriginEntailment AnswerRequired(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition)
+    {
+        var answer = this.AnswerOriginOutlives(longer, shorter, use, body, comparison, condition, default);
+        longer = answer == OriginEntailment.Proven ? longer : this.OriginAtUse(longer, use, comparison, condition);
+        if (answer == OriginEntailment.Proven || !HasAnchor(longer))
+        {
+            return answer;
+        }
+
+        if (longer.Kind != OriginKind.Intersection)
+        {
+            return AnchorsTopIn(longer, body) && !(longer.Exclusive && this.AtStatic(this.OriginAtUse(shorter, use, comparison, condition), use, body, comparison, condition)) ? OriginEntailment.Proven : answer;
+        }
+
+        var least = OriginEntailment.Proven;
+        for (var i = 0; i < longer.Operands.Count && least != OriginEntailment.Unproven; i++)
+        {
+            least = Least(least, this.AnswerRequired(longer.Operands[i], shorter, use, body, comparison, condition));
+        }
+
+        return least;
+    }
+
+    // Whether `origin` is at `static` by the premises of a request at `use` (OriginPremiseClosure.AtStatic).
+    private bool AtStatic(BoundOrigin origin, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition)
+    {
+        var environment = this.BeginRequest(use, body, comparison, origin, null) ??
+            throw new InvalidOperationException($"The premise environment of `{origin}` is not ready: its construction depends on itself (PLAN G74).");
+        try
+        {
+            return environment.Closure.AtStatic(environment.Closure.Node(origin, out _), condition);
+        }
+        finally
+        {
+            this.EndRequest(environment);
+        }
+    }
+
     // SPEC 15.4.4 (PLAN G74 U1): the constraint a fit collects. A fit that requires a value to outlive an Origin omitted in a local's
     // annotation or initializer, while that initializer is still bound, bounds the Origin with the value, and the relation is proven
     // again once the Origin is resolved; any other requirement is the pure proof.
@@ -555,7 +598,7 @@ public sealed partial class Binding
             return true;
         }
 
-        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
+        return this.AnswerRequired(longer, shorter, use, this.formingBody, comparison, condition) == OriginEntailment.Proven;
     }
 
     // SPEC 15.4.4, 10.1: the answer of FitOriginOutlives without its side effects, for applicability. The requirement that a value
@@ -573,7 +616,7 @@ public sealed partial class Binding
             return true;
         }
 
-        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
+        return this.AnswerRequired(longer, shorter, use, this.formingBody, comparison, condition) == OriginEntailment.Proven;
     }
 
     // SPEC 15.4.4, 15.3.4, 15.3.7 (PLAN G2269): the local whose open initializer omits `shorter`, where a fit bounds that Origin with
@@ -775,7 +818,7 @@ public sealed partial class Binding
         {
             var closure = environment.Closure;
             var target = closure.Node(slot, out _);
-            _ = closure.Close(target, -1, CaseSet(condition, BorrowPattern.None));
+            _ = closure.Close(target, -1, CaseSet(condition, BorrowPattern.None), OriginPremiseRules.Of(OriginPremiseRule.Anchor));
             var first = true;
             for (var node = 0; node < closure.NodeCount; node++)
             {

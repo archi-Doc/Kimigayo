@@ -161,6 +161,19 @@ public sealed partial class Binding
         }
     }
 
+    // Each inner node of `body`'s chains (InnerNodeIn) that `origin` is or names, appended to the scratch's Work once (its Index).
+    private static void QueueInnerNodes(RegionScratch scratch, BoundOrigin origin, ExecutableBody body)
+    {
+        for (var i = 0; i < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); i++)
+        {
+            var atom = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
+            if (InnerNodeIn(atom, body) && scratch.Index.TryAdd(atom, scratch.Work.Count))
+            {
+                scratch.Work.Add(atom);
+            }
+        }
+    }
+
     // Whether `origin`, or an operand of it, is a region of `body`, whose value a comparison reads in turn.
     private static bool NamesBodyRegion(BoundOrigin origin, ExecutableBody body)
     {
@@ -280,7 +293,7 @@ public sealed partial class Binding
             }
 
             return binding.CaseValue(at, variable, body) is { } meet &&
-                binding.ProvesOriginOutlives(binding.ShorterRead(meet, k | s), binding.LongerRead(least.End!, member, body, k | s), member.Binder!, binding.formingBody, k | s)
+                binding.OrderedInBody(binding.ShorterRead(meet, k | s), binding.LongerRead(least.End!, member, body, k | s), member, k | s)
                 ? binding.ReadEnd(meet, member, body, k | s) : default;
         }
 
@@ -370,7 +383,7 @@ public sealed partial class Binding
                 for (var i = into.Count - 1; i >= start; i--)
                 {
                     if (meet is null ||
-                        !this.ProvesOriginOutlives(meet, this.LongerRead(into[i].Origin, region, body, at), region.Binder!, this.formingBody, at))
+                        !this.OrderedInBody(meet, this.LongerRead(into[i].Origin, region, body, at), region, at))
                     {
                         into.RemoveAt(i);
                     }
@@ -411,6 +424,34 @@ public sealed partial class Binding
 
             into.AddRange(CollectionsMarshal.AsSpan(work)[1..]);
             return conditions;
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
+    }
+
+    // The Conditions that the order of `region`'s ends may depend on in any case (OrderedInBody): where the body's relations join the region to
+    // a raw Borrow's, those of every relation met, either way, through inner nodes, AddBodyRelations' among them; none where they join none.
+    private BorrowPattern OrderConditions(BoundOrigin region)
+    {
+        var (conditions, raw, body, scratch) = (BorrowPattern.None, false, this.RegionBody(region), this.RentRegionScratch());
+        try
+        {
+            QueueInnerNodes(scratch, region, region.Body);
+            for (var i = 0; i < scratch.Work.Count; i++)
+            {
+                var row = this.Region(scratch.Work[i]);
+                raw |= scratch.Work[i].Kind == OriginKind.Anchor;
+                for (var b = 0; b < row?.Parents.Count + row?.BelowCount; b++)
+                {
+                    var (origin, condition) = b < row!.Parents.Count ? (row.Parents[b].Origin, row.Parents[b].Condition) : (row.Below(b - row.Parents.Count).Origin, row.Below(b - row.Parents.Count).Condition);
+                    conditions |= condition;
+                    QueueInnerNodes(scratch, this.ReadTarget(origin, body, BorrowPattern.All), region.Body);
+                }
+            }
+
+            return raw ? conditions : BorrowPattern.None;
         }
         finally
         {
@@ -506,15 +547,17 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"): of the `count` ends of valueAtoms from `start`, each compared as
     // the Origin `count` further on, the index of the one proven to outlive each other in the case whose borrows are `borrows`
-    // (EndOutlives), the first of equals; -1 with none. One pass leaves the only end that may be it, a second asks it: 2n proofs.
+    // (EndOutlives), the first of equals; -1 with none. One pass leaves the only end that may be it (MayBeCandidate), a second asks it: 2n
+    // proofs.
     private int StrongestOf(int start, int count, BoundOrigin region, BorrowPattern borrows)
     {
         var held = count == 0 ? -1 : 0;
         for (var i = 1; i < count; i++)
         {
-            held = this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : i;
+            held = this.MayBeCandidate(Pair(held).End!, region, borrows) && this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : i;
         }
 
+        held = held >= 0 && this.MayBeCandidate(Pair(held).End!, region, borrows) ? held : -1;
         for (var i = 0; held >= 0 && i < count; i++)
         {
             held = i == held || this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : -1;
@@ -523,6 +566,23 @@ public sealed partial class Binding
         return held;
 
         (BoundOrigin? End, BoundOrigin? Read) Pair(int i) => (this.valueAtoms[start + i].Origin, this.valueAtoms[start + count + i].Origin);
+    }
+
+    // SPEC 15.3.6: whether `end`, one of `region`'s, may be its candidate. A meet may not that names a raw Borrow's region which the region
+    // outlives and which takes part in its candidate (TakesPart): that region is no end (NodeOf) but a bound all the same, and the meet is not
+    // proven to outlive it (PLAN G2477). It goes when such a region is an end itself (PLAN G2199 U4, G2458).
+    private bool MayBeCandidate(BoundOrigin end, BoundOrigin region, BorrowPattern borrows)
+    {
+        for (var i = 0; end.Kind == OriginKind.Intersection && i < end.Operands.Count; i++)
+        {
+            var operand = end.Operands[i];
+            if (operand.Kind == OriginKind.Anchor && this.LeadsUp(operand, region, this.RegionBody(region), borrows) && this.TakesPart(region, operand))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // `region`'s ends in the case (ChainsOf), appended to `into`: its set's kept ones but a meet, or a call's region, that lies within the
@@ -564,7 +624,7 @@ public sealed partial class Binding
         // Origin that rests on no failure. Any other inner node is followed only: a `var` region, a local input, an open call's, a `let` one,
         // an omitted Origin, a raw anchor.
         var inner = origin.Kind != OriginKind.Intersection && InnerNodeIn(origin, body) ? RelationNode.Inner : RelationNode.None;
-        return FixedIn(origin, body) || (BodyLocalIn(origin, body) && origin.Kind != OriginKind.Anchor) || this.FixedAtCall(origin) ? RelationNode.End | inner
+        return FixedIn(origin, body) || BodyLocalIn(origin, body) || this.FixedAtCall(origin) ? RelationNode.End | inner
             : inner == RelationNode.None ? (this.Rests(origin) ? RelationNode.None : RelationNode.End)
             : inner;
     }
@@ -685,10 +745,10 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 ("A fixed Origin contains every point of the body"): whether end `a` outlives end `b` in the case, each with its read (ReadEnd
     // at the case; the fallback's one Origin on the left, CeilingRead): `a` is fixed in the region's body and `b` is finite there or a meet with
-    // a finite operand, or the case's premises prove it. The one comparison of two ends.
+    // a finite operand, or the case's premises or the body's relations prove it (OrderedInBody). The one comparison of two ends.
     private bool EndOutlives((BoundOrigin? End, BoundOrigin? Read) a, (BoundOrigin? End, BoundOrigin? Read) b, BoundOrigin region, BorrowPattern borrows)
         => (BodyLocalIn(b.End!, region.Body) && FixedIn(a.End!, region.Body)) ||
-            this.ProvesOriginOutlives(a.Read!, b.Read!, region.Binder!, this.formingBody, borrows);
+            this.OrderedInBody(a.Read!, b.Read!, region, borrows);
 
     // `end`, an end of `region`, with its read in the case (LongerRead).
     private (BoundOrigin? End, BoundOrigin? Read) ReadEnd(BoundOrigin end, BoundOrigin region, Koto? body, BorrowPattern borrows)
@@ -776,10 +836,12 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 (`a outlives (a and b)`): whether `end`, a meet or a call's region, lies within `region` whatever its value is: an operand, or
     // the call's region, leads up to the region by the upper bounds present in the case, so the relation to it follows from the others. A
-    // finite Origin alone never does, though the region is a bound of it.
+    // finite Origin alone never does, though the region is a bound of it. Nor does a meet by a raw Borrow's region: it is no end (NodeOf), so
+    // no other relation stands for the meet, and it "stays an operand of a meet that names it" (PLAN G2477). Asked of such a region alone,
+    // whether `region` outlives it (MayBeCandidate).
     private bool LeadsUp(BoundOrigin end, BoundOrigin region, Koto? body, BorrowPattern borrows)
     {
-        if (end.Kind != OriginKind.Intersection && !this.FixedAtCall(end))
+        if (end.Kind is not (OriginKind.Intersection or OriginKind.Anchor) && !this.FixedAtCall(end))
         {
             return false;
         }
@@ -788,7 +850,19 @@ public sealed partial class Binding
         try
         {
             var work = scratch.Work;
-            Add(end);
+            if (end.Kind != OriginKind.Intersection)
+            {
+                Add(end);
+            }
+
+            for (var k = 0; k < end.Operands.Count; k++)
+            {
+                if (end.Operands[k].Kind != OriginKind.Anchor)
+                {
+                    Add(end.Operands[k]);
+                }
+            }
+
             for (var i = 0; i < work.Count; i++)
             {
                 if (ReferenceEquals(work[i], region))
