@@ -297,6 +297,18 @@ public partial class OwnedDefaultTest
     public void AnExclusiveLayerReachedThroughNoSharedLayerIsLentWhole(string form, string declaration, string record)
         => Assert.Equal((form, record), (form, SharedLendingRecords(Cellar + declaration)));
 
+    // SPEC 15.6.1 with 15.5 ¶4 (PLAN G2431, F's C5): a lender through no shared layer whose bound stores only Origins the position's referent
+    // stores lasts the position, since its layer is well formed: the stored Origins are compared, not Types, and never for a suspect past a
+    // shared layer (PLAN G2411's carrier premise).
+    [Theory]
+    [InlineData("carrier", "struct App\n    let h: ref/(Cells during static) during static\nstruct Bx<T>\n    internal var item: T\nfunc p<T>(app: ref/App, w: uniq/Bx<raw/T> during s) -> uniq/T during u => $abort(\"x\")\n", "")] // carr-v: w's pointee T is a Place of the referent, and the layer's well-formedness makes T's Origins outlive u (SPEC 15.6.1)
+    [InlineData("carrier-tuple", "struct App\n    let h: ref/(Cells during static) during static\nstruct Bx<T>\n    internal var item: T\nfunc p<T>(app: ref/App, w: uniq/Bx<raw/(T, i32)> during s) -> uniq/T during u => $abort(\"x\")\n", "")] // carr-tup-v: the pointee (T, i32) stores no other Origin
+    [InlineData("carrier-part", "struct App\n    let h: ref/(Cells during static) during static\nstruct Bx<T>\n    internal var item: T\nfunc p<T>(app: ref/App, w: uniq/Bx<raw/(T, ref/i32 during e)> during s) -> uniq/T during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/T during u <- ref/App")] // carr-part-i: the pointee stores e as well, which nothing orders with u (O-881)
+    [InlineData("carrier-other", "struct App\n    let h: ref/(Cells during static) during static\nstruct Bx<T>\n    internal var item: T\nfunc p<T>(app: ref/App, w: uniq/Bx<raw/(ref/T during e)> during s) -> uniq/(ref/T during a) during u => $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/T during a) during u <- ref/App")] // carr-other-i: the pointee stores e, the referent a
+    [InlineData("iterator", "struct App\n    let h: ref/(Cells during static) during static\nstruct Bx<T>\n    internal var item: T\nfunc nextFor<T>(app: ref/App, it: uniq/(ArrayUniqIterator<T> during source) during s) -> Option<uniq/T during source> => it.next()\n", "")] // p-review-3 it-app's family (13 programs): an iterator's raw pointee T lends `uniq/T during source`
+    public void APathBoundedByWhatTheReferentStoresLastsItsLayer(string form, string declaration, string record)
+        => Assert.Equal((form, record), (form, SharedLendingRecords(Cellar + declaration)));
+
     // Design-r2 2.4 (O-846 (R)'s message): the record names the Origin through which the referent's OwnedOrigins member is not static, from
     // the proof's own work.
     [Fact]

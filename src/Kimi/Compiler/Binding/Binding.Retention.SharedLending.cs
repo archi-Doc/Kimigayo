@@ -34,6 +34,7 @@ public sealed partial class Binding
     private readonly List<(int Node, int Input)> lendingOccurrences = new(); // Each Origin an input's Type writes (LendingPremisesOf), per computation.
     private readonly List<int> lendingNodes = new(); // One input's Occurrences (LendingPremisesOf), reused.
     private readonly HashSet<(BoundType, BoundType)> lendingSame = new(); // The pairs of Types SameOrigins proved, per computation.
+    private readonly List<int> lendingStored = new(); // The nodes naming the position's referent's own value (OwnNodes; Lasts' 15.6.1 arm), per position.
     private (BorrowPattern Fixed, BorrowPattern Free) lendingCases; // The case set the computation's closures stand for (LendingPremises.Cases).
     private bool[] lendingRetained = []; // Per input, whether the output walked may keep an Origin its Type writes (LendingRows), reused.
     private (bool Shared, bool Held)[] lendingInputs = []; // Per input of a position: phase 0's past-a-shared-layer answer over its own run, and whether the position may keep an Origin a layer it stores carries (PositionRows), reused.
@@ -311,6 +312,12 @@ public sealed partial class Binding
         }
 
         var (rows, punned, known) = (this.lendingRows.Count, false, Reused(ref this.lendingInputs, this.retentionArguments.Count));
+        this.lendingStored.Clear();
+        foreach (var (node, _) in this.OwnNodes(environment, referent))
+        {
+            this.lendingStored.Add(node);
+        }
+
         var (sites, resting) = (this.lendingUnsupported.Count, false); // O-889 (A')'s Unsupported crossings met for this position.
         for (var phase = 0; phase < 3; phase++)
         {
@@ -391,8 +398,9 @@ public sealed partial class Binding
             var lender = this.retentionLentLayers[i];
             var raw = (lender.Path & HoldFlags.Raw) != 0;
             unsupported |= lender is { Kind: LenderKind.Unsupported, Loan: false };
-            held = held || (lender is { Kind: LenderKind.Layer, Loan: false } && !raw && this.Lasts(environment, lender, lender.Life, marks, stamp));
-            if (rawThrough || lender.Loan || lender.Kind is LenderKind.Layer or LenderKind.Past or LenderKind.Cross or LenderKind.Unsupported || (through && !raw) || !this.Lasts(environment, lender, own ? lender.Life : lender.Whole, marks, stamp))
+            held = held || (lender is { Kind: LenderKind.Layer, Loan: false } && !raw && this.Lasts(environment, lender, lender.Life, marks, stamp, false));
+            if (rawThrough || lender.Loan || lender.Kind is LenderKind.Layer or LenderKind.Past or LenderKind.Cross or LenderKind.Unsupported || (through && !raw) ||
+                !this.Lasts(environment, lender, own ? lender.Life : lender.Whole, marks, stamp, lender.Kind != LenderKind.Shared))
             {
                 continue;
             }
@@ -413,8 +421,11 @@ public sealed partial class Binding
     // storage the body owns, a by-value input's own Places, its parts by value and what it owns through an owning raw layer: the body bounds
     // it, so it lasts no Origin of the contract (SPEC 15.5, 15.6.5 with O-881; DECISIONS R7-M<g2416>, superseding R7-M418's null Life that
     // lasts every Origin). Met without write authority (Shared: a handle's payload, which other handles keep past the call, 15.5 ¶1) or not
-    // walked (Undecided, which rests the position, SPEC 23.1.2) it lasts every Origin.
-    private bool Lasts(OriginPremiseEnvironment environment, in Lender lender, BoundType? bound, int[] marks, int stamp)
+    // walked (Undecided, which rests the position, SPEC 23.1.2) it lasts every Origin. For a lender through no shared layer (`stored`; never
+    // a suspect past one, which stays the closure's, nor a stored layer, Held) a node the position's referent names of its own value lasts
+    // too (lendingStored): the position's layer is well formed, so the Origins its referent stores outlive its Origin (SPEC 15.6.1, 15.5 ﾂｶ4;
+    // PLAN G2431, C5: a raw pointee T bounded by T's carrier lends a layer `uniq/T during u`; the stored Origins are compared, not Types).
+    private bool Lasts(OriginPremiseEnvironment environment, in Lender lender, BoundType? bound, int[] marks, int stamp, bool stored)
     {
         if (bound is not { } life)
         {
@@ -423,7 +434,7 @@ public sealed partial class Binding
 
         foreach (var (node, _) in this.OwnNodes(environment, life))
         {
-            if ((node >= marks.Length || marks[node] != stamp) && environment.Closure.Origin(node) is not { Kind: OriginKind.Static })
+            if ((node >= marks.Length || marks[node] != stamp) && environment.Closure.Origin(node) is not { Kind: OriginKind.Static } && !(stored && this.lendingStored.Contains(node)))
             {
                 return false;
             }
