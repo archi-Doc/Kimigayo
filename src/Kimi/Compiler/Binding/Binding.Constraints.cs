@@ -32,7 +32,7 @@ public sealed partial class Binding
     // PLAN G2497: how far each document-local function's Constraints are in their step this pass: 1 once its pass 0 began, 2 once its
     // pass 2 began, 3 once its clauses are bound (BindBodyFunctionConstraints writes it, BindConstraints clears it, UnreachedClause reads
     // it); and the step's functions whose Constraints enter a body, by their index in laterHeaders (EntersBody, the step's second half).
-    private readonly Dictionary<FunctionKoto, int> constraintPasses = new();
+    private readonly Dictionary<BindingSymbol, int> constraintPasses = new();
     private readonly List<int> enteringConstraints = new();
     private ConstraintSyntaxVisitor? constraintSyntaxVisitor;
     private OriginNameWalk? originNameWalk;
@@ -523,7 +523,7 @@ public sealed partial class Binding
                     next += second ? 1 : 0;
                     if (second == (half == 1) && this.laterHeaders[i].Declaration is FunctionKoto function && HeaderRank(this.laterHeaders[i]) == rank)
                     {
-                        this.constraintPasses[function] = pass == 0 ? 1 : 2;
+                        this.constraintPasses[this.laterHeaders[i]] = pass == 0 ? 1 : 2;
                         this.BindFunctionConstraints(function, pass);
                     }
                 }
@@ -534,7 +534,7 @@ public sealed partial class Binding
         {
             if (this.laterHeaders[i].Declaration is FunctionKoto { TypeConstraints.Count: not 0 } function && HeaderRank(this.laterHeaders[i]) == rank)
             {
-                this.constraintPasses[function] = 3;
+                this.constraintPasses[this.laterHeaders[i]] = 3;
                 this.ExpandScopeContractPremises(this.scopes[function]);
             }
         }
@@ -568,17 +568,18 @@ public sealed partial class Binding
     private bool NamesEnterBody(Koto syntax, BindingScope scope)
     {
         var walk = this.originNameWalk ??= new(this);
-        if (!walk.Open.Add(syntax))
+        if (walk.Open.Contains(syntax))
         {
             return false;
         }
 
+        walk.Open.Add(syntax);
         var (outerScope, outerEnters) = (walk.Scope, walk.Enters);
         (walk.Scope, walk.Enters) = (scope, false);
         walk.Visit(syntax);
         var enters = walk.Enters;
         (walk.Scope, walk.Enters) = (outerScope, outerEnters);
-        walk.Open.Remove(syntax);
+        walk.Open.RemoveAt(walk.Open.Count - 1);
         return enters;
     }
 
@@ -594,7 +595,7 @@ public sealed partial class Binding
     private bool OriginNameEnters(string name, Koto use, BindingScope scope)
     {
         var target = this.OriginTargetOf(name, use, scope);
-        return target.Kind switch
+        return target.Forms is not null || target.Kind switch
         {
             OriginTargetKind.Environment => true,
             OriginTargetKind.Set => target.Symbol is not null || (HirTables.TypeOf(target.Set!) is null && this.NamesEnterBody(target.Set!, target.Scope!)),
@@ -623,7 +624,7 @@ public sealed partial class Binding
             return false;
         }
 
-        return this.constraintPasses.GetValueOrDefault(function) switch
+        return this.constraintPasses.GetValueOrDefault(HirTables.Symbol(function)!) switch
         {
             0 => true,
             1 => this.deferredConstraints.TryGetValue(clause, out var order) && (order & ClauseOrder.AfterConformances) != 0,
@@ -1205,7 +1206,7 @@ public sealed partial class Binding
     // progress (NamesEnterBody).
     private sealed class OriginNameWalk(Binding binding) : KotoVisitor
     {
-        internal HashSet<Koto> Open { get; } = new();
+        internal List<Koto> Open { get; } = new();
 
         internal BindingScope? Scope { get; set; }
 
@@ -1222,12 +1223,9 @@ public sealed partial class Binding
             {
                 this.Enters = binding.OriginAtomsEnter(expression, this.Scope!);
             }
-            else if (node is OriginApplicationKoto application)
+            else if (node.Parent is OriginApplicationKoto application && !ReferenceEquals(node, application.Type))
             {
-                for (var i = 0; i < application.ArgumentNodes.Count && !this.Enters; i++)
-                {
-                    this.Enters = binding.OriginAtomsEnter(application.ArgumentNodes[i], this.Scope!);
-                }
+                this.Enters = binding.OriginAtomsEnter(node, this.Scope!); // An argument of an Origin application.
             }
 
             if (!this.Enters)
