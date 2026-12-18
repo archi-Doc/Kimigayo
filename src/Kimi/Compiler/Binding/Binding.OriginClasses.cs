@@ -431,7 +431,7 @@ public sealed partial class Binding
     // (CarriedIn), or one that a value or a bound recorded so far leads to from there, in the one direction the region's candidate is formed in
     // (ReadsLowerBounds), which Final's walk may read in turn (CarriedRegions). Any other region of a body around it is fixed there with no
     // premise; a capture or a bound that a later statement adds is not seen.
-    private bool MayCarry(BoundOrigin origin, ExecutableBody body)
+    private bool MayCarryRegion(BoundOrigin origin, ExecutableBody body)
     {
         var function = body.Definition?.Declaration;
         var work = this.regionWork;

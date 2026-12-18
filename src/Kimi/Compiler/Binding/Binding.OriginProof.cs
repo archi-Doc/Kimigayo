@@ -240,9 +240,9 @@ public sealed partial class Binding
     // body: neither Refuted nor, between fixed Origins, unproven by the premises. So a `let` region is read as the Origin its declaration fixes
     // (SPEC 15.6.1: "is no such region, but is read as that Origin"), and a region of a body around this one that this one does not carry is
     // fixed with no premise (15.6.5). Two qualifiers: one that the body carries stays open, since 15.6.5 makes it "a fixed Origin equal to its
-    // candidate" and the comparison does not read that candidate (MayCarry; PLAN G2397's second form is to read it); and a longer end that no
-    // relation of the body names, operand by operand (ClassedIn), is decided, since 15.6.1 says of the required signature's per-call Origin:
-    // "it follows from premises alone". Every other direction is decided here: its failure keeps its record.
+    // candidate" and the comparison does not read that candidate (MayCarryRegion; PLAN G2397's second form is to read it); and a longer end
+    // that no relation of the body names, operand by operand (ClassedIn), is decided, since 15.6.1 says of the required signature's per-call
+    // Origin: "it follows from premises alone". Every other direction is decided here: its failure keeps its record.
     private bool ComparedAtRegion(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         var bound = this.LiftedShorter(shorter, use, comparison, condition);
@@ -257,7 +257,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var carried = this.MayCarry(this.OriginAtUse(bound, use, condition), this.formingBody);
+        var carried = this.MayCarryRegion(this.OriginAtUse(bound, use, condition), this.formingBody);
         var conjuncts = longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1;
         for (var i = 0; i < conjuncts; i++)
         {
