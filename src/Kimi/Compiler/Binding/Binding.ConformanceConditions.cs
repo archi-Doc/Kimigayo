@@ -27,7 +27,7 @@ public sealed partial class Binding
 {
     // The rows of each atom of the use being read, as its proof reads it: an atom that two of them rest on is walked once. An atom being
     // walked has none yet, and its depth.
-    private readonly Dictionary<(BoundType Type, BindingSymbol Contract), (List<EvidenceRow>? Rows, int Depth)> evidenceRows = new();
+    private readonly Dictionary<(BoundType Type, BindingSymbol Contract), (List<OriginRelation>? Rows, int Depth)> evidenceRows = new();
 
     // SPEC 8.3.3: the declared conformances whose supply is being walked, each with the depth of its atom and its Type's height. One that is met
     // again at a Type that is no smaller supplies nothing: it was verified without itself, and a walk that followed it need not end.
@@ -46,7 +46,7 @@ public sealed partial class Binding
     internal int EvidencePathWork => this.evidencePaths;
 
     // Each row once: the parts that a Type shares give theirs at every level.
-    private static void Join(List<EvidenceRow> rows, List<EvidenceRow> more)
+    private static void Join(List<OriginRelation> rows, List<OriginRelation> more)
     {
         foreach (var row in more)
         {
@@ -65,6 +65,7 @@ public sealed partial class Binding
         foreach (var path in this.impls.InPass.Paths)
         {
             path.OriginConditions.Clear();
+            path.Evidence.Clear();
             if (path.InheritedFrom is not null || path.Invalid)
             {
                 continue;
@@ -90,10 +91,11 @@ public sealed partial class Binding
 
         void Publish(BoundConformancePath path, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
         {
-            if (condition == BorrowPattern.None && TypeLevel(longer) && TypeLevel(shorter) && !path.OriginConditions.Contains((longer, shorter)) &&
+            var row = new OriginRelation(longer, shorter, false, path.Declaration, condition);
+            if (condition == BorrowPattern.None && TypeLevel(longer) && TypeLevel(shorter) && !path.OriginConditions.Contains(row) &&
                 !this.ProvesOriginOutlives(longer, shorter, path.Declaration, default))
             {
-                path.OriginConditions.Add((longer, shorter));
+                path.OriginConditions.Add(row);
                 this.publishesConditions = true;
             }
         }
@@ -153,14 +155,14 @@ public sealed partial class Binding
     {
         this.evidenceRows.Clear();
         this.evidenceSupplies.Clear();
-        foreach (var (longer, shorter, clause) in this.EvidenceRows(constraint, scope, use))
+        foreach (var row in this.EvidenceRows(constraint, scope, use))
         {
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: clause));
+            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax, Condition: row.Condition));
         }
     }
 
     // A conjunction owes both operands' rows; a disjunction, a negation and an identity give nothing that a conformance's binding names.
-    private List<EvidenceRow> EvidenceRows(BoundConstraint constraint, BindingScope scope, Koto use) => constraint switch
+    private List<OriginRelation> EvidenceRows(BoundConstraint constraint, BindingScope scope, Koto use) => constraint switch
     {
         { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => [.. this.EvidenceRows(left, scope, use), .. this.EvidenceRows(right, scope, use)],
         { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } => this.EvidenceRows(subject, contract, scope, use),
@@ -169,7 +171,7 @@ public sealed partial class Binding
 
     // The rows that the evidence of `type is contract` owes at `use` (AddEvidenceRows), each once. An atom met again while it is walked
     // gives none: what it owes is that walk's, and what rests on it is kept for that walk alone.
-    private List<EvidenceRow> EvidenceRows(BoundType type, BindingSymbol contract, BindingScope scope, Koto use)
+    private List<OriginRelation> EvidenceRows(BoundType type, BindingSymbol contract, BindingScope scope, Koto use)
     {
         this.ConformanceInput(ref type, ref contract, scope);
         var depth = this.evidenceRows.Count;
@@ -180,7 +182,7 @@ public sealed partial class Binding
             return known ?? [];
         }
 
-        var (rows, enclosing) = (new List<EvidenceRow>(), this.evidenceRests);
+        var (rows, enclosing) = (new List<OriginRelation>(), this.evidenceRests);
         this.evidenceRests = int.MaxValue;
         this.AddEvidenceRows(rows, depth, type, contract, scope, use);
         if (this.evidenceRests < depth)
@@ -201,7 +203,7 @@ public sealed partial class Binding
     // SPEC 8.9.2 (O-829 (D)): each available path's conditions, its own and those of the evidence for its `when` premises, less the ones that
     // the use's premises prove; none where a path has none left, else every path's. No order, trial or comparison of two paths decides. A
     // path that rests on the evidence that it is to give is none (SPEC 8.3.3).
-    private void AddEvidenceRows(List<EvidenceRow> rows, int depth, BoundType type, BindingSymbol contract, BindingScope scope, Koto use)
+    private void AddEvidenceRows(List<OriginRelation> rows, int depth, BoundType type, BindingSymbol contract, BindingScope scope, Koto use)
     {
         if (contract.Contract is not { } shape || this.DeclarationFailed(contract.Declaration) || this.PremiseRefines(type, contract, scope))
         {
@@ -239,7 +241,7 @@ public sealed partial class Binding
         this.evidenceSupplies[identity] = enclosing;
 
         var (met, resting, available) = (this.evidenceRests, int.MaxValue, false);
-        List<EvidenceRow> owed = [], rested = []; // What the paths that stand alone leave, and those that rest on a walk in progress.
+        List<OriginRelation> owed = [], rested = []; // What the paths that stand alone leave, and those that rest on a walk in progress.
         foreach (var path in this.impls.PathsOf(identity))
         {
             if (FailedPath(path) is not null || this.ProveConformanceConditions(path, type, scope, use) != ConstraintProof.Proven)
@@ -271,10 +273,10 @@ public sealed partial class Binding
 
     // The conditions of one path at `type` (PathConditions; the proof of the path's conditions formed its declared Self) and of the evidence
     // for its `when` premises that the use's premises do not prove.
-    private List<EvidenceRow> PathRows(BoundConformancePath path, BoundType type, BindingScope scope, Koto use)
+    private List<OriginRelation> PathRows(BoundConformancePath path, BoundType type, BindingScope scope, Koto use)
     {
-        List<EvidenceRow> rows = [];
-        var (own, premises) = this.PathConditions(path, type, scope)!.Value;
+        List<OriginRelation> rows = [];
+        var (own, premises) = this.PathConditions(path, type, scope, use)!.Value;
         foreach (var row in own)
         {
             Add(row);
@@ -293,7 +295,7 @@ public sealed partial class Binding
         // O-829 (D) point 2: nothing is left of a relation between fixed Origins that the premises established at the use prove, nor of one
         // that holds in every body and constrains none of its regions: `static` outlives every Origin and a fixed Origin each Borrow of a
         // local (SPEC 15.6.5). Any other relation of the body is left, whatever the body has related its regions to so far.
-        void Add(EvidenceRow row)
+        void Add(OriginRelation row)
         {
             var (longer, shorter, body) = (this.RegionValueAtUse(row.Longer, use, default), this.RegionValueAtUse(row.Shorter, use, default), this.formingBody);
             if (!HeldAlone(longer, shorter) && longer.Kind != OriginKind.Static && !(FixedIn(longer, body) && BodyLocalIn(shorter, body) && !HasAnchor(shorter)) &&
@@ -305,9 +307,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.1, "Conditions of a conformance path", one level: the path read at its declared path and Self (DeclaredPathAt), its own
-    // conditions substituted there, each with its clause, and its `when` premises as atoms, which `scope` only forms; null where the declared
-    // Self does not form. It selects and proves nothing.
-    private (List<EvidenceRow> Rows, List<BoundConstraint> Premises)? PathConditions(BoundConformancePath path, BoundType type, BindingScope scope)
+    // conditions there as a Type's formation is read at its occurrence (RelationAt, its Semantics cases at `use`), each with its clause, and
+    // its `when` premises as atoms, which `scope` only forms; null where the declared Self does not form. It selects and proves nothing.
+    private (List<OriginRelation> Rows, List<BoundConstraint> Premises)? PathConditions(BoundConformancePath path, BoundType type, BindingScope scope, Koto use)
     {
         if (this.DeclaredPathAt(path, type) is not (var declared, var at))
         {
@@ -315,12 +317,18 @@ public sealed partial class Binding
         }
 
         this.evidencePaths++;
-        (List<EvidenceRow> Rows, List<BoundConstraint> Premises) conditions = ([], []);
-        Span<BoundOrigin> single = [BoundOrigin.Static];
-        var arguments = OccurrenceOrigins(at, single);
-        foreach (var (longer, shorter) in declared.OriginConditions)
+        (List<OriginRelation> Rows, List<BoundConstraint> Premises) conditions = ([], []);
+        foreach (var relation in declared.OriginConditions)
         {
-            conditions.Rows.Add(new(this.SubstituteStoredOrigin(longer, at.Symbol!.Declaration, arguments), this.SubstituteStoredOrigin(shorter, at.Symbol.Declaration, arguments), declared.Declaration));
+            var slot = 0;
+            do
+            {
+                if (this.RelationAt(at, relation, slot, use, out var row, out slot))
+                {
+                    conditions.Rows.Add(row);
+                }
+            }
+            while (slot != 0);
         }
 
         for (var i = 0; i < declared.Premises?.Operands.Length; i++)
@@ -353,9 +361,6 @@ public sealed partial class Binding
 
         return (path, type);
     }
-
-    // A condition at a use, `Longer outlives Shorter`, of the conformance that `Clause` declares.
-    private readonly record struct EvidenceRow(BoundOrigin Longer, BoundOrigin Shorter, IsKoto Clause);
 
     // SPEC 8.6.1, 8.3.2: the premises that `self is shape`'s reference supplies (ContractSupply), each an atom that `scope` only forms, when
     // reached. A clause on a family (`Elem(step) is K`) holds for every `step`, so its specification proves it (SPEC 8.5.4; PLAN G2242's

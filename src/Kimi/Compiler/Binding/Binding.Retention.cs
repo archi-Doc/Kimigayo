@@ -931,14 +931,14 @@ public sealed partial class Binding
 
         foreach (var path in this.impls.PathsOf(known.Identity))
         {
-            if (this.PathConditions(path, self, scope) is not (var rows, var premises))
+            if (this.PathConditions(path, self, scope, environment.Use) is not (var rows, var premises))
             {
                 continue;
             }
 
             foreach (var row in rows)
             {
-                this.AddPremise(environment, row.Longer, row.Shorter, equality: false, rule, BorrowPattern.None);
+                this.AddPremise(environment, row.Longer, row.Shorter, equality: false, rule, row.Condition);
             }
 
             if (premises.TrueForAll(this.HasEvidence))
