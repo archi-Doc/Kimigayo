@@ -703,8 +703,7 @@ public sealed partial class Binding
 
         // A `let` region's value is the initializer's Origin at its slot (SPEC 15.3.6, 15.4.4: its one bound, fixed at the declaration).
         public BoundOrigin Origin(BoundOrigin initial, OriginVariance row)
-            => row == OriginVariance.Invariant ? initial // The fit makes the two equal (15.6.1), and a region that an equality fixes is that Origin (15.3.6, 15.6.5; PLAN G2414).
-                : this.Query != 0 ? binding.ValuedRegion(owner, this.slot--, RegionRow.Of(row), initial, value) : binding.LocalRegionSlot(owner, this.slot--, RegionRow.Of(row));
+            => this.Query != 0 ? binding.ValuedRegion(owner, this.slot--, RegionRow.Of(row), initial, value) : binding.LocalRegionSlot(owner, this.slot--, RegionRow.Of(row));
 
         public BoundType Part(BoundType current, OriginVariance variance)
         {
@@ -739,8 +738,10 @@ public sealed partial class Binding
                 return binding.types.Rebuild(current, (BoundType[])current.Components, this.Origin(outer, variance), (BoundOrigin[])current.OriginArguments);
             }
 
-            // A complete generic binding and a callable's quantified signature are contracts, not local storage slots.
-            return !current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter
+            // A complete generic binding and a callable's quantified signature are contracts, not local storage slots. A projection is one
+            // atom, which its Origins name (SPEC 8.2.3; PLAN G2414): the local's Type names them as the value does, as the fit, at that
+            // invariant position, makes them equal (15.3.6, 15.6.5).
+            return !current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection
                 ? current : binding.RebuildEachPart(current, variance, ref this);
         }
     }
