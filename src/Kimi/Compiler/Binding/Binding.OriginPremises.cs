@@ -473,11 +473,25 @@ public sealed partial class Binding
     // Whether CollectOriginResolvers may read a declaration at `node`.
     private bool ResolvesAt(Koto node) => this.originDeclarations.ContainsKey(node) || this.initializerOrigins.ContainsKey(node);
 
-    // A premise endpoint's node: the endpoint resolved at the use (I5 resolves `==` substitutions before proof), once per endpoint; in a
-    // walk read under a held instance (ExtractHeldPremises), the endpoint's image under that instance first, a projection's atom
-    // (OwnedOrigin) that of its Type's image, or `static`, a premise without content, where the Type has none; then as the request's ends
-    // are read, so a premise and a request that name one slot name one node: in a Callable comparison by EqualValue, otherwise a region of
-    // the body the request is made in as its value (SuppliedAtUse; a nested signature's premise over a `let` region, PLAN G974, G2309).
+    // An Origin resolved at the environment's use: I5 resolves `==` substitutions before proof (CollectOriginResolvers' declarations). It
+    // is a premise endpoint's first step (PremiseNode) and the whole reading of a row's stored end, which the row's producer read
+    // (AddBodyRelations).
+    private BoundOrigin ResolvedAtUse(OriginPremiseEnvironment environment, BoundOrigin origin)
+    {
+        for (var i = 0; i < environment.Resolvers.Count; i++)
+        {
+            origin = this.ResolveOrigin(origin, environment.Resolvers[i]);
+        }
+
+        return origin;
+    }
+
+    // A premise endpoint's node: the endpoint resolved at the use (ResolvedAtUse), once per endpoint; in a walk read under a held instance
+    // (ExtractHeldPremises), the endpoint's image under that instance first, a projection's atom (OwnedOrigin) that of its Type's image, or
+    // `static`, a premise without content, where the Type has none; then as the request's ends are read, so a premise and a request that
+    // name one slot name one node: in a Callable comparison by EqualValue, otherwise a region of the body the request is made in as its
+    // value (SuppliedAtUse; a nested signature's premise over a `let` region, PLAN G974, G2309). A row's stored end is no premise endpoint
+    // (AddBodyRelations).
     private int PremiseNode(OriginPremiseEnvironment environment, BoundOrigin origin)
     {
         if (environment.Instance is { Symbol: { } held } instance)
@@ -488,12 +502,7 @@ public sealed partial class Binding
 
         if (!environment.Resolved.TryGetValue(origin, out var resolved))
         {
-            resolved = origin;
-            for (var i = 0; i < environment.Resolvers.Count; i++)
-            {
-                resolved = this.ResolveOrigin(resolved, environment.Resolvers[i]);
-            }
-
+            resolved = this.ResolvedAtUse(environment, origin);
             resolved = InComparison(environment.Comparison) ? this.EqualValue(resolved, environment.Use, BorrowPattern.None)
                 : environment.Closure.Body is { IsBody: true } body ? this.CompletedOrigin(this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.None))
                 : resolved;
@@ -867,13 +876,14 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 15.3.6 (OrderedInBody; PremiseCases): what `body` states of the graph's nodes: of each node that is an inner node of its
     // chains (InnerNodeIn) or a meet that names one, every bound recorded on it (Parents) and every Origin it is recorded to outlive (Below, a
-    // meet's among them), as edges in the cases of their Conditions, the other end as recorded, its receivers resolved, never read as a value
-    // (a region may lie inside its value: O-363); and R5 over every node, until no node is added. So no end and no direction is a start: a
-    // relation that R5 joins (`ra > lm > lc`, lm a Borrow of a part of a local that stores ra) is found from either end. It reads every node
-    // of the environment, in a session environment also those that earlier requests at the same anchor left: such a node, which no row of
-    // a node of this request reaches, is reached only from a fixed Origin, so a path through it holds a chain between fixed Origins, which
-    // A5 judges against a premise. Each node is read once, so it ends where relations lead in a circle, and it asks no candidate, so it
-    // starts no other request.
+    // meet's among them), as edges in the cases of their Conditions, the other end as stored, which the row's producer read (SuppliedAtUse
+    // with the row; the owner's O-385 (a): one reading per stored Origin), its receivers and substitutions resolved (ResolvedAtUse), never
+    // read as a value again, as a premise endpoint is (PremiseNode): a region may lie inside its value (O-363); and R5 over every node, until
+    // no node is added. So no end and no direction is a start: a relation that R5 joins (`ra > lm > lc`, lm a Borrow of a part of a local
+    // that stores ra) is found from either end. It reads every node of the environment, in a session environment also those that earlier
+    // requests at the same anchor left: such a node, which no row of a node of this request reaches, is reached only from a fixed Origin, so
+    // a path through it holds a chain between fixed Origins, which A5 judges against a premise. Each node is read once, so it ends where
+    // relations lead in a circle, and it asks no candidate, so it starts no other request.
     private void AddBodyRelations(OriginPremiseEnvironment environment, ExecutableBody body)
     {
         var closure = environment.Closure;
@@ -886,7 +896,7 @@ public sealed partial class Binding
                 {
                     var up = b < row.Parents.Count;
                     var (other, condition) = up ? (row.Parents[b].Origin, row.Parents[b].Condition) : (row.Below(b - row.Parents.Count).Origin, row.Below(b - row.Parents.Count).Condition);
-                    var end = this.PremiseNode(environment, this.ResolveReceiver(this.CompletedOrigin(other)));
+                    var end = closure.Node(this.ResolvedAtUse(environment, this.ResolveReceiver(this.CompletedOrigin(other))), out _);
                     AddPremiseEdge(environment, up ? end : node, up ? node : end, OriginPremiseRule.LocalPlace, CaseSet(condition, BorrowPattern.None));
                 }
             }
