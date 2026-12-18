@@ -63,7 +63,8 @@ internal enum OriginPremiseRule : byte
 
 /// <summary>A set of premise rules: those a request may not rest on, as an edge or as a top seed (OriginPremiseClosure.Close's `excluded`;
 /// DECISIONS R7-M413). The empty set excludes none; Type identity's Origin attribute excludes Anchor and Identity, a definition's
-/// set-aside Result (WellFormedPremises.DefinitionProves).</summary>
+/// set-aside Result (WellFormedPremises.DefinitionProves), and retention's untie test Associated, under which a reading of a contract also
+/// enters the Types its where clause names (Binding.TieLeavesOut, AddWherePremises).</summary>
 /// <param name="Bits">One bit for each rule, at the rule's value.</param>
 internal readonly record struct OriginPremiseRules(ushort Bits)
 {

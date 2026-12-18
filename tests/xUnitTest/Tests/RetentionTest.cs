@@ -1235,6 +1235,78 @@ public sealed partial class RetentionTest
     public void AnErasedCalleesOwnClausesRelateItsOrigins(string source, string expected)
         => Assert.Equal([expected], Calls(Bind(source + "\n"), "pick"));
 
+    // SPEC 15.6.1, 15.6.4, 8.15.1 (PLAN G2479): the Types that a contract's own where clause names are well formed, so they relate its Origins
+    // as `origin q outlives w`, the first row, does: a Contract's argument and a projection's identity. The relation the other way round, and
+    // one within a nested signature (its own premise, SPEC 15.3.4), leave `c` out. Fail-before on b4641cfdf: the second and third rows did.
+    [Theory]
+    [InlineData("", "origin q outlives w", "result {0 Value, 2 Content}")]
+    [InlineData("contract Mark<E>\n", "T is Mark<ref/(ref/bool during q) during w>", "result {0 Value, 2 Content}")]
+    [InlineData("contract Src\n    associate Item\n", "T is Src\n    T.(Src).Item is ref/(ref/bool during q) during w", "result {0 Value, 2 Content}")]
+    [InlineData("contract Mark<E>\n", "T is Mark<ref/(ref/bool during w) during q>", "result {2 Content}")]
+    [InlineData("contract Mark<E>\n", "T is Mark<(ref/(ref/bool during q) during w) -> ()>", "result {2 Content}")]
+    public void AWhereClausesTypesRelateItsContractsOrigins(string declarations, string clause, string expected)
+        => Assert.Equal(expected, Declared(Bind($"{declarations}func g<T>(c: uniq/i32 during q, m: T, d: ref/bool during w) -> ref/i32 during w\n    {clause}\n    return $abort(\"x\")\n"), "g"));
+
+    // The same, as each call instantiates them (`K is Mark<ref/T during w>` gives OwnedOrigins(T) outlives w, here q): a visible callee and a
+    // requirement on an abstract Self; then a Type identity and a Type whose declaration states the relation, whose input, as the call
+    // instantiates it, relates the caller's Origins alone. Fail-before on b4641cfdf: the borrow (`b`, `c`) was not kept.
+    [Theory]
+    [InlineData("func g<T, K>(k: K, b: ref/T, d: ref/bool during w) -> ref/i32 during w\n    K is Mark<ref/T during w>\n    return $abort(\"x\")\nfunc u(b: ref/(ref/i32 during q), k: Mk<ref/i32 during q> during w, d: ref/bool during w)\n    origin q outlives w\n    _ = g(k, b, d)", "result {0 Content, 1 Content, 2 Content}")]
+    [InlineData("contract R\n    func g<T, K>(self: ref/Self, k: K, b: ref/T, d: ref/bool during w) -> ref/i32 during w\n        K is Mark<ref/T during w>\nfunc u<V>(h: ref/V, b: ref/(ref/i32 during q), k: Mk<ref/i32 during q> during w, d: ref/bool during w)\n    V is R\n    origin q outlives w\n    _ = h.g(k, b, d)", "result {0 Content, 1 Content, 2 Content, 3 Content}")]
+    [InlineData("func g<T>(c: uniq/i32 during q, m: Option<T>, d: ref/bool during w) -> ref/i32 during w\n    T is ref/(ref/bool during q) during w\n    return $abort(\"x\")\nfunc u(c: uniq/i32 during q, m: Option<ref/(ref/bool during q) during w>, d: ref/bool during w)\n    origin q outlives w\n    _ = g(c, m@move, d)", "result {0 Value, 1 Content, 2 Content}")]
+    [InlineData("struct Rel {x, y}\n    origin x outlives y\n    public var p: Option<(ref/bool during x, ref/bool during y)>\nfunc g<T>(c: uniq/i32 during q, m: Option<T>, d: ref/bool during w) -> ref/i32 during w\n    T is Rel{n}\n    origin n.x == q\n    origin n.y == w\n    return $abort(\"x\")\nfunc u(c: uniq/i32 during q, m: Option<Rel{n}>, d: ref/bool during w)\n    origin n.x == q\n    origin n.y == w\n    _ = g(c, m@move, d)", "result {0 Value, 1 Content, 2 Content}")]
+    public void AWhereClausesTypesRelateACallsOrigins(string source, string expected)
+    {
+        var c = Bind("contract Mark<E>\nstruct Mk<Y> {c}\n    Self is Copy\n    Self is Mark<ref/Y during c>\n    public init() => ()\n" + source + "\n");
+        Assert.Equal([expected], ValueCalls(c).Concat(Calls(c, "g")));
+    }
+
+    // The same for SPEC 15.5's fact (TyCtxt.SharedLending, the rows below): the clause makes `self`, past its shared layer, the input that the
+    // result's exclusive position may borrow from. Fail-before on b4641cfdf: the where Type gave no row.
+    [Theory]
+    [InlineData("origin self outlives w", "result: 0 ref/i32")]
+    [InlineData("T is Mark<ref/(ref/bool during self) during w>", "result: 0 ref/i32")]
+    [InlineData("T is Mark<ref/(ref/bool during w) during self>", "")]
+    public void AWhereClausesTypesRelateALendersOrigins(string clause, string expected)
+    {
+        var c = MinimalEmissionTest.Analyze("contract Mark<E>\nstruct Cells {a}\n    let cellar: raw/u8 during self\n    let first: ref/i32 during a\n" +
+            $"    func slot<T>(self: ref/Self, m: T, d: ref/bool during w) -> uniq/(ref/i32 during self.a) during w\n        {clause}\n        return $abort(\"x\")\n");
+        Assert.Equal(expected, LentRows(c));
+    }
+
+    // The same, published (SPEC 15.6.2): `c` is written while the result that may hold its borrow is read; the twins write `c` first.
+    [Theory]
+    [InlineData("T is Mark<ref/(ref/bool during q) during w>", true, "ComparisonLoanConflict_Kd c@follow = 5")]
+    [InlineData("T is Mark<ref/(ref/bool during q) during w>", false, "")]
+    [InlineData("origin q outlives w", true, "ComparisonLoanConflict_Kd c@follow = 5")]
+    [InlineData("origin q outlives w", false, "")]
+    public void AWhereClausesTypesKeepTheResultsLoan(string clause, bool live, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records("contract Mark<E>\nstruct Mk<Y> {c}\n    Self is Copy\n    Self is Mark<ref/Y during c>\n    public init() => ()\n" +
+            $"func g<T>(c: uniq/i32 during q, m: T, a: ref/bool during q, d: ref/bool during w) -> ref/i32 during w\n    {clause}\n    return c@follow@ref\n" +
+            "func u(c: uniq/i32 during q, m: Mk<ref/bool during q> during w, a: ref/bool during q, d: ref/bool during w) -> i32\n    origin q outlives w\n" +
+            (live ? string.Empty : "    c@follow = 5\n") + "    let r = g(c, m, a, d)\n" + (live ? "    c@follow = 5\n" : string.Empty) + "    return r@follow\npublic func main() => ()\n"));
+
+    // SPEC 15.6 Holders ("tied to an argument only where 15.6.4 lets it retain that argument"): such a Type ties nothing, as no value of it is an
+    // argument: the result stays untied, so what is stored through it keeps its Loan past the holder, whatever relation the clause gives
+    // (M's review of G2479). Fail-before on 3f3866150: the result counted as tied to `x`, and `m.append` was accepted (77 for 5, native).
+    [Theory]
+    [InlineData("k: K", "K is Mark<ref/(ref/i32 during a) during b>", "let k: Mk<ref/i32 during b> during b = Mk<ref/i32 during b>.init()")]
+    [InlineData("k: Option<K>", "K is ref/(ref/i32 during a) during b", "let k: Option<ref/(ref/i32 during b) during b> = .None")]
+    [InlineData("k: K", "K is Mark<Option<(ref/(ref/i32 during a) during b, bool)>>", "let k: Nk<ref/i32 during b> during b = Nk<ref/i32 during b>.init()")]
+    public void AWhereClausesTypesTieNothing(string input, string clause, string argument)
+    {
+        var declarations = "contract Mark<E>\nstruct Mk<Y> {c}\n    Self is Copy\n    Self is Mark<ref/Y during c>\n    public init() => ()\n" +
+            "struct Nk<Y> {c}\n    Self is Copy\n    Self is Mark<Option<(ref/Y during c, bool)>>\n    public init() => ()\n" +
+            "struct Sk {a}\n    public var t: uniq/(ref/i32 during a) during a\n    public init(t: uniq/(ref/i32 during a) during a) => self.t = t@move\n" +
+            "    public func put(self: uniq/Self, v: ref/i32 during a) => self.t@follow = v\n" +
+            $"func mk0<K>(x: ref/i32 during a, {input}) -> Sk during b\n    {clause}\n    return $abort(\"x\")\nfunc eat<T>(t: T) => ()\n";
+        foreach (var write in new[] { "m.append(7)", "()" })
+        {
+            Assert.Equal(write == "()" ? string.Empty : "CallActivationConflict_Kd m.append(7)", MirBorrowsTest.Records(
+                $"{declarations}func u(x: ref/i32 during b, m: uniq/Array<i32> during b)\n    {argument}\n    var s = mk0(x, k)\n    s.put(m[0]@ref)\n    eat(s@move)\n    {write}\npublic func main() => ()\n"));
+        }
+    }
+
     // SPEC 15.6.4 (DECISIONS R4-M52 as amended; PLAN G2278): where an output of an erased callable lends, names a per-call Origin, its
     // implementation may relate any two fixed Origins of its inputs, so each input that the result can hold is kept. The last: the bounded
     // callee may keep `x` in its environment, past its call receiver, input 0 (SPEC 15.6.4, 8.10; PLAN G2296; fail-before on ff7caa359:
@@ -3025,12 +3097,15 @@ public sealed partial class RetentionTest
     {
         var c = MinimalEmissionTest.Analyze("struct Cells {a}\n" + (raw ? "    let cellar: raw/u8 during self\n" : string.Empty) + "    let first: ref/i32 during a\n" +
             $"    func slot(self: ref/Self{signature} => $abort(\"x\")\n");
-        var lent = c.Types.SharedLending(Function(c, "slot").SymbolOf()!).Rows;
-        Assert.Equal(expected, string.Join(", ", lent.Select(static x => $"{(x.Output < 0 ? "result" : x.Output)}: {x.Input} {TyCtxt.Name(x.Referent)}")));
+        Assert.Equal(expected, LentRows(c));
     }
 
     // A function's own contract, with no call substitution.
     internal static string Declared(Compilation c, string name) => Show(c.Types.Retains(Function(c, name).SymbolOf()!, null, null, []));
+
+    // The rows of `slot`'s fact, each output's lender and its layer's referent.
+    private static string LentRows(Compilation c)
+        => string.Join(", ", c.Types.SharedLending(Function(c, "slot").SymbolOf()!).Rows.Select(static x => $"{(x.Output < 0 ? "result" : x.Output)}: {x.Input} {TyCtxt.Name(x.Referent)}"));
 
     // The records of a call that may store what a `nest` value holds by value, then a write under the stored borrow (SPEC 15.6.4).
     private static string NestRecords(string nest)
