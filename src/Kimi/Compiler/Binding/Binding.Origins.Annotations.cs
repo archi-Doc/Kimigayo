@@ -372,18 +372,19 @@ public sealed partial class Binding
 
     // SPEC 23.1.2 (PLAN G2165): a written Origin's name or projection that reads a value is a use of it. Where the value has no Type
     // (`carrier`, OriginCandidate's), the Origin reads the part that gives it one, TypeSource (a parameter's written Type, a capture's
-    // written entry, a local's declaration), and rests on that part (BindOrigin's CompleteDependent) where its failure is reported
-    // (FailureReported, the one test of dependence on an input). Otherwise it keeps its own record, as a value whose Type has no borrow
+    // written entry, a local's declaration), and rests (BindOrigin's CompleteDependent) on the record that part's failure is, its own or
+    // the one it rests on (ReportedRecord, the test of dependence on an input), which stays failed when a header binds the part again
+    // (a located limit leaves its Type Resolved, DIAGNOSTICS 4.3). Otherwise it keeps its own record, as a value whose Type has no borrow
     // Origin does (SPEC 15.2.1). Its two callers make the read a value use makes (Consulted), so the running frame rests on the part
     // whatever the name's lookup read (PLAN G2190: a capture's reads nothing).
     // Temporary (PLAN G2183): an Origin whose nearest Origin owner is a named function (the owner test BindType's Signature demand
     // makes) keeps its own record: in its header, which is bound again at its function's statement (BindFunction), where an input its
     // first binding's demand began, a cycle through the header included, reads as final; and in its body's positions outside any local,
-    // accessor or literal (a Type argument in a `return`), which that second binding never reaches. It goes when a named header binds
-    // once (G230-H (rest)); the input's state at the demand then decides those Origins too.
+    // accessor or literal (a Type argument in a `return`), which that second binding never reaches. A Constraint binds once, so its Origins
+    // rest. It goes when a named header binds once (G230-H (rest)); the input's state at the demand then decides those Origins too.
     private Koto? FailedTypeSource(Koto name, BoundType? carrier)
-        => carrier is null && OriginOwner(name) is not FunctionKoto { IsAnonymous: false } && HirTables.Symbol(name) is { } value &&
-            TypeSource(value) is { } source && this.FailureReported(source) ? source : null;
+        => carrier is null && (this.bindingConstraintTypes || OriginOwner(name) is not FunctionKoto { IsAnonymous: false }) && HirTables.Symbol(name) is { } value &&
+            TypeSource(value) is { } source ? this.ReportedRecord(source) : null;
 
     // True when the name has an Origin-context candidate (its Origin, carrier or set in the outputs), false when it has none, and null when
     // the lookup itself failed the use: a same-scope conflict among value, Origin and set roles (SPEC 15.3.4), its DuplicateBinding_Kd.

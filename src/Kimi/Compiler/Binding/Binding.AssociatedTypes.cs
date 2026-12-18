@@ -94,7 +94,9 @@ public sealed partial class Binding
         => this.FindAssociated(type, scope, name, qualifier, use, out _);
 
     // The associated Type `name` of `type`, its search out (the declaring reference, a miss's reading); an ambiguity is recorded at
-    // `use` (SPEC 8.5.2). A miss records nothing: its writer reads the search's MissRead (ReadIdentityLimit, G1406-64).
+    // `use` (SPEC 8.5.2). A miss records nothing: its writer reads the search's MissRead (ReadIdentityLimit, G1406-64). SPEC 23.1.1,
+    // 23.1.2: a miss whose search read a failed premise that would have supplied the name read it: the use reads the unsupported form
+    // that premise rests on (Failed), so the writer's record rests on that limit.
     private BindingSymbol? FindAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, Koto use, out AssociatedSearch search)
     {
         search = this.SearchAssociatedUse(type, scope, name, qualifier, use);
@@ -102,6 +104,11 @@ public sealed partial class Binding
         {
             this.RecordAssociatedAmbiguity(use, new(search.Found!, search.Reference!), second, this.ambiguousAssociatedMatches!.Count);
             return null;
+        }
+
+        if (search is { Found: null, Failed: { } form })
+        {
+            this.ReadForFailure(use, form);
         }
 
         return search.Found;
@@ -182,7 +189,9 @@ public sealed partial class Binding
 
     // The search alone, recording nothing and judging nothing (a walk's question, 9.7.3's evidence): the candidate Contracts are the
     // qualifier's, else the Type's own Contract, the scope's Contract facts on it and its conformances; Found and Reference the first
-    // candidate, Source the conformance that supplied it, Classes the premise rows' (PremiseRows), which a miss's writer reads (MissRead).
+    // candidate, Source the conformance that supplied it, Classes the premise rows' (PremiseRows), which a miss's writer reads (MissRead),
+    // Failed the unsupported form that a failed premise read (an Error row, R7-C3) rests on, where that premise would have supplied
+    // `name` (FailedSupplier), read by a use's miss (FindAssociated).
     // Every candidate is appended to the caller's range of associatedCandidates; which of them name one associated Type is the reader's
     // (SearchAssociatedUse; a clause's QualifiedSet).
     private AssociatedSearch SearchAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier)
@@ -193,6 +202,7 @@ public sealed partial class Binding
         BoundConformance? source = null;
         BoundConformance? searching = null;
         IdentityClasses? classes = null;
+        Koto? failed = null;
         if (qualifier?.Contract is { } qualified)
         {
             Search(qualified);
@@ -222,6 +232,10 @@ public sealed partial class Binding
                         }
                     }
                 }
+                else if (this.premiseRows[i] is { Clause.Kind: ConstraintKind.Error, Raw: { } raw, Stated: { } stated })
+                {
+                    failed ??= this.FailedSupplier(raw, stated, name);
+                }
             }
 
             this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
@@ -238,7 +252,7 @@ public sealed partial class Binding
             }
         }
 
-        return new(found, foundReference, null, source, classes);
+        return new(found, foundReference, null, source, classes, failed);
 
         void Search(BoundContract shape)
         {
@@ -263,6 +277,43 @@ public sealed partial class Binding
                     source ??= searching;
                 }
             }
+        }
+    }
+
+    // SPEC 8.5.2, 23.1.1, 23.1.2 (PLAN G2437): the unsupported form that the failed fact `raw` of `stated` rests on, where it would have
+    // supplied the associated Type `name`: in a clause holding it, a failed atom of the requirement's conjunction (`and` and parentheses,
+    // PremiseUse's descent; one under `not` or `or` supplies nothing) whose Contract has `name` (its own or inherited).
+    private Koto? FailedSupplier(BoundConstraint raw, BindingScope stated, string name)
+    {
+        var clauses = ClauseList(stated.Owner);
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            if (clauses[i] is IsKoto clause && HoldsConjunct(HirTables.Constraint(clause), raw) && Supplier(clause.Right) is { } form)
+            {
+                return form;
+            }
+        }
+
+        return null;
+
+        Koto? Supplier(Koto node) => node switch
+        {
+            BinaryKoto { Akind: KotoKind.And } conjunction => Supplier(conjunction.Left) ?? Supplier(conjunction.Right),
+            ParenthesizedKoto parentheses => Supplier(parentheses.Operand),
+            _ => HirTables.Symbol(node)?.Contract is { } shape && Names(shape, name) ? this.UnsupportedPart(node) : null,
+        };
+
+        static bool Names(BoundContract shape, string name)
+        {
+            for (var i = 0; i < shape.AssociatedTypes.Count; i++)
+            {
+                if (shape.AssociatedTypes[i].Symbol.Name == name)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 
@@ -473,8 +524,8 @@ public sealed partial class Binding
         => this.bindingConstraintTypes || applyingOrigins ? projection : this.types.Unrested(this.ContractType(projection, scope));
 
     // One associated search (SearchAssociated): the match, its declaring reference, a second distinct match (a use's search's,
-    // SearchAssociatedUse), the match's conformance and the classes its premise rows were read in.
-    private readonly record struct AssociatedSearch(BindingSymbol? Found, BindingSymbol? Reference, BoundRequirement? Alternative, BoundConformance? Source, IdentityClasses? Classes)
+    // SearchAssociatedUse), the match's conformance, the classes its premise rows were read in and the form a failed premise rests on.
+    private readonly record struct AssociatedSearch(BindingSymbol? Found, BindingSymbol? Reference, BoundRequirement? Alternative, BoundConformance? Source, IdentityClasses? Classes, Koto? Failed)
     {
         // A miss's reading (none found; an ambiguity is a match), which the miss's writer reads (ReadIdentityLimit).
         internal IdentityClasses? MissRead => this.Found is null ? this.Classes : null;

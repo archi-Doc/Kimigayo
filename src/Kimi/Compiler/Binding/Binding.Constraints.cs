@@ -731,11 +731,9 @@ public sealed partial class Binding
             requirement = this.CanonicalAssociatedOrigins(requirement, clause, this.AssociatedParameters(associated.Declaration));
         }
 
-        if (requirement is { Kind: ConstraintKind.Error, Subject: null } && subject is not null && !unresolvedSubject && !failedSubject)
+        if (subject is not null && !unresolvedSubject && !failedSubject)
         {
-            // R7-C3 (F's C2 rulings 272-273): an unbound requirement keeps its bound subject, so the clause's failed fact is a premise of
-            // that subject, which every judgment of it consults (the rows, RowKinds).
-            requirement = this.InternConstraint(new(ConstraintKind.Error, subject));
+            requirement = this.WithSubject(requirement, subject);
         }
 
         if (unresolvedSubject && requirement.Kind != ConstraintKind.Error)
@@ -818,6 +816,17 @@ public sealed partial class Binding
 
         // Self clauses remain implementation obligations, never assumptions.
     }
+
+    // R7-C3 (F's C2 rulings 272-273; PLAN G2437 B7): each failed atom of a requirement's conjunction, the whole requirement included, keeps
+    // the clause's bound subject, so each failed fact the environment holds of the clause (AddConjuncts) is a premise of that subject, which
+    // every judgment of it consults (the rows, RowKinds). An atom under `not` or `or` is no fact of its own and stays as bound.
+    private BoundConstraint WithSubject(BoundConstraint requirement, BoundType subject) => requirement switch
+    {
+        { Kind: ConstraintKind.Error, Subject: null } => this.InternConstraint(new(ConstraintKind.Error, subject)),
+        { Kind: ConstraintKind.And, Left: { } left, Right: { } right } when this.WithSubject(left, subject) is var l && this.WithSubject(right, subject) is var r &&
+            (!ReferenceEquals(l, left) || !ReferenceEquals(r, right)) => this.InternConstraint(new(ConstraintKind.And, left: l, right: r)),
+        _ => requirement,
+    };
 
     // Adds a fact and its conjuncts; true when one of them is an Error. BindConstraints and BindAssociatedSpecification name their clause
     // as the environment's failed node. The witness scope (ContractMatching), an inherited path's scope (InheritedConformances) and a Contract's premises
