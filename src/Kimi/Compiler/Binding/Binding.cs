@@ -37,6 +37,10 @@ public sealed partial class Binding
     private readonly InferenceBatches associatedInference;
     private readonly TyCtxt types;
 
+    // The headers the running BindDeclarations has left for after the formations (HeaderRank: InferredRank's and BodyRank's), in
+    // declaration order: the first header walk fills it, so the later ranks walk no other node (PLAN G2474). Empty outside BindDeclarations.
+    private readonly List<BindingSymbol> laterHeaders = new();
+
     // The running pass's part (PassPart), which its steps write; the driver hands it over (EnterPass), Binding's own between Binds.
     private List<Koto> nodes;
     private List<BindingIssue> issues;
@@ -288,7 +292,7 @@ public sealed partial class Binding
         this.VerifyCollisions(); // ContractAgreement: SPEC 8.6.1, 8.9.1 on completed headers (8.6.3)
         this.JudgeHeldClauses(); // AssociatedTypes: SPEC 8.5.1, a held specification clause's records after completion
         this.PrepareCases();
-        this.BindHeaders(DeclarationRank);
+        this.BindDeclarationHeaders();
         this.PrepareBuiltinTargets();
         this.ValidateVirtualDeclarations();
         this.ValidateLayoutFragments();
@@ -303,14 +307,15 @@ public sealed partial class Binding
         // Constraints and headers, and a stored Property's left bodies and accessors (with the bodies, BindStoredParts). The order is the
         // rule; a read before the publication by no ordered step is G2427's to note (PLAN G2427).
         this.PublishFormations();
-        this.BindHeaders(InferredRank);
+        this.BindLaterHeaders(InferredRank);
         this.PrepareStorage();
         // SPEC 5.7, 15.3.5: the slots' requirements exist before inline layouts substitute instances.
         this.ComputeSlotProperties();
         // SPEC 15.3.4, 9.3 (DECISIONS BU-264; PLAN G2426): a body's function may name a body local in its Constraints and header, whose
         // declaration then binds in its body, after the formations are published and the slots solved.
         this.BindBodyFunctionConstraints();
-        this.BindHeaders(BodyRank);
+        this.BindLaterHeaders(BodyRank);
+        this.laterHeaders.Clear();
         this.ValidateInlineLayouts();
         this.ValidateLibraryImports(); // Reads the C-layout fact and the prepared storage (SPEC 22.6).
         this.ValidateSignatures();
@@ -331,15 +336,37 @@ public sealed partial class Binding
         return true;
     }
 
-    // The headers of one rank, in declaration order.
-    private void BindHeaders(int rank)
+    // DeclarationRank's headers, in declaration order; a later rank's symbol goes to laterHeaders. The pass's function and Property nodes
+    // and their ranks are the Index's, so no later step adds one.
+    private void BindDeclarationHeaders()
     {
+        this.laterHeaders.Clear(); // A run that VerifyEarlyReads or a throw ended left its own.
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (HirTables.Symbol(this.nodes[i]) is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol && ReferenceEquals(symbol.Declaration, this.nodes[i]) &&
-                HeaderRank(symbol) == rank)
+            if (HirTables.Symbol(this.nodes[i]) is not { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol || !ReferenceEquals(symbol.Declaration, this.nodes[i]))
+            {
+                continue;
+            }
+
+            if (HeaderRank(symbol) == DeclarationRank)
             {
                 this.BindHeader(symbol);
+            }
+            else
+            {
+                this.laterHeaders.Add(symbol);
+            }
+        }
+    }
+
+    // One later rank's headers, in declaration order.
+    private void BindLaterHeaders(int rank)
+    {
+        for (var i = 0; i < this.laterHeaders.Count; i++)
+        {
+            if (HeaderRank(this.laterHeaders[i]) == rank)
+            {
+                this.BindHeader(this.laterHeaders[i]);
             }
         }
     }

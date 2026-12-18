@@ -411,9 +411,9 @@ public sealed partial class Binding
             for (var i = 0; i < this.nodes.Count; i++)
             {
                 var node = this.nodes[i];
-                if (node is FunctionKoto function && pass != 1)
+                if (node is FunctionKoto function)
                 {
-                    if (!BodyFunction(function))
+                    if (pass != 1 && function.TypeConstraints.Count != 0 && !BodyFunction(function))
                     {
                         this.BindFunctionConstraints(function, pass); // A body's function's: BindBodyFunctionConstraints.
                     }
@@ -487,18 +487,18 @@ public sealed partial class Binding
         var uses = this.projectionUses.Count;
         for (var pass = 0; pass < 3; pass += 2)
         {
-            for (var i = 0; i < this.nodes.Count; i++)
+            for (var i = 0; i < this.laterHeaders.Count; i++)
             {
-                if (this.nodes[i] is FunctionKoto function && BodyFunction(function))
+                if (this.laterHeaders[i].Declaration is FunctionKoto function)
                 {
                     this.BindFunctionConstraints(function, pass);
                 }
             }
         }
 
-        for (var i = 0; i < this.nodes.Count; i++)
+        for (var i = 0; i < this.laterHeaders.Count; i++)
         {
-            if (this.nodes[i] is FunctionKoto function && function.TypeConstraints.Count != 0 && BodyFunction(function))
+            if (this.laterHeaders[i].Declaration is FunctionKoto { TypeConstraints.Count: not 0 } function)
             {
                 this.ExpandScopeContractPremises(this.scopes[function]);
             }
