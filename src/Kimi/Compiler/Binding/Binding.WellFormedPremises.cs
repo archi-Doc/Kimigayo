@@ -469,9 +469,12 @@ public sealed partial class Binding
 
             if (step == 1)
             {
-                // SPEC 15.2.3, 15.6.1 (PLAN G2134): an abstract Type's owned atom, stored in every case. A body's inferred Type takes no
-                // atom step: the expression that formed it relates its atom (a call's result obligation, a premise, a finite Borrow, a
-                // Field read under its holder's published well-formedness), and its walk would state that relation twice. A held
+                // SPEC 15.2.3, 15.6.1 (PLAN G2134): an abstract Type's owned atom, stored in every case. A body's inferred Type takes the
+                // atom step only beside no evidence: the expression that formed its initializer relates the atom (a call's result
+                // obligation, a premise, a finite Borrow, a Field read under its holder's published well-formedness), but a raw Borrow
+                // states nothing (NextPart drops that evidence: EndsAtAnchor), nor does a value that the binding's Type is not read from (a
+                // Pattern binding, a for slot, a Closure's carried binding; PLAN G2439). A projection's atom takes none there until the
+                // body's rows keep it whole: RelateProjections replaces its row by its parts' rows, which its own premise does not prove. A held
                 // callable signature's part stores none (SPEC 15.2.3: a callable signature alone stores only its fixed Origins), nor does
                 // a part read in a bound projection's binding (Projection; PLAN G2227): the binding is its subject's Type, the caller's,
                 // whose atoms the projection's own question stands for (one obligation, one record: M's joint triage J1). An
@@ -480,7 +483,8 @@ public sealed partial class Binding
                 // or is quantified (FixedNodes: no instance images an Origin inside an atom), by SPEC 15.2.3's forward implication, as
                 // RetainParts gives them (atoms included): its Origin arguments and what its subject and its Contract reference store
                 // (StoredParts), each an end that CallBound images.
-                var asked = this.subject != WellFormedSubject.InferredType && !frame.Signature && frame.Projection is null;
+                var asked = (this.subject != WellFormedSubject.InferredType || (argument is null && type.Kind != BoundTypeKind.AssociatedProjection)) &&
+                    !frame.Signature && frame.Projection is null;
                 if (type.Kind == BoundTypeKind.AssociatedProjection)
                 {
                     if (asked && this.subject == WellFormedSubject.Bounds && argument is null && !this.binding.FixedNodes(type, this.comparison))

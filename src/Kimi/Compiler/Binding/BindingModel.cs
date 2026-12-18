@@ -694,7 +694,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool carriesOrigin;
     private readonly bool carriesRawOrigin;
     private readonly bool storesOrigin;
-    private readonly bool storesWritten; // StoresOrigin without abstract Types' owned atoms: what RelatesOrigin and FormsRelation read.
+    private readonly bool storesWritten; // StoresOrigin without abstract Types' owned atoms: what RelatesOrigin reads.
     private readonly bool formsRelation;
     private readonly bool carriesOriginOrSlot;
     private readonly bool containsParameter;
@@ -761,7 +761,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             raw |= components[i].carriesRawOrigin;
             stores |= components[i].storesOrigin;
             written |= components[i].storesWritten;
-            relation |= components[i].formsRelation || (layer && components[i].storesWritten);
+            relation |= components[i].formsRelation || (layer && components[i].storesOrigin);
             slot |= components[i].carriesOriginOrSlot;
             parameter |= components[i].containsParameter;
             pair = MergeBinders(pair, components[i].pairLayerBinders);
@@ -977,9 +977,8 @@ public sealed class BoundType : IEquatable<BoundType?>
 
     /// <summary>Gets a value indicating whether the well-formedness of this Type or a nested component may relate two Origins (SPEC
     /// 15.6.1): it has an Origin argument, which its declaration's clauses may relate (15.3.3), or a layer with an outer Origin over a
-    /// component that stores a written one or a pair's <c>o</c>; an abstract Type's owned atom is related by the expression that formed
-    /// an inferred Type, never by its walk (PLAN G2134), and so is the formation of a Type without Origin arguments (<c>Z&lt;T&gt;</c>;
-    /// O-757 (A)), which the forming expression proves.</summary>
+    /// component that stores one (<see cref="StoresOrigin"/>, an abstract Type's owned atom included; SPEC 15.2.3). The formation of a Type
+    /// without Origin arguments (<c>Z&lt;T&gt;</c>; O-757 (A)) alone gives none: the forming expression proves it.</summary>
     /// <remarks>Gates the walk of a body's inferred Types: <c>ref/i32</c> and an <c>Option</c> or a Tuple of it relate nothing.</remarks>
     internal bool FormsRelation => this.formsRelation;
 
