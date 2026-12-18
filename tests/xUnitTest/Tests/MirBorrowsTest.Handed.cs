@@ -380,10 +380,11 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.6.4 (PLAN G2484): st puts z's borrow, which E hides from f, in a slot that f gives it, and f may then write x, or what a handed
-    // callable makes of x, through it into z's storage: n's write while z is read after is invalid. "Can hold a value of its Type, of a part
-    // it holds by value, or a borrow formed through it": z's storage holds no borrow of z, so z is free again when f returns (each row's
-    // second line; the `h` rows beside an input whose storage holds the same Type). "From which the callee's body may form that input": f
-    // builds an Option slot (`.None`) and forms a borrow slot from another input (g); without one no body calls st and z keeps nothing.
+    // callable makes of x, through it into z's storage: n's write while z is read after is invalid. "Where it can hold, their Origins set
+    // aside, a value that such a read gives, a part that value holds by value or a borrow formed through it": z's storage holds no borrow of
+    // z, so z is free again when f returns (each row's second line; the `h` rows beside an input whose storage holds the same Type). "From
+    // which the callee's body may form that input": f builds an Option slot (`.None`) and forms a borrow slot from another input (g);
+    // without one no body calls st and z keeps nothing.
     // Fail-before on 209a83e99: the invalid rows accepted; on 342db25a4: the valid ones refused.
     [Theory]
     [InlineData("Option<BORROW>", "", "", "n = 3\n    let r = z@follow", "ComparisonLoanConflict_Kd n = 3")] // sl-typ-opt-val

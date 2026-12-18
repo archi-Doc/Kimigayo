@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
@@ -28,7 +29,7 @@ public sealed partial class Binding
     private readonly List<(BoundType? Declared, int Callable, StorageRetention? Row, BoundType? Stored)> retentionValues = new(); // Stored: the instance's Type that the row gives (null: the Abstract entry, or no row).
     private readonly List<bool[]?> retentionBars = new(); // Per value with a row and argument of its callable: whether the value's Type can hold no own value that stands one read through the argument (Bar).
     private readonly List<RetentionKind[]> retentionKeeps = new(); // Per value: what it keeps in itself, one read below and deeper (In, Below, Deep; each per input).
-    private readonly List<(int Callable, int Argument, int Value, int Reads, int Depth)> retentionLinks = new(); // A value at `Reads` reads is a part of an argument's Type at `Depth` (Meets).
+    private readonly List<(int Argument, int Value, int Reads, int Depth)> retentionLinks = new(); // A value at `Reads` reads is a part of an argument's Type at `Depth` (Meets).
     private readonly List<(int Callable, BoundType Declared, bool Hidden, int Lift, RetentionKind[] Keep)> retentionArgs = new(); // Per callable and argument (a bound's receiver first, its parameter 0, whose record's input 0 lies Lift reads up), what the body may pass there; then per lent place, of one level, what may be written there (Hidden: in what the abstract Type Declared hides).
     private readonly List<(int Value, BoundType Part)> retentionBehind = new(); // The values without a declared Type that stand in what an input's abstract part Part hides.
     private readonly List<(int Callable, int Start)> retentionComposed = new(); // Per callable with a record: its list index, first argument.
@@ -148,11 +149,7 @@ public sealed partial class Binding
         this.Links(inputs);
         for (var changed = true; changed;)
         {
-            changed = false;
-            foreach (var (k, start) in this.retentionComposed)
-            {
-                changed |= this.Give(k, start, inputs);
-            }
+            changed = this.Give(inputs);
         }
     }
 
@@ -280,12 +277,13 @@ public sealed partial class Binding
         this.retentionKeeps.Add(keep);
     }
 
-    // SPEC 15.6.4 ("where it can hold a value of its Type, of a part it holds by value, or a borrow formed through it"): a record's Content
-    // joins every read through an argument, so per value and argument this says whether what stands one read through it can be, or lend, a
-    // part of the value's Type (Gives). Where it cannot (true), an input's own value there gives what a read through it carries (GiveInto):
-    // a borrow that a callable puts in its output slot is no content of the storage it refers to. The instance's Types decide, compared as
-    // the callable's record is (retentionErased, Fits: its implementation sees each abstract part, BU-66), and only where the declared
-    // parameter, by whose reads the composition counts, hides nothing down to that read (what an abstract part hides may stand deeper).
+    // SPEC 15.6.4 (what a read through an argument carries stands "where it can hold, their Origins set aside, a value that such a read
+    // gives, a part that value holds by value or a borrow formed through it"): a record's Content joins every read through an argument, so
+    // per value and argument this says whether what stands one read through it can be, or lend, a part of the value's Type (Gives). Where it
+    // cannot (true), an input's own value there gives what a read through it carries (GiveInto): a borrow that a callable puts in its output
+    // slot is no content of the storage it refers to. The instance's Types decide, compared as the callable's record is (retentionErased,
+    // Fits: its implementation sees each abstract part, BU-66), and only where the declared parameter, by whose reads the composition counts,
+    // hides nothing down to that read (what an abstract part hides may stand deeper).
     private void Bar()
     {
         (var erased, this.retentionErased) = (this.retentionErased, true);
@@ -446,12 +444,12 @@ public sealed partial class Binding
     {
         for (var a = 0; a < this.retentionArgs.Count; a++)
         {
-            var (callable, declared, hidden, lift, taken) = this.retentionArgs[a];
+            var (_, declared, hidden, lift, taken) = this.retentionArgs[a];
             foreach (var (x, part) in this.retentionBehind)
             {
                 if (hidden && this.Identical(part, declared, this.retentionViews.Kept))
                 {
-                    this.retentionLinks.Add((callable, a, x, 0, 0));
+                    this.retentionLinks.Add((a, x, 0, 0));
                 }
             }
 
@@ -476,7 +474,7 @@ public sealed partial class Binding
                         var depth = this.retentionPartList[q].Reads + lift;
                         if ((depth == 0 || taken.Length > inputs) && this.Meets(this.retentionPartList[p].Part, this.retentionPartList[q].Part))
                         {
-                            this.retentionLinks.Add((callable, a, x, this.retentionPartList[p].Reads, depth));
+                            this.retentionLinks.Add((a, x, this.retentionPartList[p].Reads, depth));
                         }
                     }
                 }
@@ -484,43 +482,56 @@ public sealed partial class Binding
         }
     }
 
-    // One round for callable k (design-t 5.4): its arguments from their links, then its result and the arguments it writes from its
-    // record's rows; whether a value grew.
-    private bool Give(int k, int start, int inputs)
+    // One round (design-t 5.4): each argument from its links, then each callable's result and the arguments it writes from its record's
+    // rows; whether a value grew. The order within a round leaves the least fixpoint unchanged (every step is a monotone join).
+    private bool Give(int inputs)
     {
-        var record = this.retentionHanded[k].Record!;
-        var count = TyCtxt.Inputs(this.retentionHanded[k].Declared!).Length;
         var changed = false;
-        foreach (var (callable, argument, value, reads, depth) in this.retentionLinks)
+        foreach (var (argument, value, reads, depth) in this.retentionLinks)
         {
-            if (callable != k)
-            {
-                continue;
-            }
-
             var (arg, keep) = (this.retentionArgs[argument].Keep, this.retentionKeeps[value]);
-            for (var i = 0; i < inputs; i++)
+            for (var level = 0; level * inputs < arg.Length && (keep.Length > inputs || level + reads == 0); level++)
             {
-                for (var level = 0; level < arg.Length / inputs; level++)
+                // Lift: d layers down puts In at level d, the rest below it (Read's levels, one row at a time).
+                changed |= JoinRow(arg.AsSpan(Math.Min(level + depth, 2) * inputs, inputs), keep.AsSpan(Math.Min(level + reads, 2) * inputs, inputs));
+            }
+        }
+
+        foreach (var (k, start) in this.retentionComposed)
+        {
+            var count = TyCtxt.Inputs(this.retentionHanded[k].Declared!).Length;
+            for (var x = inputs; x < this.retentionValues.Count; x++)
+            {
+                if (this.retentionValues[x] is { Callable: var callable, Row: { } row } && callable == k)
                 {
-                    // Lift: d layers down puts In at level d, the rest below it.
-                    var given = Read(keep, inputs, level, i, reads);
-                    ref var slot = ref arg[(Math.Min(level + depth, 2) * inputs) + i];
-                    changed |= (given & ~slot) != 0;
-                    slot |= given;
+                    changed |= this.GiveInto(this.retentionKeeps[x], row, this.retentionBars[x], start, count, inputs);
                 }
             }
         }
 
-        for (var x = inputs; x < this.retentionValues.Count; x++)
+        return changed;
+    }
+
+    // Joins a row of what a value keeps into a row of an argument (Give's links), a vector at a time; whether it grew.
+    private static bool JoinRow(Span<RetentionKind> into, ReadOnlySpan<RetentionKind> from)
+    {
+        var to = MemoryMarshal.AsBytes(into);
+        var by = MemoryMarshal.AsBytes(from);
+        var (grew, tail, i) = (Vector<byte>.Zero, 0, 0);
+        for (; i + Vector<byte>.Count <= to.Length; i += Vector<byte>.Count)
         {
-            if (this.retentionValues[x] is { Callable: var callable, Row: { } row } && callable == k)
-            {
-                changed |= this.GiveInto(this.retentionKeeps[x], row, this.retentionBars[x], start, count, inputs);
-            }
+            var (slot, given) = (new Vector<byte>(to[i..]), new Vector<byte>(by[i..]));
+            grew |= Vector.AndNot(given, slot);
+            (slot | given).CopyTo(to[i..]);
         }
 
-        return changed;
+        for (; i < to.Length; i++)
+        {
+            tail |= by[i] & ~to[i];
+            to[i] |= by[i];
+        }
+
+        return tail != 0 || grew != Vector<byte>.Zero;
     }
 
     // Joins what a record's row gives (Value: an argument and a read of it; Content: a read; Chain: two) into a value in itself, an own
