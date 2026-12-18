@@ -28,8 +28,10 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<RetentionKey, Binding.SharedLendingFact> sharedLending = new();
 
     // SPEC 8.13.2's bound of a verified specialization's body (Binding.SpecializationBound), per specialization, with the same lifetime: it
-    // is a record of the memo above; with the two questions its check asks (Binding.Keeps, StatedParts).
+    // is a record of the memo above; with the stated Types its check reads (Binding.StatedSignature) and the two questions it asks
+    // (Binding.Keeps, StatedParts).
     private readonly Dictionary<BindingSymbol, SpecializationBound?> specializationBounds = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<(BindingSymbol Function, int Slot), BoundType?> statedSignatures = new();
     private readonly Dictionary<(Binding.Specialization Key, StatedPart Value, bool Lent, StatedPart Place), StatedFit> statedFits = new();
     private readonly Dictionary<(BoundType Type, BindingSymbol Function, BindingSymbol Others, BoundType Other), StatedPart[]> statedParts = new();
 
@@ -100,7 +102,10 @@ internal sealed partial class TyCtxt
         return known ? fit : this.statedFits[asked] = binding.Keeps(bound, value, lent, place);
     }
 
-    internal bool Converts(BoundType value, bool lent, BoundType place) => binding.Converts(null, value, lent, place);
+    internal StatedFit Converts(BoundType value, bool lent, BoundType place) => binding.Converts(null, value, lent, place);
+
+    internal BoundType? StatedSignature(BindingSymbol function, int slot)
+        => this.statedSignatures.TryGetValue((function, slot), out var type) ? type : this.statedSignatures[(function, slot)] = binding.StatedSignature(function, slot);
 
     internal StatedPart[] StatedParts(BindingSymbol function, BoundType type, BindingSymbol others, BoundType other)
         => this.statedParts.TryGetValue((type, function, others, other), out var parts) ? parts
@@ -422,6 +427,7 @@ internal sealed partial class TyCtxt
         this.retentions.Clear();
         this.sharedLending.Clear();
         this.specializationBounds.Clear();
+        this.statedSignatures.Clear();
         this.statedFits.Clear();
         this.statedParts.Clear();
         this.handedCallables.Clear();

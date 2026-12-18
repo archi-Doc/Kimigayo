@@ -108,6 +108,30 @@ public sealed partial class MirBorrowsTest
             $"func pick<{slots}>(o: ref/{open} during q, e: ref/{written} during q) -> ref/{written} during q => e\n" +
             $"specialize func pick<{key}>(o: ref/{written} during q, e: ref/{written} during q) -> ref/{written} during q => o\npublic func main() => ()\n"));
 
+    // SPEC 8.2.3, 8.13.2 ("read as for the original's own checking"), 15.6.4: the original's Types are read with its identity premises
+    // (Binding.StatedSignature): under `T is i32` a `ref/Tag<T>` is a `ref/Tag<i32>`, under `T is (U, i32)` a borrow of `a.0` is a `ref/U`,
+    // so a body that gives what the premise makes one Type, or repeats the original's, is accepted, in either declaration order. Without
+    // the premise, or with it on a slot that the value's Type does not name, the error stays; where the part is no U (`Tag<U>`'s `n`), the
+    // limit: the record keeps what a read through `a` carries, and a `Tag<U>` may hold a Loan by its Type (HoldsNoLoan).
+    [Theory]
+    [InlineData("T is i32", "func pick<T>(o: ref/Tag<T> during q, e: ref/Tag<i32> during q) -> ref/Tag<i32> during q", "e", "specialize func pick<i32>(o: ref/Tag<i32> during q, e: ref/Tag<i32> during q) -> ref/Tag<i32> during q => o", "")]
+    [InlineData("T is i32", "func pick<T>(o: ref/Tag<T> during q, e: ref/Tag<i32> during q) -> ref/Tag<i32> during q", "o", "specialize func pick<i32>(o: ref/Tag<i32> during q, e: ref/Tag<i32> during q) -> ref/Tag<i32> during q => o", "")]
+    [InlineData("T is i32", "func pick<T, length M>(t: T, o: ref/[M of i32] during q, e: ref/[2 of i32] during q) -> ref/[2 of i32] during q", "e", "specialize func pick<i32, 2>(t: i32, o: ref/[2 of i32] during q, e: ref/[2 of i32] during q) -> ref/[2 of i32] during q => o", "IncompatibleContractImplementation_Kd o")]
+    [InlineData("T is (U, i32)", "func pick<T, U>(a: ref/T during q, b: ref/U during q) -> ref/U during q", "b", "specialize func pick<(i32, i32), i32>(a: ref/(i32, i32) during q, b: ref/i32 during q) -> ref/i32 during q => a@follow.0@ref", "")]
+    [InlineData("T is (U, i32)", "func pick<T, U>(a: ref/T during q, b: ref/U during q) -> ref/U during q", "a@follow.0@ref", "specialize func pick<(i32, i32), i32>(a: ref/(i32, i32) during q, b: ref/i32 during q) -> ref/i32 during q => a@follow.0@ref", "")]
+    [InlineData("T is (i32, U)", "func pick<T, U>(a: ref/T during q, b: ref/U during q) -> ref/U during q", "b", "specialize func pick<(i32, i32), i32>(a: ref/(i32, i32) during q, b: ref/i32 during q) -> ref/i32 during q => a@follow.1@ref", "")]
+    [InlineData("T is ((U, i32), i32)", "func pick<T, U>(a: ref/T during q, b: ref/U during q) -> ref/U during q", "b", "specialize func pick<((i32, i32), i32), i32>(a: ref/((i32, i32), i32) during q, b: ref/i32 during q) -> ref/i32 during q => a@follow.0.0@ref", "")]
+    [InlineData("T is Tag<U>", "func pick<T, U>(a: ref/T during q, b: ref/U during q) -> ref/U during q", "b", "specialize func pick<Tag<i32>, i32>(a: ref/Tag<i32> during q, b: ref/i32 during q) -> ref/i32 during q => a@follow.n@ref", "Unsupported_Kd a@follow.n@ref")]
+    [InlineData("T is Bx<U>", "func pick<T, U>(a: ref/T during q, b: ref/U during q) -> ref/U during q", "b", "specialize func pick<Bx<i32>, i32>(a: ref/Bx<i32> during q, b: ref/i32 during q) -> ref/i32 during q => a@follow.v@ref", "")]
+    [InlineData("", "func pick<T, U>(a: ref/T during q, b: ref/U during q) -> ref/U during q", "b", "specialize func pick<(i32, i32), i32>(a: ref/(i32, i32) during q, b: ref/i32 during q) -> ref/i32 during q => a@follow.0@ref", "IncompatibleContractImplementation_Kd a@follow.0@ref")]
+    public void AnOriginalsIdentityPremiseIsReadByItsSpecialization(string premise, string header, string given, string specialization, string records)
+    {
+        var original = $"{header}\n{(premise.Length > 0 ? $"    {premise}\n" : string.Empty)}    return {given}\n";
+        string Of(string first, string second) => Records("struct Tag<U>\n    public var n: i32\n    public init(n: i32) => self.n = n\nstruct Bx<T>\n    public var v: T\n" +
+            $"    public init(v: T) => self.v = v@move\n{first}{second}public func main() => ()\n");
+        Assert.Equal((records, records), (Of(original, specialization + "\n"), Of(specialization + "\n", original)));
+    }
+
     // SPEC 8.13.2, 15.6.4: what a callable that a helper is handed may give counts for the helper's result, held by a Tuple, a struct or an
     // Array as by itself: a Closure that captures `e` gives what the contract keeps from the result, one that captures o alone what it lets.
     [Theory]

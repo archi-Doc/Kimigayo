@@ -12,7 +12,10 @@ namespace Kimi.Compiler;
 //   part of an output may keep a value stated as a part of an argument, or a borrow formed there, at every key under which the
 //   specialization may run (Keeps over StatedParts, by their declared Types); and the parts of a declared Type beside another statement of it
 //   (StatedParts, over the one walker Parts).
-// - Outputs: TyCtxt.SpecializationBound, Keeps and StatedParts, which memoize them with the retentions, and Converts; A5 is the one reader.
+// - Inputs: a declaration's stated Types as its own body sees them, read with its identity premises (StatedSignature, over Viewed, SPEC
+//   8.2.3: DeclareSignature's reading, so the record and the parts agree); every question here and in A5 reads the original through it.
+// - Outputs: TyCtxt.SpecializationBound, StatedSignature, Keeps and StatedParts, which memoize them with the retentions, and Converts, each
+//   decided only where no limit was read (Decided); A5 is the one reader.
 // - Invariants: an open slot takes the same slot alone, so the one Type test is Identical, asked per part: CanHold answers yes for any value at
 //   an open slot and for a whole that holds the part somewhere.
 // - Prohibitions: no body read (A5 measures what the body gives, MirBorrows.Inputs), no Origin judged and no record of its own.
@@ -43,7 +46,7 @@ public sealed partial class Binding
         var inside = ((value.Place | place.Place) & StatedPlace.Inside) != 0;
         if (given.VariesByInstance && !kept.VariesByInstance)
         {
-            return this.Decided(this.Converts(bound.Original, given, lent, kept)) switch
+            return this.Converts(bound.Original, given, lent, kept) switch
             {
                 StatedFit.Refused when !inside => StatedFit.Refused,
                 StatedFit.Permitted when NamesAtom(bound.Key, given) => StatedFit.Permitted,
@@ -56,21 +59,39 @@ public sealed partial class Binding
     }
 
     // Whether a place can hold a value of a Type, a borrow formed through it or (`lent`) a borrow formed at it, by any conversion: CanHold's fit
-    // between two parts, of the instance (no function) or as a declaration states them.
-    internal bool Converts(BindingSymbol? function, BoundType value, bool lent, BoundType place)
+    // between two parts, of the instance (no function) or as a declaration states them; past a limit, undecided.
+    internal StatedFit Converts(BindingSymbol? function, BoundType value, bool lent, BoundType place)
     {
         this.ResetRetention();
         var view = new RetentionView(function is null ? null : this.ConstraintScope(function.Declaration), []);
         this.retentionViews = (view, view);
+        bool fits;
         try
         {
-            return Abstract(value) || (!lent && this.HoldsFrom(place, new(value, HoldStep.Inline, HoldContent.Its, HoldFlags.None, null, null), view))
+            fits = Abstract(value) || (!lent && this.HoldsFrom(place, new(value, HoldStep.Inline, HoldContent.Its, HoldFlags.None, null, null), view))
                 || ((lent ? value : this.BorrowReferent(value, out _, out _)) is { } referent && this.BorrowsFrom(place, referent, shared: false, view));
         }
         finally
         {
             this.EndRetention(null);
         }
+
+        return this.Decided(fits);
+    }
+
+    // A function's stated Type at a slot (-1: its result) as its own body sees it (SPEC 8.2.3; 8.13.2: "read as for the original's own
+    // checking"): Viewed in its constraint scope where premises identify Types, so under `T is (U, i32)` a `ref/T` is a `ref/(U, i32)`; null
+    // where a part lies past Viewed's bound: no position is named there, so at most the limit.
+    internal BoundType? StatedSignature(BindingSymbol function, int slot)
+    {
+        var declared = this.types.Signature(function, null, slot, out _);
+        if (declared is null || !HasTypeIdentity(this.ConstraintScope(function.Declaration)))
+        {
+            return declared;
+        }
+
+        var viewed = this.Viewed(declared, out var past);
+        return past ? null : viewed;
     }
 
     internal StatedPart[] StatedParts(BindingSymbol function, BoundType type, BindingSymbol others, BoundType other)

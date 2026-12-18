@@ -125,9 +125,9 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // An input's or the result's declared Type, as the body states it beside the original.
+    // An input's or the result's declared Type, as the body states it beside the original's, read with the original's premises (Binding).
     private StatedPart? Stated(int slot)
-        => types.Signature(this.body.Key.Decl!, null, slot, out _) is { } type ? new(type, 0, types.Signature(this.bound!.Original, null, slot, out _), StatedPlace.None) : null;
+        => types.Signature(this.body.Key.Decl!, null, slot, out _) is { } type ? new(type, 0, types.StatedSignature(this.bound!.Original, slot), StatedPlace.None) : null;
 
     // The parts of a stated part's Type beside the original's statement of it (TyCtxt.StatedParts); none where the original states none.
     private StatedPart[] Below(StatedPart part) => part.Other is null ? [] : types.StatedParts(this.body.Key.Decl!, part.Part, this.bound!.Original, part.Other);
@@ -195,7 +195,7 @@ internal sealed partial class MirBorrows
     private byte Kept(CallRetention record, BindingSymbol function, int input, int output)
     {
         var (kinds, paired) = record.IsLimit || record.IsDeep ? (RetentionKind.None, true) : record.At(input, output);
-        var read = (kinds & RetentionKind.Content) != 0 && !(types.Signature(function, null, input, out _) is { Kind: BoundTypeKind.Semantics, Components: [var to, ..] } && Binding.HoldsNoLoan(to));
+        var read = (kinds & RetentionKind.Content) != 0 && !(types.StatedSignature(function, input) is { Kind: BoundTypeKind.Semantics, Components: [var to, ..] } && Binding.HoldsNoLoan(to));
         if ((kinds & (RetentionKind.Value | RetentionKind.Chain)) != 0)
         {
             return Permitted;
@@ -366,6 +366,8 @@ internal sealed partial class MirBorrows
 
     private bool IsLoose(int set) => this.sets.Contains(set, this.Theta(this.carried - 1));
 
+    // A Place step below a part: of the instance, and of the original's statement as Binding publishes it (Stated, StatedParts: read with its
+    // premises), projected; below a slot that no premise identifies, the slot itself (Inside).
     private StatedPart Step(StatedPart part, MirProjectionKind kind, int arg)
     {
         var below = kind is MirProjectionKind.Index ? Element(part.Part) : this.body.ProjectedType(types, part.Part, kind, arg) ?? Element(part.Part);
@@ -464,12 +466,13 @@ internal sealed partial class MirBorrows
         return kept == Undecided || (answer == 0 && kept == Permitted) ? Undecided : Refused;
     }
 
-    // Whether a part of marked input k, or a borrow formed through it, may become a value of a Type by any conversion.
+    // Whether a part of marked input k, or a borrow formed through it, may become a value of a Type by any conversion: unless Binding refuses
+    // it (Decided: past a limit, it may).
     private bool Converts(int k, BoundType to)
     {
         foreach (var part in this.PartsOf(k))
         {
-            if (types.Converts(part.Part, lent: false, to) || (part.Reads > 0 && types.Converts(part.Part, lent: true, to)))
+            if (types.Converts(part.Part, lent: false, to) != StatedFit.Refused || (part.Reads > 0 && types.Converts(part.Part, lent: true, to) != StatedFit.Refused))
             {
                 return true;
             }
