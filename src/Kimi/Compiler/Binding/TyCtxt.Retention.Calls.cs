@@ -300,9 +300,10 @@ internal sealed partial class TyCtxt
     /// <summary>Gets the parts the handed-callable walks entered (Handed) and the Types HandedFunctions read, for the scaling tests.</summary>
     internal int HandedWork { get; private set; }
 
-    // SPEC 15.6.4, 8.10 (DECISIONS R4-M52, R4-M154): the callables a value of a Type hands a callee's body that holds it, each an erased
-    // callable whose relations its retention adds: every Function Type and held Closure (HandedStep) at any depth of its components, a pair
-    // layer's target included, the Type itself among them; a held Closure is one part, whose captures the body that holds it cannot name.
+    // SPEC 15.6.4, 8.10 (DECISIONS R4-M52, R4-M154): the callables a value of a Type hands a callee's body that holds it: every Function
+    // Type, an erased callable whose relations its retention adds, and held Closure (HandedStep) at any depth of its components, a pair
+    // layer's target included, the Type itself among them; a held Closure is one part, whose captures the body that holds it cannot name:
+    // its reader takes the Function parts of its environment in its place (HandedFunctions).
     // Walked once per interned Type (each part once) and kept until an edit, as the retentions are. `past`: the parts the walk met past
     // HandedBound where Handed asks and never entered within the bound (Binding.Enters), in the order met, so the list may lack a callable
     // in one of them: its reader (HandedFunctions) makes each a subject of the contract's Limit (G408B-17). It names parts and asks no
@@ -729,7 +730,7 @@ internal sealed partial class TyCtxt
     // part only the instance shows (`T := (A) -> B`) by its declaration, a Closure's own parts are its instance's already (BU-60: never
     // instantiated twice), and an erased signature's are its only entries (ErasedRetention). Each part HandedCallables left unentered past
     // HandedBound is a subject (retentionSubjects) in the instance's cases `cases`: every callable the list may lack there is a Function,
-    // which Binding.MayCarry counts as carrying. The list is complete before the computation opens (Binding.HandedPremises reads it).
+    // its own or one a held Closure there holds, which Binding.MayCarry counts as carrying. The list is complete before the computation opens (Binding.HandedPremises reads it).
     private void InstanceParts(ReadOnlySpan<BoundType> inputs, BoundType result, BoundType? declaring, PairCase[] cases)
     {
         var entries = this.retentionBounds.Count;

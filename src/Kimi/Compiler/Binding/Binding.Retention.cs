@@ -462,7 +462,7 @@ public sealed partial class Binding
     // The kept reading of what HandedSignatures found, before the computation opens (PLAN G2301): the declared Types of a callee whose
     // declaration states them (DeclaredTarget; a Closure's own Types are its instance's, BU-60, whose parts TyCtxt.InstanceParts lists,
     // Declared null, never instantiated twice), then each callable's Declared, each in the callee's view (ViewsDeclared: Viewed, SPEC 8.2.3; a part left
-    // unviewed past the bound is a subject, the declared Type, as Viewed publishes it), and the Function parts each holds (TyCtxt.HandedCallables,
+    // unviewed past the bound is a subject, the declared Type, as Viewed publishes it), and the Function parts each holds (TyCtxt.HandedFunctions,
     // its parts past HandedBound subjects), each once in the list, in the callee's terms, which TyCtxt instantiates (HandedInstances). A
     // callable's own signature is no part of it.
     private void DeclaredParts(Koto use, ReadOnlySpan<BoundType> signature, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)

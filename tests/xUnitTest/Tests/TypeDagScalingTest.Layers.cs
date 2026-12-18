@@ -184,7 +184,7 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 15.6.4, PLAN G2311: a held Closure is one part of the handed-callable walk (TyCtxt.HandedStep), and a contract's list reads its
-    // captures once (InstanceParts). c_k captures p = (c_(k-1)@ref, c_(k-1)@ref), so a second reading of a held Closure would double the
+    // captures once (HandedFunctions). c_k captures p = (c_(k-1)@ref, c_(k-1)@ref), so a second reading of a held Closure would double the
     // work at each of 50, 100 and 200 levels, past HandedBound. The work (HandedWork) of the last one's call is the program's less that of
     // the same program without the call: it grows linearly in the levels, over one Function Type that every level captures (`same`) and over
     // a distinct one per level.

@@ -106,8 +106,9 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records($"{head}{indent}let t9 = r@follow\n{indent}y@follow = 5\n{indent}return t9\npublic func main() => ()\n"));
     }
 
-    // SPEC 15.6.4 (PLAN G2311): what a Closure hands its body is what its declaration shows, as a named callee's: a Field's Closure takes x of
-    // an abstract T, which its body cannot call, so r keeps nothing of e where the instance makes T a Function Type (hinstb).
+    // SPEC 15.6.4 (PLAN G2311): a held Closure is no Function entry of the callables a contract hands (TyCtxt.HandedFunctions reads those its
+    // environment holds in its place): a Field's Closure takes x of an abstract T, which its body cannot call, so r keeps nothing of e where
+    // the instance makes T a Function Type (hinstb).
     [Fact]
     public void AClosureHandsNoCallableThatOnlyItsInstanceShows()
         => Assert.Equal(string.Empty, Records("struct H<T, U> {z}\n    T is Owned\n    U is Owned\n" +
