@@ -1178,7 +1178,7 @@ public sealed partial class MirBorrowsTest
     public void AMakersRegionKeepsItsSourcesAtTheCaller(string source, DiagnosticCode code, string context, string? subject)
         => MirTargetSide.Check(source, (code, MirTargetSide.At(context, subject)));
 
-    // SPEC 15.8.2, 15.6.4, 15.6.5, 15.3.6 (DECISIONS R7-M<m>; PLAN G2538): a `let` region of the maker's body with no candidate (y.s) is an
+    // SPEC 15.8.2, 15.6.4, 15.6.5, 15.3.6 (DECISIONS R7-M444; PLAN G2538): a `let` region of the maker's body with no candidate (y.s) is an
     // inner node of that body's chains, outlived by each of its sources (x), and the call `mk()` runs that body, so the returned Closure
     // keeps its capture's Loans: `n = ` while g is used later is a Loan conflict (-i), none where g is used first (-v). The result read
     // directly (env) and through a generic `run` (b-run); the maker through two generic forwarders (fwd2) and held in a generic struct's

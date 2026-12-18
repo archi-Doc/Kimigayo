@@ -295,7 +295,7 @@ public sealed partial class RetentionTest
                     "    let get = func [r] () => r\n    let v: ref/i32 during r = apply(get@ref)\n"),
                 "apply"));
 
-    // SPEC 15.8.2, 15.6.5, 15.3.6 (DECISIONS R7-M<m>; PLAN G2538): a `let` region of the maker's body with no candidate (y.s: the `.None`
+    // SPEC 15.8.2, 15.6.5, 15.3.6 (DECISIONS R7-M444; PLAN G2538): a `let` region of the maker's body with no candidate (y.s: the `.None`
     // fixes none) is outlived by its sources in that body, which `mk()` runs, so the returned Closure over k keeps what x holds, the
     // receiver's Content: y.s covariant in its holder (D), contravariant (C) or invariant (E), and through a second such region (y2.s, then
     // y.s). On dev 1e155f64c the call kept none of x's Loans.
