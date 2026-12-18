@@ -45,7 +45,7 @@ public sealed partial class Binding
     private readonly Dictionary<(BoundType Type, BoundType? Written, BoundType? Holder), int> retentionWalked = new(); // Borrows' states, once each, reused.
     private readonly Dictionary<(BoundType Type, HoldStep Reach), int> retentionReaches = new(); // WriteWalk's (Type, reach) depths, reused.
     private readonly List<WrittenPart> retentionWritten = new(); // WrittenParts' answer, reused.
-    private readonly HashSet<(int Input, BoundType Type, bool Written, BoundType? Life, bool Loan, HoldFlags Path)> retentionLent = new(); // Lent's walk, per computation: each input's states met.
+    private readonly HashSet<(int Input, BoundType Type, bool Written, BoundType? Life, BoundType? Whole, bool Loan, HoldFlags Path)> retentionLent = new(); // Lent's walk, per computation: each input's states met.
     private readonly List<Lender> retentionLentLayers = new(); // What Lent met from each input (Lender), up to four runs per input (LentRun, Resume, Crossings, PastCrossings), per computation.
     private readonly Dictionary<(int Input, BoundType Position, PairCase[] Cases), bool> retentionLendAnswers = new(); // Lends' answers per computation, keyed by its view's cases (by reference).
     private LentRuns[] retentionLends = []; // Lent's walk per input of the computation: its runs through no shared layer and past one, each with its crossings.
@@ -405,21 +405,21 @@ public sealed partial class Binding
         var start = this.retentionLentLayers.Count;
         if (layer is { } view && OwnLender(view))
         {
-            this.retentionLentLayers.Add(new(exclusive ? LenderKind.Authority : LenderKind.Shared, view, type, false, HoldFlags.None));
+            this.retentionLentLayers.Add(new(exclusive ? LenderKind.Authority : LenderKind.Shared, view, type, type, false, HoldFlags.None));
         }
 
         if (layer is not { } entry)
         {
-            this.Lent(input, type, written: true, life: null, loan: false, HoldFlags.None);
+            this.Lent(input, type, written: true, life: null, whole: null, loan: false, HoldFlags.None);
         }
         else if (exclusive)
         {
-            this.retentionLentLayers.Add(new(LenderKind.Own, entry, type, false, HoldFlags.None));
-            this.Lent(input, entry.Part!, written: true, type, loan: false, HoldFlags.None);
+            this.retentionLentLayers.Add(new(LenderKind.Own, entry, type, type, false, HoldFlags.None));
+            this.Lent(input, entry.Part!, written: true, type, type, loan: false, HoldFlags.None);
         }
         else
         {
-            this.retentionLentLayers.Add(new(LenderKind.Past, entry, type, false, HoldFlags.None));
+            this.retentionLentLayers.Add(new(LenderKind.Past, entry, type, type, false, HoldFlags.None));
         }
 
         known = known with { Walked = true, Start = start, End = this.retentionLentLayers.Count, Any = this.AnyLends(start, this.retentionLentLayers.Count) };
@@ -457,7 +457,7 @@ public sealed partial class Binding
     {
         if (this.retentionLentLayers[at] is { Kind: LenderKind.Past } past)
         {
-            this.Lent(input, past.Layer.Part!, written: false, past.Life, past.Loan, past.Path);
+            this.Lent(input, past.Layer.Part!, written: false, past.Life, past.Whole, past.Loan, past.Path);
         }
     }
 
@@ -528,10 +528,10 @@ public sealed partial class Binding
         {
             if (written && cross.Life is not null)
             {
-                this.retentionLentLayers.Add(new(LenderKind.Place, cross.Layer, cross.Life, cross.Loan, cross.Path));
+                this.retentionLentLayers.Add(new(LenderKind.Place, cross.Layer, cross.Life, cross.Whole, cross.Loan, cross.Path));
             }
 
-            this.Lent(input, cross.Layer.Part!, written, cross.Life, cross.Loan, cross.Path);
+            this.Lent(input, cross.Layer.Part!, written, cross.Life, cross.Whole, cross.Loan, cross.Path);
         }
     }
 
@@ -540,7 +540,9 @@ public sealed partial class Binding
     // past a shared layer within the last such layer; none for a by-value input's own storage, which the body bounds (SPEC 15.6.5, O-881:
     // an owning raw layer's pointee keeps it); an rc or arc handle states none and changes none, and no step keeps a null Life while it
     // leaves the holder's storage with write authority; SPEC 15.5 with O-878 (R4), O-881 (A): past a raw layer stating no Origin, its
-    // pointee Type), past a Type argument or not
+    // pointee Type) and, lent whole, the Type `whole` (SPEC 15.5, O-943 (A): an exclusive layer reached through no shared layer may be taken out
+    // as `exchange` hands it out, so its own Origin bounds the path: the innermost such layer, where `life` is the outermost; elsewhere they are
+    // one), past a Type argument or not
     // (`loan`) and the marks of what it passed (`path`: such a raw layer, an Empty part), each state once per input (retentionLent). It publishes what it meets onto
     // retentionLentLayers (Lender): what lends by an authority of its own (OwnLender: an abstract part, raw storage a value owns, the
     // object behind a view of an open struct), with write authority or without, a part Binding did not bind and Binding's Limit (an
@@ -555,9 +557,9 @@ public sealed partial class Binding
     // 15.6.4), which hold nothing that lends; past a Type argument too (HoldStep.Loan): it has no Places and grants no access (SPEC
     // 15.3.5), but a `Loan<… during s>` part holds its Loan and keeps its source in use, so a read kept through it is kept where the
     // Loan's Type lends (an iterator's `next`, G2375's revision 1).
-    private void Lent(int input, BoundType type, bool written, BoundType? life, bool loan, HoldFlags path)
+    private void Lent(int input, BoundType type, bool written, BoundType? life, BoundType? whole, bool loan, HoldFlags path)
     {
-        if (!this.retentionLent.Add((input, type, written, life, loan, path)))
+        if (!this.retentionLent.Add((input, type, written, life, whole, loan, path)))
         {
             return;
         }
@@ -565,7 +567,7 @@ public sealed partial class Binding
         var run = this.BodyRun(type, null, null, this.retentionViews.Instantiated.Cases, out var complete);
         if (!complete)
         {
-            this.retentionLentLayers.Add(new(LenderKind.Undecided, default, life, loan, path));
+            this.retentionLentLayers.Add(new(LenderKind.Undecided, default, life, whole, loan, path));
         }
 
         for (var i = run.Start; i < run.End; i++)
@@ -574,15 +576,15 @@ public sealed partial class Binding
             var borrow = Dereference(entry);
             if (borrow || (entry.Step == HoldStep.Loan && this.HeldByValue(type, entry)))
             {
-                this.retentionLentLayers.Add(new(LenderKind.Layer, entry, borrow ? type : entry.Part, loan, path)); // A `Loan<T>` Field states T's own Origin.
+                this.retentionLentLayers.Add(new(LenderKind.Layer, entry, borrow ? type : entry.Part, null, loan, path)); // A `Loan<T>` Field states T's own Origin.
             }
 
             if (OwnLender(entry) && entry.Holds != HoldContent.Owned)
             {
-                this.retentionLentLayers.Add(new(written ? LenderKind.Authority : LenderKind.Shared, entry, life, loan, path));
+                this.retentionLentLayers.Add(new(written ? LenderKind.Authority : LenderKind.Shared, entry, life, whole, loan, path));
                 if (RawStorage(entry) && entry.Part is not null)
                 {
-                    this.retentionLentLayers.Add(new(LenderKind.Cross, entry, life, loan, path)); // Owned storage lives with its holder.
+                    this.retentionLentLayers.Add(new(LenderKind.Cross, entry, life, whole, loan, path)); // Owned storage lives with its holder.
                 }
 
                 continue;
@@ -591,7 +593,7 @@ public sealed partial class Binding
             if (entry.Step is HoldStep.Address)
             {
                 var kind = this.OwnNodesOmit(entry.Part!) ? LenderKind.Unsupported : LenderKind.Cross; // O-889 (A'): until PLAN G2415.
-                this.retentionLentLayers.Add(new(kind, entry, entry.Part, loan, path | HoldFlags.Raw)); // O-878 (R4), O-881 (A): the pointee's own Origins.
+                this.retentionLentLayers.Add(new(kind, entry, entry.Part, entry.Part, loan, path | HoldFlags.Raw)); // O-878 (R4), O-881 (A): the pointee's own Origins.
                 continue;
             }
 
@@ -602,22 +604,23 @@ public sealed partial class Binding
 
             if (entry.Part is not { } part)
             {
-                this.retentionLentLayers.Add(new(LenderKind.Undecided, entry, life, loan, path)); // A part Binding did not bind: any.
+                this.retentionLentLayers.Add(new(LenderKind.Undecided, entry, life, whole, loan, path)); // A part Binding did not bind: any.
                 continue;
             }
 
             // A raw layer met here (a pair's raw case, stepped as no crossing) bounds its pointee by the pointee's own Origins, as Address does
             // (O-878 (R4)).
             var step = EntryStep(entry);
-            var (bound, argument) = ((entry.Flags & HoldFlags.Raw) != 0 ? part : !borrow ? life : step == HoldStep.Shared ? type : life ?? type, loan || entry.Step == HoldStep.Loan);
+            BoundType? Bound(BoundType? outer, bool anew) => (entry.Flags & HoldFlags.Raw) != 0 ? part : !borrow ? outer : anew ? type : outer ?? type;
+            var (bound, taken, argument) = (Bound(life, step == HoldStep.Shared), Bound(whole, written || step == HoldStep.Shared), loan || entry.Step == HoldStep.Loan);
             if (entry.Holds == HoldContent.Owned)
             {
-                this.retentionLentLayers.Add(new(written && StepWrites(step) ? LenderKind.Authority : LenderKind.Shared, entry, bound, argument, path)); // The open object, then what its view shows.
+                this.retentionLentLayers.Add(new(written && StepWrites(step) ? LenderKind.Authority : LenderKind.Shared, entry, bound, taken, argument, path)); // The open object, then what its view shows.
             }
 
             if (!StepWrites(step))
             {
-                this.retentionLentLayers.Add(new(LenderKind.Past, entry, bound, argument, path));
+                this.retentionLentLayers.Add(new(LenderKind.Past, entry, bound, taken, argument, path));
                 continue;
             }
 
@@ -627,10 +630,10 @@ public sealed partial class Binding
             Debug.Assert(!written || bound is not null || (entry.PassesOn && (entry.Flags & HoldFlags.ReadOnly) == 0), "A step out of the holder's storage keeps a null Life with write authority (SPEC 15.6.2, 15.6.5).");
             if (written && bound is not null)
             {
-                this.retentionLentLayers.Add(new(borrow ? LenderKind.Exclusive : LenderKind.Place, entry, bound, argument, path));
+                this.retentionLentLayers.Add(new(borrow ? LenderKind.Exclusive : LenderKind.Place, entry, bound, taken, argument, path));
             }
 
-            this.Lent(input, part, written, bound, argument, path | (entry.Flags & HoldFlags.Empty));
+            this.Lent(input, part, written, bound, taken, argument, path | (entry.Flags & HoldFlags.Empty));
         }
 
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
@@ -773,10 +776,11 @@ public sealed partial class Binding
 
     // What Lent's walk met from an input (SPEC 15.5, 15.6.3): its kind, its entry (the layer for Exclusive and Own), the Type whose own
     // Origins bound a borrow formed on its path (Life; null: no layer, and a null Life read with write authority, Authority, is storage the
-    // body owns; Exclusive, Own and Place never have a null Life), whether it lies past a Type argument (Loan) and the marks of what its path
+    // body owns; Exclusive, Own and Place never have a null Life), the same where the innermost
+    // exclusive layer met with write authority is taken out whole (Whole; null where Life is, and for a Layer, which no path bounds), whether it lies past a Type argument (Loan) and the marks of what its path
     // passed (Path): Raw, a raw layer stating no Origin (SPEC 15.6.4's raw-layer rules cut retention there; O-874's 15.6.4 sentence: they do
     // not limit 15.5's examination), and Empty, a part of which there are none (no Place below it). A step's are those of what lies past it.
-    private readonly record struct Lender(LenderKind Kind, Hold Layer, BoundType? Life, bool Loan, HoldFlags Path);
+    private readonly record struct Lender(LenderKind Kind, Hold Layer, BoundType? Life, BoundType? Whole, bool Loan, HoldFlags Path);
 
     // A value that a handed callable's call writes or is given (WrittenParts), by its Type; undecided where its entries met Binding's Limit
     // (not Complete) or a Limited premise table (Unsupported: PremiseClassesOf).

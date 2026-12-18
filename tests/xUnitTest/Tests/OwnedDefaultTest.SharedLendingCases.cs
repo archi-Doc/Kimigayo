@@ -51,6 +51,8 @@ public partial class OwnedDefaultTest
     [InlineData("day-clear-i", "func clear<s/T>(list: uniq/Array<s/T>, c: ref/Config)\n    s is owner or ref or uniq\n    list.clear()\n", "UnprovenConstraint_Kd uniq/Array<s/T> <- ref/Config")] // SPEC 15.5's `clear` where s is uniq: only the Config may lend what the call writes into list
     [InlineData("day-clear-v", "func clear<T>(list: uniq/Array<T>, c: ref/Config) => list.clear()\n", "")] // T shows no layer
     [InlineData("copy-id", "func p<s/T, U>(c: ref/Config, u: ref/U) -> Array<s/T>\n    U is s/T\n    U is Copy\n    s is owner or ref or uniq\n    return []\n", "UnprovenConstraint_Kd Array<s/T> <- ref/Config")] // M 12-18 19:15: U is Copy is no Semantics premise (8.3.4), so the uniq case is judged
+    [InlineData("day-get-i", "struct Slot<s/T>\n    s is owner or ref or uniq\n    internal var item: s/T\n    public func get(self: uniq/Self, c: ref/Config) -> uniq/(s/T) during self\n        return self.item@uniq\n", "UnprovenConstraint_Kd uniq/Self <- ref/Config")] // day-get-v, I (B 19:05, a blind read pending): where s is uniq the Config alone may lend what the call writes into self's slot (`clear`); the result's record goes, self lends its layer whole (O-943 (A))
+    [InlineData("day-get-or-v", "struct Slot<s/T>\n    s is owner or ref\n    internal var item: s/T\n    public func get(self: uniq/Self, c: ref/Config) -> uniq/(s/T) during self\n        return self.item@uniq\n", "")] // no case shows an exclusive layer in self's storage
     public void EverySemanticsCaseIsJudged(string form, string declaration, string record)
         => Assert.Equal((form, record), (form, SharedLendingRecords(CaseCells + declaration)));
 

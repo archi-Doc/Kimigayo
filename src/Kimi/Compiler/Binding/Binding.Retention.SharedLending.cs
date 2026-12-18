@@ -270,7 +270,7 @@ public sealed partial class Binding
 
     // SPEC 15.5 as the owner's O-853 (I) reads it (DECISIONS R7-M418): an input lends an exclusive position (`layer`, of output `output`'s
     // storage or the result's) on one path of its Lent walk that gives access, Type and lifetime together. Lifetime: the path's bounding
-    // layer (Lender.Life) lasts the position's own Origin, every node of it in the position's closure (marked `stamp`), and storage the body
+    // layer (Lender.Life; for the result and another input's storage Lender.Whole) lasts the position's own Origin, every node of it in the position's closure (marked `stamp`), and storage the body
     // owns lasts none (Lasts); never an Origin the input only shares. Access and Type: an own-authority lender met with write authority, or an exclusive layer met with it (the input's
     // own one included) or a raw layer's pointee, whose storage holds by value a Place of the position's referent, Origins included (IsPlaceOf:
     // a must fact, which hides a row; no Punnable May), lends it through no shared layer, as does an undecided part (it rests on its failure, or Binding's Limit); an
@@ -324,8 +324,8 @@ public sealed partial class Binding
 
                 site = this.OpenRetentionSite(callee, input);
                 (at, refused) = this.RunningLimit();
-                var met = this.Lenders(environment, phase switch { 0 => this.LentRun(input), 1 => this.Crossings(input), _ => this.Resume(input) }, position, marks, stamp);
-                var crossed = phase == 2 ? this.Lenders(environment, this.PastCrossings(input), position, marks, stamp) : default;
+                var met = this.Lenders(environment, phase switch { 0 => this.LentRun(input), 1 => this.Crossings(input), _ => this.Resume(input) }, position, input == output, marks, stamp);
+                var crossed = phase == 2 ? this.Lenders(environment, this.PastCrossings(input), position, input == output, marks, stamp) : default;
                 _ = this.Limited(at, refused);
                 this.Restore(site);
                 punned |= met.Layered;
@@ -375,14 +375,15 @@ public sealed partial class Binding
         }
     }
 
-    // What a run of retentionLentLayers lends a position (`target`, its referent entry) on paths that last it (Lasts), past no Type
+    // What a run of retentionLentLayers lends a position (`target`, its referent entry; `own`: in the storage of the run's own input, which an
+    // exclusive layer taken out whole never counts for, SPEC 15.5 with O-943 (A)) on paths that last it (Lasts), past no Type
     // argument: through no shared layer (an own-authority lender with write authority, an undecided part, or a Place of the referent met
     // with it, IsPlaceOf), past one (an own-authority lender without write authority), each also as met past a raw layer stating
     // no Origin (RawThrough, RawShared: Lender.Path's Raw), whether it met an exclusive layer with write authority (Punned's condition), whether
     // it met a crossing no bound is read for (Unsupported, O-889 (A'), with no Lasts), and whether a layer it met, past no Type argument
     // and no raw layer stating no Origin (SPEC 15.6.4: nothing stored carries those; O-928 (S)), states Origins that last the position
     // (Held: what the position may keep of the input). A step (Past, Cross) and a Layer are no lender.
-    private (bool Through, bool Shared, bool Layered, bool RawThrough, bool RawShared, bool Unsupported, bool Held) Lenders(OriginPremiseEnvironment environment, (int Start, int End) run, in Hold target, int[] marks, int stamp)
+    private (bool Through, bool Shared, bool Layered, bool RawThrough, bool RawShared, bool Unsupported, bool Held) Lenders(OriginPremiseEnvironment environment, (int Start, int End) run, in Hold target, bool own, int[] marks, int stamp)
     {
         var (through, shared, layered, rawThrough, rawShared, unsupported, held) = (false, false, false, false, false, false, false);
         for (var i = run.Start; i < run.End; i++)
@@ -390,32 +391,32 @@ public sealed partial class Binding
             var lender = this.retentionLentLayers[i];
             var raw = (lender.Path & HoldFlags.Raw) != 0;
             unsupported |= lender is { Kind: LenderKind.Unsupported, Loan: false };
-            held = held || (lender is { Kind: LenderKind.Layer, Loan: false } && !raw && this.Lasts(environment, lender, marks, stamp));
-            if (rawThrough || lender.Loan || lender.Kind is LenderKind.Layer or LenderKind.Past or LenderKind.Cross or LenderKind.Unsupported || (through && !raw) || !this.Lasts(environment, lender, marks, stamp))
+            held = held || (lender is { Kind: LenderKind.Layer, Loan: false } && !raw && this.Lasts(environment, lender, lender.Life, marks, stamp));
+            if (rawThrough || lender.Loan || lender.Kind is LenderKind.Layer or LenderKind.Past or LenderKind.Cross or LenderKind.Unsupported || (through && !raw) || !this.Lasts(environment, lender, own ? lender.Life : lender.Whole, marks, stamp))
             {
                 continue;
             }
 
-            var own = lender.Kind is LenderKind.Exclusive or LenderKind.Own;
-            var lends = lender.Kind is LenderKind.Authority or LenderKind.Undecided || ((own || lender.Kind == LenderKind.Place) && this.IsPlaceOf(environment, lender, target));
+            var exclusive = lender.Kind is LenderKind.Exclusive or LenderKind.Own;
+            var lends = lender.Kind is LenderKind.Authority or LenderKind.Undecided || ((exclusive || lender.Kind == LenderKind.Place) && this.IsPlaceOf(environment, lender, target));
             (through, rawThrough) = (through || lends, rawThrough || (lends && raw));
             (shared, rawShared) = (shared || lender.Kind == LenderKind.Shared, rawShared || (lender.Kind == LenderKind.Shared && raw));
-            layered |= own;
+            layered |= exclusive;
         }
 
         return (through, shared, layered, rawThrough, rawShared, unsupported, held);
     }
 
-    // Whether a lender's path lasts a position's Origin: its bounding layer (Lender.Life) where the position's closure (marked `stamp`)
+    // Whether a lender's path lasts a position's Origin: its bounding layer (`bound`: Lender.Life or Whole) where the position's closure (marked `stamp`)
     // reaches every node naming the layer's own value (OwnNodes) but `static`, which lasts every Origin (SPEC 15.6.3; M's C1: a borrow past
     // a shared layer whose Origin is static lasts the position). A path no layer bounds (Life null) met with write authority (Authority) is
     // storage the body owns, a by-value input's own Places, its parts by value and what it owns through an owning raw layer: the body bounds
     // it, so it lasts no Origin of the contract (SPEC 15.5, 15.6.5 with O-881; DECISIONS R7-M<g2416>, superseding R7-M418's null Life that
     // lasts every Origin). Met without write authority (Shared: a handle's payload, which other handles keep past the call, 15.5 ¶1) or not
     // walked (Undecided, which rests the position, SPEC 23.1.2) it lasts every Origin.
-    private bool Lasts(OriginPremiseEnvironment environment, in Lender lender, int[] marks, int stamp)
+    private bool Lasts(OriginPremiseEnvironment environment, in Lender lender, BoundType? bound, int[] marks, int stamp)
     {
-        if (lender.Life is not { } life)
+        if (bound is not { } life)
         {
             return lender.Kind != LenderKind.Authority;
         }
