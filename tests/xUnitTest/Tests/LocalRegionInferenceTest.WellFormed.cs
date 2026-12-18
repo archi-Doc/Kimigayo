@@ -222,6 +222,9 @@ public partial class LocalRegionInferenceTest
         { "owned-join", "func st<T>(x: ref/T during static) -> i32 => 0\nunsafe func f<P>(p: raw/P, c: bool{z}) -> i32\n    unsafe\n        var t = if c => (*p)@ref else => (*p)@ref\n        return st(t)\n", ", z: ref/P during static", "UnprovenOriginRelation_Kd: return st(t)" },
         { "owned-closure", "func of<T>(x: ref/T during q) -> ref/i32 during q => $abort(\"of\")\nunsafe func f<P>(x: ref/i32, p: raw/P{z}) -> ref/i32 during x\n    unsafe\n        let t = (*p)@ref\n        let k = func [t] () => of(t)\n        return k()\n", ", z: ref/P during x", "UnprovenOriginRelation_Kd: return k()" },
 
+        // No raw Borrow: a call owes the solution of its own slot that only a Function Type's input gives (SPEC 15.3.4; OwesSolution; PLAN G2439).
+        { "owned-solution", "struct Sink<T>\n    public let g: (T) -> i32\n    public init(g: (T) -> i32) => self.g = g@move\nfunc f<P>(g: (ref/P during static) -> i32{z}) -> i32\n    let s = Sink.init(g@move)\n    return 0\n", ", y: ref/P during static", "UnprovenOriginRelation_Kd: let s = Sink.init(g@move)" },
+
         // No call: a Closure's omitted result is taken well formed where it is called, and its body states it.
         { "resclo", OpenSlots + "func f(x: ref/i32, w: ref/i32) -> ref/i32 during w\n{z}    let h = func [x] ()\n        var t = D.init(p: .None, q: .None)\n        let z: ref/i32 during t.a = x\n        return t\n    let r = h()\n    let k = func [r] (z: ref/i32 during r.a) -> ref/i32 during r.b => z\n    return k(x)\n", "    origin x outlives w\n", "UnprovenOriginRelation_Kd: return k(x)" },
     };
