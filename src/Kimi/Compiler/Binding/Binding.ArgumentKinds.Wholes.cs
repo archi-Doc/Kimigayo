@@ -180,6 +180,10 @@ public sealed partial class Binding
                 binding.ClosePosition(place);
                 var alone = conflict is ComparisonFailureKind.Position or ComparisonFailureKind.Limit;
                 this.OriginsAlone |= alone;
+                if (type is not null && !late)
+                {
+                    this.Frame.SetWhole(OwnSlot(slot, this.SlotOwner)); // Read by the call contract (SPEC 7.4.4), a refused candidate's too.
+                }
 
                 // SPEC 4.3.1, 10.8 (G378): the formed Type is one of the slot's evidence bindings at a covariant position (polarity 1, nothing
                 // computed); a place differing only in Origins gives none: the standing Type, else its structure, binds as before (C1, G443).

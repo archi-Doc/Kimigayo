@@ -25,6 +25,15 @@ public partial class OwnedDefaultTest
     private const string Reg = "    public func slot(self: ref/Self) -> uniq/(ref/i32 during self.a) during self\n        unsafe\n" +
         "            let p: raw/(ref/i32 during self.a) = Native.next(self.cellar)@raw/(ref/i32)\n            Raw.initialize(p, self.first)\n            return (*p)@uniq\n";
 
+    // G2519's programs (artifacts g2519/p, m-review/p): a Type whose Field is bounded by a meet, and the functions whose input k lends it.
+    private const string MeetQm = "struct Qm {x, y}\n    internal let h: ref/Q0 during (x and y)\n";
+    private const string MeetP = "func p(k: ref/(Qm{k1}) during c, z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u\n";
+    private const string MeetTwo = "func p(k: ref/(Qm{k1}) during c, z: ref/(ref/i32 during a) during u, o: uniq/Option<uniq/(ref/i32 during a) during w> during v) -> uniq/(ref/i32 during a) during u\n";
+    private const string MeetClosure = "func outer(k: ref/(Qm{k1}) during c, z: ref/(ref/i32 during a) during u) -> i32\n    origin k1.x outlives u\n";
+    private const string MeetClosureBody = "    let f = func [k] (z2: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n";
+    private const string MeetPMeet = "func p(k: ref/(Qm{k1}) during c, z: ref/(ref/i32 during a) during (u and w)) -> uniq/(ref/i32 during a) during (u and w)\n    origin k1.x outlives u\n";
+    private const string MeetRecord = "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(Qm{k1}) during c";
+
     // The rest of a contract whose result's exclusive layer no input but the first can lend.
     private const string Lent = "z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n";
     private const string Closed = "z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")"; // Lent as a Closure's literal ends
@@ -318,6 +327,33 @@ public partial class OwnedDefaultTest
         var record = Assert.Single(CompilationTestHelper.BindingErrors(c));
         Assert.Equal("Exclusive lending through shared access requires an Owned referent (SPEC 15.5, 15.2.3); input 1 may lend this exclusive layer only past a shared layer, and ref/i32 during self.a names the Origin self.a, which is not static", record.Note);
     }
+
+    // PLAN G2519 (SPEC 15.5 with 15.3.6's meet): a layer bounded by a meet lasts a position where each part does, though the walk interns the
+    // meet after the position's closure (OriginPremiseClosure.Outlives): k's path through h lasts u, so k may lend the slot of Q0's cellar.
+    // Accepted before at each `-i` row but sigcl-i, whose clause names the meet first (two spellings, one verdict); m-two-i and m-two-rev-i
+    // are one meet asked at two positions in either order, and their `-v` twins state one part only (15.5 ¶4).
+    [Theory]
+    [InlineData("fld-i", MeetQm + MeetP + "    origin k1.x outlives u\n    origin k1.y outlives u\n", MeetRecord)]
+    [InlineData("sigcl-i", MeetQm + MeetP + "    origin (k1.x and k1.y) outlives u\n", MeetRecord)]
+    [InlineData("fld-v", MeetQm + MeetP + "    origin k1.x outlives u\n", "")]
+    [InlineData("nest-i", "struct R0 {m}\n    internal let h: ref/Q0 during m\nstruct Qm {x, y}\n    internal let r: R0 during (x and y)\n" + MeetP + "    origin k1.x outlives u\n    origin k1.y outlives u\n", MeetRecord)]
+    [InlineData("raw-i", "struct Q1 {b}\n    internal let cellar: raw/u8 during self\n    internal let f: ref/i32 during b\nstruct Qm {x, y}\n    internal let h: raw/(Q1 during (x and y))\n" + MeetP + "    origin k1.x outlives u\n    origin k1.y outlives u\n", MeetRecord)]
+    [InlineData("wr-i", MeetQm + "func p(k: ref/(Qm{k1}) during c, z: ref/(ref/i32 during a) during u, o: uniq/Option<uniq/(ref/i32 during a) during u> during v) -> ()\n    origin k1.x outlives u\n    origin k1.y outlives u\n", "UnprovenConstraint_Kd uniq/Option<uniq/(ref/i32 during a) during u> during v <- ref/(Qm{k1}) during c")]
+    [InlineData("ofld-i", "struct Sl {a, s}\n    internal var p: uniq/(ref/i32 during a) during s\n" + MeetQm + "func p(k: ref/(Qm{k1}) during c, o: uniq/(Sl{s1}) during v) -> ()\n    origin k1.x outlives s1.s\n    origin k1.y outlives s1.s\n", "UnprovenConstraint_Kd uniq/(Sl{s1}) during v <- ref/(Qm{k1}) during c")]
+    [InlineData("three-i", "struct Qm {x, y, z}\n    internal let h: ref/Q0 during (x and y and z)\n" + MeetP + "    origin k1.x outlives u\n    origin k1.y outlives u\n    origin k1.z outlives u\n", MeetRecord)]
+    [InlineData("three-v", "struct Qm {x, y, z}\n    internal let h: ref/Q0 during (x and y and z)\n" + MeetP + "    origin k1.x outlives u\n    origin k1.y outlives u\n", "")]
+    [InlineData("relf-i", MeetQm + MeetP + "    origin k1.x outlives k1.y\n    origin k1.y outlives u\n", MeetRecord)]
+    [InlineData("relf-v", MeetQm + MeetP + "    origin k1.x outlives k1.y\n    origin k1.x outlives u\n", "")]
+    [InlineData("rels-v", "struct Qm {x, y}\n    internal let h: ref/Q0 during (x and y)\n    origin x outlives y\n" + MeetP + "    origin k1.x outlives u\n", "")]
+    [InlineData("m-two-i", MeetQm + MeetTwo + "    origin k1.x outlives u\n    origin k1.y outlives u\n    origin k1.x outlives w\n", MeetRecord)]
+    [InlineData("m-two-rev-i", MeetQm + MeetTwo + "    origin k1.x outlives u\n    origin k1.x outlives w\n    origin k1.y outlives w\n", "UnprovenConstraint_Kd uniq/Option<uniq/(ref/i32 during a) during w> during v <- ref/(Qm{k1}) during c")]
+    [InlineData("m-two-v", MeetQm + MeetTwo + "    origin k1.x outlives u\n    origin k1.x outlives w\n", "")]
+    [InlineData("m-clo-i", MeetQm + MeetClosure + "    origin k1.y outlives u\n" + MeetClosureBody, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- func [k] (z2: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")")]
+    [InlineData("m-clo-v", MeetQm + MeetClosure + MeetClosureBody, "")]
+    [InlineData("m-pmeet2-i", MeetQm + MeetPMeet + "    origin k1.y outlives w\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during (u and w) <- ref/(Qm{k1}) during c")]
+    [InlineData("m-pmeet2-v", MeetQm + MeetPMeet, "")]
+    public void AMeetBoundingALendingPathLastsAPositionWhereEachPartDoes(string form, string declaration, string record)
+        => Assert.Equal((form, record), (form, SharedLendingRecords("struct Q0\n    internal let cellar: raw/u8 during self\n" + declaration + "    return $abort(\"x\")\n")));
 
     // Binding's Errors of a program: each code, the text it is at and its related input's text.
     private static string SharedLendingRecords(string declarations)

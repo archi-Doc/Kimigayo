@@ -66,7 +66,7 @@ public sealed partial class Binding
             this.retentionDeclared.Clear();
             this.retentionPast.Clear();
             this.retentionViews = (new(null, []), new(null, view));
-            this.ResetRetention();
+            this.ResetRetention(null);
             environment = this.RentRetention(use);
             return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Types, null, null, null, cases));
         }
@@ -89,7 +89,7 @@ public sealed partial class Binding
         {
             this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, null, view.Cases)), view);
             this.DeclareSignature(DeclaredTarget(callee, null), inputs, result);
-            this.ResetRetention();
+            this.ResetRetention(callee);
             environment = this.RentRetention(use);
             this.CollectOriginResolvers(environment);
             return this.LendingRows(environment, inputs, result, new(callee, use, null, use.Parent, held, receiver, cases));
@@ -110,7 +110,7 @@ public sealed partial class Binding
     private SharedLendingFact LendingRows(OriginPremiseEnvironment environment, ReadOnlySpan<BoundType> inputs, BoundType result, in LendingPremises premises)
     {
         var callee = premises.Callee;
-        var parametric = this.BeginRows(inputs, callee);
+        var parametric = this.BeginRows(inputs);
         this.retentionClosures.Clear();
         this.retentionClosureNodes.Clear();
         this.BeginLent(inputs.Length);
@@ -433,9 +433,10 @@ public sealed partial class Binding
         return (through, shared, layered, rawThrough, rawShared, unsupported, held);
     }
 
-    // Whether a lender's path lasts a position's Origin: its bounding layer (`bound`: Lender.Life or Whole) where the position's closure (marked `stamp`)
-    // reaches every node naming the layer's own value (OwnNodes) but `static`, which lasts every Origin (SPEC 15.6.3; M's C1: a borrow past
-    // a shared layer whose Origin is static lasts the position). A path no layer bounds (Life null) met with write authority (Authority) is
+    // Whether a lender's path lasts a position's Origin: its bounding layer (`bound`: Lender.Life or Whole) where every node naming the
+    // layer's own value (OwnNodes) outlives the position's Origin by the position's closure (marked `stamp`; OriginPremiseClosure.Outlives,
+    // which also answers for a node the walk interned after that closure: `static`, which lasts every Origin, M's C1, and a meet, which
+    // lasts it where each part does, SPEC 15.3.6; PLAN G2519). A path no layer bounds (Life null) met with write authority (Authority) is
     // storage the body owns, a by-value input's own Places, its parts by value and what it owns through an owning raw layer: the body bounds
     // it, so it lasts no Origin of the contract (SPEC 15.5, 15.6.5 with O-881; DECISIONS R7-M<g2416>, superseding R7-M418's null Life that
     // lasts every Origin). Met without write authority (Shared: a handle's payload, which other handles keep past the call, 15.5 ¶1) or not
@@ -454,7 +455,7 @@ public sealed partial class Binding
 
         foreach (var (node, _) in this.OwnNodes(environment, life))
         {
-            if ((node >= marks.Length || marks[node] != stamp) && environment.Closure.Origin(node) is not { Kind: OriginKind.Static } && !(stored && this.lendingStored.Contains(node)))
+            if (!environment.Closure.Outlives(node, marks, stamp) && !(stored && this.lendingStored.Contains(node)))
             {
                 return false;
             }
