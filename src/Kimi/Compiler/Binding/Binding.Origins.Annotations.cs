@@ -23,6 +23,18 @@ public sealed partial class Binding
     // The deferred defaults Final proved this pass (CompletedOrigin's gate: no reading changes while it is 0).
     private int completedDefaults;
 
+    // What a name's lookup finds (OriginTargetOf), one kind per arm of FindOriginCandidate.
+    private enum OriginTargetKind : byte
+    {
+        None,
+        Environment,
+        Duplicate,
+        Set,
+        Scalar,
+        Input,
+        Value,
+    }
+
     // SPEC 15.4.4 (R7-O2 O2-F): `origin` with each deferred slot's atom that Final proved read as `static`, the identity of a meet (so a
     // slot's provisional meet reads as its default), a meet operand by operand; an atom not proven, and any other Origin, as it is. The
     // one completion reading: every reader of an Origin after the slot's resolution passes through it (DeclaredAtUse, SuppliedAtUse,
@@ -141,6 +153,11 @@ public sealed partial class Binding
 
         return null;
     }
+
+    // Whether a literal's scope holds the written entry `name` as a declared binding (an entry the closure header or a formation declared).
+    private static bool DeclaredEntry(BindingScope scope, string name)
+        => scope.Owner is FunctionKoto { IsAnonymous: true } literal && CaptureEntryOf(literal, name) is not null &&
+            scope.Values.GetValueOrDefault(name) is { Kind: BindingSymbolKind.Capture };
 
     private BoundType? BoundInputType(Koto owner, int index)
         => ReferenceEquals(owner, this.closureHeader) && InputType(owner, index) is SyntaxFormKoto { Akind: KotoKind.InferredType }
@@ -395,7 +412,7 @@ public sealed partial class Binding
     // declaration (its Type and clauses) reads its declared Type as it forms and is never demanded from inside it (SPEC 9.3). Asked once,
     // where the name's candidate is found (G230H-6, G230H-8, G230H-11 C-2): a name that a not-ready literal itself declares (its
     // parameter, a body local, set or Origin, a written entry not yet formed), for a header bound ahead of that literal's environment
-    // (AheadOfEnvironment), rests. The name selects nothing, so the header fails there and is bound again at the function's statement
+    // (EnvironmentPending, which it demands), rests. The name selects nothing, so the header fails there and is bound again at the function's statement
     // (BindFunction); a clause keeps that failure (Q-B's class). A formed written entry selects its environment binding, whose Type its
     // entry fixes (SPEC 7.7.2, C-1), and a name of a named function's scope is selected normally (SPEC 9.3, 15.3.4).
     private bool? OriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out TypeSemanticsKoto? repeated)
@@ -414,15 +431,93 @@ public sealed partial class Binding
         scalar = null;
         carrier = null;
         repeated = null;
+        var target = this.OriginTargetOf(name, use, scope);
+        FunctionKoto? formed = null;
+        while (target.Kind == OriginTargetKind.Environment)
+        {
+            formed = target.Scope!.Function!;
+            if (this.FormEnvironment(formed) == DeclState.NotStarted && !DeclaredEntry(target.Scope, name))
+            {
+                return true; // G230H-6: the demand rests; nothing the environment forms is read before it is ready (a formed entry is, C-1).
+            }
+
+            target = this.OriginTargetOf(name, use, scope); // Formed, forming or its entry declared: the lookup reads on.
+        }
+
+        if (target.Forms is { } literal && !ReferenceEquals(literal, formed))
+        {
+            _ = this.FormEnvironment(literal); // AheadOfEnvironment's demand where the entry is already declared: the lookup reads on.
+        }
+
+        var current = target.Scope!;
+        var nameNode = use is MemberAccessKoto member ? member.Left : use;
+        if (target.Kind == OriginTargetKind.Duplicate)
+        {
+            this.Fail(use, BindingFailure.Duplicate);
+            return null;
+        }
+
+        if (target.Kind == OriginTargetKind.Set)
+        {
+            if (target.Symbol is { } setLocal)
+            {
+                this.QueryValueType(setLocal);
+            }
+
+            carrier = this.BindOriginSetType(target.Set!, current);
+            repeated = RepeatedSet(target.Set!) ? target.Set : null;
+            return true;
+        }
+
+        if (target.Kind == OriginTargetKind.Scalar)
+        {
+            scalar = target.Scalar;
+            return true;
+        }
+
+        if (target.Kind == OriginTargetKind.Input)
+        {
+            if (target.Symbol is { } parameter)
+            {
+                HirTables.WriteSymbol(nameNode, parameter);
+            }
+
+            carrier = this.BoundInputType(current.Owner, target.Input) ?? (InputType(current.Owner, target.Input) is { } syntax ? this.BindType(syntax, current) : null);
+            return true;
+        }
+
+        if (target.Kind == OriginTargetKind.Value)
+        {
+            var symbol = target.Symbol!;
+            HirTables.WriteSymbol(nameNode, symbol);
+            if (!ReferenceEquals(symbol.Declaration, OriginOwner(use)))
+            {
+                this.QueryValueType(symbol);
+            }
+
+            carrier = symbol.Type ?? (symbol.Declaration is VariableKoto { TypeKoto: { } type } ? this.BindType(type, current) : null);
+            return true; // An unsuitable nearest candidate never falls through.
+        }
+
+        return false;
+    }
+
+    // FindOriginCandidate's lookup, which demands and writes nothing (one lookup, so a reader that asks only where a name leads reads the
+    // same answer: EntersBody, PLAN G2497): the candidate a name finds and the scope it finds it in, by OriginCandidate's rule. A set of the
+    // use's own Origin owner; else, from the innermost scope out: Environment where that scope holds a candidate and is a literal's whose
+    // environment the owner's header would be bound ahead of (EnvironmentPending; FindOriginCandidate demands it and reads again), a
+    // same-scope conflict (Duplicate), a set (Symbol: the local a local set's name demands), a scalar Origin, an input of the scope's owner
+    // (Symbol: the scope's binding of the name), or a visible local, parameter or capture; else none.
+    private OriginTarget OriginTargetOf(string name, Koto use, BindingScope scope)
+    {
         var owner = OriginOwner(use);
         if (owner is not null && !ReferenceEquals(owner, scope.Owner) &&
             this.originDeclarations.GetValueOrDefault(owner)?.Set(name) is { } localSet)
         {
-            carrier = this.BindOriginSetType(localSet, scope);
-            repeated = RepeatedSet(localSet) ? localSet : null;
-            return true;
+            return new(OriginTargetKind.Set, scope, localSet);
         }
 
+        FunctionKoto? forms = null;
         for (var current = scope; current is not null; current = current.Parent)
         {
             var visibleValue = current.Values.TryGetValue(name, out var competing) &&
@@ -433,40 +528,35 @@ public sealed partial class Binding
             var visibleSet = current.OriginSets?.TryGetValue(name, out var local) == true && OriginOwner(local) is { } localOwner &&
                 (ReferenceEquals(localOwner, owner) || localOwner.Span.End <= use.Span.Start) ? local : null;
             var entry = current.Owner is FunctionKoto { IsAnonymous: true } literal && CaptureEntryOf(literal, name) is not null;
-            if ((entry || visibleValue || set is not null || visibleSet is not null || current.Origins?.ContainsKey(name) == true) &&
-                this.AheadOfEnvironment(owner, current) && !(entry && current.Values.GetValueOrDefault(name) is { Kind: BindingSymbolKind.Capture }))
+            var pending = (entry || visibleValue || set is not null || visibleSet is not null || current.Origins?.ContainsKey(name) == true) &&
+                this.EnvironmentPending(owner, current);
+            if (pending && !DeclaredEntry(current, name))
             {
-                return true; // G230H-6: the demand rests; nothing the environment forms is read before it is ready (a formed entry is, C-1).
+                return new(OriginTargetKind.Environment, current);
             }
+
+            // A written entry the closure header already declared (BindClosureArgument) is read on, after the environment is demanded.
+            forms ??= pending ? current.Function : null;
 
             if (visibleValue && (current.Origins?.ContainsKey(name) == true || set is not null))
             {
-                this.Fail(use, BindingFailure.Duplicate);
-                return null;
+                return new(OriginTargetKind.Duplicate, current) { Forms = forms };
             }
 
             if (set is not null)
             {
-                carrier = this.BindOriginSetType(set, current);
-                repeated = RepeatedSet(set) ? set : null;
-                return true;
+                return new(OriginTargetKind.Set, current, set) { Forms = forms };
             }
 
             if (visibleSet is not null)
             {
-                if (OriginOwner(visibleSet) is { } setOwner && !ReferenceEquals(setOwner, owner) && HirTables.Symbol(setOwner) is { } setLocal)
-                {
-                    this.QueryValueType(setLocal);
-                }
-
-                carrier = this.BindOriginSetType(visibleSet, current);
-                repeated = RepeatedSet(visibleSet) ? visibleSet : null;
-                return true;
+                var demanded = OriginOwner(visibleSet) is { } setOwner && !ReferenceEquals(setOwner, owner) ? HirTables.Symbol(setOwner) : null;
+                return new(OriginTargetKind.Set, current, visibleSet, demanded) { Forms = forms };
             }
 
-            if (current.Origins?.TryGetValue(name, out scalar) == true)
+            if (current.Origins?.TryGetValue(name, out var scalar) == true)
             {
-                return true;
+                return new(OriginTargetKind.Scalar, current, Scalar: scalar) { Forms = forms };
             }
 
             // SPEC 7.2.3 with 15.3.4 (the owner's D-1236 (A)): a parameter the position may not name, a later one in its function's
@@ -481,38 +571,22 @@ public sealed partial class Binding
             {
                 if (InputName(current.Owner, i) == name)
                 {
-                    var nameNode = use is MemberAccessKoto member ? member.Left : use;
-                    if (current.Values.TryGetValue(name, out var parameter))
-                    {
-                        HirTables.WriteSymbol(nameNode, parameter);
-                    }
-
-                    carrier = this.BoundInputType(current.Owner, i) ?? (InputType(current.Owner, i) is { } syntax ? this.BindType(syntax, current) : null);
-                    return true;
+                    return new(OriginTargetKind.Input, current, Symbol: current.Values.GetValueOrDefault(name), Input: i) { Forms = forms };
                 }
             }
 
-            if (current.Values.TryGetValue(name, out var symbol) &&
-                symbol.Kind is BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture)
+            if (competing is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture })
             {
-                // Read again: the environment may have formed it since visibleValue (AheadOfEnvironment's demand, C-1).
-                if (!Visible(symbol))
+                if (!Visible(competing))
                 {
                     continue;
                 }
 
-                HirTables.WriteSymbol(use is MemberAccessKoto member ? member.Left : use, symbol);
-                if (!ReferenceEquals(symbol.Declaration, owner))
-                {
-                    this.QueryValueType(symbol);
-                }
-
-                carrier = symbol.Type ?? (symbol.Declaration is VariableKoto { TypeKoto: { } type } ? this.BindType(type, current) : null);
-                return true; // An unsuitable nearest candidate never falls through.
+                return new(OriginTargetKind.Value, current, Symbol: competing) { Forms = forms };
             }
         }
 
-        return false;
+        return new(OriginTargetKind.None) { Forms = forms };
 
         // The lookup's visibility (VisibleAt; SPEC 15.8.2: the literal's own header never sees its environment bindings), and SPEC 15.4.4's
         // Origin-name rule: a local's own attached clauses and annotation name its declared Type's slots ("in them, `view.source` names the
@@ -861,6 +935,10 @@ public sealed partial class Binding
 
         return null;
     }
+
+    // A lookup's answer (OriginTargetOf): its kind, the scope it ends in, what it names there, and the literal whose environment it
+    // demands before it reads on (Forms: a scope whose written entry the closure header already declared, AheadOfEnvironment's demand).
+    private readonly record struct OriginTarget(OriginTargetKind Kind, BindingScope? Scope = null, TypeSemanticsKoto? Set = null, BindingSymbol? Symbol = null, BoundOrigin? Scalar = null, int Input = 0, FunctionKoto? Forms = null);
 
     /// <summary>The `deferredDefaults` family's one accessor (DECISIONS BU-220): a pass family, a result slot's deferred default
     /// (ProveDefaultOwned), kept in its node's module's NodeColumns at its SyntaxId; absent after a pass until the column's first write.</summary>
