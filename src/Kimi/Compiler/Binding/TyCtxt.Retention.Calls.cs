@@ -27,6 +27,12 @@ internal sealed partial class TyCtxt
     // (ResetRetentions): the declaration check reads it, never the contract (G2348 r4 R4.2).
     private readonly Dictionary<RetentionKey, Binding.SharedLendingFact> sharedLending = new();
 
+    // SPEC 8.13.2's bound of a verified specialization's body (Binding.SpecializationBound), per specialization, with the same lifetime: it
+    // is a record of the memo above; with the two questions its check asks (Binding.Keeps, StatedParts).
+    private readonly Dictionary<BindingSymbol, SpecializationBound?> specializationBounds = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<(Binding.Specialization Key, StatedPart Value, bool Lent, StatedPart Place), StatedFit> statedFits = new();
+    private readonly Dictionary<(BoundType Type, BindingSymbol Function, BindingSymbol Others, BoundType Other), StatedPart[]> statedParts = new();
+
     // Record's fixpoint (PLAN G2301): the records being computed, in Tarjan's order (recordStack), each one's frame while it is computed
     // (recordAt), and the frame whose computation asks (recordAsker; -1: none). Empty between queries; cleared with the memo.
     private readonly List<RecordFrame> recordStack = new();
@@ -66,6 +72,36 @@ internal sealed partial class TyCtxt
             ? this.ContractRetains(runs.Target!, runs.Subst, definition, cases)
             : this.ContractRetains(callee, subst, definition, cases);
     }
+
+    // SPEC 8.13.2: a verified specialization's retention bound, which A5 checks its body against (Binding.SpecializationBound); null for
+    // any other function. Memoized per specialization.
+    internal SpecializationBound? SpecializationBound(BindingSymbol? function)
+    {
+        if (binding.SpecializationOriginal(function) is null)
+        {
+            return null;
+        }
+
+        if (!this.specializationBounds.TryGetValue(function!, out var bound))
+        {
+            this.specializationBounds[function!] = bound = binding.SpecializationBound(function);
+        }
+
+        return bound;
+    }
+
+    internal StatedFit Keeps(SpecializationBound bound, StatedPart value, bool lent, StatedPart place)
+    {
+        var asked = (bound.Key, value with { Reads = 0, Place = value.Place & StatedPlace.Inside }, lent, place with { Reads = 0, Place = place.Place & StatedPlace.Inside });
+        ref var fit = ref CollectionsMarshal.GetValueRefOrAddDefault(this.statedFits, asked, out var known);
+        return known ? fit : this.statedFits[asked] = binding.Keeps(bound, value, lent, place);
+    }
+
+    internal bool Converts(BoundType value, bool lent, BoundType place) => binding.Converts(null, value, lent, place);
+
+    internal StatedPart[] StatedParts(BindingSymbol function, BoundType type, BindingSymbol others, BoundType other)
+        => this.statedParts.TryGetValue((type, function, others, other), out var parts) ? parts
+            : this.statedParts[(type, function, others, other)] = binding.StatedParts(function, type, others, other);
 
     // SPEC 15.6.4, 8.4 (β′, DECISIONS R4-M154): the erased signatures of a Contract's requirements on a Self, each `(inputs) -> result` with
     // Self and the Contract reference's bindings substituted (a function requirement's parameters and result, a Property requirement's
@@ -341,6 +377,9 @@ internal sealed partial class TyCtxt
     {
         this.retentions.Clear();
         this.sharedLending.Clear();
+        this.specializationBounds.Clear();
+        this.statedFits.Clear();
+        this.statedParts.Clear();
         this.handedCallables.Clear();
         this.recordStack.Clear();
         this.recordAt.Clear();

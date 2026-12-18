@@ -30,9 +30,9 @@ public sealed partial class Binding
     private readonly List<(int Callable, int Argument, int Value, int Reads, int Depth)> retentionLinks = new(); // A value at `Reads` reads is a part of an argument's Type at `Depth` (Meets).
     private readonly List<RetentionKind[]> retentionArgs = new(); // Per callable and argument (a bound's receiver first, its parameter 0): what the body may pass there.
     private readonly List<(int Callable, int Start)> retentionComposed = new(); // Per callable with a record: its list index, first argument.
-    private readonly Dictionary<BoundType, (int Start, int Count, bool Cut)> retentionPartRuns = new(ReferenceEqualityComparer.Instance); // Parts, per Type and computation.
-    private readonly List<(BoundType Part, int Reads)> retentionPartList = new();
-    private readonly Dictionary<(BoundType Type, int Reads), int> retentionPartDepths = new(); // Parts' walk: Enters' depths.
+    private readonly Dictionary<(BoundType Type, BoundType? Other), (int Start, int Count, bool Cut)> retentionPartRuns = new(); // Parts, per Type (beside another) and computation.
+    private readonly List<StatedPart> retentionPartList = new();
+    private readonly Dictionary<StatedPart, int> retentionPartDepths = new(); // Parts' walk: Enters' depths.
     private readonly List<BoundType> retentionSites = new(); // Sites' answer, reused.
     private RetentionKind[] retentionGates = []; // Per storage of the walk made and input: what its Whole closures let through (Gate).
     private RetentionKind[] retentionBrought = []; // Bring's row, reused.
@@ -51,7 +51,7 @@ public sealed partial class Binding
     // `lendf-i`, `alias-i` and `n-lendreq-i` are PLAN G2304's and G2307's (T3), `m-v-virt-i` G2311's, and `n-hclo-i` and `ne-hand-i` are
     // closed by G2401's Rule E. Removal: PLAN G2401's held rows (M's `Loan<T>` answer, then H1 rerun). A composed value's part of this kind
     // holds nothing of the composition (Bring, Links); an input's own part is its own value (a raw source's address) and links as any part.
-    private static bool HoldsNoLoan(BoundType part) => part.IsPointer ? StepOf(part) == HoldStep.Address : !part.CarriesAnyOrigin && !part.HasAbstractPart;
+    internal static bool HoldsNoLoan(BoundType part) => part.IsPointer ? StepOf(part) == HoldStep.Address : !part.CarriesAnyOrigin && !part.HasAbstractPart;
 
     // A record's kinds for its input `input` (never indexed past its Kinds: CallRetention.None has none), a pair counted as Value (5.7).
     private static RetentionKind Row(StorageRetention row, int input)
@@ -184,7 +184,7 @@ public sealed partial class Binding
                     var (start, size, _) = this.Parts(value);
                     for (var p = start; p < start + size; p++)
                     {
-                        var (part, reads) = this.retentionPartList[p];
+                        var (part, reads, _, _) = this.retentionPartList[p];
                         if ((x >= inputs && HoldsNoLoan(part)) || !this.StandsIn(part, referent))
                         {
                             continue;
@@ -440,23 +440,27 @@ public sealed partial class Binding
     // the kept one.
     private (int Start, int Count, bool Cut) Parts(BoundType declared) => this.Parts(declared, this.retentionViews.Kept);
 
-    private (int Start, int Count, bool Cut) Parts(BoundType declared, RetentionView view)
+    // Beside another Type (`other`, read in `others`: the same part as another declaration states it), each part comes with its counterpart
+    // there, as Sites pairs two forms of one Type: the entries of one index; below a part the other side leaves open, the open part itself
+    // (StatedPlace.Inside), and where the two forms do not pair, none (TyCtxt.StatedParts, SPEC 8.13.2).
+    private (int Start, int Count, bool Cut) Parts(BoundType declared, RetentionView view, BoundType? other = null, RetentionView others = default)
     {
-        if (this.retentionPartRuns.TryGetValue(declared, out var known))
+        if (this.retentionPartRuns.TryGetValue((declared, other), out var known))
         {
             return known;
         }
 
         this.retentionPartDepths.Clear();
         var start = this.retentionPartList.Count;
-        Walk(declared, 0, 0);
+        Walk(new(declared, 0, other, other is null ? StatedPlace.None : StatedPlace.Writable), 0);
         known = (start, this.retentionPartList.Count - start, Past(this.retentionPartDepths, StorageBound));
-        this.retentionPartRuns.Add(declared, known);
+        this.retentionPartRuns.Add((declared, other), known);
         return known;
 
-        void Walk(BoundType type, int reads, int depth)
+        void Walk(StatedPart at, int depth)
         {
-            ref var shallowest = ref CollectionsMarshal.GetValueRefOrAddDefault(this.retentionPartDepths, (type, reads), out var met);
+            var (type, reads, beside, place) = at;
+            ref var shallowest = ref CollectionsMarshal.GetValueRefOrAddDefault(this.retentionPartDepths, at, out var met);
             var listed = met && shallowest <= StorageBound;
             if (!Enters(ref shallowest, ref met, depth, StorageBound))
             {
@@ -465,21 +469,27 @@ public sealed partial class Binding
 
             if (!listed)
             {
-                this.retentionPartList.Add((type, reads));
+                this.retentionPartList.Add(at);
             }
 
             var run = this.FormRun(type, view, out var complete);
             this.retentionLimit |= !complete;
+            var open = beside is { IsAbstract: true };
+            var theirs = beside is null || open || type.IsAbstract ? default : this.FormRun(beside, others, out _);
             for (var i = run.Start; i < run.End; i++)
             {
                 var entry = this.retentionHeld[i];
                 var layer = ((entry.Flags & HoldFlags.Raw) != 0 && entry.Step != HoldStep.Address) || entry.Step is HoldStep.Shared or HoldStep.Exclusive;
                 if (entry.Part is { } part && (this.HeldByValue(type, entry) || layer))
                 {
-                    Walk(part, this.HeldByValue(type, entry) ? reads : Math.Min(reads + 1, 2), depth + 1);
+                    var counterpart = open ? beside : theirs.End - theirs.Start == run.End - run.Start ? this.retentionHeld[theirs.Start + i - run.Start].Part : null;
+                    var writable = layer ? entry.Step == HoldStep.Exclusive : (entry.Flags & HoldFlags.ReadOnly) == 0;
+                    var below = beside is null ? StatedPlace.None : (writable ? place & StatedPlace.Writable : StatedPlace.None) | (open ? StatedPlace.Inside : StatedPlace.None);
+                    Walk(new(part, this.HeldByValue(type, entry) ? reads : Math.Min(reads + 1, 2), counterpart, below), depth + 1);
                 }
             }
 
+            this.retentionHeld.RemoveRange(theirs.Start, theirs.End - theirs.Start);
             this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         }
     }
