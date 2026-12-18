@@ -469,7 +469,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    var held = this.Fitted(found, links.Marks, stamp) && this.CanHold(type, found);
+                    var held = this.Fitted(environment, found, links.Marks, stamp) && this.CanHold(type, found);
                     kinds[storage][found.Input] |= held ? RetentionKind.Value : this.KeepsRead(reads, type, found.Input) ? RetentionKind.Content : RetentionKind.None;
                 }
             }
@@ -1042,13 +1042,14 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether a position's closure (marked `stamp`) reaches every layer of a source's path (RetentionSource.Path: the layers the premise
-    // catalog's well-formedness rule does not relate to the layer above, Revision 10), the conjunction its fit is.
-    private bool Fitted(in RetentionSource source, int[] marks, int stamp)
+    // Whether every layer of a source's path (RetentionSource.Path: the layers the premise catalog's well-formedness rule does not relate to
+    // the layer above, Revision 10) outlives a position's Origin by its closure (marked `stamp`; OriginPremiseClosure.Outlives), the
+    // conjunction its fit is.
+    private bool Fitted(OriginPremiseEnvironment environment, in RetentionSource source, int[] marks, int stamp)
     {
         for (var i = source.Path.Start; i < source.Path.Start + source.Path.Count; i++)
         {
-            if (this.retentionPaths[i] is var layer && (layer >= marks.Length || marks[layer] != stamp))
+            if (!environment.Closure.Outlives(this.retentionPaths[i], marks, stamp))
             {
                 return false;
             }
@@ -1067,7 +1068,7 @@ public sealed partial class Binding
         for (var i = source.Path.Start; i < source.Path.Start + source.Path.Count; i++)
         {
             var layer = this.retentionPaths[i];
-            if (layer < marks.Length && marks[layer] == stamp)
+            if (environment.Closure.Outlives(layer, marks, stamp))
             {
                 continue;
             }
