@@ -150,20 +150,14 @@ public sealed partial class Binding
     // input's well-formedness or a result premise, ContractRelations' Owed), so a conjunct the gate refused for such an end is the limit at every
     // one (the owner's O-661 (C); PLAN G1815). Its ends arrive as written and are read as LeavesBodyRows reads them (ComparedEnd), a
     // direction's shorter end as its row names it: a required per-call Origin lifted to its bound (LiftedShorter, in the condition's
-    // cases; the end itself where no lift applies). Where the comparison's query takes no row (CallableInstance.Rows null: a Constraint's
-    // proof), a direction with any region of the body at its shorter end is the same limit: it is that body's relation (SPEC 15.6.1), which
-    // only its judge decides, so no record states that it is unproven.
+    // cases; the end itself where no lift applies). Which directions the comparison cannot decide is ComparedAtRegion's answer.
     internal bool ComparedRegionLimit(BoundOrigin longer, BoundOrigin shorter, bool equality, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         (longer, shorter) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
         var literal = comparison.LiteralAlone;
-        var instance = comparison;
-        var atShorter = AtRegion(shorter);
-        var atLonger = equality && AtRegion(longer);
+        var atShorter = this.ComparedAtRegion(longer, shorter, use, comparison, condition);
+        var atLonger = equality && this.ComparedAtRegion(shorter, longer, use, comparison, condition);
         return (atShorter || atLonger) && (atShorter || Proven(longer, shorter)) && (!equality || atLonger || Proven(shorter, longer));
-
-        bool AtRegion(BoundOrigin end)
-            => this.ReadsLetValue(this.LiftedShorter(end, use, instance, condition) ?? end, use) || (instance.Rows is null && this.formingBody.IsBody && HasLocalRegionIn(end, this.formingBody));
 
         bool Proven(BoundOrigin a, BoundOrigin b) => this.JudgeOriginRelation(a, b, use, this.formingBody, condition, literal) == OriginJudgment.Proven;
     }
@@ -239,6 +233,49 @@ public sealed partial class Binding
     // container's.
     private OriginDeclaration? FormationOf(in (Koto? Declaration, int Next, int Slot) cursor)
         => this.originDeclarations.TryGetValue(cursor.Declaration!, out var stated) && cursor.Next > stated.Relations.Length ? stated : null;
+
+    // ComparedRegionLimit's one question of a direction, its ends read (ComparedEnd): whether its shorter end is a region that the comparison
+    // cannot decide. Where a later use of the compared Type decides, a `let` region read as the region is one (ReadsLetValue, O-400 (b)). In a
+    // Constraint's proof (CallableInstance.Proof) it is one that the relation judge, reading both ends as the body reads them, leaves to the
+    // body: neither Refuted nor, between fixed Origins, unproven by the premises. So a `let` region is read as the Origin its declaration fixes
+    // (SPEC 15.6.1: "is no such region, but is read as that Origin"), and a region of a body around this one that this one does not carry is
+    // fixed with no premise (15.6.5). Two qualifiers: one that the body carries stays open, since 15.6.5 makes it "a fixed Origin equal to its
+    // candidate" and the comparison does not read that candidate (MayCarry; PLAN G2397's second form is to read it); and a longer end that no
+    // relation of the body names, operand by operand (ClassedIn), is decided, since 15.6.1 says of the required signature's per-call Origin:
+    // "it follows from premises alone". Every other direction is decided here: its failure keeps its record.
+    private bool ComparedAtRegion(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
+    {
+        var bound = this.LiftedShorter(shorter, use, comparison, condition);
+        var valued = this.ReadsLetValue(bound ?? shorter, use);
+        if (!comparison.Proof || !this.formingBody.IsBody)
+        {
+            return valued;
+        }
+
+        if (bound is null || !(valued || HasLocalRegionIn(this.OriginAtUse(bound, use, condition), this.formingBody)))
+        {
+            return false;
+        }
+
+        var carried = this.MayCarry(this.OriginAtUse(bound, use, condition), this.formingBody);
+        var conjuncts = longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1;
+        for (var i = 0; i < conjuncts; i++)
+        {
+            var operand = conjuncts == 1 ? longer : longer.Operands[i];
+            if (this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, condition))
+            {
+                continue;
+            }
+
+            var judgment = this.JudgeOriginRelation(operand, bound, use, this.formingBody, condition, comparison.LiteralAlone);
+            if (!this.ClassedIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     // An end of a Callable comparison's condition, as the comparison reads it: resolved at the use with a region that its declaration
     // published as an inclusion kept as the slot (OriginAtUse with the comparison, O-363 (a)); the implementation's per-call inputs are its
@@ -662,13 +699,18 @@ public sealed partial class Binding
     // broken contract). The ends arrive as written; the comparison reads them here (ComparedEnd), as ComparedRegionLimit classes a failure.
     private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
     {
+        longer = this.ComparedEnd(longer, use, comparison, condition);
+        shorter = this.ComparedEnd(shorter, use, comparison, condition);
+        if (this.OutlivesOwnBorrow(this.OriginAtUse(longer, use, condition), this.OriginAtUse(shorter, use, condition), this.formingBody))
+        {
+            return true; // Established: no premise, no row and no later use decides it.
+        }
+
         if (comparison.Rows is not { } rows)
         {
             return false;
         }
 
-        longer = this.ComparedEnd(longer, use, comparison, condition);
-        shorter = this.ComparedEnd(shorter, use, comparison, condition);
         if (this.formingBody.IsBody && (this.DeferredIn(longer) is not null || this.DeferredIn(shorter) is not null))
         {
             rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: clause, Condition: condition) { Compared = true });

@@ -525,8 +525,8 @@ public sealed partial class Binding
             evaluation.PendingCount++;
             evaluation.PremisesOnly &= row.UnknownBeyondStructure;
             var limit = false;
-            evaluation.CallableFailure ??= function.TypeConstraints.Count != 0 ? this.CallableOriginFailure(call, row.Signature, function, mapping, out limit) : null;
-            evaluation.CallableLimit |= limit;
+            evaluation.CallableFailure ??= function.TypeConstraints.Count != 0 ? this.CallableOriginFailure(call, row.Signature, function, mapping, row.ConstraintFailure, out limit) : null;
+            evaluation.CallableLimits += limit ? 1 : 0;
             evaluation.ConstraintFailure ??= row.ConstraintFailure;
             evaluation.PendingJudgment ??= judgment is { Kind: PendingJudgmentKind.EnvironmentResult } judged ? judged : null;
         }
@@ -808,7 +808,7 @@ public sealed partial class Binding
         internal bool PremiseReadsSplit; // DECISIONS BU-240 (G812 ruling 141, L2): a Pending candidate's Unknown premise reads the split.
         internal bool RefusedOnSplit; // DECISIONS BU-240 (G812 ruling 141, L1): a candidate refused only through the split (IsSource).
         internal CallableConstraintFact? CallableFailure;
-        internal bool CallableLimit; // A Pending candidate's Callable proof is the located limit (ComparedRegionLimit).
+        internal int CallableLimits; // The Pending candidates whose one Unknown clause is a Callable comparison's located limit (ComparedRegionLimit).
         internal ReferenceConstraintFailure? ConstraintFailure;
         internal PendingJudgment? PendingJudgment;
         internal Koto? IncompleteSignature;

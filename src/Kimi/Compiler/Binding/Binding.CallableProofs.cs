@@ -87,8 +87,10 @@ public sealed partial class Binding
     // whole-contract comparison fails, explained at the argument whose Type binds F, from its own trial's U fact (design-r2 Amendments 4
     // and 5): nothing is proven or compared again. SPEC 15.3.7: with matching members, a Function Item's failing condition (a clause or a
     // result premise) is the member. Null when the trial left no such fact (a normal state); a foreign fact is a broken contract. `limit`:
-    // the comparison is the located limit instead (ComparedRegionLimit).
-    private CallableConstraintFact? CallableOriginFailure(InvocationKoto call, in FnSig signature, FunctionKoto function, ReadOnlySpan<int> mapping, out bool limit)
+    // the comparison is the located limit instead (ComparedRegionLimit) and its clause is the one that the trial's verdict rests on
+    // (`clauseFailure`, ClauseFact.Rank), so nothing else of the trial is Unknown on its own.
+    private CallableConstraintFact? CallableOriginFailure(
+        InvocationKoto call, in FnSig signature, FunctionKoto function, ReadOnlySpan<int> mapping, in ReferenceConstraintFailure? clauseFailure, out bool limit)
     {
         var fact = this.trialUnknown;
         this.trialUnknown = null;
@@ -98,8 +100,7 @@ public sealed partial class Binding
             return null;
         }
 
-        limit = fact?.Failure.Kind == ComparisonFailureKind.Limit;
-
+        limit = fact is { OnLimit: true } && (clauseFailure is not { } best || ReferenceEquals(best.Clause, fact.Clause));
         if (fact is not { Clause: { } clause } || HirTables.Constraint(clause)?.Subject is not { Kind: BoundTypeKind.Parameter, Symbol: { } slot } || !fact.Failure.IsCondition)
         {
             return null;
