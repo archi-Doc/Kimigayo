@@ -933,6 +933,26 @@ public sealed partial class RetentionTest
     public void UntiedResultsNameNoInput(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(function + "\n"), "f"));
 
+    // SPEC 15.6.4 ("the callable's instantiated signature: its public contract"), 15.6 Holders (PLAN G2477): what a local of the calling body
+    // stores (R5: lb, stored in t, outlives t's Borrow) is no relation of the callee's contract, also where the callee is the calling body
+    // itself: f's signature relates T to V nowhere, so r reaches storage that the body does not own, and m stays lent past its last use, as
+    // through any other callee (h). The twin stores the parameter c. Fail-before on edf248bef: f's two -i rows were accepted.
+    [Theory]
+    [InlineData("self-let-i", "f", "let", "m@ref", "ComparisonLoanConflict_Kd: m = 6")]
+    [InlineData("self-var-i", "f", "var", "m@ref", "ComparisonLoanConflict_Kd: m = 6")]
+    [InlineData("non-let-i", "h", "let", "m@ref", "ComparisonLoanConflict_Kd: m = 6")]
+    [InlineData("self-let-v", "f", "let", "c", "")]
+    [InlineData("self-var-v", "f", "var", "c", "")]
+    public void ALocalsStoredOriginsTieNoRecursiveResult(string form, string callee, string declared, string stored, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            $"{form} [G2477]",
+            "func h<T, V>(n: i32, b: V, c: ref/i32, p: raw/i32, q: raw/u8) -> T\n    unsafe => return (*(q@raw/T))@move\n" +
+            "func f<T, V>(n: i32, b: V, c: ref/i32, p: raw/i32, q: raw/u8) -> T\n    if n == 0\n        unsafe => return (*(q@raw/T))@move\n" +
+            $"    var l: i32 = 3\n    var m: i32 = 5\n    unsafe\n        {declared} rb = (*p)@uniq\n        let lb = l@ref\n        let t = lb\n        let tb = t@ref\n" +
+            $"        let r: uniq/(ref/i32 during tb) during rb = {callee}<uniq/(ref/i32 during tb) during rb, ref/i32 during lb>(0, lb, c, p, q)\n" +
+            $"        r@follow = {stored}\n        m = 6\n        return (*(q@raw/T))@move\npublic func main() => ()\n",
+            records);
+
     // SPEC 15.6, 5.7 Calls, 5.2.1 condition 3 (DECISIONS BU-278): a call's result is untied only where its own value states a non-static
     // Origin no input reaches, outside a `during self` storage, and read-only past a shared layer, an rc payload included. The holder's own
     // `during self` content unties nothing (O-529 (a)), nor does a phantom Type argument (15.3.5) or a nominal's Origin argument; a
