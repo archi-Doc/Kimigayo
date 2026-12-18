@@ -1337,6 +1337,11 @@ func throughLet(p: ref/i32) -> i32
     let g = func [r] () -> ref/i32 during b
         return r              // Valid: in g, r's and b's regions are both fixed Origins equal to p, the Origin that b's declaration fixes.
     return g()@follow
+
+func throughLocalBorrow() -> ()
+    let one: i32 = 1
+    let b = one@ref
+    let g = func [] (x: ref/i32) -> ref/i32 during b => x   // Error: in g, b's region is a fixed Origin, and x's own Origin is not proven to outlive it.
 ```
 
 ```kimi
