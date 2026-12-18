@@ -316,7 +316,7 @@ public class ArchitectureRulesTest
         "Binding.Enums.cs:FixConstructionSlots=1 kind",
         "Binding.Enums.cs:QualifiedEnumAt=1 declared",
         "Binding.ExplicitAdaptations.cs:BindSemanticsAdaptation=1 kind",
-        "Binding.ExplicitAdaptations.cs:BindSemanticsAdaptation=3 unchanged",
+        "Binding.ExplicitAdaptations.cs:BindSemanticsAdaptation=2 unchanged",
         "Binding.ExplicitAdaptations.cs:CheckAdaptationRows=2 unchanged",
         "Binding.Expressions.cs:BindAndAdaptNode=2 unchanged",
         "Binding.Expressions.cs:BindNodeCore=1 kind",
