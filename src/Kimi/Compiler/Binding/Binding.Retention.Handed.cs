@@ -72,6 +72,28 @@ public sealed partial class Binding
     private static RetentionKind Allowed(RetentionKind gate)
         => ((gate & RetentionKind.Value) != 0 ? RetentionKind.Value | RetentionKind.Chain : RetentionKind.None) | (gate & RetentionKind.Content);
 
+    // Joins a row of what a value keeps into a row of an argument (Give's links), a vector at a time; whether it grew.
+    private static bool JoinRow(Span<RetentionKind> into, ReadOnlySpan<RetentionKind> from)
+    {
+        var to = MemoryMarshal.AsBytes(into);
+        var by = MemoryMarshal.AsBytes(from);
+        var (grew, tail, i) = (Vector<byte>.Zero, 0, 0);
+        for (; i + Vector<byte>.Count <= to.Length; i += Vector<byte>.Count)
+        {
+            var (slot, given) = (new Vector<byte>(to[i..]), new Vector<byte>(by[i..]));
+            grew |= Vector.AndNot(given, slot);
+            (slot | given).CopyTo(to[i..]);
+        }
+
+        for (; i < to.Length; i++)
+        {
+            tail |= by[i] & ~to[i];
+            to[i] |= by[i];
+        }
+
+        return tail != 0 || grew != Vector<byte>.Zero;
+    }
+
     // SPEC 15.6.4 (design-t 5.4): the least fixpoint of what the body may pass each handed callable with a record and what it gives back,
     // read by Bring. An input keeps itself (Value, a read through it Content, deeper Chain); a value linked into an argument at y reads and
     // d layers down puts what it keeps there (Read, Lift); a record's row moves an argument into the callable's result or into the
@@ -510,28 +532,6 @@ public sealed partial class Binding
         }
 
         return changed;
-    }
-
-    // Joins a row of what a value keeps into a row of an argument (Give's links), a vector at a time; whether it grew.
-    private static bool JoinRow(Span<RetentionKind> into, ReadOnlySpan<RetentionKind> from)
-    {
-        var to = MemoryMarshal.AsBytes(into);
-        var by = MemoryMarshal.AsBytes(from);
-        var (grew, tail, i) = (Vector<byte>.Zero, 0, 0);
-        for (; i + Vector<byte>.Count <= to.Length; i += Vector<byte>.Count)
-        {
-            var (slot, given) = (new Vector<byte>(to[i..]), new Vector<byte>(by[i..]));
-            grew |= Vector.AndNot(given, slot);
-            (slot | given).CopyTo(to[i..]);
-        }
-
-        for (; i < to.Length; i++)
-        {
-            tail |= by[i] & ~to[i];
-            to[i] |= by[i];
-        }
-
-        return tail != 0 || grew != Vector<byte>.Zero;
     }
 
     // Joins what a record's row gives (Value: an argument and a read of it; Content: a read; Chain: two) into a value in itself, an own
