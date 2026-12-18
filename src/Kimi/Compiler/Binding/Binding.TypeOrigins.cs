@@ -338,7 +338,7 @@ public sealed partial class Binding
     // (RetainLocalWellFormedness); a layer completed before clause binding ends, right after it (FormDeferredLayers).
     private void RetainLayerOutlives(BoundType type, Koto use, OriginDischarge discharge)
     {
-        if (!this.clausesBindable)
+        if (this.ClausesOpen)
         {
             this.deferredLayers.Add((type, use, discharge, this.formingBody)); // Removed at R7-D2 d3 with clausesBindable (deferredLayers).
             return;

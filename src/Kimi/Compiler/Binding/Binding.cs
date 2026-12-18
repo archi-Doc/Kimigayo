@@ -259,12 +259,13 @@ public sealed partial class Binding
         this.types.ResetViews();
     }
 
-    // SPEC 15.3.2, 15.3.4, 11.6 (PLAN G2426): a header's rank in BindDeclarations: a function declared in a definition's body (a function's,
-    // a Closure's or an accessor's) after the formations and the slots; a stored Property with no written Type, whose initializer types it
-    // (the test BindHeader's inferringHeader reads), after the formations; every other header, a root function's included, before them.
+    // SPEC 15.3.2, 15.3.4, 11.6 (PLAN G2426): a header's rank in BindDeclarations: a function declared in an executable body (a function's, a
+    // Closure's, an accessor's or a document's top-level statements, SPEC 6.1.1, 22.4.1: a root function) after the formations and the slots,
+    // since its Types may name that body's locals (PLAN G2437); a stored Property with no written Type, whose initializer types it (the test
+    // BindHeader's inferringHeader reads), after the formations; every other header before them.
     private static int HeaderRank(BindingSymbol symbol) => symbol switch
     {
-        { Kind: BindingSymbolKind.Function, DeclaringBody.Definition: not null } => BodyRank,
+        { Kind: BindingSymbolKind.Function, DeclaringBody.IsBody: true } => BodyRank,
         { Property: { IsStored: true, Declaration.TypeKoto: null } } => InferredRank,
         _ => DeclarationRank,
     };

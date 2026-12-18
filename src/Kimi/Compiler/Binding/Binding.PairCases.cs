@@ -301,7 +301,7 @@ public sealed partial class Binding
 
         // Removed at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger, R7-N2d's): a clause bound on demand forms its rows at
         // once or at its own end.
-        if (!this.clausesBindable)
+        if (this.ClausesOpen)
         {
             throw new InvalidOperationException($"A Condition was formed at `{use.Use}` before clause binding ended (InternalInvariant; DECISIONS R7-M348).");
         }
@@ -361,7 +361,7 @@ public sealed partial class Binding
         var scope = AdmittedScope(whole.Symbol!, this.RelationScope(ref use, comparison));
         var admitted = this.AdmittedSemantics(whole, scope);
         return (admitted & SemanticsMask.Borrow) == 0 ? SlotPresence.Never : !PairBinder.MixesBorrow(admitted) ? SlotPresence.Every
-            : this.clausesBindable || this.NoSupplyReaches(scope) ? SlotPresence.Some : SlotPresence.Unsettled;
+            : !this.ClausesOpen || this.NoSupplyReaches(scope) ? SlotPresence.Some : SlotPresence.Unsettled;
     }
 
     /// <summary>Gets the outer Origin a Type stores at a use and the Semantics case it is stored in (SPEC 8.1.2, 15.6.5): a pair layer's

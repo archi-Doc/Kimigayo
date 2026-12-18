@@ -283,16 +283,18 @@ public sealed partial class Binding
     // holds for every binding (8.8.1); a conditional one only where its condition is proven for the written arguments ("Refuted: No
     // conformance from this path"). Judged where the qualifier is applied (9.7.1 step 3), the one former of every nested Type's
     // reference; the path's selection stands. The evidence is complete once the proofs answer (contractHeadersReady: the declared,
-    // conditional and inherited conformances are registered and a condition can be proven); a judgment that found none before that is
-    // an early read, noted and judged again by VerifyEarlyProjections (G621's list; PLAN G728).
+    // conditional and inherited conformances are registered and a condition can be proven); a judgment before that that found
+    // none, or that a clause asks while its scope's are still bound (ClausesOpen), is an early read, noted and judged again by
+    // VerifyEarlyProjections (G621's list; PLAN G728, G2437).
     private bool AlsoAssociated(BoundType qualifier, string name, MemberAccessKoto path, BindingScope scope)
     {
         var search = this.SearchAssociatedUse(qualifier, scope, name, null, path);
         var both = search.Found is { } associated && (search.Alternative is not null || search.Source is not { } source || Unconditional(this.impls.PathsOf(source)) ||
             this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, qualifier, contract: search.Reference ?? HirTables.Symbol(associated.Scope.Owner)!)), scope, path) == ConstraintProof.Proven);
-        if (!both && !this.contractHeadersReady)
+        if ((!both || this.ClausesOpen) && !this.contractHeadersReady)
         {
             this.earlyProjections.Add((path, PathEnd.Selected, qualifier, scope, name, null));
+            return false;
         }
 
         return both;

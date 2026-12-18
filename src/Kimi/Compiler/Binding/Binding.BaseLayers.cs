@@ -36,6 +36,11 @@ public sealed partial class Binding
     private readonly EarlyReadRows earlyReads;
     private readonly KnownBaseRows knownBases;
     private bool clausesBindable;
+
+    // Whether a scope's clauses are still being bound: before clausesBindable, or while a body's function's bind after it
+    // (BindBodyFunctionConstraints, PLAN G2437), so a premise bound later may still reach an admitted set, a layer or an object form.
+    private bool ClausesOpen => !this.clausesBindable || this.bindingConstraintTypes;
+
     private int notReadyReads;
     private BindingMode? knownMode;
     private bool secondRun;
