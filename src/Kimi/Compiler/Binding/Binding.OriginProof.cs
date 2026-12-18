@@ -745,18 +745,13 @@ public sealed partial class Binding
     // broken contract). The ends arrive as written; the comparison reads them here (ComparedEnd), as ComparedRegionLimit classes a failure.
     private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
     {
-        longer = this.ComparedEnd(longer, use, comparison, condition);
-        shorter = this.ComparedEnd(shorter, use, comparison, condition);
-        if (this.OutlivesOwnBorrow(longer, shorter, this.formingBody))
-        {
-            return true; // Established: no premise, no row and no later use decides it.
-        }
-
         if (comparison.Rows is not { } rows)
         {
             return false;
         }
 
+        longer = this.ComparedEnd(longer, use, comparison, condition);
+        shorter = this.ComparedEnd(shorter, use, comparison, condition);
         if (this.formingBody.IsBody && (this.DeferredIn(longer) is not null || this.DeferredIn(shorter) is not null))
         {
             rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: clause, Condition: condition) { Compared = true });

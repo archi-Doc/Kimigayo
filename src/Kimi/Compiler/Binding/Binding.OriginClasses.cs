@@ -427,27 +427,6 @@ public sealed partial class Binding
         return ClosurePlan(function) is { } plan ? CollectionsMarshal.AsSpan(this.CarriedRegions(plan, function!)) : [];
     }
 
-    // SPEC 15.6.5 ("a fixed Origin contains every point of the body"), 15.6.1 (a condition "that requires a fixed Origin to outlive a finite
-    // Origin whose bound is the body" holds without premises): whether `longer`, fixed around `body` (FixedAround: no required per-call Origin,
-    // which a call in `body` may bind to a shorter one), outlives `shorter` so: a Borrow that `body` bounds (BoundByItsBody), also as one
-    // operand of a meet (15.3.6). The ends are the comparison's (ComparedEnd, LeavesBodyRows): a `let` region equal to its value is that value,
-    // and one published as an inclusion stays the region, which may lie inside its value (the owner's O-363 (a)); only that region reading
-    // decides it, so its direction is not answered here but by ComparedRegionLimit (O-400 (b)'s located limit until PLAN G1100; x1, x1m of
-    // OriginPremiseCatalogTest.LocalPlaceIsNoPremiseOfANestedSignatureOrBody). In every Semantics case or not at all: a Borrow through a pair layer that admits owner is named by the operand's
-    // own Place (PairSlot), but has the layer's outer Origin where the binder is a borrow (13.5.5), which the atom does not tell, so a body with
-    // a binder that mixes the two (VaryingBinders) has no answer here.
-    private bool OutlivesOwnBorrow(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
-    {
-        var bounded = false;
-        for (var i = 0; i < (shorter.Kind == OriginKind.Intersection ? shorter.Operands.Count : 1); i++)
-        {
-            var operand = shorter.Kind == OriginKind.Intersection ? shorter.Operands[i] : shorter;
-            bounded |= operand.Body == body && this.BoundByItsBody(operand);
-        }
-
-        return bounded && this.FixedAround(longer, body) && this.VaryingBinders(body.Definition?.Declaration) is { IsNone: true };
-    }
-
     // SPEC 15.6.5: whether `body`, while it is bound, carries a region that `origin` is or meets, or may yet: one that an own entry carries
     // (CarriedIn), or one that a value or a bound recorded so far leads to from there, in the one direction the region's candidate is formed in
     // (ReadsLowerBounds), which Final's walk may read in turn (CarriedRegions). Any other region of a body around it is fixed there with no
