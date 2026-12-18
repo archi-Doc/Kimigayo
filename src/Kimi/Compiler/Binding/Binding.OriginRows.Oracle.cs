@@ -1,7 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // The C1-F4 view's fixed-fixed oracle (2a0-D §4, D8; DECISIONS R4-M101 E9): one premise environment rented at a body's root (a layer's at
-// its struct), the catalog's premises from there outward (R1-R4; R5 for the nodes already in the graph), queried by Close from a target
+// its struct), the catalog's premises from there outward (R1-R4 and the law of a projection; no R5), queried by Close from a target
 // in one Semantics case and then Outlives per source.
 // Input: a body (ExecutableBody). Output: UniversalRelations, disposed after use; oracles open at once are disposed in reverse order.
 // Invariants: a request changes no inference or obligation state (originStateVersion); the structural instances (I1-I4) answer first; a
@@ -50,7 +50,7 @@ public sealed partial class Binding
     private readonly List<UniversalRelations> universalRelations = [];
 
     // A body's fixed-fixed oracle (2a0-D §4, D8): one premise environment rented at the body's root, the catalog's premises from there
-    // outward (R1-R4; R5 for the nodes already in the graph), queried per target and Semantics case.
+    // outward (R1-R4 and the law of a projection; no R5), queried per target and Semantics case.
     internal UniversalRelations UniversalRelationsOf(ExecutableBody body)
     {
         var root = this.BodyRoot(AccessorBody(body)) ?? throw new InvalidOperationException("A body without a root has no premises.");
