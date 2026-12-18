@@ -153,16 +153,21 @@ public sealed partial class Binding
         // handled separately. The signature's own per-call Origins are the call's evidence variables (OpenKnownOrigins,
         // CollectSignaturePremises). A call signature missed at a parameter over a Limited
         // reading gives the call's unbound-slot record its limit (FailUnboundSlots; G1406-65 12a (ii), G1406-72), each side's first:
-        // `callableRead` the argument's known call signature, in the call's scope; `requiredRead` S, in the callee's (SPEC 10.5.2,
-        // G1406-68).
-        internal bool InferCallableSignatures(Span<BoundArgumentOperation> operations, out IdentityClasses? callableRead, out IdentityClasses? requiredRead)
+        // CallableRead the argument's known call signature, in the call's scope; RequiredRead S, in the callee's (SPEC 10.5.2,
+        // G1406-68). It takes the arguments from `next` on; false at one whose signature misfits, `next` then the one after it.
+        internal bool InferCallableSignatures(ref int next, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
         {
-            (callableRead, requiredRead) = (null, null);
-            var binding = this.Binding;
-            for (var i = 0; i < PartCount(this.Call); i++)
+            if (next == 0)
             {
+                (row.CallableRead, row.RequiredRead) = (null, null);
+            }
+
+            var binding = this.Binding;
+            while (next < PartCount(this.Call))
+            {
+                var i = next++;
                 var source = PartAt(this.Call, i);
-                if (this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
+                if (this.Mapping[i] < 0 || this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
                     binding.KindOf(source) == PartKind.Function || binding.WasDeferred(source) ||
                     this.Binding.ArgumentTypeAt(source) is not { } actual)
                 {
@@ -171,13 +176,13 @@ public sealed partial class Binding
 
                 if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _, out _))
                 {
-                    requiredRead ??= miss is { Limited: true } ? miss : null;
+                    row.RequiredRead ??= miss is { Limited: true } ? miss : null;
                     continue;
                 }
 
                 if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out _, out _, out miss, out _, out _))
                 {
-                    callableRead ??= miss is { Limited: true } ? miss : null;
+                    row.CallableRead ??= miss is { Limited: true } ? miss : null;
                     continue;
                 }
 

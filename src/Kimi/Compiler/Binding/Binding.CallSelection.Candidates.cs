@@ -15,6 +15,10 @@ public sealed partial class Binding
     // Applicable or Waiting candidate with such slots stays rankable, and its selection is the inference-boundary record,
     // FailUnboundSlots), ClosureReceiver, IndependentRejection, ConstraintFailure, PremiseUnknown, OriginsAlone and Acquisition, each on
     // every path. It runs under the solution's requirement reference (SPEC 8.6.4) and restores the enclosing reference and acquisition.
+    // SPEC 7.4.4, 10.1 (DECISIONS R7-M<f3-ev>): a trial runs 10.1 steps 3 and 4 over its mapped arguments before it acts on a refusal by
+    // step 2 or by an argument's failed match, since the call's contract reads its evidence before candidates are filtered. The first
+    // refusal is the verdict whatever return ends the trial, and its facts are the candidate's (FirstRefusal): nothing a later step
+    // writes is one. So a refused candidate's frame holds every mapped argument's evidence and the expected result's fill.
     private void TryCandidate(SlotSolution solution, BoundType? expected, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
     {
         if (this.MeasureCallInference)
@@ -28,9 +32,17 @@ public sealed partial class Binding
         var enclosing = this.OpenTrial(); // A candidate trial is a frame (design-r2 Amendment 5; r2-6).
         var wholesMark = this.wholes.Count;
         var ownTypesMark = this.ownTypes.Count;
+        FirstRefusal? refused = null;
         try
         {
-            var state = this.TryCandidateCore(ref solution, expected, operations, ref row);
+            var state = this.TryCandidateCore(ref solution, expected, operations, ref row, ref refused);
+            if (refused is { } first)
+            {
+                state = CandidateApplicability.Inapplicable;
+                (row, this.refusedOnSplit, this.failedCause, this.trialPending) = (first.Row, first.OnSplit, first.Cause, null);
+                first.Operations.AsSpan(0, operations.Length).CopyTo(operations);
+                this.consulted.RemoveRange(first.Consulted, this.consulted.Count - first.Consulted);
+            }
 
             // Only a candidate whose other inputs, result and Constraints fit can explain the absent spelling (LastAcquisition).
             row.Acquisition = state == CandidateApplicability.Applicable ? this.acquisitionFailure : null;
@@ -69,10 +81,26 @@ public sealed partial class Binding
         }
         finally
         {
+            if (refused is { } held)
+            {
+                this.argumentOperationScratch.Return(held.Operations, clearArray: true);
+            }
+
             this.wholes.RemoveRange(wholesMark, this.wholes.Count - wholesMark);
             this.ownTypes.RemoveRange(ownTypesMark, this.ownTypes.Count - ownTypesMark);
             this.CloseTrial(enclosing);
             this.acquisitionFailure = savedAcquisition;
+        }
+    }
+
+    // SPEC 10.1: holds the trial's first refusal with the facts as they stand (FirstRefusal); a later one adds nothing.
+    private void Refuse(ref FirstRefusal? refused, in EvaluatedCandidate row, ReadOnlySpan<BoundArgumentOperation> operations)
+    {
+        if (refused is null)
+        {
+            var kept = this.argumentOperationScratch.Rent(operations.Length);
+            operations.CopyTo(kept);
+            refused = new(row, kept, this.refusedOnSplit, this.failedCause, this.consulted.Count);
         }
     }
 
@@ -118,12 +146,12 @@ public sealed partial class Binding
             {
                 if (waiting.Contains(i) && !this.HasOpenApplication(this.ParameterOf(solution.Signature, solution.Mapping[i])!, owner, solution.Frame))
                 {
+                    waiting.Remove(i); // Before its match, so a refused trial settles the others (TryCandidateCore).
                     if (!this.InferWaiting(ref solution, i))
                     {
                         return false;
                     }
 
-                    waiting.Remove(i);
                     settled = true;
                 }
             }
@@ -426,7 +454,7 @@ public sealed partial class Binding
         }
     }
 
-    private CandidateApplicability TryCandidateCore(ref SlotSolution solution, BoundType? expected, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
+    private CandidateApplicability TryCandidateCore(ref SlotSolution solution, BoundType? expected, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row, ref FirstRefusal? refused)
     {
         var argumentMap = row.ArgumentMap;
         var call = solution.Call;
@@ -457,12 +485,17 @@ public sealed partial class Binding
             row.ConstraintFailure = null;
             row.PremiseUnknown = false;
             row.Deferred = false;
-            if (!argumentMap.InputsValid || (function.IsConstructor && declaringType is null))
+            if (function.IsConstructor && declaringType is null)
             {
-                return CandidateApplicability.Inapplicable;
+                return CandidateApplicability.Inapplicable; // No declaring Type to seed the slots from.
             }
 
-            if (this.InvalidDeclarationContext(function))
+            if (!argumentMap.InputsValid)
+            {
+                this.Refuse(ref refused, row, operations);
+            }
+
+            if (refused is null && this.InvalidDeclarationContext(function))
             {
                 return CandidateApplicability.Error;
             }
@@ -503,23 +536,16 @@ public sealed partial class Binding
             var name = call.Method is { } written ? generic?.Identifier ?? KotoHelper.UnwrapParentheses(written) : null;
             if (receiver is null && HirTables.Symbol(function)!.ReceiverIndex >= 0 && name is not (null or MemberAccessKoto))
             {
-                return CandidateApplicability.Inapplicable;
+                this.Refuse(ref refused, row, operations);
             }
 
             var receiverSlot = receiver is null ? -1 : HirTables.Symbol(function)!.ReceiverIndex;
             var receiverPath = receiver is not null && name is MemberAccessKoto member && this.memberSelections.TryGetValue(member, out var selection) ? selection.Path : null;
-            if (receiver is not null)
+            if (receiver is not null && (receiverSlot < 0 || HirTables.TypeOf(receiver) is not { } receiverType ||
+                (this.ParameterOf(solution.Signature, receiverSlot) is { } parameterType &&
+                !solution.InferInput(parameterType, receiverType, receiver, receiverPath, receiver: true))))
             {
-                if (receiverSlot < 0 || HirTables.TypeOf(receiver) is not { } receiverType)
-                {
-                    return CandidateApplicability.Inapplicable;
-                }
-
-                if (this.ParameterOf(solution.Signature, receiverSlot) is { } parameterType &&
-                    !solution.InferInput(parameterType, receiverType, receiver, receiverPath, receiver: true))
-                {
-                    return CandidateApplicability.Inapplicable;
-                }
+                this.Refuse(ref refused, row, operations);
             }
 
             var contextualInputs = false;
@@ -532,9 +558,9 @@ public sealed partial class Binding
                 var kind = this.KindOf(part);
                 contextualInputs |= kind is PartKind.Aggregate or PartKind.Join;
                 contextualCallables |= kind is PartKind.Function or PartKind.Reference;
-                if (this.ParameterOf(solution.Signature, mapping[i]) is not { } type)
+                if (mapping[i] < 0 || this.ParameterOf(solution.Signature, mapping[i]) is not { } type)
                 {
-                    continue; // A parameter Type that failed to bind is a wildcard (rule W; TryCandidate reads it at the verdict).
+                    continue; // No parameter; or one whose Type failed to bind, a wildcard (rule W; TryCandidate reads it at the verdict).
                 }
 
                 if (this.HasOpenApplication(type, CallSlotOwner(function), frame))
@@ -559,28 +585,34 @@ public sealed partial class Binding
                         }
                     }
 
-                    return CandidateApplicability.Inapplicable;
+                    this.Refuse(ref refused, row, operations);
                 }
             }
 
-            IdentityClasses? callableRead = null, requiredRead = null;
-            var inferred = this.SettleSources(ref solution, ref waiting, ref sourced, wholes, late: false) &&
-                solution.InferCallableSignatures(operations, out callableRead, out requiredRead);
-            (row.CallableRead, row.RequiredRead) = (callableRead, requiredRead);
-            if (!inferred)
+            // A failed match ends at its own input, which neither walk takes again; the others still give their evidence.
+            while (!this.SettleSources(ref solution, ref waiting, ref sourced, wholes, late: false))
             {
-                return CandidateApplicability.Inapplicable;
+                this.Refuse(ref refused, row, operations);
+            }
+
+            for (var next = 0; !solution.InferCallableSignatures(ref next, operations, ref row);)
+            {
+                this.Refuse(ref refused, row, operations);
             }
 
             // Supplied inputs have an independent mapping even when a required input is absent.
             // Preserve their known signature-refusal facts before rejecting the incomplete call.
             if (!argumentMap.Valid)
             {
-                return CandidateApplicability.Inapplicable;
+                this.Refuse(ref refused, row, operations);
             }
 
             // Established input types cannot change; expectations only fill unresolved slots.
             var expectedStructure = this.InferExpectedResult(ref solution, expected, ref filled);
+            if (refused is not null)
+            {
+                return CandidateApplicability.Inapplicable;
+            }
 
             // SPEC 10.8: the expected result is the last source of a binder; an input formed only now is inferred now.
             if (!this.SettleSources(ref solution, ref waiting, ref sourced, wholes, late: false))
