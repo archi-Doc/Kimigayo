@@ -37,12 +37,6 @@ public sealed partial class Binding
     private RetentionKind[] retentionGates = []; // Per storage of the walk made and input: what its Whole closures let through (Gate).
     private RetentionKind[] retentionBrought = []; // Bring's row, reused.
 
-    // What a value keeps after `reads` reads (design-t 5.4's read): one read moves Below to In and Deep to Below and Deep. A written
-    // storage keeps one level (design-t 14.3): the storages past its layers are the record's other entries, so a read through it keeps none.
-    private static RetentionKind Read(RetentionKind[] keep, int inputs, int level, int input, int reads)
-        => keep.Length == Levels * inputs ? keep[(Math.Min(level + reads, 2) * inputs) + input]
-            : level + reads == 0 ? keep[input] : RetentionKind.None;
-
     // A part in which no Loan of the composition stands (design-t 14.2, 15.2): SPEC 15.6.4's raw sentence, a raw layer whose step is
     // Address (StepOf, the raw step's owner) carries an address, never a Loan; and a part with no Origin and no abstract part at or below
     // it (a scalar, an Origin-free aggregate), held by the owner's O-867 (A): without it, revision 2 refused valid programs dev accepts
@@ -52,6 +46,12 @@ public sealed partial class Binding
     // closed by G2401's Rule E. Removal: PLAN G2401's held rows (M's `Loan<T>` answer, then H1 rerun). A composed value's part of this kind
     // holds nothing of the composition (Bring, Links); an input's own part is its own value (a raw source's address) and links as any part.
     internal static bool HoldsNoLoan(BoundType part) => part.IsPointer ? StepOf(part) == HoldStep.Address : !part.CarriesAnyOrigin && !part.HasAbstractPart;
+
+    // What a value keeps after `reads` reads (design-t 5.4's read): one read moves Below to In and Deep to Below and Deep. A written
+    // storage keeps one level (design-t 14.3): the storages past its layers are the record's other entries, so a read through it keeps none.
+    private static RetentionKind Read(RetentionKind[] keep, int inputs, int level, int input, int reads)
+        => keep.Length == Levels * inputs ? keep[(Math.Min(level + reads, 2) * inputs) + input]
+            : level + reads == 0 ? keep[input] : RetentionKind.None;
 
     // A record's kinds for its input `input` (never indexed past its Kinds: CallRetention.None has none), a pair counted as Value (5.7).
     private static RetentionKind Row(StorageRetention row, int input)

@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Kimi.Diagnostics;
 
 namespace Kimi.Compiler.Mir;
@@ -29,10 +30,15 @@ internal sealed partial class MirBorrows
     private const byte Undecided = (byte)StatedFit.Undecided;
     private const byte Violating = 4; // Judge's: a value certainly of one input, none of whose parts may.
 
-    private readonly List<StatedPart[]> markedParts = []; // By index k: the marked input's parts, as the body states them beside the original.
+    private readonly List<StatedPart> markedParts = []; // The marked inputs' parts as the body states them beside the original, k's from partStarts[k].
+    private readonly List<(StatedPart Part, int Output)> receiving = []; // Given's and Delivered's parts that receive the value; reused, as below.
+    private readonly List<(StatedPart Part, int Output)> receivingBuilt = []; // Given's per operand of an aggregate.
+    private readonly List<(int From, int To)> givingMoves = []; // Giving's moves of a local whole into another.
+    private int[] partStarts = []; // By index k: the first of its parts in markedParts; past the last k, their end.
     private int[] inputOf = []; // By local: its marked input's index k in the θ block, else -1 (Marker.Input).
     private int[] markedLocals = []; // By index k: the marked input's local.
     private bool[] giving = []; // By local: whether what it is given is the result's (Giving).
+    private bool[] lentLocals = []; // By local: whether an rvalue other than a use or an aggregate reads it (Giving).
     private SpecializationBound? bound; // The body's bound, null for a body with no marker.
 
     // The marked inputs of the body (Run, before any element is made); more than 63 record their limit at the body and mark nothing.
@@ -47,6 +53,7 @@ internal sealed partial class MirBorrows
         var locals = this.body.Locals.Length;
         MirDataflow.Grow(ref this.inputOf, locals);
         MirDataflow.Grow(ref this.markedLocals, locals + 1);
+        MirDataflow.Grow(ref this.partStarts, locals + 1);
         Array.Fill(this.inputOf, -1, 0, locals);
         this.markedParts.Clear();
         for (var l = 1; l < locals && this.body.Locals[l].Kind == MirLocalKind.Arg; l++)
@@ -60,13 +67,18 @@ internal sealed partial class MirBorrows
                     return;
                 }
 
-                this.inputOf[l] = this.carried;
-                this.markedParts.Add(this.Below(stated));
+                (this.inputOf[l], this.partStarts[this.carried]) = (this.carried, this.markedParts.Count);
+                this.markedParts.AddRange(this.Below(stated));
+                if (stated.Other is null)
+                {
+                    this.markedParts.Add(stated);
+                }
+
                 this.markedLocals[this.carried++] = l;
             }
         }
 
-        this.markedLocals[this.carried] = 0; // Loose, which marks no local.
+        (this.markedLocals[this.carried], this.partStarts[this.carried]) = (0, this.markedParts.Count); // Loose, which marks no local.
         this.carried += this.carried > 0 ? 1 : 0;
         this.Giving();
     }
@@ -76,18 +88,19 @@ internal sealed partial class MirBorrows
     private void Giving()
     {
         MirDataflow.Grow(ref this.giving, this.body.Locals.Length);
+        MirDataflow.Grow(ref this.lentLocals, this.body.Locals.Length);
         for (var l = 0; l < this.body.Locals.Length; l++)
         {
-            this.giving[l] = l == 0 || this.body.Locals[l].Role == MirLocalRole.Result;
+            (this.giving[l], this.lentLocals[l]) = (l == 0 || this.body.Locals[l].Role == MirLocalRole.Result, false);
         }
 
-        var lent = new HashSet<int>();
-        var moves = new List<(int From, int To)>();
+        var moves = this.givingMoves;
+        moves.Clear();
         foreach (ref readonly var statement in this.carried > 0 ? this.body.Statements : default)
         {
-            if (statement.Kind == MirStatementKind.Assign && statement.Rvalue.Kind is not (MirRvalueKind.Use or MirRvalueKind.Aggregate))
+            if (statement.Kind == MirStatementKind.Assign && statement.Rvalue.Kind is not (MirRvalueKind.Use or MirRvalueKind.Aggregate) && statement.Rvalue.Place.Root >= 0)
             {
-                lent.Add(statement.Rvalue.Place.Root);
+                this.lentLocals[statement.Rvalue.Place.Root] = true;
             }
             else if (statement is { Kind: MirStatementKind.Assign, Place: { Projection: 0, Root: >= 0 }, Rvalue.Kind: MirRvalueKind.Use }
                 && this.body.Operands[statement.Rvalue.Start] is { Kind: not MirOperandKind.Const, Place: { Projection: 0, Root: > 0 and var from } }
@@ -100,9 +113,11 @@ internal sealed partial class MirBorrows
         for (var grew = true; grew;)
         {
             grew = false;
-            for (var m = moves.Count - 1; m >= 0; m--) // From the result back: a chain in statement order takes one round.
+
+            // From the result back: a chain in statement order takes one round.
+            for (var m = moves.Count - 1; m >= 0; m--)
             {
-                if (this.giving[moves[m].To] && !this.giving[moves[m].From] && !lent.Contains(moves[m].From))
+                if (this.giving[moves[m].To] && !this.giving[moves[m].From] && !this.lentLocals[moves[m].From])
                 {
                     this.giving[moves[m].From] = grew = true;
                 }
@@ -114,8 +129,11 @@ internal sealed partial class MirBorrows
     private StatedPart? Stated(int slot)
         => types.Signature(this.body.Key.Decl!, null, slot, out _) is { } type ? new(type, 0, types.Signature(this.bound!.Original, null, slot, out _), StatedPlace.None) : null;
 
-    private StatedPart[] Below(StatedPart part)
-        => part.Other is null ? [part] : Array.ConvertAll(types.StatedParts(this.body.Key.Decl!, part.Part, this.bound!.Original, part.Other), x => x with { Place = x.Place | (part.Place & StatedPlace.Inside) });
+    // The parts of a stated part's Type beside the original's statement of it (TyCtxt.StatedParts); none where the original states none.
+    private StatedPart[] Below(StatedPart part) => part.Other is null ? [] : types.StatedParts(this.body.Key.Decl!, part.Part, this.bound!.Original, part.Other);
+
+    // Marked input k's parts.
+    private ReadOnlySpan<StatedPart> PartsOf(int k) => CollectionsMarshal.AsSpan(this.markedParts)[this.partStarts[k]..this.partStarts[k + 1]];
 
     // The input slot of an Arg local, as the retention records number it.
     private int InputSlot(int local) => MirCallee.Slot(this.body.Key.Decl!, local - 1);
@@ -239,7 +257,8 @@ internal sealed partial class MirBorrows
         }
 
         var (_, last, pointer) = this.WriteTargets(state, place);
-        var to = new List<(StatedPart Part, int Output)>();
+        var to = this.receiving;
+        to.Clear();
         StatedPart? named = null;
         if (last < 0 && this.giving[place.Root])
         {
@@ -275,7 +294,13 @@ internal sealed partial class MirBorrows
         var answer = (byte)0;
         for (var o = 0; o < built.Count; o++)
         {
-            answer |= this.Judge(this.Operand(state, built.Start + o), to.ConvertAll(x => (this.BuiltPart(x.Part, built, o), x.Output)), loose, (this.Named(this.body.Operands[built.Start + o].Place), false));
+            this.receivingBuilt.Clear();
+            foreach (var (whole, output) in to)
+            {
+                this.receivingBuilt.Add((this.BuiltPart(whole, built, o), output));
+            }
+
+            answer |= this.Judge(this.Operand(state, built.Start + o), this.receivingBuilt, loose, (this.Named(this.body.Operands[built.Start + o].Place), false));
         }
 
         this.Record(answer);
@@ -307,7 +332,8 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        var to = new List<(StatedPart Part, int Output)>();
+        var to = this.receiving;
+        to.Clear();
         this.Reachable(through, receiving, to);
         if (escaped && to.Count == 0)
         {
@@ -323,7 +349,7 @@ internal sealed partial class MirBorrows
         for (var mask = this.InputMarks(pointer) & ~(1UL << (this.carried - 1)); mask != 0; mask &= mask - 1)
         {
             var k = BitOperations.TrailingZeroCount(mask);
-            foreach (var part in this.markedParts[k])
+            foreach (var part in this.PartsOf(k))
             {
                 if (part.Reads > 0 && (type is null || ((part.Place & StatedPlace.Writable) != 0 && ReferenceEquals(types.Erase(type), types.Erase(part.Part)))))
                 {
@@ -414,11 +440,10 @@ internal sealed partial class MirBorrows
         }
 
         var answer = !loose && source.Part is { } named ? (byte)types.Keeps(this.bound!, named, source.Lent, to) : (byte)0;
-        answer = answer != 0 || loose ? answer : this.Asked(k, to);
-        var leaves = answer != 0 ? [] : this.Below(to).Where(static x => !Binding.HoldsNoLoan(x.Part)).ToArray();
-        foreach (var leaf in leaves)
+        answer = answer != 0 || (loose && to.Other is not null) ? answer : this.Asked(k, to);
+        foreach (var leaf in answer != 0 ? [] : this.Below(to))
         {
-            answer |= this.Asked(k, leaf);
+            answer |= Binding.HoldsNoLoan(leaf.Part) ? (byte)0 : this.Asked(k, leaf with { Place = leaf.Place | (to.Place & StatedPlace.Inside) });
         }
 
         if ((answer & Permitted) != 0)
@@ -427,7 +452,7 @@ internal sealed partial class MirBorrows
         }
 
         // Where no part has the Type, the value is another input's, unless a part may convert to it.
-        if (answer == 0 && loose && !this.markedParts[k].Any(x => types.Converts(x.Part, lent: false, to.Part) || (x.Reads > 0 && types.Converts(x.Part, lent: true, to.Part))))
+        if (answer == 0 && loose && !this.Converts(k, to.Part))
         {
             return Permitted;
         }
@@ -439,13 +464,27 @@ internal sealed partial class MirBorrows
         return kept == Undecided || (answer == 0 && kept == Permitted) ? Undecided : Refused;
     }
 
+    // Whether a part of marked input k, or a borrow formed through it, may become a value of a Type by any conversion.
+    private bool Converts(int k, BoundType to)
+    {
+        foreach (var part in this.PartsOf(k))
+        {
+            if (types.Converts(part.Part, lent: false, to) || (part.Reads > 0 && types.Converts(part.Part, lent: true, to)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private byte Holding(int k, int output) => this.Kept(this.bound!.Abstract, this.bound.Original, this.InputSlot(this.markedLocals[k]), output);
 
     // Every part of marked input k, and every borrow formed through it, of the part's instance Type.
     private byte Asked(int k, StatedPart to)
     {
         var answer = (byte)0;
-        foreach (var part in this.markedParts[k])
+        foreach (var part in this.PartsOf(k))
         {
             for (var lent = 0; lent < (part.Reads > 0 ? 2 : 1); lent++)
             {
