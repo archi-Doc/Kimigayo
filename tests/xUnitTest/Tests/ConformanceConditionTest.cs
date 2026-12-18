@@ -54,6 +54,7 @@ public class ConformanceConditionTest
     [InlineData("the library's LendingIterator of an Iterator", "struct S {a, b}\n    Self is Iterator\n" + Fields + "    public func next(self: uniq/Self) -> Option<ref/(ref/i32 during a) during b> => .None\nfunc st<I>(it: uniq/I) -> i32\n    I is LendingIterator\n    let z = it.next()\n    return 0\n", "s: uniq/S{t}", "    return st(s)\n", "st(s)")]
     [InlineData("a Type that a premise identifies", S + "func gd<U>(u: ref/U) -> i32\n    U is K\n    return 0\n", OnS + ", u: ref/U", "    U is S{v}\n    origin v.a == p\n    origin v.b == q\n    return gd(u)\n", "gd(u)", "<U>")]
     [InlineData("a Closure's body", S + G, OnS, "    let c = func [s] () -> i32 => g(s)\n    return c()\n", "g(s)")]
+    [InlineData("a written specification", K + "struct S {a, b}\n    Self is K\n    associate K.Item is Option<ref/(ref/i32 during a) during b>\n" + Fields + Members + G, OnS, "    return g(s)\n", "g(s)")] // the conformance's, never S's formation (O-820 (B'))
     public void EveryUseOfAConformanceOwesItsOriginConditions(string form, string declarations, string inputs, string body, string use, string slots = "")
     {
         foreach (var given in new[] { false, true })
@@ -240,19 +241,29 @@ public class ConformanceConditionTest
     public void WhatUsesNoEvidenceOwesNothing(string form, string declarations, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, declarations + "func k(p: ref/i32, q: ref/i32, s: ref/S{t}) -> i32\n    origin t.a == p\n    origin t.b == q\n" + body, records, null);
 
-    // SPEC 8.6.1 (O-833 (A), owner O-875 (A); PLAN G2134, G2242 (7)): the Origin conditions of a conformance's bound Contract reference,
-    // its Type arguments' included, are the conformance's and owed at each use. An abstract Type's owned atom forms no row at the
-    // reference (StoredTypeSite), from a layer's stored Origins or a nested Type's formation alike, and a use that cannot prove it is
-    // refused at the call. A fixed condition is still judged at the reference: G2242 (7)'s narrowing (conf-nog-v, V, a named loss).
+    // SPEC 8.6.1 (O-833 (A), O-820 (B'); PLAN G2242 (7); DECISIONS R7-M<g2242c2>): the Origin conditions of a conformance's bound Contract
+    // reference, its Type arguments', are the conformance's column and owed at each use, a fixed one as an abstract Type's owned atom: the
+    // reference judges none of them, and a use that cannot prove one is refused at the call (conf-nog-v and conf-ref2-v, V, refused at the
+    // reference before G2242's second commit).
     [Theory]
     [InlineData("conf-v", "struct H0<Y> {c}\n    Self is Keep<Rf<Y> during c>\n", "", "")]
     [InlineData("conf-opt-v", "struct H0<Y> {c}\n    Self is Keep<Option<Rf<Y> during c>>\n", "", "")]
     [InlineData("conf-ref-v", "struct H0<Y> {c}\n    Self is Keep<ref/Y during c>\n", "", "")]
     [InlineData("conf-use-v", "struct H0<Y> {c}\n    Self is Keep<Rf<Y> during c>\n", Take + "    origin m outlives e\n" + Call, "")]
     [InlineData("conf-use-i", "struct H0<Y> {c}\n    Self is Keep<Rf<Y> during c>\n", Take + Call, "UnprovenOriginRelation_Kd take(s@ref, x, q)")]
-    [InlineData("conf-nog-v", "struct H1 {x, c}\n    Self is Keep<Rf<ref/i32 during x> during c>\n", "", "UnprovenOriginRelation_Kd Keep<Rf<ref/i32 during x> during c>")]
+    [InlineData("conf-nog-v", "struct H1 {x, c}\n    Self is Keep<Rf<ref/i32 during x> during c>\n", "", "")]
+    [InlineData("conf-ref2-v", "struct H1 {x, c}\n    Self is Keep<ref/(ref/i32 during x) during c>\n", "", "")]
     public void ABoundReferencesConditionsAreOwedAtEachUse(string form, string conformance, string use, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, Kp + conformance + "    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n" + use, records, null);
+
+    // SPEC 8.5.4, 8.6.1 (O-820 (B'); M's o757 ruling 31's g79 guard at its use, PLAN G2242): a family specification's row that names no
+    // parameter of the family, the uniq case's `U outlives static`, belongs to the conformance, so forming H owes nothing (g79-uniq-v) and
+    // each use of `H<uniq/i32, ref/string during c> is Peek` owes it (`g2242/c2/p/g79-use-i`, I; `g79-use-v`, V; labelled before their run).
+    [Theory]
+    [InlineData("g79-use-i", "c", "UnprovenOriginRelation_Kd gp(h)")]
+    [InlineData("g79-use-v", "static", "")]
+    public void AFamilysRowNamingNoParameterOfItIsOwedAtEachUse(string form, string origin, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, "contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is owner or uniq\n    Self is Peek\n    associate Peek.Item(a) is s/U during static\n    var item: s/T\nfunc gp<P>(p: ref/P) -> i32\n    P is Peek\n    return 0\nfunc f(h: ref/H<uniq/i32 during d, ref/string during " + origin + ">) -> i32\n    return gp(h)\n", records, null);
 
     // SPEC 8.6.1, 11.6 (PLAN G2242, G2426): an inferred stored Property's initializer binds with its header, which the publication's own
     // inputs may demand, so before the pass publishes its conformances' conditions; what it owes is owed at the publication, as in any body

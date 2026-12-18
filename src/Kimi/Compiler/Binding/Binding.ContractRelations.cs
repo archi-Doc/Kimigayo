@@ -139,9 +139,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.1, 8.6.3, 15.3.3 (the owner's O-820): what a conformance's comparisons rest on beside the requirement: its Type's declared
-    // clauses (R1), and the Origin conditions of its own associated-Type bindings, written or inferred (R4), which each use of it as
-    // evidence proves (PLAN G2242, G2256); another conformance of the Type gives none. These are the bindings that the Contract declaring
+    // SPEC 8.6.1, 8.6.3, 15.3.3 (the owner's O-820, O-833 (A)): what a conformance's comparisons rest on beside the requirement: its Type's
+    // declared clauses (R1), and the Origin conditions of its own associated-Type bindings, written or inferred, and of its bound reference's
+    // Type arguments (R4), which each use of it as evidence proves (its column; PLAN G2242, G2256); another conformance of the Type gives none. These are the bindings that the Contract declaring
     // the requirement declares or inherits, never a child's: a path compares only what its own Contract declares (BoundContract.Declares;
     // an inherited requirement has the witness of the ancestor's path, CopyRequirementWitness) and stores that Contract's effective
     // bindings. So the path alone decides what is read here, and the environment's key, which holds it, needs no more. Every binding is
@@ -154,6 +154,11 @@ public sealed partial class Binding
         foreach (var (_, type) in conformance.AssociatedStorage)
         {
             this.AddTypePremises(environment, type, OriginPremiseRule.Associated);
+        }
+
+        for (var i = 0; IsBoundContractReference(conformance.Contract) && i < conformance.Contract.Type!.Components.Count; i++)
+        {
+            this.AddTypePremises(environment, conformance.Contract.Type!.Components[i], OriginPremiseRule.Associated);
         }
     }
 

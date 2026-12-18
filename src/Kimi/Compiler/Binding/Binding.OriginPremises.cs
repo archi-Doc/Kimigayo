@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -802,7 +803,10 @@ public sealed partial class Binding
     }
 
     // SPEC 8.5.4: an associated application's inherited formation and its requirement's clauses, substituted with its
-    // arguments; the requirement's own declaration is not a premise of itself.
+    // arguments; the requirement's own declaration is not a premise of itself. SPEC 8.6.1 (O-820 (B'); DECISIONS R7-M<g2242c2>): a
+    // specification's proof of 8.5.4's conditions is its conformance's verification, which assumes the conformance's conditions once
+    // published (PublishConformanceConditions): the column of each path whose Contract declares the specified identity, a parent
+    // Contract's under its own conformance alone.
     private void AddAssociatedRequirementPremises(OriginPremiseEnvironment environment, Koto node)
     {
         if (AssociatedHead(node) is not OriginApplicationKoto || HirTables.Symbol(node) is not { Kind: BindingSymbolKind.AssociatedType } associated ||
@@ -814,6 +818,18 @@ public sealed partial class Binding
         if (this.InheritedAssociatedFormation(node) is { } formation)
         {
             this.AddTypePremises(environment, formation, OriginPremiseRule.Associated);
+        }
+
+        if (this.publishesConditions == true && node is IsKoto clause && ConformingDeclaration(clause) is { } conforming &&
+            this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity)
+        {
+            foreach (var path in this.impls.InPass.Paths)
+            {
+                if (ReferenceEquals(path.Type.Declaration, conforming) && path.Contract.Contract!.Declares(identity) && path.AssociatedStorage.ContainsKey(identity))
+                {
+                    this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(path.OriginConditions));
+                }
+            }
         }
 
         if (!this.originDeclarations.TryGetValue(associated.Declaration, out var requirement) || !requirement.Completed)

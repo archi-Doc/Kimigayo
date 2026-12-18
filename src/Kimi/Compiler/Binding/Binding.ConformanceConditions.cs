@@ -6,8 +6,9 @@ namespace Kimi.Compiler;
 
 // A conformance's Origin conditions (SPEC 8.6.1, 8.8.2, 8.9.2, 15.6.1, 15.6.4 step 3; the owner's O-820 (B'), O-829 (D), O-831 (B); PLAN
 // G2242).
-// - Responsibility: each declared path publishes the Origin relations that its associated-Type bindings need to be well formed and that its
-//   Type's premises do not prove (PublishConformanceConditions, the column BoundConformancePath.OriginConditions); a path's conditions at a
+// - Responsibility: each declared path publishes the Origin relations that its associated-Type bindings and its bound reference's Type
+//   arguments need to be well formed and that its Type's premises do not prove, the one writer of the column
+//   BoundConformancePath.OriginConditions (PublishConformanceConditions; O-833 (A)); a path's conditions at a
 //   Type (PathConditions) and the supplied premises (SupplyPremises), one level, which select and prove nothing (G2389, O-860 (A)):
 //   OweEvidence's walk and a record's closure read them; and whoever proves
 //   `T is C` in a body by a declared conformance owes them, substituted, at that use (OweEvidence), as rows of the body, which A5 judges.
@@ -20,10 +21,8 @@ namespace Kimi.Compiler;
 //   that publishes no condition walks anything (publishesConditions). An atom owed before the pass publishes, its publication's own walk
 //   included, is held and owed at the publication (earlyEvidence), never dropped but by a selection query's rollback, as its rows would be
 //   (EndSelectionQuery); only BindDeclarations holds one, and it ends with none held.
-// - Temporary, until PLAN G2242's second commit: a binding that a specification of its Type writes without a projection publishes nothing,
-//   its rows being judged there; a row over an abstract Type, a per-call Origin or a pair layer is not published; and a Type's formation,
-//   a family's clause, a signature's projection and what another conformance's bindings and bodies use, beside what its Contract supplies,
-//   owe nothing.
+// - Temporary, until PLAN G2242's second commit's later parts and its third: a Type's formation, a family's clause, a signature's projection
+//   and what another conformance's bindings and bodies use, beside what its Contract supplies, owe nothing.
 // - Must not: record or fail; decide by a declaration's kind what a use is (the sites call it).
 public sealed partial class Binding
 {
@@ -88,9 +87,13 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.3: the column of every declared path of the pass, once its Types and premises are formed and before any body that the
-    // publication does not depend on; an owe before it (earlyEvidence) is owed here, in its body. An inherited path's is its declared path's,
-    // at the declared Self (EvidenceRows).
+    // SPEC 15.3.3, 8.6.1 (O-820 (B'), O-833 (A); DECISIONS R7-M<g2242c2>): the column of every declared path of the pass, once its Types and
+    // premises are formed and before any body that the publication does not depend on; an owe before it (earlyEvidence) is owed here, in its
+    // body. A path's column is the well-formedness of each of its bindings, written or inferred, and of each Type argument of its bound
+    // reference, in every Semantics case: its own rows (FormationRow over the conforming declaration, as a formation's; a family's are its
+    // specification's, SPEC 8.5.4, and one over a projection without evidence rests on that projection's record), less those its
+    // declaration's premises prove. Its declaration walk formed the same rows at their roots and left them (MoveFormationRows). An inherited
+    // path's is its declared path's, at the declared Self (EvidenceRows).
     private void PublishConformanceConditions()
     {
         if (this.publishesConditions is not null)
@@ -111,22 +114,20 @@ public sealed partial class Binding
             foreach (var associated in path.Contract.Contract!.AssociatedStorage)
             {
                 // The binding as formed, so that one fixed to a projection (`associate P.V is I`, a Contract's or a specification's) is the Type it stands for.
-                if (path.AssociatedStorage.TryGetValue(associated, out var stored) && this.FormedBinding(path, associated) is { StoresOrigin: true } type &&
-                    (stored.NamesAssociatedProjection || this.SpecificationPart(path, associated) is null))
+                if (path.AssociatedStorage.ContainsKey(associated) && this.FormedBinding(path, associated) is { } type)
                 {
-                    foreach (var premise in new WellFormedPremises(this, type, default, type, null, null, WellFormedSubject.InferredType, null, path.Declaration, default))
-                    {
-                        Publish(path, premise.Value, premise.Substituted, premise.Condition);
-                        if (premise.Equality)
-                        {
-                            Publish(path, premise.Substituted, premise.Value, premise.Condition);
-                        }
-                    }
+                    PublishWellFormed(path, type);
                 }
+            }
+
+            for (var i = 0; IsBoundContractReference(path.Contract) && i < path.Contract.Type!.Components.Count; i++)
+            {
+                PublishWellFormed(path, path.Contract.Type!.Components[i]);
             }
         }
 
         this.publishesConditions = publishes;
+        this.originStateVersion += publishes ? 1 : 0; // A specification's 8.5.4 proof assumes the column (AddAssociatedRequirementPremises).
         for (var i = 0; publishes && i < this.earlyEvidence.Count; i++)
         {
             var (constraint, scope, use, body) = this.earlyEvidence[i];
@@ -143,29 +144,32 @@ public sealed partial class Binding
 
         this.earlyEvidence.Clear();
 
+        void PublishWellFormed(BoundConformancePath path, BoundType type)
+        {
+            if (!type.StoresOrigin)
+            {
+                return;
+            }
+
+            foreach (var premise in new WellFormedPremises(this, type, default, type, null, null, WellFormedSubject.InferredType, null, path.Declaration, default))
+            {
+                Publish(path, premise.Value, premise.Substituted, premise.Condition);
+                if (premise.Equality)
+                {
+                    Publish(path, premise.Substituted, premise.Value, premise.Condition);
+                }
+            }
+        }
+
         void Publish(BoundConformancePath path, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
         {
             var row = new OriginRelation(longer, shorter, false, path.Declaration, condition);
-            if (condition == BorrowPattern.None && TypeLevel(longer) && TypeLevel(shorter) && !path.OriginConditions.Contains(row) &&
-                !this.ProvesOriginOutlives(longer, shorter, path.Declaration, default))
+            if (FormationRow(longer, shorter, path.Type.Declaration!) is true && !path.OriginConditions.Contains(row) &&
+                !this.ProvesOriginOutlives(longer, shorter, path.Declaration, default, condition))
             {
                 path.OriginConditions.Add(row);
                 publishes = true;
             }
-        }
-
-        // An Origin of the conforming Type or of a container of it (SPEC 8.6.1); a family's own parameter is its application's (8.5.4).
-        static bool TypeLevel(BoundOrigin origin)
-        {
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (!TypeLevel(origin.Operands[i]))
-                {
-                    return false;
-                }
-            }
-
-            return origin.Kind is OriginKind.Static or OriginKind.Intersection || (origin.Kind == OriginKind.Parameter && origin.Binder is DeclarationContainerKoto);
         }
     }
 
