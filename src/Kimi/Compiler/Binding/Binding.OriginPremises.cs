@@ -439,14 +439,14 @@ public sealed partial class Binding
     // SPEC 15.6.4 (o757 2c-R; PLAN G2278): `types` is the call's substitution where a retention reads a callee's own scopes (Retains,
     // RetainsErased), null where the scopes are read as written: each fact's Types are instantiated as the callee's inputs are (TyCtxt.Apply,
     // its own Origins kept), and an abstract side's atom by what its image stores (OwnedAtomNode), so the edges are the ones its body assumes.
-    private void AddConstraintPremises(OriginPremiseEnvironment environment, Koto? from, Subst? types)
+    private void AddConstraintPremises(OriginPremiseEnvironment environment, Koto? from, Subst? types, BindingScope? within = null)
     {
         if (from is null || environment.Instance is not null)
         {
             return;
         }
 
-        for (var scope = this.ConstraintScope(from); scope is not null; scope = scope.Parent)
+        for (var scope = within ?? this.ConstraintScope(from); scope is not null; scope = scope.Parent)
         {
             if (scope.Constraints is not { } constraints)
             {
@@ -681,7 +681,7 @@ public sealed partial class Binding
             own &= node is not DeclarationContainerKoto;
         }
 
-        this.AddConstraintPremises(environment, from, null);
+        this.AddConstraintPremises(environment, from, null, environment.Comparison.Scope); // SPEC 8.8.2, 15.3.7: a conformance's, from its own scope.
         this.Assume(environment, environment.Comparison);
 
         // R5, SPEC 15.6.1, 15.6.5: the well-formedness of a borrow of a complete local Place, the body's obligation, which its finite
