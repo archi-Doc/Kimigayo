@@ -107,11 +107,13 @@ public sealed partial class Binding
 
             if (bound is null)
             {
-                // PLAN G2497's residue: a clause of a document-local function its step has not reached rests its reader on that function
-                // (RestSelection: the call's located limit); any other unbound clause is an Error with no cause.
-                if (binder is FunctionKoto callee && this.ConstraintsUnreached(callee))
+                // PLAN G2497's residue (review-f R1): a clause of a document-local function whose pass its step has not begun
+                // (UnreachedClause) is a located limit, decided at this read: every reader rests on the clause, whose one Unsupported_Kd
+                // Binding.Check's Final prologue publishes once a failing check rested on it (ComponentSite). Any other unbound clause is
+                // an Error with no cause.
+                if (binder is FunctionKoto callee && this.UnreachedClause(callee, constraint))
                 {
-                    _ = this.ReadVerdict(ConstraintProof.Error, new PremiseFailure(callee, null), null);
+                    _ = this.ReadVerdict(ConstraintProof.Error, new ComponentSite(this.neededSites) { Use = constraint }, null);
                 }
 
                 result = CombineProof(result, ConstraintProof.Error, true);

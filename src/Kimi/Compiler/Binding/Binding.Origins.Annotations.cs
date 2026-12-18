@@ -154,6 +154,31 @@ public sealed partial class Binding
         return null;
     }
 
+    // SPEC 15.3.1 (OriginAtom := Name ("." Name)? | "static" | "(" OriginExpression ")"; OriginExpression := OriginAtom ("and" OriginAtom)*):
+    // the parts of a written Origin node, the one decomposition its binder (BindOrigin), OriginDeclarations' discovery and EntersBody's walk
+    // (PLAN G2497) read. A name reads itself; a projection `input.slot` reads its input's name (`first`: the input, `target`: the slot); a
+    // parenthesis has one operand (`first`) and a meet two (`first`, `second`); any other node has none of them.
+    private static string? OriginParts(Koto syntax, out Koto? first, out Koto? second, out IdentifierNameKoto? target)
+    {
+        (first, second, target) = (null, null, null);
+        switch (syntax)
+        {
+            case IdentifierNameKoto name:
+                return name.IdentifierName;
+            case MemberAccessKoto { Left: IdentifierNameKoto input, Right: IdentifierNameKoto slot }:
+                (first, target) = (input, slot);
+                return input.IdentifierName;
+            case ParenthesizedKoto parentheses:
+                first = parentheses.Operand;
+                return null;
+            case BinaryKoto { Akind: KotoKind.And } meet:
+                (first, second) = (meet.Left, meet.Right);
+                return null;
+            default:
+                return null;
+        }
+    }
+
     // Whether a literal's scope holds the written entry `name` as a declared binding (an entry the closure header or a formation declared).
     private static bool DeclaredEntry(BindingScope scope, string name)
         => scope.Owner is FunctionKoto { IsAnonymous: true } literal && CaptureEntryOf(literal, name) is not null &&
@@ -309,28 +334,29 @@ public sealed partial class Binding
 
         BoundOrigin? result = null;
         Koto? failedOperand = null;
-        if (syntax is IdentifierNameKoto name)
+        var read = OriginParts(syntax, out var first, out var second, out var target);
+        if (target is null && read is not null)
         {
-            result = this.BindOriginName(name.IdentifierName, syntax, scope, out failedOperand);
+            result = this.BindOriginName(read, syntax, scope, out failedOperand);
         }
-        else if (syntax is ParenthesizedKoto parentheses)
+        else if (second is not null)
         {
-            result = this.BindOrigin(parentheses.Operand, scope);
-            failedOperand = FailedOperand(parentheses.Operand);
-        }
-        else if (syntax is BinaryKoto binary && binary.Akind == KotoKind.And)
-        {
-            var left = this.BindOrigin(binary.Left, scope);
-            var right = this.BindOrigin(binary.Right, scope);
-            failedOperand = FailedOperand(binary.Left) ?? FailedOperand(binary.Right);
+            var left = this.BindOrigin(first!, scope);
+            var right = this.BindOrigin(second, scope);
+            failedOperand = FailedOperand(first!) ?? FailedOperand(second);
             if (left is not null && right is not null)
             {
                 result = this.Meet(left, right);
             }
         }
-        else if (syntax is MemberAccessKoto member && member.Left is IdentifierNameKoto input && member.Right is IdentifierNameKoto target)
+        else if (target is null && first is not null)
         {
-            if (this.OriginCandidate(input.IdentifierName, syntax, scope, out _, out var type, out var repeated) is true)
+            result = this.BindOrigin(first, scope);
+            failedOperand = FailedOperand(first);
+        }
+        else if (target is not null && first is { } input)
+        {
+            if (this.OriginCandidate(read!, syntax, scope, out _, out var type, out var repeated) is true)
             {
                 failedOperand = this.FailedTypeSource(input, type);
                 if (failedOperand is not null)
