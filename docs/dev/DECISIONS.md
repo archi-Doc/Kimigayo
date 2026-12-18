@@ -33553,6 +33553,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     projection as its binding (`BoundSubject`), the caller's pair included: a layer over it owes the binding's Origins, at a result, an
     input, a method and a getter, above a layer only beside an argument, as a slot. It asks the Contract solver nothing. Over an
     abstract subject it stays unread (O-810 (A); O-757 C1's atom; PLAN G2227's open half).
+  - **Superseded in part by R7-M430:** its sentence "Over an abstract subject it stays unread" (the walk reads the call's instance, whose
+    atom C1's proof decides; a subject identical with a constructed Type is a constructed subject).
   - **The projection's own Origin argument** (`P.(K).X(y)`) is the callee's until the solve substitutes it: a premise carries the
     projection its stored end was read in (`WellFormedPremise.Projection`), and `CallBound` takes an end that the projection names for
     the callee's (`Stored`). A binding that meets its parameter with the subject's Origin (`during (step and c)`) is read operand by
@@ -34386,6 +34388,8 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     - the cases rule (`case-i`, `acc-case-i`, `acc-root-i`, `c-ppos-{ar,hid}-{rc,arc}`, commit 3);
     - G2376's Value rows;
     - G2381.
+  - **Superseded in part** by R7-M427 (Q-1326, G2416): a null Life lasting every Origin. Reason: storage the body owns lasts no
+    Origin of the contract (SPEC 15.6.5, O-881); only a handle's payload or an unwalked part keeps lasting every Origin.
 - **R7-M419** (PLAN G2342, G2225, G2234; O-850 (A); the stop-1 ruling `g2342/r2/cd/ruling.md`): **a call's one solve values every slot, and the occurrences that bind a slot share that value** (SPEC 10.8, 10.7, 15.3.6). An Origin that a known call signature or an entered Function Type pair quantifies per call is the call's evidence variable (EvidenceVariable: one per occurrence and key, the call's first slot variables), never a fill of another argument's Origin (FillOpenOrigins removed). A slot position that any binding fills with a fixed Origin or with an evidence variable is a slot variable of the skeleton (BecomesSlotVariable), the one representative; an evidence variable never stands for a slot and only bounds it. **A per-call Origin is never a slot's solution, and its instantiation's bounds take part in the solve (SPEC 10.8 sentence 2, O-854 (I)):** SlotSolution.InferFrom and InferCallableSignatures instantiate an argument's known call signature with the call's evidence variables (OpenKnownOrigins) before the comparison, so every position of it, a part without a slot included, bounds them at its polarity, and the instantiated signature's own premises bound them too (CollectSignaturePremises, 15.3.7: q <= p for `-> ref/(.. during p) during q`); whether the instantiation changed the signature is read from the published facts (its Origin summary names one of the call's evidence variables), never by comparing Types. **The solve reads each variable at its candidate in turn (15.3.6):** Hold takes a variable's representative only when the variables its row reads, through every variable not held, reach no slot variable without a value; where none is ready, only a reading cycle is taken, and every other variable waits for its candidates, so a partial value never feeds a held one. Variables on a cycle of every-case outlives bounds are solved as one (a representative also reads each other member's equality partner or upper meet). The solve values a slot variable from the fixed Origins, a limit only some Semantics cases require included (Edges reads the upper bounds Limits reads, so such a variable takes its candidate rather than waiting on an evidence variable); one that reaches no candidate is 15.3.6's local region, its own, and Hold holds it there once no representative is taken (a call is formed in an executable body); the members of one outlives cycle are held at one such region (OwnRegion). Such a slot variable is no forming call region in the body's classes (`Binding.OriginClasses`, IsSlotVariable): its solve is complete, so it is an inferred region of the body that no waiting part bounds after selection (15.6.5; join-captured). A bound whose other end is an evidence variable gives the callee variable no polarity, at every bound site (GivesNoPolarity: Add and AddInputBound), so the opening's shape test reads it as before the instantiation. The Callable proof, a known signature's fit, the result and a construction read the frame after RestoreSlotValues. RR-2 C1's owed rows read the solution after FixCallRegions (RequireSlotSolutions, OwesSolution; StatesSolution asks the judge whether the expected result's Type is the solution). A record names an unnamed stand-in end's node where its check fails (OriginContractFact/OriginRelationFact LongerNode, ShorterNode from StandInNode: an evidence variable's occurrence, else the Binder), which OriginDisplay shows. Representation: a call's evidence variables are the Work family NodeColumns.EvidenceVariables (the row of Binding's pooled lists + 1 at the call's SyntaxId), released at the freeze; no node-keyed table in Binding. Rejected: an equality class or unification of the occurrences (forces T = U and refuses valid calls); the least index as a class name (indices follow argument order); the Callable bound's pairing minting no variable (reopens route 2); a Callable reader clause turning a solved call region into Unknown (hides a wrong solve value); the adapter reading the Work family after the call (a stale row's silent fallback); "no candidate while a bound reads an unvalued variable" in Limits (Converge and the checks read Limits, so a reading cycle's members got no value and y-g-cla-T-iT0-let-v was refused); Hold taking an equality class at once while it reads an outside variable's partial value (rev1/p/n2).
 - **R7-M420 A handed callable's write through its call receiver is composed as a write of its parameter 0 (PLAN G2401)** (Back, 2026-12-17;
   class 1, native use after free on dev; Major, an acceptance mover, invalid accepted to rejected; owner O-871 (B); design
@@ -34425,6 +34429,40 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     bound's Shared or Exclusive body (RecordOf's lift, SPEC 8.10)". Row 1's green condition admitted a bound's receiver Type change (F to
     `R/F`): RetentionTest.AHandedFunctionValueIsRecordedByItsOwnType's abstract F reads input 0 as `ref/F` (SPEC 8.10 `Callable<S>` is
     `Callable<ref, S>`; 7.7), as the direct `ref/F` rows do.
+- **R7-M421** (G2404; O-874 (I)+(R), O-876 (A), O-878 (R4), O-881 (A), O-883 (1), O-887 (B), O-888 (A), O-889 (A'), O-891 (a)). **SPEC 15.5's lender walk crosses a raw layer.**
+  - A raw layer, owning or not, is a crossing that `Binding.Lent` publishes (`LenderKind.Cross`) and does not go past. Only 15.5's reader
+    resumes it (`Crossings`, `PastCrossings`):
+    - with the authority of the run that met it (a shared restriction stays; no write authority is added);
+    - past an owning layer with the path's bound kept (its pointee is stored content of the holder, SPEC 5.7); past a non-owning one with
+      the pointee Type as the bound (`Lender.Life` = the pointee, read through `OwnNodes`: an abstract pointee's carrier, O-887 (B); a
+      Tuple's occurrences; none where it has none), read by `Lasts` as a condition on the path, never as a relation the program must
+      prove (O-881 B1, B2);
+    - (O-889 (A'), until PLAN G2415) never past a non-owning layer into a nominal pointee whose Type arguments hold an abstract part or
+      an Origin other than its Origin arguments and `static`, which `OwnNodes` would leave out of OwnedOrigins (O-888 (A)): `Lent`
+      publishes `LenderKind.Unsupported` there, and where no input lends the position through (phases 0 and 1 together, or 2, in any
+      order) the position rests and the input takes one located `Unsupported_Kd` (pb, pc2, pc3, pq, pp: a pair layer admitting the
+      owner case; by the owner's O-891 (a) also the V pair-var-uniq, p3-pairuniq and x3-swapuniq until G2415; po, po-sw, pu, pcs and
+      pp-b keep their V);
+    - marking what it meets past a non-owning layer (`Lender.Raw`); an owning crossing passes on the mark it was met with.
+  - The gate: every admitted input's own run first (`LentRun`); where none lends the position through no shared layer, every admitted
+    input's crossings, all walked before any is read (one condition per position, its limits the same in any order); then, past a shared
+    layer, `Resume` and `PastCrossings`. An exclusive input through a raw layer lends through no shared layer: `pc` Valid.
+  - Past a shared layer, an input the position's output does not retain is examined too, and only its Raw-marked lenders count
+    (`Lenders`' `RawThrough`, `RawShared`). Reason: O-874's 15.6.4 sentence (the raw-layer retention rules do not limit 15.5's
+    examination).
+  - Named LIM class (O-883 (1); Q13 added records): an input whose lending-path walk reaches a Type past H through any layer takes one
+    located `TypeHeightLimit_Kd` at that input. Moved G2348 rows: `pos-past-h`, `pph-xonly` (V; PLAN G2410 regains them) and
+    `pph-life-i`'s added record; G2404's `rh-life-i`, `rh-life-v`.
+  - 15.6.4's `Lends`, `AnyLends` and `Resume` skip crossings: retention and reach through raw layers are unchanged, with no walk.
+  - G2411 (Middle, the premise catalog) owns the carrier premise an abstract pointee's bound needs (s-g-i, sg-con-i, pc2-d stay
+    accepted until it lands; pc2 is refused by G2415's Unsupported_Kd at c, and k's record follows G2411). s-clp-i is relabelled V (M's blind labeller).
+  - Rejected: narrowing the rest to positions where a row formed or the crossing lay past a shared layer (651d058d9; the code
+    review's RA4: pq accepted, since the crossing is not walked); a Raw mark on every walk (a retention-side walk, a LIM at calls); the per-argument gate limiting the raw examination;
+    stopping at an owning raw layer; a Raw mark from an owning crossing; the owner's first O-878 wording ("a raw layer", "must outlive":
+    q2 Invalid and s-life-p an error, O-881); reading OwnedOrigins (`Occurrences`) for every Life now (it reopens SPEC's `lend<T>` and
+    13 more rows before G2411's carrier premises and a pair layer's slot); an Unsupported crossing resting a position another input
+    lends through (order-dependent records, the code review's RA1); a borrow-layer pointee in the Unsupported class (its
+    well-formedness already orders its referent's Origins, RA2).
 - **R7-M422 An abstract Type's Owned Origins are one owned atom whose premises only the Constraints in scope supply; each use proves a
   Type's published well-formedness, a callee's where Types included** (Middle, 2026-12-17; PLAN G2134, G2138, G2145, G2195, G2228, G2230,
   G2273; the owner's O-757 (A), O-773 (S), O-774 (A), O-789 (P), O-792 (C), O-814 (A), O-833 (A), O-866 (A), O-870 (A), O-872 (V),
@@ -34479,6 +34517,29 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     **Responsibility moved:** a Field's, payload's and specification's remaining conditions leave the declaration judge for each use.
     **Rejected:** judging and publishing one row (two judges); a filter in the census; a judged fallback for a foreign end (it hid a
     broken substitution).
+  - **Amended (PLAN G2421; Middle; commits fed2ac1c4 behavior preserving, defe21e02): a formation is a set up to SPEC 15.2.3's implication, and
+    the proof applies 15.2.3 at its longer end** (SPEC 15.3.5, 15.2.3, 15.2.2, 15.3.6; trace and reviews in `artifacts/units/g2421/`).
+    **Why:** C1's `OwnedImage` substitutes a projection's owned atom through a nested occurrence of the Type in its own storage
+    (`S<T.(N).Next>`), so each pass added `OwnedOrigins(T.Next^k) outlives a`, new to a reference-equality `Holds`: the walk never ended
+    (grow-v; dev 996d4394e). The proof applied 15.2.3 only to a comparison's owed rows, so the Field, base and cycle forms were refused
+    at any finite cap.
+    - **(B) `Holds`** (`MoveFormationRows`' one set test): a row equal to a held one (`HoldsEqual`: a held meet row holds each operand; a
+      held row of Condition None covers any case), or an `outlives` row over a projection's atom or a meet that the one 15.2.3 walk
+      (`PartsOutlive`) proves with the formation's leaf (`FormationLeaf`: a part that is the row's shorter end at the use, a meet whose
+      operands hold, a held projection row, or a projection whose own parts hold). The leaf reads only the owner's own held projection
+      rows, never a Type parameter's atom row or a public premise (probe `proj-rc-noself`).
+    - **(A) `AnswerOriginOutlives`:** where the premises do not prove it, a projection's atom at the longer end outlives `shorter` when each
+      15.2.3 part does, and a meet at the longer end when each operand does, each proven by the same request (`ProofLeaf` carries its
+      use, body, comparison and `excluded`). `OwedFit`'s own `PartsOutlive` arm repeated (A) and goes; `PartsOutlive` takes its leaf and
+      has no inner recursion (the proof's leaf recurses through (A), the formation's through itself).
+    - **The meet split overlaps** EntailsOrigin's in-comparison longer-meet split (OriginPremises.cs) and ComparedFit's longer split: one
+      rule, 15.3.6's meet ("(a and b) outlives c exactly when both do"). They are not merged in this unit: those keep `Undecided` answers
+      and the comparison's row sink. EntailsOrigin's in-comparison longer half is a removal candidate to measure.
+    - **Open (PLAN G2421's open issue):** a projection family that a nested occurrence grows and no held row implies (`grow-oth-v`,
+      `grow-othcyc-v`) still does not end, as on 996d4394e. Rule (C) (an expanding-occurrence fact with a located `Unsupported_Kd`) is its
+      own unit: its lookups by Type need TypeComparisonSites rows (owner) or a home in Binding.TypeIdentity.
+    - **Rejected:** a depth or round cap; the root rewrite (`RootedAtoms`: refuses V on written projections, a second and incomplete copy
+      of AtomParts, weakens a shorter end); a wider formation leaf over non-projection rows (refused `proj-rc-noself` before (A)).
   - **Rule W: a formation is a premise only once published** (O-774 (A); rulings 21.3, 24.3). `OriginDeclaration.FormationPublished` is the
     declaration's own fact, written once by `PublishFormations` for the pass's declarations, with one `originStateVersion` bump; a frozen
     library declaration's stays true. Its premise readers test it: the use's own D, in every frame of D (`ExtractOriginPremises`), and the
@@ -34639,6 +34700,179 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Removes:** a judge query per extraction (`QueryConstraint`, which PLAN G2195 was to store once per scope; G2195 closes).
   - **Rejected:** a judge query per Contract fact (434 s on one query of TypeHeight row 1); ContractSolver as the owner (its component row
     prohibits a Binding write).
+- **R7-M425 One request over the cases above k serves a `let` close and the walk (`RequestEnds`; O-758: case interpretation has one
+  canonical implementation where the contracts coincide)** (Front, 2026-12-17; RS-7f c1a, Minor, behaviour unchanged; e7a322332;
+  design `artifacts/units/rs-7/design-7f.md` §2.8, re-anchor `rs-7/c1ab-r3/design.md`, M's rulings 13.3, 14.2 (a), 25.1 and 45;
+  the owner's O-758 (B); `o758/list.md` row 5 (b)) SPEC 15.3.6, 15.6.5 (unchanged; an implementation contract).
+  - **The member.** `RequestEnds` (`Binding.LocalRegions.cs`) is the one loop over k | s for each non-empty s within u (k | u first,
+    then descending, stopping at the first case with no candidate). It answers: whether every case has a candidate (All); whether the
+    request's ceiling, read in each case (`IRequestCases.LeastIn`, G2175's exact test), outlives that case's end (Exact); else `high`,
+    k | u's, as the fallback's one Origin that outlives each case's end and the least (Every).
+  - **Two cases types.** `IRequestCases` gives a case's candidate with what it is compared as (none where there is none),
+    `LeastIn(s)` and the comparison of two candidates in a case. `LetCases` (LowerEnds: CaseStrongest, or the upper meet read in turn
+    where proven to outlive L_k; compared as itself through the forming body's premises; `LeastIn` = `(L_k, L_k)`) and `ChainCases`
+    (ChainCandidate: its CaseEnd with `LongerRead`; compared by `EndOutlives`; `LeastIn` = `ReadEnd(ceiling, k | s)`).
+  - **What stays with each caller.** LowerEnds keeps its memo (`CaseMember.Ends`). ChainCandidate keeps its post-loop mapping and its
+    mixed arm with `Dominates` and `Ceiled`. The callers read `top` and `high` before the loop and pass them in (ruling 25.1 (A-ii)),
+    so each keeps its read order: ChainCandidate's `CeilingRead` (whose RegionLimit records) and G2175's `OneValueAbove` stay before the
+    loop, as on dev. c1b's both-ways test reads the same `LeastIn`: one per-case least read for both implementations.
+  - **The lazy order and its one named deviation.** Where L_k is none, LowerEnds no longer reads k | u's candidate, a read nothing used
+    (its counts only fall there). Nothing else in the order moves: no record is reachable from the deviation.
+  - **`StrongestOf`.** StrongestEnd's two passes are `StrongestOf(start, count, region, borrows)` over valueAtoms' (End, Read) halves,
+    first of equals; StrongestEnd is its one caller until RS-7f c1b moves a `let` row's selection onto it (row 5 (a2)).
+  - **Temporary:** `LetCases`, `IRequestCases` and `RequestEnds`' type parameter (Transitional `RS-7f c2`); removal condition below
+    (ruling 14.2 (a)). `CeilingRead` and `Ceiled` stay in Chains under RS-6a c3-3's removal; nothing temporary enters `IRequestCases`.
+  - **Rejected.** A mode flag steering one loop for both callers; a delegate for the per-case reads (it allocates per call);
+    ruling 25.1's (A-i), which reorders `OneValueAbove`; (B), because RS-6a c3-3 and c1b anchor on `RequestEnds`.
+  - **Reason.** Candidate selection and case interpretation had two copies of one loop (LowerEnds' and ChainCandidate's) with the
+    same contract where they coincide (O-758); c1b's (2) trigger and c3-3 (r2) both anchor on one `RequestEnds`.
+  - **Supersedes / amends:** none. The (a2) line is c1b's entry (the call solve keeps its own contract, ruling 13.1).
+- **R7-M426 (PLAN G2214, G2220): the region solver's per-call scratch is Binding's nested scratch.**
+  - **Representation:** `RegionScratch` (Binding.Scratch.cs, beside ScratchBuffers<T>), one set of the solver's per-call
+    collections: the binders walk's Nodes, Open, Path and Index; Work; Sets; Reads. There is one per open renting call, created
+    only beyond the deepest earlier rent, kept across calls and runs, emptied at its rent (RentRegionScratch), and returned in
+    reverse renting order (ReturnRegionScratch). An out-of-order return is a broken contract in every configuration; both returns
+    check the same rule.
+  - **Responsibility:** every per-call scratch of the region table's solver is rented there: the binders walk, the request and
+    floor fills, the reading-cycle partition and EntriesInTurn. No solver call creates a collection per call or passes one down.
+  - **Removes:** binderWalks and binderWalkDepth (G2214); the `work` parameter of RowBinders, ChainBits and UpperConditions; the
+    fresh collections of LeadsUp, ShorterRead, Choices, GatheredEnds and EntriesInTurn; Choices' double buffer.
+  - **Owner, why:** by share by meaning, it is the same nested, Binding-owned, checked scratch as ScratchBuffers<T>. Only the
+    payload differs: collections that grow during the call and need hash membership, emptied at the rent, where ScratchBuffers
+    rents an array of a count known at the rent. So it is a second payload of that owner, not a second stack on the region table.
+    Binding's two older nested stacks of growing collections have the same contract (LIFO, emptied at the rent, returned in
+    order): PairCases' binderLists (RentBinders / ReturnBinders, Binding.PairCases.cs:26, :728-746) and AssociatedTypes.Specification's
+    restWalks (Binding.AssociatedTypes.Specification.cs:79, :710-731, whose return is an unchecked decrement). They fold into this
+    family later (PLAN G2430); until then they stay where they are.
+  - **Rejected:** a stack owned by the region table (one contract under two owners); ScratchBuffers<T>'s arrays (a fixed count);
+    ranges of valueAtoms plus kept leaf sets (two forms); scanning EntriesInTurn's range (quadratic); a disposable lease (a wrapper
+    for `finally`).
+- **R7-M427 Storage the body owns lends no layer of the contract (SPEC 15.5, 15.6.5; PLAN G2416)** (Back; class 1; Major, an acceptance
+  mover, accepted to refused; Q-1326, D-1975; landing 72049018e)
+  - **Basis:** the owner's O-881 (A), O-843 (A) and O-895 (A) (S1, design §7); M's blind labels `g2416/m-blind` and
+    `g2416/m-blind2` (S1: rs-and-v I 0.85, rs-and-own-v I 0.70); M's read `g2416/m-read.md` (ACCEPT WITH CONDITIONS, C-1 to C-5).
+  - **SPEC:** 15.5, 15.6.5, 15.6.3, 15.6.2, 23.1.2.
+  - **Rule.** On a 15.5 lending path, a by-value input's own Places, its by-value parts and what it owns through an owning raw layer are
+    bounded by the body and last no Origin of the contract. A step that leaves that storage bounds what lies past it:
+    - an exclusive layer, by its own Origin (`intoUniq`, a `uniq` held or owned by value, still lends);
+    - a non-owning raw layer, by its pointee Type's Origins (O-878 (R4), O-881);
+    - a handle's payload, by nothing, so it lasts every Origin (other handles keep it past the call; `byval-rc` stays refused).
+
+    An unwalked part (Undecided) is never bounded by the body: it rests the position as before (SPEC 23.1.2).
+  - **Representation:** none new. A Lender with no bounding layer (Life null) is storage the body owns exactly where it was met with write
+    authority (LenderKind.Authority); Exclusive and Own never have a null Life. A handle's payload, the only no-layer step that leaves the
+    holder's storage, is a shared step resumed without write authority (15.6.2); a `Debug.Assert` at Lent's recursion states it, and
+    Release equals Debug on the unit's cells (M's C-3). `Lasts`, the one reader of `Lender.Life`, reads the lender.
+    - **The pair raw case's bound:** a Raw-flagged step takes its pointee Type as its bound, as Address does (O-878 (R4)). A pair's raw case
+      (Holdings' `(Exclusive, Raw)` row, which Lent walks as no crossing) is a non-owning raw layer, so it no longer keeps the path's null Life
+      with write authority (pr-raw, the pair spelling of `raw-input`, V; refused by 0f2b3617b, accepted again). No pair clause: the
+      condition is the step's Raw flag.
+    - **The assert's wording:** a step walked with write authority and no bound is an inline part, a Type argument or an own step through no
+      raw layer, never a handle's payload (`Debug.Assert` in Lent; Release equals Debug on 337 cells).
+    - pr-owner-raw (`s is owner or raw`) is V by M's B1 (as `case-root-own`, acc-root-v): a lender found in any admitted case counts. It is
+      accepted on the base and the head, with no move.
+  - **Supersedes in part R7-M418:** "whose Life lasts p's Origin (`static` lasts every Origin)" as read with a null Life lasting every
+    Origin. **Reason:** it merged storage the body owns, which ends or is released with the call, with a handle's payload, which other
+    handles keep.
+  - **Rejected** (design §3): `Lasts(null)` false for every null Life (opens `byval-rc`'s refusal and stops Undecided resting); a new path
+    mark `Body` (a second copy of the rule); R-C, the by-value root bounded by its Type's Origins (lets `c` lend its own Field `first`, keeps
+    n-cown-i leaking); an abstract part bounded by OwnedOrigins(T) (the same leak, depends on G2411); gating phase 0's Through by
+    `retained`; a form clause; by-value inputs as no lender (loses d-bv-held-v, d-own-ex-v); bounding a handle's payload by the body or by
+    the handle Type's Origins.
+  - **Moves** (cells `g2416/build/cells-head.tsv`, 332 programs, f3806c50e vs the head): I closed x-gt, x-gtt, x-gtcopy, x-gtown, x-m-gt,
+    x-m-gtt, x-req, x-cel-i; attack3 l4-own, l4-cl, l5-gcl, l5-gown, l5-cown, n-gcl, n-cown-i; d-fld-bv, d-self, d-res, d-own-bv,
+    d-own-ex-i. Also I closed by O-895 (A)'s relabel: view-rest/g2348/rescope rs-and-own-v and rs-and-v, and the test row `by-value-own`
+    (accepted to UC, the commit citing O-895 (A)). No other move in the 332 cells; the build's pair probe moved (see the hand-back).
+  - **Overlap (M's C-5):** with G2399, whichever lands second re-runs the other's twin set (more positions reach phase 2).
+- **R7-M428 A declared pair layer read against an instance whose view selected its case is read in that case (SPEC 8.1.1; PLAN G2423)**
+  (Back; class 2; Q-1328, D-1976; landing 780a57af8)
+  - A declared pair layer read against an instance whose view selected its case is read in that case (`Selected`,
+    Binding.Retention.Declared.cs, BU-113's component; SPEC 8.1.1): the admitted case whose Form has the instance's constructor (Same),
+    else the owner case's target; the declared Type itself where it is no pair layer or the instance is one. One rule for its four readers:
+    Sites (a handed callable's written storages, Binding.Retention.Handed.cs), SignaturePast and DeclaredRun (StorageAt.Signature,
+    PlaceKey.Signature), and DeclaredComponent (RetentionAtom.Signature's component step, Atoms' RetentionParts, and SignaturePast's last
+    arm; now an instance member). It removes Sites' silent non-pairing at a pair slot, the cause of G2423's InternalInvariant
+    (CheckFaulted_Kd on valid programs). Rejected: a Sites clause for pair layers (a second copy of BU-113's pairing); giving the kept view
+    the instance's cases (R4-M246); reading any pair layer as abstract at its target (a coarser site, Links linking parts the write does
+    not produce); leaving the atom carrier on the old rule (B's ruling, 12-17: one rule replaces every existing use).
+- **R7-M429 Storage that a handed callable lends exclusively from an argument is that argument's** (Back; PLAN G2304, G2307, G2296's
+  handed half; class 1, native use after free on dev; Major, an acceptance mover, invalid accepted to rejected; the owner's O-838 (A))
+  SPEC 15.6.4, 15.3.5, 15.5.
+  - **Rule.** Where a handed callable's result, or a part of it, is an exclusive layer whose referent may lie in an input's storage (its
+    record's Result keeps that input), the place it refers to is that input's storage, and keeps whatever the body or a handed callable
+    may write there.
+  - **New representation: the lent place.** Compose (`Binding.Retention.Handed.cs`, `LentPlaces`) adds, after its fixpoint, one
+    Abstract entry (Declared null, no row) per exclusive layer of each recorded callable's result (Declared, kept view; an abstract
+    referent included), keeping what each composed value keeps at every part that meets the layer's referent (Meets; a composed
+    value's part that holds no Loan aside, as Links). Only Bring reads it.
+  - **New relation (the gate's edge).** `AddErasedSignature` writes, beside both its branches and under the entry's rule
+    (`OriginPremiseRule.Handed` for an entry with a record, `Input` otherwise), `LendRelations`: each fixed result atom below an exclusive
+    layer reached through no shared layer (`RetentionAtom.Lent`: its AtomNode) and each result carrier reached through no shared layer
+    (its ReachedNode) outlives each fixed writable atom of each input the record's Result keeps (every input without a record), at
+    AddErasedRelations' writable ends (AtomNode where writable, a carrier's ReachedNode where its hidden storage is written). A shared
+    input has no writable atom, so it lends nothing.
+  - **The meet (c1b, C-2's attacker; M 12-18 00:57, 01:32).** A composed value's part meets a lent place by one member, `StandsIn`
+    (`Binding.Retention.Handed.cs`), which reads the referent's own `Parts` walk (no second walk): a part held by value (`Parts`
+    reads 0) meets; a part past a layer is another storage (a nested exclusive layer has its own lent place, a shared one has none, a
+    raw one is 5.2.1's). G2409 and Bring read the same member.
+  - **Row (c0).** `HandedCallable.Row` (`HandedRow`: Erased, Visible, Conformance) is TyCtxt.RecordOf's one decision of a record's
+    row, for every entry it reads; AddErasedSignature reads it in place of `AtKnownSelf` (folded into `HasHandedEvidence`).
+  - **Supersedes in part** design-t 5.6 (its three bullets and its output-wise wording). **Amends R7-M415:** its Compose bullet gains
+    the lent place; its staged removal (stage T3) reads `HandedCallable.Row` (c2, or G2405 if c2 moves a cell). **R7-M420:** a receiver
+    lends as parameter 0, no case. **R7-M418 unchanged:** `Lends` stays the direct call's 15.5 reading inside a record.
+  - **Rejected:** reading `Lends` from the composition (a second copy of 15.5's reading); a synthetic handed entry for the body's write
+    (a wrapper without semantics); placing the lent place by output, ungated (a second placement rule in Bring); a lend from a borrow a
+    callable writes through a parameter (15.6.4 names "the result of such a callable, or a part of it").
+  - **Left:** G2356 (a specialization the body selects; `ns06-i`), G2311 (a virtual: its list source), 15.5's shared lending of a
+    non-Owned referent (`n-cb-*`, G2404's line), G2409 (the Place a write sits at): alias-i and l-fix-i stay accepted (a bare abstract lent
+    part B written by a writer whose record sees the instance, a Visible or own-Type record: its write sits at B (Sites), which no lent
+    place or Abstract entry carries into the lending storage; the generic contract, with an erased writer, keeps it).
+- **R7-M430 A call's well-formedness walk reads the call's instance, never its view's class form; a projection over a subject identical with a constructed
+  Type is its binding** (Middle, 2026-12-17; PLAN G2227's abstract half, class 1, native leak; Major, an acceptance mover; review
+  `artifacts/units/g2227b/review/review.md`; **supersedes R7-M393's sentence "Over an abstract subject it stays unread (O-810 (A); O-757 C1's atom;
+  PLAN G2227's open half)"**) SPEC 15.6.1, 15.6.4 step 3, 15.2.3, 8.2.3.
+  - **Reason that no longer holds:** the sentence stood because reading the class form over an abstract subject (design-2c's row 10) needed 15.2.3 as a
+    premise edge (E1) to keep a-projly-i (V, O-810 (A)). The instance keeps the projection, whose atom C1's proof decides (identity edges; RetainParts'
+    15.2.3 parts), so no E1 is needed.
+  - **Cause:** under a Type identity premise (`U.(Source).Item is ref/i32 during b`) a named call and a Function Item's value call handed their result
+    premises the class form (the identity's constructed member) beside the callee's pattern `T.(Source).Item`; the shapes differed, EnterStored
+    returned, and `b outlives e` was never owed (`rr2c1/p/j-absid-i`, native `g2227b/p/j-absid-n2`). With `U is W<ref/i32 during b>` the Item's
+    instance itself is resolved through U's Member, while BoundSubject read U as abstract (`g2227b/p/sb-iv-i`).
+  - **Rule:** the Type at the use is the callee's Type under the call's binding (WellFormedPremises' input contract); the class form stays the call's
+    published result (F's C2 ruling 268). Entries: the named call (Calls.cs), the value call (TryCallable's `instance`, imaged once in BindValueCall);
+    the input and the getter already hand the instance. `BoundSubject` reads the substituted subject's identity class Member (8.2.3: "a projection
+    of a subject identical with one") in the table the call's instance was formed in, which the walk takes as data (fix-up 87ba72c3b: ClassForm
+    gives its table out; CallableContractType and TryCallable hand it on; RequireResultPremises carries it; a walk that read no class form has
+    none), closing nothing; MemberOf's read of a table already read is one overload, which MemberOf reads too. Reviewed reader rows
+    (ArchitectureRulesTest): MemberOf in WellFormedPremises.cs and Keys.cs 3, ClassForm in ValueCalls.cs (TryCallable, CallableContractType's
+    composition with the instance kept) and Keys.cs 7 (its overload with the table).
+  - **Measured:** 6 I refused at the call (j-absid, mt, rq, cl, iv, sb-iv `-i`), no V lost (list 190, light + grid 824, heavy 16,723 on the prototype;
+    the build's list and gates in `g2227b/build/state.md`). **Not closed here:** the getter route over an abstract subject (`g2227b/p/gt-na-i`,
+    `gt2-absid-n`), another decision: R7-M431 (G2422) closes it, except the routes it names open.
+  - **Rejected:** design-2c's row 10 alone, reading the class form whatever the subject: on c70abce02 `b outlives o` in a-projly-i needs 15.2.3 in the
+    middle of a chain. This is a prediction from reading c70abce02 and O-810 (A), not a measurement.
+  - **Rejected:** reading `Substitute(pattern, pairs)` inside PatternPart: the pairs carry no Origins, so a projection's Origin argument would stay the
+    callee's after the solve.
+  - **Rejected:** O-806's located cell, which would refuse j-absid-v and a-projly-i.
+  - **Rejected:** a second lookup of the Item at BindValueCall, a second ValueCallResult (it would record twice) and a mode parameter.
+  - **Rejected (fix-up):** BoundSubject reading MemberOf in the use's scope (commit 1) or in the call's own scope (evaluation.Scope): MemberOf asks
+    the subject again and closes it as a root, one identity round over TypeDagScalingTest's exact Window bound at every depth (win-v 5 for 4,
+    win-i 9 for 8; the call's scope alone still 5 at d1). The table keeps 4, 8, 15, 21 (dev's). A derived identity of a bare parameter
+    (`U is V.(Holder).A`, Holder's clause, `V.(Holder).B is ref/i32 during b`; `g2227b/fx/sb-drv-i`, an Item value, accepted on dev) is refused
+    at the call on the head as on commit 2; its named-call twin sb-drvn-i was refused on dev already.
+
+- **R7-M431 A split atom row reads its region end's published value** (Middle, 2026-12-17; PLAN G2422, class 1, native leak; Major, an
+  acceptance mover; commit 2 of G2227b; M's small-diff review `artifacts/units/g2227b/m-review-getter-val.md`; trace `g2227b/getter.md`)
+  SPEC 15.2.3, 15.6.1, 15.6.4 step 3. Supersedes nothing.
+  - **Rule:** RetainParts reads the row's region end as its published value (RegionValueAtUse, CompletedOrigin) before FixedRelation, the
+    value FixCallRegions publishes for a call's region (R7-M395). A region whose value is a fixed Origin is a fixed relation, so the at-once
+    split keeps the owned atom's part; a region with no published value is split as B's B2 has it (letom-o-v, varom-o-v, chain8-v kept).
+  - **Measured:** gt-na-i, gt-absid-i, gt2-absid-i, mdl-na-i refused at the read or call; native gt2-absid-n refused; Debug equals Release; a
+    warm rebind gives the cold records.
+  - **Left to commit 3 (O-902 (C); not in this landing, PLAN G2422) (commit 3):** an annotated local (`let`, `var`) and a method or a named call over a `var` receiver's region (lt-, vr-,
+    md-, fn-na-i), each a native leak on commit 2 (`g2227b/build/state.md`).
+  - **Rejected:** keeping every part of the split (`getter-fix.patch`): it loses letom-o-v, varom-o-v and chain8-v; FixedRelation reading an
+    equality's value (EqualValue): it closes none of the getter rows.
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.

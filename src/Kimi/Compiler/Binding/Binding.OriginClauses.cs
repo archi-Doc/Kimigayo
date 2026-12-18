@@ -156,13 +156,14 @@ public sealed partial class Binding
         }
     }
 
-    // A formation is a set of relations (DECISIONS R7-M422): a row equal to one it holds, whatever its syntax, adds nothing, so the
-    // publication's repetition ends once a pass adds no new relation.
-    private static bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row)
+    // Whether the formation holds a row equal to `longer outlives shorter` (`==` when `equality`) under `condition` or in every case, or,
+    // for `outlives`, a row whose longer end is a meet with `longer` as an operand (a meet outlives `shorter` only where each operand does).
+    private static bool HoldsEqual(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition)
     {
         foreach (var held in rows)
         {
-            if (ReferenceEquals(held.Longer, longer) && ReferenceEquals(held.Shorter, shorter) && held.Equality == row.Equality && held.Condition == row.Condition)
+            if ((ReferenceEquals(held.Longer, longer) || (!equality && held.Longer.Kind == OriginKind.Intersection && held.Longer.Operands.Contains(longer))) &&
+                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone))
             {
                 return true;
             }
@@ -170,6 +171,15 @@ public sealed partial class Binding
 
         return false;
     }
+
+    // A formation is a set of relations up to implication (DECISIONS R7-M422; SPEC 15.3.5, 15.2.3; PLAN G2421): a row equal to one it holds,
+    // whatever its syntax, adds nothing, nor does an `outlives` row over a projection's owned atom, or a meet of such atoms and Origins,
+    // that the formation's leaf implies (SPEC 15.2.3's forward implication through held projection rows, PartsOutlive), so the
+    // publication's repetition ends once a pass adds no new relation: a projection that grows through an occurrence of the Type in its own
+    // storage (`S<T.(N).Next>`, `S<T.(N).Next(a)>`) adds no row its subject's row implies.
+    private bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row)
+        => HoldsEqual(rows, longer, shorter, row.Equality, row.Condition) || (!row.Equality &&
+            (longer.Kind == OriginKind.Intersection || longer.Projection is not null) && new FormationLeaf(this, rows, row.Use).Holds(longer, shorter, row.Condition));
 
     // A root of the declaration judge's walk, a written Type formed in a declaration frame (SPEC 15.3.3, 15.6.1): a Function Type's written
     // result, of any owner (R4-M162), or an outermost Type (its parent no Type) at no signature position (TypeContext: a parameter's or
@@ -234,11 +244,12 @@ public sealed partial class Binding
     // assumes it where the Type is assumed well formed, the Type's own members (R1) included. A closed row and a conformance argument's
     // stay this judge's (JudgeDeclarationRows), as does a Field's or Case's attached clause (JudgeDeclaredRelation). Run after the
     // declaration headers and before every body (BindDeclarations; PLAN G2426); the walk repeats while a formation grew, since a holder's
-    // rows read its stored Types' formations. Rule W (O-774 (A)): while the walk builds them no formation is a premise (FormationPublished), so every remaining
-    // condition is computed from the declarations' public premises, whatever the Field order; the walk ends because a declaration's atoms
-    // are finite and a formation is a set (Holds: a pass that adds no new row to any set grew nothing). Then every declaration of the pass
-    // publishes its formation at once, the one write of FormationPublished, with one originStateVersion bump, so no premise environment
-    // built before is reused after; a frozen library declaration's stays published.
+    // rows read its stored Types' formations. Rule W (O-774 (A)): while the walk builds them no formation is a premise (FormationPublished),
+    // so every remaining condition is computed from the declarations' public premises, whatever the Field order; the walk ends because a
+    // formation is a set up to SPEC 15.2.3's implication (Holds: a pass that adds no new row to any set grew nothing) and a declaration's
+    // atoms are finite up to it, but for a projection family that a nested occurrence grows and no held row implies (PLAN G2421 (C),
+    // pending). Then every declaration of the pass publishes its formation at once, the one write of FormationPublished, with one
+    // originStateVersion bump, so no premise environment built before is reused after; a frozen library declaration's stays published.
     private void PublishFormations()
     {
         var frame = this.EnterBody(ExecutableBody.Declarations);
@@ -313,7 +324,7 @@ public sealed partial class Binding
                 }
 
                 this.obligationSet.Remove(new(row));
-                if (!this.PublishedPremise(row, longer, shorter) && this.FormationDeclaration(owner).Forming.FormationRows is var rows && !Holds(rows, longer, shorter, row))
+                if (!this.PublishedPremise(row, longer, shorter) && this.FormationDeclaration(owner).Forming.FormationRows is var rows && !this.Holds(rows, longer, shorter, row))
                 {
                     rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition));
                     this.originStateVersion++; // A premise environment is versioned by the declarations' state.
@@ -658,5 +669,31 @@ public sealed partial class Binding
 
         bool LocalSlot(BoundOrigin origin)
             => SlotRegion(origin) && ReferenceEquals(origin.Binder, local.Owner) && this.Region(origin) is not { Equality: true };
+    }
+
+    // The formation's leaf of PartsOutlive: a part outlives the row's shorter end when it is that end at the use (SPEC 15.2.2), a meet when
+    // each operand does, and a projection's atom when the formation holds that row or the atom's own parts outlive the end (this walk
+    // again). A Type parameter's atom or a public premise implies nothing here, so a row over a written projection stays its readers'
+    // premise (G2421 probe proj-rc-noself).
+    private readonly struct FormationLeaf(Binding binding, List<OriginRelation> rows, Koto use) : IOriginConjunct
+    {
+        public bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
+        {
+            if (longer.Kind == OriginKind.Intersection && longer.Operands.Count != 0)
+            {
+                for (var i = 0; i < longer.Operands.Count; i++)
+                {
+                    if (!this.Holds(longer.Operands[i], shorter, condition))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            return ReferenceEquals(binding.OriginAtUse(longer, use, condition), shorter) || (longer.Projection is { } projection &&
+                (HoldsEqual(rows, longer, shorter, false, condition) || binding.PartsOutlive(projection, shorter, use, default, condition, this)));
+        }
     }
 }

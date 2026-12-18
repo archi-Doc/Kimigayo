@@ -17,11 +17,23 @@ namespace Kimi.Compiler;
 // both at its own case (LongerRead), and a request's bits count the binders of each region it so reads (RegionTable.Binders; RS-6a c3 R1). A read
 // ends: a meet end's operand on the reading cycle of the region asked in the case is read through its chain ends, which read no
 // candidate, one end per choice (EndsIn; RS-4b R1); any other operand is read at its own case as every LongerRead reader reads it.
+// One table says what a node met is to the walk (NodeOf).
 // Must not: record, read the candidate of a region while its set is open (VisitChains forms no value but of an enclosing body's region; a
-// request's bits are read once its walk has closed), or take a relation absent in the case. A `let` region's declaration keeps LowerEnds
-// (15.3.6's exception).
+// request's bits are read once its walk has closed), take a relation absent in the case, or decide elsewhere than in NodeOf what a met node
+// is to CloseChains. A
+// `let` region's declaration keeps LowerEnds (15.3.6's exception).
 public sealed partial class Binding
 {
+    // What a node of a body's recorded relations is to the walk for lower bounds (NodeOf): an end (End) and followed (Inner). None: it rests
+    // on a failure and is no end.
+    [Flags]
+    private enum RelationNode : byte
+    {
+        None = 0,
+        End = 1,
+        Inner = 2,
+    }
+
     // The kept walk: each (region, the case's borrows) its set of regions that reach each other there, an index into endSets, complemented
     // endStack position while open; each set's ends, one range of keptEnds, each with the length of the shortest path from the set to it; the
     // graph it holds for. gatheredEnds: CloseChains' ends while it gathers them; passedEnds: the ends a set does not keep and its links to
@@ -204,24 +216,18 @@ public sealed partial class Binding
             return (null, null, true);
         }
 
-        // Each loop below visits the non-empty s within u from u down (u less each step of Next ascending), so the Every found first is
-        // the one of the largest such case, as before the type (RS-1 c3 keeps every loop's order). `high`: the top end as the one Origin
-        // the fallback proves above each case's end.
-        var top = u.IsNone ? least : CaseEnd(u);
-        var high = top.End is null || u.IsNone ? top : Ceiled(top, k | u);
+        // RequestEnds and the mixed arm below visit the non-empty s within u from u down (u less each step of Next ascending), so the Every
+        // found first is the one of the largest such case, as before the type (RS-1 c3 keeps every loop's order). `high`: the top end as the
+        // one Origin the fallback proves above each case's end; `ceiling`, a row lookup, comes first, as the cases read it (LeastIn).
         var ceiling = this.FixedAtCall(least.End) ? least.Read! : least.End;
+        var chains = new ChainCases(this, member, variable, body, borrows, k, least, ceiling);
+        var top = u.IsNone ? least : chains.End(u);
+        var high = top.End is null || u.IsNone ? top : Ceiled(top, k | u);
         var value = ReferenceEquals(ceiling, least.End) || this.OneValueAbove(least.End, k, ceiling, least.End.Body) is true ? ceiling : least.End;
-        var (exact, dominates) = (true, true); // over each non-empty s within u, u first
-        for (var step = BorrowPattern.None; u.Less(step) is { IsNone: false } s; step = step.Next(u))
+        var (all, exact, every) = this.RequestEnds(least, top, high, k, u, ref chains);
+        if (!all)
         {
-            var end = s == u ? top : CaseEnd(s);
-            if (end.End is null)
-            {
-                return (null, null, true);
-            }
-
-            exact = exact && this.EndOutlives(this.ReadEnd(ceiling, member, body, k | s), end, member, k | s);
-            dominates = dominates && (s == u || this.EndOutlives(high, end, member, k | s));
+            return (null, null, true);
         }
 
         if (exact)
@@ -229,14 +235,15 @@ public sealed partial class Binding
             return (value, ceiling.Kind == OriginKind.Intersection ? this.CeilingRead(least.End, member, body, k) : ceiling, true);
         }
 
-        var every = dominates && this.EndOutlives(high, least, member, k) ? high.Read : null;
-        for (var step = BorrowPattern.None; run.Uppers && every is null && u.Less(step) is { IsNone: false } s; step = step.Next(u))
+        // Where the direction changes with the case, another case's candidate may be the one that outlives each.
+        var read = every.Read;
+        for (var step = BorrowPattern.None; run.Uppers && read is null && u.Less(step) is { IsNone: false } s; step = step.Next(u))
         {
-            var end = Ceiled(CaseEnd(s), k | s);
-            every = this.EndOutlives(end, least, member, k) && Dominates(end) ? end.Read : null;
+            var end = Ceiled(chains.End(s), k | s);
+            read = this.EndOutlives(end, least, member, k) && Dominates(end) ? end.Read : null;
         }
 
-        return (value, every, true);
+        return (value, read, true);
 
         // `end`, read in the case `c`, as the one Origin the fallback proves above each case's end (CeilingRead).
         (BoundOrigin? End, BoundOrigin? Read) Ceiled((BoundOrigin? End, BoundOrigin? Read) end, BorrowPattern c)
@@ -246,7 +253,7 @@ public sealed partial class Binding
         {
             for (var step = BorrowPattern.None; u.Less(step) is { IsNone: false } s; step = step.Next(u))
             {
-                if (!this.EndOutlives(end, CaseEnd(s), member, k | s))
+                if (!this.EndOutlives(end, chains.End(s), member, k | s))
                 {
                     return false;
                 }
@@ -254,30 +261,43 @@ public sealed partial class Binding
 
             return true;
         }
+    }
 
-        // The candidate of case k | s, read there; none where it is a meet of upper bounds not proven to outlive the one at k there.
-        (BoundOrigin? End, BoundOrigin? Read) CaseEnd(BorrowPattern s)
+    // A walk's cases (ChainCandidate) above k, `borrows & mask`, with `least` the strongest end at k and `ceiling` the request's ceiling: the
+    // candidate of case k | s, read there: its strongest end where its case variable reads its lower bounds there (CaseLowers), else its upper
+    // bounds' meet where it is proven to outlive the one at k read there (LongerRead), none otherwise; the ceiling read in that case (ReadEnd);
+    // compared by the one comparison of two ends (EndOutlives).
+    private readonly struct ChainCases(
+        Binding binding, BoundOrigin member, int variable, Koto? body, BorrowPattern borrows, BorrowPattern k, (BoundOrigin? End, BoundOrigin? Read) least, BoundOrigin ceiling)
+        : IRequestCases
+    {
+        public (BoundOrigin? End, BoundOrigin? Read) End(BorrowPattern s)
         {
-            var at = this.CaseSet(member, variable, body, borrows | s);
-            if (this.CaseLowers(at, variable, body))
+            var at = binding.CaseSet(member, variable, body, borrows | s);
+            if (binding.CaseLowers(at, variable, body))
             {
-                return this.StrongestEnd(member, body, k | s);
+                return binding.StrongestEnd(member, body, k | s);
             }
 
-            return this.CaseValue(at, variable, body) is { } meet &&
-                this.ProvesOriginOutlives(this.ShorterRead(meet, k | s), this.LongerRead(least.End!, member, body, k | s), member.Binder!, this.formingBody, k | s)
-                ? this.ReadEnd(meet, member, body, k | s) : default;
+            return binding.CaseValue(at, variable, body) is { } meet &&
+                binding.ProvesOriginOutlives(binding.ShorterRead(meet, k | s), binding.LongerRead(least.End!, member, body, k | s), member.Binder!, binding.formingBody, k | s)
+                ? binding.ReadEnd(meet, member, body, k | s) : default;
         }
+
+        public (BoundOrigin? End, BoundOrigin? Read) LeastIn(BorrowPattern s) => binding.ReadEnd(ceiling, member, body, k | s);
+
+        public bool Outlives((BoundOrigin? End, BoundOrigin? Read) a, (BoundOrigin? End, BoundOrigin? Read) b, BorrowPattern borrows)
+            => binding.EndOutlives(a, b, member, borrows);
     }
 
     // RowBinders' own bits for `member`, a `var` region of `variable` that may read its lower bounds (RegionTable.Binders' step for such a
     // row): its pair binders & the Conditions of the relations the walk meets and of what the variable's membership and direction depend on
     // (VariesBy and UpperConditions where it may read its upper bounds, else its Split), its upper bounds' atoms appended to `into`
     // (UpperConditions: an upper meet's operand is read in turn at a case, as CaseEnd's ReadEnd reads it; the column's closure, RegionBinders).
-    private BorrowPattern ChainBits(BoundOrigin member, int variable, Koto? body, List<BoundOrigin> into, List<BoundOrigin> work)
+    private BorrowPattern ChainBits(BoundOrigin member, int variable, Koto? body, List<BoundOrigin> into)
     {
         var (run, mask) = (this.outlivesVariables[variable], this.EveryBorrow(member.Binder!));
-        var others = run.Uppers ? this.VariesBy(variable) | this.UpperConditions(member, body, into, work) : run.Split;
+        var others = run.Uppers ? this.VariesBy(variable) | this.UpperConditions(member, body, into) : run.Split;
         return (this.ChainsOf(member, member, body, mask).Conditions | others) & mask;
     }
 
@@ -305,8 +325,15 @@ public sealed partial class Binding
     // stores (Length 0), so the work is linear in the walk's sets and ends.
     private void GatheredEnds(ChainSet set, BorrowPattern borrows, List<BoundOrigin> into)
     {
-        HashSet<int>? seen = null;
-        Read(set.Start, set.Start + set.Gathered);
+        var scratch = this.RentRegionScratch();
+        try
+        {
+            Read(set.Start, set.Start + set.Gathered);
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
 
         void Read(int from, int to)
         {
@@ -317,7 +344,7 @@ public sealed partial class Binding
                 {
                     into.Add(end);
                 }
-                else if (this.endIndex[(end, borrows)] is var linked && (seen ??= new()).Add(linked))
+                else if (this.endIndex[(end, borrows)] is var linked && scratch.Sets.Add(linked))
                 {
                     Read(this.endSets[linked].Start + this.endSets[linked].Count, this.endSets[linked].Start + this.endSets[linked].Gathered);
                 }
@@ -358,30 +385,37 @@ public sealed partial class Binding
 
     // The Conditions of the upper bounds that lead to `region`, through the regions of the body (ShorterRead's: no other bit changes it),
     // each bound's atoms in every case (BoundEntries), each appended to `into` (ChainBits: an upper meet's operand is read in turn at a case,
-    // as CaseEnd's ReadEnd reads it). `work` is the walk's work list (its binderWalks set), cleared here at its reuse.
-    private BorrowPattern UpperConditions(BoundOrigin region, Koto? body, List<BoundOrigin> into, List<BoundOrigin> work)
+    // as CaseEnd's ReadEnd reads it).
+    private BorrowPattern UpperConditions(BoundOrigin region, Koto? body, List<BoundOrigin> into)
     {
-        var (conditions, atoms) = (BorrowPattern.None, this.valueAtoms);
-        work.Clear();
-        work.Add(region);
-        for (var i = 0; i < work.Count; i++)
+        var (conditions, atoms, scratch) = (BorrowPattern.None, this.valueAtoms, this.RentRegionScratch());
+        try
         {
-            for (var p = 0; this.Region(work[i]) is { } row && p < row.Parents.Count; p++)
+            var work = scratch.Work;
+            work.Add(region);
+            for (var i = 0; i < work.Count; i++)
             {
-                conditions |= row.Parents[p].Condition;
-                var start = atoms.Count;
-                this.BoundEntries(row.Parents[p].Origin, row.Parents[p].Condition, body, atoms);
-                for (var a = start; a < atoms.Count; a++)
+                for (var p = 0; this.Region(work[i]) is { } row && p < row.Parents.Count; p++)
                 {
-                    AddAtoms(work, atoms[a].Origin);
+                    conditions |= row.Parents[p].Condition;
+                    var start = atoms.Count;
+                    this.BoundEntries(row.Parents[p].Origin, row.Parents[p].Condition, body, atoms);
+                    for (var a = start; a < atoms.Count; a++)
+                    {
+                        AddAtoms(work, atoms[a].Origin);
+                    }
+
+                    atoms.RemoveRange(start, atoms.Count - start);
                 }
-
-                atoms.RemoveRange(start, atoms.Count - start);
             }
-        }
 
-        into.AddRange(CollectionsMarshal.AsSpan(work)[1..]);
-        return conditions;
+            into.AddRange(CollectionsMarshal.AsSpan(work)[1..]);
+            return conditions;
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
     }
 
     // `origin`, a meet of upper bounds, with each region of the body read as its own candidate in the case whose borrows are `borrows`, in turn
@@ -389,28 +423,36 @@ public sealed partial class Binding
     // Each atom once.
     private BoundOrigin ShorterRead(BoundOrigin origin, BorrowPattern borrows)
     {
-        var (work, meet) = (new List<BoundOrigin>(), BoundOrigin.Static);
-        AddAtoms(work, origin);
-        for (var i = 0; i < work.Count; i++)
+        var (scratch, meet) = (this.RentRegionScratch(), BoundOrigin.Static);
+        try
         {
-            var (value, _, lowers) = this.CaseEnds(work[i], borrows);
-            if (value is not null && !lowers)
+            var work = scratch.Work;
+            AddAtoms(work, origin);
+            for (var i = 0; i < work.Count; i++)
             {
-                AddAtoms(work, value);
+                var (value, _, lowers) = this.CaseEnds(work[i], borrows);
+                if (value is not null && !lowers)
+                {
+                    AddAtoms(work, value);
+                }
+                else
+                {
+                    meet = this.Meet(meet, value ?? work[i]);
+                }
             }
-            else
-            {
-                meet = this.Meet(meet, value ?? work[i]);
-            }
-        }
 
-        return meet;
+            return meet;
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
     }
 
     // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"), 15.6.5: the strongest of `region`'s ends in the case whose
-    // borrows are `borrows` (EndsIn), with what it is compared as (ReadEnd); none where no end is proven to outlive each other. No end names an
-    // operand on the region's reading cycle there (EndsIn's choices), so no read of a value ends in itself. One pass leaves the only end that
-    // may be it, a second asks it: 2n proofs. Of equal strongest ends the first is taken: the ends are kept in the tie rule's order. `floor`:
+    // borrows are `borrows` (EndsIn), with what it is compared as (ReadEnd); none where no end is proven to outlive each other (StrongestOf).
+    // No end names an operand on the region's reading cycle there (EndsIn's choices), so no read of a value ends in itself. Of equal strongest
+    // ends the first is taken: the ends are kept in the tie rule's order. `floor`:
     // also what a nested body is told that the region outlives there (15.6.5): that end where it is fixed or finite, else, with none, each
     // fixed or finite end; a call's region with the meet of all its sources, which it outlives in every case. Kept where the region table
     // holds (strongestRows), read there where no floor is asked; Retention reads it
@@ -434,17 +476,7 @@ public sealed partial class Binding
             ends.Add(new(read, BorrowPattern.None));
         }
 
-        var held = count == 0 ? -1 : 0;
-        for (var i = 1; i < count; i++)
-        {
-            held = this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : i;
-        }
-
-        for (var i = 0; held >= 0 && i < count; i++)
-        {
-            held = i == held || this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : -1;
-        }
-
+        var held = this.StrongestOf(start, count, region, borrows);
         var strongest = held < 0 ? default : Pair(held);
         Debug.Assert(strongest.End is not { Kind: OriginKind.Intersection } meet || !this.NamesRingOperand(meet, region, body, borrows), "A gathered end names no operand on the region's reading cycle: EndsIn reads it per choice (InternalInvariant; RS-4b R1).");
 
@@ -470,6 +502,27 @@ public sealed partial class Binding
         return strongest;
 
         (BoundOrigin? End, BoundOrigin? Read) Pair(int i) => (ends[start + i].Origin, ends[start + count + i].Origin);
+    }
+
+    // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"): of the `count` ends of valueAtoms from `start`, each compared as
+    // the Origin `count` further on, the index of the one proven to outlive each other in the case whose borrows are `borrows`
+    // (EndOutlives), the first of equals; -1 with none. One pass leaves the only end that may be it, a second asks it: 2n proofs.
+    private int StrongestOf(int start, int count, BoundOrigin region, BorrowPattern borrows)
+    {
+        var held = count == 0 ? -1 : 0;
+        for (var i = 1; i < count; i++)
+        {
+            held = this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : i;
+        }
+
+        for (var i = 0; held >= 0 && i < count; i++)
+        {
+            held = i == held || this.EndOutlives(Pair(held), Pair(i), region, borrows) ? held : -1;
+        }
+
+        return held;
+
+        (BoundOrigin? End, BoundOrigin? Read) Pair(int i) => (this.valueAtoms[start + i].Origin, this.valueAtoms[start + count + i].Origin);
     }
 
     // `region`'s ends in the case (ChainsOf), appended to `into`: its set's kept ones but a meet, or a call's region, that lies within the
@@ -502,6 +555,20 @@ public sealed partial class Binding
         into.RemoveRange(start, raw - start);
     }
 
+    // SPEC 15.6.5 (fixed and finite Origins, inferred regions), 15.3.6: what `origin`, met over `body`'s recorded relations, is to the walk for
+    // lower bounds (CloseChains): one row per kind, the first that holds; the one place that decides it. A meet is no inner node; an Origin
+    // resting on a failure is an end only where it is fixed or finite, so that no second record arises (23.1.2).
+    private RelationNode NodeOf(BoundOrigin origin, ExecutableBody body)
+    {
+        // Ends: a fixed Origin (an enclosing body's region too), a Borrow's Origin, a call's region (its value is its sources), and a pending
+        // Origin that rests on no failure. Any other inner node is followed only: a `var` region, a local input, an open call's, a `let` one,
+        // an omitted Origin, a raw anchor.
+        var inner = origin.Kind != OriginKind.Intersection && InnerNodeIn(origin, body) ? RelationNode.Inner : RelationNode.None;
+        return FixedIn(origin, body) || (BodyLocalIn(origin, body) && origin.Kind != OriginKind.Anchor) || this.FixedAtCall(origin) ? RelationNode.End | inner
+            : inner == RelationNode.None ? (this.Rests(origin) ? RelationNode.None : RelationNode.End)
+            : inner;
+    }
+
     // SPEC 15.3.6 ("every variable on that reading cycle ... takes its own candidate, in which a bound that is another of them stays that
     // variable, its candidate not read in turn"), 15.6.5 ("for each choice of one fixed or finite Origin per operand that a chain from it
     // reaches"): `end`, an end of `region`, appended to `into` once per choice of its operands on `region`'s reading cycle in the case
@@ -510,44 +577,59 @@ public sealed partial class Binding
     // operands as they are; none where such an operand reaches none. Any other end once, as it is.
     private void Choices(BoundOrigin end, BoundOrigin region, Koto? body, BorrowPattern borrows, List<RegionEntry> into)
     {
-        List<BoundOrigin>? choices = null;
-        var rest = BoundOrigin.Static;
-        for (var i = 0; end.Kind == OriginKind.Intersection && i < end.Operands.Count; i++)
+        var (scratch, rest, any) = (this.RentRegionScratch(), BoundOrigin.Static, false);
+        try
         {
-            var operand = end.Operands[i];
-            if (!this.OnRegionCycle(operand, region, body, borrows))
+            var work = scratch.Work; // the products [0, p), the ends reached [p, r), the next products from r on
+            for (var i = 0; end.Kind == OriginKind.Intersection && i < end.Operands.Count; i++)
             {
-                rest = this.Meet(rest, operand);
-                continue;
-            }
-
-            var (products, next, reached, distinct) = (choices ?? [BoundOrigin.Static], new List<BoundOrigin>(), new List<BoundOrigin>(), new HashSet<BoundOrigin>());
-            this.GatheredEnds(this.ChainsOf(operand, region, body, borrows), borrows, reached);
-            foreach (var choice in reached)
-            {
-                if (choice.Kind == OriginKind.Intersection || !distinct.Add(choice))
+                var operand = end.Operands[i];
+                if (!this.OnRegionCycle(operand, region, body, borrows))
                 {
+                    rest = this.Meet(rest, operand);
                     continue;
                 }
 
-                foreach (var product in products)
+                if (!any)
                 {
-                    next.Add(this.Meet(product, choice));
+                    work.Add(BoundOrigin.Static);
+                    any = true;
                 }
+
+                var p = work.Count;
+                this.GatheredEnds(this.ChainsOf(operand, region, body, borrows), borrows, work);
+                var r = work.Count;
+                scratch.Reads.Clear();
+                for (var c = p; c < r; c++)
+                {
+                    if (work[c].Kind == OriginKind.Intersection || !scratch.Reads.Add(new(work[c], BorrowPattern.None)))
+                    {
+                        continue;
+                    }
+
+                    for (var q = 0; q < p; q++)
+                    {
+                        work.Add(this.Meet(work[q], work[c]));
+                    }
+                }
+
+                work.RemoveRange(0, r);
             }
 
-            choices = next;
-        }
+            if (!any)
+            {
+                into.Add(new(end, BorrowPattern.None));
+                return;
+            }
 
-        if (choices is null)
-        {
-            into.Add(new(end, BorrowPattern.None));
-            return;
+            foreach (var choice in work)
+            {
+                into.Add(new(this.Meet(choice, rest), BorrowPattern.None));
+            }
         }
-
-        foreach (var choice in choices)
+        finally
         {
-            into.Add(new(this.Meet(choice, rest), BorrowPattern.None));
+            this.ReturnRegionScratch(scratch);
         }
     }
 
@@ -702,36 +784,44 @@ public sealed partial class Binding
             return false;
         }
 
-        List<BoundOrigin>? work = null;
-        Add(end);
-        for (var i = 0; work is not null && i < work.Count; i++)
+        var scratch = this.RentRegionScratch();
+        try
         {
-            if (ReferenceEquals(work[i], region))
+            var work = scratch.Work;
+            Add(end);
+            for (var i = 0; i < work.Count; i++)
             {
-                return true;
-            }
-
-            this.OriginProofMetrics?.CandidateStep();
-            var row = this.Region(work[i]);
-            for (var p = 0; row is not null && p < row.Parents.Count; p++)
-            {
-                if (row.Parents[p].Condition.PresentIn(borrows))
+                if (ReferenceEquals(work[i], region))
                 {
-                    Add(this.ReadTarget(row.Parents[p].Origin, body, borrows));
+                    return true;
+                }
+
+                this.OriginProofMetrics?.CandidateStep();
+                var row = this.Region(work[i]);
+                for (var p = 0; row is not null && p < row.Parents.Count; p++)
+                {
+                    if (row.Parents[p].Condition.PresentIn(borrows))
+                    {
+                        Add(this.ReadTarget(row.Parents[p].Origin, body, borrows));
+                    }
                 }
             }
-        }
 
-        return false;
+            return false;
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
 
         void Add(BoundOrigin origin)
         {
             for (var k = 0; k < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); k++)
             {
                 var atom = origin.Kind == OriginKind.Intersection ? origin.Operands[k] : origin;
-                if (InnerNodeIn(atom, region.Body) && !(work ??= new()).Contains(atom))
+                if (InnerNodeIn(atom, region.Body) && !scratch.Work.Contains(atom))
                 {
-                    work.Add(atom);
+                    scratch.Work.Add(atom);
                 }
             }
         }
@@ -809,9 +899,9 @@ public sealed partial class Binding
                 }
 
                 var read = this.ReadTarget(target.Origin, body, borrows);
-                var inner = read.Kind != OriginKind.Intersection && InnerNodeIn(read, asked.Body);
-                if (FixedIn(read, asked.Body) || (BodyLocalIn(read, asked.Body) && read.Kind != OriginKind.Anchor) || this.FixedAtCall(read) ||
-                    !(inner || this.Rests(read)))
+                var node = this.NodeOf(read, asked.Body);
+                var inner = (node & RelationNode.Inner) != 0;
+                if ((node & RelationNode.End) != 0)
                 {
                     Add(read, 1);
                 }

@@ -351,37 +351,43 @@ internal sealed partial class TyCtxt
     // which the handing callee `definition`'s body makes, decided once, by the instance: null for an entry with no Declared, which the body
     // cannot call by a declaration, or through which nothing that can carry a Loan passes (Binding.CallMayCarry; the Limit where that walk
     // met Binding's Limit); a Closure's and an Item's, the Value path's record (Retains); a requirement's on a Self with no abstract part,
-    // other than a Property's accessor, the requirement's own contract (ContractRetains) through the Contract reference the Self's
-    // conformance states (Binding.ConformanceReference), never its witness's; else an erased record, whose
+    // other than a Property's accessor, whose atom has evidence (Binding.HasHandedEvidence), the requirement's own contract (ContractRetains)
+    // through the Contract reference the Self's conformance states (Binding.ConformanceReference), never its witness's; else an erased record, whose
     // Origins the handing callee chooses (`host`, ErasedCallee.Host), with no memo of its own (the handing contract's memo holds it): a
     // Function value's by its own Type, its stated result and its per-call Origins with its Binder, also where a Callable bound's instance
     // is that Type (design-t section 2); a requirement's on an abstract Self, an accessor's and an abstract F's by the entry's signature.
     // Every record numbers its inputs as the entry's Signature (design-t 13.2): a bound's entry has its call receiver at input 0
     // (Binding.Hand; its Instance is the value the receiver acquires, any other entry's its Signature), which a Closure's record and an
     // abstract F's have; a Function value's or an item's, whose own call has none (HasReceiverInput), gains a row-less one there.
-    // `lift`, the entry's receiver lift (Binding.Links): SPEC 8.10: an owner call borrows the value for a Shared or Exclusive body, so that
+    // ReceiverLift, the entry's receiver lift (Binding.Links): SPEC 8.10: an owner call borrows the value for a Shared or Exclusive body, so that
     // Closure record's input 0 lies one read above the entry's parameter 0: 1 where the record's input 0 is a borrow and the Signature's
-    // parameter 0 is not; 0 for every other record, whose input 0 is the Signature's parameter 0 or has no row.
-    internal CallRetention? RecordOf(in Binding.HandedCallable entry, BindingSymbol definition, Koto host, PairCase[] cases, out int lift)
+    // parameter 0 is not; 0 for every other record, whose input 0 is the Signature's parameter 0 or has no row. The entry with its
+    // record, its lift and its row (Binding.HandedRow: Visible, Conformance or Erased), which every entry has, also one with no record.
+    internal Binding.HandedCallable RecordOf(in Binding.HandedCallable entry, BindingSymbol definition, Koto host, PairCase[] cases)
     {
-        lift = 0;
         var value = entry.Instance;
         var closure = value is null ? null : Closure(value);
         var core = value is null ? null : Binding.CallableCore(value);
         var receiverless = value is not null && !ReferenceEquals(value, entry.Signature) && !this.HasReceiverInput(value);
         var (signature, binder) = core is { Kind: BoundTypeKind.Function } ? (core, core.Binder) : (entry.Signature, entry.Binder);
+        var recorded = entry with
+        {
+            Row = closure is not null || core is { Kind: BoundTypeKind.FunctionItem } ? Binding.HandedRow.Visible
+                : binding.HasHandedEvidence(entry) ? Binding.HandedRow.Conformance : Binding.HandedRow.Erased,
+        };
         if (entry.Declared is null || !binding.CallMayCarry(signature, cases, out var complete))
         {
-            return null;
+            return recorded;
         }
 
         if (!complete)
         {
-            return CallRetention.Limit;
+            return recorded with { Record = CallRetention.Limit };
         }
 
-        if (closure is not null || core is { Kind: BoundTypeKind.FunctionItem })
+        if (recorded.Row == Binding.HandedRow.Visible)
         {
+            var lift = 0;
             if (closure is not null)
             {
                 var receiver = binding.ClosureReceiver((FunctionKoto)closure.Symbol!.Declaration!, this.ClosureReceiverIn(closure), closure);
@@ -389,17 +395,18 @@ internal sealed partial class TyCtxt
             }
 
             var own = closure is not null ? binding.ClosureSignature(closure) : binding.FunctionItemSignature(core!);
-            return own is null ? CallRetention.Limit : Numbered(this.Retains(value!, own, definition, cases));
+            return recorded with { Record = own is null ? CallRetention.Limit : Numbered(this.Retains(value!, own, definition, cases)), ReceiverLift = lift };
         }
 
-        if (binding.HandedEvidence(entry) is not null && entry.Requirement is { } requirement)
+        if (recorded.Row == Binding.HandedRow.Conformance)
         {
             // The Contract's signature at the bound Self through the reference its conformance states (design-t 13.3; SPEC 8.6.1, 8.2.3).
+            var requirement = entry.Requirement!;
             var reference = binding.ConformanceReference(requirement.Self!, requirement.Declaring!) ?? requirement.Declaring;
-            return this.ContractRetains(requirement.Target, this.Synthesized(requirement.Target, requirement.Self!, reference), definition, cases);
+            return recorded with { Record = this.ContractRetains(requirement.Target, this.Synthesized(requirement.Target, requirement.Self!, reference), definition, cases) };
         }
 
-        return Numbered(this.ErasedRetention(binding.DefinitionUse(definition), Inputs(signature), signature.Components[1], new(binder, entry.Requirement, Relates: true, host), cases));
+        return recorded with { Record = Numbered(this.ErasedRetention(binding.DefinitionUse(definition), Inputs(signature), signature.Components[1], new(binder, entry.Requirement, Relates: true, host), cases)) };
 
         CallRetention Numbered(CallRetention record) => receiverless ? record.WithReceiverInput() : record;
     }
@@ -614,7 +621,7 @@ internal sealed partial class TyCtxt
         var subjects = this.retentionSubjects.ToArray();
         for (var i = 0; i < list.Length; i++)
         {
-            list[i] = list[i] with { Record = this.RecordOf(list[i], definition, host, cases, out var lift), ReceiverLift = lift };
+            list[i] = this.RecordOf(list[i], definition, host, cases);
         }
 
         this.retentionSubjects.Clear();
