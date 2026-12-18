@@ -564,6 +564,28 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.15: the one enumeration of the Semantics cases of the resolved pair binders in scope of `node` (PairBinders): cases 0 to the
+    // product of their admitted sets less one, at most PairBinder.CaseBound, each the assignment PairBinder.Case decodes, so case i is a
+    // case mask's bit i (AcquisitionCaseMask). A conversion's guard and SPEC 15.5's fact (TyCtxt.LendingCases) read it too. Its binder list
+    // and assignment are nested scratch.
+    internal ResolvedCases Cases(Koto node)
+    {
+        var binders = this.RentBinders();
+        this.PairBinders(node, binders);
+        var resolved = 0;
+        var count = 1;
+        foreach (var binder in binders)
+        {
+            if (binder.Resolved)
+            {
+                count *= System.Numerics.BitOperations.PopCount((uint)binder.Admitted);
+                resolved++;
+            }
+        }
+
+        return new(this, binders, this.caseScratch.Rent(resolved), resolved, Math.Min(count, PairBinder.CaseBound));
+    }
+
     // The condition of a relation required where a slot exists: a binder without a bit is judged in every case.
     private static BorrowPattern RequiredCondition(BorrowPattern? condition) => condition is { } value && value != BorrowPattern.All ? value : BorrowPattern.None;
 
@@ -745,27 +767,6 @@ public sealed partial class Binding
         binders.Clear();
     }
 
-    // SPEC 8.15: the one enumeration of the Semantics cases of the resolved pair binders in scope of `node` (PairBinders): cases 0 to the
-    // product of their admitted sets less one, at most PairBinder.CaseBound, each the assignment PairBinder.Case decodes, so case i is a
-    // case mask's bit i (AcquisitionCaseMask). A conversion's guard reads it too. Its binder list and assignment are nested scratch.
-    private ResolvedCases Cases(Koto node)
-    {
-        var binders = this.RentBinders();
-        this.PairBinders(node, binders);
-        var resolved = 0;
-        var count = 1;
-        foreach (var binder in binders)
-        {
-            if (binder.Resolved)
-            {
-                count *= System.Numerics.BitOperations.PopCount((uint)binder.Admitted);
-                resolved++;
-            }
-        }
-
-        return new(this, binders, this.caseScratch.Rent(resolved), resolved, Math.Min(count, PairBinder.CaseBound));
-    }
-
     // SPEC 8.1.1 table: the complete Type of one case over the direct target; only a safe borrow keeps the outer-Origin slot (so the raw
     // case states none, as a raw argument's binding does, TyCtxt.PairBinding).
     private BoundType Form(SemanticsKind semantics, BoundType target, BoundOrigin? origin)
@@ -871,7 +872,7 @@ public sealed partial class Binding
 
     // Cases' enumeration: a foreach decodes each case into Current and returns the nested scratch at its end (Dispose), so a warm
     // enumeration allocates nothing.
-    private ref struct ResolvedCases
+    internal ref struct ResolvedCases
     {
         private readonly Binding binding;
         private readonly List<PairBinder> binders;
@@ -888,6 +889,10 @@ public sealed partial class Binding
         // The binders that are borrows in the current case (PairBinder.Borrows), so an entry of Condition c is present in the case where
         // c.PresentIn(Borrows) holds (G944; CheckCaseConstraints).
         internal readonly BorrowPattern Borrows => PairBinder.Borrows(this.binders, this.Current);
+
+        // The product of every binder's admitted set (PairBinder.CaseProduct, saturated): 0 where one admits none, which the enumeration
+        // skips; above PairBinder.CaseBound where it cuts the cases.
+        internal readonly long Product => PairBinder.CaseProduct(this.binders);
 
         public readonly ResolvedCases GetEnumerator() => this;
 

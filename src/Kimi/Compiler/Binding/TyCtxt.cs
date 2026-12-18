@@ -571,20 +571,23 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     }
 
     // caseScratch's first `count` entries as the interned list (caseLists).
-    private PairCase[] InternCases(int count)
+    private PairCase[] InternCases(int count) => this.InternCases(this.caseScratch.AsSpan(0, count));
+
+    // A list of cases as the interned list (caseLists): a whole case assignment (LendingCases), or CasesOf's restriction.
+    private PairCase[] InternCases(ReadOnlySpan<PairCase> cases)
     {
-        if (count == 0)
+        if (cases.IsEmpty)
         {
             return [];
         }
 
         var lookup = this.caseLists.GetAlternateLookup<ReadOnlySpan<PairCase>>();
-        if (lookup.TryGetValue(this.caseScratch.AsSpan(0, count), out var known))
+        if (lookup.TryGetValue(cases, out var known))
         {
             return known;
         }
 
-        var list = this.caseScratch.AsSpan(0, count).ToArray();
+        var list = cases.ToArray();
         this.caseLists.Add(list, list);
         return list;
     }

@@ -29,7 +29,7 @@ public sealed partial class Binding
     private readonly HashSet<BoundType> retentionFormed = new(ReferenceEqualityComparer.Instance); // InForm's walk, call scratch emptied before it returns (PLAN G949 S1-e).
     private readonly List<BoundType> retentionArguments = new(); // The contract's instantiated inputs, per computation.
     private readonly HashSet<(HoldAt At, HeldIn In, int Storage)> retentionMet = new();
-    private readonly Dictionary<(int Target, OriginPremiseRules Excluded), (int Start, int Count)> retentionClosures = new();
+    private readonly Dictionary<(int Target, OriginPremiseRules Excluded, (BorrowPattern Fixed, BorrowPattern Free) Cases), (int Start, int Count)> retentionClosures = new();
     private readonly List<int> retentionClosureNodes = new();
     private readonly List<RetentionKind[]> retentionKinds = new();
     private readonly List<RetentionKind[]> retentionKindPool = new(); // retentionKinds' arrays, by storage, for the computation's input count.
@@ -1173,15 +1173,19 @@ public sealed partial class Binding
     // The nodes the premise closure from a node reaches without the edges of `excluded`, once per computation and rule (OriginPremiseClosure.Close's
     // work, OriginProofMetrics measured; SPEC 15.6.4, PLAN G2301): the Own closure leaves out OriginPremiseRule.Handed, the relations of the
     // callables the contract hands its body, the Whole closure (the empty set: none left out) follows them; where the graph holds no edge
-    // of `excluded` both are one closure.
-    private ReadOnlySpan<int> Closure(OriginPremiseEnvironment environment, int target, OriginPremiseRules excluded)
+    // of `excluded` both are one closure. Retention's may-questions stand for every binder a borrow.
+    private ReadOnlySpan<int> Closure(OriginPremiseEnvironment environment, int target, OriginPremiseRules excluded) => this.Closure(environment, target, excluded, CaseSet(BorrowPattern.All, BorrowPattern.None));
+
+    // The same closure standing for the Semantics cases `cases` (Binding.CaseSet), keyed by them too, so a closure of one case never answers
+    // for another's (SPEC 15.5's fact reads one whole case's, PLAN G2431).
+    private ReadOnlySpan<int> Closure(OriginPremiseEnvironment environment, int target, OriginPremiseRules excluded, (BorrowPattern Fixed, BorrowPattern Free) cases)
     {
         excluded = environment.Closure.HasEdges(excluded) ? excluded : default; // Nothing to leave out: one closure (F8).
-        if (!this.retentionClosures.TryGetValue((target, excluded), out var run))
+        if (!this.retentionClosures.TryGetValue((target, excluded, cases), out var run))
         {
             var closure = environment.Closure;
             var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
-            closure.Close(target, -1, CaseSet(BorrowPattern.All, BorrowPattern.None), excluded);
+            closure.Close(target, -1, cases, excluded);
             this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
             run = (this.retentionClosureNodes.Count, closure.LastWork.Insertions);
             for (var k = 0; k < run.Count; k++)
@@ -1189,7 +1193,7 @@ public sealed partial class Binding
                 this.retentionClosureNodes.Add(closure.ReachedNode(k));
             }
 
-            this.retentionClosures.Add((target, excluded), run);
+            this.retentionClosures.Add((target, excluded, cases), run);
         }
 
         return CollectionsMarshal.AsSpan(this.retentionClosureNodes).Slice(run.Start, run.Count);

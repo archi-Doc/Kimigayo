@@ -178,8 +178,8 @@ internal sealed partial class TyCtxt
     }
 
     // SPEC 15.5's fact (Binding.SharedLending) of a callee's own contract, with no Subst: the contract Retains computes for the callee
-    // with no Subst, under its key (ContractKey), its signature instantiated as Retains instantiates it (Instances); none where it does not
-    // form (SignatureFormed: the check rests on that failure).
+    // with no Subst, under its key (ContractKey), its signature instantiated as Retains instantiates it (Instances), in each Semantics case
+    // (LendingCases); none where it does not form (SignatureFormed: the check rests on that failure).
     internal Binding.SharedLendingFact SharedLending(BindingSymbol callee)
     {
         var scope = binding.ConstraintScope(callee.Declaration);
@@ -189,14 +189,14 @@ internal sealed partial class TyCtxt
             return known;
         }
 
-        var fact = this.Instances(callee, null, scope, [], out var inputs) is { } result
-            ? binding.SharedLending((FunctionKoto)callee.Declaration, inputs, result, new(scope, [])) : Binding.SharedLendingFact.None;
+        var fact = this.SignatureFormed(callee) ? this.LendingCases(callee.Declaration, new(callee, null, null, null, scope)) : Binding.SharedLendingFact.None;
         this.sharedLending.Add(key, fact);
         return fact;
     }
 
-    // SPEC 15.5's fact of a Closure's own contract over its Value signature, its call receiver at input 0 (Retains' Value-callee key and
-    // inputs for a bound Closure, in no case); none for a Closure whose definition did not bind.
+    // SPEC 15.5's fact of a Closure's own contract over its Value signature, its call receiver at input 0 (Retains' Value-callee inputs for a
+    // bound Closure), in each Semantics case of its binders, its enclosing declarations' (LendingCases); none for a Closure whose definition
+    // did not bind.
     internal Binding.SharedLendingFact SharedLending(BoundType callee, BoundType signature)
     {
         if (Closure(callee) is not { } closure)
@@ -205,15 +205,13 @@ internal sealed partial class TyCtxt
         }
 
         var owner = (FunctionKoto)closure.Symbol!.Declaration!;
-        var receiver = this.ClosureReceiverIn(closure);
-        var held = this.CasesOf(callee, signature, []);
-        var key = this.ContractKey(null, signature, closure.InstanceContext, new(null, held), closure.Symbol, receiver);
+        var key = this.ContractKey(null, signature, closure.InstanceContext, new(null, []), closure.Symbol);
         if (this.sharedLending.TryGetValue(key, out var known))
         {
             return known;
         }
 
-        var fact = binding.SharedLending(owner, closure, receiver, Inputs(signature), signature.Components[1], HeldType(closure), new(binding.ConstraintScope(owner), held));
+        var fact = this.LendingCases(owner, new(null, closure, signature, null, binding.ConstraintScope(owner)));
         this.sharedLending.Add(key, fact);
         return fact;
     }
@@ -244,10 +242,71 @@ internal sealed partial class TyCtxt
             return known;
         }
 
-        var fact = binding.SharedLendingErased(accessor.Binder, inputs, result, new(accessor.Binder, null, Relates: true, accessor.Binder));
+        var fact = this.LendingCases(accessor.Binder, new(null, null, signature, accessor, null));
         this.sharedLending.Add(key, fact);
         return fact;
     }
+
+    // SPEC 15.5 with 8.15.2 (PLAN G2431): the one loop of the fact's three entries (a declaration, a Closure, a bodyless accessor
+    // requirement): the fact in each whole Semantics case of the pair binders in `declaration`'s scope, its container's and enclosing
+    // declarations' (Binding.Cases), every Type of the contract that case's complete Type (CaseType), the walk's view that whole case and
+    // every closure the case alone (its borrow pattern, ResolvedCases.Borrows), the rows joined (SharedLendingFact.Join): one failing case
+    // is an error. A declaration with no pair binder has the one case it has today: no view, the closure every binder a borrow. A binder
+    // admitting no case rests on its premise's record (no fact, SPEC 8.3.4); beyond PairBinder.CaseBound cases no case is judged: a
+    // definition with parts rests on its CaseLimit record (Binding.CheckCaseBound), one without is the located limit at each lending
+    // position whose referent is not proven Owned (Binding.CaseLimited, a null case set; SPEC 23.1.1).
+    private Binding.SharedLendingFact LendingCases(Koto declaration, in LendingEntry entry)
+    {
+        var all = binding.Cases(declaration);
+        var (joined, index, product) = (Binding.SharedLendingFact.None, 0, all.Product);
+        try
+        {
+            while (product is > 0 and <= global::Kimi.Compiler.PairBinder.CaseBound && all.MoveNext())
+            {
+                var cases = this.InternCases(all.Current);
+                joined = joined.Join(this.LendingIn(entry, cases, cases.Length == 0 ? Binding.CaseSet(BorrowPattern.All, BorrowPattern.None) : Binding.CaseSet(all.Borrows, BorrowPattern.All)), index++);
+            }
+        }
+        finally
+        {
+            all.Dispose();
+        }
+
+        return product <= global::Kimi.Compiler.PairBinder.CaseBound || binding.CaseLimited(declaration) ? joined : this.LendingIn(entry, [], null);
+    }
+
+    // The fact of one entry in one Semantics case (LendingCases): `cases` its whole assignment, `set` the case set its closures stand for
+    // (null: beyond the case bound, LendingCases).
+    private Binding.SharedLendingFact LendingIn(in LendingEntry entry, PairCase[] cases, (BorrowPattern Fixed, BorrowPattern Free)? set)
+    {
+        if (entry.Callee is { } callee)
+        {
+            return this.Instances(callee, null, entry.Scope!, cases, out var instances) is { } result
+                ? binding.SharedLending((FunctionKoto)callee.Declaration, instances, result, new(entry.Scope, cases), set) : Binding.SharedLendingFact.None;
+        }
+
+        var read = Inputs(entry.Signature!);
+        var inputs = new BoundType[read.Length];
+        for (var i = 0; i < read.Length; i++)
+        {
+            inputs[i] = this.CaseType(read[i], cases);
+        }
+
+        var output = this.CaseType(entry.Signature!.Components[1], cases);
+        if (entry.Closure is { } formed)
+        {
+            var closure = this.CaseType(formed, cases); // SPEC 7.7.3: the receiver its case's Type admits (ClosureReceiverIn).
+            var owner = (FunctionKoto)closure.Symbol!.Declaration!;
+            return binding.SharedLending(owner, closure, this.ClosureReceiverIn(closure), inputs, output, HeldType(closure), new(entry.Scope, cases), set);
+        }
+
+        var accessor = entry.Accessor!;
+        return binding.SharedLendingErased(accessor.Binder, inputs, output, new(accessor.Binder, null, Relates: true, accessor.Binder), cases, set);
+    }
+
+    // One entry of SPEC 15.5's fact (LendingCases): a declaration's symbol, a Closure Type with its Value signature, or a bodyless accessor
+    // requirement with its erased signature; the constraint scope a declaration's or a Closure's Types are read under.
+    private readonly record struct LendingEntry(BindingSymbol? Callee, BoundType? Closure, BoundType? Signature, BoundAccessor? Accessor, BindingScope? Scope);
 
     // SPEC 15.8.2, 8.10 (DECISIONS R4-M126 D-6, R4-M148): whether a Value callee's contract has the call receiver input, input 0: the
     // callee, without its acquisition layer (Binding.CallableCore), is a Closure whose definition is bound, or of an abstract Type, whose

@@ -34,10 +34,11 @@ public sealed partial class Binding
     private bool[] lendingRetained = []; // Per input, whether the output walked may retain it (LendingRows), reused.
     private bool[] lendingShared = []; // Per input, phase 0's past-a-shared-layer answer over its own run (PositionRows), reused.
 
-    // SPEC 15.5's fact of a callee's own contract with no Subst (TyCtxt.SharedLending): Retains' entry, then the rows (LendingRows) under
-    // the declaration's own premises (LendingPremises: its clauses at its Origin binder and its enclosing declarations').
-    internal SharedLendingFact SharedLending(FunctionKoto callee, ReadOnlySpan<BoundType> inputs, BoundType result, RetentionView view)
-        => this.SharedLending(callee, inputs, result, view, null, null);
+    // SPEC 15.5's fact of a callee's own contract with no Subst in one Semantics case (TyCtxt.LendingCases: `view` holds the case's whole
+    // assignment, `cases` the case set its premises hold in): Retains' entry, then the rows (LendingRows) under the declaration's own
+    // premises (LendingPremises: its clauses at its Origin binder and its enclosing declarations').
+    internal SharedLendingFact SharedLending(FunctionKoto callee, ReadOnlySpan<BoundType> inputs, BoundType result, RetentionView view, (BorrowPattern Fixed, BorrowPattern Free)? cases)
+        => this.SharedLending(callee, inputs, result, view, null, null, cases);
 
     // SPEC 15.5's fact of a Closure literal's own contract over its Value signature (TyCtxt.SharedLending): input 0 its call receiver, the
     // literal's Closure Type `env` by value where R is Owner, else `R/Env during ρ` (ClosureReceiver), then its parameters; its enclosing
@@ -45,23 +46,24 @@ public sealed partial class Binding
     // Receiver; input 0 holds Env): the census walks it by RootWalk's receiver rule (ReceiverWalk), which reads no ρ, and it is formed where
     // the premises enter (LendingPremisesOf), so ρ is no row of the module's atom column before a judgment needs it (G622, R7-M19: a
     // Closure pays no store by the module).
-    internal SharedLendingFact SharedLending(FunctionKoto literal, BoundType env, SemanticsKind receiver, ReadOnlySpan<BoundType> parameters, BoundType result, BoundType? held, RetentionView view)
-        => this.SharedLending(literal, [env, .. parameters], result, view, held, receiver == SemanticsKind.Owner ? null : receiver);
+    internal SharedLendingFact SharedLending(FunctionKoto literal, BoundType env, SemanticsKind receiver, ReadOnlySpan<BoundType> parameters, BoundType result, BoundType? held, RetentionView view, (BorrowPattern Fixed, BorrowPattern Free)? cases)
+        => this.SharedLending(literal, [env, .. parameters], result, view, held, receiver == SemanticsKind.Owner ? null : receiver, cases);
 
     // SPEC 15.5's fact of an erased signature's own contract (an accessor requirement's, TyCtxt.SharedLending): RetainsErased's entry,
     // then the rows under its own premises (its clauses at its Binder under the Type or Contract reference that declares it). Its unknown
-    // implementation adds no may-fit (retentionErased stays unset): a fit that hides a row reads the shown fit alone (C1's must side).
-    internal SharedLendingFact SharedLendingErased(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result, in ErasedCallee callee)
+    // implementation adds no may-fit (retentionErased stays unset): a fit that hides a row reads the shown fit alone (C1's must side). In one
+    // Semantics case as the other entries (`view`'s cases, `cases`).
+    internal SharedLendingFact SharedLendingErased(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result, in ErasedCallee callee, PairCase[] view, (BorrowPattern Fixed, BorrowPattern Free)? cases)
     {
         OriginPremiseEnvironment? environment = null;
         try
         {
             this.retentionDeclared.Clear();
             this.retentionPast.Clear();
-            this.retentionViews = (new(null, []), new(null, []));
+            this.retentionViews = (new(null, []), new(null, view));
             this.ResetRetention();
             environment = this.RentRetention(use);
-            return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Types, null, null, null));
+            return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Types, null, null, null, cases));
         }
         finally
         {
@@ -74,7 +76,7 @@ public sealed partial class Binding
     private static bool Lending(int node, PositionReads reads, bool noAccess) => reads == PositionReads.Exclusive && !noAccess && node >= 0;
 
     // The fact's entry (the declaration's and the Closure literal's forms): Retains' entry, then the rows.
-    private SharedLendingFact SharedLending(FunctionKoto callee, ReadOnlySpan<BoundType> inputs, BoundType result, RetentionView view, BoundType? held, SemanticsKind? receiver)
+    private SharedLendingFact SharedLending(FunctionKoto callee, ReadOnlySpan<BoundType> inputs, BoundType result, RetentionView view, BoundType? held, SemanticsKind? receiver, (BorrowPattern Fixed, BorrowPattern Free)? cases)
     {
         var use = OriginBinder(callee);
         OriginPremiseEnvironment? environment = null;
@@ -85,7 +87,7 @@ public sealed partial class Binding
             this.ResetRetention();
             environment = this.RentRetention(use);
             this.CollectOriginResolvers(environment);
-            return this.LendingRows(environment, inputs, result, new(callee, use, null, use.Parent, held, receiver));
+            return this.LendingRows(environment, inputs, result, new(callee, use, null, use.Parent, held, receiver, cases));
         }
         finally
         {
@@ -98,7 +100,8 @@ public sealed partial class Binding
     // StorageAt.NoAccess false) is done: the census, so a contract with none reads no premise and no lender. At the first lending position
     // the premises enter (once); then which inputs the output may retain (SPEC 15.6.4, per argument: the closure from one of its storage's
     // targets reaches an Origin the input's Type states, Occurrences; a Type-level test, no atom) and each lending position's rows
-    // (PositionRows).
+    // (PositionRows). Every closure stands for the premises' case set (LendingPremises.Cases): in a Semantics case a relation that holds only
+    // in another is no premise, for a may-question too (SPEC 8.15.2; PLAN G2431).
     private SharedLendingFact LendingRows(OriginPremiseEnvironment environment, ReadOnlySpan<BoundType> inputs, BoundType result, in LendingPremises premises)
     {
         var callee = premises.Callee;
@@ -125,6 +128,12 @@ public sealed partial class Binding
                 continue; // SPEC 23.1.2: its positions rest on the limit; or it has no lending position.
             }
 
+            if (premises.Cases is not { } cases)
+            {
+                this.CaseLimitRows(callee, output); // Beyond the case bound no case is judged (TyCtxt.LendingCases).
+                continue;
+            }
+
             if (first is null || next is null)
             {
                 if (!this.LendingPremisesOf(environment, result, premises))
@@ -138,7 +147,7 @@ public sealed partial class Binding
             Array.Clear(retained, 0, inputs.Length);
             foreach (var (_, node, _, _, _) in this.storageTargets)
             {
-                foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed)))
+                foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed), cases))
                 {
                     for (var occurrence = reached < first.Length ? first[reached] : -1; occurrence >= 0; occurrence = next[occurrence])
                     {
@@ -158,7 +167,7 @@ public sealed partial class Binding
 
                 var stamp = ++this.retentionStamp;
                 var marks = Reused(ref this.retentionMarks, environment.Closure.NodeCount + 1);
-                foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed)))
+                foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed), cases))
                 {
                     if (reached < marks.Length)
                     {
@@ -176,6 +185,26 @@ public sealed partial class Binding
         this.lendingLimits.Clear();
         this.lendingUnsupported.Clear();
         return fact;
+    }
+
+    // SPEC 23.1.1 (PLAN G2431): beyond the case bound, a declaration with no parts, which no CaseLimit record covers, is the located limit at
+    // each lending position of output `output` (its walk read in no case: a layer exclusive in every case) whose referent is not proven
+    // Owned: an Undecided row with no input, which the check records as Unsupported_Kd there. A referent the walk did not bind or that took
+    // the height limit rests on that failure.
+    private void CaseLimitRows(FunctionKoto? callee, int output)
+    {
+        foreach (var (_, node, type, signature, _, reads, noAccess) in this.storagePositions)
+        {
+            var site = this.OpenRetentionSite(callee, output);
+            var (at, refused) = this.RunningLimit();
+            var target = Lending(node, reads, noAccess) ? this.PositionReferent(type!) : null;
+            var limited = this.Limited(at, refused);
+            this.Restore(site);
+            if (!limited && target is { Part: { } referent })
+            {
+                this.lendingRows.Add(new(output, type!, signature, referent, -1, true, 0));
+            }
+        }
     }
 
     // The declaration's own premises (SPEC 15.6.3 "lies within", proven from 15.6.1 and its clauses), entered once at a contract's first
@@ -246,11 +275,11 @@ public sealed partial class Binding
     // (LentRun), then every input's crossings (Crossings: past raw layers, O-874 (I), O-876 (A)), each read only where no earlier read
     // lends the position through no shared layer: then the position has no row and nothing past a shared step is walked, one condition per
     // position in any order. Otherwise every input is resumed past its shared steps and their crossings (Resume, PastCrossings), and a row
-    // (output, layer, referent, input, Punned) forms for each that lends the position past a shared layer: any lender where the position's
+    // (output, layer, its declared Type, referent, input, Undecided) forms for each that lends the position past a shared layer: any lender where the position's
     // output may retain it (`retained`, SPEC 15.6.4: per argument), else one met past a raw layer stating no Origin alone (Lender.Raw;
     // O-874's 15.6.4 sentence: the raw-layer retention rules do not limit 15.5's examination; G2348 R4.1's walker 3 the cost). A crossing
     // no bound is read for (LenderKind.Unsupported, O-889 (A'), until PLAN G2415) rests the position, with its input's located
-    // Unsupported_Kd, only where its phases (0 and 1 together, or 2) find no input that lends the position through, in any order. Punned
+    // Unsupported_Kd, only where its phases (0 and 1 together, or 2) find no input that lends the position through, in any order. Undecided
     // where the referent is punnable for every binding (TyCtxt.Punnable Every) and an exclusive layer some input met with write authority,
     // outside a Type argument, on a path that lasts the position, could hold it as a punned Place (SPEC 5.2), which only G562's sized fit
     // decides: the position keeps its first row alone, which the declaration check records as the located Unsupported_Kd. Each walk runs
@@ -312,7 +341,7 @@ public sealed partial class Binding
 
                 if (shared && input != output)
                 {
-                    this.lendingRows.Add(new(output, layer, referent, input, false));
+                    this.lendingRows.Add(new(output, layer, signature, referent, input, false, 0));
                 }
             }
 
@@ -331,7 +360,7 @@ public sealed partial class Binding
 
         if (punned && this.lendingRows.Count > rows && this.types.Punnable(referent) == Punning.Every)
         {
-            this.lendingRows[rows] = this.lendingRows[rows] with { Punned = true };
+            this.lendingRows[rows] = this.lendingRows[rows] with { Undecided = true };
             this.lendingRows.RemoveRange(rows + 1, this.lendingRows.Count - rows - 1);
         }
     }
@@ -411,8 +440,16 @@ public sealed partial class Binding
     }
 
     /// <summary>A row of SPEC 15.5's fact: an exclusive position of the result (Output -1) or of a storage input Output may write, its
-    /// layer and referent, an input that lends it only past a shared layer, and whether only a punned Place could hide the row.</summary>
-    internal readonly record struct LendingRow(int Output, BoundType Layer, BoundType Referent, int Input, bool Punned);
+    /// layer, the signature's declared Type there (the walk's Signature, BU-113; null where it has none), its referent, an input that lends
+    /// it only past a shared layer (-1: none, beyond the case bound), whether only an analysis the implementation lacks decides the row (a
+    /// punned Place, PLAN G562's sized fit; Semantics cases beyond the bound, SPEC 23.1.1), and the Semantics cases it stands in (case i its
+    /// bit i in Binding.Cases' numbering; set by the join, Join).</summary>
+    internal readonly record struct LendingRow(int Output, BoundType Layer, BoundType? Declared, BoundType Referent, int Input, bool Undecided, ulong Cases)
+    {
+        // The row's declared layer, the join's key with its output and input (SPEC 8.15.2: a layer that fails in several cases is one
+        // record): the declared Type, else the case's own.
+        internal BoundType Position => this.Declared ?? this.Layer;
+    }
 
     /// <summary>SPEC 15.5's fact of one contract (TyCtxt.SharedLending): its rows, the sites where a walk a judgment needed took
     /// Binding's height limit (each judgment that read it rests, SPEC 23.1.2), which the declaration check fails again on a memo hit, so a
@@ -431,11 +468,43 @@ public sealed partial class Binding
 
         /// <summary>Gets the input sites whose crossing no bound is read for.</summary>
         internal Koto[] Unsupported { get; } = unsupported;
+
+        /// <summary>The fact of case <paramref name="index"/> joined to the cases before it (SPEC 8.15.2: one failing case is an error,
+        /// TyCtxt.LendingCases): a row equal in output, declared layer, referent, input and Undecided to a kept one adds its case to that row's,
+        /// any other is kept with its case; limit and Unsupported sites are kept once each.</summary>
+        /// <param name="fact">The case's fact.</param>
+        /// <param name="index">The case's number.</param>
+        /// <returns>The joined fact.</returns>
+        internal SharedLendingFact Join(SharedLendingFact fact, int index)
+        {
+            if (ReferenceEquals(fact, None))
+            {
+                return this;
+            }
+
+            var rows = new List<LendingRow>(this.Rows);
+            foreach (var row in fact.Rows)
+            {
+                var kept = rows.FindIndex(x => x.Output == row.Output && x.Input == row.Input && x.Undecided == row.Undecided && ReferenceEquals(x.Position, row.Position) && ReferenceEquals(x.Referent, row.Referent));
+                if (kept < 0)
+                {
+                    rows.Add(row with { Cases = 1UL << index });
+                }
+                else
+                {
+                    rows[kept] = rows[kept] with { Cases = rows[kept].Cases | (1UL << index) };
+                }
+            }
+
+            return new([.. rows], [.. this.Limits.Union(fact.Limits)], [.. this.Unsupported.Union(fact.Unsupported)]);
+        }
     }
 
     // Whose own premises a fact reads (LendingPremisesOf): the callee whose input sites the reads open (null for an erased signature), the
     // Binder its clauses are stated at and the Subst that instantiates them (null: as written; AddClausePremises), the declaration its
     // enclosing declarations' walk starts from and the instance it is read under (ExtractHeldPremises; null: none), and a Closure
-    // literal's call receiver R where input 0 holds its Env unformed (null: every input formed; SharedLending's Closure form).
-    private readonly record struct LendingPremises(FunctionKoto? Callee, Koto? Binder, Subst? Types, Koto? Enclosing, BoundType? Held, SemanticsKind? Receiver);
+    // literal's call receiver R where input 0 holds its Env unformed (null: every input formed; SharedLending's Closure form), and the
+    // Semantics cases the premises hold in (Binding.CaseSet: one whole case's, TyCtxt.LendingCases; every binder a borrow where none is in
+    // scope), which every closure of the fact stands for.
+    private readonly record struct LendingPremises(FunctionKoto? Callee, Koto? Binder, Subst? Types, Koto? Enclosing, BoundType? Held, SemanticsKind? Receiver, (BorrowPattern Fixed, BorrowPattern Free)? Cases);
 }

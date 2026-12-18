@@ -14,8 +14,8 @@ namespace Kimi.Compiler;
 // Input: the declaration's own contract's fact of SPEC 15.5 (TyCtxt.SharedLending, memoized beside Retains under the contract's key;
 // Binding.Retention.SharedLending.cs), never the contract: its rows and its limit sites; the Owned proof the erasure uses (ProveOwned,
 // OwnedOrigins).
-// Output: per row not proven, at a Punned position (the referent punnable for every binding, which only PLAN G562's sized punned fit
-// decides, SPEC 5.2) one location-only Unsupported_Kd at the site; otherwise the Owned record (RecordOwned, through the constraint
+// Output: per row not proven, at an Undecided position (the referent punnable for every binding, which only PLAN G562's sized punned fit
+// decides, SPEC 5.2; Semantics cases beyond the bound of a declaration with no parts, SPEC 23.1.1) one location-only Unsupported_Kd at the site; otherwise the Owned record (RecordOwned, through the constraint
 // family's recorder: Refuted is
 // UnsatisfiedConstraint_Kd, Unknown UnprovenConstraint_Kd) at the output's declared Type as written (SharedLendingSite):
 // the kept `R is Owned`, the reason row "exclusive lending through shared access" with the input's ordinal (OwnedMemberKind.SharedLending),
@@ -96,8 +96,10 @@ public sealed partial class Binding
         }
     }
 
-    // Each row of one contract's fact not proven Owned: its record; a Punned position's (its one row) the location-only Unsupported_Kd. A
-    // limit site the fact took is failed again (a memo hit's record).
+    // Each row of one contract's fact not proven Owned: its record; an Undecided position's (its one row) the location-only Unsupported_Kd. A
+    // limit site the fact took is failed again (a memo hit's record). The fact joins its Semantics cases (SPEC 8.15.2; TyCtxt.LendingCases):
+    // a declared layer an input lends only past a shared layer is one record, at its first row not proven Owned, naming the cases of every
+    // such row where they are not all (CasesFound); an Undecided row of a layer that another row of a case makes a Language record adds none.
     private void JudgeLending(Koto owner, SharedLendingFact? fact, int shift)
     {
         if (fact is null)
@@ -115,25 +117,42 @@ public sealed partial class Binding
             _ = this.RecordErasure(input, BindingFailure.Unsupported, []); // O-889 (A'): a crossing bound G2404 does not read yet (PLAN G2415).
         }
 
-        foreach (var (output, _, referent, input, punned) in fact.Rows)
+        var rows = fact.Rows;
+        var failed = new (int Row, ConstraintProof Proof, BoundOrigin? Entered, ulong Cases)[rows.Length];
+        for (var i = 0; i < rows.Length; i++)
         {
+            var (output, _, _, referent, input, undecided, _) = rows[i];
             var site = SharedLendingSite(owner, output, shift);
             this.failedCause = null;
             var proof = this.ProveOwned(referent, site, out var rest);
-            if (proof is ConstraintProof.Proven or ConstraintProof.Error)
+            failed[i] = (-1, proof, null, 0);
+            if (proof is ConstraintProof.Proven or ConstraintProof.Error || (undecided && Array.Exists(rows, x => !x.Undecided && x.Output == output && ReferenceEquals(x.Position, rows[i].Position))))
             {
-                continue;
-            }
-
-            if (punned)
-            {
-                _ = this.RecordErasure(site, BindingFailure.Unsupported, []); // SPEC 5.2's punned Place: G562's sized fit decides it.
                 continue;
             }
 
             // The member of R's OwnedOrigins through which a non-static Origin enters, from the proof's own work (OwnedMember).
-            var entered = this.OwnedMember(null, rest, site, ExecutableBody.Declarations).Origin;
-            this.RecordOwned(site, site, referent, (OwnedMemberKind.SharedLending, input, -1), entered, proof == ConstraintProof.Refuted, LendingInput(owner, input, shift));
+            var first = Array.FindIndex(failed, 0, i, x => x.Row >= 0 && rows[x.Row] is var kept && kept.Output == output && kept.Input == input && ReferenceEquals(kept.Position, rows[i].Position));
+            failed[i] = first < 0 ? (i, proof, undecided ? null : this.OwnedMember(null, rest, site, ExecutableBody.Declarations).Origin, rows[i].Cases) : (-1, proof, null, 0);
+            failed[first < 0 ? i : first].Cases |= rows[i].Cases;
+        }
+
+        foreach (var (row, proof, entered, cases) in failed)
+        {
+            if (row < 0)
+            {
+                continue;
+            }
+
+            var (output, _, _, referent, input, undecided, _) = rows[row];
+            var site = SharedLendingSite(owner, output, shift);
+            if (undecided)
+            {
+                _ = this.RecordErasure(site, BindingFailure.Unsupported, []); // SPEC 5.2's punned Place (G562's sized fit), or cases beyond the bound.
+                continue;
+            }
+
+            this.RecordOwned(site, site, referent, (OwnedMemberKind.SharedLending, input, -1), entered, proof == ConstraintProof.Refuted, LendingInput(owner, input, shift), cases);
         }
     }
 }

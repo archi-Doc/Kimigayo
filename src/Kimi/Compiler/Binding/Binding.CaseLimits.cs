@@ -36,6 +36,14 @@ public sealed partial class Binding
     // the cases where j is no borrow. The one form of a premise-closure edge's cases and of a closure's (OriginPremiseClosure).
     internal static (BorrowPattern Fixed, BorrowPattern Free) CaseSet(BorrowPattern borrows, BorrowPattern fixedBinders) => (borrows, BorrowPattern.All.Less(borrows | fixedBinders));
 
+    // SPEC 8.15.2, 23.1.1 (PLAN G2431): whether a declaration beyond the case bound rests on a CaseLimit record (SPEC 15.5's fact,
+    // TyCtxt.LendingCases): the definition it is or lies in (a Closure's, an accessor's Property) has parts, which CheckCaseBound bounds.
+    internal bool CaseLimited(Koto declaration)
+    {
+        var definition = declaration switch { FunctionKoto { IsAnonymous: true } => Definition(declaration), PropertyAccessorKoto => declaration.Parent, _ => declaration };
+        return definition is FunctionKoto or PropertyKoto && HasParts(definition);
+    }
+
     // A definition's parts: a function's defaults, base initializer and bodies; a Property's initializer and accessor bodies.
     private static bool HasParts(Koto definition)
     {

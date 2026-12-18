@@ -88,7 +88,7 @@ public sealed partial class Binding
         var (part, partOrigin, index) = CapabilityParts.At(implementation, this.InheritedArguments(implementation) ?? BoundType.Unit, i);
         var (kind, kept) = index != implementation.Components.Count ? (BoundClosure.Of(implementation) is not null ? OwnedMemberKind.Capture : OwnedMemberKind.TypeArgument, -1L)
             : part is null ? (OwnedMemberKind.InheritedOrigin, this.report.Keep(partOrigin!)) : (OwnedMemberKind.InheritedTypeArgument, this.report.Keep(part));
-        this.RecordOwned(at, use, implementation, (kind, kind == OwnedMemberKind.TypeArgument ? index : i, kept), origin, owned.Refuted, null);
+        this.RecordOwned(at, use, implementation, (kind, kind == OwnedMemberKind.TypeArgument ? index : i, kept), origin, owned.Refuted, null, 0);
         return true;
     }
 
@@ -99,13 +99,14 @@ public sealed partial class Binding
     // another member; F's ruling 50); when the member names an Origin, the relation the erasure judged, `Origin outlives static` with
     // the Origin read at the use as both its longer end and its supplier, refuted where RefutedStatic refuted it, else the engine's
     // Unknown it kept (OriginRecord; F's ruling 47 C2); and a captured binding initialized by a Borrow of that Origin, that Borrow
-    // (Related, role 3, "origin"; SPEC 15.6.5); for SPEC 15.5's reason row, the lending input (`lender`; Related, role 0, "input"). The
-    // capture entry is syntax the adapter reads (CaptureEntryOf), never a fact.
-    private void RecordOwned(Koto at, Koto use, BoundType subject, (OwnedMemberKind Kind, int Ordinal, long Kept) member, BoundOrigin? origin, bool refuted, Koto? lender)
+    // (Related, role 3, "origin"; SPEC 15.6.5); for SPEC 15.5's reason row, the lending input (`lender`; Related, role 0, "input") and the
+    // Semantics cases it fails in (`cases`, a second Reason fact: a case mask as a step five clause's, CasesFound; 0 for none). The capture
+    // entry is syntax the adapter reads (CaptureEntryOf), never a fact.
+    private void RecordOwned(Koto at, Koto use, BoundType subject, (OwnedMemberKind Kind, int Ordinal, long Kept) member, BoundOrigin? origin, bool refuted, Koto? lender, ulong cases)
     {
         var site = this.FactSite(at);
         var proposition = this.InternConstraint(new(ConstraintKind.Contract, subject, contract: this.Library.Owned));
-        Span<ProblemFact> facts = [new(ProblemFactKind.Constraint, site, this.report.Keep(proposition)), new(ProblemFactKind.Reason, site, (long)member.Kind | ((long)member.Ordinal << 8)), default, default, default];
+        Span<ProblemFact> facts = [new(ProblemFactKind.Constraint, site, this.report.Keep(proposition)), new(ProblemFactKind.Reason, site, (long)member.Kind | ((long)member.Ordinal << 8)), default, default, default, default];
         var count = 2;
         if (member.Kept >= 0)
         {
@@ -128,6 +129,11 @@ public sealed partial class Binding
         if (lender is not null)
         {
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(lender), 0); // SPEC 15.5's reason row: the lending input, "input".
+        }
+
+        if (cases != 0)
+        {
+            facts[count++] = new(ProblemFactKind.Reason, site, (long)cases);
         }
 
         _ = this.RecordErasure(use, ConstraintFailureOf(refuted ? ConstraintProof.Refuted : ConstraintProof.Unknown), facts[..count]);
@@ -165,7 +171,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                this.RecordOwned(use, use, required, (OwnedMemberKind.TypeArgument, i, -1), null, unproven == ConstraintProof.Refuted, null);
+                this.RecordOwned(use, use, required, (OwnedMemberKind.TypeArgument, i, -1), null, unproven == ConstraintProof.Refuted, null, 0);
                 return;
             }
         }
@@ -183,7 +189,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.RecordOwned(argument, argument, required, (OwnedMemberKind.TypeArgument, i, -1), null, proof == ConstraintProof.Refuted, null);
+            this.RecordOwned(argument, argument, required, (OwnedMemberKind.TypeArgument, i, -1), null, proof == ConstraintProof.Refuted, null, 0);
             return;
         }
     }

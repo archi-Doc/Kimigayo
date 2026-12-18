@@ -131,8 +131,11 @@ public sealed partial class Binding
         if (kind == OwnedMemberKind.SharedLending)
         {
             // SPEC 15.5 (Binding.Origins.SharedLending.cs): the exclusive layer at `at`, its referent the subject, the Origin through which
-            // the referent is not Owned where the proof's work names one, the lending input related.
+            // the referent is not Owned where the proof's work names one, the lending input related, and the Semantics cases it fails in
+            // where they are not all (its second Reason fact, CasesFound; SPEC 8.15, 23.1.2).
             var lender = this.FactOf(index, ProblemFactKind.Related) is { } input ? this.compilation.SyntaxOf(input.Site) : at;
+            var single = false;
+            var found = facts[^1] is { Kind: ProblemFactKind.Reason } mask && facts.Length > 2 ? this.CasesFound(at, (ulong)mask.Value, out single) : null;
             var nonStatic = relation?.Longer;
             var shown = nonStatic is null ? (DiagnosticOrigin?)null : OriginDisplay(nonStatic, null, node: relation?.LongerNode);
             var referent = shown is { } entering ? DiagnosticTypeName(subjectType, nonStatic, entering.Text) : DiagnosticTypeName(subjectType);
@@ -144,9 +147,9 @@ public sealed partial class Binding
                 store,
                 problem.Requirement,
                 problem.Code,
-                note: lending,
+                note: CaseNote(lending, found, single),
                 evidence: reason,
-                related: [("input", lender, null)],
+                related: WithCaseDeclarations([("input", lender, null)], this.namedCaseBinders, found),
                 at: at,
                 condition: problem.Condition);
             return;
