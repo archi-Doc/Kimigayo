@@ -742,7 +742,7 @@ public sealed partial class Binding
     // the comparison stands in (retentionViews): the callee's in its kept reading, whose own premises hold there also for Types naming an
     // enclosing function's parameters (nestIdBad: `(T, E)` and `(T, D)` under g's `E is D`, T outer's), the calling definition's in the
     // instantiated one; rvPremBad `T is V`, structIdBad `Bx<E>` and `Bx<D>` under `E is D`. The one Type test of the walks that judge a
-    // kept Type: Hidden's and Meets' (over Parts) and the write test's (WrittenThrough: HandedTypes). View keeps two
+    // kept Type: Hidden's and Meets' (over Parts) and the write test's (Writes: HandedTypes). View keeps two
     // own abstract Types of one class distinct, so erased reference identity alone does not decide it; a view without an identity premise
     // is decided by Fits alone (OneButForOrigins' own guard). A `hidden` that a body can give a form holding the Type by value counts as
     // the Type (InForm): its storage holds the value as that part.
@@ -781,20 +781,24 @@ public sealed partial class Binding
     }
 
     // Whether a handed callable may write a position's Type (Fill.Writes; SPEC 15.6.4 "through its writes", "never through a shared
-    // Loan", 5.2.1 condition 3): one of its parameters reaches it so (WrittenThrough), starting in the parameter's own value.
+    // Loan", 5.2.1 condition 3): a value that a call of it writes (WrittenParts) is of that Type, Origins erased and under the identity
+    // premises of the reading's view (Identical; SPEC 8.2.3: under `T is U` a writer of U writes T). Each part met before it that is
+    // undecided (WrittenPart) makes the contract the Limit, or Unsupported, never "writes nothing".
     private bool Writes(BoundType callable, BoundType position, RetentionView view)
     {
-        var parameters = callable.Components[0];
-        this.retentionReaches.Clear();
-        for (var j = 0; !ReferenceEquals(parameters, BoundType.Unit) && j < parameters.Components.Count; j++)
+        var within = this.WrittenParts(callable, view);
+        foreach (var part in this.retentionWritten)
         {
-            if (this.WrittenThrough(parameters.Components[j], position, HoldStep.Inline, 0, view))
+            if (this.Identical(part.Type, position, view))
             {
                 return true;
             }
+
+            this.retentionLimit |= !part.Complete;
+            this.retentionUnsupported |= part.Unsupported;
         }
 
-        if (Past(this.retentionReaches, StorageBound))
+        if (!within)
         {
             this.retentionPast.Add((position, view.Cases)); // Undecided past the bound (Enters). Its subject: the Type written, in its view.
         }
@@ -802,49 +806,61 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether a value of a Type is, or reaches, a value of `position`'s Type that a call writes, Origins erased and under the identity
-    // premises of the reading's view (Identical; SPEC 8.2.3: under `T is U` a writer of U writes T), by the entries the hold walk steps
-    // through (Holdings). Two facts, each decided by its own predicate at every layer (WriteReach): the call writes what the Type hides
+    // BU-225's one walk: every value that a call of a Function Type writes or is given by value, from each parameter's own value
+    // (WriteWalk), into retentionWritten in preorder; whether it met none past StorageBound (Past).
+    private bool WrittenParts(BoundType callable, RetentionView view)
+    {
+        this.retentionReaches.Clear();
+        this.retentionWritten.Clear();
+        foreach (var parameter in TyCtxt.Inputs(callable))
+        {
+            this.WriteWalk(parameter, HoldStep.Inline, 0, view);
+        }
+
+        return !Past(this.retentionReaches, StorageBound);
+    }
+
+    // WrittenParts' walk: a value of a Type and the values that a call writes through it, by the entries the hold walk steps through
+    // (Holdings). Two facts, each decided by its own predicate at every layer (WriteReach): the call writes what the Type hides
     // wherever the walk meets it through no shared layer (BU-225, HiddenWritableBelow: a part held by value, the parameter's own value
     // included, so a by-value `set: (T, E)` writes T; an exclusive layer's referent; a raw layer's pointee), and it writes a value of the
     // Type wherever the walk meets it in a value the call stores anew (BU-1, FreshBelow: past an owning handle in storage the call writes,
     // a fresh handle brings a new payload, `set: (uniq/(rc/T) during u, E)`; never past a borrow, `set: (uniq/(ref/T during a) during u,
     // E)`, whose referent is never fresh, PLAN G993). `reach` is the step into the storage the walk stands in: Inline in the parameter's
     // own value, Exclusive in storage the call writes, Own in a value it stores there anew. Each (Type, reach) entered at the shallowest
-    // depth it is met at (Enters, retentionReaches). A Type's entries are HeldRun's, so a write the walk cannot decide (Binding's Limit)
-    // makes the contract the Limit, never "writes nothing".
-    private bool WrittenThrough(BoundType? type, BoundType position, HoldStep reach, int depth, RetentionView view)
+    // depth it is met at (Enters, retentionReaches). A Type's entries are FormRun's, whose incomplete run leaves the part undecided.
+    private void WriteWalk(BoundType? type, HoldStep reach, int depth, RetentionView view)
     {
         if (type is null)
         {
-            return false;
+            return;
         }
 
         ref var shallowest = ref CollectionsMarshal.GetValueRefOrAddDefault(this.retentionReaches, (type, reach), out var met);
         if (!Enters(ref shallowest, ref met, depth, StorageBound))
         {
-            return false;
+            return;
         }
 
-        if (this.Identical(type, position, view))
-        {
-            return true;
-        }
-
-        var found = false;
+        // A part is undecided for its reader alone (Writes), which may have its answer before it: the computation's own fact is kept.
+        var unsupported = this.retentionUnsupported;
+        this.retentionUnsupported = false;
         var run = this.FormRun(type, view, out var complete);
-        this.retentionLimit |= !complete; // Undecided at Binding's Limit: the contract's Limit.
-        for (var i = run.Start; !found && i < run.End; i++)
+        this.retentionWritten.Add(new(type, complete, this.retentionUnsupported));
+        this.retentionUnsupported = unsupported;
+        for (var i = run.Start; i < run.End; i++)
         {
             var entry = this.retentionHeld[i];
-            found = this.WriteReach(type, entry, reach) is { } next && this.WrittenThrough(entry.Part, position, next, depth + 1, view);
+            if (this.WriteReach(type, entry, reach) is { } next)
+            {
+                this.WriteWalk(entry.Part, next, depth + 1, view);
+            }
         }
 
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
-        return found;
     }
 
-    // The reach past one entry of WrittenThrough's walk, null where the walk stops; only Inline, Exclusive and Own occur: in a value stored
+    // The reach past one entry of WriteWalk's walk, null where the walk stops; only Inline, Exclusive and Own occur: in a value stored
     // anew, Own where FreshBelow passes; elsewhere, where HiddenWritableBelow passes, the same reach past a part held by value and Exclusive
     // past an exclusive or raw layer; in storage the call writes, Own past an owning handle (rc, arc; HiddenWritableBelow stops there: its
     // payload is read only).

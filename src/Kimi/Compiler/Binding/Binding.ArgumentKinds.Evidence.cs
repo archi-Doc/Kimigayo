@@ -118,19 +118,16 @@ public sealed partial class Binding
 
             var parameterTypes = memberSignature.Components[0];
             var count = ReferenceEquals(parameterTypes, BoundType.Unit) ? 0 : parameterTypes.Components.Count;
-            if (literal.Parameters.Count != count)
-            {
-                return false;
-            }
-
             var headerScope = binding.ClosureHeaderScope(literal);
             var header = new SignatureEvidence(literal, literal);
-            for (var i = 0; i < count; i++)
+            var fits = binding.AtPlace(binding.EvidenceMark, literal.Parameters.Count == count);
+            for (var i = 0; i < Math.Min(count, literal.Parameters.Count); i++)
             {
                 var written = literal.Parameters[i].Type;
-                if (written is not SyntaxFormKoto { Akind: KotoKind.InferredType } &&
-                    (binding.BindType(written, headerScope) is not { } actual ||
-                    !binding.Infer(
+                var mark = binding.EvidenceMark;
+                var part = written is SyntaxFormKoto { Akind: KotoKind.InferredType } ||
+                    (binding.BindType(written, headerScope) is { } actual &&
+                    binding.Infer(
                         parameterTypes.Components[i],
                         actual,
                         this.Solve,
@@ -138,14 +135,14 @@ public sealed partial class Binding
                         lengths: true,
                         structural: true,
                         evidence: header,
-                        polarity: binding.ComponentPolarity(memberSignature, 0, 1, default))))
-                {
-                    return false;
-                }
+                        polarity: binding.ComponentPolarity(memberSignature, 0, 1, default)));
+                fits &= binding.AtPlace(mark, part);
             }
 
-            return literal.ReturnType is null || (binding.BindType(literal.ReturnType, headerScope) is { } result &&
+            var last = binding.EvidenceMark;
+            var returns = literal.ReturnType is null || (binding.BindType(literal.ReturnType, headerScope) is { } result &&
                 binding.Infer(memberSignature.Components[1], result, this.Solve, this.Frame, lengths: true, structural: true, evidence: header));
+            return binding.AtPlace(last, returns) && fits;
         }
 
         // SPEC 10.8: the Type bound to F also supplies its independently known call signature. This is evidence alongside ordinary
@@ -153,16 +150,21 @@ public sealed partial class Binding
         // handled separately. The signature's own per-call Origins are the call's evidence variables (OpenKnownOrigins,
         // CollectSignaturePremises). A call signature missed at a parameter over a Limited
         // reading gives the call's unbound-slot record its limit (FailUnboundSlots; G1406-65 12a (ii), G1406-72), each side's first:
-        // `callableRead` the argument's known call signature, in the call's scope; `requiredRead` S, in the callee's (SPEC 10.5.2,
-        // G1406-68).
-        internal bool InferCallableSignatures(Span<BoundArgumentOperation> operations, out IdentityClasses? callableRead, out IdentityClasses? requiredRead)
+        // CallableRead the argument's known call signature, in the call's scope; RequiredRead S, in the callee's (SPEC 10.5.2,
+        // G1406-68). It takes the arguments from `next` on; false at one whose signature misfits, `next` then the one after it.
+        internal bool InferCallableSignatures(ref int next, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
         {
-            (callableRead, requiredRead) = (null, null);
-            var binding = this.Binding;
-            for (var i = 0; i < PartCount(this.Call); i++)
+            if (next == 0)
             {
+                (row.CallableRead, row.RequiredRead) = (null, null);
+            }
+
+            var binding = this.Binding;
+            while (next < PartCount(this.Call))
+            {
+                var i = next++;
                 var source = PartAt(this.Call, i);
-                if (this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
+                if (this.Mapping[i] < 0 || this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
                     binding.KindOf(source) == PartKind.Function || binding.WasDeferred(source) ||
                     this.Binding.ArgumentTypeAt(source) is not { } actual)
                 {
@@ -171,13 +173,13 @@ public sealed partial class Binding
 
                 if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _, out _))
                 {
-                    requiredRead ??= miss is { Limited: true } ? miss : null;
+                    row.RequiredRead ??= miss is { Limited: true } ? miss : null;
                     continue;
                 }
 
                 if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out _, out _, out miss, out _, out _))
                 {
-                    callableRead ??= miss is { Limited: true } ? miss : null;
+                    row.CallableRead ??= miss is { Limited: true } ? miss : null;
                     continue;
                 }
 
@@ -186,10 +188,15 @@ public sealed partial class Binding
                     return false;
                 }
 
+                // The fact of a misfit: what the candidate requires of this argument. Read before the match, since the argument's own
+                // signature must not shape the requirement it is measured against. The reading judges nothing, so a part it forms no
+                // Type for is no write of this trial (unformedWrites is put back).
+                var mark = binding.unformedWrites;
+                var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
+                binding.unformedWrites = mark;
                 var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source.Node!);
                 if (!binding.Infer(memberSignature, actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
                 {
-                    var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
                     operations[i] = new(source.Node, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                     return false;
                 }
@@ -453,6 +460,7 @@ public sealed partial class Binding
             var binding = this.Binding;
             var binder = this.Binder;
             var callee = actual;
+            var place = binding.EvidenceMark; // Before either side is formed: a signature that rests on the split misfits in no case yet.
             if (this.AdaptationPattern(pattern, part.Part) is not { } adaptation)
             {
                 return false; // Unformed (BU-240): the call is Unsupported.
@@ -492,7 +500,7 @@ public sealed partial class Binding
             }
 
             var structural = formed.Kind == BoundTypeKind.Function;
-            return binding.Infer(
+            return binding.AtPlace(place, binding.Infer(
                 pattern,
                 actual,
                 this.Solve,
@@ -501,7 +509,7 @@ public sealed partial class Binding
                 lengths: true,
                 structural: structural,
                 evidence: known,
-                relateLater: true);
+                relateLater: true));
         }
 
         // SPEC 10.5.1 (the owner, 2026-10-26; O-408 (a)), 14.9.2: a join's position of several parts is evidence once, by its kind: a
@@ -677,24 +685,20 @@ public sealed partial class Binding
                 pattern = solved!;
             }
 
-            if (source is ArrayLiteralKoto array && !this.InferArrayLength(pattern, array))
-            {
-                return false;
-            }
-
+            var fits = source is not ArrayLiteralKoto array || binding.AtPlace(binding.EvidenceMark, this.InferArrayLength(pattern, array));
             for (var i = 0; i < binding.EvidencePlaces(start, end); i++)
             {
-                var child = binding.positionParts.Count;
+                var (child, mark) = (binding.positionParts.Count, binding.EvidenceMark);
                 var element = binding.AddEvidencePlace(start, end, i, pattern);
-                var inferred = element is null || this.InferPosition(element, child, late);
+                fits &= element is null || binding.AtPlace(mark, this.InferPosition(element, child, late));
                 binding.ClosePosition(child);
-                if (element is null || !inferred)
+                if (element is null)
                 {
-                    return inferred; // A shape mismatch is no evidence: probing reports it once the target is fixed.
+                    break; // A pattern of another shape (ExpectedChild, alike at every place) is no evidence: probing reports it once the target is fixed.
                 }
             }
 
-            return true;
+            return fits;
         }
 
         // An array literal's length binds the function's length slot of a fixed-array pattern.

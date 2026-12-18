@@ -121,7 +121,8 @@ public sealed partial class Binding
         internal ReadOnlySpan<BoundLength?> FixedLengths => this.store.FixedLengths(this.id);
 
         // SPEC 10.1 step 4, 10.8 (PLAN G2225): the Type the expected result gave a slot that no source had bound (InferExpectedResult), kept
-        // across the solve's re-trials and its fixed reseeding, where a completed part binds the slot again (StatesSolution).
+        // across the solve's re-trials and its fixed reseeding, where a completed part binds the slot again (StatesSolution). A refused
+        // candidate's trial fills it too (TryCandidate); CO reads it after the selection's trials and before any re-trial (SPEC 7.4.4).
         internal ReadOnlySpan<BoundType?> ExpectedTypes => this.store.ExpectedTypes(this.id);
 
         internal void SetExpectedType(int slot, BoundType value) => this.store.SetExpectedType(this.id, slot, value);

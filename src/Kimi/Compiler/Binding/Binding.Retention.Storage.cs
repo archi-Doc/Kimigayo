@@ -887,7 +887,7 @@ public sealed partial class Binding
 
     // HeldRun of a declared Type in `view`, and where it is abstract each form a body of the view can give its value (PremiseForms: a
     // deep or an Origin-bound identity View does not show), as a part at its own address: a body that makes `T` an `(E, i32)` stores the E
-    // (SPEC 15.6.4 "a part it holds by value"). Read by the walks that judge a kept Type (Parts, WrittenThrough, InForm), Parts serving
+    // (SPEC 15.6.4 "a part it holds by value"). Read by the walks that judge a kept Type (Parts, WriteWalk, InForm), Parts serving
     // Compose's links too.
     private HeldRange FormRun(BoundType type, RetentionView view, out bool complete)
     {
@@ -978,7 +978,7 @@ public sealed partial class Binding
         // ResultWrites, kept for its Limit and `deep` reads alone until the main result walk publishes every bound root of the result:
         // PLAN open issue, F's RC-F18 item 2), which meets none past a shared layer, whether or not the part is a position (SPEC 15.6.4 route 2; PLAN G963,
         // DECISIONS BU-225); never in the result's own walk (ResultStorage) or an input fold's. The atom walk states the same condition
-        // (RetentionAtom.HiddenWritable), and a handed callable's write test reads it per layer (HiddenWritableBelow, WrittenThrough).
+        // (RetentionAtom.HiddenWritable), and a handed callable's write test reads it per layer (HiddenWritableBelow, WriteWalk).
         internal bool HiddenWritable => this.Storage is not (NoStorage or ResultStorage);
 
         // The storage a visit in this state names positions and targets of: the written storage of an output's walk, whose state is
