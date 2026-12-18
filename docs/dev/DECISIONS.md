@@ -34939,6 +34939,45 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     - Test rows: `id-dup-v` (V, a named loss of O-757 C1, owner O-877 (4)) returns.
   - **Generator row (the owner's O-929 (5)):** `o757-2c/c0-unit/gen_loans.py`, row SUPPLY (how z outlives q is a premise x caller x use, each beside the twin that states the relation). It finds the six accepted I as 12 of its programs on dev; the head refuses all 12 and loses no V (`cells-loans.tsv`).
   - **Rejected:** the two sentences as a proof step alone (a projection in the middle of a chain is then unproven, and retention would not see them); the first sentence as a premise of each fact (a projection that no fact names would have none).
+- **R7-M435 One producer, three readers: the Types a where clause names relate a contract's Origins wherever the contract is read (Back, 2026-12-18; Q-1339, D-1980; PLAN G2479; class 1;
+  extends Piece P, owner O-789 (P)).**
+  - **Rule:** SPEC 15.6.1 lets a definition assume the well-formedness of the Types its Constraints name, and 15.6.4 reads a call under the
+    premises that its callee's body assumes. `AddWherePremises(environment, signature, types, rule)` (`Binding.OriginPremises.cs`) is the one producer of
+    those premises, over `WhereType`. Its readers: the body as written (`ExtractOriginPremises`, each enclosing signature too) and
+    `AddClausePremises`, which `Retains`, `RetainsErased` and SPEC 15.5's fact (`LendingPremisesOf`) ask; there `types`, the call's Subst,
+    instantiates them. `LendingPremises` holds that Subst in place of its declaring Type.
+  - **They tie nothing** (SPEC 15.6 Holders; M's ruling `g2411/m-ruling-law.md`): the body reads them as `Input`, a reading of the contract as
+    `Associated`, which the untie test alone (`Reaches`, `TieLeavesOut`) leaves out. A relation says what a position may keep, never that its value
+    is an argument's. **Rejected:** `Input` in both readings (3f3866150): six invalid programs opened, 77 for 5 (`g2479/review/p/tieb-wd-i`, `um-*`).
+    `g2479/readers.md` lists every reader of the closure and whether a relation there keeps more or less.
+  - **An enclosing container's** where Types are its formation (`FormationRows`), read through the receiver's or declaring Type's well-formedness;
+    the producer reads the signature's own clause only.
+  - **What gives nothing** (SPEC 8.6.1, 8.3.2, 15.3.4): a conformance `Self is C` (it is no fact of a signature), a fact under `or` or `not`
+    (no direct fact), an input of a nested signature (`AddTypePremises` enters none). A Type of a pair layer gives its relation in the layer's
+    borrow cases alone.
+  - **Function Items:** an Item's record reads its where Types as written, as it reads its clauses and Constraints (`ValueRetention` gives `Retains`
+    no Subst), so `ag-item-li` stays accepted as on dev; its clause can relate an Origin to static alone. **Rejected:** giving the record the Item's
+    whole Subst: it enters the declaring Type's formation and Constraints too, and a held Item keeps what it cannot hold (`argItemOk` of
+    `MirBorrowsTest.AClosureCallKeepsNothingItsEnvironmentDoesNotRelate`, valid, refused; G2045).
+  - **Moves (Q13):** 61 of 30,097 programs, all invalid and accepted on dev b4641cfdf (`g2409/attack-o/p/`: `a2-*`, `nt-*`, `z-st|tr|tup-*`), now
+    ComparisonLoanConflict; 15 of the unit's twins and 66 of the generator row's likewise. No valid program moved. **Opened, one:** `g2479/review/p/ms-lk-m`
+    (15.5's lender, 9 for 7); the same contract with `origin u2 outlives u` is accepted on dev with the same 9 for 7, and G2490 closes both (the owner,
+    O-946 (A), 2026-12-18: this unit lands first). **Rejected:** leaving a where relation out for the exclusive lender alone (one relation, two verdicts by its spelling). An added record on a
+    program already rejected: `g2479/p/ad-kid-dir-oi` (ComparisonLoanConflict beside its UnprovenOriginRelation).
+  - **Rejected:** the producer inside `AddConstraintPremises`, beside the identity facts: it walks every enclosing scope with one Subst, and 15.5's
+    fact does not ask it. **Rejected:** a second loop in the retention (the measured form of 12-18): two copies of one rule.
+  - **Open:** a nested function reads the where clauses of its enclosing signatures still as `Input`, as on dev, so there they tie a result
+    (`g2479/review/p/tn-w-i`; PLAN G2495). A conformance does not prove the where Types of its implementation (`ContractRelations.Owe`; PLAN G2485, `g2479/owe.md`), a leak of its own. `ag-fval-li` and `ag-hand-li`, the
+    same Item as a Function value or handed on, stay accepted with `ag-item-li`.
+- **R7-M436 A gate of Content alone keeps whatever a handed callable brings, as Content, with its Chain (Back, 2026-12-18; Q-1340, D-1981; PLAN G2470; class 1; SPEC 15.6.4).**
+  - **Rule:** the gate (Storages' Whole closure) judges the place by its Origins. Value: the place can hold the value or a borrow formed through
+    it, and the composed row enters by its own kinds. Content alone: an occurrence, where what reads through the argument carry stands; the
+    read level at which the callable took its value says nothing there, so a brought row is Content, and Chain where it was Chain (`Allowed`).
+  - **Moves (Q13):** 170 of 30,134 programs, all invalid and accepted on dev b4641cfdf, refused; none opened. Accepted on dev,
+    refused now, as their typed twins are on dev: `tw-two|three|field|refs-slot-v` (`g2470/p`), `d7-rows`, `d8-rowsmap` (`g2470/day`). Invalid by
+    15.6 Holders as written (O-364 (a)); harmless. Way out: `d9-rowsres`, the value as the call's result. The owner,
+    O-944 (A), 2026-12-18: they are refused until "a value whose Type can carry no Loan carries none" lands (PLAN G2509), and are valid then.
+  - **Rejected:** form O's whole change, which also lets the instance refute (PLAN G2409); this half only adds.
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
