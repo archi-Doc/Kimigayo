@@ -48,8 +48,9 @@ public sealed partial class Binding
     private bool retentionParametric; // The computation reads its callee's kept abstract Types in the callee's terms (Parametric).
     private bool retentionFilled; // An erased callee's fill keeps a row in the Abstract storage of the walk made (Storages), whose entry Written then forms.
     private (RetentionKind Raw, RetentionKind Free)[] retentionUndecided = []; // Per input, what the premise closure does not decide (Storages' erased fill, Bring's gate), reused.
-    // The computation's callee (ResetRetention's; null: an erased one), whose own abstract Types those are (Parametric): a Closure's
-    // enclosing function's are the caller's.
+    // The computation's callee (ResetRetention's; null: an erased one): whose own abstract Types those are (Parametric), a Closure's
+    // enclosing function's being the caller's; and the body that runs in the call: a region of it or of a body nested in it with no value
+    // is outlived by its sources (AddRegionMeet).
     private FunctionKoto? retentionCallee;
     private bool[] retentionNamed = []; // Per storage of the walk made and input (stride: the input count): R's Origin test of its targets, MayRetain; reused.
     private bool[] retentionAssigned = []; // Written's storages already in an entry, and the storages whose pairs Pairs reads, reused.

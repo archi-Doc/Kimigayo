@@ -124,6 +124,25 @@ public sealed partial class MirBorrowsTest
     // A named function's header over its own original `x: s/T` (SPEC 15.4.3 rules 1 and 3; the rows h, h_n).
     private const string NamedH = Main + "func h<s/T>(x: s/T) -> Box\n    s is owner or ref\n";
 
+    // A view D over one Origin and use's Array n, whose element x borrows; a maker mk over x whose `let` region y.s has no candidate (the
+    // `.None` fixes none) and k, x during y.s, returning a Closure over k; g's use after n is written or before (the rows of
+    // AReturnedClosureKeepsTheSourcesOfItsMakersValuelessRegion).
+    private const string OneView = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
+
+    private const string UseLocal = "func use() -> i32\n    var n: Array<i32> = [7, 8, 9]\n    let x = n[0]@ref\n";
+
+    private const string NoCandidate = "        let b: Option<D{y}> = .None\n        let k: ref/i32 during y.s = x\n";
+
+    private const string MakerOfK = "    let mk = func [x] ()\n" + NoCandidate + "        return func [k] () -> i32 => k@follow\n";
+
+    private const string ReadLate = "    n = [1, 2, 3, 4]\n    let r1 = g()\n    return r1\n";
+
+    private const string ReadFirst = "    let r1 = g()\n    n = [1, 2, 3, 4]\n    return r1\n";
+
+    private const string WriteN = "ComparisonLoanConflict_Kd: n = [1, 2, 3, 4]";
+
+    private const string WriteP = "ComparisonLoanConflict_Kd: p@follow = 5";
+
     // SPEC 15.8.2's table, an exclusive capture: "Reborrow of a captured exclusive reference ... in a Shared or Exclusive call, depends on
     // the call receiver", so while a result is live a second Exclusive call (7.7.3, 15.6.2), or a Move of the Closure, conflicts: an arrow
     // and a block body, only the first result used, a local's borrow, an elided Origin, a second capture, a Closure held in a Field, one
@@ -1158,6 +1177,37 @@ public sealed partial class MirBorrowsTest
     [InlineData("func f(p: ref/i32 during x, q: ref/i32 during y, k: bool) -> ref/i32 during x\n    let make = func (a: ref/i32, b: ref/i32)\n        var r = a\n        if k => r = b\n        return func [r] () -> ref/i32 during r => r\n    let g = make(p, q)\n    return g()\n" + Main, DiagnosticCode.UnprovenOriginRelation_Kd, "return g()", "g()")]
     public void AMakersRegionKeepsItsSourcesAtTheCaller(string source, DiagnosticCode code, string context, string? subject)
         => MirTargetSide.Check(source, (code, MirTargetSide.At(context, subject)));
+
+    // SPEC 15.8.2, 15.6.4, 15.6.5, 15.3.6 (DECISIONS R7-M<m>; PLAN G2538): a `let` region of the maker's body with no candidate (y.s) is an
+    // inner node of that body's chains, outlived by each of its sources (x), and the call `mk()` runs that body, so the returned Closure
+    // keeps its capture's Loans: `n = ` while g is used later is a Loan conflict (-i), none where g is used first (-v). The result read
+    // directly (env) and through a generic `run` (b-run); the maker through two generic forwarders (fwd2) and held in a generic struct's
+    // Field (hold); the Closure stored and moved before its return (sto); a Closure returning one with its own such region (n3b); the
+    // maker's maker (mm); a result `during y.s` (rr); a parameter's referent as the source, alone (ut) or second (twp). Each -i was accepted
+    // on dev 1e155f64c.
+    [Theory]
+    [InlineData("env-i", OneView + UseLocal + MakerOfK + "    let g = mk()\n" + ReadLate, WriteN)]
+    [InlineData("env-v", OneView + UseLocal + MakerOfK + "    let g = mk()\n" + ReadFirst, "")]
+    [InlineData("b-run-i", OneView + "func run<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n    return f()\n" + UseLocal + MakerOfK + "    let g = mk()\n    n = [1, 2, 3, 4]\n    let r1 = run(g@ref)\n    return r1\n", WriteN)]
+    [InlineData("b-run-v", OneView + "func run<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n    return f()\n" + UseLocal + MakerOfK + "    let g = mk()\n    let r1 = run(g@ref)\n    n = [1, 2, 3, 4]\n    return r1\n", "")]
+    [InlineData("fwd2-i", OneView + "func call0<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\nfunc call1<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return call0(f)\n" + UseLocal + MakerOfK + "    let g = call1(mk@ref)\n" + ReadLate, WriteN)]
+    [InlineData("fwd2-v", OneView + "func call0<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\nfunc call1<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return call0(f)\n" + UseLocal + MakerOfK + "    let g = call1(mk@ref)\n" + ReadFirst, "")]
+    [InlineData("hold-i", OneView + "struct H<F>\n    public let f: F\n    public init(f: F) => self.f = f@move\n" + UseLocal + MakerOfK + "    let h = H.init(mk@move)\n    let g = (h.f)()\n" + ReadLate, WriteN)]
+    [InlineData("hold-v", OneView + "struct H<F>\n    public let f: F\n    public init(f: F) => self.f = f@move\n" + UseLocal + MakerOfK + "    let h = H.init(mk@move)\n    let g = (h.f)()\n" + ReadFirst, "")]
+    [InlineData("sto-i", OneView + UseLocal + "    let mk = func [x] ()\n" + NoCandidate + "        let c = func [k] () -> i32 => k@follow\n        let t = c@move\n        return t@move\n    let g = mk()\n" + ReadLate, WriteN)]
+    [InlineData("sto-v", OneView + UseLocal + "    let mk = func [x] ()\n" + NoCandidate + "        let c = func [k] () -> i32 => k@follow\n        let t = c@move\n        return t@move\n    let g = mk()\n" + ReadFirst, "")]
+    [InlineData("n3b-i", OneView + UseLocal + "    let mk = func [x] ()\n" + NoCandidate + "        return func [k] ()\n            let c: Option<D{w}> = .None\n            let j: ref/i32 during w.s = k\n            return func [j] () -> i32 => j@follow\n    let g = mk()\n    let h = g()\n    n = [1, 2, 3, 4]\n    let r1 = h()\n    return r1\n", WriteN)]
+    [InlineData("n3b-v", OneView + UseLocal + "    let mk = func [x] ()\n" + NoCandidate + "        return func [k] ()\n            let c: Option<D{w}> = .None\n            let j: ref/i32 during w.s = k\n            return func [j] () -> i32 => j@follow\n    let g = mk()\n    let h = g()\n    let r1 = h()\n    n = [1, 2, 3, 4]\n    return r1\n", "")]
+    [InlineData("mm-i", OneView + UseLocal + "    let mm = func [x] ()\n        return func [x] ()\n            let b: Option<D{y}> = .None\n            let k: ref/i32 during y.s = x\n            return func [k] () -> i32 => k@follow\n    let mk = mm()\n    let g = mk()\n" + ReadLate, WriteN)]
+    [InlineData("mm-v", OneView + UseLocal + "    let mm = func [x] ()\n        return func [x] ()\n            let b: Option<D{y}> = .None\n            let k: ref/i32 during y.s = x\n            return func [k] () -> i32 => k@follow\n    let mk = mm()\n    let g = mk()\n" + ReadFirst, "")]
+    [InlineData("rr-i", OneView + UseLocal + "    let mk = func [x] ()\n" + NoCandidate + "        return func [k] () -> ref/i32 during y.s => k\n    let g = mk()\n    let r = g()\n    n = [1, 2, 3, 4]\n    let r1 = r@follow\n    return r1\n", WriteN)]
+    [InlineData("rr-v", OneView + UseLocal + "    let mk = func [x] ()\n" + NoCandidate + "        return func [k] () -> ref/i32 during y.s => k\n    let g = mk()\n    let r = g()\n    let r1 = r@follow\n    n = [1, 2, 3, 4]\n    return r1\n", "")]
+    [InlineData("ut-i", OneView + "func use(p: uniq/i32) -> i32\n    let x = p@follow@ref\n" + MakerOfK + "    let g = mk()\n    p@follow = 5\n    return g()\n", WriteP)]
+    [InlineData("ut-v", OneView + "func use(p: uniq/i32) -> i32\n    let x = p@follow@ref\n" + MakerOfK + "    let g = mk()\n    let r = g()\n    p@follow = 5\n    return r\n", "")]
+    [InlineData("twp-i", OneView + "func use(p: uniq/i32) -> i32\n    var n: Array<i32> = [7, 8, 9]\n    let x = n[0]@ref\n    let q = p@follow@ref\n    let mk = func [x, q] ()\n" + NoCandidate + "        let k2: ref/i32 during y.s = q\n        return func [k2] () -> i32 => k2@follow\n    let g = mk()\n    p@follow = 5\n    let r1 = g()\n    return r1\n", WriteP)]
+    [InlineData("twp-v", OneView + "func use(p: uniq/i32) -> i32\n    var n: Array<i32> = [7, 8, 9]\n    let x = n[0]@ref\n    let q = p@follow@ref\n    let mk = func [x, q] ()\n" + NoCandidate + "        let k2: ref/i32 during y.s = q\n        return func [k2] () -> i32 => k2@follow\n    let g = mk()\n    let r1 = g()\n    p@follow = 5\n    return r1\n", "")]
+    public void AReturnedClosureKeepsTheSourcesOfItsMakersValuelessRegion(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
     // SPEC 15.3.6 ("Each variable's other bounds are then checked against its candidate"), 15.6.5 (PLAN G1961, G1962): z.s reads its lower
     // bound hz.s, and a bound outside that comparison (on a reading cycle, through another variable, a call's region or a meet) requires it
