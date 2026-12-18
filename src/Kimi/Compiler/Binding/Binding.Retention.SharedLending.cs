@@ -59,7 +59,7 @@ public sealed partial class Binding
             this.retentionDeclared.Clear();
             this.retentionPast.Clear();
             this.retentionViews = (new(null, []), new(null, []));
-            this.ResetRetention();
+            this.ResetRetention(null);
             environment = this.RentRetention(use);
             return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Types, null, null, null));
         }
@@ -82,7 +82,7 @@ public sealed partial class Binding
         {
             this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, null, view.Cases)), view);
             this.DeclareSignature(DeclaredTarget(callee, null), inputs, result);
-            this.ResetRetention();
+            this.ResetRetention(callee);
             environment = this.RentRetention(use);
             this.CollectOriginResolvers(environment);
             return this.LendingRows(environment, inputs, result, new(callee, use, null, use.Parent, held, receiver));
@@ -102,7 +102,7 @@ public sealed partial class Binding
     private SharedLendingFact LendingRows(OriginPremiseEnvironment environment, ReadOnlySpan<BoundType> inputs, BoundType result, in LendingPremises premises)
     {
         var callee = premises.Callee;
-        var parametric = this.BeginRows(inputs, callee);
+        var parametric = this.BeginRows(inputs);
         this.retentionClosures.Clear();
         this.retentionClosureNodes.Clear();
         this.BeginLent(inputs.Length);

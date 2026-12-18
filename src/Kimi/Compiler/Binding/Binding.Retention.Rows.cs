@@ -48,7 +48,9 @@ public sealed partial class Binding
     private bool retentionParametric; // The computation reads its callee's kept abstract Types in the callee's terms (Parametric).
     private bool retentionFilled; // An erased callee's fill keeps a row in the Abstract storage of the walk made (Storages), whose entry Written then forms.
     private (RetentionKind Raw, RetentionKind Free)[] retentionUndecided = []; // Per input, what the premise closure does not decide (Storages' erased fill, Bring's gate), reused.
-    private FunctionKoto? retentionCallee; // Whose own abstract Types those are (Parametric): a Closure's enclosing function's are the caller's.
+    // The computation's callee (ResetRetention's; null: an erased one), whose own abstract Types those are (Parametric): a Closure's
+    // enclosing function's are the caller's.
+    private FunctionKoto? retentionCallee;
     private bool[] retentionNamed = []; // Per storage of the walk made and input (stride: the input count): R's Origin test of its targets, MayRetain; reused.
     private bool[] retentionAssigned = []; // Written's storages already in an entry, and the storages whose pairs Pairs reads, reused.
     private bool[] retentionMembers = [];
@@ -189,7 +191,7 @@ public sealed partial class Binding
     {
         // The input occurrences and the sources at a node, linked indexes.
         var atoms = this.retentionAtoms;
-        var parametric = this.BeginRows(inputs, callee);
+        var parametric = this.BeginRows(inputs);
         this.retentionParametric = parametric;
         var (first, next) = (Reused(ref this.retentionFirst, environment.Closure.NodeCount + 1), Reused(ref this.retentionNext, atoms.Count));
         Array.Fill(first, -1);
@@ -294,15 +296,14 @@ public sealed partial class Binding
         return new(resultRecord, [.. writes], this.ReferentStores(key, callee is null ? null : HirTables.Symbol(callee), inputs), composes: !this.StatesWrites(callee), deep);
     }
 
-    // Begins a computation's rows (RetentionRows, SPEC 15.5's LendingRows): its callee (retentionCallee) and inputs (retentionArguments);
-    // whether the callee's rows are read in its own terms (parametric, OutputWalk's per output): SPEC states a transfer operation's rows
-    // (TransferKey), and every other callee's are read from its declared signature.
-    private bool BeginRows(ReadOnlySpan<BoundType> inputs, FunctionKoto? callee)
+    // Begins a computation's rows (RetentionRows, SPEC 15.5's LendingRows): its inputs (retentionArguments); whether its callee's
+    // (retentionCallee, ResetRetention's) rows are read in its own terms (parametric, OutputWalk's per output): SPEC states a transfer
+    // operation's rows (TransferKey), and every other callee's are read from its declared signature.
+    private bool BeginRows(ReadOnlySpan<BoundType> inputs)
     {
-        this.retentionCallee = callee;
         this.retentionArguments.Clear();
         this.retentionArguments.AddRange(inputs);
-        return callee is not null && this.TransferKey(callee) == Transfer.None;
+        return this.retentionCallee is { } callee && this.TransferKey(callee) == Transfer.None;
     }
 
     // The result walked as an Own root, the walk an input's output takes, for its Limit and `deep` reads alone; it publishes no record.

@@ -159,7 +159,7 @@ public sealed partial class Binding
             this.retentionPast.AddRange(this.types.HandedSubjects);
             this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases)), view);
             this.DeclareSignature(target, inputs, result);
-            environment = this.BeginRetention(use, inputs, result);
+            environment = this.BeginRetention(use, callee, inputs, result);
             this.retentionParts.Clear();
             foreach (var type in types is null ? [] : types.Types)
             {
@@ -228,7 +228,7 @@ public sealed partial class Binding
                 this.DeclareSignature(HirTables.Symbol(declaration), inputs, result); // Read by the atom walk alone (RetentionAtom.Own).
             }
 
-            environment = this.BeginRetention(use, inputs, result);
+            environment = this.BeginRetention(use, null, inputs, result);
             this.retentionDeclared.Clear();
             this.OwnPremises(environment, null, inputs, result, null);
             this.HandedPremises(environment, callee.Binder, bounds);
@@ -501,12 +501,12 @@ public sealed partial class Binding
         }
     }
 
-    // Begins a retention computation at `use`: resets the per-computation fields, registers each input's atoms and the result's atoms,
-    // then rents the premise environment, which EndRetention returns.
-    private OriginPremiseEnvironment BeginRetention(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result)
+    // Begins a retention computation of `callee` (null: an erased one) at `use`: resets the per-computation fields, registers each input's
+    // atoms and the result's atoms, then rents the premise environment, which EndRetention returns.
+    private OriginPremiseEnvironment BeginRetention(Koto use, FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result)
     {
         this.RetentionWork++;
-        this.ResetRetention();
+        this.ResetRetention(callee);
         for (var i = 0; i < inputs.Length; i++)
         {
             this.RetentionInput(inputs[i], i, this.SignatureInput(i));
@@ -523,9 +523,11 @@ public sealed partial class Binding
         => this.RentPremises(use, this.formingBody) ??
             throw new InvalidOperationException($"The premise environment of a retention at `{use}` is not ready: it depends on itself (PLAN G74).");
 
-    // Resets the per-computation fields a retention computation begins with (BeginRetention; SPEC 15.5's fact).
-    private void ResetRetention()
+    // Resets the per-computation fields a retention computation begins with (BeginRetention; SPEC 15.5's fact), its callee among them
+    // (retentionCallee; null for an erased signature, whose implementation is unknown).
+    private void ResetRetention(FunctionKoto? callee)
     {
+        this.retentionCallee = callee;
         this.retentionAtoms.Clear();
         this.retentionHanded.Clear();
         this.retentionCarriers.Clear();
