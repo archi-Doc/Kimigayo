@@ -129,15 +129,20 @@ public sealed partial class Binding
                 : this.OutputWalk(environment, output, output < 0 ? result : inputs[output], callee, parametric);
             var limited = this.Limited(at, refused);
             this.Restore(site);
-            if (!walked || limited || this.retentionLimit || !this.storagePositions.Exists(static x => Lending(x.Node, x.Reads, x.NoAccess)))
+            if (!walked || limited || this.retentionLimit)
             {
-                continue; // SPEC 23.1.2: its positions rest on the limit; or it has no lending position.
+                continue; // SPEC 23.1.2: its positions rest on the limit.
             }
 
             if (premises.Cases is not { } cases)
             {
                 this.CaseLimitRows(callee, output); // Beyond the case bound no case is judged (TyCtxt.LendingCases).
                 continue;
+            }
+
+            if (!this.storagePositions.Exists(static x => Lending(x.Node, x.Reads, x.NoAccess)))
+            {
+                continue; // No lending position.
             }
 
             this.lendingCases = cases;
@@ -196,19 +201,32 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.1 (PLAN G2431): beyond the case bound, a declaration with no parts, which no CaseLimit record covers, is the located limit at
-    // each lending position of output `output` (its walk read in no case: a layer exclusive in every case) whose referent is not proven
+    // each position of output `output` whose layer is exclusive in some admitted case (its walk was read in no case, where a pair layer
+    // exclusive in some cases only reads Any: no case is judged apart from the others, the attack's C3) and whose referent is not proven
     // Owned: an Undecided row with no input, which the check records as Unsupported_Kd there. A referent the walk did not bind or that took
     // the height limit rests on that failure.
     private void CaseLimitRows(FunctionKoto? callee, int output)
     {
         foreach (var (_, node, type, signature, _, reads, noAccess) in this.storagePositions)
         {
+            if (reads == PositionReads.Parts || noAccess || node < 0)
+            {
+                continue;
+            }
+
             var site = this.OpenRetentionSite(callee, output);
             var (at, refused) = this.RunningLimit();
-            var target = Lending(node, reads, noAccess) ? this.PositionReferent(type!) : null;
+            var run = this.BodyRun(type!, null, null, this.retentionViews.Instantiated.Cases, out _);
+            var (target, exclusive) = (this.Referent(run, out _), false);
+            for (var i = run.Start; i < run.End; i++)
+            {
+                exclusive |= (this.retentionHeld[i].Flags & HoldFlags.Raw) == 0 && EntryStep(this.retentionHeld[i]) == HoldStep.Exclusive;
+            }
+
+            this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
             var limited = this.Limited(at, refused);
             this.Restore(site);
-            if (!limited && target is { Part: { } referent })
+            if (!limited && exclusive && target is { Part: { } referent })
             {
                 this.lendingRows.Add(new(output, type!, signature, referent, -1, true, 0));
             }
@@ -425,6 +443,8 @@ public sealed partial class Binding
     // a suspect past one, which stays the closure's, nor a stored layer, Held) a node the position's referent names of its own value lasts
     // too (lendingStored): the position's layer is well formed, so the Origins its referent stores outlive its Origin (SPEC 15.6.1, 15.5 ¶4;
     // PLAN G2431, C5: a raw pointee T bounded by T's carrier lends a layer `uniq/T during u`; the stored Origins are compared, not Types).
+    // `stored` is temporary (a bool steering this function): it keeps S3, a lender through no shared layer, apart from S2, a suspect past one,
+    // whose carrier edge PLAN G2411 enters into the premise catalog (G2411 N1); removed when G2411 lands, where the carrier answers for both.
     private bool Lasts(OriginPremiseEnvironment environment, in Lender lender, BoundType? bound, int[] marks, int stamp, bool stored)
     {
         if (bound is not { } life)

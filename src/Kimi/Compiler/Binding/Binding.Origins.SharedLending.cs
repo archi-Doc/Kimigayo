@@ -101,7 +101,8 @@ public sealed partial class Binding
     // Each row of one contract's fact not proven Owned: its record; an Undecided position's (its one row) the location-only Unsupported_Kd. A
     // limit site the fact took is failed again (a memo hit's record). The fact joins its Semantics cases (SPEC 8.15.2; TyCtxt.LendingCases):
     // a declared layer an input lends only past a shared layer is one record, at its first row not proven Owned, naming the cases of every
-    // such row where they are not all (CasesFound); an Undecided row of a layer that another row of a case makes a Language record adds none.
+    // such row where they are not all (CasesFound); an Undecided row adds none for a layer that a failing row of another case records as a
+    // Language error (a row proven Owned records none, so the Undecided row stands).
     private void JudgeLending(Koto owner, SharedLendingFact? fact, int shift)
     {
         if (fact is null)
@@ -121,31 +122,39 @@ public sealed partial class Binding
 
         var rows = fact.Rows;
         this.lendingFailed.Clear();
-        for (var i = 0; i < rows.Length; i++)
+        for (var pass = 0; pass < 2; pass++)
         {
-            var (output, _, _, referent, input, undecided, cases) = rows[i];
-            var site = SharedLendingSite(owner, output, shift);
-            this.failedCause = null;
-            var proof = this.ProveOwned(referent, site, out var rest);
-            if (proof is ConstraintProof.Proven or ConstraintProof.Error || (undecided && Decided(rows, i)))
+            for (var i = 0; i < rows.Length; i++)
             {
-                continue;
-            }
+                var (output, _, _, referent, input, undecided, cases) = rows[i];
+                if (undecided != (pass == 1))
+                {
+                    continue; // The Language rows first, so an Undecided row sees whether one of them failed (Decided).
+                }
 
-            var first = 0;
-            while (first < this.lendingFailed.Count && !SameLayer(rows[this.lendingFailed[first].Row], rows[i]))
-            {
-                first++;
-            }
+                var site = SharedLendingSite(owner, output, shift);
+                this.failedCause = null;
+                var proof = this.ProveOwned(referent, site, out var rest);
+                if (proof is ConstraintProof.Proven or ConstraintProof.Error || (undecided && Decided(this.lendingFailed, rows, i)))
+                {
+                    continue;
+                }
 
-            if (first < this.lendingFailed.Count)
-            {
-                this.lendingFailed[first] = this.lendingFailed[first] with { Cases = this.lendingFailed[first].Cases | cases };
-                continue;
-            }
+                var first = 0;
+                while (first < this.lendingFailed.Count && !SameLayer(rows[this.lendingFailed[first].Row], rows[i]))
+                {
+                    first++;
+                }
 
-            // The member of R's OwnedOrigins through which a non-static Origin enters, from the proof's own work (OwnedMember).
-            this.lendingFailed.Add((i, proof, undecided ? null : this.OwnedMember(null, rest, site, ExecutableBody.Declarations).Origin, cases));
+                if (first < this.lendingFailed.Count)
+                {
+                    this.lendingFailed[first] = this.lendingFailed[first] with { Cases = this.lendingFailed[first].Cases | cases };
+                    continue;
+                }
+
+                // The member of R's OwnedOrigins through which a non-static Origin enters, from the proof's own work (OwnedMember).
+                this.lendingFailed.Add((i, proof, undecided ? null : this.OwnedMember(null, rest, site, ExecutableBody.Declarations).Origin, cases));
+            }
         }
 
         foreach (var (row, proof, entered, cases) in this.lendingFailed)
@@ -161,12 +170,13 @@ public sealed partial class Binding
             this.RecordOwned(site, site, referent, (OwnedMemberKind.SharedLending, input, -1), entered, proof == ConstraintProof.Refuted, LendingInput(owner, input, shift), cases);
         }
 
-        // Whether a row of another case decides the Undecided row `i`'s layer (a Language row of its output and position).
-        static bool Decided(LendingRow[] rows, int i)
+        // Whether a failing Language row of another case decides the Undecided row `i`'s layer (one of its output and declared layer, which
+        // is the record there); a row proven Owned decides nothing.
+        static bool Decided(List<(int Row, ConstraintProof Proof, BoundOrigin? Entered, ulong Cases)> failed, LendingRow[] rows, int i)
         {
-            foreach (var row in rows)
+            foreach (var (row, _, _, _) in failed)
             {
-                if (!row.Undecided && row.Output == rows[i].Output && ReferenceEquals(row.Position, rows[i].Position))
+                if (!rows[row].Undecided && rows[row].Output == rows[i].Output && ReferenceEquals(rows[row].Position, rows[i].Position))
                 {
                     return true;
                 }
