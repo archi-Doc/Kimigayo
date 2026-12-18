@@ -120,11 +120,12 @@ public sealed partial class Binding
             var count = ReferenceEquals(parameterTypes, BoundType.Unit) ? 0 : parameterTypes.Components.Count;
             var headerScope = binding.ClosureHeaderScope(literal);
             var header = new SignatureEvidence(literal, literal);
-            var fits = literal.Parameters.Count == count;
+            var fits = binding.AtPlace(binding.EvidenceMark, literal.Parameters.Count == count);
             for (var i = 0; i < Math.Min(count, literal.Parameters.Count); i++)
             {
                 var written = literal.Parameters[i].Type;
-                fits &= written is SyntaxFormKoto { Akind: KotoKind.InferredType } ||
+                var mark = binding.EvidenceMark;
+                var part = written is SyntaxFormKoto { Akind: KotoKind.InferredType } ||
                     (binding.BindType(written, headerScope) is { } actual &&
                     binding.Infer(
                         parameterTypes.Components[i],
@@ -135,10 +136,13 @@ public sealed partial class Binding
                         structural: true,
                         evidence: header,
                         polarity: binding.ComponentPolarity(memberSignature, 0, 1, default)));
+                fits &= binding.AtPlace(mark, part);
             }
 
-            return (literal.ReturnType is null || (binding.BindType(literal.ReturnType, headerScope) is { } result &&
-                binding.Infer(memberSignature.Components[1], result, this.Solve, this.Frame, lengths: true, structural: true, evidence: header))) && fits;
+            var last = binding.EvidenceMark;
+            var returns = literal.ReturnType is null || (binding.BindType(literal.ReturnType, headerScope) is { } result &&
+                binding.Infer(memberSignature.Components[1], result, this.Solve, this.Frame, lengths: true, structural: true, evidence: header));
+            return binding.AtPlace(last, returns) && fits;
         }
 
         // SPEC 10.8: the Type bound to F also supplies its independently known call signature. This is evidence alongside ordinary
@@ -495,7 +499,7 @@ public sealed partial class Binding
             }
 
             var structural = formed.Kind == BoundTypeKind.Function;
-            return binding.Infer(
+            return binding.AtPlace(binding.EvidenceMark, binding.Infer(
                 pattern,
                 actual,
                 this.Solve,
@@ -504,7 +508,7 @@ public sealed partial class Binding
                 lengths: true,
                 structural: structural,
                 evidence: known,
-                relateLater: true);
+                relateLater: true));
         }
 
         // SPEC 10.5.1 (the owner, 2026-10-26; O-408 (a)), 14.9.2: a join's position of several parts is evidence once, by its kind: a
@@ -680,12 +684,12 @@ public sealed partial class Binding
                 pattern = solved!;
             }
 
-            var fits = source is not ArrayLiteralKoto array || this.InferArrayLength(pattern, array);
+            var fits = source is not ArrayLiteralKoto array || binding.AtPlace(binding.EvidenceMark, this.InferArrayLength(pattern, array));
             for (var i = 0; i < binding.EvidencePlaces(start, end); i++)
             {
-                var child = binding.positionParts.Count;
+                var (child, mark) = (binding.positionParts.Count, binding.EvidenceMark);
                 var element = binding.AddEvidencePlace(start, end, i, pattern);
-                fits &= element is null || this.InferPosition(element, child, late);
+                fits &= element is null || binding.AtPlace(mark, this.InferPosition(element, child, late));
                 binding.ClosePosition(child);
                 if (element is null)
                 {

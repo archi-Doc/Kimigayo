@@ -188,16 +188,17 @@ public sealed partial class Binding
     {
         var type = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
         var part = PartAt(solution.Call, i);
-        var mark = this.unformedWrites;
+        var start = this.EvidenceMark;
         return (solution.Pattern(type) is { } evidencePattern ? solution.InferArgument(evidencePattern, part, late: false) : BoundTypeOf(part) is null) ||
-            this.UnformedPart(ref solution, type, i, this.FormsNone(type, mark)) == true;
+            this.UnformedPart(ref solution, type, i, this.RestsUnformed(type, start)) == true;
     }
 
     // DECISIONS BU-240 with rule W (BU-79; G812 ruling 88, design revision 1): argument i's check failed; whether it failed through its own
-    // pattern's formation, `formsNone` (FormsNone over a mark taken at that part's evidence check, which forms only the part's own
-    // pattern: its adaptation pattern, application, direct target; or around its `solution.Type` in the pass loop). Null where its
-    // pattern formed: the part's own failure. A Literal is judged at its target (FitsLiteralShape, SPEC 10.2.1): false, the part's own
-    // failure, or unknown. A typed part at a closed leaf that disagrees with its binder's evidence fails (IsSource, the owner's
+    // pattern's formation, `formsNone` (RestsUnformed of that part's evidence match, which forms only the part's own pattern: its
+    // adaptation pattern, application, direct target; or FormsNone around its `solution.Type` in the pass loop). Null where its
+    // pattern formed, or where a place that formed refused it: the part's own failure. A Literal is judged at its target
+    // (FitsLiteralShape, SPEC 10.2.1): false, the part's own failure, or unknown. A typed part at a closed leaf that disagrees with
+    // its binder's evidence fails (IsSource, the owner's
     // O-338 (a); F's O1 (a)), and so does one that no case of the split layer adapts (FitsOpenLayer; the owner's O-366 (a)). Any other
     // part is unknown, a wildcard in every later check as a parameter Type that failed to bind is (SPEC 10.1's Unknown applicability),
     // and the trial goes on.
@@ -224,6 +225,14 @@ public sealed partial class Binding
     // a closed Type forms under no binding, while a call's Type also reads every pair's outer slot (CallType), so only a pattern with
     // an abstract part counts.
     private bool FormsNone(BoundType pattern, int mark) => pattern.HasAbstractPart && this.UnformedSince(mark);
+
+    // Ends a part's evidence match that failed since `start`: whether the part rests on a place that formed no Type (RestsSince). One that
+    // a place refused in every case (AtPlace) is not refused only through the split (refusedOnSplit), whatever its sources compared.
+    private bool RestsUnformed(BoundType pattern, (int Writes, int Refused, int OnSplit) start)
+    {
+        this.refusedOnSplit &= this.refusedPlaces == start.Refused;
+        return pattern.HasAbstractPart && this.RestsSince(start);
+    }
 
     // SPEC 10.8, 10.2: whether a typed part whose pattern forms no Type fails case-independently: at a closed leaf by IsSource
     // (LeafDisagrees), or where no case of the split layer adapts it (FitsOpenLayer); otherwise it rests on the split.
@@ -569,10 +578,10 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var mark = this.unformedWrites;
+                var start = this.EvidenceMark;
                 if ((solution.Pattern(type) is { } evidencePattern
                     ? !solution.InferArgument(evidencePattern, part, late: false) : BoundTypeOf(part) is not null) &&
-                    this.UnformedPart(ref solution, type, i, this.FormsNone(type, mark)) is not true)
+                    this.UnformedPart(ref solution, type, i, this.RestsUnformed(type, start)) is not true)
                 {
                     if (BoundTypeOf(part) is { } actual)
                     {
@@ -1051,10 +1060,10 @@ public sealed partial class Binding
                 continue;
             }
 
-            var mark = this.unformedWrites;
+            var start = this.EvidenceMark;
             var gathered = this.ownTypes.Count;
             if (solution.Pattern(parameter) is { } latePattern && !solution.InferArgument(latePattern, PartAt(call, i), late: true) &&
-                this.UnformedPart(ref solution, parameter, i, this.FormsNone(parameter, mark)) is not true)
+                this.UnformedPart(ref solution, parameter, i, this.RestsUnformed(parameter, start)) is not true)
             {
                 return false;
             }
@@ -1069,14 +1078,14 @@ public sealed partial class Binding
         // pattern's formation is judged as its argument is (UnformedPart).
         for (var p = ownTypes; p < this.ownTypes.Count; p++)
         {
-            var mark = this.unformedWrites;
+            var start = this.EvidenceMark;
             if (solution.InferGathered(p, out var i))
             {
                 continue;
             }
 
             var parameter = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
-            if (this.UnformedPart(ref solution, parameter, i, this.FormsNone(parameter, mark)) is not true)
+            if (this.UnformedPart(ref solution, parameter, i, this.RestsUnformed(parameter, start)) is not true)
             {
                 return false;
             }

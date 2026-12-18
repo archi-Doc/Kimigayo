@@ -511,6 +511,43 @@ public partial class PairAnnotationBindingTest
     public void AnUnformedSplitDecidesOnlyACandidateThatRestsOnIt(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
+    // SPEC 10.1, 10.8, 8.15.2 (rule W; PLAN G1884): i32 at i64 misfits in every case of the split, so it refuses the pair candidate, and not
+    // only through the split, whatever the part's other places form (an application the split decides, a closed leaf that disagrees with
+    // its evidence), in any order: at a call beside candidates whose results the outer call decides between, at a reference, and alone,
+    // where the call's record is its own.
+    [Theory]
+    [InlineData("(i64, s/W, s/Option<Box>)", "(i32, U, Option<Box>)")]
+    [InlineData("(s/W, i64, s/Option<Box>)", "(U, i32, Option<Box>)")]
+    [InlineData("(s/W, (i64, s/Option<Box>))", "(U, (i32, Option<Box>))")]
+    [InlineData("(s/W, s/Option<Box>, i64)", "(U, Option<Box>, i32)")]
+    [InlineData("((s/W, s/Option<Box>), i64)", "((U, Option<Box>), i32)")]
+    [InlineData("(i64, s/W, s/Box)", "(i32, U, Box)")]
+    [InlineData("(s/W, s/Box, i64)", "(U, Box, i32)")]
+    [InlineData("(s/W, s/Option<Box>, (s/Box, i64))", "(U, Option<Box>, (Box, i32))")]
+    public void AMisfitAtAFormedPlaceRefusesThePartInAnyOrder(string pattern, string argument)
+    {
+        const string Box = "struct Box\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\n";
+        var pair = $"func h<s/W>(p: {pattern}, n: i32, w: i32) -> i32\n    s is owner\n    return 0\n";
+        var call = $"func call<t/U>(m: t/U, g: {argument}) -> i32\n    t is owner or ref\n    U is Owned\n";
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Box + pair + "func h<X, Y>(p: X, n: i32, w: Y) -> string => \"a\"\nfunc h<X, Y>(p: X, n: i64, w: Y) -> bool => true\n" +
+            "func outer(v: i32) -> i32 => 0\nfunc outer(v: string) -> i32 => 1\n" + call + "    return outer(h(g@move, 1, 2))\n"));
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Box + $"func r<s/W>(p: {pattern}) -> i32\n    s is owner\n    return 0\nfunc r<Y>(p: {argument.Replace('U', 'Y')}) -> i32 => 1\n" + call + $"    let f: ({argument}) -> i32 = r\n    return 0\n"));
+        Assert.Equal("1*NoApplicableOverload_Kd", DiagnosticCorpus.RecordProfile(Box + pair + call + "    return h(g@move, 1, 2)\n"));
+    }
+
+    // SPEC 8.15.2: the same beside six pair binders, whose cases together no search may judge: the misfit needs none of them.
+    [Fact]
+    public void AMisfitAtAFormedPlaceNeedsNoCaseOfTheOthers()
+    {
+        var all = Enumerable.Range(0, 6).ToArray();
+        string Join(Func<int, string> part) => string.Join(", ", all.Select(part));
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile("struct Box\n    public let v: i32\n    public init(v: i32)\n        self.v = v@move\n" +
+            $"func h<{Join(static i => $"s{i}/W{i}")}>(p: (i64, {Join(static i => $"s{i}/W{i}, s{i}/Option<Box>")}), n: i32) -> i32\n" + string.Concat(all.Select(static i => $"    s{i} is owner\n")) +
+            "    return 0\nfunc h<X, Y>(p: X, n: Y) -> i32 => 1\n" +
+            $"func call<{Join(static i => $"t{i}/U{i}")}>({Join(static i => $"m{i}: t{i}/U{i}")}, g: (i32, {Join(static i => $"U{i}, Option<Box>")})) -> i32\n" +
+            string.Concat(all.Select(static i => $"    t{i} is owner or ref\n    U{i} is Owned\n")) + "    return h(g@move, 1)\n"));
+    }
+
     // SPEC 7.7.4, 15.2.3, 23.1.2 (C-359 B4; G812 rulings 89-91, the owner's O-369 (a)): a reference whose signature rests on the unformed
     // split is still erased in its environment, whose Owned proof reads only the bound Type arguments: a Language failure of its own at
     // its own node, as on dev. A written argument takes it (fx4 = fr4x, `put3<U>`; fr3x, the container's `S<U>`), and the reference, a

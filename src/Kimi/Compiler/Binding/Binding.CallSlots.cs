@@ -454,7 +454,12 @@ public sealed partial class Binding
         var formsUnder = this.FormsUnder(evidence) && this.FormsUnder(actual);
         var agrees = (formsUnder || this.splitOpen) &&
             this.ApplySemantics(evidence, target, null) is { } formed && ReferenceEquals(formed, this.ApplySemantics(actual, target, null));
-        this.refusedOnSplit |= !formsUnder && !this.splitOpen;
+        if (!formsUnder && !this.splitOpen)
+        {
+            this.refusedOnSplit = true;
+            this.splitRefusals++;
+        }
+
         this.premiseUse = saved;
         return agrees;
     }
@@ -792,14 +797,19 @@ public sealed partial class Binding
             return false;
         }
 
-        // SPEC 7.4.4: a length or a part that misfits fails the match, and the parts after it still bind their slots (TryCandidate).
+        // SPEC 7.4.4: a length or a part that misfits fails the match, and the parts after it still bind their slots (TryCandidate). Each is
+        // a place (AtPlace).
+        var (start, place) = (this.refusedPlaces, this.EvidenceMark);
         var matches = lengths && pattern.Kind == BoundTypeKind.FixedArray ? actual.Length < 0 || InferLengthSlot(this.LengthOf(pattern), this.LengthOf(actual))
             : pattern.Length == actual.Length && ReferenceEquals(pattern.LengthExpression, actual.LengthExpression);
+        _ = this.AtPlace(place, matches);
         for (var i = 0; i < pattern.LengthArguments.Length; i++)
         {
             var required = pattern.LengthArguments[i];
             var supplied = actual.LengthArguments[i];
-            matches &= ReferenceEquals(required, supplied) || (required is not null && supplied is not null && lengths && InferLengthSlot(required, supplied));
+            place = this.EvidenceMark;
+            var same = ReferenceEquals(required, supplied) || (required is not null && supplied is not null && lengths && InferLengthSlot(required, supplied));
+            matches &= this.AtPlace(place, same);
         }
 
         for (var i = 0; i < patternParts.Origins.Count; i++)
@@ -816,7 +826,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < patternParts.Types.Count; i++)
             {
-                matches &= this.Infer(
+                matches &= this.AtPlace(this.EvidenceMark, this.Infer(
                     patternParts.Types[i],
                     actualParts.Types[i],
                     binder,
@@ -827,7 +837,11 @@ public sealed partial class Binding
                     structural,
                     evidence,
                     relateLater,
-                    this.ComponentPolarity(pattern, i, polarity, default));
+                    this.ComponentPolarity(pattern, i, polarity, default)));
+                if (this.splitOpen && this.refusedPlaces != start)
+                {
+                    break; // A run of a split search: refused, and blamed on what this part read (RestsOnSplitCases); no later part is read.
+                }
             }
         }
         finally
