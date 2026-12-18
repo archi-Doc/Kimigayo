@@ -560,7 +560,7 @@ public sealed partial class Binding
         var (stamp, start) = (this.splitPartStamp, this.EvidenceMark with { Writes = this.splitPartMark });
         var count = CallSlotCount(binder.Declaration);
         var bound = this.splitOpen ? SlotBindings(frame, count) : null;
-        var matched = this.AtPlace(this.EvidenceMark, this.Infer(part, actual, binder, frame, inferOrigins: true, lengths: true, commonOrigins: commonOrigins, structural: true));
+        var matched = this.AtPlace(start, this.Infer(part, actual, binder, frame, inferOrigins: true, lengths: true, commonOrigins: commonOrigins, structural: true));
         if (bound is not null && !bound.AsSpan().SequenceEqual(SlotBindings(frame, count), ReferenceEqualityComparer.Instance))
         {
             this.CarrySplitPart(stamp);

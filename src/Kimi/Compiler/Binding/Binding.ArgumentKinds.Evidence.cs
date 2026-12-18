@@ -460,6 +460,7 @@ public sealed partial class Binding
             var binding = this.Binding;
             var binder = this.Binder;
             var callee = actual;
+            var place = binding.EvidenceMark; // Before either side is formed: a signature that rests on the split misfits in no case yet.
             if (this.AdaptationPattern(pattern, part.Part) is not { } adaptation)
             {
                 return false; // Unformed (BU-240): the call is Unsupported.
@@ -499,7 +500,7 @@ public sealed partial class Binding
             }
 
             var structural = formed.Kind == BoundTypeKind.Function;
-            return binding.AtPlace(binding.EvidenceMark, binding.Infer(
+            return binding.AtPlace(place, binding.Infer(
                 pattern,
                 actual,
                 this.Solve,

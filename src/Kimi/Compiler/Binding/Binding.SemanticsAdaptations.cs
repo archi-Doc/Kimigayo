@@ -598,7 +598,8 @@ public sealed partial class Binding
     // What a match or one of its places compares with its end (AtPlace, RestsSince): the formations that formed no Type and the refusals.
     private (int Writes, int Refused, int OnSplit) EvidenceMark => (this.unformedWrites, this.refusedPlaces, this.splitRefusals);
 
-    // SPEC 10.8, DECISIONS BU-240 with rule W: ends one place of an evidence match, `fits` its verdict and `start` the mark at its start.
+    // SPEC 10.8, DECISIONS BU-240 with rule W: ends one place of an evidence match, `fits` its verdict and `start` the mark at its start,
+    // taken before the first of the two Types it compares is formed.
     // A misfit at a place that formed its Types, with no refusal of its own places or sources, holds in every case of every split: it
     // refuses the part, whatever the part's other places match or leave unformed and in whatever order. The match publishes it
     // (refusedPlaces).
