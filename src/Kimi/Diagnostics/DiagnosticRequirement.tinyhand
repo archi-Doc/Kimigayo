@@ -782,6 +782,9 @@
   + Name="Ownership.PlatformStatic"
     Description="a platform member and every function it calls access no static storage"
 
+  + Name="Ownership.SpecializationBound"
+    Description="the specialization's body retains no argument beyond its original's contract read with its generic slots abstract"
+
   + Name="Binding.CaseLimit"
     Description="the Semantics cases of the definition stay within the implementation bound"
     Inputs="Node"

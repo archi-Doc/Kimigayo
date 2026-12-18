@@ -164,7 +164,7 @@ internal sealed partial class MirBorrows
             this.Parts(state[Escaped], Unshared(writable || !escaped));
         }
 
-        var content = this.PartsUnion();
+        var content = this.carried == 0 ? this.PartsUnion() : this.sets.Union(this.PartsUnion(), this.Through(set)); // θ (MirBorrows.Inputs).
         this.Memo(set).Content = content + 1;
         return content;
     }
@@ -214,7 +214,7 @@ internal sealed partial class MirBorrows
         }
 
         var chain = this.PartsUnion();
-
+        chain = this.carried == 0 ? chain : this.sets.Union(chain, this.Through(this.sets.Union(set, chain))); // θ of every read (MirBorrows.Inputs).
         this.Memo(set).Chain = chain + 1;
         return chain;
     }
