@@ -946,7 +946,8 @@ public class ConstraintBindingTest
     // selects the other candidate. Each I twin equates a finite Borrow Origin with a fixed one, which no reading equates: its record
     // stays at the call (not-only-i: the refuted negation leaves no candidate, Q13). The controls were accepted before and stay so: an
     // array literal's and an explicit Type argument's unread evidence (design §5 (e)), a join over a parameter's value, and a nested
-    // function's own check (acc2-sigb-v: its signature projection needs its premise `origin w2 outlives q`; a declaration reads nothing).
+    // function's own check (acc2-sigb-v, a control: its signature projection, which needs its premise `origin w2 outlives q`, is judged at
+    // the function, a declaration node, which reads nothing).
     [Theory]
     [InlineData(W2 + "let w = pick(Option<ref/i32 during w2>.None)\nfunc pick<V>(v: Option<V>) -> i32\n    V is (ref/i32 during w2)\n    return 0\n" + PrintW, "")] // top-opt-v
     [InlineData(W2 + "let w = pick(Option<ref/i32 during w2>.None)\nfunc pick<V>(v: Option<V>) -> i32\n    V is (ref/i32 during static)\n    return 0\n" + PrintW, "UnprovenConstraint_Kd 3:9")] // top-opt-i

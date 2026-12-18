@@ -86,23 +86,21 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5, 15.3.4, 8.2.3 (PLAN G2582): a clause as a judgment at `use` reads it: each of its Types (the subject, the required
-    // Type, the Contract reference's Type, an operand's) as RegionValuesAt reads a Type, all in one query of rewrittenParts; the same clause,
-    // not interned again, where no Type changes, and no read of a Type that carries no Origin or names no local region.
+    // Type, the Contract reference's Type, an operand's) as RegionValuesAt reads a Type, all in one query of rewrittenParts, begun only
+    // where a part names a local region; the same clause, not interned again, where no Type changes.
     internal BoundConstraint RegionValuesAt(BoundConstraint constraint, Koto use)
     {
-        if (this.regionValues == 0)
-        {
-            return constraint;
-        }
-
-        var query = this.rewrittenParts.Begin(this.storageVersion);
+        var query = 0u; // Begun at the first part that names a local region (RegionValuesClause).
         try
         {
-            return this.RegionValuesClause(constraint, use, query);
+            return this.regionValues == 0 ? constraint : this.RegionValuesClause(constraint, use, ref query);
         }
         finally
         {
-            this.rewrittenParts.End(query);
+            if (query != 0)
+            {
+                this.rewrittenParts.End(query);
+            }
         }
     }
 
@@ -378,12 +376,12 @@ public sealed partial class Binding
         return read;
     }
 
-    private BoundConstraint RegionValuesClause(BoundConstraint constraint, Koto use, uint query)
+    private BoundConstraint RegionValuesClause(BoundConstraint constraint, Koto use, ref uint query)
     {
         if (constraint.Kind is ConstraintKind.Not or ConstraintKind.And or ConstraintKind.Or)
         {
-            var left = this.RegionValuesClause(constraint.Left!, use, query);
-            var right = constraint.Right is { } operand ? this.RegionValuesClause(operand, use, query) : null;
+            var left = this.RegionValuesClause(constraint.Left!, use, ref query);
+            var right = constraint.Right is { } operand ? this.RegionValuesClause(operand, use, ref query) : null;
             return ReferenceEquals(left, constraint.Left) && ReferenceEquals(right, constraint.Right) ? constraint
                 : constraint.Kind == ConstraintKind.Not ? this.NegateConstraint(left) : this.InternConstraint(new(constraint.Kind, left: left, right: right));
         }
@@ -394,11 +392,22 @@ public sealed partial class Binding
         }
 
         var reference = constraint.Contract?.Type is not null ? this.ContractReferenceType(constraint.Contract) : null;
-        var (readSubject, required, readReference) = (Read(subject), constraint.RequiredType is { } stated ? Read(stated) : null, reference is null ? null : Read(reference));
+        var readSubject = Read(subject, ref query);
+        var required = constraint.RequiredType is { } stated ? Read(stated, ref query) : null;
+        var readReference = reference is null ? null : Read(reference, ref query);
         return ReferenceEquals(readSubject, subject) && ReferenceEquals(required, constraint.RequiredType) && ReferenceEquals(readReference, reference) ? constraint
             : this.InternConstraint(new(constraint.Kind, readSubject, required, ReferenceEquals(readReference, reference) ? constraint.Contract : this.BoundContractReference(readReference!), constraint.Mask));
 
-        BoundType Read(BoundType type) => type.CarriesAnyOrigin && this.HasLocalRegion(type) ? this.RegionValuesPart(type, use, query) : type;
+        BoundType Read(BoundType type, ref uint query)
+        {
+            if (!type.CarriesAnyOrigin || !this.HasLocalRegion(type))
+            {
+                return type;
+            }
+
+            query = query != 0 ? query : this.rewrittenParts.Begin(this.storageVersion);
+            return this.RegionValuesPart(type, use, query);
+        }
     }
 
     // SPEC 15.3.6, 15.8.2, 8.15.2 (DECISIONS: G570, R7-M249, R7-M251): a Closure's result with the regions of its own body resolved: each

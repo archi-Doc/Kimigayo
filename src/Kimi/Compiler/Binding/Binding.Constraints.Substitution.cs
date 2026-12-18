@@ -85,7 +85,9 @@ public sealed partial class Binding
     // as every judgment at a use reads its Types: the site's node where it lies in the body the scope judges (BodyOwner of JudgedAt). None
     // at a site without a node (Nested, AfterPass: the enclosing judgment's inputs are read), and none at a function's own check (a
     // specialization's included), whose node lies in the enclosing body while its premises may name that body's regions (15.3.4), or in
-    // the signature of a function without a body.
+    // the signature of a function without a body. Access's check of a signature projection, at the function, is such a check: a
+    // signature names a region itself (15.3.4). A bodied function's signature nodes pass the test and still read nothing, since no
+    // region of its body can be named in its signature.
     private Koto? JudgedUse(BindingScope scope, QuerySite site)
     {
         if (this.regionValues == 0 || site.Node is not { } node)
@@ -144,14 +146,13 @@ public sealed partial class Binding
 
             // Associated identities also need normalization for calls without a receiver.
             var judged = this.ContractConstraint(atUse, scope, self);
-            substituted = ReferenceEquals(atUse, substituted) ? judged : this.ContractConstraint(substituted, scope, self);
             var unknown = this.ScopeReads.Unknown;
             var limit = this.ScopeReads.Limit;
             this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
             var proof = this.FailedClauseRead(constraint, bound) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConstraint(judged, scope, QuerySite.Nested);
             var conformance = this.ScopeReads.Conformance;
             this.ScopeReads.Conformance = null;
-            if (skipUnresolved && proof == ConstraintProof.Unknown && substituted.HasUnresolved && !bound.HasUnresolved)
+            if (skipUnresolved && proof == ConstraintProof.Unknown && judged.HasUnresolved && !bound.HasUnresolved)
             {
                 proof = ConstraintProof.Proven;
                 this.ScopeReads.Unknown = unknown; // A clause that is not judged contributes no U fact.
@@ -165,7 +166,16 @@ public sealed partial class Binding
             if (outcome != ConstraintProof.Proven)
             {
                 var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
-                best = FirstAtVerdict(best, new(constraint, substituted, outcome, onLimit) { Conformance = conformance, Order = i });
+                var written = judged;
+                if (!ReferenceEquals(atUse, substituted))
+                {
+                    // The fact's clause as written (SPEC 8.2.3), normalized for a failed clause only: no part of the judgment.
+                    var reads = this.ScopeReads;
+                    written = this.ContractConstraint(substituted, scope, self);
+                    this.ScopeReads = reads;
+                }
+
+                best = FirstAtVerdict(best, new(constraint, written, outcome, onLimit) { Conformance = conformance, Order = i });
             }
 
             result = CombineProof(result, outcome, true);
