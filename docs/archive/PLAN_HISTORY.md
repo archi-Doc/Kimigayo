@@ -550,6 +550,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G2404 (Back, class 1):** SPEC 15.5's lender walk crosses a raw layer (O-874 (I)+(R), O-876 (A), O-878 (R4) as O-881 (A) and O-888 (A) word it, O-883 (1), O-887 (B), O-889 (A'), O-891 (a)); closed by f3806c50e (Q-1320, D-1970; DECISIONS R7-M421); open: G2411, G2415.
 - **G2218 (Middle, class 4):** closed by the Middle's ruling 15 (12-15): no compiler change; retention is decided by the function's contract (SPEC 15.6.4); its guard rows and six V moved to G2199's unit.
 - **G2296 (Back, class 1):** the environment of a `Callable<uniq, S>` callee was no storage that its call writes; its leak `n-x` is refused since 86446af88 (Q-1301), and its handed half no longer binds (`c5-bd-i`/`-v` both Unsupported since T3, W-595); closed by B's census of 12-18 (`artifacts/units/b-census-1218/census.md`).
+- **G2558 (Back, class-1 candidate, opened 12-18 22:4x):** `artifacts/units/g2519/p/same-i` is valid, not a defect: Wm's Field publishes `y outlives x`, so `k2.x and k2.y` is one Origin (SPEC 15.3.2); a blind reader (0.75) and G2431's builder agree, M's ruling 12-18 23:3x; dev accepts it rightly; closed with no change.
 
 ## Retired audit records
 
