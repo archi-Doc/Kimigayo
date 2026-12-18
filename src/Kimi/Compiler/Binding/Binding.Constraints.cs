@@ -78,8 +78,8 @@ public sealed partial class Binding
         return this.ModuleScope(node);
     }
 
-    // A function of HeaderRank's BodyRank: its Constraints bind after the formations (BindBodyFunctionConstraints), before its header.
-    private static bool BodyFunction(FunctionKoto function) => HirTables.Symbol(function) is { } symbol && HeaderRank(symbol) == BodyRank;
+    // A function declared in an executable body: its Constraints bind after the formations (BindBodyFunctionConstraints), before its header.
+    private static bool BodyFunction(FunctionKoto function) => HirTables.Symbol(function) is { } symbol && HeaderRank(symbol) is RootRank or BodyRank;
 
     private static ConstraintProof NegateProof(ConstraintProof value) => value switch
     {
@@ -477,27 +477,41 @@ public sealed partial class Binding
         this.ValidateConstraintProjectionAccess(0);
     }
 
-    // SPEC 15.3.4, 9.3 (PLAN G2426, G2437): a body's function's Constraints are the first part of its header (BindHeader), so whatever demands
-    // the function (an inner function, a call that a demanded local's initializer makes) finds them bound, in any declaration order. They
-    // are BindConstraints' per-function work in its own state (bindingConstraintTypes: a clause keeps its projections as written, and the
-    // scope's Contract premises are expanded before any use supplies one, ConstraintEnvironment.Declares): passes 0 and 2, the scope's
-    // Contract premises (ExpandContractPremises') and the layer rows that waited for its clauses (ClausesOpen). Once in a pass: a header
-    // that was abandoned and is bound again finds them visited. BindDeclarations judges the object forms and the projections' access.
-    private void BindBodyFunctionConstraints(BindingSymbol symbol, FunctionKoto function)
+    // SPEC 15.3.4, 9.3 (PLAN G2426): a body's functions' Constraints bind with their rank, after the formations are published and before
+    // their headers, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
+    // per-function work for those functions, in its own state (bindingConstraintTypes: a clause keeps its projections as written, and the
+    // scope's Contract premises are expanded before any use supplies one, ConstraintEnvironment.Declares; PLAN G2437): passes 0 and 2, their
+    // scopes' Contract premises (ExpandContractPremises'), what waited for the clauses (ClausesOpen: layer rows and object forms) and their
+    // projections' access (ValidateConstraintProjectionAccess'). The functions of laterHeaders are exactly those that BindConstraints leaves
+    // out (BodyFunction).
+    private void BindBodyFunctionConstraints(int rank)
     {
-        if (HeaderRank(symbol) != BodyRank || !function.TypeConstraints.Any(static x => HirTables.State(x) == BindingState.Unvisited))
+        var uses = this.projectionUses.Count;
+        (this.bindingConstraintTypes, this.bindingLaterClauses) = (true, true);
+        for (var pass = 0; pass < 3; pass += 2)
         {
-            return;
+            for (var i = 0; i < this.laterHeaders.Count; i++)
+            {
+                if (this.laterHeaders[i].Declaration is FunctionKoto function && HeaderRank(this.laterHeaders[i]) == rank)
+                {
+                    this.BindFunctionConstraints(function, pass);
+                }
+            }
         }
 
-        var (consultation, layers, state, open) = (this.SuspendConsultation(), this.deferredLayers.Count, this.bindingConstraintTypes, this.openClauses);
-        (this.bindingConstraintTypes, this.openClauses) = (true, function);
-        this.BindFunctionConstraints(function, 0);
-        this.BindFunctionConstraints(function, 2);
-        this.ExpandScopeContractPremises(this.scopes[function]);
-        (this.bindingConstraintTypes, this.openClauses) = (state, open);
-        this.FormDeferredLayers(layers);
-        this.ResumeConsultation(consultation);
+        for (var i = 0; i < this.laterHeaders.Count; i++)
+        {
+            if (this.laterHeaders[i].Declaration is FunctionKoto { TypeConstraints.Count: not 0 } function && HeaderRank(this.laterHeaders[i]) == rank)
+            {
+                this.ExpandScopeContractPremises(this.scopes[function]);
+            }
+        }
+
+        (this.bindingConstraintTypes, this.bindingLaterClauses, this.suppliedRank) = (false, false, rank);
+        this.SupplyHeld();
+        this.FormDeferredLayers();
+        this.VerifyEarlyObjectForms();
+        this.ValidateConstraintProjectionAccess(uses);
     }
 
     // A function's Constraint clauses of BindConstraints' pass `pass` (0 or 2).

@@ -18,11 +18,10 @@ public sealed partial class Binding
     private readonly List<(VariableKoto Local, Koto Site)> localLayerSites = new();
 
     // The layers whose rows wait for clause binding to end (SPEC 15.6.1, 15.6.5; DECISIONS R7-M348).
-    // - Contract: RetainLayerOutlives, while the clauses its use stands under are open (ClausesOpen), appends its layer here in place of
-    //   forming the rows (no Condition is formed from an admitted set whose clauses are not all bound, PairSlotCondition), with the body it
-    //   is formed in (formingBody); FormDeferredLayers forms them, in order, each in its body, right after BindDeclarations sets
-    //   clausesBindable or, for a body's function's own, its clauses are bound (BindBodyFunctionConstraints, which forms from its first on):
-    //   the same formation moved in time, never in site (its body is carried).
+    // - Contract: RetainLayerOutlives, while clauses are open (ClausesOpen), appends its layer here in place of forming the rows (no
+    //   Condition is formed from an admitted set whose clauses are not all bound, PairSlotCondition), with the body it is formed in
+    //   (formingBody); FormDeferredLayers forms them, in order, each in its body, right after BindDeclarations sets clausesBindable and
+    //   after each rank of BindBodyFunctionConstraints: the same formation moved in time, never in site (its body is carried).
     // - Invariants: a selection query's rollback truncates it beside its obligations (EndSelectionQuery); ResetPass clears it.
     // - Removal: at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger, R7-N2d's): a clause bound on demand forms its rows at once
     //   or at its own end.
@@ -336,10 +335,10 @@ public sealed partial class Binding
     // Origin and a component, its outer slot active (InactiveOuterOrigin): each Origin its component stores outlives that Origin
     // (RetainInnerOutlives), in the cases its pair slot exists (PairSlotCondition), discharged as the caller's position takes it. The one
     // formation of a layer's rows: at the layer's binding (CompleteOrigins), or for a local's annotation at its declaration
-    // (RetainLocalWellFormedness); a layer completed while its clauses are open, right after them (FormDeferredLayers).
+    // (RetainLocalWellFormedness); a layer completed while clauses are open, right after them (FormDeferredLayers).
     private void RetainLayerOutlives(BoundType type, Koto use, OriginDischarge discharge)
     {
-        if (this.ClausesOpen(use))
+        if (this.ClausesOpen)
         {
             this.deferredLayers.Add((type, use, discharge, this.formingBody)); // Removed at R7-D2 d3 with clausesBindable (deferredLayers).
             return;
@@ -354,10 +353,10 @@ public sealed partial class Binding
         }
     }
 
-    // The rows of the layers completed while their clauses were open (deferredLayers), from `from` on, each in the body it was completed in.
-    private void FormDeferredLayers(int from)
+    // The rows of the layers completed while clauses were open (deferredLayers), each in the body it was completed in.
+    private void FormDeferredLayers()
     {
-        for (var i = from; i < this.deferredLayers.Count; i++)
+        for (var i = 0; i < this.deferredLayers.Count; i++)
         {
             var (type, use, discharge, body) = this.deferredLayers[i];
             var saved = this.EnterBody(body);
@@ -371,7 +370,7 @@ public sealed partial class Binding
             }
         }
 
-        this.deferredLayers.RemoveRange(from, this.deferredLayers.Count - from);
+        this.deferredLayers.Clear();
     }
 
     // SPEC 15.6.1, 15.4.4 (R7-O2 A4-L): `local`'s annotation's layer rows, formed by its declaration (BindVariableCore, after

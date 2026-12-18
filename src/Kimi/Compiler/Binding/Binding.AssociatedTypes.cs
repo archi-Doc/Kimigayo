@@ -43,7 +43,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2, 8.5.2: a projection's Contract evidence, its written Contract, else the associated Type's declaring reference, else its
-    // declaring Contract; where `type is evidence` is proved (SuppliesPremises), that Contract supplies its premises for `type`
+    // declaring Contract; where `type is evidence` is proved (SupplyUse), that Contract supplies its premises for `type`
     // (AddContractPremises). The former adds them to the use's scope; the evaluation (ResolvePath's EvaluateProjection) to its own layer.
     private static BindingSymbol ProjectionEvidence(BindingSymbol associated, BindingSymbol? reference, BindingSymbol? qualifier)
         => qualifier ?? reference ?? HirTables.Symbol(associated.Scope.Owner)!;
@@ -342,7 +342,7 @@ public sealed partial class Binding
         var search = this.SearchAssociatedUse(qualifier, scope, name, null, path);
         var both = search.Found is { } associated && (search.Alternative is not null || search.Source is not { } source || Unconditional(this.impls.PathsOf(source)) ||
             this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, qualifier, contract: search.Reference ?? HirTables.Symbol(associated.Scope.Owner)!)), scope, path) == ConstraintProof.Proven);
-        if ((!both || this.ClausesOpen(path)) && !this.contractHeadersReady)
+        if ((!both || this.ClausesOpen) && !this.contractHeadersReady)
         {
             this.earlyProjections.Add((path, PathEnd.Selected, qualifier, scope, name, null));
             return false;
@@ -481,13 +481,7 @@ public sealed partial class Binding
             this.projectionUses.Add((syntax, type, evidence));
         }
 
-        if (this.SuppliesPremises(type, evidence, scope, syntax))
-        {
-            // Expand only a referenced receiver's proved contract. This avoids eagerly generating
-            // an unbounded chain for recursive associated requirements such as E is SelfContract.
-            this.AddContractPremises(evidence.Contract!, type, scope);
-        }
-
+        this.SupplyUse(type, evidence, scope, syntax);
         this.FormWrittenClauses(type, receiver); // The subject, which the projection's Type does not hold.
         if (this.formingBody.IsBody)
         {
@@ -510,9 +504,50 @@ public sealed partial class Binding
     private BoundType ProjectionIdentity(BoundType type, BindingSymbol associated, BindingSymbol? reference, BindingSymbol? qualifier)
         => this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [type, this.ProjectionContract(associated, reference ?? qualifier)]);
 
-    // SPEC 8.3.2: whether `type is evidence` (ProjectionEvidence) is proved in `scope`, so the Contract supplies its premises for `type`.
-    private bool SuppliesPremises(BoundType type, BindingSymbol evidence, BindingScope scope, QuerySite site)
-        => !this.bindingConstraintTypes && this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: evidence)), scope, site) == ConstraintProof.Proven;
+    // SPEC 8.3.2: where `type is evidence` (ProjectionEvidence) is proved in `scope`, the Contract supplies its premises for `type`: only a
+    // referenced receiver's proved Contract is expanded, so no unbounded chain for recursive associated requirements such as E is
+    // SelfContract is generated eagerly. A function's own expansion comes first (ConstraintEnvironment.Declares): what its header, demanded
+    // before that, would supply is noted and supplied behind it (SupplyHeld; SPEC 8.3.3 Limits; PLAN G2437).
+    private void SupplyUse(BoundType type, BindingSymbol evidence, BindingScope scope, Koto use)
+    {
+        if (this.bindingConstraintTypes)
+        {
+            return;
+        }
+
+        if (this.HeaderBeforeSupply(scope))
+        {
+            this.heldSupplies.Add((type, evidence, scope, use));
+        }
+        else if (this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: evidence)), scope, use) == ConstraintProof.Proven)
+        {
+            this.AddContractPremises(evidence.Contract!, type, scope);
+        }
+    }
+
+    // Supplies what the headers of the rank just expanded held (suppliedRank), each at its use; one of a later rank is noted again, behind
+    // these.
+    private void SupplyHeld()
+    {
+        var noted = this.heldSupplies.Count;
+        for (var i = 0; i < noted; i++)
+        {
+            var (type, evidence, scope, use) = this.heldSupplies[i];
+            var site = this.OpenQuerySite(use);
+            this.SupplyUse(type, evidence, scope, use);
+            this.CloseQuerySite(site);
+        }
+
+        this.heldSupplies.RemoveRange(0, noted);
+    }
+
+    // Whether the header of a body's function binds in `scope`, the function's own, before its rank's premises are expanded.
+    private bool HeaderBeforeSupply(BindingScope scope) => !this.formingBody.IsBody && this.AwaitsSupply(scope);
+
+    // Whether `scope` is a body's function's whose rank's premises are still to be expanded (suppliedRank).
+    private bool AwaitsSupply(BindingScope scope)
+        => this.suppliedRank < BodyRank && scope.Owner is FunctionKoto { TypeConstraints.Count: not 0 } function &&
+            HirTables.Symbol(function) is { } symbol && HeaderRank(symbol) > this.suppliedRank;
 
     // SPEC 8.5: a family with Origin parameters names a Type only once its Origin arguments are applied.
     private bool UnappliedFamily(Koto declaration, bool applyingOrigins) => !applyingOrigins && this.AssociatedParameters(declaration).Length != 0;

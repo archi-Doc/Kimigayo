@@ -186,15 +186,9 @@ public sealed partial class Binding
     {
         // Resolving is the variable binding's own Running flag (interim until R7-D2 d4, Binding.DeclQuery). While an associated-inference
         // request is open no header is bound: its runs read the headers bound before it (R7-C4 design R4, ruling 6 (ii)).
-        if (this.inferenceRequest >= 0 || symbol.Resolving)
+        if (this.inferenceRequest >= 0 || symbol.Declaration is FunctionKoto { IsAnonymous: true } || symbol.Resolving)
         {
-            return;
-        }
-
-        if (symbol.Declaration is FunctionKoto { IsAnonymous: true } literal)
-        {
-            // An anonymous header belongs to its fixed expression context, including on a later binding pass; its Constraints bind with its rank.
-            this.BindBodyFunctionConstraints(symbol, literal);
+            // An anonymous header belongs to its fixed expression context, including on a later binding pass.
             return;
         }
 
@@ -207,15 +201,16 @@ public sealed partial class Binding
                 return;
         }
 
-        // A header is its declaration's, never the body that binds it lazily (SPEC 15.6.1; DECISIONS R4-M101 E3).
-        var saved = this.EnterBody(default);
+        // A header is its declaration's, never the body that binds it lazily (SPEC 15.6.1; DECISIONS R4-M101 E3), nor a later clause that
+        // introduces one of its sets (OriginCandidate's rule, PLAN G2437).
+        var (saved, clause) = (this.EnterBody(default), this.bindingConstraintTypes);
+        this.bindingConstraintTypes &= !this.clausesBindable;
         var inferring = this.inferringHeader;
         this.inferringHeader = symbol.Property is { IsStored: true, Declaration.TypeKoto: null }; // SPEC 11.6's walk (DemandContainedHeaders)
         try
         {
             if (symbol.Declaration is FunctionKoto function)
             {
-                this.BindBodyFunctionConstraints(symbol, function);
                 if (!this.BindFunctionHeader(symbol, function))
                 {
                     this.AbandonQuery(symbol, DeclQueryKind.Signature);
@@ -235,7 +230,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.formingBody = saved;
+            (this.formingBody, this.bindingConstraintTypes) = (saved, clause);
             this.inferringHeader = inferring;
         }
     }

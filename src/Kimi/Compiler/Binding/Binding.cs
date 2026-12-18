@@ -28,7 +28,8 @@ public sealed partial class Binding
     // BindDeclarations' header ranks (HeaderRank; PLAN G2426).
     private const int DeclarationRank = 0;
     private const int InferredRank = 1;
-    private const int BodyRank = 2;
+    private const int RootRank = 2;
+    private const int BodyRank = 3;
 
     private readonly Compilation compilation;
     private readonly KeptScopes scopes;
@@ -37,7 +38,7 @@ public sealed partial class Binding
     private readonly InferenceBatches associatedInference;
     private readonly TyCtxt types;
 
-    // The headers the running BindDeclarations has left for after the formations (HeaderRank: InferredRank's and BodyRank's), in
+    // The headers the running BindDeclarations has left for after the formations (HeaderRank: every rank but DeclarationRank), in
     // declaration order: the first header walk fills it, so the later ranks walk no other node. Emptied after its last reader.
     private readonly List<BindingSymbol> laterHeaders = new();
 
@@ -259,13 +260,15 @@ public sealed partial class Binding
         this.types.ResetViews();
     }
 
-    // SPEC 15.3.2, 15.3.4, 11.6 (PLAN G2426): a header's rank in BindDeclarations: a function declared in an executable body (a function's, a
-    // Closure's, an accessor's or a document's top-level statements, SPEC 6.1.1, 22.4.1: a root function) after the formations and the slots,
-    // since its Types may name that body's locals (PLAN G2437); a stored Property with no written Type, whose initializer types it (the test
-    // BindHeader's inferringHeader reads), after the formations; every other header before them.
+    // SPEC 15.3.2, 15.3.4, 11.6 (PLAN G2426, G2437): a header's rank in BindDeclarations: a function declared in an executable body after the
+    // formations and the slots, since its Types may name that body's locals: a root function's is its document's top-level statements (SPEC
+    // 6.1.1, 22.4.1), then a definition's (a function's, a Closure's or an accessor's), whose locals may read what a function around
+    // declares; a stored Property with no written Type, whose initializer types it (the test BindHeader's inferringHeader reads), after
+    // the formations (it names no root function: a Container's lookup finds none, SPEC 6.1.1); every other header before them.
     private static int HeaderRank(BindingSymbol symbol) => symbol switch
     {
-        { Kind: BindingSymbolKind.Function, DeclaringBody.IsBody: true } => BodyRank,
+        { Kind: BindingSymbolKind.Function, DeclaringBody.Definition: not null } => BodyRank,
+        { Kind: BindingSymbolKind.Function, DeclaringBody.IsBody: true } => RootRank,
         { Property: { IsStored: true, Declaration.TypeKoto: null } } => InferredRank,
         _ => DeclarationRank,
     };
@@ -283,7 +286,7 @@ public sealed partial class Binding
         this.PrepareContracts();
         this.BindConstraints();
         this.clausesBindable = true;
-        this.FormDeferredLayers(0);
+        this.FormDeferredLayers();
         this.PublishInheritedOptOuts();
         this.VerifyEarlyObjectForms();
         this.RegisterInheritedConformances();
@@ -308,17 +311,19 @@ public sealed partial class Binding
         // Constraints and headers, and a stored Property's left bodies and accessors (with the bodies, BindStoredParts). The order is the
         // rule; a read before the publication by no ordered step is G2427's to note (PLAN G2427).
         this.PublishFormations();
-        var uses = this.projectionUses.Count;
         this.BindLaterHeaders(InferredRank);
         this.PrepareStorage();
         // SPEC 5.7, 15.3.5: the slots' requirements exist before inline layouts substitute instances.
         this.ComputeSlotProperties();
         // SPEC 15.3.4, 9.3 (DECISIONS BU-264; PLAN G2426): a body's function may name a body local in its Constraints and header, whose
-        // declaration then binds in its body, after the formations are published and the slots solved.
+        // declaration then binds in its body, after the formations are published and the slots solved. The root functions are complete
+        // before any nested one, as every other declaration is: a local that a nested one demands may read a parameter of a function around
+        // it or call a root function, in any order of declaration (PLAN G2437).
+        this.BindBodyFunctionConstraints(RootRank);
+        this.BindLaterHeaders(RootRank);
+        this.BindBodyFunctionConstraints(BodyRank);
         this.BindLaterHeaders(BodyRank);
         this.laterHeaders.Clear();
-        this.VerifyEarlyObjectForms();
-        this.ValidateConstraintProjectionAccess(uses);
         this.ValidateInlineLayouts();
         this.ValidateLibraryImports(); // Reads the C-layout fact and the prepared storage (SPEC 22.6).
         this.ValidateSignatures();
