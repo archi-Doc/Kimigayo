@@ -25,18 +25,19 @@ public sealed partial class Binding
     // InBody, so each caller rents its own list and returns it in reverse renting order (ScratchBuffers' contract). The lists
     // are retained, so a warm query allocates nothing.
     private readonly List<List<PairBinder>> binderLists = new();
+    private readonly HashSet<(BoundType Part, BindingScope Scope)> limitTypes = []; // LimitSplits' (below semanticsBound).
+    private readonly HashSet<(BoundType Argument, BindingScope Scope)> limitArguments = [];
+    private readonly Dictionary<(BindingSymbol Declaration, BindingSymbol Slot), int> slotSplitReads = [];
     private int binderDepth;
 
     // PairSlotCases' moment before clausesBindable: set when BindConstraints has bound every Semantics premise (BindSemanticsPremises),
     // cleared by ResetPass, read by PairSlotCases alone, and removed with its Unsettled answer (PairSlotCases' contract).
     private bool semanticsBound;
 
-    // LimitSplits' working state, emptied at its end, so a warm pass allocates nothing: the Types walked and the arguments recorded in a
-    // premise scope; the last premise scope met with whether a selector in scope there has a case of its own for owner; ReadsSlotSplit's
-    // answers (1 reads, 0 does not, -1 - d in progress at depth d), its depth and the lowest depth in progress an answer met (MaxValue: none).
-    private readonly HashSet<(BoundType Part, BindingScope Scope)> limitTypes = [];
-    private readonly HashSet<(BoundType Argument, BindingScope Scope)> limitArguments = [];
-    private readonly Dictionary<(Koto Declaration, BindingSymbol Slot), int> slotSplitReads = [];
+    // LimitSplits' working state (with the fields after semanticsBound), emptied at its end, so a warm pass allocates nothing: the Types
+    // walked and the arguments recorded in a premise scope; the last premise scope met with whether a selector in scope there has a case
+    // of its own for owner; ReadsSlotSplit's answers (1 reads, 0 does not, -1 - d in progress at depth d), its depth and the lowest depth
+    // in progress an answer met (MaxValue: none).
     private (BindingScope? Scope, bool Mixes) splitScope;
     private int slotSplitDepth;
     private int slotSplitLow = int.MaxValue;
@@ -603,6 +604,9 @@ public sealed partial class Binding
             schema.GenericSlots[index] is { Kind: not GenericSlotKind.Length } generic ? generic.Symbol : null;
     }
 
+    // The slot whole: its Parameter without an Origin of its own, the one Type its argument is in every case.
+    private static bool IsWhole(BoundType type, BindingSymbol slot) => type is { Kind: BoundTypeKind.Parameter, Origin: null } && ReferenceEquals(type.Symbol, slot);
+
     // A Condition or a case (the pair binders in scope of `use`) in `body`'s binders, MirBody.Binders' order: one numbering in every scope
     // (PairBinder.Bit), so it is returned as is after its contract test, within the case with every binder of the body's root a borrow (a
     // prefix of the use's list, outer scopes first). A row with no body root (a header's, or one stamped Declarations: a body's per-call row,
@@ -1049,7 +1053,7 @@ public sealed partial class Binding
         {
             if (DeclaredSlot(type, i) is { } slot)
             {
-                this.LimitSplit(type.Components[i], type.Symbol!.Declaration, slot, use);
+                this.LimitSplit(type.Components[i], type.Symbol!, slot, use);
             }
 
             this.WalkSplits(type.Components[i], use);
@@ -1082,7 +1086,7 @@ public sealed partial class Binding
             {
                 if (i < own.Count && HirTables.Symbol(own[i]) is { Kind: not BindingSymbolKind.LengthParameter } slot)
                 {
-                    this.LimitSplit(argument, function, slot, use);
+                    this.LimitSplit(argument, call.Target, slot, use);
                 }
 
                 this.WalkSplits(argument, use);
@@ -1090,7 +1094,7 @@ public sealed partial class Binding
         }
     }
 
-    private void LimitSplit(BoundType argument, Koto declaration, BindingSymbol slot, in SplitUse use)
+    private void LimitSplit(BoundType argument, BindingSymbol declaration, BindingSymbol slot, in SplitUse use)
     {
         if (this.SplitVaries(argument, use) && this.ReadsSlotSplit(declaration, slot) && this.limitArguments.Add((argument, use.Scope)))
         {
@@ -1105,7 +1109,7 @@ public sealed partial class Binding
     // Origins, Fields, payloads, its base and parents, clauses, associated bindings and its members' headers; a body is checked over its own
     // binder in every case, and a caller reads a declaration through its header alone. The least fixed point, memoized per pass: an answer
     // that rests on one still in progress below it is asked again after that one closes.
-    private bool ReadsSlotSplit(Koto declaration, BindingSymbol slot)
+    private bool ReadsSlotSplit(BindingSymbol declaration, BindingSymbol slot)
     {
         if (this.slotSplitReads.TryGetValue((declaration, slot), out var known))
         {
@@ -1121,7 +1125,7 @@ public sealed partial class Binding
         var outerLow = this.slotSplitLow;
         this.slotSplitLow = int.MaxValue;
         this.slotSplitReads[(declaration, slot)] = -1 - depth;
-        var reads = (this.slotSplitHeader ??= new(this)).Reads(declaration, slot);
+        var reads = (this.slotSplitHeader ??= new(this)).Reads(declaration.Declaration, slot);
         if (reads || this.slotSplitLow >= depth)
         {
             this.slotSplitReads[(declaration, slot)] = reads ? 1 : 0;
@@ -1144,7 +1148,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if ((ReferenceEquals(type.Symbol, slot) && type is not { Kind: BoundTypeKind.Parameter, Origin: null }) || this.HoldsSlotSplit(type.Origin, slot))
+        if ((ReferenceEquals(type.Symbol, slot) && !IsWhole(type, slot)) || this.HoldsSlotSplit(type.Origin, slot))
         {
             return true;
         }
@@ -1160,7 +1164,7 @@ public sealed partial class Binding
         for (var i = 0; i < type.Components.Count; i++)
         {
             var component = type.Components[i];
-            if (ReferenceEquals(component, slot.WholeType) && DeclaredSlot(type, i) is { } passed ? this.ReadsSlotSplit(type.Symbol!.Declaration, passed) : this.HoldsSlotSplit(component, slot))
+            if (IsWhole(component, slot) && DeclaredSlot(type, i) is { } passed ? this.ReadsSlotSplit(type.Symbol!, passed) : this.HoldsSlotSplit(component, slot))
             {
                 return true;
             }
