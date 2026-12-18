@@ -717,7 +717,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.AddWherePremises(environment, binder, types);
+        this.AddWherePremises(environment, binder, types, OriginPremiseRule.Associated);
         if (!this.originDeclarations.TryGetValue(binder, out var declaration) || !declaration.Completed)
         {
             return;

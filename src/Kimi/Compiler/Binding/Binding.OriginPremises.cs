@@ -470,10 +470,11 @@ public sealed partial class Binding
 
     // SPEC 15.6.1, 15.3.7, 8.15.1 (owner O-789 (P); PLAN G2479): the Types the where clause of `signature` itself names (WhereType) are well
     // formed wherever its body is judged, beside its signature's Types: the one producer of those premises, for the body as written
-    // (ExtractOriginPremises, each enclosing signature's too) and for a reading of its contract (AddClausePremises), where `types`
-    // instantiates them as the contract's inputs are. Each use proves them substituted (RequireWhereTypes). A container's where Types
-    // are its formation (PublishFormations).
-    private void AddWherePremises(OriginPremiseEnvironment environment, Koto signature, Subst? types)
+    // (ExtractOriginPremises, each enclosing signature's too, Input) and for a reading of its contract (AddClausePremises), where `types`
+    // instantiates them as the contract's inputs are and `rule` is Associated: such a Type relates Origins, but no value of it is an input,
+    // so it ties nothing (TieLeavesOut). Each use proves them substituted (RequireWhereTypes). A container's where Types are its formation
+    // (PublishFormations).
+    private void AddWherePremises(OriginPremiseEnvironment environment, Koto signature, Subst? types, OriginPremiseRule rule)
     {
         if (this.scopes.GetValueOrDefault(signature)?.Constraints is not { } clauses)
         {
@@ -484,7 +485,7 @@ public sealed partial class Binding
         {
             if (WhereType(fact) is { } named && this.Instantiated(named, types) is { } type)
             {
-                this.AddTypePremises(environment, type, OriginPremiseRule.Input);
+                this.AddTypePremises(environment, type, rule);
             }
         }
     }
@@ -611,7 +612,7 @@ public sealed partial class Binding
                     }
                 }
 
-                this.AddWherePremises(environment, signature, null);
+                this.AddWherePremises(environment, signature, null, OriginPremiseRule.Input);
                 if (signature is FunctionKoto { IsAnonymous: true } literal && HirTables.ClosureStorage(literal) is { } plan)
                 {
                     this.AddReceiverPremises(environment, literal, plan);

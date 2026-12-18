@@ -33,7 +33,8 @@ internal enum OriginPremiseRule : byte
     /// <summary>R3: result well-formedness of the enclosing named function: its Types' own relations and its stored Origins outliving an outer borrow.</summary>
     Result,
 
-    /// <summary>R4: associated formation and requirement relations.</summary>
+    /// <summary>R4: associated formation and requirement relations, and in a reading of a contract the well-formedness of the Types its where
+    /// clause names (Binding.AddWherePremises): they relate Origins and tie no value to an argument (Binding.Reaches).</summary>
     Associated,
 
     /// <summary>R5: the stored Origins of a borrowed complete local Place outlive that Place, in the body that declares the local; in a
