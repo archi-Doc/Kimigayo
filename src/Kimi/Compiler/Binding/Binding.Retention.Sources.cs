@@ -43,7 +43,8 @@ public sealed partial class Binding
     private readonly Dictionary<(BoundType Type, Hold Asked, PairCase[] Cases, BindingScope? Premises), bool> retentionHoldAnswers = new(); // Holds' answers within one output's fits (HoldsFrom), per view, reused.
     private readonly Dictionary<(BoundType Type, BoundType? Written, BoundType? Holder, BoundType? Referent, bool Shared, PairCase[] Cases, BindingScope? Premises), bool> retentionBorrowAnswers = new(); // Borrows', alike.
     private readonly Dictionary<(BoundType Type, BoundType? Written, BoundType? Holder), int> retentionWalked = new(); // Borrows' states, once each, reused.
-    private readonly Dictionary<(BoundType Type, HoldStep Reach), int> retentionReaches = new(); // WrittenThrough's (Type, reach) depths, reused.
+    private readonly Dictionary<(BoundType Type, HoldStep Reach), int> retentionReaches = new(); // WriteWalk's (Type, reach) depths, reused.
+    private readonly List<WrittenPart> retentionWritten = new(); // WrittenParts' answer, reused.
     private readonly HashSet<(int Input, BoundType Type, bool Written, BoundType? Life, bool Loan, bool Raw)> retentionLent = new(); // Lent's walk, per computation: each input's states met.
     private readonly List<Lender> retentionLentLayers = new(); // What Lent met from each input (Lender), up to four runs per input (LentRun, Resume, Crossings, PastCrossings), per computation.
     private readonly Dictionary<(int Input, BoundType Position, PairCase[] Cases), bool> retentionLendAnswers = new(); // Lends' answers per computation, keyed by its view's cases (by reference).
@@ -51,7 +52,7 @@ public sealed partial class Binding
 
     // The one visit rule of the walks that stop at a depth bound and key their visits (G416, PLAN G571, G408). The bound counts the parts a
     // walk descends over a contract Type, and Binding and TyCtxt have four such walks, each counting its own steps against its bound: three
-    // at StorageBound, which counts Holdings entries (the input fold's StorageWalk, Parts, WrittenThrough), and TyCtxt.Handed at
+    // at StorageBound, which counts Holdings entries (the input fold's StorageWalk, Parts, WriteWalk), and TyCtxt.Handed at
     // HandedBound, which counts Type parts. A walk over a storage's Type takes the output walk's bound, which is none (G408B-9 R1, G408B-16):
     // the output's StorageWalk counts depth 0, and ResultLeaves, the fits asked at the positions it names (Holds, Borrows), MayCarry and
     // Lent (Lends' walk over an input's Type: each (Type, authority, bounding layer, Type argument) once per input; at Binding's Limit,
@@ -61,7 +62,7 @@ public sealed partial class Binding
     // 2^(depth/2) routes). A meeting past the bound enters nothing and marks a state not entered within it (its depth, past the bound):
     // where the walk asks there (its own test at the meeting, or a step below it), the walk is undecided, so unless its answer is a decided
     // yes its top question adds the missing finding's subject to retentionPast where Past(table) holds (the argument for the input fold and
-    // Hidden, `position` for WrittenThrough, and the unentered parts themselves, which TyCtxt.HandedCallables publishes, for
+    // Hidden, `position` for Writes, and the unentered parts themselves, which TyCtxt.HandedCallables publishes, for
     // Handed; G408B-17): the contract's Deep beside its rows (CallRetention.IsDeep) where a holder they name and a subject can carry a
     // Loan (HolderCarries, AnyCarries, G408B-16; G408, R4-M153's Join; A5 records it as OwnershipDepthLimit_Kd at the call, R4-M51),
     // elsewhere no verdict reads the undecided answer (G408B-6 (3)).
@@ -758,6 +759,10 @@ public sealed partial class Binding
     // no Origin (Raw: SPEC 15.6.4's raw-layer rules cut retention there; O-874's 15.6.4 sentence: they do not limit 15.5's examination). A
     // step's Life, Loan and Raw are those of what lies past it.
     private readonly record struct Lender(LenderKind Kind, Hold Layer, BoundType? Life, bool Loan, bool Raw);
+
+    // A value that a handed callable's call writes or is given (WrittenParts), by its Type; undecided where its entries met Binding's Limit
+    // (not Complete) or a Limited premise table (Unsupported: PremiseClassesOf).
+    private readonly record struct WrittenPart(BoundType Type, bool Complete, bool Unsupported);
 
     // Lent's runs from one input (LentRun, Resume, Crossings, PastCrossings): whether each is walked, its range of retentionLentLayers and,
     // for the two 15.6.4 reads, whether it met what lends to any position (AnyLends).

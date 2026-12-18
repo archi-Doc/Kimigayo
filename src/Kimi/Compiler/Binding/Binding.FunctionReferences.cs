@@ -553,20 +553,20 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5, 10.8: one part of a reference's signature matched against its part of S (InferReferenceSlots), as a part of the
-    // check a split search judges (DECISIONS BU-240): unknown, so true, where its match formed no Type; one that bound a slot, or an
-    // Origin in one, in its case hands its reads to the later parts, which read that binding (CarrySplitPart).
+    // check a split search judges (DECISIONS BU-240): unknown, so true, where it formed no Type and no place refused it (AtPlace); one that
+    // bound a slot, or an Origin in one, in its case hands its reads to the later parts, which read that binding (CarrySplitPart).
     private bool InferReferencePart(BoundType part, BoundType actual, SolveBinder binder, SlotFrame frame, bool commonOrigins)
     {
-        var stamp = this.splitPartStamp;
+        var (stamp, start) = (this.splitPartStamp, this.EvidenceMark with { Writes = this.splitPartMark });
         var count = CallSlotCount(binder.Declaration);
         var bound = this.splitOpen ? SlotBindings(frame, count) : null;
-        var matched = this.Infer(part, actual, binder, frame, inferOrigins: true, lengths: true, commonOrigins: commonOrigins, structural: true);
+        var matched = this.AtPlace(start, this.Infer(part, actual, binder, frame, inferOrigins: true, lengths: true, commonOrigins: commonOrigins, structural: true));
         if (bound is not null && !bound.AsSpan().SequenceEqual(SlotBindings(frame, count), ReferenceEqualityComparer.Instance))
         {
             this.CarrySplitPart(stamp);
         }
 
-        return matched || this.SplitPartUnknown();
+        return matched || this.RestsSince(start); // The match's own layers moved the part's mark.
     }
 
     // SPEC 10.5: explicit Type arguments agree with the binding from S when they are the same normalized Type: identical, or equivalent
