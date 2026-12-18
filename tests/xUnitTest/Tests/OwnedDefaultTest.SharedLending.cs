@@ -352,6 +352,11 @@ public partial class OwnedDefaultTest
     [InlineData("m-clo-v", MeetQm + MeetClosure + MeetClosureBody, "")]
     [InlineData("m-pmeet2-i", MeetQm + MeetPMeet + "    origin k1.y outlives w\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during (u and w) <- ref/(Qm{k1}) during c")]
     [InlineData("m-pmeet2-v", MeetQm + MeetPMeet, "")]
+    // R7-M445 (G2519): a lender is asked after an IsPlaceOf call of the same run. SameOrigins asks the closure member over marks of its
+    // own, so part 1 of w, a Place of the referent met after part 0 (another Origin, no Place), still lasts u: w lends, k is excused.
+    [InlineData("after-place-v", "func p(k: (rc/Q0, ref/i32 during static), w: uniq/((ref/i32 during c, ref/i32 during a)) during u, z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u\n", "")]
+    [InlineData("after-place-rev-v", "func p(k: (rc/Q0, ref/i32 during static), w: uniq/((ref/i32 during a, ref/i32 during c)) during u, z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u\n", "")]
+    [InlineData("after-place-i", "func p(k: (rc/Q0, ref/i32 during static), w: uniq/((ref/i32 during c, i32)) during u, z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- (rc/Q0, ref/i32 during static)")]
     public void AMeetBoundingALendingPathLastsAPositionWhereEachPartDoes(string form, string declaration, string record)
         => Assert.Equal((form, record), (form, SharedLendingRecords("struct Q0\n    internal let cellar: raw/u8 during self\n" + declaration + "    return $abort(\"x\")\n")));
 

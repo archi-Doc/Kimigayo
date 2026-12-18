@@ -35,6 +35,7 @@ public sealed partial class Binding
     private readonly List<int> lendingNodes = new(); // One input's Occurrences (LendingPremisesOf), reused.
     private readonly HashSet<(BoundType, BoundType)> lendingSame = new(); // The pairs of Types SameOrigins proved, per computation.
     private readonly List<int> lendingStored = new(); // The nodes naming the position's referent's own value (OwnNodes; Lasts' 15.6.1 arm), per position.
+    private int[] lendingSameMarks = []; // SameOrigins' marks of one closure, never retentionMarks (Lasts reads the position's between IsPlaceOf calls, R7-M445), reused.
     private (BorrowPattern Fixed, BorrowPattern Free) lendingCases; // The case set the computation's closures stand for (LendingPremises.Cases).
     private bool[] lendingRetained = []; // Per input, whether the output walked may keep an Origin its Type writes (LendingRows), reused.
     private (bool Shared, bool Held)[] lendingInputs = []; // Per input of a position: phase 0's past-a-shared-layer answer over its own run, and whether the position may keep an Origin a layer it stores carries (PositionRows), reused.
@@ -497,8 +498,23 @@ public sealed partial class Binding
         return same;
 
         bool Equal(BoundOrigin? p, BoundOrigin? q) => ReferenceEquals(p, q) || (p is not null && q is not null && Outlives(p, q) && Outlives(q, p));
-        bool Outlives(BoundOrigin longer, BoundOrigin shorter) => longer.Kind == OriginKind.Static ||
-            this.Closure(environment, this.PremiseNode(environment, shorter), OriginPremiseRules.Of(OriginPremiseRule.Handed), this.lendingCases).Contains(this.PremiseNode(environment, longer));
+
+        // The closure's member answers (OriginPremiseClosure.Outlives: reached, `static`, or a meet each of whose operands is), over marks of
+        // its own: the position's (retentionMarks) stay Lasts', which a later lender of the same run reads (R7-M445).
+        bool Outlives(BoundOrigin longer, BoundOrigin shorter)
+        {
+            var reached = this.Closure(environment, this.PremiseNode(environment, shorter), OriginPremiseRules.Of(OriginPremiseRule.Handed), this.lendingCases);
+            var (stamp, marks) = (++this.retentionStamp, Reused(ref this.lendingSameMarks, environment.Closure.NodeCount + 1));
+            foreach (var node in reached)
+            {
+                if (node < marks.Length)
+                {
+                    marks[node] = stamp;
+                }
+            }
+
+            return environment.Closure.Outlives(this.PremiseNode(environment, longer), marks, stamp);
+        }
     }
 
     // The running site a retention step opened (OpenRetentionSite: the input's written Type during the check, else the check's query site),
