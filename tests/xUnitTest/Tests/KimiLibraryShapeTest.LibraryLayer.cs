@@ -487,7 +487,8 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionSites"] = Rule.Program, // Sites' answer (WrittenValues).
             ["Binding.retentionHidden"] = Rule.Program, // HiddenKinds' answers per kept Type, per Storages.
             ["Binding.retentionLent"] = Rule.Program, // Lent's walk (Lends), per input: the states met, cleared at each query's start (PLAN G2347).
-            ["Binding.retentionReaches"] = Rule.Program, // Writes' walk (WrittenThrough), per handed callable.
+            ["Binding.retentionReaches"] = Rule.Program, // Writes' walk (WriteWalk), per handed callable.
+            ["Binding.retentionWritten"] = Rule.Program, // Its answer (WrittenParts).
             ["Binding.retentionHandedTypes"] = Rule.Program, // HandedTypes' answer for the output written last.
             ["Binding.retentionWrites"] = Rule.Program, // The computation's OutputRetentions (a kept one names its library callee: PLAN G935).
             ["Binding.ownSeen"] = Rule.Program, // OwnLayers' walk.
@@ -504,6 +505,8 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionOccurred"] = Rule.Program,
             ["Binding.types.handedFound"] = Rule.Program, // HandedCallables' walk.
             ["Binding.types.handedSeen"] = Rule.Program,
+            ["Binding.types.handedHeld"] = Rule.Program, // HandedFunctions' held Closures and its answer.
+            ["Binding.types.handedFunctions"] = Rule.Program,
             ["Binding.types.handedPast"] = Rule.Program, // HandedPast's answers, per HandedCallables query (G408-B).
             ["Binding.types.retentionBounds"] = Rule.Program, // A retention computation's handed callables (HandedSignatures, HandedInstances, InstanceParts).
             ["Binding.types.retentionSubjects"] = Rule.Program, // The list's subjects, cleared at its start (HandedSignatures, ErasedRetention).

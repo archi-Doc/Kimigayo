@@ -10989,6 +10989,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     (`CompleteValueCallPart`), each part failing there its own record. BU-252 states the replaced and the added sentences.
   - Amended by R7-M191 (R7-P7b-2 commit 2): `CallSelection.OriginsAlone`, judged before UnformedSplit (the bullet there); temporary,
     removed with G443's unit.
+  - **Amended by R7-M441:** its list of what leaves with (R) gains `EvidenceMark`, `AtPlace`, `RestsSince`, `RestsUnformed`, `refusedPlaces` and `splitRefusals`.
 - **BU-241 A call's solve holds its representatives and publishes a failed equality** (Front, 2026-11-21; PLAN G1128 R1.3 (i),
   Q-618, its commit 2a; Major, a record and acceptance mover; F's G147 rulings 22, 23, 26, 29, 43; the Middle's word of 2026-11-21
   01:54) SPEC 15.3.6, 15.6.1, 23.1.2. Amends BU-221; closes PLAN G960's r4aL class.
@@ -34969,6 +34970,115 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Open:** a nested function reads the where clauses of its enclosing signatures still as `Input`, as on dev, so there they tie a result
     (`g2479/review/p/tn-w-i`; PLAN G2495). A conformance does not prove the where Types of its implementation (`ContractRelations.Owe`; PLAN G2485, `g2479/owe.md`), a leak of its own. `ag-fval-li` and `ag-hand-li`, the
     same Item as a Function value or handed on, stay accepted with `ag-item-li`.
+- **R7-M440 The callables that a contract hands a body are listed and read one way (PLAN G2311 c1 to c3)** (Back, 2026-12-18; Q-1347, D-1985; class 3)
+  - Provenance: Back, 2026-12-18; `artifacts/units/g2311/design.md` R4.3, R5.2; M's `m-ruling-p3p4.md`, `m-ruling-r5.md`; review `read-c3.md`. SPEC 15.6.4, 15.8.2, 8.10.
+  - **Rule (c1).** BU-225's write rule is one walk, `WrittenParts`, read by `Writes`.
+  - **Rule (c2).** Every handed entry whose Member names a function is read by `ContractRetains` at the Member, as its direct call is, under the scope its handing contract's instance is read under. `RetentionKey.Host` is the handing callee's symbol where the implementation may relate its inputs, else null, so the direct call's record is shared. A Property accessor has no declaration that ContractRetains and ErasedCallee can read, so it keeps the erased row.
+  - **Rule (c3).** `HandedCallables` lists a held Closure as one part. `TyCtxt.HandedFunctions` gives the Function parts of a Type through the Closures it holds, each environment read once, its depth counted from there; `InstancePart` reads it (until c4 `DeclaredPart` too). `HandedWork` counts both walks. It ends: a Closure Type enters a Type only as a Type argument or a capture, so a finite Type holds finitely many.
+  - **Moves (c3):** a Function part that stood past HandedBound only because the walk counted through a held Closure, a depth limit to a verdict: chains by Move from 33 to 60 levels (`chain-same-50`, `chain-dist-50`), and one Closure whose f stands 31 Tuples down (`tu31`). **Losses:** none.
+  - **Rejected:** reading a handed member under the handing callee's premises (loses `c2-scope-v`); one depth count through all held Closures (the limit it gives belongs to no valid program's Type).
+  - **Until c5:** `HandedCallable.Relates` is true for every entry today, and `WrittenParts` is a list with one reader that needs only the test.
+- **R7-M441 A refused candidate's trial still holds every mapped argument's evidence** (Front for the Back's R7-I2 f3, commits 2 and 2b, 2026-12-18; Q-1341, D-1986; Major, an acceptance mover) SPEC 7.4.4, 10.1, 10.8. Amends BU-240.
+  - **BU-240, its list of what leaves with (R), gains:** `EvidenceMark`, `AtPlace`, `RestsSince`, `RestsUnformed`, `refusedPlaces`, `splitRefusals`; they read
+    `unformedWrites` and `refusedOnSplit`, which are temporary there. Its "refused only through the split" is read by its own words: a misfit at a
+    place that formed its Types holds in every case.
+  - **Rule.** A candidate's trial runs 10.1 steps 3 and 4 over its mapped arguments before it acts on a refusal by step 2 or by an
+    argument's failed match. The first refusal is the verdict whatever return ends the trial, and its facts are the candidate's:
+    TryCandidate puts back the row, the operations, refusedOnSplit, failedCause and the consulted nodes as they stood there (FirstRefusal).
+  - **Rule (2b).** A part that misfits fails its argument's match and ends nothing else: the lengths, components, places and header
+    parts after it still bind their slots (Infer, InferComposite, InferClosureHeader), and so do the wholes after another slot's conflict
+    (BindWholes). So a refused frame holds every mapped argument's evidence. Infer ends at another Kind, Symbol, Semantics or part count,
+    and InferComposite at a pattern of another shape: no later part stands on a pattern part's path.
+  - **Rule (the requirement).** What a candidate requires of a callable argument is read before that argument's match (InferCallableSignatures):
+    the argument's own signature shapes no part of it. One text moves: `(i32, i64) -> ()` to `(T, i64) -> ()` (d4).
+  - **Rule (a refused part; the review's B1).** A failed match says which of three it was (EvidenceMark, AtPlace, RestsUnformed): a place that
+    formed its Types misfits, which holds in every case and refuses the part; a source comparison disagrees only through the split
+    (IsSource), which refuses the part and keeps the selection from dropping the candidate (refusedOnSplit, BU-240 L1); or the part rests on
+    a place that formed no Type. A place starts before the first of the two Types it compares is formed, the argument's known signature
+    included: a bare Item whose signature rests on the split (`put3<U>`) misfits at a Function Type in no case yet, and the case search
+    decides it (UnformedItemFails). The first wins over the other two and the second over the third, in any order of the places. At a
+    reference the same (InferReferencePart); a run of a split search ends at the refusing place, whose reads are its blame
+    (RestsOnSplitCases). Rejected: dropping the writes of a refused match (a write made before the walk, by the part's adaptation pattern,
+    would keep the part Unknown); one count for both refusals (a closed leaf `s/Box` beside `i64` then keeps refusedOnSplit); a verdict
+    type returned by every match.
+  - **Open (dev, not this unit).** Between arguments the order still decides refusedOnSplit: `h(u@move, b@move, x)` over `(s/W, s/Box, i64)` is
+    ambiguous where `h(x, u@move, b@move)` over `(i64, s/W, s/Box)` is accepted (build/leaf2/args-wla-v): the trial keeps its first refusal's
+    reason (FirstRefusal.OnSplit).
+  - **Returns at once:** a constructor with no declaring Type; an invalid declaration context (only of a candidate not yet refused: the
+    selection is then InvalidDeclaration, which CO never reads); an own slot that is neither a Type nor a length parameter (a malformed list);
+    explicit Type arguments that do not fit or bind.
+  - **Responsibility moved:** 7.4.4's evidence before filtering, from CO's collector to EV.
+  - **Rejected:** stopping at the first misfit (the fill then reaches a slot that a part after the misfit binds: eight V lost, `build/atk`
+    w1, w2, w7, w9, w12 to w15); CO reading the fill only where neither candidate bound the slot (two losing candidates are a pair too: y5).
+- **R7-M442 Call evidence is read from the candidates' solutions: a slot bound from its literals is one evidence (PLAN G1884 closes)** (Front for the Back's R7-I2 f3, commit 3: 3a c76a207c4, 3b 10ce84651, 2026-12-18; Q-1346, D-1987; Major, an acceptance mover; the owner's O-949 (B)) SPEC 7.4.4, 10.5.1, 10.8. Amends R7-M289 and BU-43; as design.md R2.6, with the pair and route A as written there.
+  - **Rule (one evidence at a bare slot; the owner's O-949 (B)).** A selection or a literal is one evidence where 10.5.1 binds the slot from it or where
+    every part is such. A join is read at its sources' position, so a callable among them gives its call signature there.
+  - **One owner of the hole rule.** Whether a slot binds from its literals is WholeEvidence's (BindWholes over PlaceType); the early pass publishes it per
+    slot (SlotFrame.WholeMarks, beside ExpectedTypes), a refused candidate's too, and CO reads it (SameArgumentEvidence's Whole). Rejected: a second
+    walk in CO (3b's first form, `Binds`), which differed on `[x, make(), fail()]` and on `if c => [x] else => make()` at `Array<T>`. `Such` stays
+    CO's: 7.4.4 asks it without a binding ("need not be resolved yet").
+  - **R7-M289.** N7's sentence stands for a selection (a typed source correlates beside a waiting one; d-mkj valid, d-lj invalid) and now holds for a
+    literal, too: **d-mk and P6 turn valid** (they were class 1 closed there). Its rejected f1 (reading EV's frames, "EV seeds no count- or
+    label-filtered candidate") is taken: commit 2 seeds every candidate and keeps its solution, so the reason is gone.
+  - **BU-43.** "A scalar join with an anonymous function among its results is no evidence" holds only where no source is typed.
+  - **Rule (an expected result).** It is a source only where it filled the slot (SlotFrame.ExpectedTypes) or where no argument is evidence; one that finds
+    the slot bound fills nothing (10.8) and is none. It is compared as each trial read it (ExpectedResultRead): two readings are two Types, so `T`
+    beside an owner `s/T` at `ref/i32` are two paths.
+  - **Rule (a construction's path).** A construction's declared result is its owner Type over the owner's slots (ResultPattern), the same for
+    every constructor. Supersedes design.md 3.1's "the gate is moot".
+  - **Rule (a pair layer).** Each layer of a result is formed where the walk meets it, under the binder the frame fixed (FormedUnder); one that forms no
+    Type hides no other part. Before the expected result is known an open binder's layer gives its target, so a nested call waits.
+  - **Programs that dev accepts and 3a refuses:** 29, three forms (msg-3a.txt; owner-note-draft.md).
+  - **Refuted.** The reviewer's twin of a selection's call signature (`f(if c => q else => q2, 1, 0)`, the Constraint in one candidate) is refused
+    on dev and on 3a (tb/s-one-two-i, s-one-twoq-i, s-one-twof-i); 3b keeps it by reading a join at its sources.
+  - **The two programs, labelled before any run (12-18 18:5x):**
+    0. **(F, 12-18 18:52, wins over point 1) The blind reader labels it VALID (0.92, with two paths 0.88; `blind-b2-labels.md` 02, 05): a typed part that shares Never's place
+       still binds it. dev and 3b refuse it: class 3, older than f3: PLAN G2554 (Back). No row of 3b pins it as an error: the InlineData row is out of 3b.patch.**
+    1. `f([x, make(), fail()], 0)` at bare `T`: **no evidence, so invalid without an expected result or with two result paths (0.65)**; valid with one
+       path. 10.8: a Never element "supplies no evidence, even for a slot that takes a whole Tuple or array literal holding it"; the compiler reads
+       that as "the whole gives nothing" (HoldsNever; suite rows t-nev1, n21, n22). By 4.3.1 ("a part of Type Never gives no Type") the other parts could
+       bind the place, so this is a reading split (SPEC candidates below). The compiler itself has both: in a selection the same literal does give its other
+       parts (`keep(if c => (x, stop()) else => (stop(), x))` is an accepted suite row), so tb/nevj-* is valid. Twins: invalid tb/nev-*, valid tb/nevj-*, tb/a-*.
+    2. `f(if c => [x] else => make(), 0)` at `Array<T>`: **valid (0.85)**: 10.5.1 classifies x by itself at T, where it is typed. Refused, as on dev, since the
+       trial gives nothing there (InferParts), and CO now says the same. Twins: valid and accepted tb/stj-*, sta-*; invalid tb/stm-*, stw-*.
+  - **PLAN G2551 (from 2).** "A literal source beside a waiting source below a written structure gives no evidence: `f(if c => [x] else => make(), 0)`
+    at `Array<T>` is valid by 10.5.1 and refused (InferParts' Call position without a typed part; at a bare slot BindWholes reads it). Remedy: InferParts
+    walks the places of such a position (InferComposite) where no part failed, and SameArgumentEvidence's Position does the same."
+  - **PLAN G2552 (a SPEC reading, 0.65; K's revision candidate).** `h((x, make()), (make(), y), 0)` over `h<T>(u: T, v: T, ...)`: two literals that fill each other's open
+    places. 10.5.1 gathers a slot's literals "from every argument", so it binds `T = (i32, i32)`; the trial does so, and 3b, which reads the trial,
+    accepts the call (dev and 3a refuse it). If the reading is refused, 10.5.1's sentence and the trial change together, not CO.
+  - **K's revision candidate (the split of 1).** 10.8 and 4.3.1: say whether a literal that holds a part of Type Never still binds a slot from its other parts.
+  - **Open (PLAN G2553).** hf-{qs,sq}-make-x: an abstract `U` beside `q is owner` ends in NoApplicableOverload_Kd (dev: UnprovenAcquisitionCorrelation_Kd);
+    whether the program is valid is not labelled.
+- **R7-M443 A contract's premise environment holds no fact of a body: R5 is a request's** (Front, 2026-12-18; Binding; PLAN G2532,
+  class 1, native reads of a dead local; step 1 of PLAN G2477; Major, an acceptance mover; Q-1354, D-1988; `artifacts/units/rawanchor/`:
+  rescope/rescope.md section 2, form F2) SPEC 15.6.4, 15.6.1, 15.6.5.
+  - **Rule.** `ExtractOriginPremises` (`Binding.OriginPremises.cs`) gives what a contract states at its use: the premises, the
+    comparisons' `Assume` and SPEC 15.2.3's law of a projection (`AddProjectionPremises`, each node once, from its own position
+    `Projections`). No fact of a body is among it. R5 (`AddPlacePremises`: every borrowed complete local Place of the use's own body adds
+    its stored Origins) is added by `BeginRequest` alone, to a request's base and its endpoints. So the readers of the extraction outside
+    a request (retention's contract of a callee, `ExtractHeldPremises`; shared lending; the static fact of a signature; a body's oracle,
+    `OriginRows.Oracle`; `PremiseCases`) read no R5, also where the callee is the calling body itself.
+  - **Cause.** The extraction ended with R5 over the use's body. A recursive call read its callee's contract inside the caller's own
+    body, so what a local stores became a premise of the signature: in `f<T, V>(.., b: V, ..) -> T`, called in f with
+    `T := uniq/(ref/i32 during tb) during rb`, `V := ref/i32 during lb`, where `let t = lb`, `let tb = t@ref`, the untie test tied the
+    result to the input lb, so a Borrow written through the result (`r@follow = m@ref`) ended at m's last use. The same call of another
+    function (`h`) was refused. `rawanchor/v13/p/nr5-self-{let,var}-i` read the dead m at O0 on dev; their valid twins print 1.
+  - **Removes.** R5 from every reader of the extraction outside a request; the projection law asked per node by R5's two walks (one
+    cursor now, `Projections`).
+  - **Moves.** Closed (invalid, accepted on dev): `rawanchor/rescope/p/r5-self-{let,var}-i` and their two respellings; the 20 invalid
+    programs with the calling body as callee of the generator row `rawanchor/v13/gen/gen.py` (80 programs; the other 60 do not move);
+    the review's 15 self-call twins (`rawanchor/v13/review-s1/p`: a method, a nested function, a Function Item value, a `uniq` Borrow, a
+    part, R5 in turn). Nothing else moves against dev 4bb46f279: light, grid, heavy, framel, shapes, eqspell, call_sets, the sweep of
+    every open unit's folder (109,647 programs) and G2458's gate (9,200).
+  - **Relation to G2495.** Two units close the recursive-call symptom by two mechanisms: this entry takes R5 out of the environment of
+    every reader of the extraction (SPEC 15.6.4, the contract alone), and G2495 lets only a relation that the contract states tie a
+    result (its build refuses the same `r5-*` invalid programs). The owner of "what a contract's reading holds" is `ExtractOriginPremises`
+    (this entry); the tie rule is G2495's. The body facts still in a retention environment after this entry, rule I3's top seed of the
+    calling body's anchors and `AddRegionMeet`'s value edges (PLAN G2522), go by G2495's rule, and G2495's entry names this one.
+  - **Rejected:** a kind at `BeginRequest` with rules per kind in one table (F1: a new vocabulary through every entry, and after this
+    step only R5 is left in a body's environment, so a table with one entry decides nothing); sets of rules left out per reader, with a
+    ratchet (F3: each new reader must remember; the form that failed three times).
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
