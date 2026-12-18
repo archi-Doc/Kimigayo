@@ -324,12 +324,7 @@ public sealed partial class Binding
                 }
 
                 this.obligationSet.Remove(new(row));
-                if (!this.PublishedPremise(row, longer, shorter) && this.FormationDeclaration(owner).Forming.FormationRows is var rows && !this.Holds(rows, longer, shorter, row))
-                {
-                    rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition));
-                    this.originStateVersion++; // A premise environment is versioned by the declarations' state.
-                    grew = true;
-                }
+                grew |= Publish(owner, row, longer, shorter);
             }
         }
         finally
@@ -339,6 +334,25 @@ public sealed partial class Binding
 
         this.obligations.RemoveRange(remaining, this.obligations.Count - remaining);
         return grew;
+
+        // The row joins `owner`'s formation unless its premises entail it or the formation holds it.
+        bool Publish(Koto owner, in BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
+        {
+            if (this.PublishedPremise(row, longer, shorter))
+            {
+                return false;
+            }
+
+            var rows = this.FormationDeclaration(owner).Forming.FormationRows;
+            if (this.Holds(rows, longer, shorter, row))
+            {
+                return false;
+            }
+
+            rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition));
+            this.originStateVersion++; // A premise environment is versioned by the declarations' state.
+            return true;
+        }
     }
 
     // SPEC 15.3.3, 15.6.5 (OJ1): the declaration judge's position for `row`, `longer outlives shorter` (`==` when the row's Equality) at
