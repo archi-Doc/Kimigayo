@@ -427,7 +427,6 @@ public class ArchitectureRulesTest
         "Binding.Retention.Rows.cs:Written=1 key",
         "Binding.Retention.Sources.cs:CaseFits=1 key",
         "Binding.Retention.Sources.cs:Fits=1 declared",
-        "Binding.Retention.Storage.cs:Parts=1 key",
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",

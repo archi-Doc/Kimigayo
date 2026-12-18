@@ -119,6 +119,19 @@ public sealed partial class RetentionTest
         "    public func put(self: uniq/Self, value: ref/T during source) => self.data = value\n" +
         "    public func item(self: uniq/Self) -> ref/T during self.source => self.data\n";
 
+    // AnOwningLayersContentIsHeldAtEveryPosition's holders (PLAN G2555's `min-t-i` and the sweep's `CT-min-i`): a struct H whose Field p
+    // holds a `during self` layer, its Type and value completed by a row, which its constructor fills with x; an enum H whose Case Full
+    // holds one in a Tuple, which `slot` fills, and the match of `mk` reading it.
+    private const string OwningStruct = "struct H {a}\n    internal let p: ";
+
+    private const string OwningInit = "\n    public init(x: ref/i32 during a)\n        unsafe\n            let q = Raw.allocate<ref/i32 during a>(1)\n" +
+        "            Raw.initialize(q, x)\n            self.p = ";
+
+    private const string OwningEnum = "enum H {a}\n    Empty\n    Full((raw/(ref/i32 during a) during self, i32))\nfunc slot(x: ref/i32 during a) -> H during a\n" +
+        "    unsafe\n        let q = Raw.allocate<ref/i32 during a>(1)\n        Raw.initialize(q, x)\n        return .Full((q, 0))\n";
+
+    private const string OwningMatch = "    match s@move\n        .Full(let t) => unsafe => return *(t.0)\n        .Empty => return w\n";
+
     // A struct whose Field a Type argument supplies (SPEC 5.7 Calls' `Wrap`).
     private const string Wrap = "struct Wrap<E>\n    internal var value: E\n";
 
@@ -470,6 +483,27 @@ public sealed partial class RetentionTest
             $"    public init(r: ref/i32 during a)\n        self.r = r\n        self.buffer = {initial}\n" +
             "func make(x: ref/i64 during a, y: ref/i32 during a) -> H during a => H.init(y)\n");
         Assert.Equal(expected, Declared(c, "make"));
+    }
+
+    // SPEC 15.6.4 ("a part it holds by value"), 5.7, 15.3.5 (PLAN G2555): an owning raw layer's content is stored content of the value
+    // holding the layer wherever the layer sits, a Field, a Tuple or fixed-array element there or a Tuple Case payload, so `mk`, whose
+    // result can hold that content's borrow, keeps a by-value `s` by Value, and growing the array the borrow points into conflicts while the
+    // result lives; the valid twin uses the result first. The Field is the guard. Fail-before on 4bb46f279: each other position kept `s`
+    // only as a read (`0 Content`) and its invalid form was accepted (natively it printed 77 for 5).
+    [Theory]
+    [InlineData(OwningStruct + "raw/(ref/i32 during a) during self" + OwningInit + "q\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p)\n", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData(OwningStruct + "raw/(ref/i32 during a) during self" + OwningInit + "q\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p)\n", "let k = r@follow\n    arr.append(7)", "")]
+    [InlineData(OwningStruct + "(raw/(ref/i32 during a) during self, i32)" + OwningInit + "(q, 0)\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p.0)\n", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData(OwningStruct + "(raw/(ref/i32 during a) during self, i32)" + OwningInit + "(q, 0)\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p.0)\n", "let k = r@follow\n    arr.append(7)", "")]
+    [InlineData(OwningStruct + "[1 of raw/(ref/i32 during a) during self]" + OwningInit + "[q]\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p[0])\n", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData(OwningStruct + "[1 of raw/(ref/i32 during a) during self]" + OwningInit + "[q]\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p[0])\n", "let k = r@follow\n    arr.append(7)", "")]
+    [InlineData(OwningEnum, "slot(arr[0]@ref)", OwningMatch, "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData(OwningEnum, "slot(arr[0]@ref)", OwningMatch, "let k = r@follow\n    arr.append(7)", "")]
+    public void AnOwningLayersContentIsHeldAtEveryPosition(string holder, string value, string read, string use, string records)
+    {
+        var declarations = holder + "func mk(s: H during a, w: ref/i32 during a) -> ref/i32 during a\n" + read;
+        Assert.Equal("result {0 Value, 1 Value}, store 0: own {}, reached {0 Value, 1 Value}", Declared(Bind(declarations), "mk"));
+        Assert.Equal(records, MirBorrowsTest.Records(declarations + $"func g()\n    var j: i32 = 9\n    var arr: Array<i32> = [5, 6]\n    let r = mk({value}, j@ref)\n    {use}\npublic func main() => ()\n"));
     }
 
     // SPEC 15.6, 15.6.4, 15.3.5: an input written through an exclusive or raw layer, also one an owned aggregate holds (an invariant slot),
