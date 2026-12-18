@@ -28,7 +28,14 @@ public sealed partial class Binding
 
     // The runs of AddConjuncts' readers (AddConstraintFact, AddSupplyRows), each removed by its reader.
     private readonly List<BoundConstraint> conjuncts = new();
+
+    // PLAN G2497: the document-local functions whose Constraints their step has begun this pass (BindBodyFunctionConstraints writes them,
+    // BindConstraints clears them, ConstraintsUnreached reads them), and the step's functions whose Constraints enter a body, by their
+    // index in laterHeaders (EntersBody, the step's second half).
+    private readonly HashSet<FunctionKoto> reachedConstraints = new();
+    private readonly List<int> enteringConstraints = new();
     private ConstraintSyntaxVisitor? constraintSyntaxVisitor;
+    private OriginNameWalk? originNameWalk;
 
     // A clause's pre-binding decisions (DeferredConstraint; the DeferredConstraints column's rows): its binding order, the first pass
     // (None) or after the conformances, or before every other clause as a Semantics premise; and whether its requirement names a
@@ -397,6 +404,7 @@ public sealed partial class Binding
     private void BindConstraints()
     {
         this.ResetSourceStates();
+        this.reachedConstraints.Clear();
         this.bindingConstraintTypes = true;
         this.BindSemanticsPremises();
         // Collect ordinary facts, then complete outer Type/Contract constraints, then P.
@@ -484,17 +492,40 @@ public sealed partial class Binding
     // scopes' Contract premises (ExpandContractPremises'), what waited for the clauses (ClausesOpen: layer rows and object forms) and their
     // projections' access (ValidateConstraintProjectionAccess'). The functions of laterHeaders are exactly those that BindConstraints leaves
     // out (BodyFunction).
+    // SPEC 8.3.3 Finality, 10.1 (PLAN G2497): a demanded body may read any function's Constraints, so the functions whose Constraints enter
+    // a body (EntersBody, read before any clause of the step binds) bind after the others: the first half, then the second, each in
+    // declaration order with its passes 0 and 2. A first-half Constraint reads no body, so every Constraint a demanded body reads is bound
+    // but a second-half one declared after its reader's demander (ConstraintsUnreached: the reader's located limit). Then the scopes'
+    // premises, and then the rank's headers (BindLaterHeaders).
     private void BindBodyFunctionConstraints(int rank)
     {
         var uses = this.projectionUses.Count;
         (this.bindingConstraintTypes, this.bindingLaterClauses) = (true, true);
-        for (var pass = 0; pass < 3; pass += 2)
+        var entering = this.enteringConstraints;
+        entering.Clear();
+        for (var i = 0; i < this.laterHeaders.Count; i++)
         {
-            for (var i = 0; i < this.laterHeaders.Count; i++)
+            if (this.laterHeaders[i].Declaration is FunctionKoto { TypeConstraints.Count: not 0 } function && HeaderRank(this.laterHeaders[i]) == rank &&
+                this.EntersBody(function))
             {
-                if (this.laterHeaders[i].Declaration is FunctionKoto function && HeaderRank(this.laterHeaders[i]) == rank)
+                entering.Add(i);
+            }
+        }
+
+        for (var half = 0; half < 2; half++)
+        {
+            for (var pass = 0; pass < 3; pass += 2)
+            {
+                var next = 0;
+                for (var i = 0; i < this.laterHeaders.Count; i++)
                 {
-                    this.BindFunctionConstraints(function, pass);
+                    var second = next < entering.Count && entering[next] == i;
+                    next += second ? 1 : 0;
+                    if (second == (half == 1) && this.laterHeaders[i].Declaration is FunctionKoto function && HeaderRank(this.laterHeaders[i]) == rank)
+                    {
+                        this.reachedConstraints.Add(function);
+                        this.BindFunctionConstraints(function, pass);
+                    }
                 }
             }
         }
@@ -513,6 +544,73 @@ public sealed partial class Binding
         this.VerifyEarlyObjectForms();
         this.ValidateConstraintProjectionAccess(uses);
     }
+
+    // PLAN G2497 (SPEC 15.3.4, 9.3; review-f C1): whether binding a function's Constraints demands an executable body, by
+    // FindOriginCandidate's demand edges over OriginTargetOf's answers: an Origin name of a clause finds a body local, a local's set or a
+    // literal's environment still to be formed, or an input or set whose Type is not bound yet (its own function's or one around it) and
+    // whose written Type's Origin names do so in turn. It demands and writes nothing.
+    private bool EntersBody(FunctionKoto function)
+    {
+        for (var j = 0; j < function.TypeConstraints.Count; j++)
+        {
+            if (this.NamesEnterBody(function.TypeConstraints[j], this.scopes[function]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether an Origin name written in `syntax` (OriginNameWalk) enters a body when its Type binds in `scope`. A Type whose walk is
+    // already open enters none here: that walk decides it.
+    private bool NamesEnterBody(Koto syntax, BindingScope scope)
+    {
+        var walk = this.originNameWalk ??= new(this);
+        if (!walk.Open.Add(syntax))
+        {
+            return false;
+        }
+
+        var (outerScope, outerEnters) = (walk.Scope, walk.Enters);
+        (walk.Scope, walk.Enters) = (scope, false);
+        walk.Visit(syntax);
+        var enters = walk.Enters;
+        (walk.Scope, walk.Enters) = (outerScope, outerEnters);
+        walk.Open.Remove(syntax);
+        return enters;
+    }
+
+    // A written Origin expression's names, as BindOrigin reads them: a name, a parenthesis, a meet, a projection's input; `static` is none.
+    private bool OriginAtomsEnter(Koto expression, BindingScope scope) => expression switch
+    {
+        IdentifierNameKoto name => name.IdentifierName != "static" && this.OriginNameEnters(name.IdentifierName, name, scope),
+        ParenthesizedKoto parentheses => this.OriginAtomsEnter(parentheses.Operand, scope),
+        BinaryKoto { Akind: KotoKind.And } meet => this.OriginAtomsEnter(meet.Left, scope) || this.OriginAtomsEnter(meet.Right, scope),
+        MemberAccessKoto { Left: IdentifierNameKoto input, Right: IdentifierNameKoto } projection => this.OriginNameEnters(input.IdentifierName, projection, scope),
+        _ => false,
+    };
+
+    // FindOriginCandidate's demand for the name's answer: the environment's formation, the local a local set's name demands, a set's or an
+    // input's Type bound now (each written Type's names in turn), a local's declaration (QueryValueType).
+    private bool OriginNameEnters(string name, Koto use, BindingScope scope)
+    {
+        var target = this.OriginTargetOf(name, use, scope);
+        return target.Kind switch
+        {
+            OriginTargetKind.Environment => true,
+            OriginTargetKind.Set => target.Symbol is not null || (HirTables.TypeOf(target.Set!) is null && this.NamesEnterBody(target.Set!, target.Scope!)),
+            OriginTargetKind.Input => target.Scope is { } at && this.BoundInputType(at.Owner, target.Input) is null && InputType(at.Owner, target.Input) is { } input &&
+                this.NamesEnterBody(input, at),
+            OriginTargetKind.Value => target.Symbol is { Kind: BindingSymbolKind.Local } local && !ReferenceEquals(local.Declaration, OriginOwner(use)),
+            _ => false,
+        };
+    }
+
+    // PLAN G2497's residue (review-f C3): whether a document-local function's Constraints are read before their step began them
+    // (reachedConstraints). Only a body that a second-half Constraint demands reads one, a second-half function's declared later: the read
+    // is its reader's located limit (RestSelection), never a Language record. A function in binding (on the stack) or bound is reached.
+    private bool ConstraintsUnreached(FunctionKoto function) => BodyFunction(function) && !this.reachedConstraints.Contains(function);
 
     // A function's Constraint clauses of BindConstraints' pass `pass` (0 or 2).
     private void BindFunctionConstraints(FunctionKoto function, int pass)
@@ -1078,6 +1176,45 @@ public sealed partial class Binding
             this.Missing |= node.BindingState == BindingState.Unresolved && node.BindingFailure is BindingFailure.MissingType or BindingFailure.MissingName;
             this.Invalid |= node.BindingState == BindingState.Invalid;
             node.VisitChildren(this);
+        }
+    }
+
+    // PLAN G2497: the Origin names written in a syntax tree where BindType binds them (WrittenOrigin: a layer's written Origin, never a
+    // binding set's name; an Origin application's arguments). Enters once one of them enters a body in Scope (OriginAtomsEnter); Open
+    // holds the Types whose walk is in progress (NamesEnterBody).
+    private sealed class OriginNameWalk(Binding binding) : KotoVisitor
+    {
+        internal HashSet<Koto> Open { get; } = new();
+
+        internal BindingScope? Scope { get; set; }
+
+        internal bool Enters { get; set; }
+
+        public override void Visit(Koto node)
+        {
+            if (this.Enters)
+            {
+                return;
+            }
+
+            if (node is TypeSemanticsKoto { HasOrigin: true, BindingSetName: null } layer)
+            {
+                this.Enters = layer.OriginExpression is { } expression
+                    ? binding.OriginAtomsEnter(expression, this.Scope!)
+                    : layer.OriginName is { } name && name != "static" && binding.OriginNameEnters(name, layer, this.Scope!);
+            }
+            else if (node is OriginApplicationKoto application)
+            {
+                for (var i = 0; i < application.ArgumentNodes.Count && !this.Enters; i++)
+                {
+                    this.Enters = binding.OriginAtomsEnter(application.ArgumentNodes[i], this.Scope!);
+                }
+            }
+
+            if (!this.Enters)
+            {
+                node.VisitChildren(this);
+            }
         }
     }
 

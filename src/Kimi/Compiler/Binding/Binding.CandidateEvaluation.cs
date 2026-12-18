@@ -375,9 +375,11 @@ public sealed partial class Binding
     // SPEC 23.1.2 (DECISIONS BU-22): the call rests on its selection's cause (SelectionCause); an Error with no cause is the call's
     // InvalidConstraint_Kd. The one reader of an Error that rests a call: at the trial (CallSelection.InvalidDeclaration), at the selected
     // candidate's re-runs (CheckDefaulted, the waiting re-trial; G944) and at the fixed-binding query (ValidateFixedConstruction, R7-M181
-    // as G944 amends it), so a limit any of them reads stays the call's limit.
+    // as G944 amends it), so a limit any of them reads stays the call's limit. An Error resting on a document-local function whose
+    // Constraints their step has not reached (CheckConstraints) is the call's one located Unsupported_Kd (PLAN G2497's residue).
     private BoundType? RestSelection(InvocationKoto call, Koto? cause)
-        => cause is not null ? this.CompleteDependent(call, cause) : this.Record(call, BindingFailure.InvalidConstraint, []);
+        => cause is FunctionKoto callee && this.ConstraintsUnreached(callee) ? this.Fail(call, BindingFailure.Unsupported, true)
+            : cause is not null ? this.CompleteDependent(call, cause) : this.Record(call, BindingFailure.InvalidConstraint, []);
 
     // The selection's one recorder (SPEC 10.1, 10.4, 23.1.2): the facts its caller built since the last record, recorded at a call
     // without a failure; a call that already failed keeps its first failure and drops them (the slot's drop). The scratch is cleared

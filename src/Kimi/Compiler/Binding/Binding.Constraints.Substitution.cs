@@ -107,6 +107,13 @@ public sealed partial class Binding
 
             if (bound is null)
             {
+                // PLAN G2497's residue: a clause of a document-local function its step has not reached rests its reader on that function
+                // (RestSelection: the call's located limit); any other unbound clause is an Error with no cause.
+                if (binder is FunctionKoto callee && this.ConstraintsUnreached(callee))
+                {
+                    _ = this.ReadVerdict(ConstraintProof.Error, new PremiseFailure(callee, null), null);
+                }
+
                 result = CombineProof(result, ConstraintProof.Error, true);
                 best = FirstAtVerdict(best, new(constraint, null, ConstraintProof.Error, Limit: false) { Order = i });
                 continue;
