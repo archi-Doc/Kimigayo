@@ -32,7 +32,10 @@ namespace Kimi.Compiler;
 // layer above (BU-108): that layer decides only whether the next one joins a path (Related), and a layer left out is one the premise
 // catalog relates to the layer above, which no fit needs (Revision 10), so meetings that differ only there give the same fits. A state
 // is also its untie and whether the output gives no write access to it (StorageAt.Untie, NoAccess; they differ only inside a `during
-// self` storage or past a Type argument), so a state is entered at most four times in an output's walk.
+// self` storage or past a Type argument), so a state is entered at most four times in an output's walk. Of the declaration's Type and
+// the holding instance, which StorageAt carries for the entries, a state names the instance where the Type holds a `during self` layer
+// in its inline storage (HoldsHolder: the layer, or a Tuple or fixed array holding one), as what the layer admits is the instance's
+// (SelfAdmitted, row 13); elsewhere neither changes what the Type's entries reach.
 // Must not: judge an Origin relation (the premise closure's), decide which source a position can hold (the fits'), or read the call's
 // arguments or solved Origins.
 // The walk's two by-value criteria: a part held by value (HeldByValue, an rc or arc payload's included) for the input fold's parts, which
@@ -58,7 +61,7 @@ public sealed partial class Binding
     // null for any value), the Content targets (every Origin occurrence's node), an input's holds and its hidden parts; reused.
     private readonly List<BoundType?> storageTypes = new();
     private readonly Dictionary<BoundType, int> storageOf = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(int Storage, bool Writable, bool Captured, RetentionUntie Untie, bool NoAccess, SourceAt Source, BoundType Type, BoundType? Signature), (int Depth, int Layer)> storageSeen = new();
+    private readonly Dictionary<(int Storage, bool Writable, bool Captured, RetentionUntie Untie, bool NoAccess, SourceAt Source, BoundType Type, BoundType? Signature, BoundType? Holder), (int Depth, int Layer)> storageSeen = new();
     private readonly HashSet<(int Storage, BoundType Type, BoundType? Signature, PositionReads Reads)> storageTargeted = new();
     private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, RetentionUntie Untie, PositionReads Reads, bool NoAccess)> storagePositions = new(); // Untie: the position's (Position), which only the result's walk reads (ResultStorage, RetentionRows); None at every other emit site. NoAccess: StorageAt's.
     private readonly HashSet<int> storageBorrowed = new(); // The storages the walk entered past a borrow or pair layer (R's exclusion, Storages).
@@ -176,7 +179,8 @@ public sealed partial class Binding
             return;
         }
 
-        var visit = (at.Storage, at.Writable, at.Captured, at.Untie, at.NoAccess, at.Source with { Above = -1 }, type, at.Signature); // The layer above is no part of the key.
+        var holder = at.Holder is { } instance && type.CarriesRawOrigin && this.HoldsHolder(type) ? instance : null; // Where the entries read it.
+        var visit = (at.Storage, at.Writable, at.Captured, at.Untie, at.NoAccess, at.Source with { Above = -1 }, type, at.Signature, holder); // The layer above is no part of the key.
         ref var seen = ref CollectionsMarshal.GetValueRefOrAddDefault(this.storageSeen, visit, out var met);
         if (!Enters(ref seen.Depth, ref met, source ? at.Depth : 0, StorageBound))
         {
@@ -323,10 +327,10 @@ public sealed partial class Binding
     // walk meets it (SPEC 5.7's positions: a Field, a Tuple or fixed-array element there, a Case payload; 15.6.4 "a Tuple element, an
     // Option payload, a Field or a Type argument included"; PLAN G583; the walk meets the layers a value holds at its own address by
     // ByValue, as OwnLayers lists them). Past a `during self` layer (Own) its content, stored content of the holding value (SPEC 5.7,
-    // 15.3.5): for the output fold what it admits (Admitted); for the input fold each Type it states, in the holder's state (OwnContent).
-    // Past any other (Address, a layer stating no Origin) neither fold walks anything: it is no borrow, so what lies past it, a raw
-    // argument's pointee included, is no storage of the output and no source (SPEC 15.6.4: "a raw argument retains nothing, however many
-    // raw layers it has").
+    // 15.3.5), a part the holder holds by value beside the layer, so at the layer's own depth: for the output fold what it admits
+    // (Admitted); for the input fold each Type it states, in the holder's state (OwnContent). Past any other (Address, a layer stating no
+    // Origin) neither fold walks anything: it is no borrow, so what lies past it, a raw argument's pointee included, is no storage of the
+    // output and no source (SPEC 15.6.4: "a raw argument retains nothing, however many raw layers it has").
     private void RawReach(OriginPremiseEnvironment environment, BoundType type, StorageAt at, HeldRange run, HoldStep step)
     {
         if (step != HoldStep.Own)
@@ -335,7 +339,7 @@ public sealed partial class Binding
         }
 
         var signature = this.SignaturePast(at.Signature, type, this.retentionHeld[run.Start]);
-        var below = at with { Written = null, Holder = null, Depth = at.Depth + 1, Signature = signature };
+        var below = at with { Written = null, Holder = null, Signature = signature };
         if (at.Storage == NoStorage)
         {
             this.OwnContent(environment, run, below with { Signature = null });
@@ -951,7 +955,7 @@ public sealed partial class Binding
 
     // The walk's state at a Type (StorageWalk; DECISIONS R4-M154, r2.3). For the output fold: the storage (-1 before the root, NoStorage
     // in an input fold's walk) and whether the call writes there; the Type the stored part's declaration writes there and the instance
-    // holding it (a raw layer's step, as Held reads it); the depth; whether it lies in a Closure's environment (Captured, as
+    // holding it (what a `during self` layer admits); the depth; whether it lies in a Closure's environment (Captured, as
     // RetentionPlace.Captured); the walked signature's declared Type at the position (Signature, DECISIONS BU-113: inside the binding of an
     // abstract Type of the walked function's own declaration that abstract Type, Below; null inside another Type parameter's image, in a
     // Closure's environment and below a part whose declared counterpart differs), and whether the walk is already inside that kept
