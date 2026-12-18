@@ -14,8 +14,9 @@ internal enum OriginPremiseRule : byte
     /// <summary>I3: a raw-borrow anchor in its own body outlives every target, an exclusive borrow's every one not at `static`
     /// (<see cref="OriginPremiseClosure.TopOutlives"/>); in another body an anchor is a fixed Origin with no premise (Node). No solver rule
     /// of SPEC 15.3.6 gives it: the anchor's Origin is an inferred region (15.6.5, 5.2.2), above the Origins of its body only as a relation
-    /// of that body, which a fit or a local's clause records as its row (DECISIONS R7-M312, R7-M318). A request that records no relation
-    /// excludes it (Binding.OriginOutlivesAt; PLAN G2377).</summary>
+    /// of that body, which a fit or a local's clause records as its row (DECISIONS R7-M312, R7-M318). So no proof rests on it: every
+    /// request of a body excludes it (Binding.EntailsOrigin, Binding.OrderedInBody; PLAN G2377, G2477). A5's oracle and retention's closures
+    /// read it.</summary>
     Anchor,
 
     /// <summary>I4: an operand outlives its meet.</summary>
@@ -40,7 +41,8 @@ internal enum OriginPremiseRule : byte
 
     /// <summary>R5: the stored Origins of a borrowed complete local Place outlive that Place, in the body that declares the local; in a
     /// comparison also the recorded bounds of a region of the body (J1) and what the comparison owes on a region of a call
-    /// (Binding.AddComparisonPlaces).</summary>
+    /// (Binding.AddComparisonPlaces); where a candidate orders its ends, the body's relations that order a raw Borrow's region
+    /// (Binding.AddBodyRelations; PLAN G2477).</summary>
     LocalPlace,
 
     /// <summary>SPEC 15.4.3, 8.1.1: an input's unnamed pair Origin is `static` in each case where its binder, the edge's condition, is no
@@ -62,7 +64,7 @@ internal enum OriginPremiseRule : byte
 }
 
 /// <summary>A set of premise rules: those a request may not rest on, as an edge or as a top seed (OriginPremiseClosure.Close's `excluded`;
-/// DECISIONS R7-M413). The empty set excludes none; Type identity's Origin attribute excludes Anchor and Identity, a definition's
+/// DECISIONS R7-M413). The empty set excludes none; a body's request excludes Anchor, Type identity's Origin attribute Identity too, a definition's
 /// set-aside Result (WellFormedPremises.DefinitionProves), and retention's untie test Associated, under which a reading of a contract also
 /// enters the Types its where clause names (Binding.TieLeavesOut, AddWherePremises).</summary>
 /// <param name="Bits">One bit for each rule, at the rule's value.</param>
