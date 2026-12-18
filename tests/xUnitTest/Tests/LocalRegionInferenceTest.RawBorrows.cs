@@ -81,13 +81,13 @@ public partial class LocalRegionInferenceTest
     [Theory]
     [InlineData("own-v", "let", "x.s > (ra and y); x.s > k; ra > x.s", "y", true)]
     [InlineData("own-i", "let", "x.s > (ra and y); x.s > k", "y", false)]
-    [InlineData("meet-v", "let", "x.s > (ra and y); x.s > k; ra > (q.s and y); q.s > k", "(ra and y)", true)]
-    [InlineData("meet-var-v", "var", "x.s > (ra and y); x.s > k; ra > (q.s and y); q.s > k", "(ra and y)", true)]
-    [InlineData("meet-i", "let", "x.s > (ra and y); x.s > k; ra > (q.s and y); q.s > z", "(ra and y)", false)]
-    [InlineData("case-v", "let", "x.s > (ra and y); s: x.s > k; s: ra > k", "(ra and y)", true)]
-    [InlineData("case-i", "let", "x.s > (ra and y); x.s > k; s: ra > k", "(ra and y)", false)]
-    [InlineData("part-v", "let", "x.s > (ra and y); s: x.s > lb", "(ra and y)", true)]
-    [InlineData("part-i", "let", "x.s > (ra and y); x.s > lb", "(ra and y)", false)]
+    [InlineData("meet-v", "let", "x.s > (ra and y); x.s > k; ra > (q.s and y); q.s > k", "y", true)]
+    [InlineData("meet-var-v", "var", "x.s > (ra and y); x.s > k; ra > (q.s and y); q.s > k", "y", true)]
+    [InlineData("meet-i", "let", "x.s > (ra and y); x.s > k; ra > (q.s and y); q.s > z", "y", false)]
+    [InlineData("case-v", "let", "x.s > (ra and y); s: x.s > k; s: ra > k", "y", true)]
+    [InlineData("case-i", "let", "x.s > (ra and y); x.s > k; s: ra > k", "y", false)]
+    [InlineData("part-v", "let", "x.s > (ra and y); s: x.s > lb", "y", true)]
+    [InlineData("part-i", "let", "x.s > (ra and y); x.s > lb", "y", false)]
     [InlineData("circle-var-v", "var", "ra > (x.s and v.s); v.s > k; q.s > (q.s and ra); q.s > (y and q.s); q.s > (z and v.s); x.s > (y and q.s and ra); x.s > (v.s and q.s)", "k", true)]
     [InlineData("circle-var-i", "var", "ra > (x.s and v.s); v.s > z; q.s > (q.s and ra); q.s > (y and q.s); q.s > (z and v.s); x.s > (y and q.s and ra); x.s > (v.s and q.s)", "k", false)]
     public void ARawBorrowsRegionIsOrderedThroughEachInnerNode(string form, string declared, string relations, string reader, bool valid)
@@ -96,11 +96,9 @@ public partial class LocalRegionInferenceTest
             .Select(static x => $"        let e{x.Index}: Option<{x.Layer}/(ref/i32 during {x.Ends[0]}) during {x.Ends[1]}> = .None\n");
         const string Local = "        var l: (i32, Option<s/i32 during ra>, ref/i32 during y) = (0, .None, y)\n        let lb = l.0@ref\n";
         var read = $"let d = func [h@move] (w: ref/i32 during {reader}) -> ref/i32 during x.s => w";
-        CompilationTestHelper.AssertRecordsAtLines(
-            $"{form} [G2477]",
-            $"{ContraSlot}func f<s/T>(y: ref/i32, z: ref/i32, k: ref/i32, p: raw/i32) -> i32\n    s is owner or ref\n    origin y outlives k\n    unsafe\n        {declared} ra = (*p)@ref\n{Local}" +
-            "        var h: Option<C{x}> = .None\n        var g: Option<C{q}> = .None\n        var j: Option<C{v}> = .None\n" + string.Concat(stated) + $"        {read}\n    return 0\n{MainDeclaration}",
-            valid ? string.Empty : $"UnprovenOriginRelation_Kd: {read}");
+        var program = $"{ContraSlot}func f<s/T>(y: ref/i32, z: ref/i32, k: ref/i32, p: raw/i32) -> i32\n    s is owner or ref\n    origin y outlives k\n    unsafe\n        {declared} ra = (*p)@ref\n{Local}" +
+            "        var h: Option<C{x}> = .None\n        var g: Option<C{q}> = .None\n        var j: Option<C{v}> = .None\n" + string.Concat(stated) + $"        {read}\n    return 0\n{MainDeclaration}";
+        CompilationTestHelper.AssertRecordsAtLines($"{form} [G2477]", program, valid ? string.Empty : $"UnprovenOriginRelation_Kd: {read}");
     }
 
     // SPEC 15.6.4 ("the callable's instantiated signature: its public contract"), 15.6 Holders (PLAN G2477): what the body states of ra is no
@@ -110,11 +108,11 @@ public partial class LocalRegionInferenceTest
     [InlineData("rec-let-i", "m@ref", "ComparisonLoanConflict_Kd: m = 6")]
     [InlineData("rec-let-v", "c", "")]
     public void WhatABodyStatesOfARawBorrowsRegionTiesNoRecursiveResult(string form, string stored, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(
-            $"{form} [G2477]",
-            "func f<T, V>(n: i32, b: V, c: ref/i32, p: raw/i32, q: raw/u8) -> T\n    if n == 0\n        unsafe => return (*(q@raw/T))@move\n    var l: i32 = 3\n    var m: i32 = 5\n    unsafe\n" +
+    {
+        var program = "func f<T, V>(n: i32, b: V, c: ref/i32, p: raw/i32, q: raw/u8) -> T\n    if n == 0\n        unsafe => return (*(q@raw/T))@move\n    var l: i32 = 3\n    var m: i32 = 5\n    unsafe\n" +
             "        let ra = (*p)@ref\n        let rb = (*p)@uniq\n        let lb = l@ref\n        let u: ref/i32 during ra = lb\n" +
             "        let r: uniq/(ref/i32 during ra) during rb = f<uniq/(ref/i32 during ra) during rb, ref/i32 during lb>(0, lb, c, p, q)\n" +
-            $"        r@follow = {stored}\n        m = 6\n        return (*(q@raw/T))@move\n{MainDeclaration}",
-            records);
+            $"        r@follow = {stored}\n        m = 6\n        return (*(q@raw/T))@move\n{MainDeclaration}";
+        CompilationTestHelper.AssertRecordsAtLines($"{form} [G2477]", program, records);
+    }
 }

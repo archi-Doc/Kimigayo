@@ -110,7 +110,7 @@ public sealed partial class Binding
     }
 
     // A set of the region solver's scratch (above): Nodes, Open, Path and Index, the binders walk's (RegionBinders); Work, the call's
-    // Origins (the walk's edges, a fill's work list, Choices' products and reached ends), each once by Index in QueueInnerNodes' walks; Sets, GatheredEnds' linked sets; Reads, the
+    // Origins (the walk's edges, a fill's work list, Choices' products and reached ends); Sets, GatheredEnds' linked sets; Reads, the
     // entries a call has read (EntriesInTurn's regions by joined Condition, Choices' distinct choices at None).
     private sealed class RegionScratch
     {

@@ -161,19 +161,6 @@ public sealed partial class Binding
         }
     }
 
-    // Each inner node of `body`'s chains (InnerNodeIn) that `origin` is or names, appended to the scratch's Work once (its Index).
-    private static void QueueInnerNodes(RegionScratch scratch, BoundOrigin origin, ExecutableBody body)
-    {
-        for (var i = 0; i < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); i++)
-        {
-            var atom = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
-            if (InnerNodeIn(atom, body) && scratch.Index.TryAdd(atom, scratch.Work.Count))
-            {
-                scratch.Work.Add(atom);
-            }
-        }
-    }
-
     // Whether `origin`, or an operand of it, is a region of `body`, whose value a comparison reads in turn.
     private static bool NamesBodyRegion(BoundOrigin origin, ExecutableBody body)
     {
@@ -833,7 +820,7 @@ public sealed partial class Binding
             {
                 if (k < 0 || end.Operands[k].Kind != OriginKind.Anchor)
                 {
-                    QueueInnerNodes(scratch, k < 0 ? end : end.Operands[k], region.Body);
+                    Add(k < 0 ? end : end.Operands[k]);
                 }
             }
 
@@ -850,7 +837,7 @@ public sealed partial class Binding
                 {
                     if (row.Parents[p].Condition.PresentIn(borrows))
                     {
-                        QueueInnerNodes(scratch, this.ReadTarget(row.Parents[p].Origin, body, borrows), region.Body);
+                        Add(this.ReadTarget(row.Parents[p].Origin, body, borrows));
                     }
                 }
             }
@@ -860,6 +847,18 @@ public sealed partial class Binding
         finally
         {
             this.ReturnRegionScratch(scratch);
+        }
+
+        void Add(BoundOrigin origin)
+        {
+            for (var k = 0; k < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); k++)
+            {
+                var atom = origin.Kind == OriginKind.Intersection ? origin.Operands[k] : origin;
+                if (InnerNodeIn(atom, region.Body) && !scratch.Work.Contains(atom))
+                {
+                    scratch.Work.Add(atom);
+                }
+            }
         }
     }
 
