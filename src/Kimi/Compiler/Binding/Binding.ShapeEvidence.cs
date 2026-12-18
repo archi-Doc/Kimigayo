@@ -179,8 +179,8 @@ public sealed partial class Binding
         // SPEC 7.4.4: whether every part of [start, end) other than Never is such, recursively: a Literal (an untyped literal or a
         // literal-only expression), an independently typable part (a Type of its own, never deferred, as Position reads one), or an
         // aggregate or a join whose child positions are all such (ChildPositions: a Tuple's, array's, fill's or Dictionary's parts, a
-        // selection's, `do`'s or `loop`'s sources, Never dropped). An anonymous function, a contextual Case, a reference that needs S and
-        // a part that awaits its call or failed are not.
+        // selection's, `do`'s or `loop`'s sources, Never dropped), or failed (rule W, a wildcard; DECISIONS BU-78). An anonymous
+        // function, a contextual Case, a reference that needs S and a part that awaits its call are not.
         bool Such(int start, int end)
         {
             for (var i = start; i < end; i++)
@@ -205,7 +205,7 @@ public sealed partial class Binding
                         return false;
                     }
                 }
-                else if (kind != PartKind.Literal && (kind == PartKind.Function || BoundTypeOf(core) is null || this.WasDeferred(core)))
+                else if (kind != PartKind.Literal && !this.PartFailed(core) && (kind == PartKind.Function || BoundTypeOf(core) is null || this.WasDeferred(core)))
                 {
                     return false;
                 }
