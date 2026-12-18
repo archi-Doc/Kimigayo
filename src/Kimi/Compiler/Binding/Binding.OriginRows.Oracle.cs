@@ -1,7 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // The C1-F4 view's fixed-fixed oracle (2a0-D §4, D8; DECISIONS R4-M101 E9): one premise environment rented at a body's root (a layer's at
-// its struct), the catalog's premises from there outward (R1-R4; R5 for the nodes already in the graph), queried by Close from a target
+// its struct), the catalog's premises from there outward (R1-R4 and the law of a projection; no R5), queried by Close from a target
 // in one Semantics case and then Outlives per source.
 // Input: a body (ExecutableBody). Output: UniversalRelations, disposed after use; oracles open at once are disposed in reverse order.
 // Invariants: a request changes no inference or obligation state (originStateVersion); the structural instances (I1-I4) answer first; a
@@ -50,7 +50,7 @@ public sealed partial class Binding
     private readonly List<UniversalRelations> universalRelations = [];
 
     // A body's fixed-fixed oracle (2a0-D §4, D8): one premise environment rented at the body's root, the catalog's premises from there
-    // outward (R1-R4; R5 for the nodes already in the graph), queried per target and Semantics case.
+    // outward (R1-R4 and the law of a projection; no R5), queried per target and Semantics case.
     internal UniversalRelations UniversalRelationsOf(ExecutableBody body)
     {
         var root = this.BodyRoot(AccessorBody(body)) ?? throw new InvalidOperationException("A body without a root has no premises.");
@@ -93,7 +93,6 @@ public sealed partial class Binding
         private BorrowPattern live; // The condition the closure's stamp holds, of size liveSize.
         private int liveSize;
         private int targetNode;
-        private int related; // Per Open: the nodes whose projection's edges the graph holds (RelateAtoms).
         private (int Stamp, int Nodes, int Edges) closedAt = (-1, 0, 0); // The graph and closure the live condition's closure left (CloseUnder).
         private bool? atStatic; // Per Close: whether the target is at `static` (AtStatic).
         private BorrowPattern fixedBinders; // Per Close: F, the binders its cases take from its borrows (all: that case alone; none: a proof).
@@ -155,7 +154,6 @@ public sealed partial class Binding
             this.carrier = binding.formingBody.IsBody ? null : body.Definition?.Declaration;
             binding.CollectOriginResolvers(this.environment);
             binding.ExtractOriginPremises(this.environment, root);
-            this.related = this.environment.LocalPlaces;
             this.Equate(0);
             this.version = binding.originStateVersion;
             return this;
@@ -430,14 +428,15 @@ public sealed partial class Binding
         }
 
         // SPEC 15.2.3's first implication at each projection's atom that entered the graph since the last closure, as a source (Outlives), an end
-        // of a region's value (ValueEdge) or a part of another atom: its edges (AddProjectionPremises), each region they name equated. So no
-        // closure reads an atom without its parts.
+        // of a region's value (ValueEdge) or a part of another atom: its edges (AddProjectionPremises, from the environment's first node the law
+        // was not applied to), each region they name equated, until no node is left. So no closure reads an atom without its parts.
         private void RelateAtoms()
         {
-            for (var closure = this.environment!.Closure; this.related < closure.NodeCount; this.related++)
+            var (environment, closure) = (this.environment!, this.environment!.Closure);
+            while (environment.Projections < closure.NodeCount)
             {
                 var from = closure.NodeCount;
-                binding.AddProjectionPremises(this.environment, this.related);
+                binding.AddProjectionPremises(environment);
                 this.Equate(from);
             }
         }
