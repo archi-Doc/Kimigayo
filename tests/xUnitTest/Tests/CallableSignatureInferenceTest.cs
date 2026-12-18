@@ -121,6 +121,21 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         Assert.Contains("(i32) -> R", error.Note, StringComparison.Ordinal);
     }
 
+    // SPEC 10.5.2, 10.8: a misfit's record says what the candidate requires of the argument; the argument's own call signature shapes no
+    // part of that requirement, after the misfit or before it.
+    [Theory]
+    [InlineData("(p: i32) -> i32 => p", "(i64) -> T")]
+    [InlineData("(p: i32, q: i32) -> () => ()", "(i64, T) -> ()")]
+    [InlineData("(p: i32, q: i32) -> () => ()", "(T, i64) -> ()")]
+    public void AMisfittingSignatureShapesNoRequirement(string argument, string required)
+    {
+        var c = MinimalEmissionTest.Analyze($"func h{argument}\nfunc f<T, F>(g: F) -> T\n    F is Callable<{required}>\n    return $abort(\"no\")\nlet r = f(h)");
+        c.Binding.ReportDiagnostics();
+        var error = Assert.Single(TestDiagnostics.Of(c));
+        Assert.Equal("NoApplicableOverload_Kd", error.Code);
+        Assert.Contains("the candidate requires " + required + " from", error.Note, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
