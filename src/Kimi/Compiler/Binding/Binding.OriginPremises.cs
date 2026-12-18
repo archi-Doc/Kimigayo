@@ -126,7 +126,7 @@ public sealed partial class Binding
             this.EndRequest(environment);
         }
 
-        // SPEC 15.3.6, 15.6.1: in a comparison R5 depends on the request's shorter end (ExtractOriginPremises), so a meet there is judged
+        // SPEC 15.3.6, 15.6.1: in a comparison R5 depends on the request's shorter end (AddPlacePremises), so a meet there is judged
         // operand by operand: `(a and b) outlives c` needs `a outlives c` and `b outlives c`, and `x outlives a` proves
         // `x outlives (a and b)`.
         if (entailed == OriginEntailment.Proven || !InComparison(comparison))
@@ -248,9 +248,9 @@ public sealed partial class Binding
     // (PremiseAnchor), or in a Callable comparison of its use and comparison, built on first use and rebuilt in place after a change of
     // Origin state; reused at an unchanged one, it finds the region graph unchanged (RegionVersion), else InternalInvariant without
     // recovery (DECISIONS R7-M120 F-1). Any other request rents the next nesting level's environment (null beyond
-    // MaxOriginPremiseDepth). An environment is built as its base, the premises at its use (ExtractOriginPremises, with no request's
-    // shorter end), then takes the request's endpoints and R5 over what they add (AddPlacePremises), its construction nested at depth 1
-    // either way. EndRequest ends the request; in a comparison it restores the base, since R5 there starts from each request's own
+    // MaxOriginPremiseDepth). An environment is built as its base, the premises at its use (ExtractOriginPremises) with R5 over them and no
+    // request's shorter end, then takes the request's endpoints and R5 over what they add (AddPlacePremises), its construction nested at
+    // depth 1 either way. EndRequest ends the request; in a comparison it restores the base, since R5 there starts from each request's own
     // shorter end (PLAN G491's (b)). The graph records `body`, the body the request is made in, and a session environment built for
     // another body is rebuilt.
     private OriginPremiseEnvironment? BeginRequest(Koto use, ExecutableBody body, in CallableInstance comparison, BoundOrigin shorter, BoundOrigin? longer)
@@ -290,6 +290,7 @@ public sealed partial class Binding
             environment.Comparison = comparison;
             this.CollectOriginResolvers(environment);
             this.ExtractOriginPremises(environment, environment.Use);
+            this.AddPlacePremises(environment, 0);
             environment.Base = closure.Mark;
         }
 
@@ -320,6 +321,7 @@ public sealed partial class Binding
         {
             environment.Closure.Truncate(environment.Base, environment.Places);
             environment.Places.Clear();
+            environment.Projections = environment.Base.Nodes;
         }
 
         environment.Shorter = null;
@@ -556,14 +558,18 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.2.3's first implication as a premise (PLAN G2452): where `node` is an unresolved projection's atom, it outlives the meet of what
-    // the projection's subject stores and its Origin arguments, a law of the Type that rests on no fact. Asked once per node by R5's walks,
-    // which read every node of the graph, so a subject's own projection is read in turn and a chain of n adds n edges.
-    private void AddProjectionPremises(OriginPremiseEnvironment environment, int node)
+    // SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's atom outlives the meet of what the
+    // projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. It takes each
+    // node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own projection is read in
+    // turn and a chain of n adds n edges. Its callers: the extraction, and R5's walks over the nodes that a request adds.
+    private void AddProjectionPremises(OriginPremiseEnvironment environment)
     {
-        if (environment.Closure.Origin(node)?.Projection is { } projection)
+        for (var closure = environment.Closure; environment.Projections < closure.NodeCount; environment.Projections++)
         {
-            this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
+            if (closure.Origin(environment.Projections)?.Projection is { } projection)
+            {
+                this.AddMeetPremises(environment, environment.Projections, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
+            }
         }
     }
 
@@ -617,8 +623,8 @@ public sealed partial class Binding
     // associated formation and requirements (R4), the inputs (R2, a Closure's call receiver among them), the Types its where clause names
     // (R2, WhereType) and result (R3) of each enclosing signature, a computed or requirement Property's header being its getter's result
     // (SPEC 11.4), and the clauses of each established enclosing declaration (R1). Then the premises of the comparisons the request is
-    // made in (ContractRelations' Assume), and every borrowed complete local Place of the use's own body among the graph's expressions adds
-    // its stored Origins (R5), including Places that those Origins introduce, so the closure applies R5 at every expression it reaches.
+    // made in (ContractRelations' Assume) and the law of a projection. What it gives is a contract's: no fact of a body (R5) is among it, as
+    // a call's retention reads it for a callee that may be the calling body itself (SPEC 15.6.4; PLAN G2477); a request adds R5.
     private void ExtractOriginPremises(OriginPremiseEnvironment environment, Koto? from)
     {
         Koto? previous = null;
@@ -684,17 +690,17 @@ public sealed partial class Binding
 
         this.AddConstraintPremises(environment, from, null);
         this.Assume(environment, environment.Comparison);
-
-        // R5, SPEC 15.6.1, 15.6.5: the well-formedness of a borrow of a complete local Place, the body's obligation, which its finite
-        // Origin proves without premises. So it serves only a request of the body that declares the local, never its own declaration;
-        // a nested body or signature (a nested or anonymous function's, a Function Type's) has only its own premises, the local's
-        // Origins being fixed there (SPEC 15.2.2, 15.3.4). A comparison is judged from premises alone, except that a relation requiring
-        // an Origin to outlive a Borrow of a local of the body also follows from every Origin stored in that local (SPEC 15.3.7, 15.6.1;
-        // PLAN G491; the owner's 「(b)にする」 and 「(a)」): so there R5 starts only from the request's shorter end, through the Places its
-        // stored Origins introduce, and EntailsOrigin judges a meet operand by operand.
-        this.AddPlacePremises(environment, 0);
+        this.AddProjectionPremises(environment);
     }
 
+    // R5, SPEC 15.6.1, 15.6.5, a request's alone (BeginRequest): the well-formedness of a borrow of a complete local Place, the body's
+    // obligation, which its finite Origin proves without premises: every such Place of the use's own body among the graph's expressions adds its
+    // stored Origins, including Places that those Origins introduce, so the closure applies R5 at every expression it reaches. So it serves
+    // only a request of the body that declares the local, never its own declaration; a nested body or signature (a nested or anonymous
+    // function's, a Function Type's) has only its own premises, the local's Origins being fixed there (SPEC 15.2.2, 15.3.4). A comparison is
+    // judged from premises alone, except that a relation requiring an Origin to outlive a Borrow of a local of the body also follows from
+    // every Origin stored in that local (SPEC 15.3.7, 15.6.1; PLAN G491; the owner's 「(b)にする」 and 「(a)」): so there R5 starts only from
+    // the request's shorter end, through the Places its stored Origins introduce, and EntailsOrigin judges a meet operand by operand.
     // The one choice of R5's form (PLAN G1082), over the nodes from `from`: outside a comparison at every node it was not applied to
     // (AddLocalPlacePremises); in one from the request's shorter end, then J1 over the nodes from `from` (AddComparisonPlaces).
     private void AddPlacePremises(OriginPremiseEnvironment environment, int from)
@@ -758,7 +764,7 @@ public sealed partial class Binding
         // stored premises).
         for (var node = from; node < closure.NodeCount; node++)
         {
-            this.AddProjectionPremises(environment, node);
+            this.AddProjectionPremises(environment);
             if (!closure.IsPlace(node) && this.LocalRegionOf(environment, node, body) is { } named)
             {
                 this.AddRegionBounds(environment, named, node);
@@ -772,7 +778,7 @@ public sealed partial class Binding
         var body = PremiseSignature(environment.Use);
         for (var closure = environment.Closure; environment.LocalPlaces < closure.NodeCount; environment.LocalPlaces++)
         {
-            this.AddProjectionPremises(environment, environment.LocalPlaces);
+            this.AddProjectionPremises(environment);
             if (this.LocalPlaceType(environment, environment.LocalPlaces, body) is { } stored)
             {
                 this.AddStoredPremises(environment, stored, environment.LocalPlaces, OriginPremiseRule.LocalPlace);
@@ -1056,6 +1062,9 @@ public sealed partial class Binding
         // Outside a comparison, the nodes R5 was applied to, in order (AddLocalPlacePremises).
         internal int LocalPlaces { get; set; }
 
+        // The nodes the law of a projection was applied to, in order (AddProjectionPremises).
+        internal int Projections { get; set; }
+
         // A session environment's Origin state (originStateVersion) when it was built.
         internal int Version { get; set; }
 
@@ -1080,7 +1089,7 @@ public sealed partial class Binding
             this.Comparison = default;
             this.Shorter = null;
             this.Places.Clear();
-            this.LocalPlaces = 0;
+            (this.LocalPlaces, this.Projections) = (0, 0);
             this.Base = default;
         }
     }

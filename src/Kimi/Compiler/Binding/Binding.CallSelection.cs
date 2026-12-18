@@ -434,7 +434,7 @@ public sealed partial class Binding
     {
         ref readonly var row = ref evaluation.Evaluated[index];
         var function = (FunctionKoto)row.Symbol!.Declaration;
-        var pattern = function.IsConstructor && row.DeclaringType is not null ? this.SelfType(row.DeclaringType.Symbol!) : HirTables.Symbol(function)!.Type;
+        var pattern = this.ResultPattern(function);
         return pattern is null || OwnerResult(this.Solution(evaluation, index, function, row.DeclaringType).Type(pattern) ?? pattern);
     }
 
