@@ -243,8 +243,8 @@ public sealed partial class Binding
     // projection (one with an abstract part, or a binding whose evidence is not ready yet) stays a projection; one that finally names no
     // Type, whatever its subject and reason (SPEC 8.3.3 so ends an expanding or cyclic specification), makes the part null. A part
     // without an abstract part is its own result, and a projection is completed after its components, so a subject that is itself a
-    // projection is completed first. A projection is resolved in the scope of the owner's `declaration`, where PrepareStorage binds its
-    // parts. A part's result depends on the part alone in one query (its declaration fixed), so each distinct part is completed once
+    // projection is completed first. A projection is resolved in the scope of the owner's `declaration`, where its parts are
+    // bound. A part's result depends on the part alone in one query (its declaration fixed), so each distinct part is completed once
     // (DECISIONS BU-19, BU-55). PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the completion runs in a site frame at that declaration where
     // none is open, so a Type past the limit it forms outside the projections' proofs is refused there.
     private BoundType? CompleteProjections(BoundType part, Koto declaration)
@@ -487,11 +487,9 @@ public sealed partial class Binding
                         this.Fail(member, BindingFailure.InvalidTypeFormation);
                     }
 
-                    if (field.TypeKoto is not null)
-                    {
-                        this.BindType(syntax, scope);
-                    }
-                    else
+                    // SPEC 15.3.2 (DECISIONS R7-M422 L1; PLAN G2426): a written Type is its header's, formed before the formations are
+                    // published; a formation root its header failed is never formed again here, where no publication reads its rows.
+                    if (field.TypeKoto is null)
                     {
                         this.BindNode(field, scope);
                     }

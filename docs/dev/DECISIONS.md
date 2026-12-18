@@ -10698,6 +10698,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     splits a literal's binding into its Type (`BindConcreteClosure`) and its checks (`BindClosureChecks`). So for every literal it
     covers a re-entry is a SPEC 11.6 cycle and Error is final. ResultPremises' `Definition(FunctionKoto)` is `CalleeDefinition`, so
     `Definition` has one meaning.
+    Amended by R7-M432: a stored Property's left bodies and accessors bind with the bodies (`BindStoredParts`), not in `BindVariableCore`, and an inferred stored Property's header binds after `PublishFormations`.
     - **Q13 rule 2 exception** (the owner's O-472 (a), widened to every capturing closure literal by O-475 (a), 11-21; G812 rulings
       178, 181): a capturing closure literal of an inferred Property's initializer (a written non-empty capture list, or none and a
       binding visible at the literal that its body can capture) keeps its body in the header frame, so a re-entry through that body
@@ -12269,6 +12270,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     C1); a Closure-body local borrowing a capture or a Closure parameter demands its literal's environment (BU-265, F's G230H-5
     (i)); one whose literal's environment is not ready (an omitted parameter Type, or an entry whose source the pass has not
     bound) rests and binds at its statement (BU-265's not-ready item; Edit 6's class).
+    Amended by R7-M432: a body function's header (a nested, accessor-body or Closure-body function) binds after `PublishFormations`, not in the header loop; a root function's stays a declaration header.
   - Moves (labels from SPEC before the runs; A5 oracle on the stack's head (5791a84df0): 1,764/1,764 rows, 0 record differences),
     each acceptance move named (Q13 1). Valid programs newly accepted, dev's Language records removed (class 3): a_fwd_par,
     a_two_par, a_clause, t4_q, t4_fwd_ok, acc_self, clo_cap, clo_cap_om and clo_par (the last three with BU-265), and F's G230H-10
@@ -34507,7 +34509,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     §5, design-r3 §2 and §7.3; M's o757 rulings 21, 24.3; SPEC 15.3.2, 15.3.3, 15.6.1, 8.5.4). `FormationOwner` decides which written Types
     are formation roots (`FormationRoot`: a Field's (instance storage), payload's or associated specification's declared Type, a where
     clause's requirement other than a conformance `Self is C`, a base Type; outside a nested Function Type; a conformance argument's and a
-    Field initializer's are none). `PublishFormations` runs once before every signature and body and repeats while a formation grew;
+    Field initializer's are none). `PublishFormations` runs once, after the declaration headers (a root function's included) and before every body (R7-M432's order: declaration headers, publication, inferred stored Property headers, storage, slots, body functions' Constraints and headers, bodies; a body function is one a definition's body declares), and repeats while a formation grew (amended by R7-M432);
     `MoveFormationRows` is `OriginDeclaration.FormationRows`' one writer, and a formation is a set (`Holds`). A row is published only over
     the Type's own Origins (`FormationRow`: an Origin of the owner or of an enclosing container, or the owned atom of a Type parameter one of
     them declares; a row over another owned atom rests on its projection's record; another declaration's slot is `InternalInvariant_Kd`),
@@ -34873,6 +34875,37 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     md-, fn-na-i), each a native leak on commit 2 (`g2227b/build/state.md`).
   - **Rejected:** keeping every part of the split (`getter-fix.patch`): it loses letom-o-v, varom-o-v and chain8-v; FixedRelation reading an
     equality's value (EqualValue): it closes none of the getter rows.
+- **R7-M432 No body binds before its Types' formations are published** (Front, 2026-12-17; PLAN G2426, G1973; amends R7-M422 C1's base, BU-264's Exposure and BU-237; Major, an acceptance mover; Q-1331, D-1977) SPEC 15.3.2, 15.3.3, 15.3.4, 9.3, 11.6.
+  - **Cause:** `PublishFormations` ran after four steps that bind bodies. Their uses owed none of a Type's formation rows, and a later body assumed the rows published: a native read of a dead local through each route.
+    - E4: a body function's Constraints in `BindConstraints`;
+    - E1: a body function's header in the header loop;
+    - E2: an inferred stored Property's initializer in its header;
+    - E3: an inferred Field's left bodies and accessors in `PrepareStorage`.
+  - **Rule (B): publication precedes every body.** `BindDeclarations` runs, in order:
+    1. the declaration headers;
+    2. `PublishFormations`;
+    3. the inferred stored Properties' headers (`HeaderRank`'s `InferredRank`, the test `inferringHeader` reads);
+    4. `PrepareStorage`;
+    5. `ComputeSlotProperties`;
+    6. a body function's Constraints (`BindBodyFunctionConstraints`, through `BindFunctionConstraints`, in the state BindConstraints leaves: projections normalized as they bind, scopes' Contract premises expanded, the projections' access validated) and header (`BodyRank`: `DeclaringBody.Definition`, a function declared in a function's, a Closure's or an accessor's body).
+
+    A root function's header and Constraints are declaration headers (they stay before the publication). **Open (class 1, PLAN G2437):** a root function's header or Constraint that demands a startup document's top-level local reads that local's Types before the publication (E1/E4 at plain top level and in top-level inner blocks; rfh-i, rfc-i, rfk-i, rfe-i, rfa-i, rft-i accepted as on dev). Moving root functions into BodyRank (`DeclaringBody.IsBody`) moved every root function's Constraints into `BindBodyFunctionConstraints` and failed 59 whole-suite rows, so the route is left to the rank test's owner or G2427's backstop (O-808 (a): no native route; nrb1-i, nrb4-i and nrb10-i are refused at the loan check, nrt1-v reads the live value).
+
+    A stored Property's left bodies and accessors bind with the bodies (`BindStoredParts`). `HeaderRank` is the one rank function; `BindHeader` takes no rank. A written Type is its header's alone: `PrepareStorage` does not bind a stored Field's written Type again, since a root that its header held would be formed a second time (the form R7-M422 L1 rejects; rf-fi-v).
+  - **The order is the rule; no guard.** A guard at the formation read (`RequirePublishedFormation`, and the re-scoped attempt's `FormationRowsAt` limit) is rejected: it turns V programs into limits (a read that already saw its final formation, root-v), cannot sit at one read (`StatesClauses`' static exit and `NextClause`'s `Completed` test pass before it), and records per reader node, not per limit (the first attempt's c9 to c11, local ref `f-g2426-c9c11`, kept for G2427). The backstop for a read before the publication by no ordered step is G2427's note at the one formation read, which fails the read only if the formation grows afterwards (PLAN G2427).
+  - **Removed:** the slot fixed point's function and accessor arms (no reader takes their slot facts); `BindVariableCore`'s binding of a stored Property's parts.
+  - **Rejected:**
+    - (A) publishing before :264, because the steps that bind the publication's inputs also host E1, E2 and E4;
+    - forming an early body's rows again at publication (a replay outside its binding);
+    - the reader demanding the formation (a whole-pass walk inside trials; G74's throw).
+  - **Not this rule:** an inferred Field's conditions are no formation root (`FormationRoot`). Publishing them would need the initializer, a body, before the publication, so it is its own unit (E5, PLAN G2427, class 3).
+  - **Moves (labels from SPEC, the new ones blind; dev d84242c00 against 54834d739 on 24,193 unit programs: 223, `artifacts/units/c1-early/fix-rf/moves-all.tsv`):** 74 invalid programs refused, 68 valid ones accepted, 81 record moves on programs that stay refused; no valid program lost, no invalid one opened. Four lose a Loan record and are counted, not called dependent: loan-{acc,e1,e1let,left}-i. The design's own rows among them:
+    - **class 1, 39 rows:** the attack's 17, RS-F9b's 16, RS-F9's cause C (5) and gen1-i (the generator gate's finding: dev accepted it through E1; its twin without the local function, gen1n-i, is refused on both; blind label I for both);
+    - **class 3, 26 rows;**
+    - **class 4, 7 rows:** e1nat-i, n3conv-i, left-i, acc-i, c1noin-i, lcapw-i, acapw-i;
+    - **suite rows:** MirOriginsTest.Meets.cs:177 gains SPEC's own independent record at u (counted); its twin with `origin q outlives y` (a V test row before) is I, a class-1 closing (the 40th) under M's Q23 consent, listed as a newly invalid test program;
+    - **V losing support (O-678):** none; the root route's V twins (rc1t-v, rfh-v, rfk-v, rfe-v, rfa-v, rft-v, root-v) stay accepted.
+    - Every row is listed in `c1-early/design.md` §Prototype. lcap-v and acap-v are V by the reading that a capture keeps its written `k.s` (SPEC 15.6.5).
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
