@@ -338,7 +338,6 @@ other cell); an edit of them lands in a window, whose Session runs them, and one
 | `Ownership.VirtualEffectBound` | `UnsatisfiedEffectBound_Kd` | A4 (a virtual function) | none |
 | `Ownership.CallableEffectBound` | `UnsatisfiedEffectBound_Kd` | A4 (a selected Callable binding) | none |
 | `Ownership.PlatformStatic` | `UnsatisfiedEffectBound_Kd` | A4 (a platform member) | none |
-| `Ownership.SpecializationBound` | `IncompatibleContractImplementation_Kd` | A5 (a specialization's body past its original's contract read abstract, SPEC 8.13.2) | none |
 | `Ownership.ComparisonLoanConflict` | `ComparisonLoanConflict_Kd` | A5 | `Anchor`, `Use`, `Store`, `Reservation`, `EffectWrite`, `EffectUnknown`, `EffectRead`, `Evaluated`, `Cause` |
 | `Ownership.ComparisonLoanConflict` | `CallReservationConflict_Kd` | A5 | `Anchor`, `Use`, `Store`, `Reservation`, `EffectWrite`, `EffectUnknown`, `EffectRead`, `Evaluated`, `Cause` |
 | `Ownership.ComparisonLoanConflict` | `CallActivationConflict_Kd` | A5 | `Anchor`, `Use`, `Store`, `Reservation`, `Evaluated`, `Cause` |
