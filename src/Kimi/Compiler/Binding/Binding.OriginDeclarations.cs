@@ -833,6 +833,71 @@ public sealed partial class Binding
         this.originStateVersion++;
     }
 
+    // SPEC 8.5.4, 15.6.1 (PLAN G2498): the domain of each associated Type that a signature's written Types apply (its inputs, the result its
+    // definition assumes, the Types its where clause names) is a relation of its contract beside its clauses, formed here once, in its own
+    // Origins, so that each reader of a clause assumes, proves, keeps and owes it as one, substituted as a relation: the binding that a
+    // use's Type arguments select need not name the Origins that it relates. One pass over the named signatures, after the headers and
+    // before any comparison, inheritance or body reads a relation; a Closure literal's parts stay abstract in the one body that forms it.
+    private void StateDomains()
+    {
+        for (var i = 0; i < this.nodes.Count; i++)
+        {
+            if (this.nodes[i] is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto)
+            {
+                this.StateDomains(this.nodes[i]);
+            }
+        }
+    }
+
+    // One signature's domains. An application among a nested signature's inputs counts as one outside it (SPEC 15.6.1): once a use's
+    // substitution has resolved it, no call of the callable can see its domain. One directly in a nested signature's result states
+    // nothing: it is proven where it is written (SPEC 15.3.4).
+    private void StateDomains(Koto signature)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion); // Each part once outside (bit 1) and once in a nested result (bit 2).
+        try
+        {
+            for (var i = 0; i < InputCount(signature); i++)
+            {
+                State(this.BoundInputType(signature, i), true);
+            }
+
+            State(AssumedResult(signature), true);
+            if (this.scopes.GetValueOrDefault(signature)?.Constraints is { } clauses)
+            {
+                foreach (var fact in clauses.DirectFacts)
+                {
+                    State(WhereType(fact), true);
+                }
+            }
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+
+        void State(BoundType? type, bool outside)
+        {
+            if (type is not { NamesAssociatedProjection: true } || !FirstVisit(this.visitedParts, type, query, outside ? (byte)1 : (byte)2))
+            {
+                return;
+            }
+
+            var cursor = outside && type.Kind == BoundTypeKind.AssociatedProjection && type.OriginArguments.Count != 0 ? ClausesOf(type) : default;
+            while (this.NextClause(type, ref cursor, signature, out var domain))
+            {
+                var declaration = this.FormationDeclaration(signature);
+                declaration.Forming.Relations.Add(domain with { Longer = this.ResolveOrigin(domain.Longer, declaration), Shorter = this.ResolveOrigin(domain.Shorter, declaration), Domain = true });
+                this.originStateVersion++;
+            }
+
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                State(type.Components[i], type.Kind == BoundTypeKind.Function ? i == 0 : outside);
+            }
+        }
+    }
+
     // Equalities are substitutions before result defaulting. Revisit equations after each substitution so chains are independent of
     // clause order. A local's slots are its regions (DECISIONS R8-M56) and its clause a check that assumes nothing (SPEC 15.3.3): an
     // equality of an unfixed slot (for a local, an Unbound Origin: Flexibility above 0) with an Origin that is no unfixed slot

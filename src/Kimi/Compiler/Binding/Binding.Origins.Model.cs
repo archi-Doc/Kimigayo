@@ -739,5 +739,8 @@ public sealed partial class Binding
 
     // A clause (Syntax its OriginRelationKoto, every case) or a formation row (Syntax the stored Type's layer node, Condition its Semantics
     // cases in its declaration's pair binders, SPEC 15.6.5).
-    internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default);
+    // `Domain`: a condition of an associated Type that a signature's written Types apply (StateDomains), no clause of the signature: every reader
+    // takes it as one, but a call's solve takes it as the well-formedness that it is (CollectDeclaredRelations), retention's untie leaves it
+    // out (TieLeavesOut) and SPEC 15.5's fact does not read it (AddStatedPremises).
+    internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, bool Domain = false);
 }

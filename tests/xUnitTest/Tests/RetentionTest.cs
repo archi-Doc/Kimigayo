@@ -1286,6 +1286,21 @@ public sealed partial class RetentionTest
             "func u(c: uniq/i32 during q, m: Mk<ref/bool during q> during w, a: ref/bool during q, d: ref/bool during w) -> i32\n    origin q outlives w\n" +
             (live ? string.Empty : "    c@follow = 5\n") + "    let r = g(c, m, a, d)\n" + (live ? "    c@follow = 5\n" : string.Empty) + "    return r@follow\npublic func main() => ()\n"));
 
+    // A call through a Function Item reads its function's clauses and the Types that its where clause names under the Item's substitution, and
+    // nothing of the Type that declares it (SPEC 15.6.4; PLAN G2498): `T outlives static` keeps the borrow that `b` holds. Fail-before on
+    // edf248bef: the write was accepted.
+    [Theory]
+    [InlineData("g<ref/i32 during q, Mk<ref/i32 during q> during static>", true)]
+    [InlineData("g<ref/i32 during q, Mk<ref/i32 during q> during static>", false)]
+    [InlineData("g", true)]
+    [InlineData("g", false)]
+    public void AnItemsWhereTypesRelateItsCallsOrigins(string callee, bool live)
+        => Assert.Equal(live ? "ComparisonLoanConflict_Kd c@follow = 5" : string.Empty, MirBorrowsTest.Records("contract Mark<E>\nstruct Mk<Y> {c}\n    Self is Copy\n    Self is Mark<ref/Y during c>\n    public init() => ()\n" +
+            "func g<T, K>(k: K, t: ref/T) -> ref/i32 during static\n    K is Mark<ref/T during static>\n    return $abort(\"x\")\n" +
+            "func u(c: uniq/i32 during q, k: Mk<ref/i32 during q> during static) -> i32\n    origin q outlives static\n" + (live ? string.Empty : "    c@follow = 5\n") +
+            $"    let b: ref/i32 during q = c@follow@ref\n    let f = {callee}\n    let r = {(callee == "g" ? "g" : "f")}(k, b@ref)\n".Replace("    let f = g\n", string.Empty) +
+            (live ? "    c@follow = 5\n" : string.Empty) + "    return r@follow\npublic func main() => ()\n"));
+
     // SPEC 15.6 Holders ("tied to an argument only where 15.6.4 lets it retain that argument"): such a Type ties nothing, as no value of it is an
     // argument: the result stays untied, so what is stored through it keeps its Loan past the holder, whatever relation the clause gives
     // (M's review of G2479). Fail-before on 3f3866150: the result counted as tied to `x`, and `m.append` was accepted (77 for 5, native).

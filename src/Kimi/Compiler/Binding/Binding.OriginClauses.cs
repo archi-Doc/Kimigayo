@@ -546,10 +546,14 @@ public sealed partial class Binding
         this.obligations.RemoveRange(remaining, this.obligations.Count - remaining);
     }
 
-    // Whether the published premises at the row's use entail its relation, both ways for an equality.
+    // Whether the published premises at the row's use entail its relation, both ways for an equality. A row at a written Function Type or
+    // a literal is its inputs' (ClauseObligationPart), judged where it stands, outside the premises that its own inputs give (SPEC 15.6.1).
     private bool PublishedPremise(BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
-        => this.ProvesOriginOutlives(longer, shorter, row.Use, this.formingBody, default(CallableInstance), row.Condition) &&
-            (!row.Equality || this.ProvesOriginOutlives(shorter, longer, row.Use, this.formingBody, default(CallableInstance), row.Condition));
+    {
+        var use = row.Use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? row.Use.Parent! : row.Use;
+        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, default(CallableInstance), row.Condition) &&
+            (!row.Equality || this.ProvesOriginOutlives(shorter, longer, use, this.formingBody, default(CallableInstance), row.Condition));
+    }
 
     // The clauses of one completed declaration that proof alone does not establish, taken by their owner's part.
     private void ValidateOriginRelations(OriginDeclaration declaration)

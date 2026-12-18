@@ -349,8 +349,20 @@ public sealed partial class Binding
             var shorter = Project(relation.Shorter);
             inference.Discover(longer, 0);
             inference.Discover(shorter, 0);
-            inference.Add(longer, shorter);
             AddStaticClause(inference.StaticClauses, longer, shorter, relation.Equality, relation.Syntax);
+            if (relation.Domain)
+            {
+                // SPEC 15.6.4 step 3, 8.5.4 (PLAN G2498): a written Type's own condition shortens the solution as an input's well-formedness does.
+                BoundOrigins(inference, (longer, false, shorter, false), result: false);
+                if (relation.Equality)
+                {
+                    BoundOrigins(inference, (shorter, false, longer, false), result: false);
+                }
+
+                continue;
+            }
+
+            inference.Add(longer, shorter);
             if (relation.Equality)
             {
                 inference.Add(shorter, longer);

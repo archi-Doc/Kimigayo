@@ -401,6 +401,10 @@ public sealed partial class Binding
         {
             this.ParameterSymbol(function, i).Type = open.Input(i) && function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType }
                 ? null : HirTables.TypeOf(function.Parameters[i].Type);
+            if (this.ParameterSymbol(function, i).Type is { } input)
+            {
+                this.AddTypeClauseObligations(input, function, 2); // SPEC 15.6.1: what its applied associated Types need counts as outside the literal.
+            }
         }
 
         // Formed once the header's inputs and Origin declaration are complete: its proof reads the signature's own inputs.

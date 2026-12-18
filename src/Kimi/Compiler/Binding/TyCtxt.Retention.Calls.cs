@@ -602,7 +602,7 @@ internal sealed partial class TyCtxt
         }
 
         this.InstanceParts(inputs, signature.Components[1], null, held);
-        return binding.Retains(owner, inputs, signature.Components[1], null, HeldType(core), this.Records(core.Symbol!, Binding.OriginBinder(owner), held), new(scope, held));
+        return binding.Retains(owner, inputs, signature.Components[1], null, key.Types, HeldType(core), this.Records(core.Symbol!, Binding.OriginBinder(owner), held), new(scope, held));
     }
 
     // SPEC 15.6.4, O-840 (A) (PLAN G2301): the list of what the contract of `definition` hands its body (retentionBounds, complete:
@@ -657,7 +657,7 @@ internal sealed partial class TyCtxt
         }
 
         this.InstanceParts(inputs, result, types?.Declaring, held);
-        return binding.Retains(declaration, inputs, result, types, null, this.Records(callee, Binding.OriginBinder(declaration), held), new(scope, held));
+        return binding.Retains(declaration, inputs, result, types, types, null, this.Records(callee, Binding.OriginBinder(declaration), held), new(scope, held));
     }
 
     // SPEC 8.2.3 (PLAN G986, G2278): the premise scope a callee's instance is read under, one rule for its four sources (a call's Subst, an

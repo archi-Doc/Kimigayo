@@ -136,7 +136,8 @@ public sealed partial class Binding
     // region its premises name is read at its value (AddRegionMeet), for every callee. `held`: the instance that holds a Value callee
     // (TyCtxt.HeldType; null on the declared path), read by ExtractHeldPremises, which enters its premises as an input's and reads the
     // walk under it; never one of `inputs`, the declaring Type (types?.Declaring) or its Origins
-    // (Instantiation). `bounds`: HandedSignatures' callables and declared parts, each instantiated as its inputs (its Signature, TyCtxt's
+    // (Instantiation). `clauses`: the Subst its own clauses and the Types its where clause names are read under: `types`, or an Item's (a
+    // Closure states none). `bounds`: HandedSignatures' callables and declared parts, each instantiated as its inputs (its Signature, TyCtxt's
     // HandedInstances) beside its declared signature, then the parts of the instance's Types no entry's Signature is (TyCtxt.InstanceParts,
     // Declared null); the subjects of those walks (TyCtxt.HandedSubjects, the same query's) begin the computation's (retentionPast).
     // `view`: the instantiated reading (TyCtxt.Retains): the scope TyCtxt read the instance under (TyCtxt.InstanceScope) and the view's
@@ -146,6 +147,7 @@ public sealed partial class Binding
         ReadOnlySpan<BoundType> inputs,
         BoundType result,
         Subst? types,
+        Subst? clauses,
         BoundType? held,
         ReadOnlySpan<HandedCallable> bounds,
         RetentionView view)
@@ -171,7 +173,8 @@ public sealed partial class Binding
             this.CollectOriginResolvers(environment);
             this.OwnPremises(environment, callee, inputs, result, declaring);
             this.HandedPremises(environment, use, bounds);
-            this.AddClausePremises(environment, use, types);
+            this.AddClausePremises(environment, use, clauses);
+            this.AddStatedPremises(environment, use, clauses, OriginPremiseRule.Associated);
             this.AddConstraintPremises(environment, callee, types);
             if (this.retentionLimit)
             {
@@ -233,6 +236,7 @@ public sealed partial class Binding
             this.OwnPremises(environment, null, inputs, result, null);
             this.HandedPremises(environment, callee.Binder, bounds);
             this.AddClausePremises(environment, callee.Binder, callee.Types);
+            this.AddStatedPremises(environment, callee.Binder, callee.Types, OriginPremiseRule.Associated);
             if (callee.Types is { } types)
             {
                 this.AddConstraintPremises(environment, callee.Binder, types); // A Function value's, an abstract F's and a destruction's state none.
@@ -718,7 +722,16 @@ public sealed partial class Binding
         }
 
         this.AddWherePremises(environment, binder, types, OriginPremiseRule.Associated);
-        if (!this.originDeclarations.TryGetValue(binder, out var declaration) || !declaration.Completed)
+        this.AddStatedPremises(environment, binder, types, OriginPremiseRule.Declaration);
+    }
+
+    // The relations of `binder`'s contract under one rule, substituted as AddClausePremises states: its clauses (Declaration), or the domains of
+    // the associated Types that its signature applies (Associated, which the untie leaves out; StateDomains, PLAN G2498). SPEC 15.5's fact
+    // reads the clauses alone (LendingPremisesOf): a relation that its exclusive lender lasts by excuses a position (PLAN G2490), and the
+    // domains outside a nested signature reach it by the Types that apply them.
+    private void AddStatedPremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types, OriginPremiseRule rule)
+    {
+        if (binder is null || !this.originDeclarations.TryGetValue(binder, out var declaration) || !declaration.Completed)
         {
             return;
         }
@@ -726,8 +739,11 @@ public sealed partial class Binding
         var substitution = SubstitutionOf(binder, types?.Declaring, default, default);
         foreach (var relation in declaration.Relations)
         {
-            var longer = this.Substitute(relation.Longer, substitution);
-            this.AddPremise(environment, longer, this.Substitute(relation.Shorter, substitution), relation.Equality, OriginPremiseRule.Declaration, BorrowPattern.None);
+            if (relation.Domain == (rule == OriginPremiseRule.Associated))
+            {
+                var longer = this.Substitute(relation.Longer, substitution);
+                this.AddPremise(environment, longer, this.Substitute(relation.Shorter, substitution), relation.Equality, rule, BorrowPattern.None);
+            }
         }
     }
 
