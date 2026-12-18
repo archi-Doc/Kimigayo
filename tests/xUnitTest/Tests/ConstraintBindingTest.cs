@@ -179,6 +179,10 @@ public class ConstraintBindingTest
     private const string PutGet = Put + "contract Get<T>\n    func get<U>(self: ref/Self, u: U) -> T\n        U is T\n";
     private const string Run = "group M\n    public func run";
 
+    // PLAN G2582's programs: a top-level `let` local w2 over the Borrow of `one`, and the statement printing the call's result.
+    private const string W2 = "let one: i32 = 1\nlet w2 = one@ref\n";
+    private const string PrintW = "Console.writeLine(\"\\(w)\")\n";
+
     // The owner's O-44: a conformance reads no signature's formation, so a declaration that fails after the bodies keeps its own record and fails
     // no conformance naming it. LateAssociated's goes through the binding's own formation (R7-V5's S3). DECISIONS Q13 for the removed records.
     // PLAN G464 (SPEC 15.6.4 step 3, 8.2.3, 23.1.2; DECISIONS Q13, dependent): a call no longer forms its instantiated inputs, so a failed
@@ -931,6 +935,65 @@ public class ConstraintBindingTest
         }
 
         static string Records(Compilation c) => string.Join(" | ", c.Binding.Issues.Select(static x => $"{x.Code}@{x.Node.Akind}").Order());
+    }
+
+    // SPEC 15.6.5, 15.3.4, 8.2.3, 10.1 step 5 (PLAN G2582): a Constraint judgment opened at a node in the body its scope judges reads what
+    // it judges there, as the call reads its evidence: a callee's clause naming a `let` local of the caller's body (w2), the owner, own
+    // slot, result and occurrence Types it forms, each `let` region read as its value. So each V route's identity names one Origin on
+    // both sides (accepted; UnprovenConstraint_Kd at the call before), whatever carries V: an Option, a bare slot, a Tuple, a nested
+    // Option, a struct slot, a join, a generic body's nested callee, a nested callee over a parameter's value, a Contract argument, an
+    // array literal beside a single part, a written occurrence, an expected owner or result, and a negation that now refutes and
+    // selects the other candidate. Each I twin equates a finite Borrow Origin with a fixed one, which no reading equates: its record
+    // stays at the call (not-only-i: the refuted negation leaves no candidate, Q13). The controls were accepted before and stay so: an
+    // array literal's and an explicit Type argument's unread evidence (design §5 (e)), a join over a parameter's value, and a nested
+    // function's own check (acc2-sigb-v: its signature projection needs its premise `origin w2 outlives q`; a declaration reads nothing).
+    [Theory]
+    [InlineData(W2 + "let w = pick(Option<ref/i32 during w2>.None)\nfunc pick<V>(v: Option<V>) -> i32\n    V is (ref/i32 during w2)\n    return 0\n" + PrintW, "")] // top-opt-v
+    [InlineData(W2 + "let w = pick(Option<ref/i32 during w2>.None)\nfunc pick<V>(v: Option<V>) -> i32\n    V is (ref/i32 during static)\n    return 0\n" + PrintW, "UnprovenConstraint_Kd 3:9")] // top-opt-i
+    [InlineData(W2 + "let w = pick(w2)\nfunc pick<V>(v: V) -> i32\n    V is (ref/i32 during w2)\n    return 0\n" + PrintW, "")] // top-bare-v
+    [InlineData(W2 + "let w = pick(w2)\nfunc pick<V>(v: V) -> i32\n    V is (ref/i32 during static)\n    return 0\n" + PrintW, "UnprovenConstraint_Kd 3:9")] // top-bare-i
+    [InlineData(W2 + "let w = pick((w2, 1))\nfunc pick<V>(t: (V, i32)) -> i32\n    V is (ref/i32 during w2)\n    return 0\n" + PrintW, "")] // top-tup-v
+    [InlineData(W2 + "let w = pick((w2, 1))\nfunc pick<V>(t: (V, i32)) -> i32\n    V is (ref/i32 during static)\n    return 0\n" + PrintW, "UnprovenConstraint_Kd 3:9")] // top-tup-i
+    [InlineData(W2 + "let w = pick(Option<Option<ref/i32 during w2>>.None)\nfunc pick<V>(v: Option<Option<V>>) -> i32\n    V is (ref/i32 during w2)\n    return 0\n" + PrintW, "")] // top-nest-v
+    [InlineData(W2 + "let w = pick(Option<Option<ref/i32 during w2>>.None)\nfunc pick<V>(v: Option<Option<V>>) -> i32\n    V is (ref/i32 during static)\n    return 0\n" + PrintW, "UnprovenConstraint_Kd 3:9")] // top-nest-i
+    [InlineData("struct Box<E>\n    public let e: E\n    public init(e: E) => self.e = e@move\nlet one: i32 = 1\nlet w2 = one@ref\nlet w = pick(Box<ref/i32 during w2>.init(w2))\nfunc pick<V>(b: Box<V>) -> i32\n    V is (ref/i32 during w2)\n    return 0\n" + PrintW, "")] // top-box-v
+    [InlineData("struct Box<E>\n    public let e: E\n    public init(e: E) => self.e = e@move\nlet one: i32 = 1\nlet w2 = one@ref\nlet w = pick(Box<ref/i32 during w2>.init(w2))\nfunc pick<V>(b: Box<V>) -> i32\n    V is (ref/i32 during static)\n    return 0\n" + PrintW, "UnprovenConstraint_Kd 6:9")] // top-box-i
+    [InlineData("let one: i32 = 1\nlet c: bool = true\nlet w2 = one@ref\nlet w = pick(if c => w2 else => w2)\nfunc pick<V>(v: V) -> i32\n    V is (ref/i32 during w2)\n    return 0\n" + PrintW, "")] // top-join-v
+    [InlineData("let one: i32 = 1\nlet c: bool = true\nlet w2 = one@ref\nlet w = pick(if c => w2 else => w2)\nfunc pick<V>(v: V) -> i32\n    V is (ref/i32 during static)\n    return 0\n" + PrintW, "UnprovenConstraint_Kd 4:9")] // top-join-i
+    [InlineData("func g<T>(t: T) -> i32\n    T is i32\n    let one: i32 = 1\n    let w2 = one@ref\n    func pick<V>(v: Option<V>) -> i32\n        V is (ref/i32 during w2)\n        return 0\n    return pick(Option<ref/i32 during w2>.None)\nlet k: i32 = 1\nConsole.writeLine(\"\\(g(k))\")\n", "")] // gen-opt-v
+    [InlineData("func g<T>(t: T) -> i32\n    T is i32\n    let one: i32 = 1\n    let w2 = one@ref\n    func pick<V>(v: Option<V>) -> i32\n        V is (ref/i32 during static)\n        return 0\n    return pick(Option<ref/i32 during w2>.None)\nlet k: i32 = 1\nConsole.writeLine(\"\\(g(k))\")\n", "UnprovenConstraint_Kd 8:12")] // gen-opt-i
+    [InlineData("func g(p: ref/i32) -> i32\n    let w2 = p\n    func pick<V>(v: Option<V>) -> i32\n        V is (ref/i32 during w2)\n        return 0\n    return pick(Option<ref/i32 during p>.None)\nlet one: i32 = 1\nConsole.writeLine(\"\\(g(one@ref))\")\n", "")] // fn-opt-v
+    [InlineData("func g(p: ref/i32) -> i32\n    let q: i32 = 2\n    let w2 = q@ref\n    func pick<V>(v: Option<V>) -> i32\n        V is (ref/i32 during p)\n        return 0\n    return pick(Option<ref/i32 during w2>.None)\nlet one: i32 = 1\nConsole.writeLine(\"\\(g(one@ref))\")\n", "UnprovenConstraint_Kd 7:12")] // fn-opt-i
+    [InlineData("contract Holds<A>\nstruct Box<E>\n    Self is Holds<E>\n    public let e: E\n    public init(e: E) => self.e = e@move\nlet one: i32 = 1\nlet w2 = one@ref\nlet w = pick(Box<ref/i32 during w2>.init(w2))\nfunc pick<V>(v: V) -> i32\n    V is Holds<ref/i32 during w2>\n    return 0\n" + PrintW, "")] // ctr-box-v
+    [InlineData("contract Holds<A>\nstruct Box<E>\n    Self is Holds<E>\n    public let e: E\n    public init(e: E) => self.e = e@move\nlet one: i32 = 1\nlet w2 = one@ref\nlet w = pick(Box<ref/i32 during w2>.init(w2))\nfunc pick<V>(v: V) -> i32\n    V is Holds<ref/i32 during static>\n    return 0\n" + PrintW, "UnprovenConstraint_Kd 8:9")] // ctr-box-i
+    [InlineData(W2 + "let w = pick([w2, w2], w2)\nfunc pick<T, U>(a: Array<T>, b: U) -> i32\n    T is U\n    return 0\n" + PrintW, "")] // mix-arr-v
+    [InlineData(W2 + "let w = pick([w2, w2], w2)\nfunc pick<T, U>(a: Array<T>, b: U) -> i32\n    T is U\n    T is (ref/i32 during static)\n    return 0\n" + PrintW, "UnprovenConstraint_Kd 3:9")] // mix-arr-i
+    [InlineData("struct S<T> {h}\n    T is (ref/i32 during h)\n    public let t: T\n    public let r: ref/i32 during h\nfunc g(p: ref/i32) -> i32\n    let w2 = p\n    let s: Option<S<ref/i32 during w2> during w2> = .None\n    return 0\nlet one: i32 = 1\nConsole.writeLine(\"\\(g(one@ref))\")\n", "")] // occ-let-v
+    [InlineData("struct S<T> {h}\n    T is (ref/i32 during h)\n    public let t: T\n    public let r: ref/i32 during h\nfunc g(p: ref/i32) -> i32\n    let q: i32 = 2\n    let w2 = q@ref\n    let s: Option<S<ref/i32 during w2> during p> = .None\n    return 0\nlet one: i32 = 1\nConsole.writeLine(\"\\(g(one@ref))\")\n", "UnprovenConstraint_Kd 8:19")] // occ-let-i
+    [InlineData("struct P<A, B>\n    A is B\n    public let a: A\n    public let b: Option<B>\n    public init(a: A)\n        self.a = a@move\n        self.b = .None\nlet one: i32 = 1\nlet w2 = one@ref\nlet p: P<ref/i32 during w2, ref/i32 during w2> = P.init(w2)\nConsole.writeLine(\"\\(p.a@follow)\")\n", "")] // own-exp-v
+    [InlineData("struct P<A, B>\n    A is B\n    public let a: A\n    public let b: Option<B>\n    public init(a: A)\n        self.a = a@move\n        self.b = .None\nlet one: i32 = 1\nlet w2 = one@ref\nlet p: P<ref/i32 during w2, ref/i32 during static> = P.init(w2)\nConsole.writeLine(\"\\(p.a@follow)\")\n", "UnprovenConstraint_Kd 10:8 | UnprovenConstraint_Kd 10:54")] // own-exp-i
+    [InlineData("struct P<A, B>\n    A is B\n    public let a: A\n    public let b: Option<B>\n    public init(a: A)\n        self.a = a@move\n        self.b = .None\nfunc mk<A, B>(a: A) -> P<A, B>\n    A is B\n    return P<A, B>.init(a@move)\nlet one: i32 = 1\nlet w2 = one@ref\nlet p: P<ref/i32 during w2, ref/i32 during w2> = mk(w2)\nConsole.writeLine(\"\\(p.a@follow)\")\n", "")] // res-exp-v
+    [InlineData("struct P<A, B>\n    A is B\n    public let a: A\n    public let b: Option<B>\n    public init(a: A)\n        self.a = a@move\n        self.b = .None\nfunc mk<A, B>(a: A) -> P<A, B>\n    A is B\n    return P<A, B>.init(a@move)\nlet one: i32 = 1\nlet w2 = one@ref\nlet p: P<ref/i32 during w2, ref/i32 during static> = mk(w2)\nConsole.writeLine(\"\\(p.a@follow)\")\n", "UnprovenConstraint_Kd 13:8 | UnprovenConstraint_Kd 13:54")] // res-exp-i
+    [InlineData(W2 + "let w = pick(Option<ref/i32 during w2>.None)\nfunc pick<V>(v: Option<V>) -> i32\n    V is not (ref/i32 during w2)\n    return 1\nfunc pick<V>(v: Option<V>, tag: i32 = 0) -> i32 => 2\n" + PrintW, "")] // not-sel-v
+    [InlineData(W2 + "let w = pick(Option<ref/i32 during w2>.None)\nfunc pick<V>(v: Option<V>) -> i32\n    V is not (ref/i32 during w2)\n    return 1\n" + PrintW, "NoApplicableOverload_Kd 3:9")] // not-only-i
+    [InlineData(W2 + "let w = pick([w2, w2])\nfunc pick<V>(a: Array<V>) -> i32\n    V is (ref/i32 during w2)\n    return 0\n" + PrintW, "")] // top-arr-v
+    [InlineData(W2 + "let w = pick<ref/i32 during w2>(Option<ref/i32 during w2>.None)\nfunc pick<V>(v: Option<V>) -> i32\n    V is (ref/i32 during w2)\n    return 0\n" + PrintW, "")] // exp-opt-v
+    [InlineData("func g(p: ref/i32) -> i32\n    let c: bool = true\n    let w2 = p\n    func pick<V>(v: V) -> i32\n        V is (ref/i32 during p)\n        return 0\n    return pick(if c => w2 else => w2)\nlet one: i32 = 1\nConsole.writeLine(\"\\(g(one@ref))\")\n", "")] // join-val-v
+    [InlineData("contract C\n    associate Item\nstruct S<T> {h}\n    Self is C\n    associate Item is i32\n    public let d: ref/T during h\nfunc g(p: ref/i32) -> i32\n    let one: i32 = 1\n    let w2 = one@ref\n    func k(x: ref/i32 during q, c: (S<ref/i32 during w2> during q).Item) -> i32\n        origin w2 outlives q\n        return c\n    return k(w2, 1)\nlet n: i32 = 1\nConsole.writeLine(\"\\(g(n@ref))\")\n", "")] // acc2-sigb-v
+    public void AJudgmentAtAUseReadsItsBodysLetRegions(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
+
+    // PLAN G2582 (design §3, review C7): the precondition every route rests on: a callee's clause names the `let` local's region itself,
+    // the object whose published value a use in the local's body reads (RegionValueAtUse).
+    [Fact]
+    public void ACalleesClauseNamesTheLetLocalsRegion()
+    {
+        var c = MinimalEmissionTest.Analyze(W2 + "let w = pick(Option<ref/i32 during w2>.None)\nfunc pick<V>(v: Option<V>) -> i32\n    V is (ref/i32 during w2)\n    return 0\n" + PrintW);
+        var locals = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().ToArray();
+        var region = locals.Single(static x => x.NameKoto.IdentifierName == "w2").NameKoto.TypeOf()!.Origin!;
+        Assert.Same(region, HirTables.Constraint(Function(c, "pick").TypeConstraints.OfType<IsKoto>().Single())!.RequiredType!.Origin);
+        var call = locals.Single(static x => x.NameKoto.IdentifierName == "w").InitializerKoto!;
+        Assert.NotSame(region, c.Binding.RegionValueAtUse(region, call, BorrowPattern.None));
     }
 
     private static Compilation Parse(string source, bool allowParserErrors = false)

@@ -62,9 +62,11 @@ public sealed partial class Binding
     // has decided, so a nested instance is not formed again per enclosing level. It runs inside a clause's proof, at a deeper obligation
     // than the walk's, so it reads only a part decided on settled verdicts (an assumption or a re-entry read holds only at the depth it
     // was read at), and it stores nothing in that walk's query: what it computes there may rest on provisional verdicts and is decided in
-    // a query of its own, which ends with it.
+    // a query of its own, which ends with it. The Type is read at the site's node first (JudgedType; PLAN G2582), so formation walks the
+    // read Type and its nested parts, judged Nested, are read already.
     private ConstraintProof CheckTypeConstraints(BoundType type, BindingScope scope, QuerySite site)
     {
+        type = this.JudgedType(type, scope, site);
         if (ReferenceEquals(this.openFormation.Scope, scope) && this.formedParts.TryGet(type, this.openFormation.Query, out var decided) && decided.Settled)
         {
             this.BeginProof(site);

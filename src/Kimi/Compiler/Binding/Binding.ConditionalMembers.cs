@@ -37,6 +37,7 @@ public sealed partial class Binding
     private BindingSymbol? HoldingType(BindingSymbol member)
         => this.types.Chain(member) is { Holder: not null } chain ? chain.Container : HirTables.Symbol(member.Scope.Owner);
 
+    // A conditional member's conditions over its declaring Type, read at the site's node first (JudgedType; PLAN G2582).
     private ConstraintProof ProveMemberConditions(BindingSymbol member, BoundType? declaringType, BindingScope scope, QuerySite site)
     {
         if (member.ConditionalDeclaration is not { } declaration)
@@ -50,7 +51,7 @@ public sealed partial class Binding
         }
 
         declaringType ??= this.SelfType(HirTables.Symbol(member.Scope.Owner)!);
-        return this.ProveConditionalPremises((SyntaxFormKoto)declaration.Operands[1], declaringType, scope, site);
+        return this.ProveConditionalPremises((SyntaxFormKoto)declaration.Operands[1], this.JudgedType(declaringType, scope, site), scope, site);
     }
 
     private void ValidateConditionalBlock(SyntaxFormKoto syntax, DeclarationContainerKoto owner)
