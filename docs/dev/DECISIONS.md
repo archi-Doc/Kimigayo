@@ -14956,7 +14956,8 @@ R8-M* and R9-M* by the stage of the recording unit.
   - Rejected: a second refutation walk beside the table (each round missed one more row: Self, lengths, conditions, admitted sets,
     proper parts, components under a varying head, quantification structures); refuting by assuming the identity; a reader mode on
     the table; comparing a pair layer's slot by the Origin domain at a Function position (two rules for one slot).
-  - Limits: `SameHead` reads no length arguments. The first limit, a pair's own `s/T` as no constructor node in premise meets, is
+  - Limits: `SameHead` reads no length arguments (superseded by R7-M446: `LengthsAgree` compares them). The first limit, a pair's
+    own `s/T` as no constructor node in premise meets, is
     removed by PLAN G925 (R7-M24's G925 line: the original `s/T` is the application of `s` to its target).
 - **R7-M35 Evidence for a proposition against its result for the complete constructed Type identical with its subject is
   contradictory evidence** (Front, 2026-11-15; R7-C2c2 N9, PLAN G851; design-n9.md R3.6). SPEC 8.2.3, 8.3.2.
@@ -33038,6 +33039,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   else outlive the sources present at b. One graph, at Condition 0, until a view fixes every region's varying binders. Moves: rvf-par-i
   family rejected; rvl-e3-v, rvl-e3-nt-v accepted. Rejected: one closure per pattern group; the sources' meet for a lower row.
   - (Supersedes R7-M185 Open's retention part as far as `AddRegionMeet`.)
+  - (Amended by R7-M444: a region with no value of the body the call runs is also outlived by its sources' meet.)
 - **R7-M352 RS-6a c1: which regions the body oracle's gate reads is its callers' admission (P1); its existence test stays a decision of its
   own** (Front, Binding, 2026-12-14; behaviour unchanged; RS-6a `design.md` rev 1 §4 c1; re-anchor `reanchor.md` P1; M's rulings 1.2 and 4,
   `rs-6a/m-ruling.md`; on RS-3's Q row b8bec8f27) SPEC 15.3.6, 15.6.5.
@@ -35079,6 +35081,94 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Rejected:** a kind at `BeginRequest` with rules per kind in one table (F1: a new vocabulary through every entry, and after this
     step only R5 is left in a body's environment, so a table with one entry decides nothing); sets of rules left out per reader, with a
     ratchet (F3: each new reader must remember; the form that failed three times).
+- **R7-M444 A region with no value of the body a call runs is outlived by its sources in retention (PLAN G2538 closes)** (Front,
+  2026-12-19; Q-1357, D-1989, W-603; class 1, Major, an acceptance mover; amends R7-M351 and G570) SPEC 15.8.2, 15.6.4, 15.6.5, 15.3.6.
+  - **Rule (A2).** `Binding.AddRegionMeet` relates a local region that has no value at b and does not read its lower bounds to the meet
+    of its sources present at b both ways (`region -> meet`, R7-M351's row, and `meet -> region`) **where its body runs in the call: the
+    computation's callee's own body or a body nested in it** (RegionBody, then BodyOwner outward, against `retentionCallee`). Elsewhere
+    R7-M351's row stands: a body the call does not run (the caller's, one enclosing the callee, an erased callee's computation) gives
+    the callee none of its inferred relations (15.6.4; 15.6.5 "Capturing a value supplies no other premises from the enclosing body's
+    inferred relations"; PLAN G2070's boundary). One condition in the owning component, read from the computation's callee, never from a
+    path's syntax.
+  - **Representation.** `retentionCallee` is published where each computation begins, by `ResetRetention(callee)` (Retains: its callee;
+    SharedLending: the declaration or the literal; RetainsErased, SharedLendingErased: null); `BeginRows` reads it (it set it after the
+    premises before: commit 1, behaviour unchanged). Two contracts read it: whose own abstract Types the call reads (Parametric) and the
+    body that runs (AddRegionMeet).
+  - **Reason.** At `mk()` the result's Closure part is its environment (R4-M148, R7-M324), so the output atom is the maker's y.s (`let
+    b: Option<D{y}> = .None`, `let k: ref/i32 during y.s = x`, `return func [k] ...`). With `y.s -> meet` alone no input atom outlived
+    y.s and the call retained nothing: the returned Closure lost x's Loan and natives read freed storage (91 for 7) or a written value.
+  - **Why scoped.** Unscoped (design p1) the edge made the caller's relations premises of a held callee's retention: the valid
+    `gen-ba-o-wk` (`(s.f)(x@ref)`, where `s.a == s.b` and x outlives s.a are f's relations by 15.3.6) and `wk-nest-v` (a Closure nested
+    in the regions' body) were refused, and 17 rejected programs gained a ComparisonLoanConflict_Kd. "Nested in the callee", not
+    "enclosing it": `wk-nest-v`.
+  - **Limit (named, no witness).** A self-call's callee body is also the caller's, so (A2) reads the caller activation's relations as
+    the callee's: it can only add edges (a valid program lost at worst, never a leak). No program reaches it: a named callee's signature
+    names no local region and a Closure cannot call itself; `g2538/p2/rec-v` is accepted with and without the scope.
+  - **Moves.** Accepted to ComparisonLoanConflict_Kd only, every program invalid; no valid program and no record moves elsewhere.
+  - **Rejected.** (B) reading a returned Closure part at the published result's Origins (a second reading beside ClosureEnvironment, for
+    the result only, resting on G1982's `static` default); (C) an edge from every source to every local region; the unscoped (A) of p1.
+  - **Not this entry's.** G1982 (the Origin a Closure publishes for a valueless result position: its own unit, after RS-6g c1 + U0,
+    which runs this unit's rows `rr`, `n3`, the routes as guards); SharedLending reading the may-edge as a lifetime (`sl3-v`, PLAN
+    G2576).
+- **R7-M445 Whether a node outlives the target of a copied closure is `OriginPremiseClosure.Outlives`'s; every reader of a
+  position's marks asks it** (Back, 2026-12-19; Q-1355, D-1990, W-603; PLAN G2519; class 1, native `slot 9` at O0 and O2 on dev; an
+  acceptance mover, invalid accepted to
+  rejected only) SPEC 15.3.6 (I2: `static` outlives every target; I4: "`(a and b) outlives c` exactly when `a outlives c` and
+  `b outlives c`"), 15.5, 15.6.1.
+  - **Member and owner.** `OriginPremiseClosure.Outlives(node, marks, stamp)` (OriginPremiseClosure.cs): reached (`marks[node] ==
+    stamp`), or `static`, or a meet each of whose operands outlives the target (recursively). The closure owns the solver's rules, so
+    it owns the answer for a node a reader interned after it copied the closure.
+  - **Why the two edge-free rules suffice.** A node interned after the closure has no edge (every premise is entered before the first
+    closure), and it composes Origins that the inputs' Types state, interned with their edges and top seeds before that closure: an
+    anchor (I3) and a local region (R5) arrive early. For a node the closure saw, the answer is the closure's own (no reader of marks
+    excludes Top or MeetCompletion). It never writes the caller's marks, never closes and never adds a node.
+  - **Moved responsibility.** `Lasts` (Binding.Retention.SharedLending.cs) loses its own `static` clause (the family's earlier member,
+    M's C1 of R7-M427's round) and its mark test; `Fitted` and `Conjunction` (Binding.Retention.Rows.cs) lose their mark tests.
+  - **Rejected.** (a) Interning every Life before marking: a second walk of every input past its shared steps, against the gate's
+    laziness. (b) Re-closing when the graph grew: a horizon through `Lenders` and `Lasts` and a memo key, computing nothing a node
+    without edges does not already decide. (c) Reading a meet's operands inside `Lasts`: a second copy of I4 outside its owner.
+  - **Binding on G2431's merge (M's C1; G2519 lands first).** `Lasts` keeps the member plus G2431's `stored` arm on one line:
+    `!environment.Closure.Outlives(node, marks, stamp) && !(stored && this.lendingStored.Contains(node))`. `SameOrigins`' local
+    `Outlives` asks the member with marks of its own and loses its `longer.Kind == Static ||` clause; it never fills
+    `retentionMarks` (the live position's marks: `IsPlaceOf` runs inside `Lenders` between two `Lasts` calls, and a second stamp there
+    turns every later `Lasts` into no, so rows go missing and the program leaks). G2431 adds a test where a lender is asked after an
+    `IsPlaceOf` call. The `stored` arm not composing with a meet stays G2431's recorded conservative gap unless G2431 folds it in.
+- **R7-M446 A Function Item's length arguments are compared by one function of the length domain, read by the identity judge and
+  by 8.9.1's unifier** (Front, 2026-12-19; Q-1356, D-1991, W-603; PLAN G1987, G2546; class 1, native write past an array in safe code on
+  dev; an acceptance mover, invalid
+  accepted to rejected, two valid programs refused to accepted) SPEC 8.2.3 (Function Item row: "The instantiation's length arguments and
+  Origins" are compared attributes; Refuted where "constant lengths ... are known and differ"; "Unproven agreement is no disagreement"),
+  4.4.2, 8.8.1, 8.9.1, 10.1; R7-M24 ("lengths by the normalized expression"; a node keyed by its head, compared attributes and
+  components'
+  class ids).
+  - **Rule.** `LengthsAgree` (Binding.Lengths.cs) answers for two Types' own lengths, a fixed array's and a Function Item's length
+    arguments slot by slot: Proven where each pair is one normalized length (`InternLength`: one object; an array's constant its value),
+    Refuted where two constants differ, else Unknown. The identity judge reads it at every place that read an array's length:
+    `SameHead` (not Refuted), `SameFamily` (Proven), `Decompose` and `Correspond` (Proven, else Unproven); the unifier reads the same
+    answer: `UnifyConstructors` (Refuted is apart), `SameComparedAttributes` (Proven is exact). So `keep<2>` and `keep<3>` are no longer
+    one Type in a view with an identity premise, and `put<M>` against `put<N>` is unproven there, as `[M of T]` against `[N of T]` is.
+  - **Removed.** The unifier's second copy of the rule (its fixed-array clause, its loop over constant length arguments and its
+    exactness
+    loop) and the three statements of the limit "`SameHead` reads no length arguments".
+  - **Supersedes in part** R7-M34's "Limits" line ("`SameHead` reads no length arguments"). R7-M34's rejected "second refutation walk"
+    is not added: `SameHead` calls the rule.
+  - **Two changes of meaning, both in the unifier.** (1) A different number of length arguments answers Unknown (may unify), where it
+    was apart. No judge or unifier pair sees one: every Item producer passes all declaration slots or none (`FunctionItemType`). `Fits`
+    (R7-M386) reads the unifier through `MayUnify`: more is retained, no valid program is lost. (2) `UnifyConstructors` compared
+    `Length`
+    for `FixedArray` only; through `LengthsAgree` it now compares it for every kind. Besides arrays only `OpenSlot` carries a `Length`
+    (its level), so two OpenSlot terms of one slot at different levels are now apart in the unifier, as `SameHead` already treated them:
+    the unifier agrees with the judge. No `MayUnify` caller is known to see an OpenSlot pair.
+  - **`SameFamily` changes with `SameHead`:** without it a no-node `keep<T, 3>` would take a node `keep<T, 2>`'s class by congruence
+    (`ClassOf`), and `SamePair` would answer One with no meet: a false Proven against R7-M24's key (unreachable today: no Item can be a
+    node).
+  - **Records.** A Refuted Constraint over two Items leaves its candidate inapplicable (10.1): `NoApplicableOverload_Kd` at the call, as
+    for two arrays; an Unknown pair (`put<M>` against `put<N>`) gives `UnprovenConstraint_Kd`.
+  - **Open (limit kept).** `BindRequirementItem`'s `Unsupported_Kd` for a requirement with a generic slot: lifting it first needs
+    requirement Items to carry `LengthArguments`, or `T.put<3>` and `T.put<2>` would intern as one object, beyond any judge.
+  - **Rejected.** Comparing in `SameHead` alone (the false Proven above); a reader mode or a per-kind case (a Type without lengths
+    answers
+    Proven).
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
