@@ -33,7 +33,9 @@ internal enum OriginPremiseRule : byte
     /// <summary>R3: result well-formedness of the enclosing named function: its Types' own relations and its stored Origins outliving an outer borrow.</summary>
     Result,
 
-    /// <summary>R4: associated formation and requirement relations.</summary>
+    /// <summary>R4: associated formation and requirement relations, and SPEC 15.2.3's two implications of an unresolved projection: what a
+    /// Contract reference stores outlives its subject's owned atom (Binding.AddConstraintPremises), and a projection's atom outlives what its
+    /// subject stores and its Origin arguments (Binding.AddProjectionPremises).</summary>
     Associated,
 
     /// <summary>R5: the stored Origins of a borrowed complete local Place outlive that Place, in the body that declares the local; in a

@@ -411,9 +411,9 @@ public sealed partial class Binding
             for (var i = 0; i < this.nodes.Count; i++)
             {
                 var node = this.nodes[i];
-                if (node is FunctionKoto function && pass != 1)
+                if (node is FunctionKoto function)
                 {
-                    if (!BodyFunction(function))
+                    if (pass != 1 && function.TypeConstraints.Count != 0 && !BodyFunction(function))
                     {
                         this.BindFunctionConstraints(function, pass); // A body's function's: BindBodyFunctionConstraints.
                     }
@@ -481,24 +481,25 @@ public sealed partial class Binding
     // header, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
     // per-function work for those functions, in the state BindConstraints leaves (its associated bindings prepared, so a projection is
     // normalized as it binds; bindingConstraintTypes is BindConstraints' own): passes 0 and 2, their scopes' Contract premises
-    // (ExpandContractPremises') and their projections' access (ValidateConstraintProjectionAccess').
+    // (ExpandContractPremises') and their projections' access (ValidateConstraintProjectionAccess'). The functions of laterHeaders are
+    // BodyRank's alone, exactly those that BindConstraints leaves out (BodyFunction).
     private void BindBodyFunctionConstraints()
     {
         var uses = this.projectionUses.Count;
         for (var pass = 0; pass < 3; pass += 2)
         {
-            for (var i = 0; i < this.nodes.Count; i++)
+            for (var i = 0; i < this.laterHeaders.Count; i++)
             {
-                if (this.nodes[i] is FunctionKoto function && BodyFunction(function))
+                if (this.laterHeaders[i].Declaration is FunctionKoto function)
                 {
                     this.BindFunctionConstraints(function, pass);
                 }
             }
         }
 
-        for (var i = 0; i < this.nodes.Count; i++)
+        for (var i = 0; i < this.laterHeaders.Count; i++)
         {
-            if (this.nodes[i] is FunctionKoto function && function.TypeConstraints.Count != 0 && BodyFunction(function))
+            if (this.laterHeaders[i].Declaration is FunctionKoto { TypeConstraints.Count: not 0 } function)
             {
                 this.ExpandScopeContractPremises(this.scopes[function]);
             }
