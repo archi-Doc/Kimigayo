@@ -61,7 +61,7 @@ public sealed partial class Binding
     // what lies past it so: past a pair layer only where its binder admits an exclusive Semantics (IsInvariantLayer, BU-3); past no
     // callable Type, shared layer (SharedLayer) or raw layer whose step at its position (`step`) is Shared. The atom walk narrows
     // RetentionAtom.HiddenWritable by it (RetentionWalk, RetentionParts), and a handed callable's write test descends by it
-    // (WrittenThrough: HandedTypes), so the storage a writer reaches is decided by one rule.
+    // (WriteWalk: HandedTypes), so the storage a writer reaches is decided by one rule.
     private bool HiddenWritableBelow(BoundType type, HoldStep step)
         => TryPairLayer(type, out _, out _) ? IsInvariantLayer(type, this, null, default)
             : !IsCallable(type) && !SharedLayer(type) && step != HoldStep.Shared;
@@ -71,7 +71,7 @@ public sealed partial class Binding
     // a new payload; an object's; a collection's elements) and a raw layer's pointee where FreshPast passes the layer (a fresh pointer
     // stating no Origin or `self` may address storage the call allocates); never past a borrow, whose referent is no storage
     // the call makes (none is valid during the borrow's Origin), a raw layer stating a borrow's Origin, a callable, or an erased or
-    // abstract part. WrittenThrough reads it for "writes a value of T"; HiddenWritableBelow is "writes what T hides".
+    // abstract part. WriteWalk reads it for "writes a value of T"; HiddenWritableBelow is "writes what T hides".
     private bool FreshBelow(BoundType type, in Hold entry)
         => this.FreshPast(type, entry.Step) && (this.ByValue(type, entry) || entry.Step == HoldStep.Own || (entry.Flags & HoldFlags.Raw) != 0);
 
