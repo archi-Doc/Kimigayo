@@ -422,14 +422,15 @@ public sealed partial class Binding
         }
     }
 
-    // One row of a written layer, `row`, unless it holds by itself. A row over a projection's atom (OwnedOrigin) whose ends are fixed
-    // (FixedRelation) waits whole for the published premises (RelateProjections); any other gives its parts' rows at once, as a region
-    // takes its bounds from its declaration's rows and the region graph reads no atom.
+    // One row of a written layer, `row`, unless it holds by itself or the signature it is written in proves it (ProvenBySignature). A row
+    // over a projection's atom (OwnedOrigin) whose ends are fixed (FixedRelation) waits whole for the published premises
+    // (RelateProjections); any other gives its parts' rows at once, as a region takes its bounds from its declaration's rows and the region
+    // graph reads no atom.
     // Temporary until O-757's 2c (PLAN G2264): the atom's row is then a row like any other.
     private void RetainRow(in BindingObligation row)
     {
         var (longer, outer) = (row.Longer!, row.Shorter!);
-        if (HeldAlone(longer, outer))
+        if (HeldAlone(longer, outer) || this.ProvenBySignature(row))
         {
             return;
         }
@@ -442,6 +443,13 @@ public sealed partial class Binding
 
         this.AddObligation(row);
     }
+
+    // SPEC 15.3.4 (PLAN G974): whether the premises at `row`, formed in a body at a node of a nested signature (its result's layer), prove it,
+    // the signature's own well-formed inputs among them: it then holds for every choice of its per-call Origins and is no relation of the
+    // body, whose judge (A5) does not read those inputs, premises of that signature alone.
+    private bool ProvenBySignature(in BindingObligation row)
+        => this.formingBody.IsBody && PremiseSignature(row.Use) is { } signature && !ReferenceEquals(signature, this.formingBody.Definition?.Declaration) &&
+            this.PublishedPremise(row, row.Longer!, row.Shorter!);
 
     // SPEC 15.2.3, 15.3.7 (PLAN G2264): whether the relation of the atom of `projection` (OwnedOrigin) to `outer` has only ends fixed in
     // the forming body (FixedIn), `outer` and the projection's nodes (FixedNodes), none of them one that `comparison` quantifies
