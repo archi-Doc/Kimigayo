@@ -272,9 +272,10 @@ public sealed partial class Binding
     // a failure of its own: resting it on the part (RestOnPart) would derive the owner's other failure too, since IsDerived's
     // requirement-blind arms judge the node's recorded inputs (y2: a struct's contradicting clauses beside an inaccessible one).
     [Transitional("R7", Reason = "Each access owner keeps its own Access failure beside its part's record (y2), until R7-E5's per-problem inputs, when the owner rests on its part.")]
-    private void ValidateConstraintProjectionAccess()
+    // The access of the Constraint clauses' projections recorded from `from` on (BindConstraints', then a body's functions', PLAN G2426).
+    private void ValidateConstraintProjectionAccess(int from)
     {
-        for (var i = 0; i < this.projectionUses.Count; i++)
+        for (var i = from; i < this.projectionUses.Count; i++)
         {
             var use = this.projectionUses[i];
             var node = use.Use;

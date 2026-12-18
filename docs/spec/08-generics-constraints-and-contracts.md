@@ -855,11 +855,26 @@ let small = sum(1..5@u8)   // 10
 
 ### 8.7.5. Closed Contracts
 
-`Kimi.Position` and `Kimi.PositionRange` are **closed**: their conforming Types are fixed by [§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations). `Position` is satisfied by the twelve integer Types, `FromEnd<T>`, `Start` and `End`; `PositionRange` by `Range<S, E>`, `ClosedRange<S, E>` and `ResolvedRange` ([§4.6.1](04-arrays-indexing-and-slices.md#461-positions), [§4.6.3](04-arrays-indexing-and-slices.md#463-resolution)). A conformance to them in any other Type is an error. Integers gain no members. Every `tryResolve` implementation reads only its boundaries and the length and has no other effect. Both Contracts bound `format` with `confined` ([§8.11.1](#8111-declarations)); a requirement call of `format` on a position or a range uses that bound ([§8.11.3](#8113-checking-and-use)), also where the position's Type is a `T` with `T is PrimitiveInteger` ([§8.7.4](#874-primitiveinteger)).
+`Kimi.Position` and `Kimi.PositionRange` are **closed**: their conforming Types are fixed by [§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations). `Position` is satisfied by the twelve integer Types, `FromEnd<T>`, `Start` and `End`; `PositionRange` by `Range<S, E>`, `ClosedRange<S, E>` and `ResolvedRange` ([§4.6.1](04-arrays-indexing-and-slices.md#461-positions), [§4.6.3](04-arrays-indexing-and-slices.md#463-resolution)). A conformance to them in any other Type is an error. For retention and reach ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)), an abstract Type whose premises prove a closed Contract ranges only over the conforming Type forms specified by that Contract, with their declared Constraints. This restriction may establish the absence of a retention path. It authorizes neither checking a generic body once per instantiation ([§8.15.1](#8151-universal-verification)) nor case analysis in a Constraint proof ([§8.3.2](#832-proof-rules), [§8.7.4](#874-primitiveinteger)). Integers gain no members. Every `tryResolve` implementation reads only its boundaries and the length and has no other effect. Both Contracts bound `format` with `confined` ([§8.11.1](#8111-declarations)); a requirement call of `format` on a position or a range uses that bound ([§8.11.3](#8113-checking-and-use)), also where the position's Type is a `T` with `T is PrimitiveInteger` ([§8.7.4](#874-primitiveinteger)).
 
 ```kimi
 struct Offset
     Self is Position    // Error: Position is closed.
+```
+
+```kimi
+func boundaryOf<R>(locate: (ref/i32) -> ref/R, values: uniq/Array<i32>)
+    R is PositionRange              // Supplies R is Owned, which locate's result needs (§15.3.4).
+    let range = locate(values@follow[0]@ref)
+    values@follow.append(1)         // Valid: R is a Range, a ClosedRange or a ResolvedRange, so range holds no borrow of an i32.
+    inspect(range)
+
+func keyOf<K>(locate: (ref/i32) -> ref/K, values: uniq/Array<i32>)
+    K is Equatable
+    K is Owned                      // locate's result needs it (§15.3.4).
+    let key = locate(values@follow[0]@ref)
+    values@follow.append(1)         // Error: Equatable is open, so K may be i32 and key may hold the element's borrow.
+    inspect(key)
 ```
 
 ## 8.8. Conditional conformance

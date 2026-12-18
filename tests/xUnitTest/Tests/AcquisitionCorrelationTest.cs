@@ -179,16 +179,33 @@ public class AcquisitionCorrelationTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 23.1.2 (DECISIONS BU-78 site 3): a failed part, as a join's source or alone at a bare slot, makes its position wait, so it
-    // is no evidence and adds no record.
+    // SPEC 23.1.2 (DECISIONS BU-78 site 3; PLAN G1939): a failed part, as a join's source or alone at a bare slot, makes its position
+    // wait, so it is no evidence and adds no record; nor does it where a whole at a bare slot holds it, at any depth.
     [Theory]
     [InlineData(Joins + "    return g(if c => undefinedName else => .None, v, b)")]
     [InlineData(Choice + "    let e = record(undefinedName, 0)")]
+    [InlineData(Choice + "    let e = record([undefinedName], 0)")]
+    [InlineData(Choice + "    let e = record((undefinedName, 1), 0)")]
+    [InlineData(Choice + "    record(if c => [undefinedName] else => [1], 0)")]
+    [InlineData(Choice + "    let e = record([2 of undefinedName], 0)")]
     public void AFailedPartIsNoEvidence(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
         c.Binding.ReportDiagnostics();
         Assert.Equal("UnresolvedBinding_Kd", Assert.Single(TestDiagnostics.Of(c)).Code);
+    }
+
+    // SPEC 7.4.4, 23.1.2: whatever a failed part were, the correlation still fails independently: beside a waiting part, at a structured
+    // slot whose occurrences differ, and beside a place that only a literal reaches, which the expected result fills.
+    [Theory]
+    [InlineData(Make + Choice + "    let e = record([undefinedName, make()], 0)")]
+    [InlineData(Tuple + Body + "    let c = C.init((undefinedName, 1), 0)")]
+    [InlineData(Choice + "    let r: ((i32, i32), i32) = record((undefinedName, 1), 0)")]
+    public void AFailedPartHidesNoIndependentFailure(string source)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(["UnprovenAcquisitionCorrelation_Kd", "UnresolvedBinding_Kd"], TestDiagnostics.Of(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
     }
 
     // SPEC 10.2.2 item 2, 10.8.1, 12.3.1 (PLAN G924, K's revision; F's rulings 68 and 74): at an expected `ref/U` a returned value that is

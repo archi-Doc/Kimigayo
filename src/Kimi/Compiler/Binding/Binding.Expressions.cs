@@ -428,6 +428,11 @@ public sealed partial class Binding
         if (node is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto } conditionalDeclaration && TryConditionalBlock(conditionalDeclaration, out var implementationBlock))
         {
             this.BindNode(implementationBlock, scope);
+            for (var i = 0; i < implementationBlock.Items.Count; i++)
+            {
+                this.BindStoredParts(implementationBlock.Items[i], scope);
+            }
+
             return Complete(node, BoundType.Unit);
         }
 
