@@ -25,6 +25,16 @@ public partial class OwnedDefaultTest
     private const string Reg = "    public func slot(self: ref/Self) -> uniq/(ref/i32 during self.a) during self\n        unsafe\n" +
         "            let p: raw/(ref/i32 during self.a) = Native.next(self.cellar)@raw/(ref/i32)\n            Raw.initialize(p, self.first)\n            return (*p)@uniq\n";
 
+    // The rest of a contract whose result's exclusive layer no input but the first can lend.
+    private const string Lent = "z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")\n";
+    private const string Closed = "z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"x\")"; // Lent as a Closure's literal ends
+
+    // `H<S0>`, whose Field resolves to `last` through 65 projection steps.
+    private static string Chain(string last)
+        => "contract N\n    associate Next\n" + string.Concat(Enumerable.Range(0, 65).Select(i => $"struct S{i}\n    Self is N\n    associate N.Next is {(i == 64 ? last : $"S{i + 1}")}\n")) +
+            "struct H<T>\n    T is N\n" + string.Concat(Enumerable.Range(1, 64).Select(static i => "    T" + string.Concat(Enumerable.Repeat(".(N).Next", i)) + " is N\n")) +
+            "    let x: T" + string.Concat(Enumerable.Repeat(".(N).Next", 65)) + "\n";
+
     // Types past Binding's height limit H (IMPL A.4, 21.3.2): D12<T>.Item doubles its Type at each level, so Box<(D12<i32>.Item, i32)>'s
     // Field v passes H (G2348 r4's twins).
     private static readonly string PastH = "contract HasItem\n    associate Item\nstruct D0<T>\n    Self is HasItem\n    associate HasItem.Item is (T, i32)\n" +
@@ -152,11 +162,76 @@ public partial class OwnedDefaultTest
     [InlineData("raw-pointee-static-argument", "struct Box2<T> {a}\n    internal let item: T\n    internal let cellar: raw/u8 during self\n    internal let first: ref/i32 during a\nfunc pcs(k: ref/(Cells during u) during u, c: raw/(Box2<ref/i32 during static> during u)) -> uniq/(ref/i32 during u) during u => $abort(\"x\")\n", "")] // pcs: a static Origin in a Type argument lasts every Origin
     [InlineData("raw-pointee-pair-owner", "struct Box2<T> {a}\n    internal let item: T\n    internal let cellar: raw/u8 during self\n    internal let first: ref/i32 during a\nfunc pp<s/T, D>(k: ref/(Cells during u) during u, c: raw/(s/(Box2<D> during u) during u)) -> uniq/(ref/i32 during u) during u\n    s is owner or uniq\n    return $abort(\"x\")\n", "Unsupported_Kd raw/(s/(Box2<D> during u) during u) <- ")] // pp (I; UC on dev): the owner case holds Box2<D> by value, its Origins unbound (the code review's RA3)
     [InlineData("raw-pointee-pair-borrow", "struct Box2<T> {a}\n    internal let item: T\n    internal let cellar: raw/u8 during self\n    internal let first: ref/i32 during a\nfunc pp<s/T, D>(k: ref/(Cells during u) during u, c: raw/(s/(Box2<D> during u) during u)) -> uniq/(ref/i32 during u) during u\n    s is uniq\n    return $abort(\"x\")\n", "")] // pp-b: a borrow case only, its well-formedness bounds D
-    [InlineData("raw-pointee-pair-unneeded", "unsafe func get<s/T>(p: raw/(s/T)) -> uniq/(s/T) during o\n    unsafe\n        let a = (*p)@uniq\n        return a\n", "Unsupported_Kd raw/(s/T) <- ")] // g1997 p3-pairuniq (V): the owner case leaves T's carrier out of the crossing's bound, so p rests the position (O-889 (A'); V again with PLAN G2415)
+    [InlineData("raw-pointee-pair-unneeded", "unsafe func get<s/T>(p: raw/(s/T)) -> uniq/(s/T) during o\n    unsafe\n        let a = (*p)@uniq\n        return a\n", "")] // g1997 p3-pairuniq (V): in each Semantics case p's pointee is a Place of the referent (SPEC 15.5 ¶4, 8.15.2; PLAN G2431), so p lends it through and its crossing's bound is never read (O-889 (A') rested it before)
     [InlineData("raw-pointee-past-shared", "struct Box3<T> {a}\n    internal let item: T\n    internal let r: ref/(Cells during a) during a\nfunc pq<D>(c: raw/(Box3<D> during u)) -> uniq/(ref/i32 during u) during u => $abort(\"x\")\n", "Unsupported_Kd raw/(Box3<D> during u) <- ")] // pq (I; accepted on dev): past the unwalked crossing r's shared layer lends Cells' cellar, so the crossing rests the position wherever no input lends it through (O-891 (a))
     [InlineData("raw-pointee-past-shared-phantom", "struct Box4<T> {a}\n    internal let r: ref/(Cells during a) during a\nfunc pq<D>(c: raw/(Box4<D> during u)) -> uniq/(ref/i32 during u) during u => $abort(\"x\")\n", "Unsupported_Kd raw/(Box4<D> during u) <- ")] // pq-p (I): pq with a phantom T
     public void EveryDeclarationsOwnContractIsJudged(string form, string declaration, string record)
         => Assert.Equal((form, record), (form, SharedLendingRecords(Cellar + declaration)));
+
+    // PLAN G2431 (SPEC 15.5, 15.6.4; the owner's O-914 (I), O-924 (a), O-928 (S)): an input is retained at a position where the position may keep
+    // an Origin the input states: one its Type writes, or one a layer it stores carries, whatever layers hold it. Every record row but
+    // written-origin's was accepted before.
+    [Theory]
+    [InlineData("ref", "struct Q\n    let h: ref/(Cells during static) during static\nfunc p(k: ref/Q during s, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/Q during s")] // O-924 (a): the static Field, as a borrow
+    [InlineData("value", "struct Q\n    let h: ref/(Cells during static) during static\nfunc p(k: Q, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- Q")] // by value
+    [InlineData("handle", "struct Q\n    let h: ref/(Cells during static) during static\nfunc p(k: rc/Q, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- rc/Q")] // behind a handle
+    [InlineData("tuple", "struct Q\n    let h: ref/(Cells during static) during static\nfunc p(k: (ref/Q during s, i32), " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- (ref/Q during s, i32)")] // a borrow the argument holds by value
+    [InlineData("option", "struct Q\n    let h: ref/(Cells during static) during static\nfunc p(k: Option<ref/Q during s>, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- Option<ref/Q during s>")] // a Case payload
+    [InlineData("array", "struct Q\n    let h: ref/(Cells during static) during static\nfunc p(k: [2 of ref/Q during s], " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- [2 of ref/Q during s]")] // an element
+    [InlineData("struct", "struct Q\n    let h: ref/(Cells during static) during static\nstruct Hold {b}\n    let r: ref/Q during b\nfunc p(k: Hold during s, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- Hold during s")] // a Field
+    [InlineData("struct-handle", "struct Q\n    let h: ref/(Cells during static) during static\nstruct Hold {b}\n    let r: ref/Q during b\nfunc p(k: rc/(Hold during s), " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- rc/(Hold during s)")] // a handle's payload
+    [InlineData("pair", "struct Q\n    let h: ref/(Cells during static) during static\nfunc p<s/T>(x: ref/T during v, k: s/Q during b, z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u\n    s is owner or ref\n    return $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- s/Q during b")] // a pair layer that is a borrow in one case
+    [InlineData("written-origin", "struct Q {b}\n    let h: ref/(Cells during b) during b\nfunc p(k: ref/(Q during static) during s, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/(Q during static) during s")] // ref's other spelling, refused before
+    [InlineData("case", "enum E\n    A(ref/(Cells during static) during static)\n    B\nfunc p(k: ref/E during s, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/E during s")] // a Case payload of the referent
+    [InlineData("base", "open struct B\n    let h: ref/(Cells during static) during static\nstruct Q : B\n    let n: i32\nfunc p(k: ref/Q during s, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/Q during s")] // a base's Field
+    [InlineData("projection", "contract HasItem\n    associate Item\nstruct Im\n    Self is HasItem\n    associate HasItem.Item is ref/(Cells during static) during static\nstruct H<T>\n    T is HasItem\n    let x: T.(HasItem).Item\nfunc p(k: ref/H<Im> during s, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/H<Im> during s")] // a stored projection, read as its binding
+    [InlineData("projection-slot", "contract HasItem\n    associate Item\nstruct Im {c}\n    Self is HasItem\n    associate HasItem.Item is ref/(Cells during c) during c\nstruct H<T>\n    T is HasItem\n    let x: T.(HasItem).Item\nstruct Q\n    let b: H<Im during static>\nfunc p(k: ref/Q during s, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/Q during s")] // its binding stores its Subject's slot, which Im itself does not
+    [InlineData("abstract", "struct Q<T>\n    T is Owned\n    let h: ref/T during static\nfunc p<T>(k: ref/Q<T> during s, z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u\n    T is Owned\n    return $abort(\"x\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/Q<T> during s")] // an abstract part past the layer
+    [InlineData("written", "struct Q\n    let h: ref/(Cells during static) during static\nfunc p(k: ref/Q during s, o: uniq/Option<uniq/(ref/i32 during a) during u> during v, z: ref/(ref/i32 during a) during u) => ()\n", "UnprovenConstraint_Kd uniq/Option<uniq/(ref/i32 during a) during u> during v <- ref/Q during s")] // storage the call may write
+    [InlineData("receiver", "struct Q\n    let h: ref/(Cells during static) during static\n    func slot(self: ref/Self, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/Self")] // a shared receiver
+    [InlineData("closure", "struct Q\n    let h: ref/(Cells during static) during static\nfunc outer(k: ref/Q during s, o: ref/(ref/i32 during a) during u) -> i32\n    let c = func [k] (" + Lent + "    return 0\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- func [k] (" + Closed)] // a Closure's receiver, through its capture
+    [InlineData("spec", "struct Vault\n    let cells: ref/(Cells during static) during static\nfunc lendSlot(vault: ref/Vault during s, value: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u => $abort(\"unused\")\n", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/Vault during s")] // SPEC 15.5's example
+    [InlineData("payload", "struct Q\n    let s: ref/i32 during static\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/Q, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- rc/Q")] // the static beside raw storage that other handles keep: no layer bounds it
+    [InlineData("payload-part", "struct C\n    internal let cellar: raw/u8 during self\nstruct Q\n    let c: rc/C\n    let s: ref/i32 during static\nfunc p(k: Q, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- Q")] // the same by value, the handle in a Field
+    [InlineData("payload-exclusive", "struct U {c}\n    let h: uniq/i32 during c\nstruct Q\n    let o: Option<U during static>\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/Q, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- rc/Q")] // an exclusive layer carries its Origin too
+    [InlineData("payload-view", "struct Q\n    let v: Option<UniqSlice<i32> during static>\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/Q, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- rc/Q")] // a view
+    [InlineData("payload-loan", "struct Q\n    let l: Loan<ref/i32 during static>\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/Q, " + Lent, "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- rc/Q")] // a Loan<T> Field
+    [InlineData("ref-plain", "struct Plain\n    let x: i32\nstruct Q\n    let h: ref/Plain during static\nfunc p(k: ref/Q during s, " + Lent, "")] // nothing behind the static layer lends
+    [InlineData("value-plain", "struct Plain\n    let x: i32\nstruct Q\n    let h: ref/Plain during static\nfunc p(k: Q, " + Lent, "")] // by value
+    [InlineData("handle-plain", "struct Plain\n    let x: i32\nstruct Q\n    let h: ref/Plain during static\nfunc p(k: rc/Q, " + Lent, "")] // behind a handle
+    [InlineData("tuple-plain", "struct Plain\n    let x: i32\nstruct Q\n    let h: ref/Plain during static\nfunc p(k: (ref/Q during s, i32), " + Lent, "")] // the twins of the held borrows
+    [InlineData("option-plain", "struct Plain\n    let x: i32\nstruct Q\n    let h: ref/Plain during static\nfunc p(k: Option<ref/Q during s>, " + Lent, "")] // as tuple-plain
+    [InlineData("array-plain", "struct Plain\n    let x: i32\nstruct Q\n    let h: ref/Plain during static\nfunc p(k: [2 of ref/Q during s], " + Lent, "")] // as tuple-plain
+    [InlineData("struct-plain", "struct Plain\n    let x: i32\nstruct Q\n    let h: ref/Plain during static\nstruct Hold {b}\n    let r: ref/Q during b\nfunc p(k: Hold during s, " + Lent, "")] // as tuple-plain
+    [InlineData("struct-handle-plain", "struct Plain\n    let x: i32\nstruct Q\n    let h: ref/Plain during static\nstruct Hold {b}\n    let r: ref/Q during b\nfunc p(k: rc/(Hold during s), " + Lent, "")] // as tuple-plain
+    [InlineData("pair-plain", "struct Plain\n    let x: i32\nstruct Q\n    let h: ref/Plain during static\nfunc p<s/T>(x: ref/T during v, k: s/Q during b, z: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u\n    s is owner or ref\n    return $abort(\"x\")\n", "")] // as tuple-plain
+    [InlineData("projection-plain", "struct Plain\n    let x: i32\ncontract HasItem\n    associate Item\nstruct Im\n    Self is HasItem\n    associate HasItem.Item is ref/Plain during static\nstruct H<T>\n    T is HasItem\n    let x: T.(HasItem).Item\nfunc p(k: ref/H<Im> during s, " + Lent, "")] // projection's twin
+    [InlineData("named", "struct Q {b}\n    let h: ref/(Cells during b) during b\nfunc p(k: ref/(Q during t) during s, " + Lent, "")] // a named Origin that does not last u
+    [InlineData("payload-named", "struct Q {b}\n    let s: ref/i32 during b\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/(Q during t), " + Lent, "")] // payload's twin
+    [InlineData("payload-exclusive-named", "struct U {c}\n    let h: uniq/i32 during c\nstruct Q {b}\n    let o: Option<U during b>\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/(Q during t), " + Lent, "")] // payload-exclusive's twin
+    [InlineData("payload-loan-named", "struct Q {b}\n    let l: Loan<ref/i32 during b>\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/(Q during t), " + Lent, "")] // payload-loan's twin
+    [InlineData("payload-none", "struct Q\n    let n: i32\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/Q, " + Lent, "")] // no Origin at all
+    [InlineData("phantom", "struct P {c}\n    let n: i32\nstruct Q\n    let p: P during static\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/Q, " + Lent, "")] // O-928 (S): what nothing stored carries does not count: an unused Origin slot
+    [InlineData("phantom-nested", "struct P {c}\n    let n: i32\nstruct N\n    let p: P during static\nstruct Q\n    let n: N\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/Q, " + Lent, "")] // deeper
+    [InlineData("phantom-base", "struct P {c}\n    let n: i32\nopen struct B\n    let p: P during static\nstruct Q : B\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/Q, " + Lent, "")] // in a base
+    [InlineData("phantom-case", "struct P {c}\n    let n: i32\nstruct C\n    internal let cellar: raw/u8 during self\nenum E\n    A(P during static)\n    B(C)\nfunc p(k: rc/E, " + Lent, "")] // in a Case payload
+    [InlineData("phantom-projection", "struct P {c}\n    let n: i32\ncontract HasItem\n    associate Item\nstruct Im\n    Self is HasItem\n    associate HasItem.Item is P during static\nstruct H<T>\n    T is HasItem\n    let x: T.(HasItem).Item\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/H<Im>, " + Lent, "")] // in a projection
+    [InlineData("argument", "struct P<T>\n    let n: i32\nstruct Q\n    let p: P<ref/i32 during static>\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/Q, " + Lent, "")] // an unused Type argument
+    [InlineData("argument-loan", "struct P<T>\n    let n: i32\nstruct Q\n    let p: P<Loan<ref/i32 during static>>\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/Q, " + Lent, "")] // a Loan<T> no Field stores
+    [InlineData("signature", "struct Q\n    let f: () -> ref/i32 during static\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/Q, " + Lent, "")] // a held callable's result
+    [InlineData("signature-input", "struct Q\n    let f: (ref/i32 during static) -> i32\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/Q, " + Lent, "")] // a held callable's input
+    [InlineData("pointee", "struct Q\n    let r: raw/(ref/i32 during static)\n    internal let cellar: raw/u8 during self\nfunc p(k: rc/Q, " + Lent, "")] // a non-owning raw layer's pointee
+    [InlineData("exclusive", "struct Q\n    let h: ref/(Cells during static) during static\nfunc p(k: ref/Q during s, w: uniq/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u => w\n", "")] // w lends the layer through no shared layer
+    [InlineData("owned", "struct Q\n    let h: ref/(Cells during static) during static\nfunc p(k: ref/Q during s, z: ref/i64 during u) -> uniq/i64 during u => $abort(\"x\")\n", "")] // an Owned referent
+    public void AnInputIsRetainedWhereThePositionMayKeepAnOriginItStores(string form, string declaration, string record)
+        => Assert.Equal((form, record), (form, SharedLendingRecords(Cellar + declaration)));
+
+    // As above through 65 projection steps, one past ProjectionBound: the answer is the lender walk's own, which takes no such limit.
+    [Theory]
+    [InlineData("ref/(Cells during static) during static", "UnprovenConstraint_Kd uniq/(ref/i32 during a) during u <- ref/H<S0> during s")]
+    [InlineData("ref/i32 during static", "")] // its twin: nothing behind the static layer lends
+    public void AStoredLayerPastTheProjectionBoundCounts(string last, string record)
+        => Assert.Equal(record, SharedLendingRecords(Cellar + Chain(last) + "func p(k: ref/H<S0> during s, " + Lent));
 
     // G2348 r4 (M's rule, O-863; R4.2's gate, M's C1 and C2): the twins of a part past Binding's height limit H (PastH). An input is walked
     // past its shared layer only where no input lends the position through no shared layer and the position's output may retain it

@@ -21,18 +21,22 @@ namespace Kimi.Compiler;
 // is the located TypeHeightLimit_Kd there, never site-less; it records nothing itself.
 // Must not: read handed callables (HandedPremises), atoms, Value sources, Value rows or a contract; walk past a shared step or a raw layer
 // for a position some input's own run lends through no shared layer, or past a shared step for one some input lends through no shared
-// layer; count a lender of an input the position's output cannot retain (SPEC 15.6.4: retention is per argument, a Type-level test) but
-// one met past a raw layer stating no Origin (O-874's 15.6.4 sentence: those rules do not limit 15.5's examination); count storage the
-// body owns (a lender no layer bounds, met with write authority) as lasting an Origin of the contract (SPEC 15.6.5, O-881).
+// layer; count a lender of an input that is not retained at the position (SPEC 15.6.4: per argument, a Type-level test; PLAN G2431: the
+// position may keep an Origin the input states, one its Type writes or one a layer it stores carries) but one met past a raw layer
+// stating no Origin (O-874's 15.6.4 sentence: those rules do not limit 15.5's examination); decide retention by an input's form (by value,
+// a borrow or a handle: O-924 (a)); count storage the body owns (a lender no layer bounds, met with write authority) as
+// lasting an Origin of the contract (SPEC 15.6.5, O-881).
 public sealed partial class Binding
 {
     private readonly List<LendingRow> lendingRows = new(); // LendingRows' rows, per computation.
     private readonly List<Koto> lendingLimits = new(); // LendingRows' limit sites, per computation.
     private readonly List<Koto> lendingUnsupported = new(); // LendingRows' Unsupported crossing sites (O-889 (A'), PLAN G2415), per computation.
-    private readonly List<(int Node, int Input)> lendingOccurrences = new(); // Each Origin an input's Type states (LendingPremisesOf), per computation.
+    private readonly List<(int Node, int Input)> lendingOccurrences = new(); // Each Origin an input's Type writes (LendingPremisesOf), per computation.
     private readonly List<int> lendingNodes = new(); // One input's Occurrences (LendingPremisesOf), reused.
-    private bool[] lendingRetained = []; // Per input, whether the output walked may retain it (LendingRows), reused.
-    private bool[] lendingShared = []; // Per input, phase 0's past-a-shared-layer answer over its own run (PositionRows), reused.
+    private readonly HashSet<(BoundType, BoundType)> lendingSame = new(); // The pairs of Types SameOrigins proved, per computation.
+    private (BorrowPattern Fixed, BorrowPattern Free) lendingCases; // The case set the computation's closures stand for (LendingPremises.Cases).
+    private bool[] lendingRetained = []; // Per input, whether the output walked may keep an Origin its Type writes (LendingRows), reused.
+    private (bool Shared, bool Held)[] lendingInputs = []; // Per input of a position: phase 0's past-a-shared-layer answer over its own run, and whether the position may keep an Origin a layer it stores carries (PositionRows), reused.
 
     // SPEC 15.5's fact of a callee's own contract with no Subst in one Semantics case (TyCtxt.LendingCases: `view` holds the case's whole
     // assignment, `cases` the case set its premises hold in): Retains' entry, then the rows (LendingRows) under the declaration's own
@@ -98,10 +102,10 @@ public sealed partial class Binding
     // The rows of a contract (`premises`: whose own premises, LendingPremises): each output's walk (OutputWalk, the result's first) under its
     // site; an output whose walk took Binding's limit rests (its positions are not judged), one with no lending position (reads Exclusive,
     // StorageAt.NoAccess false) is done: the census, so a contract with none reads no premise and no lender. At the first lending position
-    // the premises enter (once); then which inputs the output may retain (SPEC 15.6.4, per argument: the closure from one of its storage's
-    // targets reaches an Origin the input's Type states, Occurrences; a Type-level test, no atom) and each lending position's rows
-    // (PositionRows). Every closure stands for the premises' case set (LendingPremises.Cases): in a Semantics case a relation that holds only
-    // in another is no premise, for a may-question too (SPEC 8.15.2; PLAN G2431).
+    // the premises enter (once); then the inputs of which the output may keep an Origin their Types write (SPEC 15.6.4, per argument: the
+    // closure from one of its storage's targets reaches it, Occurrences; a Type-level test, no atom) and each lending position's rows
+    // (PositionRows, which also reads what an input stores). Every closure stands for the premises' case set (LendingPremises.Cases): in a
+    // Semantics case a relation that holds only in another is no premise, for a may-question too (SPEC 8.15.2; PLAN G2431).
     private SharedLendingFact LendingRows(OriginPremiseEnvironment environment, ReadOnlySpan<BoundType> inputs, BoundType result, in LendingPremises premises)
     {
         var callee = premises.Callee;
@@ -112,6 +116,7 @@ public sealed partial class Binding
         this.lendingRows.Clear();
         this.lendingLimits.Clear();
         this.lendingUnsupported.Clear();
+        this.lendingSame.Clear();
         var (first, next) = ((int[]?)null, (int[]?)null); // The occurrences' index (LendingPremisesOf), once the premises entered.
         var retained = Reused(ref this.lendingRetained, inputs.Length);
         for (var output = CallRetention.ResultOutput; output < inputs.Length; output++)
@@ -133,6 +138,8 @@ public sealed partial class Binding
                 this.CaseLimitRows(callee, output); // Beyond the case bound no case is judged (TyCtxt.LendingCases).
                 continue;
             }
+
+            this.lendingCases = cases;
 
             if (first is null || next is null)
             {
@@ -209,7 +216,7 @@ public sealed partial class Binding
 
     // The declaration's own premises (SPEC 15.6.3 "lies within", proven from 15.6.1 and its clauses), entered once at a contract's first
     // lending position (LendingRows): each input's well-formedness and the result's (OwnPremises), its clauses (AddClausePremises), each
-    // Origin an input's Type states (Occurrences, interned before the catalog's walk as Retains' atoms are, indexed into retentionFirst and
+    // Origin an input's Type writes (Occurrences, interned before the catalog's walk as Retains' atoms are, indexed into retentionFirst and
     // retentionNext for LendingRows' retention test), the enclosing declarations' (ExtractHeldPremises), the projections' edges
     // (AddOwnedParts) and each local region a node names at its value (AddRegionMeet); false where a premise read took a Limit (the
     // contract's Limit: no row).
@@ -265,8 +272,8 @@ public sealed partial class Binding
     // storage or the result's) on one path of its Lent walk that gives access, Type and lifetime together. Lifetime: the path's bounding
     // layer (Lender.Life) lasts the position's own Origin, every node of it in the position's closure (marked `stamp`), and storage the body
     // owns lasts none (Lasts); never an Origin the input only shares. Access and Type: an own-authority lender met with write authority, or an exclusive layer met with it (the input's
-    // own one included) whose referent can hold the position's by the shown fit alone (LayerHolds: a must fact, which hides a row, reads no
-    // Punnable May), lends it through no shared layer, as does an undecided part (it rests on its failure, or Binding's Limit); an
+    // own one included) or a raw layer's pointee, whose storage holds by value a Place of the position's referent, Origins included (IsPlaceOf:
+    // a must fact, which hides a row; no Punnable May), lends it through no shared layer, as does an undecided part (it rests on its failure, or Binding's Limit); an
     // own-authority lender met only without write authority lends it past a shared layer. Nothing met past a Type argument counts (C-b).
     // The output whose storage holds the position never lends it past a shared layer: what it holds there it holds already. Through no
     // shared layer it lends as any input does, each path bounded by its own layer's Life (Lasts): SPEC 15.5's letter (the owner's O-861
@@ -275,9 +282,12 @@ public sealed partial class Binding
     // (LentRun), then every input's crossings (Crossings: past raw layers, O-874 (I), O-876 (A)), each read only where no earlier read
     // lends the position through no shared layer: then the position has no row and nothing past a shared step is walked, one condition per
     // position in any order. Otherwise every input is resumed past its shared steps and their crossings (Resume, PastCrossings), and a row
-    // (output, layer, its declared Type, referent, input, Undecided) forms for each that lends the position past a shared layer: any lender where the position's
-    // output may retain it (`retained`, SPEC 15.6.4: per argument), else one met past a raw layer stating no Origin alone (Lender.Raw;
-    // O-874's 15.6.4 sentence: the raw-layer retention rules do not limit 15.5's examination; G2348 R4.1's walker 3 the cost). A crossing
+    // (output, layer, its declared Type, referent, input, Undecided) forms for each that lends the position past a shared layer: any lender where the input is
+    // retained at the position, else one met past a raw layer stating no Origin alone (Lender.Path's Raw; O-874's 15.6.4 sentence: the raw-layer
+    // retention rules do not limit 15.5's examination; G2348 R4.1's walker 3 the cost). An input is retained (SPEC 15.6.4, per argument;
+    // the owner's O-914 (I), O-924 (a), O-928 (S)) where the position may keep an Origin it states: one its Type writes (`retained`), or
+    // one a layer it stores carries, which a declaration may fix: a Layer its walk met in any run whose Origins last the position (Held),
+    // whatever holds the layer. The runs are the lenders' own, so what cuts them (an Undecided lender) is the same for both. A crossing
     // no bound is read for (LenderKind.Unsupported, O-889 (A'), until PLAN G2415) rests the position, with its input's located
     // Unsupported_Kd, only where its phases (0 and 1 together, or 2) find no input that lends the position through, in any order. Undecided
     // where the referent is punnable for every binding (TyCtxt.Punnable Every) and an exclusive layer some input met with write authority,
@@ -300,7 +310,7 @@ public sealed partial class Binding
             return; // A referent Binding did not bind rests on its failure, a refused one on the limit.
         }
 
-        var (rows, punned, runShared) = (this.lendingRows.Count, false, Reused(ref this.lendingShared, this.retentionArguments.Count));
+        var (rows, punned, known) = (this.lendingRows.Count, false, Reused(ref this.lendingInputs, this.retentionArguments.Count));
         var (sites, resting) = (this.lendingUnsupported.Count, false); // O-889 (A')'s Unsupported crossings met for this position.
         for (var phase = 0; phase < 3; phase++)
         {
@@ -327,9 +337,9 @@ public sealed partial class Binding
 
                 resting |= unsupported;
 
-                runShared[input] = phase == 0 ? met.Shared : runShared[input]; // Phase 2 reads phase 0's answer over the same run (the same position, marks and lenders).
+                known[input] = phase == 0 ? (met.Shared, met.Held) : (known[input].Shared, known[input].Held || met.Held || crossed.Held); // Phase 2 reads phase 0's answer over the same run (the same position, marks and lenders).
                 var (through, shared) = phase < 2 ? (met.Through, false)
-                    : retained[input] ? (met.Through || crossed.Through, runShared[input] || met.Shared || crossed.Shared)
+                    : retained[input] || known[input].Held ? (met.Through || crossed.Through, known[input].Shared || met.Shared || crossed.Shared)
                     : (met.RawThrough || crossed.RawThrough, met.RawShared || crossed.RawShared);
                 lent |= through;
                 if (lent && phase != 1)
@@ -366,30 +376,34 @@ public sealed partial class Binding
     }
 
     // What a run of retentionLentLayers lends a position (`target`, its referent entry) on paths that last it (Lasts), past no Type
-    // argument: through no shared layer (an own-authority lender with write authority, an undecided part, or an exclusive layer that can
-    // hold the referent, LayerHolds), past one (an own-authority lender without write authority), each also as met past a raw layer stating
-    // no Origin (RawThrough, RawShared: Lender.Raw), whether it met an exclusive layer with write authority (Punned's condition), and
-    // whether it met a crossing no bound is read for (Unsupported, O-889 (A'), with no Lasts). A step (Past, Cross) is no lender.
-    private (bool Through, bool Shared, bool Layered, bool RawThrough, bool RawShared, bool Unsupported) Lenders(OriginPremiseEnvironment environment, (int Start, int End) run, in Hold target, int[] marks, int stamp)
+    // argument: through no shared layer (an own-authority lender with write authority, an undecided part, or a Place of the referent met
+    // with it, IsPlaceOf), past one (an own-authority lender without write authority), each also as met past a raw layer stating
+    // no Origin (RawThrough, RawShared: Lender.Path's Raw), whether it met an exclusive layer with write authority (Punned's condition), whether
+    // it met a crossing no bound is read for (Unsupported, O-889 (A'), with no Lasts), and whether a layer it met, past no Type argument
+    // and no raw layer stating no Origin (SPEC 15.6.4: nothing stored carries those; O-928 (S)), states Origins that last the position
+    // (Held: what the position may keep of the input). A step (Past, Cross) and a Layer are no lender.
+    private (bool Through, bool Shared, bool Layered, bool RawThrough, bool RawShared, bool Unsupported, bool Held) Lenders(OriginPremiseEnvironment environment, (int Start, int End) run, in Hold target, int[] marks, int stamp)
     {
-        var (through, shared, layered, rawThrough, rawShared, unsupported) = (false, false, false, false, false, false);
+        var (through, shared, layered, rawThrough, rawShared, unsupported, held) = (false, false, false, false, false, false, false);
         for (var i = run.Start; i < run.End; i++)
         {
             var lender = this.retentionLentLayers[i];
+            var raw = (lender.Path & HoldFlags.Raw) != 0;
             unsupported |= lender is { Kind: LenderKind.Unsupported, Loan: false };
-            if (rawThrough || lender.Loan || lender.Kind is LenderKind.Past or LenderKind.Cross or LenderKind.Unsupported || (through && !lender.Raw) || !this.Lasts(environment, lender, marks, stamp))
+            held = held || (lender is { Kind: LenderKind.Layer, Loan: false } && !raw && this.Lasts(environment, lender, marks, stamp));
+            if (rawThrough || lender.Loan || lender.Kind is LenderKind.Layer or LenderKind.Past or LenderKind.Cross or LenderKind.Unsupported || (through && !raw) || !this.Lasts(environment, lender, marks, stamp))
             {
                 continue;
             }
 
             var own = lender.Kind is LenderKind.Exclusive or LenderKind.Own;
-            var lends = lender.Kind is LenderKind.Authority or LenderKind.Undecided || (own && this.LayerHolds(target, lender.Layer));
-            (through, rawThrough) = (through || lends, rawThrough || (lends && lender.Raw));
-            (shared, rawShared) = (shared || lender.Kind == LenderKind.Shared, rawShared || (lender.Kind == LenderKind.Shared && lender.Raw));
+            var lends = lender.Kind is LenderKind.Authority or LenderKind.Undecided || ((own || lender.Kind == LenderKind.Place) && this.IsPlaceOf(environment, lender, target));
+            (through, rawThrough) = (through || lends, rawThrough || (lends && raw));
+            (shared, rawShared) = (shared || lender.Kind == LenderKind.Shared, rawShared || (lender.Kind == LenderKind.Shared && raw));
             layered |= own;
         }
 
-        return (through, shared, layered, rawThrough, rawShared, unsupported);
+        return (through, shared, layered, rawThrough, rawShared, unsupported, held);
     }
 
     // Whether a lender's path lasts a position's Origin: its bounding layer (Lender.Life) where the position's closure (marked `stamp`)
@@ -415,6 +429,43 @@ public sealed partial class Binding
         }
 
         return true;
+    }
+
+    // Whether a Place an input reaches (`place`) is one of a position's referent (`target`): one Type with Origins erased and equal Origins,
+    // which an exclusive layer's invariance asks (SPEC 15.5 "subject to the ordinary Type and Origin compatibility rules", 15.3.5; PLAN
+    // G2490); in a Semantics case a pair layer is that case's plain layer (TyCtxt.LendingCases), so no admitted case is read here. An
+    // element of which there are none is no Place, only a view's run of them, and has none below it (Holds' Empty).
+    private bool IsPlaceOf(OriginPremiseEnvironment environment, in Lender place, in Hold target)
+        => (place.Path & HoldFlags.Empty) == 0 && ((place.Layer.Flags & HoldFlags.Empty) == 0 || (target.Flags & HoldFlags.Repeated) != 0) &&
+            ReferenceEquals(this.types.Erase(place.Layer.Part!), this.types.Erase(target.Part!)) && this.SameOrigins(environment, place.Layer.Part!, target.Part!);
+
+    // Whether two Types of one form name equal Origins part by part: by the premises alone, in the computation's case (lendingCases), each
+    // outlives the other, as Lasts asks it; a Function Type's, whose own inputs' correspond by position, as one complete Type
+    // (SameCompleteType). A yes is kept: parts repeat.
+    private bool SameOrigins(OriginPremiseEnvironment environment, BoundType a, BoundType b)
+    {
+        if (ReferenceEquals(a, b) || a.Kind == BoundTypeKind.Function || this.lendingSame.Contains((a, b)))
+        {
+            return a.Kind != BoundTypeKind.Function || this.SameCompleteType(a, b);
+        }
+
+        var (x, y, same) = (this.PartsOf(a), this.PartsOf(b), Equal(this.OuterOrigin(a), this.OuterOrigin(b)));
+        for (var i = 0; same && i < x.Origins.Count; i++)
+        {
+            same = Equal(x.Origins[i], y.Origins[i]);
+        }
+
+        for (var i = 0; same && i < x.Types.Count; i++)
+        {
+            same = this.SameOrigins(environment, x.Types[i], y.Types[i]);
+        }
+
+        _ = same && this.lendingSame.Add((a, b));
+        return same;
+
+        bool Equal(BoundOrigin? p, BoundOrigin? q) => ReferenceEquals(p, q) || (p is not null && q is not null && Outlives(p, q) && Outlives(q, p));
+        bool Outlives(BoundOrigin longer, BoundOrigin shorter) => longer.Kind == OriginKind.Static ||
+            this.Closure(environment, this.PremiseNode(environment, shorter), OriginPremiseRules.Of(OriginPremiseRule.Handed), this.lendingCases).Contains(this.PremiseNode(environment, longer));
     }
 
     // The running site a retention step opened (OpenRetentionSite: the input's written Type during the check, else the check's query site),
