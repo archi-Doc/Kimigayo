@@ -427,46 +427,71 @@ public sealed partial class Binding
         return ClosurePlan(function) is { } plan ? CollectionsMarshal.AsSpan(this.CarriedRegions(plan, function!)) : [];
     }
 
-    // SPEC 15.6.5 ("Proven: ... a chain with a finite Origin ... at one end that is not Refuted"), 15.6.1 (a condition "that requires a fixed
-    // Origin to outlive a finite Origin whose bound is the body" holds without premises): whether `longer`, fixed in `body` and named by its
-    // relations, outlives `shorter` so: a Borrow that `body` formed, also as one operand of a meet (15.3.6). A `let` region whose value is
-    // such a Borrow lies inside it, so no bound that a later use adds decides the relation (LeavesBodyRows). Not a raw anchor, which the
-    // body does not bound, nor a required per-call Origin, which a call in `body` may bind to a shorter one (ClassedIn).
+    // SPEC 15.6.5 ("a fixed Origin contains every point of the body"), 15.6.1 (a condition "that requires a fixed Origin to outlive a finite
+    // Origin whose bound is the body" holds without premises): whether `longer`, fixed around `body` (FixedAround: no required per-call Origin,
+    // which a call in `body` may bind to a shorter one), outlives `shorter` so: a Borrow that `body` bounds (BoundByItsBody), also as one
+    // operand of a meet (15.3.6). A `let` region whose value is such a Borrow lies inside it, so no bound that a later use adds decides the
+    // relation (LeavesBodyRows). In every Semantics case or not at all: a Borrow through a pair layer that admits owner is named by the operand's
+    // own Place (PairSlot), but has the layer's outer Origin where the binder is a borrow (13.5.5), which the atom does not tell, so a body with
+    // a binder that mixes the two (VaryingBinders) has no answer here.
     private bool OutlivesOwnBorrow(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
     {
-        if (!body.IsBody || !FixedIn(longer, body) || !this.ClassedIn(longer, body))
-        {
-            return false;
-        }
-
+        var bounded = false;
         for (var i = 0; i < (shorter.Kind == OriginKind.Intersection ? shorter.Operands.Count : 1); i++)
         {
             var operand = shorter.Kind == OriginKind.Intersection ? shorter.Operands[i] : shorter;
-            if (operand.Kind == OriginKind.Projection && FormedIn(operand, body) && !FixedIn(operand, body) && this.ClassedIn(operand, body))
-            {
-                return true;
-            }
+            bounded |= operand.Body == body && this.BoundByItsBody(operand);
         }
 
-        return false;
+        return bounded && this.FixedAround(longer, body) && this.VaryingBinders(body.Definition?.Declaration) is { IsNone: true };
     }
 
-    // SPEC 15.6.5: whether `body`, while it is bound, carries a region of a body around it that `origin` is or meets, or may yet: a region
-    // reached in turn through a candidate waits for the walk (CarriedIn), so one that an own entry carries keeps every other one open. A
-    // body that is no Closure's, or carries none, has each fixed with no premise.
+    // SPEC 15.6.5: whether `body`, while it is bound, carries a region that `origin` is or meets, or may yet: one that an own entry carries
+    // (CarriedIn), or one that a value or a bound recorded so far leads to from there, in the one direction the region's candidate is formed in
+    // (ReadsLowerBounds), which Final's walk may read in turn (CarriedRegions). Any other region of a body around it is fixed there with no
+    // premise; a capture or a bound that a later statement adds is not seen.
     private bool MayCarry(BoundOrigin origin, ExecutableBody body)
     {
         var function = body.Definition?.Declaration;
-        if (!HasLocalRegionIn(origin, body) || ClosurePlan(function) is not { } plan)
-        {
-            return false;
-        }
-
-        foreach (var entry in plan.Carried)
+        var work = this.regionWork;
+        work.Clear();
+        this.regionVisited.Clear();
+        foreach (var entry in ClosurePlan(function)?.Carried ?? [])
         {
             if (this.CarriedIn(entry.Origin, function, out _) != 0)
             {
+                work.Add(entry.Origin);
+            }
+        }
+
+        for (var at = 0; at < work.Count; at++)
+        {
+            var region = work[at];
+            if (!this.regionVisited.Add(region))
+            {
+                continue;
+            }
+
+            if (ReferenceEquals(region, origin) || origin.Operands.Contains(region))
+            {
                 return true;
+            }
+
+            work.AddRange(region.Operands);
+            if (this.Region(region) is not { } row)
+            {
+                continue;
+            }
+
+            foreach (var value in row.Published)
+            {
+                work.Add(value.Origin);
+            }
+
+            var lowers = ReadsLowerBounds(row.Row.At(BorrowPattern.All), row.Parents.Count != 0);
+            for (var i = 0; i < (lowers ? row.BelowCount : row.Parents.Count); i++)
+            {
+                work.Add(this.ResolveReceiver(this.CompletedOrigin(lowers ? row.Below(i).Origin : row.Parents[i].Origin)));
             }
         }
 

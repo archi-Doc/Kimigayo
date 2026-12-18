@@ -926,12 +926,29 @@ public sealed partial class Binding
 
     // The innermost function whose body holds `node`: a nested function's signature and body are its own, an anonymous function's body alone.
     // Its header and captures are the evaluating body's (Binding.ExecutableBodies.cs), and its written result is a Type of that body (SPEC
-    // 15.3.4; PLAN G2309), so a `let` region named there is read as its value, which the body reads, as in a Function Type written there.
+    // 15.3.4; PLAN G2309), so a relation over a `let` region named there is judged on its value, as one of a Function Type written there. Which
+    // body reads the name is another question (ReadingBody).
     private static Koto? BodyOwner(Koto node)
     {
         for (var (child, current) = (node, node.Parent); current is not null; (child, current) = (current, current.Parent))
         {
             if (current is FunctionKoto function && (!function.IsAnonymous || ReferenceEquals(child, function.Body) || ReferenceEquals(child, function.ExpressionBody)))
+            {
+                return current;
+            }
+        }
+
+        return null;
+    }
+
+    // SPEC 15.6.5 ("in any other nested body, as where a nested signature names a region"): the innermost function whose signature or body holds
+    // `name`, whose body reads the region the name selects: for a literal's own header the literal, though the body around it judges the
+    // header's relations (BodyOwner).
+    private static Koto? ReadingBody(Koto name)
+    {
+        for (var current = name.Parent; current is not null; current = current.Parent)
+        {
+            if (current is FunctionKoto)
             {
                 return current;
             }
