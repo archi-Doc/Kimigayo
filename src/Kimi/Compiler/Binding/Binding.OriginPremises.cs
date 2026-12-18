@@ -92,7 +92,7 @@ public sealed partial class Binding
     // SPEC 15.6.1, 15.3.3, 15.3.7, 8.15.1 (owner O-789 (P)): the Type a direct fact of a declaration's own where clause names, whose
     // well-formedness is part of the declaration's public well-formedness: a Contract fact's reference Type, whose components are its
     // arguments, or a Type identity's required Type; null for any other fact. A fact under `or` or `not` is none (8.2.3). Its readers: a
-    // function's premises (ExtractOriginPremises) and each use's proof of them under its substitution (RequireWhereTypes).
+    // function's premises (AddWherePremises) and each use's proof of them under its substitution (RequireWhereTypes).
     private static BoundType? WhereType(BoundConstraint fact)
         => fact is { Kind: ConstraintKind.Contract, Contract.Type: { } reference } ? reference : fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: { } required } ? required : null;
 
@@ -468,6 +468,27 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.1, 15.3.7, 8.15.1 (owner O-789 (P); PLAN G2479): the Types the where clause of `signature` itself names (WhereType) are well
+    // formed wherever its body is judged, beside its signature's Types: the one producer of those premises, for the body as written
+    // (ExtractOriginPremises, each enclosing signature's too) and for a reading of its contract (AddClausePremises), where `types`
+    // instantiates them as the contract's inputs are. Each use proves them substituted (RequireWhereTypes). A container's where Types
+    // are its formation (PublishFormations).
+    private void AddWherePremises(OriginPremiseEnvironment environment, Koto signature, Subst? types)
+    {
+        if (this.scopes.GetValueOrDefault(signature)?.Constraints is not { } clauses)
+        {
+            return;
+        }
+
+        foreach (var fact in clauses.DirectFacts)
+        {
+            if (WhereType(fact) is { } named && this.Instantiated(named, types) is { } type)
+            {
+                this.AddTypePremises(environment, type, OriginPremiseRule.Input);
+            }
+        }
+    }
+
     // The node of an abstract Type's owned atom as `types` instantiates it (AddConstraintPremises), OwnedOrigins of its image (SPEC 15.2.3):
     // an abstract image's own atom (the Type's where the substitution keeps it), else what the image stores met in every case, as a clause's
     // owned atom at an occurrence (OwnedMeet); -1 where the Type is no abstract Type, its image does not form, or the image stores nothing
@@ -590,19 +611,7 @@ public sealed partial class Binding
                     }
                 }
 
-                // SPEC 15.6.1, 15.3.7, 8.15.1 (owner O-789 (P)): the Types its where clause names are premises beside them, which each
-                // call proves substituted (JudgeSelectedCall).
-                if (this.scopes.GetValueOrDefault(signature)?.Constraints is { } clauses)
-                {
-                    foreach (var fact in clauses.DirectFacts)
-                    {
-                        if (WhereType(fact) is { } type)
-                        {
-                            this.AddTypePremises(environment, type, OriginPremiseRule.Input);
-                        }
-                    }
-                }
-
+                this.AddWherePremises(environment, signature, null);
                 if (signature is FunctionKoto { IsAnonymous: true } literal && HirTables.ClosureStorage(literal) is { } plan)
                 {
                     this.AddReceiverPremises(environment, literal, plan);

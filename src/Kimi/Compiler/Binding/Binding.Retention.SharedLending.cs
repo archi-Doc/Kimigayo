@@ -61,7 +61,7 @@ public sealed partial class Binding
             this.retentionViews = (new(null, []), new(null, []));
             this.ResetRetention();
             environment = this.RentRetention(use);
-            return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Types?.Declaring, null, null, null));
+            return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Types, null, null, null));
         }
         finally
         {
@@ -196,7 +196,7 @@ public sealed partial class Binding
 
         var inputs = CollectionsMarshal.AsSpan(this.retentionArguments);
         this.OwnPremises(environment, premises.Callee, inputs, result, null);
-        this.AddClausePremises(environment, premises.Binder, premises.Declaring);
+        this.AddClausePremises(environment, premises.Binder, premises.Types);
         if (this.retentionLimit)
         {
             return false;
@@ -434,8 +434,8 @@ public sealed partial class Binding
     }
 
     // Whose own premises a fact reads (LendingPremisesOf): the callee whose input sites the reads open (null for an erased signature), the
-    // Binder its clauses are stated at and the Type or Contract reference that declares them (AddClausePremises), the declaration its
+    // Binder its clauses are stated at and the Subst that instantiates them (null: as written; AddClausePremises), the declaration its
     // enclosing declarations' walk starts from and the instance it is read under (ExtractHeldPremises; null: none), and a Closure
     // literal's call receiver R where input 0 holds its Env unformed (null: every input formed; SharedLending's Closure form).
-    private readonly record struct LendingPremises(FunctionKoto? Callee, Koto? Binder, BoundType? Declaring, Koto? Enclosing, BoundType? Held, SemanticsKind? Receiver);
+    private readonly record struct LendingPremises(FunctionKoto? Callee, Koto? Binder, Subst? Types, Koto? Enclosing, BoundType? Held, SemanticsKind? Receiver);
 }

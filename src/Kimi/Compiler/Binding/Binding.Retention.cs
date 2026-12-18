@@ -171,7 +171,7 @@ public sealed partial class Binding
             this.CollectOriginResolvers(environment);
             this.OwnPremises(environment, callee, inputs, result, declaring);
             this.HandedPremises(environment, use, bounds);
-            this.AddClausePremises(environment, use, declaring);
+            this.AddClausePremises(environment, use, types);
             this.AddConstraintPremises(environment, callee, types);
             if (this.retentionLimit)
             {
@@ -232,7 +232,7 @@ public sealed partial class Binding
             this.retentionDeclared.Clear();
             this.OwnPremises(environment, null, inputs, result, null);
             this.HandedPremises(environment, callee.Binder, bounds);
-            this.AddClausePremises(environment, callee.Binder, callee.Types?.Declaring);
+            this.AddClausePremises(environment, callee.Binder, callee.Types);
             if (callee.Types is { } types)
             {
                 this.AddConstraintPremises(environment, callee.Binder, types); // A Function value's, an abstract F's and a destruction's state none.
@@ -705,18 +705,25 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4, 8.3.1, 15.6.1 (R1; PLAN G2278): the relations that the callee's own clauses state, which every body it may run
-    // assumes and its call proves, visible or erased: those of `binder` (OriginBinder; a Function Type states none) with `declaring`'s
-    // slots substituted, the callee's own Origins kept as the call's fresh regions. The retention's key holds both, as the Subst's target
-    // and declaring Type (RetentionKey). The clauses of a callable that a contract hands its body are not read (AddErasedSignature): the
+    // assumes and its call proves, visible or erased: those of `binder` (OriginBinder; a Function Type states none) with the slots of the
+    // declaring Type of `types`, the call's Subst, substituted, the callee's own Origins kept as the call's fresh regions, and the
+    // well-formedness of the Types its where clause names, instantiated by `types` (AddWherePremises). The retention's key holds both, as
+    // the Subst (RetentionKey). The clauses of a callable that a contract hands its body are not read (AddErasedSignature): the
     // body's call of it proves them from the body's own premises, which the graph holds.
-    private void AddClausePremises(OriginPremiseEnvironment environment, Koto? binder, BoundType? declaring)
+    private void AddClausePremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types)
     {
-        if (binder is null || !this.originDeclarations.TryGetValue(binder, out var declaration) || !declaration.Completed)
+        if (binder is null)
         {
             return;
         }
 
-        var substitution = SubstitutionOf(binder, declaring, default, default);
+        this.AddWherePremises(environment, binder, types);
+        if (!this.originDeclarations.TryGetValue(binder, out var declaration) || !declaration.Completed)
+        {
+            return;
+        }
+
+        var substitution = SubstitutionOf(binder, types?.Declaring, default, default);
         foreach (var relation in declaration.Relations)
         {
             var longer = this.Substitute(relation.Longer, substitution);

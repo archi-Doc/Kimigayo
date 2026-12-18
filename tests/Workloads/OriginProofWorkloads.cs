@@ -26,6 +26,7 @@ internal static class OriginProofWorkloads
         ("chain", null),
         ("chain-broken", "UnprovenOriginRelation_Kd"),
         ("cycle", "UnprovenOriginRelation_Kd"),
+        ("where", null),
         ("closure-pending", null),
         ("defaults", null),
     ];
@@ -35,6 +36,20 @@ internal static class OriginProofWorkloads
     {
         const string Holder = "struct Holder {a}\n    public let item: ref/i32 during a\n    public init(item: ref/i32 during a) => self.item = item\n";
         var source = new StringBuilder(Holder);
+        if (family == "where")
+        {
+            // The chain of `chain` by the Types that g's where clause names (SPEC 15.6.1): each Ti is `ref/(ref/bool during oi) during o(i+1)`,
+            // so `o0 outlives oN` is a premise of g's body, a relation its call owes and one its contract keeps o0 by (PLAN G2479).
+            var origins = string.Join(", ", Enumerable.Range(0, size + 1).Select(static i => $"o{i}: ref/i32"));
+            var links = Enumerable.Range(0, size).ToArray();
+            static string Link(int i) => $"ref/(ref/bool during o{i}) during o{i + 1}";
+            return $"func g<{string.Join(", ", links.Select(static i => $"T{i}"))}>({origins}, {string.Join(", ", links.Select(static i => $"m{i}: Option<T{i}>"))}) -> ref/i32 during o{size}\n" +
+                string.Concat(links.Select(static i => $"    T{i} is {Link(i)}\n")) + "    return o0\n" +
+                $"func u({origins}) -> ref/i32 during o{size}\n" + string.Concat(links.Select(static i => $"    origin o{i} outlives o{i + 1}\n")) +
+                string.Concat(links.Select(static i => $"    let m{i}: Option<{Link(i)}> = .None\n")) +
+                $"    return g({string.Join(", ", Enumerable.Range(0, size + 1).Select(static i => $"o{i}"))}, {string.Join(", ", links.Select(static i => $"m{i}"))})\npublic func main() => ()\n";
+        }
+
         if (family is "chain" or "chain-broken" or "cycle")
         {
             // A chain o0 >= o1 >= ... >= oN of clauses; the broken chain omits its middle link, and the cycle closes the chain
