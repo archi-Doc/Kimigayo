@@ -996,6 +996,7 @@ func ownedCapture<U>(x: ref/i32 during q, z: U) -> ref/i32 during q
 ```
 
 A borrow that an argument holds by value is read through too:
+
 ```kimi
 struct Route {a}
     public let stop: ref/(ref/i32 during a) during a

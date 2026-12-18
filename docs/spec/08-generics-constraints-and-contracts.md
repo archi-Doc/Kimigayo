@@ -864,14 +864,14 @@ struct Offset
 
 ```kimi
 func boundaryOf<R>(locate: (ref/i32) -> ref/R, values: uniq/Array<i32>)
-    R is PositionRange
+    R is PositionRange              // Supplies R is Owned, which locate's result needs (§15.3.4).
     let range = locate(values@follow[0]@ref)
     values@follow.append(1)         // Valid: R is a Range, a ClosedRange or a ResolvedRange, so range holds no borrow of an i32.
     inspect(range)
 
 func keyOf<K>(locate: (ref/i32) -> ref/K, values: uniq/Array<i32>)
     K is Equatable
-    K is Owned
+    K is Owned                      // locate's result needs it (§15.3.4).
     let key = locate(values@follow[0]@ref)
     values@follow.append(1)         // Error: Equatable is open, so K may be i32 and key may hold the element's borrow.
     inspect(key)
