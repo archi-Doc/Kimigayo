@@ -479,12 +479,14 @@ public sealed partial class Binding
 
     // SPEC 15.3.4, 9.3 (PLAN G2426): a body's function's Constraints bind with its rank, after the formations are published and before its
     // header, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
-    // per-function work for those functions, in the state BindConstraints leaves (its associated bindings prepared, so a projection is
-    // normalized as it binds; bindingConstraintTypes is BindConstraints' own): passes 0 and 2, their scopes' Contract premises
-    // (ExpandContractPremises') and their projections' access (ValidateConstraintProjectionAccess').
+    // per-function work for those functions, in its own state (bindingConstraintTypes: a clause keeps its projections as written, and the
+    // scope's Contract premises are expanded before any use supplies one, ConstraintEnvironment.Declares; PLAN G2437): passes 0 and 2, their
+    // scopes' Contract premises (ExpandContractPremises'), what waited for the clauses (ClausesOpen: layer rows and object forms) and their
+    // projections' access (ValidateConstraintProjectionAccess').
     private void BindBodyFunctionConstraints()
     {
         var uses = this.projectionUses.Count;
+        this.bindingConstraintTypes = true;
         for (var pass = 0; pass < 3; pass += 2)
         {
             for (var i = 0; i < this.nodes.Count; i++)
@@ -504,6 +506,9 @@ public sealed partial class Binding
             }
         }
 
+        this.bindingConstraintTypes = false;
+        this.FormDeferredLayers();
+        this.VerifyEarlyObjectForms();
         this.ValidateConstraintProjectionAccess(uses);
     }
 
