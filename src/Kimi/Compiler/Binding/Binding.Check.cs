@@ -156,6 +156,11 @@ public sealed partial class Binding
         }
 
         this.SettleSynthesizedCalls();
+        if (mode == BindingMode.Final)
+        {
+            this.LimitSplits(); // It reads what the pass publishes and fails no node (PLAN G2158).
+        }
+
         this.FailNeededSites(); // The sites the loop's checks needed (BU-76).
         if (judged >= 0 && this.regionVersion != judged)
         {

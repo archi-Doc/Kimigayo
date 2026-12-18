@@ -44,6 +44,9 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     /// <summary>Gets the last id this compilation gave a Type (Binding's freeze reads it as the library's L).</summary>
     internal int TypeCount => this.typeCount;
 
+    /// <summary>Gets a value indicating whether an application <c>s/V</c> was ever interned here (Binding.LimitSplits' gate).</summary>
+    internal bool HoldsApplication { get; private set; }
+
     /// <summary>Gets the Types Unrested rebuilt past its memo (TypeDagScalingTest).</summary>
     internal int UnrestedWork { get; private set; }
 
@@ -274,6 +277,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             binder = null;
         }
 
+        this.HoldsApplication |= kind == BoundTypeKind.SemanticsApplication;
         if (kind == BoundTypeKind.SemanticsAdaptation && components.Length > 0)
         {
             var same = true;

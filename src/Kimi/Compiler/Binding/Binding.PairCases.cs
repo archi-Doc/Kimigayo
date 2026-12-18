@@ -10,8 +10,8 @@ namespace Kimi.Compiler;
 /// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body, the one enumeration of a node's case assignments
 /// (<c>Cases</c>, <c>ResolvedCases</c>), the cases a pair layer's slot exists in (<c>PairSlotCases</c>, read by <c>PairSlotCondition</c>
 /// and a result default), a binder's number as a <see cref="BorrowPattern"/> (<see cref="PairBinder.Bit"/>, written by
-/// <c>PairBinders</c> alone and read by <c>PairSlotCondition</c> and <c>EveryBorrow</c>) and a Condition's contract test in a body
-/// (<c>InBody</c>).</summary>
+/// <c>PairBinders</c> alone and read by <c>PairSlotCondition</c> and <c>EveryBorrow</c>), a Condition's contract test in a body
+/// (<c>InBody</c>) and the located limit of a pair argument whose split differs by case (<c>LimitSplits</c>, temporary).</summary>
 public sealed partial class Binding
 {
     /// <summary>The Semantics in <see cref="SemanticsMask"/> bit order, the enumeration order of Semantics cases (SPEC 8.15).</summary>
@@ -29,6 +29,13 @@ public sealed partial class Binding
     // PairSlotCases' moment before clausesBindable: set when BindConstraints has bound every Semantics premise (BindSemanticsPremises),
     // cleared by ResetPass, read by PairSlotCases alone, and removed with its Unsettled answer (PairSlotCases' contract).
     private bool semanticsBound;
+
+    // LimitSplits' working state, emptied at its end, so a warm pass allocates nothing: the Types walked and the arguments
+    // recorded in a premise scope, and the last premise scope met with whether a selector in scope there has a case of its own for owner.
+    private readonly HashSet<(BoundType Part, BindingScope Scope)> splitParts = [];
+    private readonly HashSet<(BoundType Argument, BindingScope Scope)> splitLimits = [];
+    private (BindingScope? Scope, bool Mixes) splitScope;
+    private int splitDepth; // The clause chain a walk is in.
 
     /// <summary>The admitted cases of its binder a pair layer's outer-Origin slot exists in (<see cref="PairSlotCases"/>); Unsettled while
     /// clause binding may still narrow the set (PairSlotCases' contract).</summary>
@@ -567,6 +574,29 @@ public sealed partial class Binding
     // The condition of a relation required where a slot exists: a binder without a bit is judged in every case.
     private static BorrowPattern RequiredCondition(BorrowPattern? condition) => condition is { } value && value != BorrowPattern.All ? value : BorrowPattern.None;
 
+    // Whether a selector has a case for owner beside another Semantics (LimitSplits).
+    private static bool MixesOwner(SemanticsMask admitted) => admitted.Contains(SemanticsKind.Owner) && admitted != SemanticsMask.Owner;
+
+    // Whether component `index` is the argument of a pair slot of the Type's declaration: its schema's slot, or an Item's own slot (ItemComponent).
+    private static bool IsPairArgument(BoundType type, int index)
+    {
+        if (type is { Kind: BoundTypeKind.FunctionItem, Symbol.Declaration: FunctionKoto function })
+        {
+            for (var slot = 0; slot < function.GenericArguments.Count; slot++)
+            {
+                if (function.GenericArguments[slot] is not LengthParameterKoto && ItemComponent(function, slot) == index)
+                {
+                    return HirTables.Symbol(function.GenericArguments[slot])?.Kind == BindingSymbolKind.SemanticsTarget;
+                }
+            }
+
+            return false;
+        }
+
+        return type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed && type.Symbol?.Schema is { } schema && index < schema.GenericSlots.Count &&
+            schema.GenericSlots[index].Kind == GenericSlotKind.Pair;
+    }
+
     // A Condition or a case (the pair binders in scope of `use`) in `body`'s binders, MirBody.Binders' order: one numbering in every scope
     // (PairBinder.Bit), so it is returned as is after its contract test, within the case with every binder of the body's root a borrow (a
     // prefix of the use's list, outer scopes first). A row with no body root (a header's, or one stamped Declarations: a body's per-call row,
@@ -849,6 +879,303 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.1.1, 8.15.2, 23.1.1 (PLAN G2158, form N; the representation is the owner's case judged as a view of its own, whose landing
+    // removes this limit): a pair slot splits the complete argument it is bound to. Where the argument is `s/V`, s admits owner beside
+    // another Semantics and V is not proven an owner Type, owner/V normalizes to V, whose own outer layer is the split in that case, so the
+    // split differs by case and no one Type states it (SplitVaries). Binding reads every such argument as split by s: the form is valid and
+    // its reading unrepresented, so the definition that holds it gets one located Unsupported_Kd per argument.
+    // - Place: the end of a Final pass's production, over the pass's nodes (Index lists every syntax node, AddSynthesizedCall every call
+    //   Binding made), so no selection, inference or fit reads the answer and the Types stay as Binding formed them.
+    // - What a node holds: its Type and its call's columns, with everything a reader of them reads: components, a held instance, stored
+    //   parts, the declared clauses and conformance premises, the callee's signature and clauses, each substituted. So an argument that
+    //   reaches a pair slot only through a plain slot is met too, and no reader is listed.
+    // - Record: beside a Resolved node (RecordBeside), at the written Type where one holds it, else at the first expression.
+    private void LimitSplits()
+    {
+        if (!this.types.HoldsApplication)
+        {
+            return;
+        }
+
+        for (var rank = 0; rank < 3; rank++)
+        {
+            for (var i = 0; i < this.nodes.Count; i++)
+            {
+                var node = this.nodes[i];
+                if (HirTables.State(node) == BindingState.Resolved && rank == (FormedTypeRows.Contains(node) ? 0 : node is DeclarationKoto ? 2 : 1))
+                {
+                    this.LimitSplits(node);
+                }
+            }
+        }
+
+        this.splitParts.Clear();
+        this.splitLimits.Clear();
+        this.splitScope = default;
+    }
+
+    private void LimitSplits(Koto node)
+    {
+        var type = HirTables.TypeOf(node);
+        var call = node is InvocationKoto invocation ? this.CallOf(invocation) : null;
+        if (type is not { HasAbstractPart: true } && call is null)
+        {
+            return;
+        }
+
+        var scope = this.ConstraintScope(node);
+        while (scope is { Constraints: null, Parameters: null, Parent: { } parent })
+        {
+            scope = parent; // A scope that states no premise and declares no parameter reads its parent's.
+        }
+
+        if (!ReferenceEquals(scope, this.splitScope.Scope))
+        {
+            this.splitScope = (scope, this.MixesOwner(scope));
+        }
+
+        if (!this.splitScope.Mixes)
+        {
+            return;
+        }
+
+        var site = this.OpenQuerySite(node);
+        SplitUse use = new(node, scope);
+        this.WalkSplits(type, use);
+        if (call is not null)
+        {
+            this.WalkSplits(call, use);
+        }
+
+        this.CloseQuerySite(site);
+    }
+
+    // Whether a selector in scope (a pair binder, or a Type parameter whose premises fix its outer Semantics) admits owner beside another
+    // Semantics: the gate of a definition's walk.
+    private bool MixesOwner(BindingScope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current.Parameters is not { } parameters)
+            {
+                continue;
+            }
+
+            foreach (var symbol in parameters.Types.Values)
+            {
+                if (symbol.Kind is BindingSymbolKind.SemanticsTarget or BindingSymbolKind.TypeParameter && MixesOwner(this.SelectorCases(symbol, scope)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private SemanticsMask SelectorCases(BindingSymbol selector, BindingScope scope) => (selector.WholeType ?? selector.Type) is { } whole ? this.AdmittedSemantics(whole, scope) : SemanticsMask.None;
+
+    // Whether a pair argument's split differs by Semantics case: an application `s/V` with a case for owner beside another, whose V in the
+    // owner case is not proven an owner Type; V itself where s is owner alone; a family where a case's Type does. A selector of another
+    // declaration (no binder of the scope's chain) was judged there.
+    private bool SplitVaries(BoundType argument, in SplitUse use)
+    {
+        if (argument.Kind == BoundTypeKind.SemanticsAdaptation)
+        {
+            for (var i = 0; i < argument.Components.Count; i++)
+            {
+                if (this.SplitVaries(argument.Components[i], use))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if (argument is not { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } selector, Components: [var target] } || !InChain(selector.Scope, use.Scope))
+        {
+            return false;
+        }
+
+        var admitted = this.SelectorCases(selector, use.Scope);
+        if (admitted == SemanticsMask.Owner)
+        {
+            return this.SplitVaries(target, use);
+        }
+
+        if (!MixesOwner(admitted))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<PairCase> owner = [new(selector, SemanticsKind.Owner)];
+        target = this.CaseType(target, owner);
+        return this.TargetCases(target, use.Scope, owner) != SemanticsMask.Owner && this.ResultSemantics(target, use.Scope, use.Node) != SemanticsMask.Owner;
+
+        static bool InChain(BindingScope declaring, BindingScope? scope)
+        {
+            for (; scope is not null; scope = scope.Parent)
+            {
+                if (ReferenceEquals(scope, declaring))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // A Type's pair arguments, then its parts (LimitSplits' closure), each distinct Type once per premise scope. A Type past the storage
+    // limits holds no stored part to read: a reader of it has that limit's record.
+    private void WalkSplits(BoundType? type, in SplitUse use)
+    {
+        if (type is not { HasAbstractPart: true } || !this.splitParts.Add((type, use.Scope)))
+        {
+            return;
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            if (IsPairArgument(type, i))
+            {
+                this.LimitSplit(type.Components[i], use);
+            }
+
+            this.WalkSplits(type.Components[i], use);
+        }
+
+        this.WalkSplits(this.types.HeldInstance(type), use);
+        if (type is { Kind: BoundTypeKind.FunctionItem, Symbol: { Declaration: FunctionKoto function } item })
+        {
+            var arguments = this.RentTypes(function.GenericArguments.Count);
+            CopyItemArguments(type, function, arguments!);
+            this.WalkSplits(item, SubstitutionOf(function, ItemDeclaringType(type, function), arguments.AsSpan(0, function.GenericArguments.Count), type.LengthArguments), null, use);
+            this.typeScratch.Return(arguments, clearArray: true);
+            return;
+        }
+
+        if ((AdtDef.IsStruct(type) || AdtDef.IsEnum(type)) && this.PrepareTypeStorage(type) != StorageOutcome.Limit)
+        {
+            var instance = this.Instance(type);
+            this.WalkSplits(instance.PartsBase, use);
+            foreach (var part in instance.Parts)
+            {
+                this.WalkSplits(part, use);
+            }
+        }
+
+        if (type.Symbol?.Declaration is DeclarationContainerKoto container && type.Components.Count != 0 && this.splitDepth < StorageHeightLimit)
+        {
+            this.splitDepth++; // A clause may name a higher instance of its own Type: no reader judges a chain past the storage height.
+            for (var i = 0; i < container.ConstraintNodes.Count; i++)
+            {
+                this.WalkSplits(container.ConstraintNodes[i], type, use);
+            }
+
+            for (var i = 0; i < container.Members.Count; i++)
+            {
+                if (ConditionalPremises(container.Members[i]) is { } premises)
+                {
+                    this.WalkSplits(((SyntaxFormKoto)container.Members[i]).Operands[0], type, use);
+                    foreach (var premise in premises.Operands)
+                    {
+                        this.WalkSplits(premise, type, use);
+                    }
+                }
+            }
+
+            this.splitDepth--;
+        }
+    }
+
+    private void WalkSplits(Koto clause, BoundType owner, in SplitUse use)
+    {
+        if (clause is IsKoto written && HirTables.Constraint(written) is { } bound)
+        {
+            this.WalkSplits(this.StoredConstraint(bound, owner), use);
+        }
+    }
+
+    private void WalkSplits(BoundConstraint constraint, in SplitUse use)
+    {
+        if (constraint.Left is { } left)
+        {
+            this.WalkSplits(left, use);
+        }
+
+        if (constraint.Right is { } right)
+        {
+            this.WalkSplits(right, use);
+        }
+
+        this.WalkSplits(constraint.Subject is { } subject ? this.ContractType(subject, use.Scope) : null, use);
+        this.WalkSplits(constraint.RequiredType is { } required ? this.ContractType(required, use.Scope) : null, use);
+        this.WalkSplits(constraint.Contract?.Type, use);
+    }
+
+    // A named callee's call: its arguments at the callee's pair slots, its columns' Types, and the callee under the call's substitution.
+    private void WalkSplits(CallPlan call, in SplitUse use)
+    {
+        this.WalkSplits(call.DeclaringType, use);
+        this.WalkSplits(call.ConformingType, use);
+        this.WalkSplits(call.ReturnType, use);
+        this.WalkSplits(call.RequirementContract?.Type, use);
+        this.WalkSplits(call.VirtualSlotType, use);
+        if (call.Target.Declaration is not FunctionKoto function)
+        {
+            return;
+        }
+
+        var own = CallOwnSlots(function);
+        for (var i = 0; i < call.TypeArguments.Length; i++)
+        {
+            if (call.TypeArguments[i] is { } argument)
+            {
+                if (i < own.Count && HirTables.Symbol(own[i])?.Kind == BindingSymbolKind.SemanticsTarget)
+                {
+                    this.LimitSplit(argument, use);
+                }
+
+                this.WalkSplits(argument, use);
+            }
+        }
+
+        this.WalkSplits(call.Target, SubstitutionOf(function, call), call.ConformingType, use);
+    }
+
+    // A callee's signature and clauses under its substitution, as step 5 and the call's Types read them.
+    private void WalkSplits(BindingSymbol callee, in CallSubstitution substitution, BoundType? self, in SplitUse use)
+    {
+        var function = (FunctionKoto)callee.Declaration;
+        var signature = new FnSig(function);
+        for (var i = -1; i < function.Parameters.Count; i++)
+        {
+            if ((i < 0 ? callee.Type : this.ParameterOf(signature, i)) is { } declared && this.Substitute(declared, substitution) is { } bound)
+            {
+                this.WalkSplits(this.ContractType(bound, use.Scope, self), use);
+            }
+        }
+
+        for (var i = 0; i < function.TypeConstraints.Count; i++)
+        {
+            if (function.TypeConstraints[i] is IsKoto written && HirTables.Constraint(written) is { } condition)
+            {
+                this.WalkSplits(this.ContractConstraint(this.SubstituteConstraint(condition, substitution), use.Scope, self), use);
+            }
+        }
+    }
+
+    private void LimitSplit(BoundType argument, in SplitUse use)
+    {
+        if (this.SplitVaries(argument, use) && this.splitLimits.Add((argument, use.Scope)))
+        {
+            var at = this.VerdictUse(use.Node);
+            this.RecordBeside(at, BindingFailure.Unsupported, [LocatedFact(at, at.Span)]);
+        }
+    }
+
     /// <summary>A use whose constraint scope (<see cref="ConstraintScope"/>) a pair layer's slot condition reads: found when the first
     /// pair layer at the use needs it and kept for the Types its holder judges there, since every other Type's slot is the same in
     /// every scope (SPEC 15.6.5; PLAN G778).</summary>
@@ -868,6 +1195,9 @@ public sealed partial class Binding
         /// <returns>The scope.</returns>
         internal BindingScope Scope(Binding binding) => this.scope ??= binding.ConstraintScope(this.Use);
     }
+
+    // LimitSplits' use: the node that holds a Type or a call, and the premise scope it is judged in.
+    private readonly record struct SplitUse(Koto Node, BindingScope Scope);
 
     // Cases' enumeration: a foreach decodes each case into Current and returns the nested scratch at its end (Dispose), so a warm
     // enumeration allocates nothing.
