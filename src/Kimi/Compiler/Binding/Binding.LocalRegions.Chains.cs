@@ -316,19 +316,26 @@ public sealed partial class Binding
 
     // What the comparisons of `member`'s request, a `var` region that may read its lower bounds, read in turn in any case (RowBinders' step;
     // M's rs-6b ruling 11), appended to `into`: each end its walk gathers in the case with every borrow, kept or not (ChainSet.Gathered),
-    // with a meet end's own operands and an end fixed at its call with the operands of its sources' meet over every case (SourcesValue at
-    // All: LocalRegionSources, kept per region-graph version and completed defaults); a meet end's operand stands for what EndsIn reads of
-    // it, its own Binders covering its chain ends (RS-4b R1).
+    // with a meet end's own operands, and all that a region among these may hold in any case (LocalRegionSources, kept per region-graph
+    // version and completed defaults), which its read there names; a meet end's operand stands for what EndsIn reads of it, its own Binders
+    // covering its chain ends (RS-4b R1).
     private void ChainEnds(BoundOrigin member, Koto? body, List<BoundOrigin> into)
     {
         var (mask, start) = (this.EveryBorrow(member.Binder!), into.Count);
         this.GatheredEnds(this.ChainsOf(member, member, body, mask), mask, into);
         for (int i = start, ends = into.Count; i < ends; i++)
         {
-            var read = into[i].Kind == OriginKind.Intersection ? into[i] : this.FixedAtCall(into[i]) ? this.SourcesValue(into[i], BorrowPattern.All) : null;
-            for (var o = 0; read is not null && o < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); o++)
+            for (var o = 0; o < into[i].Operands.Count; o++)
             {
-                into.Add(read.Kind == OriginKind.Intersection ? read.Operands[o] : read);
+                into.Add(into[i].Operands[o]);
+            }
+        }
+
+        for (int i = start, ends = into.Count; i < ends; i++)
+        {
+            foreach (var source in IsLocalRegion(into[i]) ? this.LocalRegionSources(into[i]) : [])
+            {
+                into.Add(source.Origin);
             }
         }
     }
@@ -424,34 +431,6 @@ public sealed partial class Binding
 
             into.AddRange(CollectionsMarshal.AsSpan(work)[1..]);
             return conditions;
-        }
-        finally
-        {
-            this.ReturnRegionScratch(scratch);
-        }
-    }
-
-    // The Conditions that the order of `region`'s ends may depend on in any case (OrderedInBody): where the body's relations join the region to
-    // a raw Borrow's, those of every relation met, either way, through inner nodes, AddBodyRelations' among them; none where they join none.
-    private BorrowPattern OrderConditions(BoundOrigin region)
-    {
-        var (conditions, raw, body, scratch) = (BorrowPattern.None, false, this.RegionBody(region), this.RentRegionScratch());
-        try
-        {
-            QueueInnerNodes(scratch, region, region.Body);
-            for (var i = 0; i < scratch.Work.Count; i++)
-            {
-                var row = this.Region(scratch.Work[i]);
-                raw |= scratch.Work[i].Kind == OriginKind.Anchor;
-                for (var b = 0; b < row?.Parents.Count + row?.BelowCount; b++)
-                {
-                    var (origin, condition) = b < row!.Parents.Count ? (row.Parents[b].Origin, row.Parents[b].Condition) : (row.Below(b - row.Parents.Count).Origin, row.Below(b - row.Parents.Count).Condition);
-                    conditions |= condition;
-                    QueueInnerNodes(scratch, this.ReadTarget(origin, body, BorrowPattern.All), region.Body);
-                }
-            }
-
-            return raw ? conditions : BorrowPattern.None;
         }
         finally
         {
@@ -850,16 +829,11 @@ public sealed partial class Binding
         try
         {
             var work = scratch.Work;
-            if (end.Kind != OriginKind.Intersection)
+            for (var k = end.Operands.Count == 0 ? -1 : 0; k < end.Operands.Count; k++)
             {
-                Add(end);
-            }
-
-            for (var k = 0; k < end.Operands.Count; k++)
-            {
-                if (end.Operands[k].Kind != OriginKind.Anchor)
+                if (k < 0 || end.Operands[k].Kind != OriginKind.Anchor)
                 {
-                    Add(end.Operands[k]);
+                    QueueInnerNodes(scratch, k < 0 ? end : end.Operands[k], region.Body);
                 }
             }
 
@@ -876,7 +850,7 @@ public sealed partial class Binding
                 {
                     if (row.Parents[p].Condition.PresentIn(borrows))
                     {
-                        Add(this.ReadTarget(row.Parents[p].Origin, body, borrows));
+                        QueueInnerNodes(scratch, this.ReadTarget(row.Parents[p].Origin, body, borrows), region.Body);
                     }
                 }
             }
@@ -886,18 +860,6 @@ public sealed partial class Binding
         finally
         {
             this.ReturnRegionScratch(scratch);
-        }
-
-        void Add(BoundOrigin origin)
-        {
-            for (var k = 0; k < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); k++)
-            {
-                var atom = origin.Kind == OriginKind.Intersection ? origin.Operands[k] : origin;
-                if (InnerNodeIn(atom, region.Body) && !scratch.Work.Contains(atom))
-                {
-                    scratch.Work.Add(atom);
-                }
-            }
         }
     }
 
@@ -951,7 +913,8 @@ public sealed partial class Binding
     // that is fixed in the body, finite there or a meet, and a region fixed at its call, a solved one its `let` holds included (PLAN G1921;
     // O-751 (a)); those of each set reached. An inferred region, a
     // `let` one with no value and a raw anchor are followed alone; one resting on a failure is no end (Resting). Where one end that names
-    // no region of the body is proven by the premises to outlive each other such one, it stands for them, in a nested body too; a finite end
+    // no region of the body is proven by the premises to outlive each other such one, it stands for them, in a nested body too; the set is kept
+    // for every region that asks, so never by the body's relations, which OrderedInBody asks for one region (StrongestOf); a finite end
     // that a fixed one contains (EndOutlives) stays, as no premise tells a nested body so. One that names a region is compared where it is
     // asked (StrongestEnd), as its region's set may be open here. The tie rule (ruling 23.1): the ends are ordered by the length of the
     // shortest path to them, a set's own bound first, `static` before another at the same length, and of equal ones the first stands. The

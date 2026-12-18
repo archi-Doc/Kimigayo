@@ -158,8 +158,9 @@ public sealed partial class Binding
     // it is read in the case whose borrows are `borrows` (EndOutlives and the cases' readers): the premises prove it or, where an end names a
     // raw Borrow's region, "the body's Proven relations, with the premises, also prove the one they lead from to outlive the other". This
     // request alone asks them: "they are no premise" (15.6.1), so the graph is cut back once it is answered, and no other request of a shared
-    // environment, no comparison and no contract reads one. A meet is asked operand by operand, so none proves "a relation between fixed
-    // Origins". Each is a row of the body, so what the region then holds is judged against all that it outlives (A5's chains).
+    // environment, no comparison and no contract reads one: retention reads the candidate that the order decides (AddRegionMeet; PLAN G2495),
+    // never a relation. A meet is asked operand by operand, so none proves "a relation between fixed Origins". Each is a row of the body, so
+    // what the region then holds is judged against all that it outlives (A5's chains).
     private bool OrderedInBody(BoundOrigin longer, BoundOrigin shorter, BoundOrigin region, BorrowPattern borrows)
     {
         var use = region.Binder!;
@@ -381,18 +382,26 @@ public sealed partial class Binding
     // that answers Provisional instead of failing where the construction would depend on itself (Binding.TypeIdentity's Origin attribute).
     private bool OriginPremisesAvailable => this.originPremiseDepth < MaxOriginPremiseDepth;
 
-    // SPEC 15.6.5 (RS-6b's Binders column, M's rs-6b ruling 11): the binders a request's answer at `use` in `body` may vary by, those the
-    // premises visible there (ExtractOriginPremises, BeginRequest's base) hold in some cases only (OriginPremiseClosure.Cases); a request's
-    // own endpoints add R5's place premises, which hold in every case. All where no environment can be rented now.
-    private BorrowPattern PremiseCases(Koto use, ExecutableBody body)
+    // SPEC 15.6.5 (RS-6b's Binders column, M's rs-6b ruling 11): the binders that a comparison of `region`'s row may vary by: those that its
+    // requests' graph holds in some cases only (OriginPremiseClosure.Cases), built as they build it: the premises visible at `use`, then the
+    // Origins compared, `ends` from `start`, with R5 over them (BeginRequest); for a raw Borrow's region, the relations that order it
+    // (OrderedInBody; PLAN G2477), with its body as `use`, whose R5 reads every local, as any region of the body may be compared with it. All
+    // where no environment can be rented now.
+    private BorrowPattern PremiseCases(Koto use, BoundOrigin region, List<BoundOrigin> ends, int start)
     {
-        if (this.RentPremises(use, body) is not { } environment)
+        if (this.RentPremises(use, this.formingBody) is not { } environment)
         {
             return BorrowPattern.All;
         }
 
         this.CollectOriginResolvers(environment);
         this.ExtractOriginPremises(environment, use);
+        for (var i = start; i < ends.Count; i++)
+        {
+            environment.Closure.Node(ends[i], out _);
+        }
+
+        this.AddBodyRelations(environment, region, region, region, BorrowPattern.All);
         var cases = environment.Closure.Cases;
         this.ReturnPremises(environment);
         return cases;
@@ -825,11 +834,11 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.5, 15.3.6 (OrderedInBody): the relations of `region`'s body present in the case whose borrows are `borrows` that lead from
-    // `longer`, the region of a raw Borrow of that body, and to each such region that `shorter` is or names, as edges, with the premises on
-    // what they name: through the inner nodes of a chain, a meet's operands among them, each end as the walk for lower bounds reads it
-    // (ReadTarget). Each inner node is followed once (QueueInnerNodes), so the walk ends where relations lead in a circle; it reads no candidate
-    // and forms no meet, so it starts no other. The cases it varies by are the region's Binders' (OrderConditions).
+    // SPEC 15.6.5, 15.3.6 (OrderedInBody; PremiseCases): the relations of `region`'s body that lead from each region of a raw Borrow of it that
+    // `longer` is or names, and to each that `shorter` is or names, as edges in the cases of their Conditions, with the premises on what they
+    // name: through the inner nodes of a chain, a meet's operands among them, each end as the walk for lower bounds reads it in the case whose
+    // borrows are `borrows` (ReadTarget; a published value reads so in every case until P2, RS-7f). Each inner node is followed once
+    // (QueueInnerNodes), so the walk ends where relations lead in a circle, and it asks no candidate, so it starts no other.
     private void AddBodyRelations(OriginPremiseEnvironment environment, BoundOrigin longer, BoundOrigin shorter, BoundOrigin region, BorrowPattern borrows)
     {
         var (body, scratch) = (this.RegionBody(region), this.RentRegionScratch());
@@ -859,17 +868,15 @@ public sealed partial class Binding
 
             for (var i = 0; i < scratch.Work.Count; i++)
             {
+                this.OriginProofMetrics?.CandidateStep();
                 var (row, node) = (this.Region(scratch.Work[i]), this.PremiseNode(environment, scratch.Work[i]));
                 for (var b = 0; b < (up ? row?.Parents.Count : row?.BelowCount); b++)
                 {
                     var (origin, condition) = up ? (row!.Parents[b].Origin, row.Parents[b].Condition) : (row!.Below(b).Origin, row.Below(b).Condition);
-                    if (condition.PresentIn(borrows))
-                    {
-                        origin = this.ReadTarget(origin, body, borrows);
-                        QueueInnerNodes(scratch, origin, region.Body);
-                        var end = this.PremiseNode(environment, origin);
-                        AddPremiseEdge(environment, up ? end : node, up ? node : end, OriginPremiseRule.LocalPlace, CaseSet(BorrowPattern.None, BorrowPattern.None));
-                    }
+                    origin = this.ReadTarget(origin, body, borrows);
+                    QueueInnerNodes(scratch, origin, region.Body);
+                    var end = this.PremiseNode(environment, origin);
+                    AddPremiseEdge(environment, up ? end : node, up ? node : end, OriginPremiseRule.LocalPlace, CaseSet(condition, BorrowPattern.None));
                 }
             }
         }
@@ -1151,7 +1158,8 @@ public sealed partial class Binding
         // The graph built as the environment's base (BeginRequest), before any request's endpoints (PLAN G1082).
         internal (int Nodes, int Edges, int Links, int Operands, int Tops) Base { get; set; }
 
-        // Cuts the graph back to `mark`, with R5's Places and the positions of the walks over the nodes (EndRequest, OrderedInBody).
+        // Cuts the graph back to `mark`, with R5's Places and the positions of the walks over the nodes (EndRequest, OrderedInBody). The
+        // closure keeps the cases and rules of the edges cut (Truncate), which only asks more.
         internal void Cut((int Nodes, int Edges, int Links, int Operands, int Tops) mark)
         {
             this.Closure.Truncate(mark, this.Places);

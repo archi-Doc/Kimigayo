@@ -76,7 +76,8 @@ public partial class LocalRegionInferenceTest
 
     // SPEC 15.3.6, 15.6.5 (PLAN G2477): the body's relations that order a raw Borrow's region lead through each inner node of a chain: through x.s
     // itself, whose bounds are ordered (own-*), from each operand of a meet (meet-*), by what is present in the asked Semantics case (case-*),
-    // and where relations lead in a circle (circle-*). `a > b` is a Type that states `a outlives b`, `s:` in the cases where s is a borrow.
+    // the Origins that a local stores among it (part-*: lb, a Borrow of another part of l, holds no relation of ra; 15.6.5's local Place), and
+    // where relations lead in a circle (circle-*). `a > b` is a Type that states `a outlives b`, `s:` in the cases where s is a borrow.
     [Theory]
     [InlineData("own-v", "let", "x.s > (ra and y); x.s > k; ra > x.s", "y", true)]
     [InlineData("own-i", "let", "x.s > (ra and y); x.s > k", "y", false)]
@@ -85,16 +86,19 @@ public partial class LocalRegionInferenceTest
     [InlineData("meet-i", "let", "x.s > (ra and y); x.s > k; ra > (q.s and y); q.s > z", "(ra and y)", false)]
     [InlineData("case-v", "let", "x.s > (ra and y); s: x.s > k; s: ra > k", "(ra and y)", true)]
     [InlineData("case-i", "let", "x.s > (ra and y); x.s > k; s: ra > k", "(ra and y)", false)]
+    [InlineData("part-v", "let", "x.s > (ra and y); s: x.s > lb", "(ra and y)", true)]
+    [InlineData("part-i", "let", "x.s > (ra and y); x.s > lb", "(ra and y)", false)]
     [InlineData("circle-var-v", "var", "ra > (x.s and v.s); v.s > k; q.s > (q.s and ra); q.s > (y and q.s); q.s > (z and v.s); x.s > (y and q.s and ra); x.s > (v.s and q.s)", "k", true)]
     [InlineData("circle-var-i", "var", "ra > (x.s and v.s); v.s > z; q.s > (q.s and ra); q.s > (y and q.s); q.s > (z and v.s); x.s > (y and q.s and ra); x.s > (v.s and q.s)", "k", false)]
     public void ARawBorrowsRegionIsOrderedThroughEachInnerNode(string form, string declared, string relations, string reader, bool valid)
     {
         var stated = relations.Split("; ").Select(static (x, i) => (Layer: x.StartsWith("s: ", StringComparison.Ordinal) ? "s" : "ref", Ends: x.Replace("s: ", string.Empty).Split(" > "), Index: i))
             .Select(static x => $"        let e{x.Index}: Option<{x.Layer}/(ref/i32 during {x.Ends[0]}) during {x.Ends[1]}> = .None\n");
+        const string Local = "        var l: (i32, Option<s/i32 during ra>, ref/i32 during y) = (0, .None, y)\n        let lb = l.0@ref\n";
         var read = $"let d = func [h@move] (w: ref/i32 during {reader}) -> ref/i32 during x.s => w";
         CompilationTestHelper.AssertRecordsAtLines(
             $"{form} [G2477]",
-            $"{ContraSlot}func f<s/T>(y: ref/i32, z: ref/i32, k: ref/i32, p: raw/i32) -> i32\n    s is owner or ref\n    origin y outlives k\n    unsafe\n        {declared} ra = (*p)@ref\n" +
+            $"{ContraSlot}func f<s/T>(y: ref/i32, z: ref/i32, k: ref/i32, p: raw/i32) -> i32\n    s is owner or ref\n    origin y outlives k\n    unsafe\n        {declared} ra = (*p)@ref\n{Local}" +
             "        var h: Option<C{x}> = .None\n        var g: Option<C{q}> = .None\n        var j: Option<C{v}> = .None\n" + string.Concat(stated) + $"        {read}\n    return 0\n{MainDeclaration}",
             valid ? string.Empty : $"UnprovenOriginRelation_Kd: {read}");
     }
