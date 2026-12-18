@@ -75,6 +75,76 @@ public class AcquisitionCorrelationTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 7.4.4 ("before candidates are filtered"; "candidate elimination ... never establish[es] a correlation"), 10.8: a candidate that
+    // an argument refuses still takes T from the parts after the misfit (an element, a Field's Type, a length, a call signature or a
+    // closure's header), as the other candidate does, so the expected result fills T in neither; two refused candidates likewise.
+    [Theory]
+    [InlineData("value: (i32, T)", "value: (i64, T)", "t")]
+    [InlineData("value: (i32, T)", "value: (i64, T)", "(x, x)")]
+    [InlineData("value: ((i32, i32), T)", "value: ((i32, i64), T)", "(t, x)")]
+    [InlineData("value: ((i32, i32), T)", "value: (Option<i32>, T)", "(t, x)")]
+    [InlineData("value: Dictionary<i32, T>", "value: Dictionary<i64, T>", "[x: x]")]
+    [InlineData("value: [2 of T]", "value: [3 of T]", "a")]
+    [InlineData("value: (i32) -> T", "value: (i64) -> T", "one")]
+    [InlineData("value: (i32) -> T", "value: (i32, i32) -> T", "one")]
+    [InlineData("value: (i32) -> T", "value: (i64) -> T", "func [] (q: i32) -> i32 => q")]
+    [InlineData("value: (i32) -> T", "value: (i32, i32) -> T", "func [] (q: i32) -> i32 => q")]
+    public void ARefusedCandidateTakesTheEvidencePastItsMisfit(string fits, string misfits, string argument)
+    {
+        const string End = " => $abort(\"no value\")\n";
+        var source = $"func g<T>(v: T, {fits}, code: i32) -> (T, i32){End}func g<T>(v: T, {misfits}, code: i32) -> (i32, T){End}func one(a: i32) -> i32 => a\n" +
+            $"func k(c: bool, x: i32, t: (i32, i32), a: [2 of i32]) -> ()\n    let r: (i32, i32) = g(1, {argument}, 0)";
+        var c = MinimalEmissionTest.Analyze(source);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
+    // SPEC 7.4.4: two candidates the same argument refuses are a compared pair too, beside the one that is selected; with none selected
+    // the contract holds and no candidate applies.
+    [Theory]
+    [InlineData("", "(i32, T)", "(i64, T)", "(u8, T)", "t")]
+    [InlineData("", "[2 of T]", "[3 of T]", "[4 of T]", "a")]
+    [InlineData("NoApplicableOverload_Kd", "(string, T)", "(i64, T)", "(u8, T)", "t")]
+    public void RefusedCandidatesCompareTheSameEvidence(string code, string first, string second, string third, string argument)
+    {
+        const string End = " => $abort(\"no value\")\n";
+        var source = $"func g<T>(v: T, value: {first}, code: i32) -> (T, i32){End}func g<T>(v: T, value: {second}, code: i32) -> (i32, T){End}" +
+            $"func g<T>(v: T, value: {third}, code: i32) -> (T, i32){End}func k(t: (i32, i32), a: [2 of i32]) -> ()\n    let r: (i32, i32) = g(1, {argument}, 0)";
+        var c = MinimalEmissionTest.Analyze(source);
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(code, string.Join(", ", TestDiagnostics.Of(c).Select(static x => x.Code)));
+    }
+
+    // SPEC 7.4.4, 10.8: a callable input whose signature misfits refuses the candidate, and the next one's still binds T.
+    [Theory]
+    [InlineData("T", "")]
+    [InlineData("i32", "UnprovenAcquisitionCorrelation_Kd")]
+    public void ASignaturePastAMisfittingOneIsEvidence(string result, string code)
+    {
+        const string End = "    return $abort(\"no value\")\n";
+        var source = "func g<T, F, H>(v: T, p: F, q: H, code: i32) -> (T, i32)\n    F is Callable<(i32) -> ()>\n    H is Callable<(i32) -> T>\n" + End +
+            "func g<T, F, H>(v: T, p: F, q: H, code: i64) -> (i32, T)\n    F is Callable<(i64) -> ()>\n    H is Callable<(i32) -> " + result + ">\n" + End +
+            "func h(a: i32) -> () => ()\nfunc one(a: i32) -> i32 => a\n" + Body + "    let r: (i32, i32) = g(1, h, one, 0)";
+        var c = MinimalEmissionTest.Analyze(source);
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(code, string.Join(", ", TestDiagnostics.Of(c).Select(static x => x.Code)));
+    }
+
+    // SPEC 10.1 (TryCandidate's first refusal): a candidate its argument count refuses gives the record no later fact, though its trial
+    // goes on to the call signature that misfits; one a missing parameter refuses keeps that fact, met before its refusal.
+    [Theory]
+    [InlineData("f(h, 1, 2)", false)]
+    [InlineData("f(h)", true)]
+    public void ARefusedCandidatesFactsAreItsFirstRefusals(string call, bool signature)
+    {
+        var path = Path.GetFullPath("FirstRefusal.kimi");
+        var c = MinimalEmissionTest.Analyze("func h(q: string) -> () => ()\nfunc f<F>(a: F, b: i32)\n    F is Callable<(i32) -> ()>\n    return\n" + Body + "    " + call, path);
+        c.Binding.ReportDiagnostics();
+        c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
+        var record = Assert.Single(c.Diagnostics.Finalize(rejected: true).Diagnostics);
+        Assert.Equal("NoApplicableOverload_Kd", record.Code);
+        Assert.Equal(signature, record.Note?.Contains("known call signature is (string) -> ()", StringComparison.Ordinal) == true);
+    }
+
     // SPEC 7.4.4, then 10.5.1 paragraph 2 and 10.8: the same such whole correlates the slot, and inference then decides: a selection of
     // wholes, a whole of typed parts (10.5.1 paragraph 2's `consume([n, "x"])`) or a selection with no common Type leaves no
     // candidate applicable, and `[]` or a whole holding Never leaves T unbound.

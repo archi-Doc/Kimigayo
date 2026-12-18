@@ -783,22 +783,23 @@ public sealed partial class Binding
         // An interned leaf that passes these tests differs from the pattern in its Origin alone, which is evidence or a later relation
         // where Origins are not compared here: a pair layer's outer slot is such an Origin (SPEC 8.1.2, 15.3.6; PLAN G758). A held row's
         // parts are parts (PartsOf), so a Type with one is no leaf.
+        // SPEC 10.8: under another Kind, Symbol, Semantics or part count no part of the actual stands on a pattern part's path, so nothing
+        // after the misfit binds a slot and the match ends here.
         var (patternParts, actualParts) = (this.PartsOf(pattern), this.PartsOf(actual));
         if (pattern.Kind != actual.Kind || pattern.Symbol != actual.Symbol || pattern.Semantics != actual.Semantics ||
-            !(lengths && pattern.Kind == BoundTypeKind.FixedArray ? actual.Length < 0 || InferLengthSlot(this.LengthOf(pattern), this.LengthOf(actual)) : pattern.Length == actual.Length && ReferenceEquals(pattern.LengthExpression, actual.LengthExpression)) ||
             (!inferOrigins && evidence is null && !ReferenceEquals(pattern.Origin, actual.Origin)) || pattern.OriginArguments.Count != actual.OriginArguments.Count || pattern.Components.Count != actual.Components.Count || pattern.LengthArguments.Length != actual.LengthArguments.Length || (patternParts.Types.Count == 0 && pattern.LengthArguments.Length == 0 && patternParts.Origins.Count == 0 && (ReferenceEquals(pattern.Origin, actual.Origin) || !this.types.SameContext(pattern, actual))))
         {
             return false;
         }
 
+        // SPEC 7.4.4: a length or a part that misfits fails the match, and the parts after it still bind their slots (TryCandidate).
+        var matches = lengths && pattern.Kind == BoundTypeKind.FixedArray ? actual.Length < 0 || InferLengthSlot(this.LengthOf(pattern), this.LengthOf(actual))
+            : pattern.Length == actual.Length && ReferenceEquals(pattern.LengthExpression, actual.LengthExpression);
         for (var i = 0; i < pattern.LengthArguments.Length; i++)
         {
             var required = pattern.LengthArguments[i];
             var supplied = actual.LengthArguments[i];
-            if (!ReferenceEquals(required, supplied) && (required is null || supplied is null || !lengths || !InferLengthSlot(required, supplied)))
-            {
-                return false;
-            }
+            matches &= ReferenceEquals(required, supplied) || (required is not null && supplied is not null && lengths && InferLengthSlot(required, supplied));
         }
 
         for (var i = 0; i < patternParts.Origins.Count; i++)
@@ -815,7 +816,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < patternParts.Types.Count; i++)
             {
-                if (!this.Infer(
+                matches &= this.Infer(
                     patternParts.Types[i],
                     actualParts.Types[i],
                     binder,
@@ -826,10 +827,7 @@ public sealed partial class Binding
                     structural,
                     evidence,
                     relateLater,
-                    this.ComponentPolarity(pattern, i, polarity, default)))
-                {
-                    return false;
-                }
+                    this.ComponentPolarity(pattern, i, polarity, default));
             }
         }
         finally
@@ -837,7 +835,7 @@ public sealed partial class Binding
             this.LeaveInferPair(enclosing);
         }
 
-        return true;
+        return matches;
 
         // A local annotation's length hole (a negative Length, above) supplies no evidence for a callee's length slot. SPEC 10.8 Solving,
         // Binding.OpenSlots (ArgFlow rulings 166, 167): a length slot's bindings agree by the Type slot's rule above: the first is kept and an

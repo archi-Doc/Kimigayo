@@ -157,7 +157,7 @@ public sealed partial class Binding
             var binding = this.Binding;
             var wholes = binding.wholes;
             var bound = true;
-            for (var i = mark; bound && i < wholes.Count; i++)
+            for (var i = mark; i < wholes.Count; i++)
             {
                 if (wholes[i].Slot is not { } slot)
                 {
@@ -183,7 +183,7 @@ public sealed partial class Binding
 
                 // SPEC 4.3.1, 10.8 (G378): the formed Type is one of the slot's evidence bindings at a covariant position (polarity 1, nothing
                 // computed); a place differing only in Origins gives none: the standing Type, else its structure, binds as before (C1, G443).
-                bound = (conflict == ComparisonFailureKind.None || alone) &&
+                bound &= (conflict == ComparisonFailureKind.None || alone) &&
                     (type is null || binding.Infer(slot, alone ? standing ?? type : type, this.Solve, this.Frame, lengths: true, relateLater: !alone));
             }
 
