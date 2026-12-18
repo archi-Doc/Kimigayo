@@ -330,6 +330,43 @@ internal sealed class OriginPremiseClosure
     /// <returns>Whether it was reached.</returns>
     internal bool Reached(int node) => this.reachedStamp[node] == this.stamp;
 
+    /// <summary>
+    /// Whether a node outlives the target of an earlier closure (SPEC 15.3.6), the one question every reader of a copied closure asks
+    /// (Binding's retention: Lasts, Fitted and Conjunction read a position's marks; PLAN G2519).
+    /// <para>Inputs: the node; <paramref name="marks"/>, the nodes that closure reached, which the reader copied at
+    /// <paramref name="stamp"/>, shorter than the graph where the reader interned nodes after it. Output: whether the node was reached, is
+    /// `static` (I2), or is a meet each of whose operands outlives the target (I4, "`(a and b) outlives c` exactly when `a outlives c` and
+    /// `b outlives c`").</para>
+    /// <para>Invariants: these two are the only rules that reach a node without an edge, and a node interned after the closure has no edge
+    /// (every premise is entered before the first closure), so its answer does not depend on when it was interned or asked. They suffice
+    /// because such a node composes Origins that the inputs' Types state, interned with their edges and top seeds before that closure: an
+    /// anchor (I3) and a local region (R5) arrive early, so a late node is a meet of early nodes or `static`. For a node the closure saw,
+    /// the answer is the closure's own, since no reader of marks excludes Top or MeetCompletion.</para>
+    /// <para>Prohibitions: it never writes <paramref name="marks"/> or the closure's own reached set, never closes and never adds a
+    /// node.</para>
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="marks">The reached nodes' marks.</param>
+    /// <param name="stamp">The closure's mark.</param>
+    /// <returns>Whether it outlives the closure's target.</returns>
+    internal bool Outlives(int node, ReadOnlySpan<int> marks, int stamp)
+    {
+        if ((node < marks.Length && marks[node] == stamp) || this.nodes[node] is { Kind: OriginKind.Static })
+        {
+            return true;
+        }
+
+        for (int i = this.operandStart[node], end = i + this.operandCount[node]; i < end; i++)
+        {
+            if (!this.Outlives(this.operandNodes[i], marks, stamp))
+            {
+                return false;
+            }
+        }
+
+        return this.operandCount[node] > 0;
+    }
+
     /// <summary>Adds an unnamed node, neither top-like nor a meet: Origins no expression names, which only its edges relate.</summary>
     /// <returns>The node.</returns>
     internal int Node()
