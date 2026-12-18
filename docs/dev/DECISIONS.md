@@ -35010,6 +35010,46 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Responsibility moved:** 7.4.4's evidence before filtering, from CO's collector to EV.
   - **Rejected:** stopping at the first misfit (the fill then reaches a slot that a part after the misfit binds: eight V lost, `build/atk`
     w1, w2, w7, w9, w12 to w15); CO reading the fill only where neither candidate bound the slot (two losing candidates are a pair too: y5).
+- **R7-M442 Call evidence is read from the candidates' solutions: a slot bound from its literals is one evidence (PLAN G1884 closes)** (Front for the Back's R7-I2 f3, commit 3: 3a c76a207c4, 3b 10ce84651, 2026-12-18; Q-1346, D-1987; Major, an acceptance mover; the owner's O-949 (B)) SPEC 7.4.4, 10.5.1, 10.8. Amends R7-M289 and BU-43; as design.md R2.6, with the pair and route A as written there.
+  - **Rule (one evidence at a bare slot; the owner's O-949 (B)).** A selection or a literal is one evidence where 10.5.1 binds the slot from it or where
+    every part is such. A join is read at its sources' position, so a callable among them gives its call signature there.
+  - **One owner of the hole rule.** Whether a slot binds from its literals is WholeEvidence's (BindWholes over PlaceType); the early pass publishes it per
+    slot (SlotFrame.WholeMarks, beside ExpectedTypes), a refused candidate's too, and CO reads it (SameArgumentEvidence's Whole). Rejected: a second
+    walk in CO (3b's first form, `Binds`), which differed on `[x, make(), fail()]` and on `if c => [x] else => make()` at `Array<T>`. `Such` stays
+    CO's: 7.4.4 asks it without a binding ("need not be resolved yet").
+  - **R7-M289.** N7's sentence stands for a selection (a typed source correlates beside a waiting one; d-mkj valid, d-lj invalid) and now holds for a
+    literal, too: **d-mk and P6 turn valid** (they were class 1 closed there). Its rejected f1 (reading EV's frames, "EV seeds no count- or
+    label-filtered candidate") is taken: commit 2 seeds every candidate and keeps its solution, so the reason is gone.
+  - **BU-43.** "A scalar join with an anonymous function among its results is no evidence" holds only where no source is typed.
+  - **Rule (an expected result).** It is a source only where it filled the slot (SlotFrame.ExpectedTypes) or where no argument is evidence; one that finds
+    the slot bound fills nothing (10.8) and is none. It is compared as each trial read it (ExpectedResultRead): two readings are two Types, so `T`
+    beside an owner `s/T` at `ref/i32` are two paths.
+  - **Rule (a construction's path).** A construction's declared result is its owner Type over the owner's slots (ResultPattern), the same for
+    every constructor. Supersedes design.md 3.1's "the gate is moot".
+  - **Rule (a pair layer).** Each layer of a result is formed where the walk meets it, under the binder the frame fixed (FormedUnder); one that forms no
+    Type hides no other part. Before the expected result is known an open binder's layer gives its target, so a nested call waits.
+  - **Programs that dev accepts and 3a refuses:** 29, three forms (msg-3a.txt; owner-note-draft.md).
+  - **Refuted.** The reviewer's twin of a selection's call signature (`f(if c => q else => q2, 1, 0)`, the Constraint in one candidate) is refused
+    on dev and on 3a (tb/s-one-two-i, s-one-twoq-i, s-one-twof-i); 3b keeps it by reading a join at its sources.
+  - **The two programs, labelled before any run (12-18 18:5x):**
+    0. **(F, 12-18 18:52, wins over point 1) The blind reader labels it VALID (0.92, with two paths 0.88; `blind-b2-labels.md` 02, 05): a typed part that shares Never's place
+       still binds it. dev and 3b refuse it: class 3, older than f3: PLAN G2554 (Back). No row of 3b pins it as an error: the InlineData row is out of 3b.patch.**
+    1. `f([x, make(), fail()], 0)` at bare `T`: **no evidence, so invalid without an expected result or with two result paths (0.65)**; valid with one
+       path. 10.8: a Never element "supplies no evidence, even for a slot that takes a whole Tuple or array literal holding it"; the compiler reads
+       that as "the whole gives nothing" (HoldsNever; suite rows t-nev1, n21, n22). By 4.3.1 ("a part of Type Never gives no Type") the other parts could
+       bind the place, so this is a reading split (SPEC candidates below). The compiler itself has both: in a selection the same literal does give its other
+       parts (`keep(if c => (x, stop()) else => (stop(), x))` is an accepted suite row), so tb/nevj-* is valid. Twins: invalid tb/nev-*, valid tb/nevj-*, tb/a-*.
+    2. `f(if c => [x] else => make(), 0)` at `Array<T>`: **valid (0.85)**: 10.5.1 classifies x by itself at T, where it is typed. Refused, as on dev, since the
+       trial gives nothing there (InferParts), and CO now says the same. Twins: valid and accepted tb/stj-*, sta-*; invalid tb/stm-*, stw-*.
+  - **PLAN G2551 (from 2).** "A literal source beside a waiting source below a written structure gives no evidence: `f(if c => [x] else => make(), 0)`
+    at `Array<T>` is valid by 10.5.1 and refused (InferParts' Call position without a typed part; at a bare slot BindWholes reads it). Remedy: InferParts
+    walks the places of such a position (InferComposite) where no part failed, and SameArgumentEvidence's Position does the same."
+  - **PLAN G2552 (a SPEC reading, 0.65; K's revision candidate).** `h((x, make()), (make(), y), 0)` over `h<T>(u: T, v: T, ...)`: two literals that fill each other's open
+    places. 10.5.1 gathers a slot's literals "from every argument", so it binds `T = (i32, i32)`; the trial does so, and 3b, which reads the trial,
+    accepts the call (dev and 3a refuse it). If the reading is refused, 10.5.1's sentence and the trial change together, not CO.
+  - **K's revision candidate (the split of 1).** 10.8 and 4.3.1: say whether a literal that holds a part of Type Never still binds a slot from its other parts.
+  - **Open (PLAN G2553).** hf-{qs,sq}-make-x: an abstract `U` beside `q is owner` ends in NoApplicableOverload_Kd (dev: UnprovenAcquisitionCorrelation_Kd);
+    whether the program is valid is not labelled.
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
