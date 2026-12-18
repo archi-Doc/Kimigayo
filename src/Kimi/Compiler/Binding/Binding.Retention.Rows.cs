@@ -48,7 +48,10 @@ public sealed partial class Binding
     private bool retentionParametric; // The computation reads its callee's kept abstract Types in the callee's terms (Parametric).
     private bool retentionFilled; // An erased callee's fill keeps a row in the Abstract storage of the walk made (Storages), whose entry Written then forms.
     private (RetentionKind Raw, RetentionKind Free)[] retentionUndecided = []; // Per input, what the premise closure does not decide (Storages' erased fill, Bring's gate), reused.
-    private FunctionKoto? retentionCallee; // Whose own abstract Types those are (Parametric): a Closure's enclosing function's are the caller's.
+    // The computation's callee (ResetRetention's; null: an erased one): whose own abstract Types those are (Parametric), a Closure's
+    // enclosing function's being the caller's; and the body that runs in the call: a region of it or of a body nested in it with no value
+    // is outlived by its sources (AddRegionMeet).
+    private FunctionKoto? retentionCallee;
     private bool[] retentionNamed = []; // Per storage of the walk made and input (stride: the input count): R's Origin test of its targets, MayRetain; reused.
     private bool[] retentionAssigned = []; // Written's storages already in an entry, and the storages whose pairs Pairs reads, reused.
     private bool[] retentionMembers = [];
@@ -189,7 +192,7 @@ public sealed partial class Binding
     {
         // The input occurrences and the sources at a node, linked indexes.
         var atoms = this.retentionAtoms;
-        var parametric = this.BeginRows(inputs, callee);
+        var parametric = this.BeginRows(inputs);
         this.retentionParametric = parametric;
         var (first, next) = (Reused(ref this.retentionFirst, environment.Closure.NodeCount + 1), Reused(ref this.retentionNext, atoms.Count));
         Array.Fill(first, -1);
@@ -294,15 +297,14 @@ public sealed partial class Binding
         return new(resultRecord, [.. writes], this.ReferentStores(key, callee is null ? null : HirTables.Symbol(callee), inputs), composes: !this.StatesWrites(callee), deep);
     }
 
-    // Begins a computation's rows (RetentionRows, SPEC 15.5's LendingRows): its callee (retentionCallee) and inputs (retentionArguments);
-    // whether the callee's rows are read in its own terms (parametric, OutputWalk's per output): SPEC states a transfer operation's rows
-    // (TransferKey), and every other callee's are read from its declared signature.
-    private bool BeginRows(ReadOnlySpan<BoundType> inputs, FunctionKoto? callee)
+    // Begins a computation's rows (RetentionRows, SPEC 15.5's LendingRows): its inputs (retentionArguments); whether its callee's
+    // (retentionCallee, ResetRetention's) rows are read in its own terms (parametric, OutputWalk's per output): SPEC states a transfer
+    // operation's rows (TransferKey), and every other callee's are read from its declared signature.
+    private bool BeginRows(ReadOnlySpan<BoundType> inputs)
     {
-        this.retentionCallee = callee;
         this.retentionArguments.Clear();
         this.retentionArguments.AddRange(inputs);
-        return callee is not null && this.TransferKey(callee) == Transfer.None;
+        return this.retentionCallee is { } callee && this.TransferKey(callee) == Transfer.None;
     }
 
     // The result walked as an Own root, the walk an input's output takes, for its Limit and `deep` reads alone; it publishes no record.
@@ -469,7 +471,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    var held = this.Fitted(found, links.Marks, stamp) && this.CanHold(type, found);
+                    var held = this.Fitted(environment, found, links.Marks, stamp) && this.CanHold(type, found);
                     kinds[storage][found.Input] |= held ? RetentionKind.Value : this.KeepsRead(reads, type, found.Input) ? RetentionKind.Content : RetentionKind.None;
                 }
             }
@@ -1042,13 +1044,14 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether a position's closure (marked `stamp`) reaches every layer of a source's path (RetentionSource.Path: the layers the premise
-    // catalog's well-formedness rule does not relate to the layer above, Revision 10), the conjunction its fit is.
-    private bool Fitted(in RetentionSource source, int[] marks, int stamp)
+    // Whether every layer of a source's path (RetentionSource.Path: the layers the premise catalog's well-formedness rule does not relate to
+    // the layer above, Revision 10) outlives a position's Origin by its closure (marked `stamp`; OriginPremiseClosure.Outlives), the
+    // conjunction its fit is.
+    private bool Fitted(OriginPremiseEnvironment environment, in RetentionSource source, int[] marks, int stamp)
     {
         for (var i = source.Path.Start; i < source.Path.Start + source.Path.Count; i++)
         {
-            if (this.retentionPaths[i] is var layer && (layer >= marks.Length || marks[layer] != stamp))
+            if (!environment.Closure.Outlives(this.retentionPaths[i], marks, stamp))
             {
                 return false;
             }
@@ -1067,7 +1070,7 @@ public sealed partial class Binding
         for (var i = source.Path.Start; i < source.Path.Start + source.Path.Count; i++)
         {
             var layer = this.retentionPaths[i];
-            if (layer < marks.Length && marks[layer] == stamp)
+            if (environment.Closure.Outlives(layer, marks, stamp))
             {
                 continue;
             }

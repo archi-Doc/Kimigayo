@@ -62,7 +62,7 @@ public sealed partial class Binding
     // between two parts, of the instance (no function) or as a declaration states them; past a limit, undecided.
     internal StatedFit Converts(BindingSymbol? function, BoundType value, bool lent, BoundType place)
     {
-        this.ResetRetention();
+        this.ResetRetention(null);
         var view = new RetentionView(function is null ? null : this.ConstraintScope(function.Declaration), []);
         this.retentionViews = (view, view);
         bool fits;
@@ -173,7 +173,7 @@ public sealed partial class Binding
 
     private bool Keeps(BindingSymbol? function, BoundType value, bool lent, BoundType place)
     {
-        this.ResetRetention();
+        this.ResetRetention(null);
         var view = new RetentionView(function is null ? null : this.ConstraintScope(function.Declaration), []);
         this.retentionViews = (view, view);
         try

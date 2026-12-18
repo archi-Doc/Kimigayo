@@ -14,6 +14,26 @@ public sealed class LengthFunctionReferenceTest
 {
     private const string Keep = "func keep<length N, T>(value: [N of T]) -> [N of T] => value@move\n";
 
+    // ItemIdentityComparesLengthArgumentsInAView's declarations, ending in g's header and its identity premise.
+    private const string ItemViews =
+        "func put<length N>(a: uniq/[N of i32]) -> i32 => 0\nfunc put2<length J, length N>(a: uniq/[N of i32]) -> i32 => 0\nfunc putu<X, length N>(a: uniq/[N of i32]) -> i32 => 0\n" +
+        "struct Hold<F>\n    public let f: F\n    public init(f: F) => self.f = f@move\n" +
+        "func two<P, Q, length K>(p: Hold<P>, q: Hold<Q>, a: uniq/[K of i32]) -> i32\n    Q is Callable<(uniq/[K of i32]) -> i32>\n    P is Q\n    return (p.f)(a)\n" +
+        "func twoq<P, Q, length K>(p: Hold<P>, q: Hold<Q>, a: uniq/[K of i32]) -> i32\n    P is Callable<(uniq/[K of i32]) -> i32>\n    P is Q\n    return (q.f)(a)\n" +
+        "func apart<P, Q>(p: Hold<P>, q: Hold<Q>) -> i32\n    P is not Q\n    return 7\n" +
+        "func need<P, Q>(p: Hold<P>, q: Hold<Q>) -> i32\n    P is Q\n    return 7\n" +
+        "struct Ph<X>\n    public let v: i32\n    public init(v: i32) => self.v = v\nfunc mkp<X>(x: X) -> Ph<X> => Ph<X>.init(1)\n" +
+        "func mkf<X>(x: X) -> ((X) -> i32)\n    X is Owned\n    return func (y: X) -> i32 => 1\n" +
+        "contract Of<X>\n    func get(self: ref/Self) -> i32\n" +
+        "struct Tg<X>\n    Self is Of<X>\n    public let x: X\n    public init(x: X) => self.x = x@move\n    public func get(self: ref/Self) -> i32 => 7\n" +
+        "func asks<A, X>(p: A, x: X) -> i32\n    A is Of<X>\n    return 7\n" +
+        "contract Has\n    associate F\nstruct Tag<X>\n    Self is Has\n    associate Has.F is X\n    public let x: X\n    public init(x: X) => self.x = x@move\n" +
+        "func twop<P, Q>(p: Tag<P>, q: Hold<Q>, a: uniq/[2 of i32]) -> i32\n    Q is Callable<(uniq/[2 of i32]) -> i32>\n    Q is Tag<P>.(Has).F\n    return (p.x)(a)\n" +
+        "func twopq<P, Q>(p: Tag<P>, q: Hold<Q>, a: uniq/[2 of i32]) -> i32\n    P is Callable<(uniq/[2 of i32]) -> i32>\n    Q is Tag<P>.(Has).F\n    return (q.f)(a)\n" +
+        "struct Pair2<F, G>\n    G is Callable<(uniq/[2 of i32]) -> i32>\n    F is G\n    public let f: Hold<F>\n    public let g: Hold<G>\n    public let v: i32\n    public init(f: Hold<F>, g: Hold<G>)\n        self.f = f@move\n        self.g = g@move\n        self.v = 7\n" +
+        "struct Pair2q<F, G>\n    F is Callable<(uniq/[2 of i32]) -> i32>\n    F is G\n    public let f: Hold<F>\n    public let g: Hold<G>\n    public let v: i32\n    public init(f: Hold<F>, g: Hold<G>)\n        self.f = f@move\n        self.g = g@move\n        self.v = 7\n" +
+        "func g<length N, length M, T>(t: T, k: i32, a: uniq/[N of i32], b: uniq/[2 of i32], c: uniq/[(N + 1) of i32], z: uniq/[(N + 0) of i32]) -> i32\n    T is i32\n";
+
     [Theory]
     [InlineData("Explicit", Keep + "let f = keep<2, i32>\nrequire f([4, 7])[1] == 7 else => $abort(\"explicit\")")]
     [InlineData("Expected", Keep + "let f: ([2 of i32]) -> [2 of i32] = keep\nrequire f([4, 7])[1] == 7 else => $abort(\"expected\")")]
@@ -45,6 +65,53 @@ public sealed class LengthFunctionReferenceTest
         Assert.NotSame(items[0], items[2]);
         Assert.False(c.Binding.FitsType(items[0], items[2]));
         Assert.Equal("function item keep<2, i32>", Binding.DiagnosticTypeName(items[0]));
+    }
+
+    // PLAN G1987 (SPEC 8.2.3 Function Item row, 4.4.2): in a view with an identity premise (`T is i32` opens g's table) two Items of one
+    // declaration are one Type only where every length argument is one normalized length; constants that differ are Refuted
+    // (NoApplicableOverload_Kd), any other pair is unproven (UnprovenConstraint_Kd); `P is not Q` is Proven for constants that differ.
+    // The routes, each order (-a calls the first Item, -b the second): a call's premise, the second of two slots, a Type argument
+    // beside it, a component of a declared Type and of a Function Type, a Contract argument, a selected binding, a Type's own
+    // Constraint, the caller's slots, a function that calls itself; the record at the last line.
+    [Theory]
+    [InlineData("return two(Hold.init(put<3>), Hold.init(put<2>), b)", "NoApplicableOverload_Kd")]
+    [InlineData("return twoq(Hold.init(put<2>), Hold.init(put<3>), b)", "NoApplicableOverload_Kd")]
+    [InlineData("return two(Hold.init(put2<1, 3>), Hold.init(put2<1, 2>), b)", "NoApplicableOverload_Kd")]
+    [InlineData("return twoq(Hold.init(put2<1, 2>), Hold.init(put2<1, 3>), b)", "NoApplicableOverload_Kd")]
+    [InlineData("return two(Hold.init(putu<u8, 3>), Hold.init(putu<u8, 2>), b)", "NoApplicableOverload_Kd")]
+    [InlineData("return twoq(Hold.init(putu<u8, 2>), Hold.init(putu<u8, 3>), b)", "NoApplicableOverload_Kd")]
+    [InlineData("return need(Hold.init(mkp(put<3>)), Hold.init(mkp(put<2>)))", "NoApplicableOverload_Kd")]
+    [InlineData("return need(Hold.init(mkp(put<2>)), Hold.init(mkp(put<3>)))", "NoApplicableOverload_Kd")]
+    [InlineData("return need(Hold.init(mkf(put<3>)), Hold.init(mkf(put<2>)))", "NoApplicableOverload_Kd")]
+    [InlineData("return need(Hold.init(mkf(put<2>)), Hold.init(mkf(put<3>)))", "NoApplicableOverload_Kd")]
+    [InlineData("return asks(Tg.init(put<3>), put<2>)", "NoApplicableOverload_Kd")]
+    [InlineData("return asks(Tg.init(put<2>), put<3>)", "NoApplicableOverload_Kd")]
+    [InlineData("return twop(Tag.init(put<3>), Hold.init(put<2>), b)", "NoApplicableOverload_Kd")]
+    [InlineData("return twopq(Tag.init(put<2>), Hold.init(put<3>), b)", "NoApplicableOverload_Kd")]
+    [InlineData("return Pair2.init(Hold.init(put<3>), Hold.init(put<2>)).v", "NoApplicableOverload_Kd")]
+    [InlineData("return Pair2q.init(Hold.init(put<2>), Hold.init(put<3>)).v", "NoApplicableOverload_Kd")]
+    [InlineData("return two(Hold.init(put<M>), Hold.init(put<N>), a)", "UnprovenConstraint_Kd")]
+    [InlineData("return twoq(Hold.init(put<N>), Hold.init(put<M>), a)", "UnprovenConstraint_Kd")]
+    [InlineData("return two(Hold.init(put<M>), Hold.init(put<2>), b)", "UnprovenConstraint_Kd")]
+    [InlineData("return twoq(Hold.init(put<2>), Hold.init(put<M>), b)", "UnprovenConstraint_Kd")]
+    [InlineData("return two(Hold.init(put<N>), Hold.init(put<(N + 0)>), z)", "UnprovenConstraint_Kd")]
+    [InlineData("return twoq(Hold.init(put<(N + 0)>), Hold.init(put<N>), z)", "UnprovenConstraint_Kd")]
+    [InlineData("if k > 0 => return g<N, M, T>(t, k - 1, a, b, c, z)\n    return two(Hold.init(put<M>), Hold.init(put<N>), a)", "UnprovenConstraint_Kd")]
+    [InlineData("if k > 0 => return g<N, M, T>(t, k - 1, a, b, c, z)\n    return twoq(Hold.init(put<N>), Hold.init(put<M>), a)", "UnprovenConstraint_Kd")]
+    [InlineData("return apart(Hold.init(put<N>), Hold.init(put<M>))", "UnprovenConstraint_Kd")]
+    [InlineData("return two(Hold.init(put<2>), Hold.init(put<2>), b)", "")]
+    [InlineData("return two(Hold.init(put<(1 + 1)>), Hold.init(put<2>), b)", "")]
+    [InlineData("let two2: isize = 2\n    return two(Hold.init(put<two2>), Hold.init(put<2>), b)", "")]
+    [InlineData("return two(Hold.init(put<(N + 1)>), Hold.init(put<(1 + N)>), c)", "")]
+    [InlineData("let j: isize = N + 1\n    return two(Hold.init(put<j>), Hold.init(put<(N + 1)>), c)", "")]
+    [InlineData("return two(Hold.init(put<(0 + N)>), Hold.init(put<(N + 0)>), z)", "")]
+    [InlineData("return Pair2.init(Hold.init(put<2>), Hold.init(put<(1 + 1)>)).v", "")]
+    [InlineData("return apart(Hold.init(put<3>), Hold.init(put<2>))", "")]
+    [InlineData("return apart(Hold.init(put<2>), Hold.init(put<3>))", "")]
+    public void ItemIdentityComparesLengthArgumentsInAView(string body, string code)
+    {
+        var source = ItemViews + "    " + body + "\n";
+        Assert.Equal(code.Length == 0 ? string.Empty : $"{code}@{source.Count(static x => x == '\n')}", TypeIdentityTest.PremiseRecords(source));
     }
 
     [Theory]
