@@ -291,7 +291,7 @@ public sealed partial class Binding
         var search = this.SearchAssociatedUse(qualifier, scope, name, null, path);
         var both = search.Found is { } associated && (search.Alternative is not null || search.Source is not { } source || Unconditional(this.impls.PathsOf(source)) ||
             this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, qualifier, contract: search.Reference ?? HirTables.Symbol(associated.Scope.Owner)!)), scope, path) == ConstraintProof.Proven);
-        if ((!both || this.ClausesOpen) && !this.contractHeadersReady)
+        if ((!both || this.ClausesOpen(path)) && !this.contractHeadersReady)
         {
             this.earlyProjections.Add((path, PathEnd.Selected, qualifier, scope, name, null));
             return false;

@@ -382,7 +382,7 @@ public sealed partial class Binding
                         {
                             return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
                         }
-                        else if (this.ClausesOpen)
+                        else if (this.ClausesOpen(syntax))
                         {
                             // A Constraint's Type is judged once its scope's clauses are bound and the opt-outs published (VerifyEarlyObjectForms).
                             (this.earlyObjectForms ??= []).Add((syntax, inner));

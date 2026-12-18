@@ -25,15 +25,14 @@ public sealed partial class Binding
         }
 
         BoundType? type;
-        var (saved, constraints) = (this.EnterBody(body), this.bindingConstraintTypes);
-        this.bindingConstraintTypes = false; // A clause may demand a local (OriginCandidate): its declaration is no clause's Type.
+        var saved = this.EnterBody(body);
         try
         {
             type = this.BindVariableCore(variable, scope);
         }
         finally
         {
-            (this.formingBody, this.bindingConstraintTypes) = (saved, constraints);
+            this.formingBody = saved;
         }
 
         this.EndConsultation(variable, frame);

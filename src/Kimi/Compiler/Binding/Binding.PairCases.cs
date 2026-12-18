@@ -284,8 +284,8 @@ public sealed partial class Binding
     /// admitted set mixes borrows with other Semantics, and null when no admitted case is a borrow, so the slot never exists. A binder that
     /// is not in scope, or has no number (the located limit of a definition with parts, <see cref="CheckCaseBound"/>), is
     /// <see cref="BorrowPattern.All"/>: a premise under it is never usable, and a relation required under it is judged unconditionally. No
-    /// Condition is formed before clause binding ends (<c>clausesBindable</c>; RetainLayerOutlives defers its rows): a call before is a broken
-    /// contract.</summary>
+    /// Condition is formed while the clauses its use stands under are open (<c>ClausesOpen</c>; RetainLayerOutlives defers its rows): such a
+    /// call is a broken contract.</summary>
     /// <param name="layer">A Type; only a pair layer has a condition.</param>
     /// <param name="use">The use whose binders give the bits; only a pair layer finds its scope.</param>
     /// <param name="comparison">The comparison the relation belongs to, whose scope gives the admitted set
@@ -301,7 +301,7 @@ public sealed partial class Binding
 
         // Removed at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger, R7-N2d's): a clause bound on demand forms its rows at
         // once or at its own end.
-        if (this.ClausesOpen)
+        if (this.ClausesOpen(use.Use))
         {
             throw new InvalidOperationException($"A Condition was formed at `{use.Use}` before clause binding ended (InternalInvariant; DECISIONS R7-M348).");
         }
@@ -337,11 +337,11 @@ public sealed partial class Binding
     /// admitted set at the relation's scope (<see cref="RelationScope(ref UseScope, in CallableInstance)"/>): none when no admitted case is
     /// a borrow, every one when each is (the slot of a Type that is no pair layer is the same in every case), and some when the binder
     /// mixes a borrow with another Semantics. It is <see cref="PairSlotCondition"/>'s admitted-set half and needs no number, so a result
-    /// default formed during clause binding reads it (SPEC 15.4.3). The answer is settled from <c>clausesBindable</c> on. Before, it is
-    /// settled once every Semantics premise is bound (<c>semanticsBound</c>) where no premise bound later can change it: none and every
-    /// whatever comes later (a later supply only intersects the set, and an emptied set is SPEC 8.3.4's Error), some only where no such
-    /// supply can reach the set (<c>NoSupplyReaches</c>, W); any other answer is Unsettled (removed at R7-D2 d3 with
-    /// <c>clausesBindable</c>).</summary>
+    /// default formed during clause binding reads it (SPEC 15.4.3). The answer is settled once the clauses the use stands under are bound
+    /// (<c>ClausesOpen</c>). Before, it is settled once every Semantics premise is bound (<c>semanticsBound</c>) where no premise bound
+    /// later can change it: none and every whatever comes later (a later supply only intersects the set, and an emptied set is SPEC
+    /// 8.3.4's Error), some only where no such supply can reach the set (<c>NoSupplyReaches</c>, W); any other answer is Unsettled (removed
+    /// at R7-D2 d3 with <c>clausesBindable</c>).</summary>
     /// <param name="layer">A Type.</param>
     /// <param name="use">The use the relation is judged at.</param>
     /// <param name="comparison">The comparison the relation belongs to, as <see cref="PairSlotCondition"/> takes it.</param>
@@ -361,7 +361,7 @@ public sealed partial class Binding
         var scope = AdmittedScope(whole.Symbol!, this.RelationScope(ref use, comparison));
         var admitted = this.AdmittedSemantics(whole, scope);
         return (admitted & SemanticsMask.Borrow) == 0 ? SlotPresence.Never : !PairBinder.MixesBorrow(admitted) ? SlotPresence.Every
-            : !this.ClausesOpen || this.NoSupplyReaches(scope) ? SlotPresence.Some : SlotPresence.Unsettled;
+            : !this.ClausesOpen(use.Use) || this.NoSupplyReaches(scope) ? SlotPresence.Some : SlotPresence.Unsettled;
     }
 
     /// <summary>Gets the outer Origin a Type stores at a use and the Semantics case it is stored in (SPEC 8.1.2, 15.6.5): a pair layer's

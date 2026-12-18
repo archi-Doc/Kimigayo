@@ -28,8 +28,9 @@ namespace Kimi.Compiler;
 //   DirectBase, Running at most once per struct on the stack, or BindType, resolvingTypes at most once per syntax.
 // - Removal: clausesBindable, notReadyReads, earlyReads and knownBases with their NodeColumns families EarlyReads and KnownBases,
 //   knownMode, secondRun, verifiedClause, StartRuns, VerifyEarlyReads, Bind's loop and the second PublishInheritedOptOuts go at R7-D2 d3
-//   (plan §5.0, conformances), when a conformance's specification is read by demand; clausesBindable's two RS-1c readers go with it
-//   (RetainLayerOutlives' deferredLayers and PairSlotCondition's assertion; DECISIONS R7-M348).
+//   (plan §5.0, conformances), when a conformance's specification is read by demand; ClausesOpen, with openClauses, and its readers go with
+//   it (RetainLayerOutlives' deferredLayers, PairSlotCondition's assertion, PairSlotCases' Unsettled, the early object forms and
+//   AlsoAssociated's early read; DECISIONS R7-M348, PLAN G2437).
 // - Prohibited: a guard, depth bound or visited set in a reader; a judgment or a record here (ValidateBaseDeclaration owns them).
 public sealed partial class Binding
 {
@@ -37,9 +38,7 @@ public sealed partial class Binding
     private readonly KnownBaseRows knownBases;
     private bool clausesBindable;
 
-    // Whether a scope's clauses are still being bound: before clausesBindable, or while a body's function's bind after it
-    // (BindBodyFunctionConstraints, PLAN G2437), so a premise bound later may still reach an admitted set, a layer or an object form.
-    private bool ClausesOpen => !this.clausesBindable || this.bindingConstraintTypes;
+    private FunctionKoto? openClauses; // The body's function whose Constraints bind now (BindBodyFunctionConstraints).
 
     private int notReadyReads;
     private BindingMode? knownMode;
@@ -52,6 +51,10 @@ public sealed partial class Binding
 
     /// <summary>Gets the steps the walks over BaseLayers took in the latest pass, read by the scaling tests.</summary>
     internal int BaseLayerWork => this.baseSteps;
+
+    // Whether a premise bound later may still reach an admitted set, a layer or an object form at `use`: before clausesBindable, or inside
+    // the function whose own clauses bind after it (PLAN G2437). What those clauses demand outside it has its scope's clauses bound.
+    private bool ClausesOpen(Koto use) => !this.clausesBindable || (this.openClauses is { } function && IsWithin(use, function));
 
     // A Bind starts as a second run only from the bases a completed Bind of this mode computed, so no run's result seeds the run after it.
     private void StartRuns(BindingMode mode)

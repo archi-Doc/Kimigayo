@@ -399,6 +399,17 @@ public sealed partial class Binding
     // entry fixes (SPEC 7.7.2, C-1), and a name of a named function's scope is selected normally (SPEC 9.3, 15.3.4).
     private bool? OriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out TypeSemanticsKoto? repeated)
     {
+        // The one demand edge of a body's function's clause (PLAN G2437): what its names demand, a local, a parameter, a set or a literal's
+        // environment, is bound as its own declaration, outside the clause's state.
+        var clause = this.bindingConstraintTypes;
+        this.bindingConstraintTypes = clause && !this.clausesBindable;
+        var found = this.FindOriginCandidate(name, use, scope, out scalar, out carrier, out repeated);
+        this.bindingConstraintTypes = clause;
+        return found;
+    }
+
+    private bool? FindOriginCandidate(string name, Koto use, BindingScope scope, out BoundOrigin? scalar, out BoundType? carrier, out TypeSemanticsKoto? repeated)
+    {
         scalar = null;
         carrier = null;
         repeated = null;

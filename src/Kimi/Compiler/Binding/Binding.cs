@@ -283,7 +283,7 @@ public sealed partial class Binding
         this.PrepareContracts();
         this.BindConstraints();
         this.clausesBindable = true;
-        this.FormDeferredLayers();
+        this.FormDeferredLayers(0);
         this.PublishInheritedOptOuts();
         this.VerifyEarlyObjectForms();
         this.RegisterInheritedConformances();
@@ -308,15 +308,17 @@ public sealed partial class Binding
         // Constraints and headers, and a stored Property's left bodies and accessors (with the bodies, BindStoredParts). The order is the
         // rule; a read before the publication by no ordered step is G2427's to note (PLAN G2427).
         this.PublishFormations();
+        var uses = this.projectionUses.Count;
         this.BindLaterHeaders(InferredRank);
         this.PrepareStorage();
         // SPEC 5.7, 15.3.5: the slots' requirements exist before inline layouts substitute instances.
         this.ComputeSlotProperties();
         // SPEC 15.3.4, 9.3 (DECISIONS BU-264; PLAN G2426): a body's function may name a body local in its Constraints and header, whose
         // declaration then binds in its body, after the formations are published and the slots solved.
-        this.BindBodyFunctionConstraints();
         this.BindLaterHeaders(BodyRank);
         this.laterHeaders.Clear();
+        this.VerifyEarlyObjectForms();
+        this.ValidateConstraintProjectionAccess(uses);
         this.ValidateInlineLayouts();
         this.ValidateLibraryImports(); // Reads the C-layout fact and the prepared storage (SPEC 22.6).
         this.ValidateSignatures();
