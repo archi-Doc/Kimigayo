@@ -23,6 +23,11 @@ public class AcquisitionCorrelationTest
     private const string Record = "func record<T>(value: T, code: i32) -> (T, i32) => (value@move, code)\nfunc record<T>(value: T, name: string) -> (i64, T) => (0, value@move)\n";
     private const string Choice = Record + "func k(c: bool, x: i32) -> ()\n";
     private const string Make = "func make<U>() -> U => $abort(\"no value\")\n";
+    private const string Two = "func h<T>(a: T, b: T, code: i32) -> () => ()\nfunc h<T>(a: T, b: T, name: string) -> () => ()\nstruct Node\n    public init() => ()\n";
+    private const string Conflict = "func g<A, T>(a: ref/Array<i32>, b: ref/Array<i64>, w: T, code: i32) -> (T, A) => $abort(\"no value\")\nfunc g<A, T>(a: ref/A, b: ref/A, w: T, code: i32) -> (A, T) => $abort(\"no value\")\nfunc k(x: i32, z: i64) -> ()\n";
+    private const string Pair = "func pair<T>(a: T, b: T, code: i32) -> (T, i32) => (a@move, code)\nfunc pair<T>(a: T, b: T, name: string) -> (i64, T) => (0, a@move)\n";
+    private const string Refusable = "func f<U>(value: (U, i32), code: i32) => ()\nfunc f<U>(value: ref/(i64, U), name: string) => ()\nfunc k(x: (i64, i32)) -> ()\n";
+    private const string Items = "struct Item<T>\n    public init(value: T, code: i32) => ()\n    public init(value: T, name: string) => ()\n";
     private const string Applied = "    return\nfunc g(v: i32) -> () => ()\n" + Body + "    let n: i32 = 42\n    h(n, 0, g)";
 
     [Theory]
@@ -81,6 +86,7 @@ public class AcquisitionCorrelationTest
     [Theory]
     [InlineData("value: (i32, T)", "value: (i64, T)", "t")]
     [InlineData("value: (i32, T)", "value: (i64, T)", "(x, x)")]
+    [InlineData("value: (i32, T)", "value: (i64, T)", "if c => t else => (x, x)")]
     [InlineData("value: ((i32, i32), T)", "value: ((i32, i64), T)", "(t, x)")]
     [InlineData("value: ((i32, i32), T)", "value: (Option<i32>, T)", "(t, x)")]
     [InlineData("value: Dictionary<i32, T>", "value: Dictionary<i64, T>", "[x: x]")]
@@ -145,13 +151,37 @@ public class AcquisitionCorrelationTest
         Assert.Equal(signature, record.Note?.Contains("known call signature is (string) -> ()", StringComparison.Ordinal) == true);
     }
 
+    // SPEC 10.8, 10.1 step 4 (PLAN G1884): the expected result fills only an unbound slot, so it is no evidence for one a typed part binds,
+    // alone, in a whole whose every place holds one, across the wholes of two arguments, or past the wholes another slot's conflict refuses.
+    [Theory]
+    [InlineData(Choice + "    let r: (i32, i32) = record(x, 0)")]
+    [InlineData(Choice + "    let r: (Array<i32>, i32) = record([x], 0)")]
+    [InlineData(Choice + "    let r: (Array<i32>, i32) = record([x, 1], 0)")]
+    [InlineData(Choice + "    let r: ((i32, i32), i32) = record((x, x), 0)")]
+    [InlineData(Pair + "func k(x: i32, y: i32) -> ()\n    let r: ((i32, i32), i32) = pair((x, 1), (2, y), 0)")]
+    [InlineData(Conflict + "    let r: (Array<i32>, Array<i32>) = g([x], [z], [x], 0)")]
+    public void AnExpectedResultFillsOnlyWhatNoTypedEvidenceBinds(string source)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
     // SPEC 7.4.4, then 10.5.1 paragraph 2 and 10.8: the same such whole correlates the slot, and inference then decides: a selection of
     // wholes, a whole of typed parts (10.5.1 paragraph 2's `consume([n, "x"])`) or a selection with no common Type leaves no
-    // candidate applicable, and `[]` or a whole holding Never leaves T unbound.
+    // candidate applicable, and `[]` or a whole holding Never leaves T unbound. So do two arguments that disagree at T ("equal complete
+    // Types are not required"), a count or a later argument no candidate takes beside a typed part at T, and two candidates one
+    // argument refuses at another part.
     [Theory]
     [InlineData("NoApplicableOverload_Kd", Record + "func k(c: bool, x: i32, y: i64) -> ()\n    let e = record(if c => [x] else => [y], 0)")]
     [InlineData("NoApplicableOverload_Kd", Record + "func k(c: bool, x: i32, y: i64) -> ()\n    let e = record(if c => x else => y, 0)")]
     [InlineData("NoApplicableOverload_Kd", Record + "func k(c: bool, x: i32, y: i64) -> ()\n    let e = record([x, y], 0)")]
+    [InlineData("NoApplicableOverload_Kd", Two + "func k(a: i32, b: i64) -> ()\n    h(a, b, 0)")]
+    [InlineData("NoApplicableOverload_Kd", Two + "func k(r: ref/Node, n: i32) -> ()\n    h(r, n, 0)")]
+    [InlineData("NoApplicableOverload_Kd", Choice + "    let r: (i32, i32) = record(x)")]
+    [InlineData("NoApplicableOverload_Kd", Choice + "    let r: (Array<i32>, i32) = record([x])")]
+    [InlineData("NoApplicableOverload_Kd", Choice + "    let r: (Array<i32>, i32) = record([x], true)")]
+    [InlineData("NoApplicableOverload_Kd", Items + Body + "    let item: Item<i64> = Item.init(42)")]
+    [InlineData("NoApplicableOverload_Kd", "func g<T>(v: T, value: (u8, T), code: i32) -> (T, i32) => (v@move, 0)\nfunc g<T>(v: T, value: (i64, T), code: i32) -> (i32, T) => (0, v@move)\nfunc k(t: (i32, i32)) -> ()\n    let r: (i32, i32) = g(1, t, 0)")]
     [InlineData("UnboundTypeArgument_Kd", Choice + "    let e = record([], 0)")]
     [InlineData("UnboundTypeArgument_Kd", Never + Choice + "    let e = record([1, fail()], 0)")]
     public void TheCorrelationHoldsAndInferenceDecides(string code, string source)
@@ -176,11 +206,12 @@ public class AcquisitionCorrelationTest
 
     // SPEC 7.4.4: an equal Type that a typed argument gives along another structural path, or through an extra source, is no
     // correlation evidence: a Tuple element, a struct's Type argument, an Option payload, a generic structure, a method's and a
-    // function's own slot, an expected result beside the argument, a ModeOnly pair's witness, a function reference, an anonymous
+    // function's own slot, an expected result beside the argument, two witnesses of equal modes alone, a function reference, an anonymous
     // header's written Type (SPEC 10.5.4), a call signature (G512), a selection of typed sources at a structured slot (an extra
     // source for T in g<T> only) and a literal argument's part, a Tuple's element or a Dictionary's value (SPEC 10.5.1; G980-5
-    // acq-dict); an expected result that fills the slot beside a such whole, and a whole at a bare slot holding a part that is not
-    // such; and a part checked against the expected Type, a call or a contextual Case, alone or as a selection's source.
+    // acq-dict); an expected result that fills the slot beside a literal or a such whole with a place only literals reach (SPEC 4.3.1),
+    // whatever refuses the candidates, and a whole at a bare slot holding a part that is not such; a Never argument, which is none (SPEC
+    // 10.8); and a part checked against the expected Type, a call or a contextual Case, alone or as a selection's source.
     [Theory]
     [InlineData(Tuple + Body + "    let x: (i32, i32) = (1, 2)\n    let c = C.init(x, 0)")]
     [InlineData(Pairs + Body + "    let c = C.init(P<i32, i32>.init(), 0)")]
@@ -197,6 +228,16 @@ public class AcquisitionCorrelationTest
     [InlineData("struct C<T>\n    public init(value: T, code: i32, w: Dictionary<string, (T, i32)>) => ()\n    public init(value: T, name: string, w: Dictionary<string, (i64, T)>) => ()\n" + Body + "    let n: i32 = 42\n    let p: (i32, i32) = (1, 2)\n    let c = C.init(n, 0, [\"k\": p])")]
     [InlineData("func identity<T>(value: T) -> T => value@move\n" + Results + Body + "    let r: (i32, i32) = f(identity(1), 0)")]
     [InlineData(Results + Body + "    let r: (i32, i32) = f(42, 0)")]
+    [InlineData(Choice + "    let r: (i32, i32) = record(42)")]
+    [InlineData(Choice + "    let r: (i32, i32) = record(42, true)")]
+    [InlineData(Choice + "    let r: (i32, i32) = record(42, other: 0)")]
+    [InlineData(Choice + "    let r: (Array<i32>, i32) = record([1, 2], 0)")]
+    [InlineData(Choice + "    let r: ((i32, i32), i32) = record((x, 1), 0)")]
+    [InlineData(Choice + "    let r: (Array<(i32, i32)>, i32) = record([(x, 1)], 0)")]
+    [InlineData(Choice + "    let r: (Dictionary<i32, i32>, i32) = record([x: 1], 0)")]
+    [InlineData(Pair + "func k(x: i32) -> ()\n    let r: ((i32, i32), i32) = pair((x, 1), (2, 3), 0)")]
+    [InlineData(Conflict + "    let r: (Array<i32>, Array<i32>) = g([x], [z], [1], 0)")]
+    [InlineData(Never + Choice + "    let e = record(fail(), 0)")]
     [InlineData(Choice + "    let r: ([2 of i32], i32) = record([2 of 1], 0)")]
     [InlineData(Choice + "    let r: (Dictionary<string, i32>, i32) = record([\"a\": 1], 0)")]
     [InlineData(Choice + "    let r: (Array<i32>, i32) = record(do => [1, 2], 0)")]
@@ -232,6 +273,96 @@ public class AcquisitionCorrelationTest
         Assert.Equal(["T", "i32", "i32"], record.Reason!.Select(static x => x.Value));
         Assert.Equal(["Group contract", "Corresponding declaration"], record.Related!.Select(static x => x.Label));
     }
+
+    // SPEC 7.4.4, 10.1 step 3: the pair is each candidate's solution: a candidate an argument refuses keeps what the others bind, in
+    // either argument order; a constructor whose arguments do not map has no construction to solve, so its record names T alone.
+    [Theory]
+    [InlineData(Tuple + "func k(x: (i64, i32)) -> ()\n    let c = C.init(x)", new[] { "T" })]
+    [InlineData(Refusable + "    f(x, 0)", new[] { "U", "i64", "i32" })]
+    [InlineData(Refusable + "    f(code: 0, value: x)", new[] { "U", "i64", "i32" })]
+    public void ARefusedCandidatesPairIsItsSolution(string source, string[] reason)
+    {
+        var path = Path.GetFullPath("RefusedPair.kimi");
+        var c = MinimalEmissionTest.Analyze(source, path);
+        c.Binding.ReportDiagnostics();
+        c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
+        var record = Assert.Single(c.Diagnostics.Finalize(rejected: true).Diagnostics);
+        Assert.Equal("UnprovenAcquisitionCorrelation_Kd", record.Code);
+        Assert.Equal(reason, record.Reason!.Select(static x => x.Value));
+    }
+
+    // SPEC 7.4.4: a literal with a part that awaits its call, alone or as a selection's source, is not "all such", so it is no evidence at
+    // a bare slot and the result Types decide: one path in every result (a construction's owner Type included) correlates the slot; two
+    // paths, or no expected result, do not.
+    [Theory]
+    [InlineData("[x, make()]", "Array<i32>")]
+    [InlineData("(x, make())", "(i32, i32)")]
+    [InlineData("if c => [x] else => [make()]", "Array<i32>")]
+    public void AWholeWithAWaitingPartLeavesTheResultPathsToDecide(string argument, string type)
+    {
+        const string End = " => $abort(\"no value\")\n";
+        const string Same = "func f<T>(value: T, code: i32) -> Option<T>" + End + "func f<T>(value: T, name: string) -> Option<T>" + End;
+        const string Two = "func f<T>(value: T, code: i32) -> (T, i32)" + End + "func f<T>(value: T, name: string) -> (i32, T)" + End;
+        const string K = Make + "func k(c: bool, x: i32) -> ()\n";
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Same + K + $"    let r: Option<{type}> = f({argument}, 0)"));
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Items + K + $"    let r: Item<{type}> = Item.init({argument}, 0)"));
+        Assert.Equal("1*UnprovenAcquisitionCorrelation_Kd", DiagnosticCorpus.RecordProfile(Two + K + $"    let r: ({type}, i32) = f({argument}, 0)"));
+        Assert.Equal("1*UnprovenAcquisitionCorrelation_Kd", DiagnosticCorpus.RecordProfile(Same + K + $"    let r = f({argument}, 0)"));
+        Assert.Equal("1*UnprovenAcquisitionCorrelation_Kd", DiagnosticCorpus.RecordProfile(Record + K + $"    let e = record({argument}, 0)"));
+    }
+
+    // SPEC 7.4.4, 10.5.4 (DECISIONS BU-2; PLAN G541): the sources of one selection are one argument, whichever candidate states the
+    // Callable Constraint that gives them S, so the Constraint in one of them is no additional source.
+    [Theory]
+    [InlineData("    F is Callable<(i32) -> i32>\n", "")]
+    [InlineData("", "    F is Callable<(i32) -> i32>\n")]
+    public void ASelectionOfWaitingCallablesKeepsTheResultPath(string left, string right)
+        => Assert.Equal("clean", DiagnosticCorpus.RecordProfile($"func f<F>(value: F, code: i32) -> Option<F>\n{left}    return $abort(\"no\")\nfunc f<F>(value: F, name: string) -> Option<F>\n{right}    return $abort(\"no\")\n" +
+            "func k(c: bool) -> ()\n    let r: Option<(i32) -> i32> = f(if c => func [] (v: i32) -> i32 => v else => func [] (v: i32) -> i32 => v, 0)"));
+
+    // SPEC 8.1.2, 10.8, 7.4.4: the expected result fills T through a pair layer of the results as its binder, fixed by another argument,
+    // forms it, so it correlates T along one path through the layer, where no argument is evidence, and not along two: at `ref/i32` an
+    // `s/T` that s forms as an owner Type gives T = ref/i32 and a returned T gives i32 (SPEC 10.2.2 item 2).
+    [Theory]
+    [InlineData("clean", "s/T", "s/T", "    let r: i32 = g(x, ARG, 0)")]
+    [InlineData("clean", "(s/T, i32)", "(s/T, i64)", "    let r: (i32, i32) = g(x, ARG, 0)")]
+    [InlineData("clean", "Option<s/T>", "Option<s/T>", "    let r: Option<i32> = g(x, ARG, 0)")]
+    [InlineData("clean", "s/Option<T>", "s/Option<T>", "    let r: Option<i32> = g(x, ARG, 0)")]
+    [InlineData("clean", "s/T", "s/T", "    take(g(x, ARG, 0))")]
+    [InlineData("1*UnprovenAcquisitionCorrelation_Kd", "(s/T, i32)", "(i32, s/T)", "    let r: (i32, i32) = g(x, ARG, 0)")]
+    [InlineData("1*UnprovenAcquisitionCorrelation_Kd", "(s/T, i32)", "(i32, s/T)", "    let r: (i32, i32) = g(x, 42, 0)")]
+    [InlineData("1*UnprovenAcquisitionCorrelation_Kd", "s/T", "T", "    let r: ref/i32 = g(x, ARG, 0)")]
+    [InlineData("1*UnprovenAcquisitionCorrelation_Kd", "T", "s/T", "    let r: ref/i32 = g(x, 42, 0)")]
+    public void AnExpectedResultCorrelatesThroughAPairLayerAsItFills(string records, string left, string right, string use)
+    {
+        var group = $"func g<s/Q, T>(m: s/Q, value: T, code: i32) -> {left}\n    s is owner\n    return $abort(\"no\")\nfunc g<s/Q, T>(m: s/Q, value: T, name: string) -> {right}\n    s is owner\n    return $abort(\"no\")\n";
+        foreach (var argument in new[] { "fail()", "make()" })
+        {
+            Assert.Equal(records, DiagnosticCorpus.RecordProfile(group + Make + "func fail() -> Never => $abort(\"never\")\nfunc take(v: i32) -> () => ()\nfunc k(x: i32) -> ()\n" + use.Replace("ARG", argument, StringComparison.Ordinal)));
+        }
+    }
+
+    // SPEC 8.1.2, 10.5.1, 10.8 (PLAN G2353): a nested call waits for its position where only the expected result can fix the pair binder
+    // its results' layer is formed under, as it does where the results hold T plainly.
+    [Theory]
+    [InlineData("let r: (i32, i64) = g(make(), 0)")]
+    [InlineData("take(g(make(), 0))")]
+    public void ANestedCallWaitsForThePairBinderItsResultFixes(string use)
+        => Assert.Equal("clean", DiagnosticCorpus.RecordProfile("func g<s/Q, T>(value: T, code: i32) -> (s/Q, s/T)\n    s is owner\n    return $abort(\"no\")\nfunc g<s/Q, T>(value: T, name: string) -> (s/Q, s/T)\n    s is owner\n    return $abort(\"no\")\n" +
+            Make + "func take(v: (i32, i64)) -> () => ()\nfunc k() -> ()\n    " + use));
+
+    // SPEC 10.8.1, 7.4.4 (step 2's "same construction-target slot"): the expected Type of a construction is evidence at its owner Type's
+    // slots, along the same path in every constructor, where no argument is; whatever refuses a constructor then is its own record.
+    [Theory]
+    [InlineData("clean", "    let r: Item<i32> = Item.init(make(), 0)")]
+    [InlineData("clean", "    let r: Item<Option<i32>> = Item.init(.None, 0)")]
+    [InlineData("clean", "    take(Item.init(make(), 0))")]
+    [InlineData("clean", "    let r: ref/Item<i32> = Item.init(make(), 0)")]
+    [InlineData("clean", "    let r: (Item<i32>, i32) = (Item.init(make(), 0), x)")]
+    [InlineData("1*NoApplicableOverload_Kd", "    let r: Item<i32> = Item.init(make())")]
+    [InlineData("1*UnprovenAcquisitionCorrelation_Kd", "    let r = Item.init(make(), 0)")]
+    public void AConstructionsExpectedTypeIsEvidenceAtItsOwnerType(string code, string use)
+        => Assert.Equal(code, DiagnosticCorpus.RecordProfile(Items + Make + "func take(v: Item<i32>) -> () => ()\nfunc k(x: i32) -> ()\n" + use));
 
     // SPEC 10.5.1, 10.8: a waiting part, whole, as a Tuple element or as a join's results, and a Never part are never evidence, so a
     // parameter that only they reach does not break the correlation, for a Literal or a typed source alike.
@@ -278,15 +409,17 @@ public class AcquisitionCorrelationTest
         Assert.Equal(["UnprovenAcquisitionCorrelation_Kd", "UnresolvedBinding_Kd"], TestDiagnostics.Of(c).Select(static x => x.Code).Order(StringComparer.Ordinal));
     }
 
-    // SPEC 10.2.2 item 2, 10.8.1, 12.3.1 (PLAN G924, K's revision; F's rulings 68 and 74): at an expected `ref/U` a returned value that is
-    // no borrow value is matched against U. So `(T, i32)` at `ref/(i32, i32)` is filled at `(i32, i32)`, the Literal correlates T, and
-    // the result is one owner temporary, borrowed (before G924 the reference matched nothing and no candidate applied).
-    [Fact]
-    public void AnExpectedReferenceFillsAReturnedValueAtItsReferent()
+    // SPEC 10.2.2 item 2, 10.8.1, 12.3.1 (PLAN G924, K's revision; F's rulings 68 and 74), 7.4.4: at an expected `ref/U` a returned value
+    // that is no borrow value is matched against U, in the fill and in the call contract alike, so the `ref/` changes no verdict: along
+    // one path of the results it correlates T, and along two it is an additional source beside the Literal, as at a plain U.
+    [Theory]
+    [InlineData("clean", "func f<T>(value: T, code: i32) -> Option<T> => .None\nfunc f<T>(value: T, name: string) -> Option<T> => .None\n", "Option<i32>", "make()")]
+    [InlineData("clean", "func f<T>(value: T, code: i32) -> Option<T> => .None\nfunc f<T>(value: T, name: string) -> Option<T> => .None\n", "Option<i32>", "42")]
+    [InlineData("1*UnprovenAcquisitionCorrelation_Kd", Results, "(i32, i32)", "42")]
+    public void AnExpectedReferenceFillsAReturnedValueAtItsReferent(string code, string group, string type, string argument)
     {
-        var c = MinimalEmissionTest.Analyze(Results + Body + "    let r: ref/(i32, i32) = f(42, 0)");
-        c.Binding.ReportDiagnostics();
-        Assert.Empty(TestDiagnostics.Of(c));
+        Assert.Equal(code, DiagnosticCorpus.RecordProfile(group + Make + Body + $"    let r: {type} = f({argument}, 0)"));
+        Assert.Equal(code, DiagnosticCorpus.RecordProfile(group + Make + Body + $"    let r: ref/{type} = f({argument}, 0)"));
     }
 
     // SPEC 10.8, 10.3: an expected result is evidence only at the occurrences its structural fill reaches: none of a result it does not
@@ -323,6 +456,7 @@ public class AcquisitionCorrelationTest
     [Trait("Purpose", "Allocation")]
     [InlineData(Crossed + "let c = C.init(x, 0)", false)]
     [InlineData(Record + "let entry = record([1, 2], 0)", true)]
+    [InlineData(Choice + "    let r: (Array<i32>, i32) = record([x], 0)", true)]
     public void RejectedCorrelationReusesContractsAndFacts(string source, bool complete)
     {
         var c = MinimalEmissionTest.Analyze(source);

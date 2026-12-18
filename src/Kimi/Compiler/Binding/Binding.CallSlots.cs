@@ -37,8 +37,7 @@ namespace Kimi.Compiler;
 //   completed or slot-free Type, stated at the call), so the build names every reader of the adaptation entry. A candidate's part
 //   adapts, and its Function signature is read, at one pattern (SlotSolution.AdaptationPattern): Of over FittedPattern's, each
 //   structured application among its outer layers formed under the binder its sources fixed and an exact source unformed (the owner's
-//   O-283 (a)), every pair layer formed for a Literal, which is no evidence (O-294 (b)); the call-shape collection
-//   (CheckCallShapeContracts) adapts at Of alone, since no source has fixed a binder there and it enters no application.
+//   O-283 (a)), every pair layer formed for a Literal, which is no evidence (O-294 (b)).
 //   Completeness under the fixed bindings is read from the solution's frame before any evidence, where an open slot is unbound (a
 //   Case's settled payloads): substituting FixedSlots leaves an open slot's own parameter, which looks complete.
 // - Prohibitions: no Origin relation is judged and no applicability decided here (SPEC 15.6.1): the callers judge the solution; no

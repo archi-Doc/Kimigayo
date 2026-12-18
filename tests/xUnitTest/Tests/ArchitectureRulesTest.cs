@@ -437,7 +437,7 @@ public class ArchitectureRulesTest
         "Binding.SemanticsAdaptations.cs:SplitIndex=1 key",
         "Binding.Sequences.cs:BeginIterationStep=1 formed",
         "Binding.ShapeEvidence.cs:SameArgumentEvidence=1 kind",
-        "Binding.ShapeEvidence.cs:SameShapeBinding=1 sufficient",
+        "Binding.ShapeEvidence.cs:SameArgumentEvidence=2 unchanged",
         "Binding.Signatures.cs:SignatureEquals=1 sufficient",
         "Binding.SlotVariables.cs:SkeletonOf=1 unchanged",
         "Binding.SlotVariables.cs:SlotValuesOf=1 unchanged",

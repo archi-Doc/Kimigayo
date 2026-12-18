@@ -38,8 +38,7 @@ public sealed partial class Binding
     // the `child` it is checked at (LiteralPartChild): the component of the aggregate's Type (ExpectedChild's index, the ComponentPath
     // step of WaitingWithin and Within), a Tuple element's its index, an array element's 0, a key's 0 and a value's 1. It is not the
     // walks' child position (IndexedChildren, AddIndexedChild: by index for arrays). The one definition of the forms the part walks
-    // (TakeWaiting, the fit, the preparation, the completion, the shape evidence's CollectArgument) and the part path (PartHolder,
-    // CallableTarget) pass.
+    // (TakeWaiting, the fit, the preparation, the completion) and the part path (PartHolder, CallableTarget) pass.
     private static int LiteralPartCount(Koto node) => node switch
     {
         TupleLiteralKoto tuple => tuple.Elements.Count,
