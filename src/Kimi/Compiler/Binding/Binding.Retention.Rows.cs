@@ -1150,6 +1150,10 @@ public sealed partial class Binding
         return members;
     }
 
+    // What the untie test leaves out (Reaches; SPEC 15.6 Holders, 15.6.4): the relations that a Type's well-formedness gives. They say what a
+    // position may keep (the other closures follow them), never that its value is an argument's, which alone ties it.
+    private static OriginPremiseRules TieLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Associated);
+
     // The nodes the premise closure from a node reaches without the edges of `excluded`, once per computation and rule (OriginPremiseClosure.Close's
     // work, OriginProofMetrics measured; SPEC 15.6.4, PLAN G2301): the Own closure leaves out OriginPremiseRule.Handed, the relations of the
     // callables the contract hands its body, the Whole closure (the empty set: none left out) follows them; where the graph holds no edge
@@ -1175,10 +1179,10 @@ public sealed partial class Binding
         return CollectionsMarshal.AsSpan(this.retentionClosureNodes).Slice(run.Start, run.Count);
     }
 
-    // Whether the Whole closure from a node reaches an occurrence of an input (the untie test).
+    // Whether the Whole closure from a node, without the rules of TieLeavesOut, reaches an occurrence of an input (the untie test).
     private bool Reaches(OriginPremiseEnvironment environment, int node, (int[] First, int[] Next, int[] SourceFirst, int[] SourceNext, int[] Marks) links)
     {
-        foreach (var reached in this.Closure(environment, node, default))
+        foreach (var reached in this.Closure(environment, node, TieLeavesOut))
         {
             if (reached < links.First.Length && links.First[reached] >= 0)
             {
