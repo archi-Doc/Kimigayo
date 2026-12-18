@@ -427,6 +427,52 @@ public sealed partial class Binding
         return ClosurePlan(function) is { } plan ? CollectionsMarshal.AsSpan(this.CarriedRegions(plan, function!)) : [];
     }
 
+    // SPEC 15.6.5 ("Proven: ... a chain with a finite Origin ... at one end that is not Refuted"), 15.6.1 (a condition "that requires a fixed
+    // Origin to outlive a finite Origin whose bound is the body" holds without premises): whether `longer`, fixed in `body` and named by its
+    // relations, outlives `shorter` so: a Borrow that `body` formed, also as one operand of a meet (15.3.6). A `let` region whose value is
+    // such a Borrow lies inside it, so no bound that a later use adds decides the relation (LeavesBodyRows). Not a raw anchor, which the
+    // body does not bound, nor a required per-call Origin, which a call in `body` may bind to a shorter one (ClassedIn).
+    private bool OutlivesOwnBorrow(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
+    {
+        if (!body.IsBody || !FixedIn(longer, body) || !this.ClassedIn(longer, body))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < (shorter.Kind == OriginKind.Intersection ? shorter.Operands.Count : 1); i++)
+        {
+            var operand = shorter.Kind == OriginKind.Intersection ? shorter.Operands[i] : shorter;
+            if (operand.Kind == OriginKind.Projection && FormedIn(operand, body) && !FixedIn(operand, body) && this.ClassedIn(operand, body))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // SPEC 15.6.5: whether `body`, while it is bound, carries a region of a body around it that `origin` is or meets, or may yet: a region
+    // reached in turn through a candidate waits for the walk (CarriedIn), so one that an own entry carries keeps every other one open. A
+    // body that is no Closure's, or carries none, has each fixed with no premise.
+    private bool MayCarry(BoundOrigin origin, ExecutableBody body)
+    {
+        var function = body.Definition?.Declaration;
+        if (!HasLocalRegionIn(origin, body) || ClosurePlan(function) is not { } plan)
+        {
+            return false;
+        }
+
+        foreach (var entry in plan.Carried)
+        {
+            if (this.CarriedIn(entry.Origin, function, out _) != 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 15.6.5 (the binding captured in the region's own body or in a Closure body that carries the region in turn): the cases, patterns
     // of `varying`, in which the walk admits `region`, a region an own entry of a Closure names whose evaluating body is `evaluating`: every
     // case where its body is the evaluating body, else those in which the evaluating body's Closure carries it (CarriedIn of that Closure,
