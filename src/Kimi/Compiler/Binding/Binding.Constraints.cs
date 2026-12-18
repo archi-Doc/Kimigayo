@@ -78,6 +78,9 @@ public sealed partial class Binding
         return this.ModuleScope(node);
     }
 
+    // A function of HeaderRank's BodyRank: its Constraints bind after the formations (BindBodyFunctionConstraints), before its header.
+    private static bool BodyFunction(FunctionKoto function) => HirTables.Symbol(function) is { } symbol && HeaderRank(symbol) == BodyRank;
+
     private static ConstraintProof NegateProof(ConstraintProof value) => value switch
     {
         ConstraintProof.Proven => ConstraintProof.Refuted,
@@ -410,13 +413,9 @@ public sealed partial class Binding
                 var node = this.nodes[i];
                 if (node is FunctionKoto function && pass != 1)
                 {
-                    for (var j = 0; j < function.TypeConstraints.Count; j++)
+                    if (!BodyFunction(function))
                     {
-                        var clause = (IsKoto)function.TypeConstraints[j];
-                        if (Binds(clause, this.scopes[function], pass))
-                        {
-                            this.BindConstraint(clause, this.scopes[function]);
-                        }
+                        this.BindFunctionConstraints(function, pass); // A body's function's: BindBodyFunctionConstraints.
                     }
                 }
                 else if (node is DeclarationContainerKoto container && pass != 2)
@@ -430,7 +429,7 @@ public sealed partial class Binding
                     for (var j = 0; j < container.ConstraintNodes.Count; j++)
                     {
                         var clause = container.ConstraintNodes[j];
-                        if (Binds(clause, this.scopes[container], pass))
+                        if (this.BindsConstraint(clause, this.scopes[container], pass))
                         {
                             this.BindConstraint(clause, this.scopes[container]);
                         }
@@ -475,14 +474,57 @@ public sealed partial class Binding
         // from here). Uses read the failure through the failed-context read, the states through ValidateConformances' publication.
         this.CheckExpandingRecursion();
         this.bindingConstraintTypes = false;
-        this.ValidateConstraintProjectionAccess();
-
-        // A recovery clause binds in each pass of its list; any other in the first, or in the later one when it waits for the
-        // conformances, and a Semantics premise in none (BindSemanticsPremises bound it).
-        bool Binds(IsKoto clause, BindingScope scope, int pass)
-            => IsRecovery(clause, out _) || (this.DeferredConstraint(clause, scope) is var order && (order & ClauseOrder.Semantics) == 0 &&
-                ((order & ClauseOrder.AfterConformances) != 0) == (pass != 0));
+        this.ValidateConstraintProjectionAccess(0);
     }
+
+    // SPEC 15.3.4, 9.3 (PLAN G2426): a body's function's Constraints bind with its rank, after the formations are published and before its
+    // header, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
+    // per-function work for those functions, in the state BindConstraints leaves (its associated bindings prepared, so a projection is
+    // normalized as it binds; bindingConstraintTypes is BindConstraints' own): passes 0 and 2, their scopes' Contract premises
+    // (ExpandContractPremises') and their projections' access (ValidateConstraintProjectionAccess').
+    private void BindBodyFunctionConstraints()
+    {
+        var uses = this.projectionUses.Count;
+        for (var pass = 0; pass < 3; pass += 2)
+        {
+            for (var i = 0; i < this.nodes.Count; i++)
+            {
+                if (this.nodes[i] is FunctionKoto function && BodyFunction(function))
+                {
+                    this.BindFunctionConstraints(function, pass);
+                }
+            }
+        }
+
+        for (var i = 0; i < this.nodes.Count; i++)
+        {
+            if (this.nodes[i] is FunctionKoto function && function.TypeConstraints.Count != 0 && BodyFunction(function))
+            {
+                this.ExpandScopeContractPremises(this.scopes[function]);
+            }
+        }
+
+        this.ValidateConstraintProjectionAccess(uses);
+    }
+
+    // A function's Constraint clauses of BindConstraints' pass `pass` (0 or 2).
+    private void BindFunctionConstraints(FunctionKoto function, int pass)
+    {
+        for (var j = 0; j < function.TypeConstraints.Count; j++)
+        {
+            var clause = (IsKoto)function.TypeConstraints[j];
+            if (this.BindsConstraint(clause, this.scopes[function], pass))
+            {
+                this.BindConstraint(clause, this.scopes[function]);
+            }
+        }
+    }
+
+    // A recovery clause binds in each pass of its list; any other in the first, or in the later one when it waits for the
+    // conformances, and a Semantics premise in none (BindSemanticsPremises bound it).
+    private bool BindsConstraint(IsKoto clause, BindingScope scope, int pass)
+        => IsRecovery(clause, out _) || (this.DeferredConstraint(clause, scope) is var order && (order & ClauseOrder.Semantics) == 0 &&
+            ((order & ClauseOrder.AfterConformances) != 0) == (pass != 0));
 
     // SPEC 8.3, 8.8.1 (DECISIONS R7-M372; removed at R7-D2 d3 with clausesBindable, when a reader demands the premises it reads): the
     // Semantics premises of every clause list the passes bind, a conditional conformance's premise list included, bind before any other

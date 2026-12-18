@@ -40,6 +40,36 @@ public sealed partial class Binding
         return type;
     }
 
+    // A stored Property's parts, bound with the bodies (BindContainedDeclarations, a conformance block's walk), never with its Type (PLAN
+    // G2426: no body binds before the formations are published): the literal bodies its header left and its accessors' bodies.
+    private void BindStoredParts(Koto member, BindingScope scope)
+    {
+        if (member is PropertyKoto property && HirTables.Symbol(property)?.Property is { IsStored: true })
+        {
+            this.BindPropertyParts(property, scope);
+        }
+    }
+
+    // SPEC 23.1.2 (DECISIONS G52-1): a Property's verdict, stored or computed, reads no binding result of its accessors (its Type is its
+    // header's or its initializer's, SPEC 11.4, 11.6), nor of the literal bodies its header left (G812 ruling 174, SPEC 10.5.4), so they
+    // are bound outside its frame, as a container's declarations are (BindContainedDeclarations).
+    private void BindPropertyParts(PropertyKoto property, BindingScope scope)
+    {
+        var consultation = this.SuspendConsultation();
+        try
+        {
+            this.BindLeftBodies(HirTables.Symbol(property)!.Property!);
+            for (var i = 0; i < property.Accessors.Count; i++)
+            {
+                this.BindNode(property.Accessors[i], scope);
+            }
+        }
+        finally
+        {
+            this.ResumeConsultation(consultation);
+        }
+    }
+
     private BoundType? BindVariableCore(VariableKoto variable, BindingScope scope)
     {
         if (variable is PropertyKoto)
@@ -169,9 +199,9 @@ public sealed partial class Binding
         Complete(variable.NameKoto, symbol.Type);
         if (variable is PropertyKoto property)
         {
-            // SPEC 23.1.2 (DECISIONS G52-1): a Property's verdict, stored or computed, reads no binding result of its accessors (its Type is
-            // its header's or its initializer's, SPEC 11.4, 11.6), nor of the literal bodies its header left (G812 ruling 174, SPEC 10.5.4),
-            // so they are bound outside its frame, as a container's declarations are (BindContainedDeclarations).
+            // The accessor signatures the header left wait for the Type (SignaturesWaitForType) and are bound outside the Property's frame
+            // (BindPropertyParts' reason); its parts are bound here for a computed Property, and with the bodies for a stored one
+            // (BindStoredParts, PLAN G2426: a stored Property's Type may be bound before the formations are published).
             var consultation = this.SuspendConsultation();
             try
             {
@@ -179,16 +209,15 @@ public sealed partial class Binding
                 {
                     this.BindAccessorSignatures(symbol.Property!);
                 }
-
-                this.BindLeftBodies(symbol.Property!);
-                for (var i = 0; i < property.Accessors.Count; i++)
-                {
-                    this.BindNode(property.Accessors[i], scope);
-                }
             }
             finally
             {
                 this.ResumeConsultation(consultation);
+            }
+
+            if (!symbol.Property!.IsStored)
+            {
+                this.BindPropertyParts(property, scope);
             }
         }
 

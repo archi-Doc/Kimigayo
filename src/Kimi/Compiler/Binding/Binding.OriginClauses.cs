@@ -9,8 +9,9 @@ namespace Kimi.Compiler;
 // - Responsibility: ValidateOriginRelations takes a clause proof alone does not establish by its owner's part: a Field's, Case's,
 //   alias's or associated formation's it judges over FailedDeclaredRelation (JudgeDeclaredRelation), a local's it forms as the clause's
 //   row (FormLocalClause, a body relation A5 judges); and it forms the own clauses' rows of each written Type formed in a declaration
-//   frame at its root (DeclarationTypeRoot, AddTypeClauseObligations); PublishFormations, before every signature and body, decides which
-//   declaration rows are a struct's or enum's published formation (FormationOwner; SPEC 15.3.2, 15.3.3, O-757 (A)) and which it judges;
+//   frame at its root (DeclarationTypeRoot, AddTypeClauseObligations); PublishFormations, after the declaration headers and before every
+//   body (PLAN G2426), decides which declaration rows are a struct's or enum's published formation (FormationOwner; SPEC 15.3.2, 15.3.3,
+//   O-757 (A)) and which it judges;
 //   JudgeDeclarationRows is the one judge of the other Origin rows Binding formed with no executable body (DeclarationAtom, UnboundAtom),
 //   through R4-M118's chain rule for a row with an Unbound end (Binding.OriginClauses.Chains.cs; DECISIONS BU-62).
 // - Inputs: the completed Origin declarations, the pass's obligations, the pass's nodes with their FormedTypes rows' frames, and the proof
@@ -241,14 +242,14 @@ public sealed partial class Binding
     // (FormationRow): published, never judged.
     // NextClause enumerates it after the declared clauses, so every reader of that one enumeration proves it where the Type is formed and
     // assumes it where the Type is assumed well formed, the Type's own members (R1) included. A closed row and a conformance argument's
-    // stay this judge's (JudgeDeclarationRows), as does a Field's or Case's attached clause (JudgeDeclaredRelation). Run before
-    // every signature and body (BindDeclarations); the walk repeats while a formation grew, since a holder's rows read its stored Types'
-    // formations. Rule W (O-774 (A)): while the walk builds them no formation is a premise (FormationPublished), so every remaining
-    // condition is computed from the declarations' public premises, whatever the Field order; the walk ends because a formation is a set
-    // up to SPEC 15.2.3's implication (Holds: a pass that adds no new row to any set grew nothing) and a declaration's atoms are finite up
-    // to it, but for a projection family that a nested occurrence grows and no held row implies (PLAN G2421 (C), pending). Then every
-    // declaration of the pass publishes its formation at once, the one write of FormationPublished, with one originStateVersion bump, so no
-    // premise environment built before is reused after; a frozen library declaration's stays published.
+    // stay this judge's (JudgeDeclarationRows), as does a Field's or Case's attached clause (JudgeDeclaredRelation). Run after the
+    // declaration headers and before every body (BindDeclarations; PLAN G2426); the walk repeats while a formation grew, since a holder's
+    // rows read its stored Types' formations. Rule W (O-774 (A)): while the walk builds them no formation is a premise (FormationPublished),
+    // so every remaining condition is computed from the declarations' public premises, whatever the Field order; the walk ends because a
+    // formation is a set up to SPEC 15.2.3's implication (Holds: a pass that adds no new row to any set grew nothing) and a declaration's
+    // atoms are finite up to it, but for a projection family that a nested occurrence grows and no held row implies (PLAN G2421 (C),
+    // pending). Then every declaration of the pass publishes its formation at once, the one write of FormationPublished, with one
+    // originStateVersion bump, so no premise environment built before is reused after; a frozen library declaration's stays published.
     private void PublishFormations()
     {
         var frame = this.EnterBody(ExecutableBody.Declarations);
