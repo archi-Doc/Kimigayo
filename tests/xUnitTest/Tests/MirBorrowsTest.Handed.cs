@@ -70,6 +70,9 @@ public sealed partial class MirBorrowsTest
 
         """;
 
+    // A Closure that gives what it kept and keeps another value: the signature and the read of the kept one.
+    private const string StoresIn = "(e: ref/i32 during w) -> ref/V during w\n        let old = ";
+
     // An Origin-free holder of z's Loan: Hd's `u64` Field.
     private const string OriginFreeHolder = "struct Hd {a}\n    public let r: ref/i32 during a\n    public let n: u64\n    public init(r: ref/i32 during a, n: u64)\n        self.r = r\n        self.n = n\n";
 
@@ -118,6 +121,29 @@ public sealed partial class MirBorrowsTest
     [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc app<F, U>(f: F) -> U\n    F is Callable<owner, () -> U>\n    return f@move()\nfunc g() -> i32\n    var m: i32 = 1\n    var n: i32 = 2\n    let p = m@ref\n    var w = n@uniq\n    let k = func [p, w@move] ()\n        w@follow = 3\n        return p\n    let r = app(k@move)\n    let z9 = see(r)\n    m = 5\n    return z9\n", "")] // s1-ownu-v
     public void AnOwnerBoundBorrowsItsValueForASharedOrExclusiveBody(string source, string expected)
         => Assert.Equal(expected, Records(source + "public func main() => ()\n"));
+
+    // SPEC 15.8.2, 15.6.4 ("including storage reached through a Closure's captures"; BU-60; PLAN G2464): a Closure's environment bindings are
+    // Fields of its receiver with their own declared Types, so what a handed callable gives (f from a bound, m from a requirement) stays in the
+    // capture the body stores it in, as in a method's Field, and the next call reads it: a `var` capture (clo-prm-var, read by a result and by a
+    // write), a Tuple in one (clo-prm-tup), what a `uniq` capture refers to (clo-prm-unq), a requirement's result (clo-req-var), a held
+    // Closure's own capture (prm-hvar) and what its `uniq` capture refers to (prm-hunq), a Consuming body's (prm-own). The write of y before
+    // the next read is invalid, after the last one valid. Fail-before on b4641cfdf: each invalid row accepted, its native reading freed memory.
+    [Theory]
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c = func [f@ref, var s0] " + StoresIn + "s0\n        s0 = f(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-prm-var-res
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = (o, 1)\n    var c = func [f@ref, var s0] " + StoresIn + "s0.0\n        s0.0 = f(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-prm-tup-res
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c = func [f@ref, s0@uniq] " + StoresIn + "s0@follow\n        s0@follow = f(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-prm-unq-res
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var t1 = o\n    var t2 = o\n    var c = func [f@ref, var s0] (e: ref/i32 during w, out: uniq/(ref/V during w)) -> ()\n        let old = s0\n        s0 = f(e)\n        out@follow = old", "c(y@follow@ref, t1@uniq)", "c(z, t2@uniq)", "t2")] // clo-prm-var-out
+    [InlineData("F is Mk<V>", "var s0 = o\n    var c = func [f@ref, var s0] " + StoresIn + "s0\n        s0 = f.mk(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-req-var-res
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c1 = func [f@ref, var s0] " + StoresIn + "s0\n        s0 = f(e)\n        return old\n    var c = func [var c1@move] (e: ref/i32 during w) -> ref/V during w => c1(e)", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // prm-hvar
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c1 = func [f@ref, s0@uniq] " + StoresIn + "s0@follow\n        s0@follow = f(e)\n        return old\n    var c = func [var c1@move] (e: ref/i32 during w) -> ref/V during w => c1(e)", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // prm-hunq
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    let t = Tk.init()\n    let c = func [f@ref, s0@uniq, t@move] (e: ref/i32 during w) -> ()\n        s0@follow = f(e)\n        eat(t@move)", "c@move(y@follow@ref)", "let r2 = s0", "r2")] // prm-own
+    public void AClosuresEnvironmentKeepsWhatAHandedCallableGives(string premise, string body, string first, string next, string read)
+    {
+        var head = "contract Mk<V>\n    func mk(self: ref/Self, e: ref/i32 during q) -> ref/V during q\nstruct Tk\n    public init() => ()\nfunc eat(t: Tk) => ()\n" +
+            $"func g<V, F>(f: F, z: ref/i32 during w, o: ref/V during w, y: uniq/i32 during w, p: (ref/V) -> i32) -> i32\n    V is Owned\n    {premise}\n    {body}\n    {first}\n";
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records($"{head}    y@follow = 5\n    {next}\n    return p({read})\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records($"{head}    {next}\n    let s = p({read})\n    y@follow = 5\n    return s\npublic func main() => ()\n"));
+    }
 
     // SPEC 15.6.4 ("including storage reached through a Closure's captures", "for calls that the callee's body may make through a callable
     // the call hands it", "through its result or its writes", "These rules compose through any number of such calls"; G2401's Rule E): a
@@ -386,6 +412,19 @@ public sealed partial class MirBorrowsTest
     {
         Assert.Equal("ComparisonLoanConflict_Kd y = 3", Records($"{declarations}public func main()\n    var y: i32 = 1\n    {call}\n    y = 3\n    let s = r@follow\n"));
         Assert.Equal(string.Empty, Records($"{declarations}public func main()\n    var y: i32 = 1\n    {call}\n    let s = r@follow\n    y = 3\n"));
+    }
+
+    // The same rows with the body in a Closure that captures the callables and s (SPEC 15.8.2; PLAN G2464): its bindings are read by their own
+    // Types, so only the lent place carries the write to *s. Refused on 209a83e99 too (a binding without a Type takes every lent place);
+    // accepted with the bindings' Types alone.
+    [Theory]
+    [MemberData(nameof(LentPlaceBodies))]
+    public void ALentPlaceStandsInTheStorageAClosureLends(string types, string premises, string callables, string body)
+    {
+        var pairs = callables.Split(' ').Select(static x => (Name: x[..x.IndexOf(':')], Type: x[(x.IndexOf(':') + 1)..].Replace("->", " -> "))).ToArray();
+        var closure = $"let c = func [{string.Concat(pairs.Where(static x => x.Type[0] != '(').Select(static x => x.Name + "@move, "))}s@move] (e: ref/Hr during w) -> ()\n        {body.Replace("\n", "\n    ")}\n    c@move";
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = h@move", Records(LentProgram(types, premises, pairs, string.Empty, $"{closure}(y@follow@ref)")));
+        Assert.Equal(string.Empty, Records(LentProgram(types, premises, pairs, string.Empty, $"{closure}(z)")));
     }
 
     private static string LentProgram(string types, string premises, (string Name, string Type)[] callables, string declarations, string use)

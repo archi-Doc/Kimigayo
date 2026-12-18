@@ -1026,6 +1026,15 @@ public sealed partial class RetentionTest
             ValueCalls(c));
     }
 
+    // SPEC 15.8.2, 15.6.4 (PLAN G2464): the receiver's storage keeps what f gives from e (`1 Value`), as a `var` binding's declared Type, ref/V, is
+    // f's result's; so the result, which may read that storage, is the same before and after.
+    [Fact]
+    public void AClosuresStorageKeepsWhatAHandedCallableGives()
+        => Assert.Equal(
+            ["result {0 Content, 1 Value}", "result {0 Content, 1 Value}, store 0: own {0 Content, 1 Value}, reached {}"], // f(e) in c's body, then c(z).
+            ValueCalls(Bind("func g<V, F>(f: F, z: ref/i32 during w, o: ref/V during w) -> ref/V during w\n    V is Owned\n    F is Callable<(ref/i32) -> ref/V>\n    var s0 = o\n" +
+                "    var c = func [f@ref, var s0] (e: ref/i32 during w) -> ref/V during w\n        let old = s0\n        s0 = f(e)\n        return old\n    return c(z)\n")));
+
     // SPEC 15.8.2, 8.10, 7.7.3, 15.6.4 (DECISIONS R4-M126 D-6, R4-M128, R4-M148; PLAN G2296): one predicate says whether a Value callee's
     // contract has the call receiver input, reading the callee through one Semantics layer: a Closure, borrowed or not, has it, and so has a
     // Callable-bounded value, whose call may write and read storage reached through a Closure's captures; a function item and a Function
