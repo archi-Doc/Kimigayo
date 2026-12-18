@@ -7,13 +7,13 @@ namespace Kimi.Compiler;
 // Call shape contract (SPEC 7.4.4's call contract; CO of the call pipeline, DECISIONS R7-M132, R7-M289): whether a call establishes
 // every correlation its group's declaration-time validity relies on (ShapeContracts), before candidates are filtered.
 // - Responsibility: per relied-on slot and accessible candidate pair, whether both bind the slot from the same evidence (a fixed
-//   binding; the same argument part at corresponding parameters along the same structural path, at a bare slot a whole that is such
-//   as one evidence; the expected result along the same path of the results, where it filled the slot or no argument is such
+//   binding; the same argument part at corresponding parameters along the same structural path, at a bare slot a whole that binds it or
+//   is such as one evidence; the expected result along the same path of the results, where it filled the slot or no argument is such
 //   evidence); an extra source in one candidate fails.
 // - Inputs: the evaluation's candidates, mappings, explicit arguments and frames (the slots the expected result filled at 10.1 step 4,
-//   SlotFrame.ExpectedTypes, and the bindings the record shows); the contracts (shapeContractHeads, shapeContracts,
-//   shapeDependencies); the one position classification (KindOf, PositionKind, ChildPositions, AddChildPosition, ExpectedChild); the
-//   expected result.
+//   SlotFrame.ExpectedTypes, those their wholes bound, SlotFrame.WholeMarks, and the bindings the record shows); the contracts
+//   (shapeContractHeads, shapeContracts, shapeDependencies); the one position classification (KindOf, PositionKind, ChildPositions,
+//   AddChildPosition, ExpectedChild); the expected result.
 // - Outputs: true, or one UnprovenAcquisitionCorrelation_Kd record (RecordCorrelation) and false.
 // - Prohibitions: no second position classification; no inference, adaptation or fill decided here (EV's, TryCandidate); no formed Type
 //   of a whole (SPEC 7.4.4: its Type need not be resolved); no record but the correlation's.
@@ -45,11 +45,12 @@ public sealed partial class Binding
     // reaches it. Each argument is read at its positions by the kinds ArgumentKinds publishes, as the evidence walk reads it
     // (SlotSolution.InferPosition): a typed position other than Never by its parameter Type's occurrences and, at a callable slot,
     // its call signature's; a Literal one, and a Call one's typed parts (InferParts), likewise; an aggregate or a classified join by
-    // its child positions, each candidate's `ref/` layer dropped (InferComposite), and at a bare slot a whole that is such as one
-    // evidence (Such); an anonymous function by the Types its header writes (SPEC 10.5.4); a failed position (DECISIONS BU-78) or a
-    // waiting callable none but the callable slot it stands at (DECISIONS BU-2); any other waiting position none (SPEC 7.4.4). A
-    // single part's own Type decides the rest, as in InferPosition, which reads it the same way. `expected` is the expected result as
-    // each candidate's trial read it (ExpectedResultRead), null without one. Where it filled the slot in a candidate's frame (10.1
+    // its child positions, each candidate's `ref/` layer dropped (InferComposite), and at a bare slot a literal, alone or among a join's
+    // sources, as one evidence where each trial bound the slot from it (Whole) or every part is such (Such); an anonymous function by
+    // the Types its header writes (SPEC 10.5.4); a failed position (DECISIONS BU-78) or a waiting callable none but the callable slot it
+    // stands at (DECISIONS BU-2); any other waiting position none (SPEC 7.4.4). A single part's own Type decides the rest, as in
+    // InferPosition, which reads it the same way. `expected` is the expected result as each candidate's trial read it
+    // (ExpectedResultRead), null without one. Where it filled the slot in a candidate's frame (10.1
     // step 4), or where no argument is evidence for the slot, the occurrences it reaches in the candidates' results (ResultPattern) are
     // compared too (Reached); one that finds the slot bound fills nothing and is no source. Every occurrence must have the same
     // structural path and extraction rule; an extra candidate-specific source fails. Where no evidence reaches the slot (false),
@@ -126,6 +127,12 @@ public sealed partial class Binding
 
             if (kind == PartKind.Call && !typed)
             {
+                // SPEC 7.4.4, 10.5.1: a literal beside a part that awaits its call is one whole with it (Composite).
+                if (this.PartsShape(start, end) is not null && Whole(this.ExpectedTypeOf(a), this.ExpectedTypeOf(b)) is { } whole)
+                {
+                    return whole;
+                }
+
                 // SPEC 7.4.4: a part checked against the expected Type never establishes a correlation; only a failed part (rule W, a
                 // wildcard; DECISIONS BU-78) or a waiting callable (BU-2; PLAN G541) stands at the callable slot it occupies.
                 return !Stands(start, end) || Paths(CallableSlot(a, left), CallableSlot(b, right));
@@ -140,13 +147,23 @@ public sealed partial class Binding
             return Paths(a, b) && (kind == PartKind.Literal || Paths(Signature(a, left), Signature(b, right)));
         }
 
-        // SPEC 7.4.4, 10.5.1: a composite by its child positions; at a bare slot the whole, one evidence when it is such (Such), whose
-        // Type need not be formed.
+        // SPEC 7.4.4, 10.5.1 (the owner's O-949 (B)): a composite by its child positions; at a bare slot the literals at the position are one
+        // whole, one evidence when every part is such (Such), whose Type need not be formed, or where the slot binds from it (Whole). A
+        // join is read at its sources' position, so a callable there gives its signature as a lone one does (Position).
         bool Composite(int start, int end, BoundType? a, BoundType? b)
         {
-            if ((a?.Kind == BoundTypeKind.Parameter || b?.Kind == BoundTypeKind.Parameter) && Such(start, end))
+            if ((a?.Kind == BoundTypeKind.Parameter || b?.Kind == BoundTypeKind.Parameter) &&
+                (end - start > 1 || this.KindOf(this.positionParts[start]) == PartKind.Aggregate))
             {
-                return Paths(a, b);
+                if (Such(start, end))
+                {
+                    return Paths(a, b);
+                }
+
+                if (Whole(a, b) is { } whole)
+                {
+                    return whole;
+                }
             }
 
             for (var i = 0; i < this.ChildPositions(start, end); i++)
@@ -164,6 +181,15 @@ public sealed partial class Binding
             }
 
             return true;
+        }
+
+        // SPEC 10.5.1: whether both trials bound the slot, bare at both parameters, from the wholes it takes (SlotFrame.WholeMarks), a
+        // whole here among them; null where neither did: the whole is no evidence.
+        bool? Whole(BoundType? a, BoundType? b)
+        {
+            var x = a is not null && IsSlot(a, left) && frames.Left.WholeMarks[slot];
+            var y = b is not null && IsSlot(b, right) && frames.Right.WholeMarks[slot];
+            return x || y ? x && y && Paths(a, b) : null;
         }
 
         // SPEC 7.4.4: whether every part of [start, end) other than Never is such, recursively: a Literal (an untyped literal or a

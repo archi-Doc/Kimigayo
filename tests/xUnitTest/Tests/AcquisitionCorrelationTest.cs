@@ -244,8 +244,7 @@ public class AcquisitionCorrelationTest
     [InlineData(Choice + "    let r: (Array<i32>, i32) = record(loop => exit [1, 2], 0)")]
     [InlineData(Never + Choice + "    let r: (Array<i32>, i32) = record(if c => [1, 2] else => fail(), 0)")]
     [InlineData(Choice + "    let e = record([func [] (v: i32) => ()], 0)")]
-    [InlineData(Make + Choice + "    let e = record([x, make()], 0)")]
-    [InlineData(Make + Choice + "    let e = record([if c => x else => make()], 0)")]
+    [InlineData(Make + Choice + "    let e = record((x, make()), 0)")]
     [InlineData("func identity<U>(value: U) -> U => value@move\n" + Choice + "    let e = record(identity(1), 0)")]
     [InlineData(Make + Choice + "    let e = record(make(), 0)")]
     [InlineData(Make + Choice + "    let e = record(if c => 1 else => make(), 0)")]
@@ -291,25 +290,32 @@ public class AcquisitionCorrelationTest
         Assert.Equal(reason, record.Reason!.Select(static x => x.Value));
     }
 
-    // SPEC 7.4.4: a literal with a part that awaits its call, alone or as a selection's source, is not "all such", so it is no evidence at
-    // a bare slot and the result Types decide: one path in every result (a construction's owner Type included) correlates the slot; two
-    // paths, or no expected result, do not.
+    // SPEC 7.4.4, 10.5.1 (the owner's O-949 (B)): a selection or a literal with a part that awaits its call is evidence at a bare slot
+    // where the slot binds from it: every place without a literal holds a typed part. The expected result then finds the slot bound
+    // and is no source, whatever the paths of the results.
     [Theory]
+    [InlineData("if c => x else => make()", "i32")]
+    [InlineData("if c => o else => .None", "Option<i32>")]
+    [InlineData("if c => q@move else => func [] (v: i32) -> i32 => v", "(i32) -> i32")]
     [InlineData("[x, make()]", "Array<i32>")]
-    [InlineData("(x, make())", "(i32, i32)")]
+    [InlineData("[if c => x else => make()]", "Array<i32>")]
     [InlineData("if c => [x] else => [make()]", "Array<i32>")]
-    public void AWholeWithAWaitingPartLeavesTheResultPathsToDecide(string argument, string type)
-    {
-        const string End = " => $abort(\"no value\")\n";
-        const string Same = "func f<T>(value: T, code: i32) -> Option<T>" + End + "func f<T>(value: T, name: string) -> Option<T>" + End;
-        const string Two = "func f<T>(value: T, code: i32) -> (T, i32)" + End + "func f<T>(value: T, name: string) -> (i32, T)" + End;
-        const string K = Make + "func k(c: bool, x: i32) -> ()\n";
-        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Same + K + $"    let r: Option<{type}> = f({argument}, 0)"));
-        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Items + K + $"    let r: Item<{type}> = Item.init({argument}, 0)"));
-        Assert.Equal("1*UnprovenAcquisitionCorrelation_Kd", DiagnosticCorpus.RecordProfile(Two + K + $"    let r: ({type}, i32) = f({argument}, 0)"));
-        Assert.Equal("1*UnprovenAcquisitionCorrelation_Kd", DiagnosticCorpus.RecordProfile(Same + K + $"    let r = f({argument}, 0)"));
-        Assert.Equal("1*UnprovenAcquisitionCorrelation_Kd", DiagnosticCorpus.RecordProfile(Record + K + $"    let e = record({argument}, 0)"));
-    }
+    [InlineData("if c => make() else => [x, make()]", "Array<i32>")]
+    [InlineData("if c => (x, make()) else => (make(), x)", "(i32, i32)")]
+    public void AWholeWithATypedPartAtEachPlaceIsEvidence(string argument, string type)
+        => CorrelatesABareSlot(argument, type, "clean");
+
+    // SPEC 7.4.4, 10.5.1, 10.8: where a place holds only a literal or a part that awaits its call, or a place holds Never, the slot does
+    // not bind from the whole and not every part is such, so the whole is no evidence and the result Types decide: one path in every
+    // result (a construction's owner Type included) correlates the slot; two paths, or no expected result, do not.
+    [Theory]
+    [InlineData("(x, make())", "(i32, i32)")]
+    [InlineData("if c => (x, make()) else => (x, make())", "(i32, i32)")]
+    [InlineData("if c => 1 else => make()", "i32")]
+    [InlineData("[1, make()]", "Array<i32>")]
+    [InlineData("([x, make()], 1)", "(Array<i32>, i32)")]
+    public void AWholeWithAnOpenPlaceLeavesTheResultPathsToDecide(string argument, string type)
+        => CorrelatesABareSlot(argument, type, "1*UnprovenAcquisitionCorrelation_Kd");
 
     // SPEC 7.4.4, 10.5.4 (DECISIONS BU-2; PLAN G541): the sources of one selection are one argument, whichever candidate states the
     // Callable Constraint that gives them S, so the Constraint in one of them is no additional source.
@@ -319,6 +325,15 @@ public class AcquisitionCorrelationTest
     public void ASelectionOfWaitingCallablesKeepsTheResultPath(string left, string right)
         => Assert.Equal("clean", DiagnosticCorpus.RecordProfile($"func f<F>(value: F, code: i32) -> Option<F>\n{left}    return $abort(\"no\")\nfunc f<F>(value: F, name: string) -> Option<F>\n{right}    return $abort(\"no\")\n" +
             "func k(c: bool) -> ()\n    let r: Option<(i32) -> i32> = f(if c => func [] (v: i32) -> i32 => v else => func [] (v: i32) -> i32 => v, 0)"));
+
+    // SPEC 7.4.4, 10.8: the call signature of a selection's sources is evidence as a lone callable's is, so a Callable Constraint that
+    // names T in one candidate only is an additional source for T.
+    [Theory]
+    [InlineData("g")]
+    [InlineData("if c => g else => g")]
+    [InlineData("if c => g else => func [] (v: i32) => ()")]
+    public void ASelectionsCallSignatureIsEvidence(string action)
+        => Assert.Equal("1*UnprovenAcquisitionCorrelation_Kd", DiagnosticCorpus.RecordProfile(Signatures + $"    return\nfunc g(v: i32) -> () => ()\nfunc k(c: bool, n: i32) -> ()\n    h(n, 0, {action})"));
 
     // SPEC 8.1.2, 10.8, 7.4.4: the expected result fills T through a pair layer of the results as its binder, fixed by another argument,
     // forms it, so it correlates T along one path through the layer, where no argument is evidence, and not along two: at `ref/i32` an
@@ -464,5 +479,19 @@ public class AcquisitionCorrelationTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => same &= c.Bind().IsComplete == complete));
         Assert.True(same);
         Assert.Equal(!complete, c.Binding.Issues.Any(x => x.Failure == BindingFailure.UnprovenAcquisitionCorrelation));
+    }
+
+    // A whole at a bare slot over one path of the results, a construction's owner Type, two paths, and without an expected result.
+    private static void CorrelatesABareSlot(string argument, string type, string otherwise)
+    {
+        const string End = " => $abort(\"no value\")\n";
+        const string Same = "func f<T>(value: T, code: i32) -> Option<T>" + End + "func f<T>(value: T, name: string) -> Option<T>" + End;
+        const string Crossing = "func f<T>(value: T, code: i32) -> (T, i32)" + End + "func f<T>(value: T, name: string) -> (i32, T)" + End;
+        const string K = Never + Make + "func k(c: bool, x: i32, o: Option<i32>, q: (i32) -> i32) -> ()\n";
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Same + K + $"    let r: Option<{type}> = f({argument}, 0)"));
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Items + K + $"    let r: Item<{type}> = Item.init({argument}, 0)"));
+        Assert.Equal(otherwise, DiagnosticCorpus.RecordProfile(Crossing + K + $"    let r: ({type}, i32) = f({argument}, 0)"));
+        Assert.Equal(otherwise, DiagnosticCorpus.RecordProfile(Same + K + $"    let r = f({argument}, 0)"));
+        Assert.Equal(otherwise, DiagnosticCorpus.RecordProfile(Record + K + $"    let e = record({argument}, 0)"));
     }
 }
