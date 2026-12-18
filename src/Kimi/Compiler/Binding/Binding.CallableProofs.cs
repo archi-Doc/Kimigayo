@@ -86,15 +86,19 @@ public sealed partial class Binding
     // SPEC 8.3, 15.6.1: the Callable Constraint of a Pending candidate whose proof is Unknown because only the Origin part of its
     // whole-contract comparison fails, explained at the argument whose Type binds F, from its own trial's U fact (design-r2 Amendments 4
     // and 5): nothing is proven or compared again. SPEC 15.3.7: with matching members, a Function Item's failing condition (a clause or a
-    // result premise) is the member. Null when the trial left no such fact (a normal state); a foreign fact is a broken contract.
-    private CallableConstraintFact? CallableOriginFailure(InvocationKoto call, in FnSig signature, FunctionKoto function, ReadOnlySpan<int> mapping)
+    // result premise) is the member. Null when the trial left no such fact (a normal state); a foreign fact is a broken contract. `limit`:
+    // the comparison is the located limit instead (ComparedRegionLimit).
+    private CallableConstraintFact? CallableOriginFailure(InvocationKoto call, in FnSig signature, FunctionKoto function, ReadOnlySpan<int> mapping, out bool limit)
     {
         var fact = this.trialUnknown;
         this.trialUnknown = null;
+        limit = false;
         if (!this.OwnFrame(call, fact?.Epoch))
         {
             return null;
         }
+
+        limit = fact?.Failure.Kind == ComparisonFailureKind.Limit;
 
         if (fact is not { Clause: { } clause } || HirTables.Constraint(clause)?.Subject is not { Kind: BoundTypeKind.Parameter, Symbol: { } slot } || !fact.Failure.IsCondition)
         {

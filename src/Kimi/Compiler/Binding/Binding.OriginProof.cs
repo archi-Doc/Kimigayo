@@ -150,14 +150,20 @@ public sealed partial class Binding
     // input's well-formedness or a result premise, ContractRelations' Owed), so a conjunct the gate refused for such an end is the limit at every
     // one (the owner's O-661 (C); PLAN G1815). Its ends arrive as written and are read as LeavesBodyRows reads them (ComparedEnd), a
     // direction's shorter end as its row names it: a required per-call Origin lifted to its bound (LiftedShorter, in the condition's
-    // cases; the end itself where no lift applies).
+    // cases; the end itself where no lift applies). Where the comparison's query takes no row (CallableInstance.Rows null: a Constraint's
+    // proof), a direction with any region of the body at its shorter end is the same limit: it is that body's relation (SPEC 15.6.1), which
+    // only its judge decides, so no record states that it is unproven.
     internal bool ComparedRegionLimit(BoundOrigin longer, BoundOrigin shorter, bool equality, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         (longer, shorter) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
         var literal = comparison.LiteralAlone;
-        var atShorter = this.ReadsLetValue(this.LiftedShorter(shorter, use, comparison, condition) ?? shorter, use);
-        var atLonger = equality && this.ReadsLetValue(this.LiftedShorter(longer, use, comparison, condition) ?? longer, use);
+        var instance = comparison;
+        var atShorter = AtRegion(shorter);
+        var atLonger = equality && AtRegion(longer);
         return (atShorter || atLonger) && (atShorter || Proven(longer, shorter)) && (!equality || atLonger || Proven(shorter, longer));
+
+        bool AtRegion(BoundOrigin end)
+            => this.ReadsLetValue(this.LiftedShorter(end, use, instance, condition) ?? end, use) || (instance.Rows is null && this.formingBody.IsBody && HasLocalRegionIn(end, this.formingBody));
 
         bool Proven(BoundOrigin a, BoundOrigin b) => this.JudgeOriginRelation(a, b, use, this.formingBody, condition, literal) == OriginJudgment.Proven;
     }
