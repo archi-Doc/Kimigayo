@@ -552,6 +552,7 @@ PLAN §7 rows closed from 2026-11-01 on, one line each (the owner, 2026-11-01, v
 - **G1884 (ShapeEvidence's collector after R7-I2 f2):** closed by R7-I2 f3 commits 2, 2b (W-600) and 3 (3a c76a207c4, 3b 10ce84651, W-601): CO reads the candidates' solutions; DECISIONS R7-M441, R7-M442.
 - **G2296 (Back, class 1):** the environment of a `Callable<uniq, S>` callee was no storage that its call writes; its leak `n-x` is refused since 86446af88 (Q-1301), and its handed half no longer binds (`c5-bd-i`/`-v` both Unsupported since T3, W-595); closed by B's census of 12-18 (`artifacts/units/b-census-1218/census.md`).
 - **G2558 (Back, class-1 candidate, opened 12-18 22:4x):** `artifacts/units/g2519/p/same-i` is valid, not a defect: Wm's Field publishes `y outlives x`, so `k2.x and k2.y` is one Origin (SPEC 15.3.2); a blind reader (0.75) and G2431's builder agree, M's ruling 12-18 23:3x; dev accepts it rightly; closed with no change.
+- **G2532 (Front, class 1, native):** a recursive call read what a local of the calling body stores as a premise of its callee's contract; closed by `claude/f-g2532-land` c7632a70b (Q-1354, D-1988, W-602; DECISIONS R7-M443). Step 1 of G2477.
 
 ## Retired audit records
 

@@ -35050,6 +35050,35 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **K's revision candidate (the split of 1).** 10.8 and 4.3.1: say whether a literal that holds a part of Type Never still binds a slot from its other parts.
   - **Open (PLAN G2553).** hf-{qs,sq}-make-x: an abstract `U` beside `q is owner` ends in NoApplicableOverload_Kd (dev: UnprovenAcquisitionCorrelation_Kd);
     whether the program is valid is not labelled.
+- **R7-M443 A contract's premise environment holds no fact of a body: R5 is a request's** (Front, 2026-12-18; Binding; PLAN G2532,
+  class 1, native reads of a dead local; step 1 of PLAN G2477; Major, an acceptance mover; Q-1354, D-1988; `artifacts/units/rawanchor/`:
+  rescope/rescope.md section 2, form F2) SPEC 15.6.4, 15.6.1, 15.6.5.
+  - **Rule.** `ExtractOriginPremises` (`Binding.OriginPremises.cs`) gives what a contract states at its use: the premises, the
+    comparisons' `Assume` and SPEC 15.2.3's law of a projection (`AddProjectionPremises`, each node once, from its own position
+    `Projections`). No fact of a body is among it. R5 (`AddPlacePremises`: every borrowed complete local Place of the use's own body adds
+    its stored Origins) is added by `BeginRequest` alone, to a request's base and its endpoints. So the readers of the extraction outside
+    a request (retention's contract of a callee, `ExtractHeldPremises`; shared lending; the static fact of a signature; a body's oracle,
+    `OriginRows.Oracle`; `PremiseCases`) read no R5, also where the callee is the calling body itself.
+  - **Cause.** The extraction ended with R5 over the use's body. A recursive call read its callee's contract inside the caller's own
+    body, so what a local stores became a premise of the signature: in `f<T, V>(.., b: V, ..) -> T`, called in f with
+    `T := uniq/(ref/i32 during tb) during rb`, `V := ref/i32 during lb`, where `let t = lb`, `let tb = t@ref`, the untie test tied the
+    result to the input lb, so a Borrow written through the result (`r@follow = m@ref`) ended at m's last use. The same call of another
+    function (`h`) was refused. `rawanchor/v13/p/nr5-self-{let,var}-i` read the dead m at O0 on dev; their valid twins print 1.
+  - **Removes.** R5 from every reader of the extraction outside a request; the projection law asked per node by R5's two walks (one
+    cursor now, `Projections`).
+  - **Moves.** Closed (invalid, accepted on dev): `rawanchor/rescope/p/r5-self-{let,var}-i` and their two respellings; the 20 invalid
+    programs with the calling body as callee of the generator row `rawanchor/v13/gen/gen.py` (80 programs; the other 60 do not move);
+    the review's 15 self-call twins (`rawanchor/v13/review-s1/p`: a method, a nested function, a Function Item value, a `uniq` Borrow, a
+    part, R5 in turn). Nothing else moves against dev 4bb46f279: light, grid, heavy, framel, shapes, eqspell, call_sets, the sweep of
+    every open unit's folder (109,647 programs) and G2458's gate (9,200).
+  - **Relation to G2495.** Two units close the recursive-call symptom by two mechanisms: this entry takes R5 out of the environment of
+    every reader of the extraction (SPEC 15.6.4, the contract alone), and G2495 lets only a relation that the contract states tie a
+    result (its build refuses the same `r5-*` invalid programs). The owner of "what a contract's reading holds" is `ExtractOriginPremises`
+    (this entry); the tie rule is G2495's. The body facts still in a retention environment after this entry, rule I3's top seed of the
+    calling body's anchors and `AddRegionMeet`'s value edges (PLAN G2522), go by G2495's rule, and G2495's entry names this one.
+  - **Rejected:** a kind at `BeginRequest` with rules per kind in one table (F1: a new vocabulary through every entry, and after this
+    step only R5 is left in a body's environment, so a table with one entry decides nothing); sets of rules left out per reader, with a
+    ratchet (F3: each new reader must remember; the form that failed three times).
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
