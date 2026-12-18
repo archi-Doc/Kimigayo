@@ -5781,6 +5781,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     walked callee binds; O-23 (b)): it rejected c10 and c11, valid by 5.2.1's letter.
   - Superseded in part by R7-M86 (Z6-M, 2026-11-23): A5's reader kept unchanged ("Not covered": A5's guard keeps the kind for a
     parameter's Origin); A5's guard reads the binder arm's members as retention does.
+  - **Superseded in part by R7-M439:** `RetentionPlace.Captured` and `StorageAt.Captured` are gone.
 
 - **BU-114 Raw-pointer forms take the operand's own Type** (2026-11-06; PLAN G157 (42), R4 #27, unit r4-oi-g157-42; Major; the
   owner, R5's dialog, verbatim 「やめる方向で決定します。修正お願いします。」 answering 「(42) は、この規則をやめる方向でよいですか？」; an
@@ -5914,6 +5915,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     (t09c's parameter form is not confirmed: the A5 corpus has no t09c program). The reason that no longer holds: A5 did not trace
     the read-only path to a parameter. Remains: the other paths, removed with a per-value raw provenance fact (G148 (1)'s option (a)
     or (b)).
+  - **Superseded in part by R7-M439:** a Closure's environment has declared Types in the storage walk.
 
 - **BU-115 A value call completes its waiting parts at their instantiated parameter; a call stopped before its solution, at their
   declared one until rule W** (2026-11-07; PLAN G494 unit 1, unit bu198; Major; a temporary structure) SPEC 10.5.1, 10.5.4, 7.7.4,
@@ -35055,6 +35057,44 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     Undecided relation as Proven in `BeginTypeFormation` (a success without a proof, the owner's words); the record beside the root
     (`RecordBeside`: the root is then no failed input, so what rests on it publishes an `InvalidConstraint_Kd` of its own at nearly every
     Field, `twins-p2.tsv`); suppressing every failure in the Type's scope (hides independent ones).
+- **R7-M438 What is written into a lent storage stands in that storage, whatever Type the lender gives it** (Back, 2026-12-18; Q-1338, D-1983; PLAN G2464, G2484;
+  class 1, native use after free on dev; an acceptance mover, invalid accepted to rejected) SPEC 15.6.4 (a storage that a
+  callable's result lends keeps what the body or a handed callable may write there, by the rules for a written storage; "These rules compose through any number of such calls"), 15.5 ("a result or written storage"), 15.6.3.
+  - **Rule.** A lent place is an argument of the composition like any other (`LentPlaces`): it takes its values by the same links in the same
+    rounds, and what it keeps stands in each storage that an input kept by the lender's row lends, by that storage's own declared Type.
+    What a Type lends (`LentStorages`) is the referent of each exclusive borrow in it past no shared layer, and what each abstract part
+    there hides, named by the abstract Type; a written storage lends as a result does.
+  - **Removed.** `LentPlaces`' pass after the fixpoint and `StandsIn`: `Links` does both.
+  - **Supersedes in part** T3's "a bare abstract result part has none (the body cannot write into what it hides), only the relation": a
+    handed writer can. The Abstract entry and the lent relation (`LendRelations`) stay.
+  - **Rejected.** The entry at any typed place (it refuses the valid `f-two-v`); at a typed place that an exclusive input of the lender
+    admits, read in `Bring` (M's p2: it misses a lender through an output and a storage read back in the same call, and refuses six
+    valid programs: a place that another input lends, or an exclusive layer past a shared one).
+  - **Open.** G2484's rest, accepted as on dev: an abstract result at a call where its Type is known (`l-fix-i`, `alias-i`), an associated Type with
+    Origins (`c-`, `m-assoc2-i`).
+- **R7-M439 A Closure's environment is read by its declared Types in the storage walk** (Back, 2026-12-18; Q-1338, D-1984; PLAN G2464; class 1, native use after
+  free on dev; an acceptance mover, invalid accepted to rejected) SPEC 15.8.2 (environment bindings are Fields of the receiver's
+  referent), 15.6.4 ("including storage reached through a Closure's captures"); BU-60 (a Closure's own Types are its declared Types).
+  - **Rule.** The walk of an input's storage gives each environment binding its own Type as the declared Type at its position
+    (`ReceiverWalk`), and each part below it, a held Closure's environment and a Consuming receiver's included, its declared counterpart
+    (`DeclaredRun`), as a struct receiver's Fields have. So a value that a handed callable gives stays in the binding that may store it
+    (`Bring`), and a Closure and a method with one body get one verdict.
+  - **Removed.** `StorageAt.Captured` (member, visit key, the two arms), and `RetentionPlace`, whose `Captured` nothing read:
+    `RetentionAtom.Shared` is its one remaining fact.
+  - **Supersedes in part** BU-108 (its Route's marks `RetentionPlace.Captured` and `StorageAt.Captured`, and "whose Type the body's captures
+    wrote") and BU-113 (the null declared Type in a Closure's environment, for the storage walk): the raw cap that asked for both is no
+    longer in the code (a raw layer steps by Address, `StepOf`), and the one remaining reader of the mark cut the pairing.
+  - **Rejected.** A held Closure as an opaque part with a hider: it refuses two valid programs (`hunq-v`, `hunqu-v`) and names one storage twice.
+  - **Open.** A Closure's own and held Function values have no record before G2311's c4, so the same store through them stays accepted
+    (62 of the unit's programs close with it); `hand-i` closes when the later of G2442 and G2311 lands.
+- **R7-M440 The callables that a contract hands a body are listed and read one way (PLAN G2311 c1 to c3)** (Back, 2026-12-18; Q-1347, D-1985; class 3)
+  - Provenance: Back, 2026-12-18; `artifacts/units/g2311/design.md` R4.3, R5.2; M's `m-ruling-p3p4.md`, `m-ruling-r5.md`; review `read-c3.md`. SPEC 15.6.4, 15.8.2, 8.10.
+  - **Rule (c1).** BU-225's write rule is one walk, `WrittenParts`, read by `Writes`.
+  - **Rule (c2).** Every handed entry whose Member names a function is read by `ContractRetains` at the Member, as its direct call is, under the scope its handing contract's instance is read under. `RetentionKey.Host` is the handing callee's symbol where the implementation may relate its inputs, else null, so the direct call's record is shared. A Property accessor has no declaration that ContractRetains and ErasedCallee can read, so it keeps the erased row.
+  - **Rule (c3).** `HandedCallables` lists a held Closure as one part. `TyCtxt.HandedFunctions` gives the Function parts of a Type through the Closures it holds, each environment read once, its depth counted from there; `InstancePart` reads it (until c4 `DeclaredPart` too). `HandedWork` counts both walks. It ends: a Closure Type enters a Type only as a Type argument or a capture, so a finite Type holds finitely many.
+  - **Moves (c3):** a Function part that stood past HandedBound only because the walk counted through a held Closure, a depth limit to a verdict: chains by Move from 33 to 60 levels (`chain-same-50`, `chain-dist-50`), and one Closure whose f stands 31 Tuples down (`tu31`). **Losses:** none.
+  - **Rejected:** reading a handed member under the handing callee's premises (loses `c2-scope-v`); one depth count through all held Closures (the limit it gives belongs to no valid program's Type).
+  - **Until c5:** `HandedCallable.Relates` is true for every entry today, and `WrittenParts` is a list with one reader that needs only the test.
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
