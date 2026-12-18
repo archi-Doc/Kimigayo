@@ -30,6 +30,8 @@ namespace Kimi.Compiler;
 // obligation), judge at a call (O-844's (B), rejected), read raw layers again (retention's), or re-run a proof to explain itself.
 public sealed partial class Binding
 {
+    private readonly List<(int Row, ConstraintProof Proof, BoundOrigin? Entered, ulong Cases)> lendingFailed = new(); // JudgeLending's records, per fact.
+
     // The syntax a fact's row is recorded at: the output's declared Type as written (the result's, or the written input's; a Closure's
     // call receiver, input `shift` - 1, is the literal), else the declaration (a constructor's `Self`). The record's text names the layer's
     // referent and its Related the lending input.
@@ -118,32 +120,36 @@ public sealed partial class Binding
         }
 
         var rows = fact.Rows;
-        var failed = new (int Row, ConstraintProof Proof, BoundOrigin? Entered, ulong Cases)[rows.Length];
+        this.lendingFailed.Clear();
         for (var i = 0; i < rows.Length; i++)
         {
-            var (output, _, _, referent, input, undecided, _) = rows[i];
+            var (output, _, _, referent, input, undecided, cases) = rows[i];
             var site = SharedLendingSite(owner, output, shift);
             this.failedCause = null;
             var proof = this.ProveOwned(referent, site, out var rest);
-            failed[i] = (-1, proof, null, 0);
-            if (proof is ConstraintProof.Proven or ConstraintProof.Error || (undecided && Array.Exists(rows, x => !x.Undecided && x.Output == output && ReferenceEquals(x.Position, rows[i].Position))))
+            if (proof is ConstraintProof.Proven or ConstraintProof.Error || (undecided && Decided(rows, i)))
             {
+                continue;
+            }
+
+            var first = 0;
+            while (first < this.lendingFailed.Count && !SameLayer(rows[this.lendingFailed[first].Row], rows[i]))
+            {
+                first++;
+            }
+
+            if (first < this.lendingFailed.Count)
+            {
+                this.lendingFailed[first] = this.lendingFailed[first] with { Cases = this.lendingFailed[first].Cases | cases };
                 continue;
             }
 
             // The member of R's OwnedOrigins through which a non-static Origin enters, from the proof's own work (OwnedMember).
-            var first = Array.FindIndex(failed, 0, i, x => x.Row >= 0 && rows[x.Row] is var kept && kept.Output == output && kept.Input == input && ReferenceEquals(kept.Position, rows[i].Position));
-            failed[i] = first < 0 ? (i, proof, undecided ? null : this.OwnedMember(null, rest, site, ExecutableBody.Declarations).Origin, rows[i].Cases) : (-1, proof, null, 0);
-            failed[first < 0 ? i : first].Cases |= rows[i].Cases;
+            this.lendingFailed.Add((i, proof, undecided ? null : this.OwnedMember(null, rest, site, ExecutableBody.Declarations).Origin, cases));
         }
 
-        foreach (var (row, proof, entered, cases) in failed)
+        foreach (var (row, proof, entered, cases) in this.lendingFailed)
         {
-            if (row < 0)
-            {
-                continue;
-            }
-
             var (output, _, _, referent, input, undecided, _) = rows[row];
             var site = SharedLendingSite(owner, output, shift);
             if (undecided)
@@ -154,5 +160,22 @@ public sealed partial class Binding
 
             this.RecordOwned(site, site, referent, (OwnedMemberKind.SharedLending, input, -1), entered, proof == ConstraintProof.Refuted, LendingInput(owner, input, shift), cases);
         }
+
+        // Whether a row of another case decides the Undecided row `i`'s layer (a Language row of its output and position).
+        static bool Decided(LendingRow[] rows, int i)
+        {
+            foreach (var row in rows)
+            {
+                if (!row.Undecided && row.Output == rows[i].Output && ReferenceEquals(row.Position, rows[i].Position))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Whether two rows are one record's: one input lending one declared layer of one output.
+        static bool SameLayer(in LendingRow a, in LendingRow b) => a.Output == b.Output && a.Input == b.Input && ReferenceEquals(a.Position, b.Position);
     }
 }

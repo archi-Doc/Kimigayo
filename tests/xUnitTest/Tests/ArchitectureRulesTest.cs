@@ -380,6 +380,7 @@ public class ArchitectureRulesTest
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
         "Binding.SlotProperties.cs:PairOrdinal=1 key",
         "Binding.Origins.Model.cs:Same=1 key", // DECISIONS BU-19 (RelationWalk.fittingParts): the Callable comparison a kept pair was related under, TypeMemo's further input.
+        "Binding.Origins.SharedLending.cs:JudgeLending=2 record", // PLAN G2431: the rows of one record (one input, one declared layer of one output) over the Semantics cases, and an Undecided row a case's Language row decides.
         "Binding.OwnedConversions.cs:JudgeDeferredErasure=1 key", // R7-O2 O2-N's N-B3a: an Owned obligation's Type against the use's published subject, which deferral is the use's last
         "Binding.OwnedConversions.cs:JudgeErasedOwned=1 key",
         "Binding.PairCases.cs:CaseType=1 unchanged",
@@ -425,6 +426,10 @@ public class ArchitectureRulesTest
         "Binding.Retention.Declared.cs:Viewed=1 unchanged",
         "Binding.Retention.PlaceKeys.cs:OwnLayers=1 key", // PLAN G1575: a key's Type against its own erased-receiver mark (PlaceKey.ErasedPart), which key it is.
         "Binding.Retention.Rows.cs:Written=1 key",
+        "Binding.Retention.SharedLending.cs:IsPlaceOf=1 declared", // PLAN G2490: a Place's Type against the position's referent, both of one signature in one Semantics case, Origins erased (SameOrigins reads them).
+        "Binding.Retention.SharedLending.cs:Join=2 key", // PLAN G2431: one row of several Semantics cases (TyCtxt.LendingCases).
+        "Binding.Retention.SharedLending.cs:SameOrigins=1 declared", // A Function Type's parts as one complete Type.
+        "Binding.Retention.SharedLending.cs:SameOrigins=1 sufficient",
         "Binding.Retention.Sources.cs:CaseFits=1 key",
         "Binding.Retention.Sources.cs:Fits=1 declared",
         "Binding.Retention.Storage.cs:Parts=1 key",

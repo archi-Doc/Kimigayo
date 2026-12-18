@@ -397,7 +397,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> ()\n    s is owner or ref\n    T is Copy\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-POR
     [InlineData("func f<T>(value: uniq/T, other: uniq/T during a) -> ()\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-cu
     [InlineData("func f<s/T>(value: s/T during a, h: uniq/(s/T during a) during c) -> ()\n    s is uniq\n    var local = value\n    local = h@follow\n    _ = local\n", "clean")] // qb3-PU
-    [InlineData("func f<s/T>(value: s/T during a, g: uniq/(uniq/(s/T during a) during c) during d) -> ()\n    s is ref or uniq\n    var local = value\n    local = g@follow@follow\n    _ = local\n", "clean")] // qb4-PRU
+    [InlineData("func f<s/T>(value: s/T during a, g: uniq/(uniq/(s/T during a) during c) during d) -> ()\n    s is ref or uniq\n    var local = value\n    local = g@follow@follow\n    _ = local\n", "1*UnprovenConstraint_Kd")] // qb4-PRU: SPEC 15.5 in the ref case (8.15.2; PLAN G2431): value lends g's inner exclusive layer past its shared layer (T abstract), ref/T not Owned
     [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> ()\n    s is ref or uniq\n    var local: s/T = value\n    local = other\n    _ = local\n", "1*UnprovenOriginRelation_Kd")] // qb7-ann-PRU
     [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> ()\n    s is ref or uniq\n    let local = value\n    _ = local\n    _ = other\n", "clean")] // qb8-let-PRU
     [InlineData("func f<s/T>(value: s/T, other: s/T during a) -> s/T during a\n    s is uniq\n    var local = other\n    local = value\n    return local\n", "1*UnprovenOriginRelation_Kd")] // esc-PU

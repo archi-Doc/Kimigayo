@@ -423,7 +423,7 @@ public sealed partial class Binding
     // lasts every Origin). Met without write authority (Shared: a handle's payload, which other handles keep past the call, 15.5 ¶1) or not
     // walked (Undecided, which rests the position, SPEC 23.1.2) it lasts every Origin. For a lender through no shared layer (`stored`; never
     // a suspect past one, which stays the closure's, nor a stored layer, Held) a node the position's referent names of its own value lasts
-    // too (lendingStored): the position's layer is well formed, so the Origins its referent stores outlive its Origin (SPEC 15.6.1, 15.5 ﾂｶ4;
+    // too (lendingStored): the position's layer is well formed, so the Origins its referent stores outlive its Origin (SPEC 15.6.1, 15.5 ¶4;
     // PLAN G2431, C5: a raw pointee T bounded by T's carrier lends a layer `uniq/T during u`; the stored Origins are compared, not Types).
     private bool Lasts(OriginPremiseEnvironment environment, in Lender lender, BoundType? bound, int[] marks, int stamp, bool stored)
     {
