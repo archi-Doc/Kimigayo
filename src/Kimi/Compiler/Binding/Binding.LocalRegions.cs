@@ -402,38 +402,10 @@ public sealed partial class Binding
     {
         foreach (var entry in this.Region(region) is { } row ? row.Published : [])
         {
-            if (Read(entry.Origin) is { } read && !ReferenceEquals(read, entry.Origin))
+            if (this.CarriedRead(entry.Origin) is { } read && !ReferenceEquals(read, entry.Origin))
             {
                 this.AddObligation(new(BindingObligationKind.OriginOutlives, literal, BindingDeadline.BodyOrigins, null, entry.Origin, read));
             }
-        }
-
-        // The value as a carrying body reads it; null where it names an anchor.
-        BoundOrigin? Read(BoundOrigin value)
-        {
-            if (value.Kind == OriginKind.Anchor)
-            {
-                return null;
-            }
-
-            if (value.Kind == OriginKind.Intersection)
-            {
-                var (meet, changed) = (BoundOrigin.Static, false);
-                for (var i = 0; i < value.Operands.Count; i++)
-                {
-                    if (Read(value.Operands[i]) is not { } operand)
-                    {
-                        return null;
-                    }
-
-                    (meet, changed) = (this.Meet(meet, operand), changed || !ReferenceEquals(operand, value.Operands[i]));
-                }
-
-                return changed ? meet : value;
-            }
-
-            return this.FixedAtCall(value) && this.SourcesValue(value, BorrowPattern.All) is { } called && !ReferenceEquals(called, value) &&
-                Read(called) is { } turn && !ReferenceEquals(turn, called) ? turn : value;
         }
     }
 
@@ -1062,6 +1034,34 @@ public sealed partial class Binding
     // key's image with a group's exact value (DECISIONS R7-M276).
     private bool? SameAt(BoundOrigin a, BoundOrigin b, Koto binder, BorrowPattern borrows)
         => ReferenceEquals(a, b) ? true : this.Unresolved(a) || this.Unresolved(b) ? null : this.SameIn(a, b, binder, borrows);
+
+    // RecordCarriedWithin's value as a carrying body reads it; null where it names an anchor.
+    private BoundOrigin? CarriedRead(BoundOrigin value)
+    {
+        if (value.Kind == OriginKind.Anchor)
+        {
+            return null;
+        }
+
+        if (value.Kind == OriginKind.Intersection)
+        {
+            var (meet, changed) = (BoundOrigin.Static, false);
+            for (var i = 0; i < value.Operands.Count; i++)
+            {
+                if (this.CarriedRead(value.Operands[i]) is not { } operand)
+                {
+                    return null;
+                }
+
+                (meet, changed) = (this.Meet(meet, operand), changed || !ReferenceEquals(operand, value.Operands[i]));
+            }
+
+            return changed ? meet : value;
+        }
+
+        return this.FixedAtCall(value) && this.SourcesValue(value, BorrowPattern.All) is { } called && !ReferenceEquals(called, value) &&
+            this.CarriedRead(called) is { } turn && !ReferenceEquals(turn, called) ? turn : value;
+    }
 
     // SPEC 15.3.6, 8.15.2 (DECISIONS R7-M265; PLAN G1801 (11)): `origin` in the case whose borrows are `borrows` and no other binder's
     // (PositionValue's weakest case), each region of `body` it names read in turn there (SPEC 15.3.6: a bound that is another variable

@@ -142,6 +142,19 @@ public sealed partial class Binding
         return false;
     }
 
+    // SolveOriginInferenceInSession's value of a variable: a call's slot variable is the solve's third kind of variable, valued in the
+    // per-solve span (R1.3 (e) 4: one index space).
+    private static BoundOrigin? SolvedValue(BoundOrigin origin, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+    {
+        if (IsSlotVariable(origin))
+        {
+            return slotValues[SlotVariableIndex(origin, slotValues)];
+        }
+
+        var values = origin.Kind == OriginKind.Parameter ? origins : inputs;
+        return (uint)origin.Slot < (uint)values.Length ? values[origin.Slot] : null;
+    }
+
     // SPEC 15.3.6: `value` is a covariant input bound of the callee's Origin `parameter` (CollectOriginInference's covariant row), in
     // the cases `condition` names (OriginInference.Bounds).
     // A value that is one of the call's slot variables (an evidence Function Type's per-call Origin, PLAN G2342) is bounded as a variable.
@@ -432,7 +445,7 @@ public sealed partial class Binding
             for (var v = 0; inference.Conditional && v < count; v++)
             {
                 var variable = inference.Variables[v].Origin;
-                if (departed[v] is { } lower && Get(variable, origins, inputs, slotValues) is { } value && !inference.Folded.Contains(variable) &&
+                if (departed[v] is { } lower && SolvedValue(variable, origins, inputs, slotValues) is { } value && !inference.Folded.Contains(variable) &&
                     Holds(inference.OpensRegion.Contains(variable) && IsCallRegion(value) ? lower : value, lower))
                 {
                     inference.Folded.Add(variable);
@@ -471,7 +484,7 @@ public sealed partial class Binding
         {
             for (var i = 0; CaseOpened(variable.Origin) && i < inference.LimitCount; i++)
             {
-                if (inference.CaseLimit(i, variable.Origin) is (var longer, var substitute, var condition) && Resolve(longer, substitute, origins, inputs, slotValues) is { } limit)
+                if (inference.CaseLimit(i, variable.Origin) is (var longer, var substitute, var condition) && this.SolvedOrigin(inference, longer, substitute, origins, inputs, slotValues) is { } limit)
                 {
                     inference.Limit(this, this.CallRegion(use, variable.Origin), limit, condition);
                 }
@@ -485,8 +498,8 @@ public sealed partial class Binding
 
         foreach (var bound in inference.Bounds)
         {
-            var longer = Resolve(bound.Longer, bound.LongerVariable, origins, inputs, slotValues);
-            var shorter = Resolve(bound.Shorter, bound.ShorterVariable, origins, inputs, slotValues);
+            var longer = this.SolvedOrigin(inference, bound.Longer, bound.LongerVariable, origins, inputs, slotValues);
+            var shorter = this.SolvedOrigin(inference, bound.Shorter, bound.ShorterVariable, origins, inputs, slotValues);
             if (!bound.Condition.IsNone && bound.ShorterVariable && inference.OpensRegion.Contains(bound.Shorter))
             {
                 continue; // A case limit of an opened variable: the call's fit row there, which A5 judges per case (DECISIONS BU-104).
@@ -631,7 +644,7 @@ public sealed partial class Binding
                     }
 
                     var candidate = Candidate(v, origins, inputs, slotValues);
-                    if (!ReferenceEquals(Get(variable.Origin, origins, inputs, slotValues), candidate))
+                    if (!ReferenceEquals(SolvedValue(variable.Origin, origins, inputs, slotValues), candidate))
                     {
                         Set(variable.Origin, candidate, origins, inputs, slotValues);
                         changed = true;
@@ -754,7 +767,7 @@ public sealed partial class Binding
                 for (var v = 0; v < count; v++)
                 {
                     isHeld[v] = solutions[v] is not null;
-                    if (isHeld[v] && !ReferenceEquals(Get(inference.Variables[v].Origin, origins, inputs, slotValues), solutions[v]))
+                    if (isHeld[v] && !ReferenceEquals(SolvedValue(inference.Variables[v].Origin, origins, inputs, slotValues), solutions[v]))
                     {
                         Set(inference.Variables[v].Origin, solutions[v], origins, inputs, slotValues);
                         changed = true;
@@ -798,13 +811,13 @@ public sealed partial class Binding
                 var ready = false;
                 for (var i = 0; i < count; i++)
                 {
-                    if (Get(inference.Variables[i].Origin, origins, inputs, slotValues) is null)
+                    if (SolvedValue(inference.Variables[i].Origin, origins, inputs, slotValues) is null)
                     {
                         Reads(i, i, edges, reads);
                         for (var j = 0; j < count; j++)
                         {
                             var slot = inference.Variables[j].Origin;
-                            reads[(i * count) + j] &= inference.SolvesSlotVariable(slot) && Get(slot, origins, inputs, slotValues) is null;
+                            reads[(i * count) + j] &= inference.SolvesSlotVariable(slot) && SolvedValue(slot, origins, inputs, slotValues) is null;
                         }
 
                         ready |= Array.IndexOf(reads, true, i * count, count) < 0;
@@ -813,7 +826,7 @@ public sealed partial class Binding
 
                 for (var i = 0; i < count; i++)
                 {
-                    representatives[i] = (Get(inference.Variables[i].Origin, origins, inputs, slotValues) is null && Takes(i, ready, reads)
+                    representatives[i] = (SolvedValue(inference.Variables[i].Origin, origins, inputs, slotValues) is null && Takes(i, ready, reads)
                         ? Representative(i, origins, inputs, slotValues) : null)!;
                     if (first && representatives[i] is not null && inference.Variables[i].Polarity == 3 && EqualityFails(inference.Variables[i].Origin))
                     {
@@ -842,7 +855,7 @@ public sealed partial class Binding
                 for (var i = 0; own && i < count; i++)
                 {
                     var slot = inference.Variables[i].Origin;
-                    if (Get(slot, origins, inputs, slotValues) is null && inference.SolvesSlotVariable(slot) && this.EvidenceOf(slot) is null)
+                    if (SolvedValue(slot, origins, inputs, slotValues) is null && inference.SolvesSlotVariable(slot) && this.EvidenceOf(slot) is null)
                     {
                         Set(slot, OwnRegion(i, slot, origins, inputs, slotValues), origins, inputs, slotValues);
                         isHeld[i] = taken = true;
@@ -873,7 +886,7 @@ public sealed partial class Binding
                 {
                     var member = inference.Variables[u].Origin;
                     if (cycle[u] && cycle[count + u] && inference.SolvesSlotVariable(member) && this.EvidenceOf(member) is null &&
-                        Get(member, origins, inputs, slotValues) is { } held && IsSlotVariable(held))
+                        SolvedValue(member, origins, inputs, slotValues) is { } held && IsSlotVariable(held))
                     {
                         return held;
                     }
@@ -1070,7 +1083,7 @@ public sealed partial class Binding
                 Cycle(v, cycle, count);
                 for (var u = 0; u < count; u++)
                 {
-                    if (u != v && cycle[u] && cycle[count + u] && Get(inference.Variables[u].Origin, origins, inputs, slotValues) is null &&
+                    if (u != v && cycle[u] && cycle[count + u] && SolvedValue(inference.Variables[u].Origin, origins, inputs, slotValues) is null &&
                         (Partner(inference.Variables[u]) ?? Limits(inference.Variables[u].Origin, inference.Variables[u].Polarity != 3, origins, inputs, slotValues).Upper) is { } more)
                     {
                         upper = upper is null ? more : this.CandidateMeet(upper, more, use);
@@ -1133,25 +1146,13 @@ public sealed partial class Binding
         {
             for (var i = 0; i < expression.Operands.Count; i++)
             {
-                if (Resolve(expression.Operands[i], true, origins, inputs, slotValues) is null)
+                if (this.SolvedOrigin(inference, expression.Operands[i], substitute: true, origins, inputs, slotValues) is null)
                 {
                     return Open(expression.Operands[i], origins, inputs, slotValues);
                 }
             }
 
             return expression;
-        }
-
-        // A call's slot variable is the solve's third kind of variable, valued in the per-solve span (R1.3 (e) 4: one index space).
-        BoundOrigin? Get(BoundOrigin origin, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
-        {
-            if (IsSlotVariable(origin))
-            {
-                return slotValues[SlotVariableIndex(origin, slotValues)];
-            }
-
-            var values = origin.Kind == OriginKind.Parameter ? origins : inputs;
-            return (uint)origin.Slot < (uint)values.Length ? values[origin.Slot] : null;
         }
 
         void Set(BoundOrigin origin, BoundOrigin? value, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
@@ -1173,38 +1174,41 @@ public sealed partial class Binding
         // marked variable's held value is a stand-in that no check reads, so it bounds no other variable either (rule W inside the
         // solve), and a variable bounded through it takes its candidate from its other bounds.
         BoundOrigin? Bounding(BoundOrigin end, bool substitute, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
-            => inference.ReadsMarked(end) ? null : Resolve(end, substitute, origins, inputs, slotValues);
+            => inference.ReadsMarked(end) ? null : this.SolvedOrigin(inference, end, substitute, origins, inputs, slotValues);
+    }
 
-        BoundOrigin? Resolve(BoundOrigin expression, bool substitute, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+    // SolveOriginInferenceInSession's reading of an end: a variable as its value, a meet operand by operand (none where an operand has
+    // none), any other Origin itself; unread where `substitute` is false.
+    private BoundOrigin? SolvedOrigin(
+        OriginInference inference, BoundOrigin expression, bool substitute, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+    {
+        if (!substitute)
         {
-            if (!substitute)
-            {
-                return expression;
-            }
-
-            if (inference.IsVariable(expression))
-            {
-                return Get(expression, origins, inputs, slotValues);
-            }
-
-            if (expression.Kind != OriginKind.Intersection)
-            {
-                return expression;
-            }
-
-            var meet = BoundOrigin.Static;
-            for (var i = 0; i < expression.Operands.Count; i++)
-            {
-                if (Resolve(expression.Operands[i], true, origins, inputs, slotValues) is not { } operand)
-                {
-                    return null;
-                }
-
-                meet = this.Meet(meet, operand);
-            }
-
-            return meet;
+            return expression;
         }
+
+        if (inference.IsVariable(expression))
+        {
+            return SolvedValue(expression, origins, inputs, slotValues);
+        }
+
+        if (expression.Kind != OriginKind.Intersection)
+        {
+            return expression;
+        }
+
+        var meet = BoundOrigin.Static;
+        for (var i = 0; i < expression.Operands.Count; i++)
+        {
+            if (this.SolvedOrigin(inference, expression.Operands[i], substitute: true, origins, inputs, slotValues) is not { } operand)
+            {
+                return null;
+            }
+
+            meet = this.Meet(meet, operand);
+        }
+
+        return meet;
     }
 
     // The call solve's reading of SPEC 15.3.6's table (DECISIONS BU-221; R7-O2 A1), read by the solve's fixpoint and the representative:
