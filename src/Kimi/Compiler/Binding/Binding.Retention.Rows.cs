@@ -569,7 +569,7 @@ public sealed partial class Binding
                 var (from, count, cut) = this.Parts(declared);
                 for (var p = from; p < from + count; p++)
                 {
-                    var (part, reads, _, _) = this.retentionPartList[p];
+                    var (part, reads, _, _, _) = this.retentionPartList[p];
                     known[i] |= !this.Identical(part, hidden, this.retentionViews.Kept) ? RetentionKind.None
                         : reads == 0 ? RetentionKind.Value : reads == 1 ? RetentionKind.Content : RetentionKind.Chain;
                 }

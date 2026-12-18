@@ -109,7 +109,7 @@ public sealed partial class Binding
         {
             this.EndCompose();
             var (start, count, cut) = this.Parts(type, view, other, new(this.ConstraintScope(others.Declaration), []));
-            return [.. CollectionsMarshal.AsSpan(this.retentionPartList).Slice(start, count), .. cut ? [new StatedPart(type, 0, null, StatedPlace.None)] : (StatedPart[])[]];
+            return [.. CollectionsMarshal.AsSpan(this.retentionPartList).Slice(start, count), .. cut ? [new StatedPart(type, 0, null, StatedPlace.None, Lends: true)] : (StatedPart[])[]];
         }
         finally
         {
@@ -222,5 +222,5 @@ internal enum StatedPlace : byte
 }
 
 /// <summary>A part of a declared Type: its Type, how many reads lead to it (Binding.Parts), its counterpart in another statement of the Type (null:
-/// none), and where it lies.</summary>
-internal readonly record struct StatedPart(BoundType Part, int Reads, BoundType? Other, StatedPlace Place);
+/// none), where it lies, and whether it lends (no shared layer or ReadOnly payload lies above it: the composition's lent places).</summary>
+internal readonly record struct StatedPart(BoundType Part, int Reads, BoundType? Other, StatedPlace Place, bool Lends);

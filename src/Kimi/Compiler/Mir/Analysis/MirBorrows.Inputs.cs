@@ -127,7 +127,7 @@ internal sealed partial class MirBorrows
 
     // An input's or the result's declared Type, as the body states it beside the original's, read with the original's premises (Binding).
     private StatedPart? Stated(int slot)
-        => types.Signature(this.body.Key.Decl!, null, slot, out _) is { } type ? new(type, 0, types.StatedSignature(this.bound!.Original, slot), StatedPlace.None) : null;
+        => types.Signature(this.body.Key.Decl!, null, slot, out _) is { } type ? new(type, 0, types.StatedSignature(this.bound!.Original, slot), StatedPlace.None, Lends: true) : null;
 
     // The parts of a stated part's Type beside the original's statement of it (TyCtxt.StatedParts); none where the original states none.
     private StatedPart[] Below(StatedPart part) => part.Other is null ? [] : types.StatedParts(this.body.Key.Decl!, part.Part, this.bound!.Original, part.Other);
@@ -373,15 +373,15 @@ internal sealed partial class MirBorrows
         var below = kind is MirProjectionKind.Index ? Element(part.Part) : this.body.ProjectedType(types, part.Part, kind, arg) ?? Element(part.Part);
         if (below is null || part.Other is null)
         {
-            return new(below ?? part.Part, 0, null, part.Place);
+            return new(below ?? part.Part, 0, null, part.Place, part.Lends);
         }
 
         if (part.Other.IsAbstract || (part.Place & StatedPlace.Inside) != 0)
         {
-            return new(below, 0, part.Other, part.Place | StatedPlace.Inside);
+            return new(below, 0, part.Other, part.Place | StatedPlace.Inside, part.Lends);
         }
 
-        return new(below, 0, kind is MirProjectionKind.Index ? Element(part.Other) : this.body.ProjectedType(types, part.Other, kind, arg) ?? Element(part.Other), part.Place);
+        return new(below, 0, kind is MirProjectionKind.Index ? Element(part.Other) : this.body.ProjectedType(types, part.Other, kind, arg) ?? Element(part.Other), part.Place, part.Lends);
 
         static BoundType? Element(BoundType type) => type.Kind is BoundTypeKind.Array or BoundTypeKind.FixedArray or BoundTypeKind.Slice ? type.Components[0] : null;
     }
