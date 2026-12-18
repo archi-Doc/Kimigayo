@@ -33,8 +33,7 @@ internal enum OriginPremiseRule : byte
     /// <summary>R3: result well-formedness of the enclosing named function: its Types' own relations and its stored Origins outliving an outer borrow.</summary>
     Result,
 
-    /// <summary>R4: associated formation and requirement relations, and in a reading of a contract the well-formedness of the Types its where
-    /// clause names (Binding.AddWherePremises): they relate Origins and tie no value to an argument (Binding.Reaches).</summary>
+    /// <summary>R4: associated formation and requirement relations.</summary>
     Associated,
 
     /// <summary>R5: the stored Origins of a borrowed complete local Place outlive that Place, in the body that declares the local; in a
@@ -62,7 +61,8 @@ internal enum OriginPremiseRule : byte
 
 /// <summary>A set of premise rules: those a request may not rest on, as an edge or as a top seed (OriginPremiseClosure.Close's `excluded`;
 /// DECISIONS R7-M413). The empty set excludes none; Type identity's Origin attribute excludes Anchor and Identity, a definition's
-/// set-aside Result (WellFormedPremises.DefinitionProves).</summary>
+/// set-aside Result (WellFormedPremises.DefinitionProves), and retention's untie test Associated, under which a reading of a contract also
+/// enters the Types its where clause names (Binding.TieLeavesOut, AddWherePremises).</summary>
 /// <param name="Bits">One bit for each rule, at the rule's value.</param>
 internal readonly record struct OriginPremiseRules(ushort Bits)
 {
