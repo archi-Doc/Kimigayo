@@ -17,7 +17,8 @@ namespace Kimi.Compiler;
 // - Invariants: the conditions take no part in selection, applicability or a slot's solution: they are owed after the call's solve, and one
 //   can bound a local region alone. A subject that a premise of the scope proves owes nothing: whoever gave the premise did. What an atom
 //   supplies to the callee (ContractSupply: `contract Use<E>` with `E is K`, `associate Elem is K`) is owed as an atom of its own. No pass
-//   that publishes no condition walks anything (publishesConditions).
+//   that publishes no condition walks anything (publishesConditions). An atom owed before the pass publishes is held and owed at the
+//   publication, never dropped (earlyEvidence).
 // - Temporary, until PLAN G2242's second commit: a binding that a specification of its Type writes without a projection publishes nothing,
 //   its rows being judged there; a row over an abstract Type, a per-call Origin or a pair layer is not published; and a Type's formation,
 //   a family's clause, a signature's projection and what another conformance's bindings and bodies use, beside what its Contract supplies,
@@ -33,12 +34,18 @@ public sealed partial class Binding
     // again at a Type that is no smaller supplies nothing: it was verified without itself, and a walk that followed it need not end.
     private readonly Dictionary<BoundConformance, (int Depth, int Height)> evidenceSupplies = new();
 
+    // SPEC 8.6.1, 11.6 (PLAN G2242, G2426): what a body owed before its pass published the columns, each atom with its scope, use and body:
+    // an inferred stored Property's initializer binds with its header, which the publication's own inputs may demand (a witness's header
+    // that PrepareAssociatedInference or ValidateConformances reads), so no place of the publication precedes every such body. Owed at the
+    // publication, in its own body, by OweEvidence as every other atom.
+    private readonly List<(BoundConstraint Constraint, BindingScope Scope, Koto Use, ExecutableBody Body)> earlyEvidence = new();
+
     // SPEC 8.3.3: the least depth of an atom being walked that the walk in progress met again (int.MaxValue: none).
     private int evidenceRests = int.MaxValue;
 
-    // Whether some path of the pass publishes a condition. The library's publish none (KimiLibraryShapeTest), so a pass that reads its
-    // frozen paths misses none.
-    private bool publishesConditions;
+    // Whether some path of the pass publishes a condition; null until the pass publishes (HoldConformanceConditions). The library's publish
+    // none (KimiLibraryShapeTest), so a pass that reads its frozen paths misses none.
+    private bool? publishesConditions;
 
     private int evidencePaths;
 
@@ -57,8 +64,16 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.3: the column of every declared path of the pass, once its Types and premises are formed and before any body. An inherited
-    // path's is its declared path's, at the declared Self (EvidenceRows).
+    // The pass's columns are not yet published (BindDeclarations' start): an owe is held until they are.
+    private void HoldConformanceConditions()
+    {
+        this.publishesConditions = null;
+        this.earlyEvidence.Clear();
+    }
+
+    // SPEC 15.3.3: the column of every declared path of the pass, once its Types and premises are formed and before any body that the
+    // publication does not depend on; an owe before it (earlyEvidence) is owed here, in its body. An inherited path's is its declared path's,
+    // at the declared Self (EvidenceRows).
     private void PublishConformanceConditions()
     {
         this.publishesConditions = false;
@@ -89,6 +104,22 @@ public sealed partial class Binding
             }
         }
 
+        for (var i = 0; this.publishesConditions == true && i < this.earlyEvidence.Count; i++)
+        {
+            var (constraint, scope, use, body) = this.earlyEvidence[i];
+            var saved = this.EnterBody(body);
+            try
+            {
+                this.OweEvidence(constraint, scope, use);
+            }
+            finally
+            {
+                this.formingBody = saved;
+            }
+        }
+
+        this.earlyEvidence.Clear();
+
         void Publish(BoundConformancePath path, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
         {
             var row = new OriginRelation(longer, shorter, false, path.Declaration, condition);
@@ -118,7 +149,7 @@ public sealed partial class Binding
     // The conditions of the conformances that prove `clauses`, a callee's own, at the use's substitution.
     private void OweEvidence(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BoundType? self, BindingScope scope, Koto use)
     {
-        for (var i = 0; this.publishesConditions && i < clauses.Count; i++)
+        for (var i = 0; this.publishesConditions != false && i < clauses.Count; i++)
         {
             if (clauses[i] is IsKoto clause && HirTables.Constraint(clause) is { } constraint)
             {
@@ -130,7 +161,7 @@ public sealed partial class Binding
     // SPEC 8.8.2: those of the conformances that prove a conditional member's conditions, at its declaring Type.
     private void OweMemberEvidence(BindingSymbol member, BoundType? declaringType, BindingScope scope, Koto use)
     {
-        if (this.publishesConditions && member.ConditionalDeclaration?.Operands[1] is SyntaxFormKoto premises && declaringType is not null)
+        if (this.publishesConditions != false && member.ConditionalDeclaration?.Operands[1] is SyntaxFormKoto premises && declaringType is not null)
         {
             foreach (var premise in premises.Operands)
             {
@@ -145,7 +176,7 @@ public sealed partial class Binding
     // Those of the conformance that proves `type is contract`.
     private void OweEvidence(BoundType type, BindingSymbol contract, BindingScope scope, Koto use)
     {
-        if (this.publishesConditions && !type.OriginArguments.Contains(null!))
+        if (this.publishesConditions != false && !type.OriginArguments.Contains(null!))
         {
             this.OweEvidence(this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract)), scope, use);
         }
@@ -153,6 +184,12 @@ public sealed partial class Binding
 
     private void OweEvidence(BoundConstraint constraint, BindingScope scope, Koto use)
     {
+        if (this.publishesConditions is null)
+        {
+            this.earlyEvidence.Add((constraint, scope, use, this.formingBody));
+            return;
+        }
+
         this.evidenceRows.Clear();
         this.evidenceSupplies.Clear();
         foreach (var row in this.EvidenceRows(constraint, scope, use))

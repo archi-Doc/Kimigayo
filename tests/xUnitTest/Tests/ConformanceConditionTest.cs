@@ -253,4 +253,13 @@ public class ConformanceConditionTest
     [InlineData("conf-nog-v", "struct H1 {x, c}\n    Self is Keep<Rf<ref/i32 during x> during c>\n", "", "UnprovenOriginRelation_Kd Keep<Rf<ref/i32 during x> during c>")]
     public void ABoundReferencesConditionsAreOwedAtEachUse(string form, string conformance, string use, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, Kp + conformance + "    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n" + use, records, null);
+
+    // SPEC 8.6.1, 11.6 (PLAN G2242, G2426): an inferred stored Property's initializer binds with its header, which the publication's own
+    // inputs may demand, so before the pass publishes its conformances' conditions; what it owes is owed at the publication, as in any body
+    // (`g2242/c2/p/sp-fld-i`, I, accepted on dev 4bb46f279; `sp-fld-v`, V; labelled before their cells).
+    [Theory]
+    [InlineData("sp-fld-i", "p", "UnprovenOriginRelation_Kd A.tag<S during p>()")]
+    [InlineData("sp-fld-v", "static", "")]
+    public void AnInferredPropertysInitializerOwesTheConditionsItUses(string form, string origin, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct S {a}\n    Self is K\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during static>\n        return .None\ngroup A\n    public func tag<T>() -> i32\n        T is K\n        return 0\nstruct H {p}\n    public let r: ref/i32 during p\n    public let n = A.tag<S during " + origin + ">()\n    public init(r: ref/i32 during p) => self.r = r\n", records, null);
 }
