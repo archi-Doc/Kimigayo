@@ -17,8 +17,9 @@ namespace Kimi.Compiler;
 // - Invariants: the conditions take no part in selection, applicability or a slot's solution: they are owed after the call's solve, and one
 //   can bound a local region alone. A subject that a premise of the scope proves owes nothing: whoever gave the premise did. What an atom
 //   supplies to the callee (ContractSupply: `contract Use<E>` with `E is K`, `associate Elem is K`) is owed as an atom of its own. No pass
-//   that publishes no condition walks anything (publishesConditions). An atom owed before the pass publishes is held and owed at the
-//   publication, never dropped (earlyEvidence).
+//   that publishes no condition walks anything (publishesConditions). An atom owed before the pass publishes, its publication's own walk
+//   included, is held and owed at the publication (earlyEvidence), never dropped but by a selection query's rollback, as its rows would be
+//   (EndSelectionQuery); only BindDeclarations holds one, and it ends with none held.
 // - Temporary, until PLAN G2242's second commit: a binding that a specification of its Type writes without a projection publishes nothing,
 //   its rows being judged there; a row over an abstract Type, a per-call Origin or a pair layer is not published; and a Type's formation,
 //   a family's clause, a signature's projection and what another conformance's bindings and bodies use, beside what its Contract supplies,
@@ -47,6 +48,10 @@ public sealed partial class Binding
     // none (KimiLibraryShapeTest), so a pass that reads its frozen paths misses none.
     private bool? publishesConditions;
 
+    // Whether BindDeclarations runs, from its start (HoldConformanceConditions) to its end (EndConformanceConditions): the only time an owe
+    // may be held (publishesConditions null).
+    private bool holdsEvidence;
+
     private int evidencePaths;
 
     /// <summary>Gets the paths whose conditions were read at a Type (PathConditions) in the latest pass, read by the scaling tests.</summary>
@@ -68,7 +73,19 @@ public sealed partial class Binding
     private void HoldConformanceConditions()
     {
         this.publishesConditions = null;
+        this.holdsEvidence = true;
         this.earlyEvidence.Clear();
+    }
+
+    // BindDeclarations' end (SPEC 8.6.1): the pass has published its columns and owed every atom it held; else a held owe would be owed
+    // nowhere.
+    private void EndConformanceConditions()
+    {
+        this.holdsEvidence = false;
+        if (this.publishesConditions is null || this.earlyEvidence.Count != 0)
+        {
+            throw new InvalidOperationException($"A pass's declarations ended with {this.earlyEvidence.Count} owed atoms held and its conformances' conditions {(this.publishesConditions is null ? "unpublished" : "published")} (InternalInvariant; PLAN G2242).");
+        }
     }
 
     // SPEC 15.3.3: the column of every declared path of the pass, once its Types and premises are formed and before any body that the
@@ -76,7 +93,12 @@ public sealed partial class Binding
     // at the declared Self (EvidenceRows).
     private void PublishConformanceConditions()
     {
-        this.publishesConditions = false;
+        if (this.publishesConditions is not null)
+        {
+            throw new InvalidOperationException("A pass published its conformances' conditions twice (InternalInvariant; PLAN G2242).");
+        }
+
+        var publishes = false; // Assigned after the walk, so an owe during it is held as any before it.
         foreach (var path in this.impls.InPass.Paths)
         {
             path.OriginConditions.Clear();
@@ -104,7 +126,8 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; this.publishesConditions == true && i < this.earlyEvidence.Count; i++)
+        this.publishesConditions = publishes;
+        for (var i = 0; publishes && i < this.earlyEvidence.Count; i++)
         {
             var (constraint, scope, use, body) = this.earlyEvidence[i];
             var saved = this.EnterBody(body);
@@ -127,7 +150,7 @@ public sealed partial class Binding
                 !this.ProvesOriginOutlives(longer, shorter, path.Declaration, default))
             {
                 path.OriginConditions.Add(row);
-                this.publishesConditions = true;
+                publishes = true;
             }
         }
 
@@ -186,6 +209,11 @@ public sealed partial class Binding
     {
         if (this.publishesConditions is null)
         {
+            if (!this.holdsEvidence)
+            {
+                throw new InvalidOperationException($"An owe at `{use}` met no publication of its pass (InternalInvariant; PLAN G2242).");
+            }
+
             this.earlyEvidence.Add((constraint, scope, use, this.formingBody));
             return;
         }

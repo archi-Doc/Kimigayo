@@ -334,6 +334,7 @@ public sealed partial class Binding
         this.PublishConformanceConditions(); // SPEC 8.6.1: over formed bindings and premises, before any body's use (PLAN G2242).
         this.MakeLibraryAccessorFunctions(); // The library's facts a program may demand, complete before any body (PLAN G949 S1-e).
         this.FormLibrarySignatures();
+        this.EndConformanceConditions();
         return true;
     }
 
