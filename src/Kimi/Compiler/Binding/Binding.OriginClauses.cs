@@ -510,8 +510,9 @@ public sealed partial class Binding
     // SPEC 15.6.1, 15.3.4: whether a body's row is written in a nested signature (a Function Type, a Callable's or an anonymous function's)
     // whose premises, its inputs' well-formedness among them, prove it: a nested signature's result is judged where it occurs. Such a row's
     // premises start at a signature other than its body's own (PremiseSignature against BodyRoot; a named function nested in a body has a body
-    // of its own). A5's oracle reads the body's premises alone, so the row is Binding's direct proof, as a declaration row's is. A row with
-    // a region of the body at an end bounds it, so it stays.
+    // of its own; an accessor's own rows are taken too, where its body's root is its function view, and proven from the premises A5 reads).
+    // A5's oracle reads the body's premises alone, so the row is Binding's direct proof, as a declaration row's is. A row with a region of
+    // the body at an end bounds it, so it stays.
     private bool ProvenInSignature(in BindingObligation row)
     {
         if (row is not { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: true, Longer: { } longer, Shorter: { } shorter } ||
