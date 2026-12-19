@@ -2087,10 +2087,10 @@ public sealed partial class Binding
         for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
         {
             slot |= !VarRegion(this.caseSets[k].Member);
-            foreach (var bound in this.TakenBounds(this.caseSets[k].Member))
+            foreach (var bound in this.Region(this.caseSets[k].Member)!.Parents)
             {
                 if (equal is null && bound.Condition.PresentIn(borrows) && Read(bound.Origin) is var read &&
-                    this.OwnVarRegion(read, body) && !this.DeclaredInput(read) && Outlived(read))
+                    this.OwnVarRegion(read, body) && !this.DeclaredInput(read) && (!bound.Own || this.OwnEdge(read, this.caseSets[k].Member, borrows)) && Outlived(read))
                 {
                     equal = read;
                 }
@@ -2111,7 +2111,7 @@ public sealed partial class Binding
             {
                 foreach (var target in this.Region(this.caseSets[k].Member)!.Targets)
                 {
-                    if (target.Condition.PresentIn(borrows) && ReferenceEquals(Read(target.Origin), region))
+                    if (target.Condition.PresentIn(borrows) && ReferenceEquals(Read(target.Origin), region) && (!target.Own || this.OwnEdge(this.caseSets[k].Member, region, borrows)))
                     {
                         return true;
                     }
@@ -2150,7 +2150,7 @@ public sealed partial class Binding
             this.OriginProofMetrics?.CandidateStep();
         }
 
-        this.CaseTaking(this.CaseRows(set), body, into);
+        this.CaseTaking(this.CaseRows(set), false, body, into);
         var end = into.Count;
         for (var i = start; i < end; i++)
         {
@@ -2613,13 +2613,13 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6's contravariant candidate of the case variable at `set`, `member`'s, of `variable`, in its case: the strongest of the
-    // Targets present there of all its members, each read as stored with its receivers resolved and a `let` region of `body` as its value;
+    // Targets present there of all its members that take part in it (CaseTaking), each read as stored with its receivers resolved and a `let` region of `body` as its value;
     // null with none. One naming the variable itself, or a meet naming it (SetNamed), is no bound. A waiting region of another variable on
     // the reading cycle, as an atom, is not compared: it stays that variable, is no proven lower bound and is none of the other lower
     // bounds a candidate is proven to outlive (SPEC 15.3.6; the owner's O-643 (A)); nor is a fellow off the variable's cycle in the case
     // that reads its upper bounds there, as one bound is an edge both ways. One off the reading cycle there is read in turn (InTurn). None
-    // where the strongest is a meet naming such a member (no value is read through a member; O-544 (b), BU-301); none beside an own bound where no
-    // member has a candidate by its ordinary ones (HasCandidateBy; PLAN G2483). Once per set.
+    // where the strongest is a meet naming such a member (no value is read through a member; O-544 (b), BU-301); none where no member has a
+    // candidate by its ordinary ones (HasCandidateBy; PLAN G2483). Once per set.
     private BoundOrigin? CaseStrongest(BoundOrigin member, int variable, Koto? body, int set)
     {
         if (this.caseSets[set].Strongest is { Read: true } known)
@@ -2627,31 +2627,27 @@ public sealed partial class Binding
             return known.Value;
         }
 
-        var (borrows, count, own, has) = (this.caseSets[set].Borrows, 0, false, false);
-        for (var m = set; m < this.caseSets.Count && this.caseSets[m].Set == set; m++)
-        {
-            count += this.Region(this.caseSets[m].Member)!.Targets.Count;
-            own |= this.Region(this.caseSets[m].Member)!.Targets.Exists(x => x.Own && x.Condition.PresentIn(borrows));
-        }
-
-        for (var m = set; own && !has && m < this.caseSets.Count && this.caseSets[m].Set == set; m++)
+        var (borrows, has, bounds, start) = (this.caseSets[set].Borrows, false, this.valueAtoms, this.valueAtoms.Count);
+        for (var m = set; !has && m < this.caseSets.Count && this.caseSets[m].Set == set; m++)
         {
             has = this.HasCandidateBy(this.caseSets[m].Member, true, borrows);
         }
 
+        if (has)
+        {
+            this.CaseTaking(this.CaseRows(set), true, body, bounds);
+        }
+
+        var count = bounds.Count - start;
         var (lowers, recorded, present) = (this.originScratch.Rent(Math.Max(count, 1)), this.originScratch.Rent(Math.Max(count, 1)), 0);
         try
         {
-            for (var m = set; (has || !own) && m < this.caseSets.Count && this.caseSets[m].Set == set; m++)
+            for (var i = start; i < start + count; i++)
             {
-                foreach (var target in this.Region(this.caseSets[m].Member)!.Targets)
+                if (bounds[i].Condition.PresentIn(borrows) && this.ReadTarget(bounds[i].Origin, body, borrows) is var read && Compared(read) is { } bound)
                 {
-                    if (target.Condition.PresentIn(borrows)
-                        && this.ReadTarget(target.Origin, body, borrows) is var read && Compared(read) is { } bound)
-                    {
-                        recorded[present] = read;
-                        lowers[present++] = bound;
-                    }
+                    recorded[present] = read;
+                    lowers[present++] = bound;
                 }
             }
 
@@ -2667,6 +2663,7 @@ public sealed partial class Binding
         }
         finally
         {
+            bounds.RemoveRange(start, count);
             this.originScratch.Return(recorded, clearArray: true);
             this.originScratch.Return(lowers, clearArray: true);
         }
@@ -2760,13 +2757,26 @@ public sealed partial class Binding
     }
 
     // The atoms of a region's recorded bounds as OutlivesCycles and the case variables read them, unfiltered, appended to `into` (each
-    // reader reads its own range by index and removes it, as runs nest): each bound's BoundEntries. Counted (CandidateSteps).
+    // reader reads its own range by index and removes it, as runs nest): each ordinary bound's BoundEntries, and an own relation's where it is an
+    // edge (OwnEdge), from the least cases on, marked (RegionEntry.Own). Counted (CandidateSteps).
     private void BoundAtoms(BoundOrigin region, Koto? body, List<RegionEntry> into)
     {
         this.OriginProofMetrics?.CandidateStep();
-        foreach (var bound in this.TakenBounds(region))
+        foreach (var bound in this.Region(region)?.Parents ?? [])
         {
+            var start = into.Count;
             this.BoundEntries(bound.Origin, bound.Condition, body, into);
+            var end = bound.Own ? into.Count : start;
+            for (var i = start; i < end; i++)
+            {
+                var (atom, condition) = (into[i].Origin, into[i].Condition);
+                if (this.ReadThrough(atom, body) && this.OwnEdge(atom, region, this.EveryBorrow(region.Binder!)))
+                {
+                    into.AddRange(this.LeastCases(region, condition, at => this.OwnEdge(atom, region, at)).Select(at => new RegionEntry(atom, at) { Own = true }));
+                }
+            }
+
+            into.RemoveRange(start, end - start);
         }
     }
 
@@ -2810,10 +2820,10 @@ public sealed partial class Binding
     // SPEC 15.3.6, chapter 15 :445 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"): the outlives
     // cycle of `root`, Tarjan's strongly connected sets over the upper bounds BoundAtoms reads, whose nodes are the regions ReadThrough
     // admits and `root`. An edge to an admitted atom not yet visited visits it; one to an open atom (on outlivesStack, so in the visit's
-    // set) lowers the low link; any other atom (a fixed Origin, a region not admitted, a closed variable) marks the visit Bounded. Each
-    // set closes at its root as one variable (OutlivesVariable, created fixed), its members in stack order. A root that has a variable
-    // already, a kept one (outlivesKept) included, is not visited again. A run starts with an empty stack: a visit reads no candidate
-    // (BoundAtoms), so no run nests in it.
+    // set) lowers the low link; any other atom (a fixed Origin, a region not admitted, a closed variable) marks the visit Bounded, but an
+    // own relation's, which is an edge alone (OwnEdge). Each set closes at its root as one variable (OutlivesVariable, created fixed),
+    // its members in stack order. A root that has a variable already, a kept one (outlivesKept) included, is not visited again. A run
+    // starts with an empty stack: a visit reads no candidate (BoundAtoms), so no run nests in it.
     private void OutlivesCycles(BoundOrigin root, Koto? body)
     {
         if (this.outlivesStack.Count != 0)
@@ -2852,7 +2862,10 @@ public sealed partial class Binding
                 }
             }
 
-            (bounded, always) = (true, always || (atoms[i].Condition.IsNone && this.TakesPart(region, atom)));
+            if (!atoms[i].Own)
+            {
+                (bounded, always) = (true, always || (atoms[i].Condition.IsNone && this.TakesPart(region, atom)));
+            }
         }
 
         atoms.RemoveRange(start, end - start);
@@ -3737,9 +3750,9 @@ public sealed partial class Binding
                 link = this.VisitWaiting(this.outlivesMembers[m], bound.Entry, false, body, link);
             }
 
-            for (var i = 0; run.Lowers && i < record.Targets.Count; i++)
+            for (var i = 0; run.Lowers && i < record.Targets.Count && this.HasCandidateBy(this.outlivesMembers[m], true, BorrowPattern.All); i++)
             {
-                link = record.Targets[i].Own && !this.HasCandidateBy(this.outlivesMembers[m], true, BorrowPattern.All) ? link : this.VisitWaiting(this.outlivesMembers[m], record.Targets[i], true, body, link);
+                link = this.VisitWaiting(this.outlivesMembers[m], record.Targets[i], true, body, link);
             }
         }
 

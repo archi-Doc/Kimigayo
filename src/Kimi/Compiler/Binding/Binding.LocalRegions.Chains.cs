@@ -516,10 +516,11 @@ public sealed partial class Binding
         (BoundOrigin? End, BoundOrigin? Read) Pair(int i) => (ends[start + i].Origin, ends[start + count + i].Origin);
     }
 
-    // SPEC 15.3.6 ("determined without own relations"): whether `region`, read by its lower bounds in the case, has a candidate by its ordinary ones
-    // (HasCandidateBy), asked where its walk met an own relation (ChainSet.Own); its ends, which what it outlives is read by, stay all of them.
+    // SPEC 15.3.6 ("determined without own relations"): whether `region`, read by its lower bounds in the case, has a candidate (HasCandidateByRow: one that
+    // has it by its upper bounds and is read here is on a ring, by an own relation as an edge, whose only bounds outside are lower ones), asked where its walk
+    // met an own relation (ChainSet.Own): where it met none, the ends that it has are the answer. Its ends, which what it outlives is read by, stay all of them.
     private bool LowersExist(BoundOrigin region, Koto? body, BorrowPattern borrows)
-        => !this.ChainsOf(region, region, body, borrows).Own || this.HasCandidateBy(region, true, borrows);
+        => !this.ChainsOf(region, region, body, borrows).Own || this.HasCandidateByRow(region, borrows);
 
     // SPEC 15.3.6: whether `end`, one of `region`'s, may be its candidate. A meet may not that names an exclusive raw Borrow's Origin which the region
     // outlives: EndsIn leaves that one out as an end (LeadsUp), though the meet is not proven to outlive it (PLAN G2477). By 15.6.5 it is an end
