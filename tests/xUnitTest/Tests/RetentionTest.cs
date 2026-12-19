@@ -1722,6 +1722,12 @@ public sealed partial class RetentionTest
         Assert.Equal(string.Empty, MirBorrowsTest.Records($"{keeps}public func main() => ()\n"));
     }
 
+    // The same producer ends on a struct that grows in two ways (`gu-ref-v`): it reads no stored part of a Type past its storage's Limit, as the
+    // storage walks do (Readable), so the call is their Limit (2^32 Types before).
+    [Fact]
+    public void ASuppliedIdentityReadsAGrowingStructToItsLimit()
+        => Assert.Equal("OwnershipDepthLimit_Kd h<W>(k, b@follow@ref)", MirBorrowsTest.Records("contract Tw\n    associate A is Tw\n    associate C is Tw\n    associate Item\nstruct Gr<T>\n    T is Tw\n    public let e: T.(Tw).Item\n    let x: Option<obj/Gr<T.(Tw).A>>\n    let y: Option<obj/Gr<T.(Tw).C>>\nfunc h<T>(k: ref/Gr<T> during q, v: ref/i32 during a) -> i32\n    T is Tw\n    T.(Tw).A.(Tw).Item is ref/i32 during a\n    return 0\nfunc g<W>(k: ref/Gr<W> during q, b: uniq/i32 during c) -> i32\n    W is Tw\n    W.(Tw).A.(Tw).Item is ref/i32 during c\n    let r = h<W>(k, b@follow@ref)\n    b@follow = 2\n    return r\npublic func main() => ()\n"));
+
     // The same rule where the family is an exclusive reference handed by value (`byv`), and its bound: h states no identity for its own
     // `T.(Fam).View(o1)`, so it stores nothing there (`nid`, O-360 (a), DECISIONS BU-231: accepted before and after).
     [Theory]

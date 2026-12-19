@@ -106,7 +106,7 @@ public sealed partial class Binding
     // Identities: each Type-identity fact of the scopes, then each abstract Type that the contract states with its form there
     // (CallableContractType), since what `T is C` supplies applies to every projection a query needs, however deep, and no list of facts holds
     // it. A contract states its own Types (`stated`: its inputs, its result, the signatures of what it hands), the facts' sides, each part that
-    // one of them stores and what a form shows, at any depth.
+    // one of them stores (to StorageBound, and none of a Type past its storage's Limit) and what a form shows, at any depth.
     // The call proves an identity whatever Origins its solve fixes: the caller's `W.(Fam).View(c)` is another application than the instance's
     // `W.(Fam).View(o1)`, and no premise of the caller names o1. So each side is read in the callee's scope, where it is written, and its
     // image in `premises`. The images are one Type, so they are one at each same place below a common constructor too: an abstract part is
@@ -160,9 +160,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (depth == StorageBound)
+            if (depth == StorageBound || !this.Readable(type, this.PrepareTypeStorage(type)))
             {
-                forms.Past.Add(type);
+                forms.Past.Add(type); // As HeldRun reads a struct's or enum's storage: none past its Limit.
                 continue;
             }
 
