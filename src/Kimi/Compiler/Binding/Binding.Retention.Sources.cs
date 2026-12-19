@@ -111,7 +111,7 @@ public sealed partial class Binding
     // Whether an unconditional `Input` premise edge relates a layer's node to the layer above's (`above`, -1: none), or the two are one
     // node: then the layer adds nothing to a fit, being reached whenever the layer above is (DECISIONS R4-M154, Revision 10). Such edges
     // are the premise catalog's well-formedness rule (R2, AddTypePremises: an Origin stored below a borrow or Slice layer outlives that
-    // layer's) and the relations retention writes under that rule (an erased callable's, AddErasedRelations; a carrier's layers). The
+    // layer's) and the relations retention writes under that rule (an erased callable's, AddErasedRelations). The
     // edges decide, never a layer's kind: a raw layer's own Origin is stored nowhere (BoundType.Origin), so it stays unless another stored
     // occurrence relates it.
     private static bool Related(OriginPremiseEnvironment environment, int node, int above)

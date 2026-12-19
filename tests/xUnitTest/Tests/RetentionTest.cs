@@ -1369,7 +1369,7 @@ public sealed partial class RetentionTest
     [Theory]
     [InlineData("", "origin q outlives w", "result {0 Value, 2 Content}")]
     [InlineData("contract Mark<E>\n", "T is Mark<ref/(ref/bool during q) during w>", "result {0 Value, 2 Content}")]
-    [InlineData("contract Src\n    associate Item\n", "T is Src\n    T.(Src).Item is ref/(ref/bool during q) during w", "result {0 Value, 1 Value, 2 Content}")] // `T` as its instance, a Type whose own Origin is w
+    [InlineData("contract Src\n    associate Item\n", "T is Src\n    T.(Src).Item is ref/(ref/bool during q) during w", "result {0 Value, 2 Content}")]
     [InlineData("contract Mark<E>\n", "T is Mark<ref/(ref/bool during w) during q>", "result {2 Content}")]
     [InlineData("contract Mark<E>\n", "T is Mark<(ref/(ref/bool during q) during w) -> ()>", "result {2 Content}")]
     public void AWhereClausesTypesRelateItsContractsOrigins(string declarations, string clause, string expected)
@@ -1402,6 +1402,7 @@ public sealed partial class RetentionTest
     [InlineData("b: ref/C.(K).Item", "C is K", "result {1 Value}")]
     [InlineData("b: ref/C.(K).Item", "C is K\n    C.(K).Item is Owned", "result {0 Content, 1 Value}")]
     [InlineData("b: ref/C.(K).Item", "C is K\n    C is Owned", "result {0 Content, 1 Value}")]
+    [InlineData("b: ref/C.(K).Item", "C is K\n    C.(K).Item is PrimitiveInteger", "result {1 Value}")] // what makes the projection Origin-free says nothing of C
     [InlineData("b: R<U> during l", "", "result {1 Value}")]
     [InlineData("b: R<U> during l", "U is Owned", "result {0 Content, 1 Value}")]
     [InlineData("b: R<ref/i32 during static> during l", "", "result {0 Content, 1 Value}")] // its instance, also before
@@ -1425,8 +1426,8 @@ public sealed partial class RetentionTest
 
     // The same at a call (SPEC 15.6.4, the instantiated signature): an abstract part that the instance brings is what the scope that wrote it
     // states, whatever the callee states: at a direct call, at a function's call of itself, at a requirement on an abstract Self and in a
-    // method whose clause states it of its struct's parameter; a Closure's captures and a Function Item are no other case. The twins state
-    // nothing, or a closed Contract. Fail-before on 58e8f2c98: each row with `Owned` lacked input 0's Content.
+    // method whose clause states it of its struct's parameter; a Closure's captures and a Function Item are no other case. One that the
+    // writer identifies with a constructed Type is walked as that Type (8.2.3; the last two). The twins state nothing, or a closed Contract. Fail-before on 58e8f2c98: each row with `Owned` lacked input 0's Content.
     [Theory]
     [InlineData("func g<V>(b: ref/V, x: ref/i32 during p)\n    V is Owned\n    _ = rd(b, x)", "result {0 Content, 1 Value}")]
     [InlineData("func g<V>(b: ref/V, x: ref/i32 during p)\n    _ = rd(b, x)", "result {1 Value}")]
@@ -1439,6 +1440,8 @@ public sealed partial class RetentionTest
     [InlineData("func g<V>(b: ref/V, x: ref/i32 during p)\n    V is Owned\n    let f = rd<V>\n    _ = f(b, x)", "result {0 Content, 1 Value}")]
     [InlineData("func g<V>(z: V, x: ref/i32 during p)\n    V is Owned\n    let c = func [z@ref] (y: ref/i32 during p) -> ref/i32 during p => y\n    _ = c(x)", "result {0 Content, 1 Value}")]
     [InlineData("func g<V>(z: V, x: ref/i32 during p)\n    let c = func [z@ref] (y: ref/i32 during p) -> ref/i32 during p => y\n    _ = c(x)", "result {1 Value}")]
+    [InlineData("func g<V, W>(z: V, x: ref/i32 during p)\n    V is (W, i32)\n    W is PrimitiveInteger\n    V is Owned\n    let c = func [z@ref] (y: ref/i32 during p) -> ref/i32 during p => y\n    _ = c(x)", "result {1 Value}")]
+    [InlineData("func g<V>(z: V, x: ref/i32 during p, t: ref/i32 during b, s: ref/i32 during a)\n    V is (ref/i32 during a, ref/i32 during b)\n    origin a outlives p\n    let c = func [z@ref] (y: ref/i32 during p) -> ref/i32 during p => y\n    _ = c(x)", "result {0 Content, 1 Value}")]
     public void ACallsAbstractPartIsWhatItsWriterStates(string source, string expected, string callee = "rd")
     {
         var c = Bind($"contract Rq\n    func rq<U>(self: ref/Self, b: ref/U, x: ref/i32 during q) -> ref/i32 during q\nfunc rd<U>(b: ref/U, x: ref/i32 during q) -> ref/i32 during q => x\n{source}\n");

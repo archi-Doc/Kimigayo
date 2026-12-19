@@ -1239,12 +1239,13 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.6.4, 15.2.3 (PLAN G2264): in a retention's graph each Origin that a projection names, its Origin arguments and what its subject
-    // and its Contract reference store, outlives what the projection's atom (OwnedOrigin) does, by an edge of its own: a retention asks which
-    // Loans a value may carry, and what the projection stores may be a Borrow at any of them, so the relation is followed here although no
-    // premise states it, and the layers of a source's path read direct edges (Related). No proof reads these edges. Over the edges it adds
-    // too, a nested projection's, each distinct one once; after the computation's last premise and before its regions are read
-    // (AddRegionMeet). An atom is the longer end of premises alone.
+    // SPEC 15.6.4, 15.2.3 (PLAN G2264): in a retention's graph each Origin that a projection's Origin arguments and Contract reference name
+    // outlives what the projection's atom (OwnedOrigin) does, by an edge of its own: a retention asks which Loans a value may carry, and what
+    // the projection stores may be a Borrow at any of them, so the relation is followed here although no premise states it, and the layers of
+    // a source's path read direct edges (Related). Its subject is none of them: a value of it gives one of the projection only through a
+    // requirement or a callable, whose signature says so, or a Field, which is walked itself (PLAN G2411). No proof reads these edges. Over
+    // the edges it adds too, a nested projection's, each distinct one once; after the computation's last premise and before its regions are
+    // read (AddRegionMeet). An atom is the longer end of premises alone.
     private void AddOwnedParts(OriginPremiseEnvironment environment)
     {
         for (var edge = 0; edge < environment.Closure.EdgeCount; edge++)
@@ -1260,10 +1261,7 @@ public sealed partial class Binding
                 AddPremiseEdge(environment, this.PremiseNode(environment, projection.OriginArguments[i]), shorter, rule, cases);
             }
 
-            for (var i = 0; i < projection.Components.Count; i++)
-            {
-                this.AddStoredPremises(environment, projection.Components[i], shorter, rule, cases.Fixed);
-            }
+            this.AddStoredPremises(environment, projection.Components[1], shorter, rule, cases.Fixed);
         }
     }
 
@@ -1298,8 +1296,8 @@ public sealed partial class Binding
     }
 
     // Each atom's node, interned before the catalog's walk, so the law of a projection reaches them (no R5: a contract's environment holds
-    // no fact of a body, PLAN G2532); a carrier's hidden Origins outlive the layer above each of its occurrences (R2, SPEC 15.6.1), and a
-    // local region equals its solved value or reaches the meet of its sources (AddRegionMeet), each region read once per computation.
+    // no fact of a body, PLAN G2532); a local region equals its solved value or reaches the meet of its sources (AddRegionMeet), each region
+    // read once per computation.
     private int[] RetentionNodes(OriginPremiseEnvironment environment)
     {
         var atoms = this.retentionAtoms;
@@ -1307,11 +1305,6 @@ public sealed partial class Binding
         for (var i = 0; i < atoms.Count; i++)
         {
             nodes[i] = this.AtomNode(environment, atoms[i]);
-            if (atoms[i] is { Carrier: not null, Layer: { } layer })
-            {
-                AddPremiseEdge(environment, nodes[i], this.PremiseNode(environment, layer), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
-            }
-
             this.AddRegionMeet(environment, atoms[i].Origin);
         }
 

@@ -210,9 +210,9 @@ public sealed partial class Binding
             this.retentionAtoms.Add(here with { Carrier = type, Signature = null, Own = Hides(here.Signature) });
         }
 
-        if (at is { Input: >= 0, Layer: not null } && !callable && this.StatesOrigins(type))
+        if (at is { Input: >= 0, Layer: not null } && !callable && type.IsAbstractType)
         {
-            this.AddRetentionAtom(here with { Origin = this.OwnedOrigin(type) }, callable);
+            this.AbstractOccurrence(type, at, variance);
         }
 
         this.AddRetentionAtom(here with { Origin = type.Origin }, callable);
@@ -225,10 +225,25 @@ public sealed partial class Binding
         this.RetentionParts(type, at, variance, callable);
     }
 
+    // An abstract part of an input behind a borrow, at a position of `variance` (RetentionWalk, StoredOccurrences): one that the view
+    // identifies with a constructed Type is walked as that Type is where it is written (SPEC 8.2.3: one Type, so one walk); any other is an
+    // occurrence of its owned atom (StatesOrigins).
+    private void AbstractOccurrence(BoundType type, RetentionAtom at, OriginVariance variance)
+    {
+        if (this.RetentionForm(type) is { IsAbstractType: false } form)
+        {
+            this.RetentionWalk(form, at, variance, callable: false);
+        }
+        else if (this.StatesOrigins(type))
+        {
+            this.AddRetentionAtom(at with { Origin = this.OwnedOrigin(type), Writable = at.Writable && variance == OriginVariance.Invariant }, callable: false);
+        }
+    }
+
     // SPEC 15.6.4, 15.2.3 (PLAN G2411): whether an abstract Type, a projection included, stands for the OwnedOrigins of what it may be. It is
     // then an occurrence of its owned atom (OwnedOrigin), the one node that the premises relate (a Constraint, a Type's well-formedness, a
     // clause), beside its carrier, which names its value: behind a borrow, written by the input's Type (RetentionWalk) or by a Field alone
-    // (StoredOccurrences), by the walk's atom; held by value, by the input's source there (Source). It is none inside a callable's signature, whose
+    // (StoredOccurrences), by the walk's atom (AbstractOccurrence); held by value, by the input's source there (Source). It is none inside a callable's signature, whose
     // Types store nothing, and where the scope that wrote it (retentionWriter) leaves it no Origin: the form an identity gives it names none
     // (SPEC 8.2.3), or it conforms to a closed Contract, whose Types state none (SPEC 8.7.4, 8.7.5).
     private bool StatesOrigins(BoundType type)
@@ -335,8 +350,8 @@ public sealed partial class Binding
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
     }
 
-    // The owned atoms (StatesOrigins) of what a borrow layer that a Field alone writes refers to (StoredLayers), no other atom: an Origin there
-    // is the instance's argument, which the walk's atoms name already, or one that the declaration fixes (PLAN G2438).
+    // The abstract parts (AbstractOccurrence) of what a borrow layer that a Field alone writes refers to (StoredLayers), no other atom: an
+    // Origin written there is the instance's argument, which the walk's atoms name already, or one that the declaration fixes (PLAN G2438).
     private void StoredOccurrences(BoundType type, in RetentionAtom at)
     {
         type = type.Kind == BoundTypeKind.Closure ? this.ClosureEnvironment(type) : type;
@@ -351,9 +366,9 @@ public sealed partial class Binding
             return;
         }
 
-        if (this.StatesOrigins(type))
+        if (type.IsAbstractType)
         {
-            this.AddRetentionAtom(at with { Origin = this.OwnedOrigin(type) }, callable: false);
+            this.AbstractOccurrence(type, at, OriginVariance.Covariant);
         }
 
         for (var i = 0; i < type.Components.Count; i++)
@@ -390,7 +405,7 @@ public sealed partial class Binding
 
     // An Origin atom or a carrier of an input or of the result (CallRetention.ResultOutput): the kind it gives the input (none for a raw input's own
     // layer's Origin, RetentionInput), whether it is writable storage of the input (RetentionWalk), the Origin of the nearest borrow,
-    // Slice or pair layer above it, which a carrier's hidden Origins outlive (SPEC 15.6.1), and whether it lies past a shared layer (Shared);
+    // Slice or pair layer above it, which an abstract part's Origins outlive (SPEC 15.6.1), and whether it lies past a shared layer (Shared);
     // while the walk carries it, the walked signature's declared Type at its position (Signature, as StorageAt's; DECISIONS BU-113; no atom keeps it),
     // and whether the walk met it through no shared layer and outside a callable (HiddenWritable, PLAN G963, BU-225: narrowed at each
     // layer by HiddenWritableBelow, false past a shared borrow or handle, a raw layer stepping Shared or a pair layer admitting no
