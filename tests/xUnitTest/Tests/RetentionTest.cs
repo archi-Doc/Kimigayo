@@ -101,6 +101,19 @@ public sealed partial class RetentionTest
         "struct Hx {b}\n    public var p: uniq/Bx during b\n    public init(p: uniq/Bx during b) => self.p = p\n" +
         "struct Ho<T>\n    public var o: T\n    public init(o: T) => self.o = o@move\n";
 
+    // PLAN G2484's forms: a Contract whose writers take a projection Pl(a, q) by value, in Hd's Field and behind a shared borrow (put and px may
+    // keep e in it; po's e has an Origin that it does not name, and ps reaches it for reads only), and the struct Hd that holds one.
+    private const string Places = "contract Ln\n    associate Pl(a, q)\n        origin a outlives q\n" +
+        "    func put(self: ref/Self during q, p: Self.Pl(a, q), e: ref/i32 during a) -> ()\n        origin a outlives q\n" +
+        "    func px(self: ref/Self during q, h: Hd<Self>{s}, e: ref/i32 during a) -> ()\n        origin s.w == a\n        origin s.u == q\n        origin a outlives q\n" +
+        "    func po(self: ref/Self during q, p: Self.Pl(a, q), e: ref/i32 during r, x: ref/i32 during a) -> ()\n        origin a outlives q\n" +
+        "    func ps(self: ref/Self during q, p: ref/Self.Pl(a, q) during r, e: ref/i32 during a) -> ()\n        origin a outlives q\n        origin q outlives r\n" +
+        "struct Hd<F> {w, u}\n    F is Ln\n    origin w outlives u\n    public var p: F.Pl(w, u)\n    public init(p: F.Pl(w, u)) => self.p = p@move\n";
+
+    // A visible forwarder that writes e through the projection in its Hd's Field.
+    private const string PlaceHop = "func hop<F>(f: ref/F during u, h: Hd<F>{s}, e: ref/i32 during w) -> ()\n    F is Ln\n    origin s.w == w\n    origin s.u == u\n" +
+        "    var hh = h@move\n    f.put(hh.p@move, e)\n";
+
     private const string Cell = "struct Cell<T> {s}\n    var item: uniq/T during s\n";
 
     private const string HiddenWritableShapes = "struct Bx<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" +
@@ -3038,7 +3051,8 @@ public sealed partial class RetentionTest
     // a drop's at its instance and an erased one's in a generic body (DECISIONS BU-47) with OwnLayers at its erased receiver key and past
     // its borrow, allocates nothing: an unchanged pass reuses the rows and interns an instance and a destruction receiver again. So does a
     // record its view's identity premise decides with the Origins set aside (kept; DECISIONS R7-M306), and a contract that hands a requirement
-    // at a known Self, whose record (TyCtxt.Record) is memoized with it (PLAN G2301).
+    // at a known Self, whose record (TyCtxt.Record) is memoized with it (PLAN G2301), and one whose handed callable lends a projection in a
+    // Field (PLAN G2484).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmRebindReusesRetentions()
@@ -3051,7 +3065,11 @@ public sealed partial class RetentionTest
             "contract Rec0\n    func rec(self: ref/Self, key: ref/i32) -> ref/i32 during self\nstruct RecTab\n    Self is Rec0\n    public var a: i32\n" +
             "    public init(a: i32) => self.a = a\n    public func rec(self: ref/Self, key: ref/i32) -> ref/i32 during self => self.a@ref\n" +
             "func recLook<M>(m: ref/M during s, k: ref/i32 during s) -> ref/i32 during s\n    M is Rec0\n    return m.rec(k)\n" +
-            "func recUse(t: ref/RecTab during s, k: ref/i32 during s) -> ref/i32 during s => recLook(t, k)\n");
+            "func recUse(t: ref/RecTab during s, k: ref/i32 during s) -> ref/i32 during s => recLook(t, k)\n" +
+            Places + PlaceHop + "func lentHop<F>(f: ref/F during u, s: uniq/i32 during r, at: (uniq/i32 during r) -> Hd<F>{t}, e: ref/i32 during w) -> ()\n    F is Ln\n" +
+            "    origin w outlives u\n    origin r outlives u\n    origin t.w == w\n    origin t.u == u\n    hop(f, at(s@move), e)\n" +
+            "func lentUse<F>(f: ref/F during u, s: uniq/i32 during u, at: (uniq/i32 during u) -> Hd<F>{t}, e: ref/i32 during w) -> ()\n    F is Ln\n" +
+            "    origin w outlives u\n    origin t.w == w\n    origin t.u == u\n    lentHop(f, s@move, at@move, e)\n");
         Assert.Equal("store 0: own {0 Content, 1 Value}, reached {}", Declared(c, "kept"));
         var kept = Function(c, "kept").SymbolOf()!;
         var calls = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(x => (Node: x, Definition: Definition(c.Binding, x))).ToArray();
@@ -3147,6 +3165,60 @@ public sealed partial class RetentionTest
         var c = MinimalEmissionTest.Analyze("struct Cells {a}\n" + (raw ? "    let cellar: raw/u8 during self\n" : string.Empty) + "    let first: ref/i32 during a\n" +
             $"    func slot(self: ref/Self{signature} => $abort(\"x\")\n");
         Assert.Equal(expected, LentRows(c));
+    }
+
+    // SPEC 15.2.3 (Unresolved projections: a use's binding of F.Pl(w, u) may name w), 15.6.4 route 2 (PLAN G2484): what a projection hides is
+    // storage of its own, so a writer that takes it may keep e (during w) there, and y's write while p's lender may read it is invalid: for an
+    // erased requirement and a visible forwarder, for a Field, a payload, a nested struct, a Closure's capture, a virtual, a projection of an
+    // associated Type, and storage that a handed callable lends as the projection or in a Field. With z in e's place each is valid.
+    // Fail-before on c1058ab64: each invalid row accepted (cells g2484r/r2/p/<form>-i; their natives print 91 on 566f2013d).
+    [Theory]
+    [InlineData("era-pos", "", "<F>(f: ref/F during u, p: F.Pl(w, u)", "F is Ln", "f.put(p@move, ELEMENT)")]
+    [InlineData("vis-pos", "func hop<F>(f: ref/F during u, p: F.Pl(w, u), e: ref/i32 during w) -> ()\n    F is Ln\n    f.put(p@move, e)\n", "<F>(f: ref/F during u, p: F.Pl(w, u)", "F is Ln", "hop(f, p@move, ELEMENT)")]
+    [InlineData("era-fld", "", "<F>(f: ref/F during u, p: F.Pl(w, u)", "F is Ln", "f.px(Hd<F>.init(p@move), ELEMENT)")]
+    [InlineData("vis-enm", "enum He<F> {w, u}\n    F is Ln\n    origin w outlives u\n    Pa(F.Pl(w, u))\n    No\nfunc hop<F>(f: ref/F during u, h: He<F>{s}, e: ref/i32 during w) -> ()\n    F is Ln\n    origin s.w == w\n    origin s.u == u\n    match h@move\n        .Pa(let r) => f.put(r@move, e)\n        .No => ()\n", "<F>(f: ref/F during u, p: F.Pl(w, u)", "F is Ln", "hop(f, He<F>.Pa(p@move), ELEMENT)")]
+    [InlineData("vis-nst", "struct Hn<F> {w, u}\n    F is Ln\n    origin w outlives u\n    public var i: Hd<F>{s}\n        origin s.w == w\n        origin s.u == u\n    public init(i: Hd<F>{s})\n        origin s.w == w\n        origin s.u == u\n        self.i = i@move\nfunc hop<F>(f: ref/F during u, h: Hn<F>{s}, e: ref/i32 during w) -> ()\n    F is Ln\n    origin s.w == w\n    origin s.u == u\n    var hh = h@move\n    f.put(hh.i.p@move, e)\n", "<F>(f: ref/F during u, p: F.Pl(w, u)", "F is Ln", "hop(f, Hn<F>.init(Hd<F>.init(p@move)), ELEMENT)")]
+    [InlineData("cap-hnd", "func hop<C, E>(c: C, e: E) -> ()\n    C is Callable<owner, (E) -> ()>\n    c@move(e@move)\n", "<F>(f: ref/F during u, p: F.Pl(w, u)", "F is Ln", "let c = func [f, p@move] (e: ref/i32 during w) -> () => f.put(p@move, e)\n    hop(c@move, ELEMENT)")]
+    [InlineData("vir-pos", "open struct Bv<F>\n    F is Ln\n    F is Owned\n    public init() => ()\n    public virtual func vp(self: objref/Self, p: F.Pl(a, q), e: ref/i32 during a, x: ref/i32 during q) -> () => ()\n", "<F>(b: objref/Bv<F>, p: F.Pl(w, u), x: ref/i32 during u", "F is Ln\n    F is Owned", "b.vp(p@move, ELEMENT, x)")]
+    [InlineData("vnb-pos", "contract Nb\n    associate It is Ln\nfunc hop<F>(i: ref/F.It during u, p: F.It.Pl(w, u), e: ref/i32 during w) -> ()\n    F is Nb\n    i.put(p@move, e)\n", "<F>(i: ref/F.It during u, p: F.It.Pl(w, u)", "F is Nb", "hop<F>(i, p@move, ELEMENT)")]
+    [InlineData("lr-pos-E-hop", "func hop<F, E>(f: ref/F during u, s: uniq/E during r, at: (uniq/E during r) -> F.Pl(w, u), e: ref/i32 during w) -> ()\n    F is Ln\n    origin w outlives u\n    origin r outlives u\n    f.put(at(s@move), e)\n", "<F, E>(f: ref/F during u, s: uniq/E during r, at: (uniq/E during r) -> F.Pl(w, u)", "F is Ln\n    origin w outlives u\n    origin r outlives u", "hop(f, s@move, at@move, ELEMENT)")]
+    [InlineData("lr-fld-x-hop", "func hop<F>(f: ref/F during u, s: uniq/(ref/i32 during x) during r, at: (uniq/(ref/i32 during x) during r) -> Hd<F>{t}, e: ref/i32 during w) -> ()\n    F is Ln\n    origin w outlives u\n    origin r outlives u\n    origin t.w == w\n    origin t.u == u\n    var hh = at(s@move)\n    f.put(hh.p@move, e)\n", "<F>(f: ref/F during u, s: uniq/(ref/i32 during x) during r, at: (uniq/(ref/i32 during x) during r) -> Hd<F>{t}", "F is Ln\n    origin w outlives u\n    origin r outlives u\n    origin t.w == w\n    origin t.u == u", "hop(f, s@move, at@move, ELEMENT)")]
+    public void WhatAProjectionHidesKeepsWhatAWriterPutsThere(string form, string declarations, string signature, string premises, string call)
+    {
+        var program = $"{Places}{declarations}func g{signature}, z: ref/i32 during w, y: uniq/Array<i32> during w) -> ()\n    {premises}\n    {call}\n    y@follow = [5, 6]\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form + "-i", program.Replace("ELEMENT", "y@follow[0]@ref"), "ComparisonLoanConflict_Kd: y@follow = [5, 6]");
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("ELEMENT", "z"), string.Empty);
+    }
+
+    // The same storage holds nothing else (SPEC 15.2.3, 15.6.4; PLAN G2484): no value of an Origin that the projection does not name
+    // (era-pos-oth; mx3, beside a projection that names it and is `.None`), nothing through a shared borrow of it (esh-vis), and the storage
+    // that F itself hides gains no value of a projection's per-call Origin (ab3, ca3's Contract argument, pb).
+    [Theory]
+    [InlineData("era-pos-oth", Places + "func g<F>(f: ref/F during u, p: F.Pl(w, u), z: ref/i32 during w, y: uniq/Array<i32> during r) -> ()\n    F is Ln\n    f.po(p@move, y@follow[0]@ref, z)\n    y@follow = [5, 6]\n")]
+    [InlineData("esh-vis", Places + "func hop<F>(f: ref/F during u, p: ref/F.Pl(w, u) during r, e: ref/i32 during w) -> ()\n    F is Ln\n    origin u outlives r\n    f.ps(p, e)\nfunc g<F>(f: ref/F during u, p: F.Pl(w, u), y: uniq/Array<i32> during w) -> ()\n    F is Ln\n    hop(f, p@ref, y@follow[0]@ref)\n    y@follow = [5, 6]\n")]
+    [InlineData("ab3", "contract Ln\n    associate Pl(a, q)\n        origin a outlives q\n    func ab(self: uniq/Self, p: Option<Self.Pl(a, q)>, e: ref/i32 during a, x: ref/i32 during q) -> ()\n        origin a outlives q\nfunc g<F>(f: uniq/F, y: uniq/Array<i32> during w, x: ref/i32 during u) -> ()\n    F is Ln\n    origin w outlives u\n    f.ab(.None, y@follow[0]@ref, x)\n    y@follow = [5, 6]\n")]
+    [InlineData("mx3", "contract Ln\n    associate Pl(a, q)\n        origin a outlives q\n    func mix(self: ref/Self, p: Option<Self.Pl(a, q)>, h: Self.Pl(b, r), e: ref/i32 during a, x: ref/i32 during q, t: ref/i32 during b, o: ref/i32 during r) -> ()\n        origin a outlives q\n        origin b outlives r\nfunc g<F>(f: ref/F, h: F.Pl(v, u), y: uniq/Array<i32> during w, x: ref/i32 during u, t: ref/i32 during v) -> ()\n    F is Ln\n    origin w outlives u\n    f.mix(.None, h@move, y@follow[0]@ref, x, t, x)\n    y@follow = [5, 6]\n")]
+    [InlineData("ca3", "contract Ku<U>\n    associate Pl(a, q)\n        origin a outlives q\n    func cu(self: ref/Self, p: Option<Self.Pl(a, q)>, u: U, e: ref/i32 during a, x: ref/i32 during q) -> ()\n        origin a outlives q\nfunc g<F, U>(f: ref/F, h: U, y: uniq/Array<i32> during w, x: ref/i32 during u) -> ()\n    F is Ku<U>\n    origin w outlives u\n    f.cu(.None, h@move, y@follow[0]@ref, x)\n    y@follow = [5, 6]\n")]
+    [InlineData("pb", "contract Parser\n    associate Cursor(source) for ref/string during source\n    func feed(self: uniq/Self, c: Option<Self.Cursor(source)>, d: ref/string during source) -> ()\n    func done(self: ref/Self) -> i32\nfunc parse<P>(p: uniq/P) -> i32\n    P is Parser\n    var text = \"abc\"\n    p.feed(.None, text@ref)\n    text = \"x\"\n    return p.done()\n")]
+    public void WhatAProjectionHidesIsItsOwnStorageAlone(string form, string program)
+        => CompilationTestHelper.AssertRecordsAtLines(form + "-v", program + "public func main() => ()\n", string.Empty);
+
+    // The Field form run (cell vis-fld; PLAN G2484): k reads t, which put wrote through the projection in hop's h, after g replaced y's array.
+    // Fail-before on c1058ab64: the invalid program accepted (its native prints 91 on 566f2013d).
+    [Fact]
+    public void AProjectionInAFieldKeepsWhatAForwarderPutsThere()
+    {
+        const string Rest = "struct Li\n    Self is Ln\n    associate Pl(a, q) is uniq/(ref/i32 during a) during q\n    public init() => ()\n" +
+            "    public func put(self: ref/Self during q, p: uniq/(ref/i32 during a) during q, e: ref/i32 during a) -> () => p@follow = e\n" +
+            "    public func px(self: ref/Self during q, h: Hd<Li>{s}, e: ref/i32 during a) -> ()\n        origin s.w == a\n        origin s.u == q\n        origin a outlives q\n        ()\n" +
+            "    public func po(self: ref/Self during q, p: uniq/(ref/i32 during a) during q, e: ref/i32 during r, x: ref/i32 during a) -> () => ()\n" +
+            "    public func ps(self: ref/Self during q, p: ref/(uniq/(ref/i32 during a) during q) during r, e: ref/i32 during a) -> ()\n        origin q outlives r\n        ()\n" +
+            "func g<F>(f: ref/F during u, p: F.Pl(w, u), z: ref/i32 during w, y: uniq/Array<i32> during w) -> ()\n    F is Ln\n    hop(f, Hd<F>.init(p@move), ELEMENT)\n    y@follow = [5, 6]\n" +
+            "func k(o: ref/i32 during w, z: ref/i32 during w, y: uniq/Array<i32> during w) -> i32\n    var t = o\n    let f = Li.init()\n    g(f@ref, t@uniq, z, y)\n    let b: Array<i32> = [91, 92]\n    return t@follow\n" +
+            "public func main()\n    let two: i32 = 2\n    let three: i32 = 3\n    var n: Array<i32> = [7, 8]\n    Console.writeLine(\"\\(k(two@ref, three@ref, n@uniq))\")\n";
+        const string Program = Places + PlaceHop + Rest;
+        CompilationTestHelper.AssertRecordsAtLines("vis-fld-i", Program.Replace("ELEMENT", "y@follow[0]@ref"), "ComparisonLoanConflict_Kd: y@follow = [5, 6]");
+        ScalarEmissionTest.EmitFixture("ProjectionFieldKeeps", Program.Replace("ELEMENT", "z"), "3\n");
     }
 
     // A function's own contract, with no call substitution.

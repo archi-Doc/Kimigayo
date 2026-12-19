@@ -12,7 +12,7 @@ namespace Kimi.Compiler;
 // (Holdings), which the fits read too; Binding.Retention.Rows.cs reads the storages into StorageRetentions.
 // Inputs: the contract's instantiated inputs and result, its premise environment's nodes (Binding.Retention.cs), and the stored parts
 // Binding's instances keep (Instance), with each raw layer's step its entry's (Holdings: StepOf).
-// Outputs: per walk, the storages (the root, Own; the Abstract one, what an abstract part hides, at each carrier's ReachedNode; one per
+// Outputs: per walk, the storages (the root, Own; the Abstract one, what an abstract part hides, at each hiding part's ReachedNode; one per
 // contract Type past an exclusive layer, keyed for its Origin-erased Type), each position's node and the Type its fit reads (Value
 // tests: the position's Type; no Type: any value) and its untie (R1, R2: the
 // walk's state, Writable, ReadOnly past a layer not written, None inside a `during self` storage, lowered by its own layer's step where
@@ -224,7 +224,7 @@ public sealed partial class Binding
         var hides = at.HiddenWritable && Abstract(type);
         if (hides)
         {
-            this.AbstractPositions(environment, type, type);
+            this.AbstractPositions(environment, type);
         }
 
         if (hides && at.Targets < 0)
@@ -564,33 +564,71 @@ public sealed partial class Binding
         }
     }
 
-    // The storage an abstract part hides (the Abstract one), a position per carrier it names at that carrier's ReachedNode, which only an
-    // erased writer of the part reaches (AddErasedRelations; DECISIONS R4-M154, Revision 3).
-    private void AbstractPositions(OriginPremiseEnvironment environment, BoundType? type, BoundType position)
+    // The storage an abstract part hides (the Abstract one), a position per part that names it (HiddenParts) at that part's ReachedNode,
+    // which only an erased writer of the part or a projection's own sources reach (AddErasedRelations, ReachedNode; DECISIONS R4-M154,
+    // Revision 3).
+    private void AbstractPositions(OriginPremiseEnvironment environment, BoundType position)
+    {
+        var start = this.retentionHides.Count;
+        this.HiddenParts(position);
+        for (var i = start; i < this.retentionHides.Count; i++)
+        {
+            var node = this.ReachedNode(environment, this.retentionHides[i]);
+            this.storagePositions.Add((AbstractStorage, node, position, null, RetentionUntie.None, PositionReads.Any, false));
+            this.storageTargets.Add((AbstractStorage, node, null, null, PositionReads.Any));
+        }
+
+        this.retentionHides.RemoveRange(start, this.retentionHides.Count - start);
+    }
+
+    // The parts that name what an abstract part hides, onto retentionHides: a carrier, or an associated projection with Origin arguments,
+    // whose storage is its own (ReachedNode); of any other (a projection without, a pair layer), those of its components.
+    private void HiddenParts(BoundType? type)
     {
         if (type is null)
         {
             return;
         }
 
-        if (IsCarrier(type))
+        if (IsCarrier(type) || type is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 })
         {
-            var node = this.ReachedNode(environment, type);
-            this.storagePositions.Add((AbstractStorage, node, position, null, RetentionUntie.None, PositionReads.Any, false));
-            this.storageTargets.Add((AbstractStorage, node, null, null, PositionReads.Any));
+            this.retentionHides.Add(type);
             return;
         }
 
         if (TryPairLayer(type, out _, out var target))
         {
-            this.AbstractPositions(environment, target, position);
+            this.HiddenParts(target);
             return;
         }
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            var part = this.RetentionType(type.Components[i]);
-            this.AbstractPositions(environment, part, position);
+            this.HiddenParts(this.RetentionType(type.Components[i]));
+        }
+    }
+
+    // The ReachedNodes of what a value of a Type hides at any part its walk meets through no shared layer (the Abstract positions an
+    // input's storage of that Type has), into `nodes`: what a handed callable's result lends (LendRelations); before the rows' walks, each
+    // of which begins its own storages, under the result's site.
+    private void HiddenNodes(OriginPremiseEnvironment environment, BoundType type, List<int> nodes)
+    {
+        nodes.Clear();
+        if (!type.HasAbstractPart)
+        {
+            return;
+        }
+
+        this.BeginStorages();
+        var site = this.OpenRetentionSite(this.retentionCallee, -1);
+        this.StorageWalk(environment, type, StorageAt.Output(OwnStorage, writable: true));
+        this.Restore(site);
+        foreach (var (storage, node, part, _, _, _, _) in this.storagePositions)
+        {
+            if (storage == AbstractStorage && part is not null)
+            {
+                nodes.Add(node);
+            }
         }
     }
 
