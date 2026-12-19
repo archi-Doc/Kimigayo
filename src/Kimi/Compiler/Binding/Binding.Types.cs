@@ -654,6 +654,9 @@ public sealed partial class Binding
 
         internal static bool Contains(Koto node) => Frame(node) != FormationFrame.None;
 
+        // Whether a row's Type states its node's whole syntax: every row but a Dictionary literal's, whose entries are values.
+        internal static bool CoversSyntax(Koto node) => node is not DictionaryLiteralKoto && Contains(node);
+
         // The pass reset's step (ResetPass), over the running pass's modules.
         internal static void Empty(BindingPass pass)
         {

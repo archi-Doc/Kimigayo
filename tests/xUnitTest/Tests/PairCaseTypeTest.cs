@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text;
 using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
@@ -344,8 +345,8 @@ public class PairCaseTypeTest
         => Assert.Equal(records, Records(source));
 
     // SPEC 8.1.1, 8.15.1, 6.5.1, 23.1.1 (PLAN G2158): an argument `s/V` whose split differs by s's case is the located limit at a slot whose
-    // declaration reads the split, wherever its header keeps the reading Type: a Field, an enum payload (6.5.1: checked like a Field) or a
-    // conditional conformance's condition (8.8.1).
+    // declaration reads the split, wherever its header keeps the reading Type: a Field, an enum payload (6.5.1: checked like a Field), a
+    // conditional conformance's condition (8.8.1) or a default, which a call that omits it evaluates under its own substitution (7.2.3).
     [Theory]
     [InlineData("enum Box<s2/U>\n    s2 is owner or ref\n    A(U)\n    B\nfunc k<s/T>(z: s/T, x: Box<s/(ref/(ref/i32 during b) during a) during c>) -> ref/i32 during b\n    s is owner or ref\n    return match x@move\n        .A(let o) => o@follow\n        .B => $abort(\"no\")\n", "Unsupported_Kd 5:24")] // tcp-rd-i: I, fail-first: an enum payload is Box's only reader
     [InlineData("enum Box<s2/U>\n    s2 is owner or ref\n    A(U)\n    B\nfunc k<s/T>(z: s/T, u: ref/(ref/i32 during b) during a) -> i32\n    s is owner or ref\n    let x: Box<s/(ref/(ref/i32 during b) during a)> = .A(u)\n    return 4\n", "Unsupported_Kd 7:12 | Unsupported_Kd 7:55")] // tc-con-i: I, fail-first: the same payload, read by a construction
@@ -354,8 +355,33 @@ public class PairCaseTypeTest
     [InlineData("enum D<t/X> {r}\n    t is ref or uniq\n    A(Option<t/X during r>)\n    B\nfunc mk<s2/U>(d: s2/U, x: ref/i32 during w) -> D<s2/U>{c}\n    origin c.r == w\n    s2 is ref or uniq\n    return $abort(\"no\")\nfunc wr<Z>(z: ref/Z) -> i32 => 0\nfunc k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during e)) -> i32\n    s is owner or uniq\n    let h = mk(d@move, p)\n    return wr(h@ref)\n", "Unsupported_Kd 12:9 | Unsupported_Kd 12:13")] // cn-enum-v: V, the limit until the owner's case is a view of its own, fail-first: a payload applies the binder
     [InlineData("enum Box<s2/U>\n    s2 is owner or ref\n    A(s2/U)\n    B\nfunc k<s/T>(z: s/T, x: Box<s/(ref/(ref/i32 during b) during a) during c>) -> i32\n    s is owner or ref\n    return match x@move\n        .A(let o) => 4\n        .B => 5\n", "")] // V, guard: a payload takes the argument whole
     [InlineData("enum Box<s2/U>\n    s2 is owner or ref\n    A(U)\n    B\nfunc k<s/T>(z: s/T, x: Box<s/(ref/(ref/i32 during b) during a) during c>) -> ref/(ref/i32 during b) during a\n    s is ref\n    return match x@move\n        .A(let o) => o\n        .B => $abort(\"no\")\n", "")] // V, guard: one case, one split
+    [InlineData("func kind<X>() -> i32 => 0\nfunc g<s2/U>(w: s2/U, n: i32 = kind<U>()) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move)\n", "Unsupported_Kd 7:12")] // df-size-v: V, the limit until the owner's case is a view of its own, guard: a default names the target (its caller's copy gave the ref case's value)
+    [InlineData("func kind<X>() -> i32 => 0\nfunc size<s3/X>(x: ref/(s3/X), m: i32 = kind<X>()) -> i32\n    s3 is owner or ref\n    return m\nfunc g<s2/U>(w: s2/U, n: i32 = size(w@ref)) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move)\n", "Unsupported_Kd 10:12")] // df-nest-v: V, the limit, fail-first: a call in the default omits a default that names its own target; the call alone states its solved arguments
+    [InlineData("func kind<X>() -> i32 => 0\nfunc g<s2/U>(w: s2/U, n: i32 = label q: do\n    let m = kind<U>()\n    exit to q m\n) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move)\n", "Unsupported_Kd 10:12")] // df-do-v: V, the limit, fail-first: a local's initializer in the default
+    [InlineData("func kind<X>() -> i32 => 0\nfunc g<s2/U>(w: s2/U, n: i32 = [\"a\": kind<U>()][\"a\"]) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move)\n", "Unsupported_Kd 7:12")] // dx-dict-v: V, the limit, fail-first: a Dictionary literal's entry in the default
+    [InlineData("func kind<X>() -> i32 => 0\nfunc kindw<s3/X>(x: ref/(s3/X)) -> i32\n    s3 is owner or ref\n    return kind<X>()\nfunc g<s2/U>(w: s2/U, n: i32 = kindw(w@ref)) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move)\n", "")] // df-body-v: V, guard: the default's callee reads its target in its body alone, an instance of its own
+    [InlineData("func kind<X>() -> i32 => 0\nfunc whole<s3/X>(x: ref/(s3/X), m: i32 = 4) -> i32\n    s3 is owner or ref\n    return m\nfunc g<s2/U>(w: s2/U, n: i32 = whole(w@ref)) -> i32\n    s2 is owner or ref\n    return n\nfunc k<s/T>(z: s/T, w: s/(ref/string during a)) -> i32\n    s is owner or ref\n    return g(w@move)\n", "")] // dx-whole-v: V, guard: the default's callee takes the argument whole and its own default reads nothing
+    [InlineData("group Fn\n    public func kind<X>() -> i32 => 0\nstruct Box<s2/U>\n    s2 is owner or ref\n    public let m: i32 = Fn.kind<U>()\nfunc k<s/T>(z: s/T, x: Box<s/(ref/string during a) during c>) -> i32\n    s is owner or ref\n    return x.m\n", "")] // dx-field-v: V, guard: a Field's initializer is built in its constructor's own instance
     public void ACaseDependentSplitIsLimitedWhereTheDeclarationReadsIt(string source, string records)
         => Assert.Equal(records, Records(source));
+
+    // PLAN G2158: a query whether a declaration reads its slot's split walks each declaration once, so a ring of 64, each holding the next,
+    // costs 64 walks; a walk per path meets 2^64 of them (a hang the runner's timeout reports).
+    [Theory]
+    [InlineData("", "")] // V: no declaration of the ring reads the split
+    [InlineData("    public let r: Option<U>\n", "Unsupported_Kd 194:24")] // I: the last one does
+    public void ARingOfDeclarationsIsWalkedOnce(string last, string records)
+    {
+        const int Size = 64;
+        var source = new StringBuilder();
+        for (var i = 0; i < Size; i++)
+        {
+            source.Append($"struct L{i}<s2/U>\n    s2 is owner or ref\n    public var next: Option<obj/L{(i + 1) % Size}<s2/U>>\n");
+        }
+
+        source.Append(last).Append("func k<s/T>(z: s/T, x: L0<s/(ref/string during a) during c>) -> i32\n    s is owner or ref\n    return 4\n");
+        Assert.Equal(records, Records(source.ToString()));
+    }
 
     private static string Records(string source)
         => string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2))));
