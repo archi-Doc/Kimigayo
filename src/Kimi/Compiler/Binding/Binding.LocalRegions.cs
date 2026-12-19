@@ -3791,7 +3791,8 @@ public sealed partial class Binding
     // slot of `variable`, fixes, from its case-free request's `candidate`, or null with none. Where the variable is equal to a `var` region
     // with no borrow, so in every case (VarEqual): that region, which is one variable with it and takes its positions. Where the variable
     // reads its lower bounds in the case with no borrow: the request's two ends where they are one Origin, else the located
-    // limit (RegionLimit). Where it reads its upper bounds there: LetValue.
+    // limit (RegionLimit), also where it is a `var` region in a case with a borrow alone, which no proof here compares with that end. Where
+    // it reads its upper bounds there: LetValue.
     private BoundOrigin? LetCandidate(BoundOrigin member, int variable, Koto? body, (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) candidate)
     {
         var every = this.EveryBorrow(member.Binder!); // the case with every pair binder a borrow (0: none in scope); 0 is the one with none
@@ -3808,7 +3809,8 @@ public sealed partial class Binding
 
         if (candidate.Value is null)
         {
-            return !every.IsNone && this.VarCandidate(member, variable, body, CaseSet(every, BorrowPattern.None)).Value is not null ? this.ValuedInSomeCase(member) : null;
+            return every.IsNone || this.VarCandidate(member, variable, body, CaseSet(every, BorrowPattern.None)).Value is null ? null
+                : this.CaseStrongest(member, variable, body, this.CaseSet(member, variable, body, BorrowPattern.None)) is null ? this.ValuedInSomeCase(member) : this.RegionLimit(member);
         }
 
         return ReferenceEquals(candidate.Value, candidate.Every) ? candidate.Value : this.RegionLimit(member);
