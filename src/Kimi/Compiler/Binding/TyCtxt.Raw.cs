@@ -103,7 +103,7 @@ internal sealed partial class TyCtxt
     // Holdings' step (review N12). The key holds Types only (PlaceKey.Through, a layer Type as every MIR Type is), so MIR reads no Origin
     // from it but through the readers the raw Origin role ratchet covers (review N14). False at Binding's Limit. Total over what Binding accepts, a function of the key, allocating nothing warm. Must not decide a pun
     // (A5's), read a call's arguments or solved Origins, or test a Type's Kind or Semantics to restrict a form.
-    internal bool OwnLayers(PlaceKey at, ReadOnlySpan<PairCase> cases, List<OwnLayer> into) => binding.OwnLayers(at, cases, into);
+    internal bool OwnLayers(PlaceKey at, PairCase[] cases, List<OwnLayer> into) => binding.OwnLayers(at, cases, into);
 
     // SPEC 15.6.4 (PLAN G935, C-370): the Type that names the Reached entry of the storage past a layer of `output`, at `key`, its
     // Place on the called function's parameter path (TyCtxt.ParameterKey and the keys OwnLayers gives past

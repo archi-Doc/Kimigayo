@@ -222,6 +222,12 @@ public partial class LocalRegionInferenceTest
         { "owned-join", "func st<T>(x: ref/T during static) -> i32 => 0\nunsafe func f<P>(p: raw/P, c: bool{z}) -> i32\n    unsafe\n        var t = if c => (*p)@ref else => (*p)@ref\n        return st(t)\n", ", z: ref/P during static", "UnprovenOriginRelation_Kd: return st(t)" },
         { "owned-closure", "func of<T>(x: ref/T during q) -> ref/i32 during q => $abort(\"of\")\nunsafe func f<P>(x: ref/i32, p: raw/P{z}) -> ref/i32 during x\n    unsafe\n        let t = (*p)@ref\n        let k = func [t] () => of(t)\n        return k()\n", ", z: ref/P during x", "UnprovenOriginRelation_Kd: return k()" },
 
+        // The same over a projection's atom, which the local's region keeps whole (PLAN G2422, G2439), one that names an Origin included: the
+        // local's Type names that Origin itself (PLAN G2414).
+        { "projection-argument-var", "contract K\n    associate X(step)\nfunc at<T>(x: ref/T during static) -> i32 => 0\nunsafe func f<P>(p: raw/(P.(K).X(a)), x: ref/i32 during a{z}) -> i32\n    P is K\n    unsafe\n        var t = (*p)@ref\n        return at(t)\n", ", z: ref/P.(K).X(a) during static", "UnprovenOriginRelation_Kd: return at(t)" },
+        { "projection-var", "contract K\n    associate Y\nfunc st<T>(x: ref/T during static) -> i32 => 0\nunsafe func f<P>(p: raw/P.(K).Y, c: bool{z}) -> i32\n    P is K\n    unsafe\n        var t = (*p)@ref\n        return st(t)\n", ", z: ref/P.(K).Y during static", "UnprovenOriginRelation_Kd: return st(t)" },
+        { "projection-closure", "contract K\n    associate Y\nfunc of<T>(x: ref/T during q) -> ref/i32 during q => $abort(\"of\")\nunsafe func f<P>(x: ref/i32, p: raw/P.(K).Y{z}) -> ref/i32 during x\n    P is K\n    unsafe\n        let t = (*p)@ref\n        let k = func [t] () => of(t)\n        return k()\n", ", z: ref/P.(K).Y during x", "UnprovenOriginRelation_Kd: return k()" },
+
         // No raw Borrow: a call owes the solution of its own slot that only a Function Type's input gives (SPEC 15.3.4; OwesSolution; PLAN G2439).
         { "owned-solution", "struct Sink<T>\n    public let g: (T) -> i32\n    public init(g: (T) -> i32) => self.g = g@move\nfunc f<P>(g: (ref/P during static) -> i32{z}) -> i32\n    let s = Sink.init(g@move)\n    return 0\n", ", y: ref/P during static", "UnprovenOriginRelation_Kd: let s = Sink.init(g@move)" },
 

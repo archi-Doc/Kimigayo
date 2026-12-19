@@ -24,9 +24,10 @@ namespace Kimi.Compiler;
 // struct's Fields and base, an enum's payloads, a Closure's environment bindings and what a `during self` layer admits, Admitted; never
 // what lies past a raw layer stating no Origin, which is no borrow, SPEC 15.6.4), the layer of a borrow, pair or raw layer, an abstract
 // part and a callable. What a part hides (an abstract part's storage; what a value a `during self` layer's AnyOf content holds may refer
-// to) is the Abstract storage, written wherever an input's walk meets the part (StorageAt.HiddenWritable), whether or not the part is a
+// to) is the Abstract storage, written wherever an input's walk meets the part (HiddenWritable), whether or not the part is a
 // position (PLAN G963). Past an exclusive borrow, pair layer admitting one or UniqSlice lies another storage; past a shared one, what a
-// stored value brings (Content targets) but no position. Each state emits once and is walked
+// stored value brings (Content targets) but no position there: its parts are positions of a storage of their own, as the result's are (Whole,
+// StoredWalk; PLAN G2641). Each state emits once and is walked
 // from the shallowest depth it is met at (Enters), so the walk names every storage past the root within the bound, whatever route meets
 // a state first; a Type whose storage is past Binding's limits (a growing recursive Type) is the Limit. A state is StorageAt less the
 // layer above (BU-108): that layer decides only whether the next one joins a path (Related), and a layer left out is one the premise
@@ -74,11 +75,157 @@ public sealed partial class Binding
     private readonly Dictionary<BoundType, int> storageResultSeen = new(ReferenceEqualityComparer.Instance); // ResultLeaves' walk: the Types met, once each (value 0).
     private readonly List<(HoldAt At, int Storage)> storageHolds = new();
     private readonly List<BoundType> storageHidden = new();
+    private readonly List<(BoundType Referent, StorageAt At)> storageStored = new(); // Where the walk stopped at a shared layer of a value stored at a position (Past): StoredWalk goes on there.
+    private readonly List<(int Slot, int Carried)> storageCarried = new(); // Per storage that holds such a value, the one of what that value carries (StoredWalk), joined into it (Storages).
     private readonly List<(BoundType? Type, PairCase[] Cases)> retentionHolders = new(); // The holders the output walks name, per computation (HolderCarries): an Own root's Type, null for the Abstract storage, each with its view's cases.
     private readonly List<(int Node, bool States)> retentionOwnNodes = new();
     private readonly List<int> retentionOccurrences = new();
     private readonly HashSet<(BoundType Type, bool Callable)> retentionOccurred = new();
     private readonly List<Hold> retentionHeld = new(); // HeldRun's runs, a stack: each caller reads its run and removes it.
+
+    // SPEC 8.2.3, 8.15.1, 8.15.2 (PLAN G2447): a Type as a retention view reads it, the one former: the form that the premises of the scope in
+    // whose terms it is written give it, then the view's cases. The instantiated reading's Types are written in the terms of the scope that
+    // wrote the instance's arguments (RetentionView.Premises, TyCtxt.InstanceScope's answer), the kept reading's in the callee's own (Viewed,
+    // which keeps two own abstract Types that a premise identifies apart). A Type is formed where it enters a walk, as an input, a result or a
+    // stored part; below it a component is read in the cases alone (RetentionType).
+    internal BoundType InView(BoundType type, RetentionView view)
+    {
+        if (view.Premises is { } premises && type.HasAbstractPart)
+        {
+            type = view.Whose != ShownTypes.Kept ? this.CalleeForm(this.CallableContractType(type, premises), view) : HasTypeIdentity(premises) ? this.Viewed(type, out _)! : type;
+        }
+
+        return this.CaseType(type, view.Cases);
+    }
+
+    // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521): the identities that a contract of `callee` can meet, with the forms that they give the abstract Types
+    // of its instance `types`; the one producer for every reading of an instance.
+    // Scopes: the constraint scope of `callee` and each that encloses it (its declaring Type's or Contract's, an enclosing function's), never
+    // the caller's, which is `premises` (TyCtxt.InstanceScope) and reads the images alone.
+    // Callables: any with a declaration and a substitution (TyCtxt.InstanceView's callers): a function, an accessor or a `drop` (visible, virtual
+    // or a requirement) under its call's Subst, an Item's function under SubstOfItem, a Closure under its context, its definition's Types being
+    // `stated`. Null for one with no substitution, whose Types are its own (InView forms them in its own scope), and where those scopes identify
+    // no Type. A Function value and an abstract F have no declaration; their signature is in the terms of the scope that hands them.
+    // Identities: each Type-identity fact of the scopes, then each abstract Type that the contract states with its form there
+    // (CallableContractType), since what `T is C` supplies applies to every projection a query needs, however deep, and no list of facts holds
+    // it. A contract states its own Types (`stated`: its inputs, its result, the signatures of what it hands), the facts' sides, each part that
+    // one of them stores (to StorageBound, and none of a Type past its storage's Limit) and what a form shows, at any depth.
+    // The call proves an identity whatever Origins its solve fixes: the caller's `W.(Fam).View(c)` is another application than the instance's
+    // `W.(Fam).View(o1)`, and no premise of the caller names o1. So each side is read in the callee's scope, where it is written, and its
+    // image in `premises`. The images are one Type, so they are one at each same place below a common constructor too: an abstract part is
+    // bound to what stands there (Bind), and CalleeForm follows the bindings. Each Type is bound to its form, which is one for a class of the
+    // callee's scope, never a fact's side to the other: `X.(Fam).View(z)` and `X.(Fam).View(a)` differ in an Origin alone, which no fit of an
+    // abstract part tells apart, so a position that became the second would hold the first.
+    internal CalleeForms? CalleeFormsOf(Koto callee, ReadOnlySpan<BoundType> stated, Subst? types, BindingScope premises)
+    {
+        var own = this.ConstraintScope(callee);
+        if (types is null || !HasTypeIdentity(own))
+        {
+            return null;
+        }
+
+        var forms = new CalleeForms(types);
+        var (walk, seen) = (new List<(BoundType Type, int Depth)>(), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
+        var met = new HashSet<(BoundType, BoundType)>();
+        for (var scope = own; scope is not null; scope = scope.Parent)
+        {
+            for (var i = 0; scope.Constraints is { } constraints && i < constraints.IdentityFacts.Count; i++)
+            {
+                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.IdentityFacts[i].RequiredType!);
+                forms.Identities.Add((subject, required));
+                State(subject, 0);
+                State(required, 0);
+            }
+        }
+
+        foreach (var type in stated)
+        {
+            State(type, 0);
+        }
+
+        for (var i = 0; i < walk.Count; i++)
+        {
+            var (type, depth) = walk[i];
+            if (type.IsAbstractType && this.CallableContractType(type, own) is var form && !ReferenceEquals(form, type))
+            {
+                forms.Identities.Add((type, form));
+                Bind(Image(type), Image(form));
+                State(form, depth);
+            }
+
+            for (var k = 0; k < type.Components.Count; k++)
+            {
+                State(type.Components[k], depth);
+            }
+
+            if (!AdtDef.IsStruct(type) && !AdtDef.IsEnum(type))
+            {
+                continue;
+            }
+
+            if (depth == StorageBound || !this.Readable(type, this.PrepareTypeStorage(type)))
+            {
+                forms.Past.Add(type); // As HeldRun reads a struct's or enum's storage: none past its Limit.
+                continue;
+            }
+
+            var start = this.retentionHeld.Count;
+            this.StoredHoldings(type, null, this.retentionHeld);
+            for (var k = start; k < this.retentionHeld.Count; k++)
+            {
+                State(this.retentionHeld[k].Part, depth + 1);
+            }
+
+            this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
+        }
+
+        return forms;
+
+        void State(BoundType? type, int depth)
+        {
+            if (type is { HasAbstractPart: true } && seen.Add(type))
+            {
+                walk.Add((type, depth));
+            }
+        }
+
+        void Bind(BoundType? image, BoundType? form)
+        {
+            (image, form) = (Bound(image), Bound(form));
+            if (image is null || form is null || ReferenceEquals(image, form) || !(image.HasAbstractPart || form.HasAbstractPart))
+            {
+                return;
+            }
+
+            if (image.IsAbstractType || form.IsAbstractType)
+            {
+                forms.Forms.Add(image.IsAbstractType ? image : form, image.IsAbstractType ? form : image);
+            }
+            else if (Same(image, form) && met.Add((image, form)))
+            {
+                for (var i = 0; i < image.Components.Count; i++)
+                {
+                    Bind(image.Components[i], form.Components[i]);
+                }
+            }
+        }
+
+        BoundType? Bound(BoundType? type)
+        {
+            while (type is not null && forms.Forms.TryGetValue(type, out var form))
+            {
+                type = form;
+            }
+
+            return type;
+        }
+
+        BoundType? Image(BoundType type) => this.Instantiated(type, types) is { } image ? this.CallableContractType(image, premises) : null;
+    }
+
+    // Whether a view can give an abstract Type a form: a premise of its scope identifies Types, or the callee's identities left one bound.
+    private static bool GivesForms(in RetentionView view)
+        => view.Premises is { } premises && (view.Callee is { Forms.Count: > 0 } || HasTypeIdentity(premises));
 
     // An abstract part a carrier stands for: a Type parameter that is no pair layer, or a pair's target (RetentionWalk's carriers).
     private static bool IsCarrier(BoundType type)
@@ -129,6 +276,10 @@ public sealed partial class Binding
         this.storageOwn.Clear();
         this.storageHolds.Clear();
         this.storageHidden.Clear();
+        this.storageStored.Clear();
+        this.storageCarried.Clear();
+        this.storageResultLeaves.Clear();
+        this.storageResultSeen.Clear();
     }
 
     // The storage walk from input j's value (DECISIONS R4-M154): the value itself is the callee's, not storage; what its first exclusive
@@ -187,7 +338,7 @@ public sealed partial class Binding
         {
             if (!met)
             {
-                var past = this.BodyRun(type, at.Written, at.Holder, this.retentionViews.Instantiated.Cases, out _);
+                var past = this.BodyRun(type, at.Written, at.Holder, this.retentionViews.Instantiated, out _);
                 if (!this.Asks(at, past))
                 {
                     this.storageSeen.Remove(visit); // Past the bound, asking nothing (Asks): no state.
@@ -201,21 +352,22 @@ public sealed partial class Binding
 
         var layer = met ? seen.Layer : -1; // `seen` is read no more: the walk below inserts.
         var (named, bound) = (false, this.Parametric(at.Signature));
-        var run = this.BodyRun(type, at.Written, at.Holder, this.retentionViews.Instantiated.Cases, out var complete);
+        var run = this.BodyRun(type, at.Written, at.Holder, this.retentionViews.Instantiated, out var complete);
         this.retentionLimit |= !complete && at.Storage != NoStorage;
         var step = this.VisitStep(type, run); // Once per visit, before the position: Position, Reach and RawReach read it.
         var reads = at.Targets >= 0 ? this.Reads(type, run) : PositionReads.Any;
+        var whole = this.Whole(at.Storage);
         if (at.Targets >= 0)
         {
             named = this.Position(environment, type, at, step, reads);
-            if (at.Storage != ResultStorage && !bound)
+            if (!whole && !bound)
             {
                 this.storageHolds.Add((new(type, at.Written, at.Holder, at.Signature), at.Storage)); // A hidden binding's layers add no reach (SPEC 15.6.4).
             }
 
             // The root of a binding of the callee's kept Type in this storage; in the result's, where the result holds it by value or a
             // node names it (ResultLeaves: past its own borrow or raw layer the result lends a referent or pointee, K2).
-            if (bound && !at.Bound && (named || at.Storage != ResultStorage || this.storageResultSeen.ContainsKey(type)))
+            if (bound && !at.Bound && (named || !whole || this.storageResultSeen.ContainsKey(type)))
             {
                 this.storageBound.Add((at.Storage, at.Signature!, type));
             }
@@ -226,7 +378,7 @@ public sealed partial class Binding
         // of its own (SPEC 15.6.4 route 2; PLAN G963, DECISIONS BU-225). So the Abstract storage's positions; at a position the hold above
         // fills it with what a value stored there brings, elsewhere the part takes rule 3's fill alone (storageHidden): its own value is
         // not written. A part that the use's premises make Copy hides none (CopyPart).
-        var hides = at.HiddenWritable && Abstract(type) && !this.CopyPart(environment, type);
+        var hides = this.HiddenWritable(at) && Abstract(type) && !this.CopyPart(type);
         if (hides)
         {
             this.AbstractPositions(environment, type);
@@ -237,14 +389,14 @@ public sealed partial class Binding
             this.storageHidden.Add(type);
         }
 
-        if (bound && !at.Bound)
+        if (bound && !at.Bound && !whole)
         {
             this.storageKept.Add(at.Signature!); // Entered at any position, written or not (a by-value input's part included).
         }
 
         at = at with { Bound = bound, Source = at.Source with { Shared = at.Source.Shared || (source && this.Steps(run, HoldStep.Shared)) } };
 
-        if (at.Targets >= 0 && !named && this.Leaf(type, run) && (at.Storage != ResultStorage || this.storageResultLeaves.Contains(type)))
+        if (at.Targets >= 0 && !named && this.Leaf(type, run) && (!whole || this.storageResultLeaves.Contains(type)))
         {
             this.storagePositions.Add((at.Storage, -1, type, at.Signature, RetentionUntie.None, reads, at.NoAccess)); // A part that names no Origin (PLAN G935 R1.2).
         }
@@ -263,12 +415,11 @@ public sealed partial class Binding
     // layer lies below a shared borrow, through which nothing is written, or past a raw layer, which adds no reach, so the part reaches no
     // storage that a call may write; its own slot stays a position. Asked of the part itself, never of the Type that carries it (a carrier
     // that is Copy may have a projection that is not). An abstract part is Copy only by a premise, so its rows alone are read (FirstRows): no
-    // Type is formed, and a limit they were cut at leaves the part as it was. The premises are those the computation's Types are read under
-    // (TyCtxt.InstanceScope; PLAN G2606), the scope that wrote the part: the instantiated view's, or an erased signature's, which has no
-    // view, its environment's. So a callable gives one answer where it is called and where it is handed.
-    private bool CopyPart(OriginPremiseEnvironment environment, BoundType part)
+    // Type is formed, and a limit they were cut at leaves the part as it was. The premises are those of the scope that wrote the part
+    // (retentionWriter), so a callable gives one answer where it is called and where it is handed.
+    private bool CopyPart(BoundType part)
     {
-        var classes = this.FirstRows(part, this.retentionViews.Instantiated.Premises ?? environment.At.Scope(this), this.retentionCopyRows);
+        var classes = this.FirstRows(part, this.retentionWriter!, this.retentionCopyRows);
         var copy = RowsRefine(this.retentionCopyRows, this.Library.Copy, classes);
         this.retentionCopyRows.Clear();
         return copy;
@@ -393,7 +544,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var arguments = at.HiddenWritable ? AnyOfOrigins(this.retentionHeld[i].Holder!) : [];
+            var arguments = this.HiddenWritable(at) ? AnyOfOrigins(this.retentionHeld[i].Holder!) : [];
             for (var j = 0; j < arguments.Count; j++)
             {
                 var node = this.PremiseNode(environment, arguments[j]);
@@ -409,17 +560,18 @@ public sealed partial class Binding
     }
 
     // What a layer refers to. For the output fold: the storage past it where the call may write through it (the root from before the
-    // root), and the result's own past any layer (a result carries its whole Type); else, below a position (`targets`, its storage; -1
-    // below none), only what a value stored there brings. For the input fold: what a source goes through the layer to (Through, `layer`
-    // its node, -1 for none). The storage it walks past the layer, -1 for none.
+    // root), and a whole storage's own past any layer (Whole: a value carries its whole Type); else, below a position (`targets`, its storage;
+    // -1 below none), what a value stored there brings, whose parts StoredWalk walks. For the input fold: what a source goes through the
+    // layer to (Through, `layer` its node, -1 for none). The storage it walks past the layer, -1 for none.
     private int Past(OriginPremiseEnvironment environment, BoundType referent, int targets, bool written, int layer, StorageAt at)
     {
         var past = -1;
-        if (at.Storage != NoStorage && (written || at.Storage == ResultStorage))
+        var whole = this.Whole(at.Storage);
+        if (at.Storage != NoStorage && (written || whole))
         {
             past = at.Storage switch
             {
-                ResultStorage => ResultStorage,
+                _ when whole => at.Storage,
                 < 0 => OwnStorage,
                 _ => this.StorageOf(this.Parametric(at.Signature) ? at.Signature! : referent), // The callee's kept T: its own entry (PLAN G935 R1.2).
             };
@@ -434,11 +586,43 @@ public sealed partial class Binding
         else if (targets >= 0)
         {
             this.Targets(environment, referent, targets, at.Signature, PositionReads.Any);
+            this.storageStored.Add((referent, at));
         }
 
         this.Through(environment, referent, layer, at);
         return past;
     }
+
+    // What the values that a call stores at an output's positions carry past their shared layers (storageStored), for the rows alone
+    // (RetentionRows; PLAN G2641): per storage that holds one, a storage of its own, read as the result's is (Whole), since a stored value
+    // carries its whole Type as a result does (SPEC 15.6.4); Storages joins it into the slot's (JoinCarried). SPEC 15.5's rows need none: they
+    // ask what is lent exclusively, and past a shared layer nothing is.
+    private void StoredWalk(OriginPremiseEnvironment environment)
+    {
+        foreach (var stored in this.storageStored)
+        {
+            var at = stored.At;
+            if (!this.storageCarried.Exists(x => x.Slot == at.Storage))
+            {
+                this.storageCarried.Add((at.Storage, this.storageTypes.Count));
+                this.storageTypes.Add(null);
+            }
+
+            this.StorageWalk(environment, stored.Referent, at with { Storage = this.storageCarried.Find(x => x.Slot == at.Storage).Carried, NoAccess = true });
+        }
+    }
+
+    // Whether a storage is what a value carries, past every layer of its Type, and none of it storage that the call writes: the result's, or
+    // what the values stored in a slot carry (StoredWalk; the one storage of no Type past the fixed ones).
+    private bool Whole(int storage) => storage == ResultStorage || (storage > ResultStorage && this.storageTypes[storage] is null);
+
+    // Whether what a part hides (an abstract part's storage, what a value an AnyOf content holds may refer to) is storage the call may
+    // write: in every state of an output's walk from a storage the call writes (an input's, or the result's walked as an Own root,
+    // ResultWrites, kept for its Limit and `deep` reads alone until the main result walk publishes every bound root of the result:
+    // PLAN open issue, F's RC-F18 item 2), which meets none past a shared layer, whether or not the part is a position (SPEC 15.6.4 route 2;
+    // PLAN G963, DECISIONS BU-225); never in a whole storage's walk (Whole) or an input fold's. The atom walk states the same condition
+    // (RetentionAtom.HiddenWritable), and a handed callable's write test reads it per layer (HiddenWritableBelow, WriteWalk).
+    private bool HiddenWritable(in StorageAt at) => at.Storage != NoStorage && !this.Whole(at.Storage);
 
     // A value's parts held by value (StorageWalk; `run`, its entries; HeldByValue, which meets an rc or arc payload in the input fold only,
     // Reach), walked in the same state with the Type each part's declaration writes there and the instance holding it; a Type argument,
@@ -446,7 +630,7 @@ public sealed partial class Binding
     // array among them, is walked as any part, its content read past it (RawReach).
     private void Parts(OriginPremiseEnvironment environment, BoundType type, StorageAt at, HeldRange run)
     {
-        var declared = this.DeclaredRun(at.Signature, type, run, this.retentionViews.Kept.Cases);
+        var declared = this.DeclaredRun(at.Signature, type, run, this.retentionViews.Kept);
         for (var i = run.Start; i < run.End; i++)
         {
             var part = this.retentionHeld[i];
@@ -458,7 +642,7 @@ public sealed partial class Binding
                 {
                     Written = part.Written, Holder = holder, Depth = at.Depth + 1, Signature = signature, NoAccess = at.NoAccess || part.Step == HoldStep.Loan,
                 };
-                if (at.Storage > ResultStorage && this.Parametric(signature) && !this.Parametric(at.Signature))
+                if (at.Storage > ResultStorage && !this.Whole(at.Storage) && this.Parametric(signature) && !this.Parametric(at.Signature))
                 {
                     below = below with { Storage = this.StorageOf(signature!) }; // The T part of a mixed storage: its own entry (PLAN G935 R1.2).
                 }
@@ -467,7 +651,7 @@ public sealed partial class Binding
             }
             else if (part.Step == HoldStep.Loan && part.Part is { } argument)
             {
-                var held = this.HeldRun(argument, null, null, this.retentionViews.Instantiated.Cases, out _);
+                var held = this.HeldRun(argument, null, null, this.retentionViews.Instantiated, out _);
                 var reads = this.LayerReads(held);
                 this.retentionHeld.RemoveRange(held.Start, held.End - held.Start);
                 this.Targets(environment, argument, at.Targets, at.Signature, reads);
@@ -548,7 +732,7 @@ public sealed partial class Binding
             return;
         }
 
-        var run = this.BodyRun(type, null, null, this.retentionViews.Instantiated.Cases, out _);
+        var run = this.BodyRun(type, null, null, this.retentionViews.Instantiated, out _);
         var leaf = true;
         for (var i = run.Start; i < run.End; i++)
         {
@@ -859,7 +1043,7 @@ public sealed partial class Binding
     // admitting only borrows, a Slice or a UniqSlice).
     private bool Refers(BoundType type)
     {
-        var run = this.HeldRun(type, null, null, this.retentionViews.Instantiated.Cases, out _);
+        var run = this.HeldRun(type, null, null, this.retentionViews.Instantiated, out _);
         var refers = run.End > run.Start;
         for (var i = run.Start; refers && i < run.End; i++)
         {
@@ -922,15 +1106,15 @@ public sealed partial class Binding
         => this.AtomNode(environment, new(CallRetention.ResultOutput, null, Writable: false, null, carrier, null));
 
     // The producer of every retention walk's entries: a Type's entries (Holdings) as a run on retentionHeld, a stack: its caller reads it
-    // and removes it, each entry read in the view `cases` (CaseEntries). At Binding's Limit, none, and false: the verdict of a struct's or
-    // enum's storage is asked here, its one reader (PLAN G1854). Pure in its parameters: it reads no retentionViews and sets no
-    // retentionLimit.
-    private HeldRange HeldRun(BoundType type, BoundType? written, BoundType? holder, ReadOnlySpan<PairCase> cases, out bool complete)
+    // and removes it, each entry read in `view` (ViewEntries). At Binding's Limit, none, and false:
+    // the verdict of a struct's or enum's storage is asked here, its one reader (PLAN G1854). Pure in its parameters: it reads no
+    // retentionViews and sets no retentionLimit.
+    private HeldRange HeldRun(BoundType type, BoundType? written, BoundType? holder, RetentionView view, out bool complete)
     {
         var start = this.retentionHeld.Count;
         complete = !this.Holdings(type, written, holder, this.retentionHeld) || this.Readable(type, this.PrepareTypeStorage(type));
         this.retentionHeld.RemoveRange(start, complete ? 0 : this.retentionHeld.Count - start);
-        this.CaseEntries(this.retentionHeld, start, cases);
+        this.ViewEntries(start, view);
         return new(start, this.retentionHeld.Count);
     }
 
@@ -940,7 +1124,7 @@ public sealed partial class Binding
     // Compose's links too.
     private HeldRange FormRun(BoundType type, RetentionView view, out bool complete)
     {
-        var run = this.HeldRun(type, null, null, view.Cases, out complete);
+        var run = this.HeldRun(type, null, null, view, out complete);
         if (view.Premises is { } premises)
         {
             this.PremiseForms(type, premises, this.retentionPremiseForms);
@@ -956,22 +1140,78 @@ public sealed partial class Binding
     }
 
     // HeldRun of a value a contract reads as its body sees it (BodySees); a Closure whose environment does not substitute is the Limit.
-    private HeldRange BodyRun(BoundType type, BoundType? written, BoundType? holder, ReadOnlySpan<PairCase> cases, out bool complete)
+    private HeldRange BodyRun(BoundType type, BoundType? written, BoundType? holder, RetentionView view, out bool complete)
     {
         var sees = this.BodySees(type);
         this.retentionLimit |= sees is null;
-        return this.HeldRun(sees ?? type, written, holder, cases, out complete);
+        return this.HeldRun(sees ?? type, written, holder, view, out complete);
     }
 
-    // HeldRun's sibling over a struct's or enum's stored entries (StoredHoldings), appended to retentionHeld and read in `cases`
-    // (CaseEntries); false at Binding's Limit.
-    private bool StoredRun(BoundType type, BoundType? holder, ReadOnlySpan<PairCase> cases)
+    // HeldRun's sibling over a struct's or enum's stored entries (StoredHoldings), appended to retentionHeld and read in `view`
+    // (ViewEntries); false at Binding's Limit.
+    private bool StoredRun(BoundType type, BoundType? holder, RetentionView view)
     {
         var start = this.retentionHeld.Count;
         this.StoredHoldings(type, holder, this.retentionHeld);
         var complete = this.Readable(type, this.PrepareTypeStorage(type));
-        this.CaseEntries(this.retentionHeld, start, cases);
+        this.ViewEntries(start, view);
         return complete;
+    }
+
+    // A Type with each part that the view's premises leave abstract in the form that the callee's identities give it (CalleeForms.Forms, which
+    // keeps each answer, so a part that a Type holds many times is formed once); a projection whose subject takes one is asked of the premises again.
+    private BoundType CalleeForm(BoundType type, RetentionView view)
+    {
+        if (view.Callee is not { Forms: { Count: > 0 } forms } || !type.HasAbstractPart)
+        {
+            return type;
+        }
+
+        var bound = forms.TryGetValue(type, out var form);
+        if (ReferenceEquals(form, type) || (!bound && type.Components.Count == 0))
+        {
+            return type; // Formed already, or a Type parameter, which no interning shares (TyCtxt.Parameter).
+        }
+
+        forms[type] = type; // An identity that reaches itself ends here.
+        if (!bound)
+        {
+            var parts = new CalleeRewrite(this, view);
+            form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
+            if (!ReferenceEquals(form, type))
+            {
+                this.PrepareTypeStorage(form);
+                form = type.IsAbstractType ? this.CalleeForm(this.CallableContractType(form, view.Premises!), view) : form;
+            }
+        }
+        else
+        {
+            form = this.CalleeForm(form!, view);
+        }
+
+        return forms[type] = form;
+    }
+
+    // CalleeForm's rewrite of each part; an Origin stays as it is.
+    private readonly struct CalleeRewrite(Binding binding, RetentionView view) : IPartRewrite
+    {
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance) => origin;
+
+        public BoundType Part(BoundType part, OriginVariance variance) => binding.CalleeForm(part, view);
+    }
+
+    // A run's entries from `start` in `view` (HeldRun, StoredRun): each part as the view forms it (InView). An abstract entry's Part is the Type
+    // that was asked, read already; Written and Holder stay the declaration's.
+    private void ViewEntries(int start, RetentionView view)
+    {
+        this.CaseEntries(this.retentionHeld, start, view.Cases);
+        for (var i = start; view.Premises is not null && i < this.retentionHeld.Count; i++)
+        {
+            if (this.retentionHeld[i] is { Step: not HoldStep.Abstract, Part: { HasAbstractPart: true } part } entry)
+            {
+                this.retentionHeld[i] = entry with { Part = this.InView(part, view) };
+            }
+        }
     }
 
     // A component of a Type a computation's walk enters, read in the instance's view (the component loops' one reader; SPEC 8.15.2).
@@ -991,7 +1231,7 @@ public sealed partial class Binding
 
     // A part held by value that a write of the value writes: no rc or arc payload (HoldFlags.ReadOnly; SPEC 15.6.2: past a shared layer only
     // reads). The storage walk's leaves (Leaf, ResultLeaves), the key walk (OwnParts, OwnLayers), the write tests (WriteReach, FreshBelow),
-    // the raw sources' "through no shared layer" (StoredRawSources), an exclusive ask's fit (Holds) and the hold walk's Loan row read it.
+    // the raw sources' "through no shared layer" (StoredLayers), an exclusive ask's fit (Holds) and the hold walk's Loan row read it.
     private bool ByValue(BoundType type, in Hold entry) => this.HeldByValue(type, entry) && (entry.Flags & HoldFlags.ReadOnly) == 0;
 
     // A run of retentionHeld (HeldRun).
@@ -1022,14 +1262,6 @@ public sealed partial class Binding
         int Storage, bool Writable, BoundType? Written, BoundType? Holder, int Depth, SourceAt Source, RetentionUntie Untie,
         BoundType? Signature = null, bool Bound = false, bool NoAccess = false)
     {
-        // Whether what a part hides (an abstract part's storage, what a value an AnyOf content holds may refer to) is storage the call may
-        // write: in every state of an output's walk from a storage the call writes (an input's, or the result's walked as an Own root,
-        // ResultWrites, kept for its Limit and `deep` reads alone until the main result walk publishes every bound root of the result:
-        // PLAN open issue, F's RC-F18 item 2), which meets none past a shared layer, whether or not the part is a position (SPEC 15.6.4 route 2; PLAN G963,
-        // DECISIONS BU-225); never in the result's own walk (ResultStorage) or an input fold's. The atom walk states the same condition
-        // (RetentionAtom.HiddenWritable), and a handed callable's write test reads it per layer (HiddenWritableBelow, WriteWalk).
-        internal bool HiddenWritable => this.Storage is not (NoStorage or ResultStorage);
-
         // The storage a visit in this state names positions and targets of: the written storage of an output's walk, whose state is
         // entered once; -1 for none.
         internal int Targets => this.Writable && this.Storage >= 0 ? this.Storage : -1;

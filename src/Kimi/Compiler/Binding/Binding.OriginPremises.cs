@@ -11,6 +11,11 @@ public sealed partial class Binding
     // next environment; a deeper nesting means the construction depends on itself and is never a negative answer.
     private const int MaxOriginPremiseDepth = 16;
 
+    // The rules EqualOrigins' proof rests on none of: the result's premise, a Type identity's, an anchor's top reading, a local's rows, a region's
+    // value and a handed relation.
+    private static readonly OriginPremiseRules NotOfTypes = OriginPremiseRules.Of(OriginPremiseRule.Result).With(OriginPremiseRule.Identity).With(OriginPremiseRule.Anchor)
+        .With(OriginPremiseRule.LocalPlace).With(OriginPremiseRule.Value).With(OriginPremiseRule.Handed);
+
     // One reusable premise environment per active proof request (PLAN G74).
     private readonly List<OriginPremiseEnvironment> originPremiseEnvironments = new();
 
@@ -50,7 +55,7 @@ public sealed partial class Binding
 
     // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases `cases`
     // (CaseSet: a premise's Condition c as CaseSet(c, None), None every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
-    // region bound's is its entry's, LocalRegionBound), but retention's edges (Binding.Retention.cs: its carrier, layer and
+    // region bound's is its entry's, LocalRegionBound), but retention's edges (Binding.Retention.cs: its carrier and
     // erased-callable relations, one case-free family until PLAN G1801's fix, and AddRegionMeet's, each pattern of the view in one graph
     // until its removal condition), whose 0 is no contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose cases are CaseSet(None, j),
     // those where its binder j is no borrow) and retention's relations all write through it.
@@ -446,7 +451,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 (o757 2c-R; PLAN G2278): `types` is the call's substitution where a retention reads a callee's own scopes (Retains,
     // RetainsErased), null where the scopes are read as written: each fact's Types are instantiated as the callee's inputs are (TyCtxt.Apply,
     // its own Origins kept), and an abstract side's atom by what its image stores (OwnedAtomNode), so the edges are the ones its body assumes.
-    // The two images of an identity are one Type there (SPEC 8.2.3; PLAN G2515), so read in the instantiated view (RetentionForm), as the
+    // Its identities are then those of the instantiated view (CalleeFormsOf: a Contract premise supplies more than its scopes list).
+    // The two images of an identity are one Type there (SPEC 8.2.3; PLAN G2515), so read in the instantiated view (InView), as the
     // contract's own Types are, they have equal Origins at each same place (ConformanceArguments), which the meets of what each side stores
     // do not say: `T is (X, ref/i32 during a)` at `(Y, ref/i32 during c)` makes a and c one. The meets stay: they name the atoms of the
     // images as substituted, from which the law of an unresolved projection goes on (AddFormPremises). Equal Origins say what a position
@@ -465,38 +471,60 @@ public sealed partial class Binding
                 continue;
             }
 
-            foreach (var fact in constraints.Facts)
+            this.AddContractFacts(environment, constraints, from, types, OriginPremiseRule.Declaration);
+            for (var i = 0; types is null && i < constraints.IdentityFacts.Count; i++)
             {
-                if (fact is not { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } || HirTables.Symbol(contract.Declaration)?.Contract is not { } shape)
-                {
-                    continue;
-                }
+                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.IdentityFacts[i].RequiredType!);
+                this.IdentityPremises(environment, subject, required, from, null);
+                this.IdentityPremises(environment, required, subject, from, null);
+            }
+        }
 
-                var bounds = shape.AssociatedTypes.Count != 0 && IsBoundContractReference(contract);
-                if (!(shape.ImpliesOwned || bounds) || this.OwnedAtomNode(environment, subject, from, types) is not (>= 0 and var owned))
-                {
-                    continue;
-                }
+        if (types is null || this.retentionViews.Instantiated is not { Callee: { } callee } view)
+        {
+            return;
+        }
 
-                if (shape.ImpliesOwned)
-                {
-                    AddPremiseEdge(environment, owned, environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.Declaration, CaseSet(BorrowPattern.None, BorrowPattern.None));
-                }
+        foreach (var (type, form) in callee.Identities)
+        {
+            this.IdentityPremises(environment, type, form, from, callee.Types);
+            this.IdentityPremises(environment, form, type, from, callee.Types);
+            if (this.Instantiated(type, callee.Types) is { } image && this.Instantiated(form, callee.Types) is { } other)
+            {
+                this.ConformanceArguments(environment, this.InView(image, view), this.InView(other, view), OriginPremiseRule.Associated);
+            }
+        }
 
-                if (bounds && this.Instantiated(contract.Type!, types) is { } reference)
-                {
-                    this.AddStoredPremises(environment, reference, owned, OriginPremiseRule.Associated);
-                }
+        foreach (var past in callee.Past)
+        {
+            this.retentionPast.Add((this.Instantiated(past, callee.Types), view.Cases));
+        }
+    }
+
+    // The premises of the Contract facts of one Constraint scope (AddConstraintPremises), those of `Owned` under `rule`.
+    private void AddContractFacts(OriginPremiseEnvironment environment, ConstraintEnvironment constraints, Koto from, Subst? types, OriginPremiseRule rule)
+    {
+        foreach (var fact in constraints.Facts)
+        {
+            if (fact is not { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } || HirTables.Symbol(contract.Declaration)?.Contract is not { } shape)
+            {
+                continue;
             }
 
-            foreach (var fact in constraints.IdentityFacts)
+            var bounds = shape.AssociatedTypes.Count != 0 && IsBoundContractReference(contract);
+            if (!(shape.ImpliesOwned || bounds) || this.OwnedAtomNode(environment, subject, from, types) is not (>= 0 and var owned))
             {
-                this.IdentityPremises(environment, fact.Subject!, fact.RequiredType!, from, types);
-                this.IdentityPremises(environment, fact.RequiredType!, fact.Subject!, from, types);
-                if (types is not null && this.Instantiated(fact.Subject!, types) is { } subject && this.Instantiated(fact.RequiredType!, types) is { } required)
-                {
-                    this.ConformanceArguments(environment, this.RetentionForm(subject), this.RetentionForm(required), OriginPremiseRule.Associated);
-                }
+                continue;
+            }
+
+            if (shape.ImpliesOwned)
+            {
+                AddPremiseEdge(environment, owned, environment.Closure.Node(BoundOrigin.Static, out _), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+            }
+
+            if (bounds && this.Instantiated(contract.Type!, types) is { } reference)
+            {
+                this.AddStoredPremises(environment, reference, owned, OriginPremiseRule.Associated);
             }
         }
     }
@@ -572,17 +600,68 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's atom outlives the meet of what the
-    // projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. It takes each
-    // node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own projection is read in
-    // turn and a chain of n adds n edges. Its callers: the extraction, and R5's walks over the nodes that a request adds.
+    // projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. And SPEC 8.2.3:
+    // two projections that are one Type (EqualOrigins) have one atom, so `X(a)`'s outlives `X(b)`'s and the reverse where a == b is proven
+    // (PLAN G2414); each is compared with the atoms the graph named before it. It takes each node of the graph once, from the first one it was
+    // not applied to, the nodes it adds included, so a subject's own projection is read in turn and a chain of n adds n edges. Its callers:
+    // the extraction, R5's walks over the nodes that a request adds, and a body's oracle over the nodes its closures add (RelateAtoms).
     private void AddProjectionPremises(OriginPremiseEnvironment environment)
     {
-        for (var closure = environment.Closure; environment.Projections < closure.NodeCount; environment.Projections++)
+        var (closure, every) = (environment.Closure, CaseSet(BorrowPattern.None, BorrowPattern.None));
+        for (; environment.Projections < closure.NodeCount; environment.Projections++)
         {
-            if (closure.Origin(environment.Projections)?.Projection is { } projection)
+            var node = environment.Projections;
+            if (closure.Origin(node)?.Projection is not { } projection)
             {
-                this.AddMeetPremises(environment, environment.Projections, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
+                continue;
             }
+
+            this.AddMeetPremises(environment, node, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
+            for (var other = 0; projection.CarriesAnyOrigin && other < node; other++)
+            {
+                if (closure.Origin(other)?.Projection is { } earlier && ReferenceEquals(this.types.Erase(projection), this.types.Erase(earlier)) &&
+                    this.EqualOrigins(environment, projection, earlier))
+                {
+                    AddPremiseEdge(environment, node, other, OriginPremiseRule.Associated, every);
+                    AddPremiseEdge(environment, other, node, OriginPremiseRule.Associated, every);
+                }
+            }
+        }
+    }
+
+    // SPEC 8.2.3, 15.2.2 (PLAN G2414): whether each Origin of `a` is proven equal, in every case, to the one at its position in `b`, a Type equal
+    // to it modulo Origins (TyCtxt.Erase). The proof rests on the declared, the input and the associated premises alone: a request that sets
+    // another rule aside (NotOfTypes) would read it back through the atoms' edges, which are of rule Associated.
+    private bool EqualOrigins(OriginPremiseEnvironment environment, BoundType a, BoundType b)
+    {
+        if (ReferenceEquals(a, b))
+        {
+            return true;
+        }
+
+        var (x, y) = (this.PartsOf(a), this.PartsOf(b));
+        var equal = Proven(a.Origin, b.Origin);
+        for (var i = 0; equal && i < x.Origins.Count; i++)
+        {
+            equal = Proven(x.Origins[i], y.Origins[i]);
+        }
+
+        for (var i = 0; equal && i < x.Types.Count; i++)
+        {
+            equal = this.EqualOrigins(environment, x.Types[i], y.Types[i]);
+        }
+
+        return equal;
+
+        bool Proven(BoundOrigin? p, BoundOrigin? q)
+        {
+            if (ReferenceEquals(p, q) || p is null || q is null)
+            {
+                return ReferenceEquals(p, q);
+            }
+
+            var (m, n, every) = (this.PremiseNode(environment, p), this.PremiseNode(environment, q), CaseSet(BorrowPattern.None, BorrowPattern.None));
+            return environment.Closure.Entails(m, n, every, NotOfTypes) == OriginEntailment.Proven && environment.Closure.Entails(n, m, every, NotOfTypes) == OriginEntailment.Proven;
         }
     }
 

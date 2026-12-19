@@ -160,7 +160,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.formingBody = saved;
+            this.LeaveBody(saved);
         }
 
         // SPEC 8.13: PrepareSpecializations judged every specialization; one it did not verify keeps the verdict it recorded there (a failure,

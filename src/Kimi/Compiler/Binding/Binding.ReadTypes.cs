@@ -60,18 +60,25 @@ public sealed partial class Binding
             return false;
         }
 
-        return this.IsGenericInteger(type, scope, site) || this.IsGenericWrapping(type, scope, site) || this.ProvesClosedContract(type, this.Library.Position, scope, site) ||
-            this.ProvesClosedContract(type, this.Library.PositionRange, scope, site);
+        return this.IsGenericWrapping(type, scope, site) || this.ProvenClosedContract(type, scope, site) is not null;
     }
 
+    // The closed Contract (SPEC 8.7.5) that a Type is proven to satisfy, PrimitiveInteger before the Position it supplies (8.7.4), or null.
+    private BindingSymbol? ProvenClosedContract(BoundType type, BindingScope scope, QuerySite site)
+        => this.IsGenericInteger(type, scope, site) ? this.Library.PrimitiveInteger
+            : this.ProvesClosedContract(type, this.Library.Position, scope, site) ? this.Library.Position
+            : this.ProvesClosedContract(type, this.Library.PositionRange, scope, site) ? this.Library.PositionRange : null;
+
     private bool ProvesClosedContract(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
-        => this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract)), scope, site) == ConstraintProof.Proven;
+        => this.ClosedContractProof(type, contract, scope, site) == ConstraintProof.Proven;
+
+    private ConstraintProof ClosedContractProof(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
+        => this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract)), scope, site);
 
     // SPEC 10.2.2: a parameter whose Type is a read Type under the declaration's Constraints (a Type parameter implying
     // Position, PositionRange or PrimitiveInteger, or Wrapping<T> over such a parameter) binds the terminal referent of safe
     // reference layers; only value Types are read Types, so no other binding exists.
     private bool InfersReadReferent(BoundType parameter, Koto function, QuerySite site)
         => this.scopes.TryGetValue(function, out var scope) &&
-            (this.IsGenericInteger(parameter, scope, site) || this.IsGenericWrapping(parameter, scope, site) || this.ProvesClosedContract(parameter, this.Library.Position, scope, site) ||
-            this.ProvesClosedContract(parameter, this.Library.PositionRange, scope, site));
+            (this.IsGenericWrapping(parameter, scope, site) || this.ProvenClosedContract(parameter, scope, site) is not null);
 }

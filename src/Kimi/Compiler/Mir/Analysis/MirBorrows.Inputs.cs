@@ -84,6 +84,10 @@ internal sealed partial class MirBorrows
         (this.markedLocals[this.carried], this.partStarts[this.carried]) = (0, this.markedParts.Count); // Loose, which marks no local.
         this.carried += this.carried > 0 ? 1 : 0;
         this.Giving();
+        if (this.GivesCallable())
+        {
+            this.Limit(this.body.Source, MirOutcome.Limit);
+        }
     }
 
     // The result's holders: _0, the Result temps, and each temporary or immutable variable that goes whole into one and is never borrowed:
@@ -139,6 +143,48 @@ internal sealed partial class MirBorrows
 
         var other = types.StatedSignature(this.bound!.Original, slot);
         return new(types.CaseType(type, this.StatedView), 0, other is null ? null : types.CaseType(other, this.StatedView), StatedPlace.None, Lends: true);
+    }
+
+    // Whether an output states a callable that may give more than the original's statement of it lets (TyCtxt.Opens): the result, or a part of an
+    // argument that the body may write through a borrow. The value's Type does not say which function it holds, so the whole specialization is
+    // the located limit, wherever the value comes from.
+    private bool GivesCallable()
+    {
+        for (var l = 0; l < this.body.Locals.Length && (l == 0 || this.body.Locals[l].Kind == MirLocalKind.Arg); l++)
+        {
+            if (this.Stated(l == 0 ? CallRetention.ResultOutput : this.InputSlot(l)) is not { } stated)
+            {
+                continue;
+            }
+
+            if (l == 0 ? this.MayOpen(stated) : types.LeavesCallable(stated, stated.Part))
+            {
+                return true;
+            }
+
+            foreach (var part in l == 0 ? [] : this.Below(stated))
+            {
+                if (types.LeavesCallable(part, stated.Part) || (part.Reads > 0 && (part.Place & StatedPlace.Writable) != 0 && this.MayOpen(part)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Whether a value that an output's part receives whole may bring such a callable, anywhere in it, also behind a shared layer.
+    private bool MayOpen(StatedPart to)
+    {
+        var found = false;
+        foreach (ref readonly var part in to.Other is null ? new ReadOnlySpan<StatedPart>(in to) : this.Below(to))
+        {
+            found |= types.LeavesCallable(part, to.Part)
+                || (TyCtxt.StatesCallable(part.Part) && types.Opens(this.body.Key.Decl!, part.Part, this.bound!.Original, part.Other, []));
+        }
+
+        return found;
     }
 
     // The parts of a stated part's Type beside the original's statement of it (TyCtxt.StatedParts); none where the original states none.
@@ -200,7 +246,7 @@ internal sealed partial class MirBorrows
     // abstract, keeps none of the argument there (SPEC 8.13.2); any other implementation gives what the instance lets it.
     private int Handed(in MirTerminator call, int position, int output, int value)
         => this.InputMarks(value) != 0 && call.Callee is { Kind: MirCalleeKind.Fn, Symbol: { } callee } && position < call.Count
-            && this.Kept(types.Retains(callee, null, null, []), callee, MirCallee.Slot(callee, position), output) == Refused ? this.Unmarked(value) : value;
+            && this.Kept(types.OwnRetains(callee), callee, MirCallee.Slot(callee, position), output) == Refused ? this.Unmarked(value) : value;
 
     // How a declared contract's record keeps an input at an output: Permitted as a value, Refused nowhere; both where it depends on a pair or
     // a limit, or is what a read through the input carries, which the record does not tell from an Origin alone.

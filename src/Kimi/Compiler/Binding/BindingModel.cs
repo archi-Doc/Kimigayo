@@ -913,6 +913,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     internal static readonly Dictionary<string, BoundType> Primitives = CreatePrimitives();
 
     // Frequently requested primitives; they are the same instances as the Primitives entries.
+    internal static readonly BoundType U8 = Primitives["u8"];
     internal static readonly BoundType I32 = Primitives["i32"];
 
     internal static readonly BoundType F32 = Primitives["f32"];
@@ -1089,7 +1090,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// array's or an Item's (SPEC 4.4), at any depth. Premises, projections and dispatch read HasAbstractPart: a premise changes only an
     /// abstract Type (an identity premise may make one a length form, `T is [N of i32]`, but none rewrites a length), and a Type whose only
     /// open term is a length is constructed, with its head's conformances (SPEC 4.4.1: only functions have length slots).
-    /// Read where an erased callee's implementation may know what the call does not (Binding.Fits, TyCtxt.ErasedCallee; PLAN G2295).</summary>
+    /// Read where the code behind a call may know what the call does not (Binding.Fits, TyCtxt.ErasedCallee; PLAN G2295, G2615).</summary>
     internal bool VariesByInstance => this.variesByInstance;
 
     /// <summary>Gets the inputs this Type names (SPEC 6.1.4; DECISIONS BU-&lt;n&gt;) over its parts as Binding.PartsOf reads them, its held
