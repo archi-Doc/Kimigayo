@@ -512,12 +512,12 @@ public sealed partial class Binding
     // function view, and proven from the premises that A5 reads).
     private bool ProvenInSignature(in BindingObligation row)
         => row is { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { } shorter } && this.formingBody.IsBody &&
-            PremiseSignature(JudgedAt(row)) is { } signature && !ReferenceEquals(signature, this.BodyRoot(this.formingBody)) && this.PublishedPremise(row, longer, shorter);
+            PremiseSignature(JudgedAt(row.Use)) is { } signature && !ReferenceEquals(signature, this.BodyRoot(this.formingBody)) && this.PublishedPremise(row, longer, shorter);
 
     // Whether the published premises where the row is judged entail its relation, both ways for an equality.
     private bool PublishedPremise(BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
     {
-        var use = JudgedAt(row);
+        var use = JudgedAt(row.Use);
         return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, default(CallableInstance), row.Condition) &&
             (!row.Equality || this.ProvesOriginOutlives(shorter, longer, use, this.formingBody, default(CallableInstance), row.Condition));
     }
