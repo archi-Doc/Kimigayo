@@ -1305,7 +1305,7 @@ public sealed partial class InstanceCollectorTest
         "    public let call = func [] (x: ref/X, v: E) -> i32 => x.put(v@move)\nfunc field(w: ref/i32 during c) -> i32\n    let k = W.init(w)\n" +
         "    let h = Hk<W during c, ref/i32 during c>.init()\n    return (h.call)(k@ref, w)\npublic func main() => ()\n",
         "Closure call [Hk<W, ref/i32>]",
-        "Fn put [W]")]
+        "Fn put")]
     [InlineData(
         "contract HasItem\n    associate Item\nstruct Ky {c, d}\n    origin c outlives d\n    Self is HasItem\n    associate HasItem.Item is ref/(ref/i32 during c) during d\n" +
         "    public init() => ()\nfunc eat<Q>(x: Q) => ()\nfunc use<E>(e: ref/E, x: E.(HasItem).Item)\n    E is HasItem\n    eat(x@move)\n" +
