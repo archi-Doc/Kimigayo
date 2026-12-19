@@ -631,7 +631,9 @@ public sealed partial class Binding
                 covariant |= ends;
             }
 
-            return this.OperandAt(origin, operand || (covariant && binding.PositionValue(origin, position.Every, body).Exact) ? position.Every : covariant ? default : position);
+            position = operand || (covariant && binding.PositionValue(origin, position.Every, body).Exact) ? position.Every
+                : covariant ? position.Every with { At = OriginVariance.Covariant } : position;
+            return this.OperandAt(origin, position);
         }
 
         // `origin` read at `position` (PositionValue): a region of the body as its value there, each region that value names read at the same

@@ -145,8 +145,7 @@ public sealed partial class Binding
     // query, so a region's OccurrenceOf walk and its case passes run once per root and position. positionReads is kept until RS-4b (the
     // owner's O-752 (A)): removed once a nested body's table holds during its enclosing body's binding.
     private readonly Dictionary<BoundOrigin, RegionPosition> regionPositions = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<BoundOrigin> argumentRegions = new(ReferenceEqualityComparer.Instance);
-    private BoundType? publishedType;
+    private readonly HashSet<BoundOrigin> argumentRegions = new(ReferenceEqualityComparer.Instance); // TakesArgument's regions of the running root
     private readonly Dictionary<(BoundOrigin, OriginVariance, BorrowPattern, bool), (BoundOrigin? Value, bool Exact, bool Differs)> positionReads = new();
 
     // PositionValue's Read: the weakest cases, each with its value once read; one range per Read, read by index and removed, as valueAtoms' ranges are; reused.
@@ -233,6 +232,9 @@ public sealed partial class Binding
     // PLAN G1801, G1904: the first region whose value at a published position has no end the position can name (ValueAt), which PositionValue
     // takes and resets per weakest case and records as the located limit (RegionLimit).
     private BoundOrigin? limitedRead;
+
+    // The running root of a Closure's result, until TakesArgument has collected its regions.
+    private BoundType? publishedType;
 
     private int openReads;
 
@@ -1215,7 +1217,7 @@ public sealed partial class Binding
     // is read once per joined Condition.
     private void SourcesAbove(BoundOrigin region, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
-        var start = into.Count;
+        var (start, held) = (into.Count, this.limitedRead); // an argument's region with no end is the limit at its own position
         into.Add(new(region, BorrowPattern.None));
         var scratch = this.RentRegionScratch();
         try
@@ -1245,11 +1247,13 @@ public sealed partial class Binding
                     if (i == start && this.Table.Request(entry.Origin, cases) is (var value, _, true)
                         && (value is not null || this.HasLowerEnds(entry.Origin, borrows) || this.Table.At(entry.Origin, CaseSet(BorrowPattern.All, BorrowPattern.None)) is not null))
                     {
-                        into[i] = new(value ?? entry.Origin, entry.Condition);
-                        if (value is not null)
+                        if (value is null)
                         {
-                            into.Add(into[i]);
-                            into[i] = default;
+                            into[i] = entry;
+                        }
+                        else
+                        {
+                            into.Add(new(value, entry.Condition));
                         }
 
                         continue;
@@ -1278,6 +1282,7 @@ public sealed partial class Binding
         finally
         {
             this.ReturnRegionScratch(scratch);
+            this.limitedRead = held;
         }
     }
 
