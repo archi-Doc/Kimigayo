@@ -843,7 +843,7 @@ public sealed partial class Binding
             !(local.InitializerKoto is { } initializer && IsWithin(bound.Evidence, initializer));
 
     // The kinds whose recorded relations are followed (FollowedIn) and whose readers may read them by their sources (RegionTable.Binders'
-    // SourcesRow; M's rs-6b ruling 7): a region (Inference) or a raw anchor. A meet is read as its operands, any other Origin as itself.
+    // RowBinders; M's rs-6b ruling 7): a region (Inference) or a raw anchor. A meet is read as its operands, any other Origin as itself.
     private static bool FollowedKind(BoundOrigin origin) => origin.Kind is OriginKind.Inference or OriginKind.Anchor;
 
     // SPEC 15.3.4, 15.3.6 (PLAN G1756 B): whether `origin` is a region variable, a body region that 15.3.6 solves and whose value RegionValue
@@ -3706,7 +3706,7 @@ public sealed partial class Binding
     // body, is a row of the region table's call-fixed column, whose value in a case is its sources' meet there (SourcesValue): a call's
     // region fixed at its call (FixedAtCall) or a call's open region (BoundOrigin.IsOpenStandIn). The first test of RegionValue's column
     // arm, CandidateEntries' and ReadsVarPath's, of ChainCandidate's call-fixed end (one rule with the column's fill, rs-6g ruling 08:5x
-    // item 6) and of the table's SourcesRow, and the start test of the walk's value rules (ReachedRegion, FollowsRow, LocalRegionSources'
+    // item 6) and of RowBinders', and the start test of the walk's value rules (ReachedRegion, FollowsRow, LocalRegionSources'
     // published read): no value reader reads a region by its sources but through the column and SourcesValue's direct readers (named in
     // the header), and none walks a `var` or `let` start by them. A `let` region with no candidate is no row of it (At none, 15.4.4).
     private bool SourcesAreValue(BoundOrigin origin) => this.FixedAtCall(origin) || origin.IsOpenStandIn;

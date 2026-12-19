@@ -90,7 +90,7 @@ public partial class OriginProofScalingTest
             { "adapt-poke-v", "slot@", string.Empty },
             { "let-pub-v", "x1", string.Empty },
             // D-1's pair (rs-6g/build-prep/labels.md §1): la-v with a second binder t and the anchor's third source u3 under t. A raw anchor
-            // is no row read by its sources (SourcesRow = SourcesAreValue; rs-7 ruling 44.3, DECISIONS R7-M376), so its Binders are none, as
+            // is no row read by its sources (SourcesAreValue; rs-7 ruling 44.3, DECISIONS R7-M376), so its Binders are none, as
             // la-v's; h's name s and t, under which the body orders the anchor (as la-v's h).
             { "la2-v", "Anchor0", string.Empty },
             { "la2-v", "h", "0.1" },
