@@ -246,6 +246,12 @@ public sealed partial class RetentionTest
     private const string PickK = "func g<V>(h: ref/V, o: ref/i32, y: uniq/i32)\n    V is K\n    _ = h.pick(y@follow@uniq, o)";
     private const string PickK3 = "func g<V>(o: ref/i32, x: ref/i32, y: uniq/i32)\n    V is K\n    _ = V.pick(y@follow@uniq, o, x)";
 
+    // Views over one Origin, covariant (D), contravariant (C) and invariant (E), and a maker mk over x, a borrow of f's local n.
+    private const string MakerOverX = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+        "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+        "struct E {s}\n    public let f: (ref/i32 during s) -> ref/i32 during s\n    public init(f: (ref/i32 during s) -> ref/i32 during s) => self.f = f@move\n" +
+        "func f()\n    var n: Array<i32> = [7, 8, 9]\n    let x = n[0]@ref\n    let mk = func [x] ()\n";
+
     // SPEC 15.6.4, 15.6.1, 15.3.3: a result during an input retains it, a meet retains each operand, a declared `outlives` clause or the
     // well-formedness of a borrowed input makes another input reachable, and an Origin of no output's atoms' closure is not retained. A
     // result naming an abstract part of a borrowed input's referent retains it as Content (step 4). A reachable input is retained by
@@ -288,6 +294,18 @@ public sealed partial class RetentionTest
                 Bind("func apply<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\nfunc t()\n    var x: i32 = 1\n    var r = x@ref\n" +
                     "    let get = func [r] () => r\n    let v: ref/i32 during r = apply(get@ref)\n"),
                 "apply"));
+
+    // SPEC 15.8.2, 15.6.5, 15.3.6 (DECISIONS R7-M444; PLAN G2538): a `let` region of the maker's body with no candidate (y.s: the `.None`
+    // fixes none) is outlived by its sources in that body, which `mk()` runs, so the returned Closure over k keeps what x holds, the
+    // receiver's Content: y.s covariant in its holder (D), contravariant (C) or invariant (E), and through a second such region (y2.s, then
+    // y.s). On dev 1e155f64c the call kept none of x's Loans.
+    [Theory]
+    [InlineData("        let b: Option<D{y}> = .None\n        let k: ref/i32 during y.s = x\n")]
+    [InlineData("        let b: Option<C{y}> = .None\n        let k: ref/i32 during y.s = x\n")]
+    [InlineData("        let b: Option<E{y}> = .None\n        let k: ref/i32 during y.s = x\n")]
+    [InlineData("        let b2: Option<C{y2}> = .None\n        let b: Option<D{y}> = .None\n        let k2: ref/i32 during y2.s = x\n        let k: ref/i32 during y.s = k2\n")]
+    public void AMakersRegionWithNoValueIsOutlivedByItsSources(string region)
+        => Assert.Equal(["result {0 Content}"], ValueCalls(Bind(MakerOverX + region + "        return func [k] () -> i32 => k@follow\n    _ = mk()\n")));
 
     // SPEC 15.6.4, 15.6.1, 15.3.4: a nested function or closure is read under the premises its body is checked under, its enclosing
     // function's included: an input's well-formedness (c outlives o) there makes `value` reach the result, through a direct call, a
@@ -1647,8 +1665,8 @@ public sealed partial class RetentionTest
         Assert.True(c.Binding.HandedSignatures(run, declared, handed, [], []));
         var bound = handed.Single(static x => x.Instance is { Kind: BoundTypeKind.Parameter });
         var value = c.Types.SubstOf(Retentions(c, "run").Single().Call)!.Types.ToArray().Single(static x => x is { Kind: BoundTypeKind.Function })!;
-        var own = c.Types.RecordOf(bound with { Instance = value }, symbol, Binding.OriginBinder(run), []).Record!;
-        var abstractF = c.Types.RecordOf(bound, symbol, Binding.OriginBinder(run), []).Record!;
+        var own = c.Types.RecordOf(bound with { Instance = value }, symbol, c.Binding.EffectPremises(symbol), []).Record!;
+        var abstractF = c.Types.RecordOf(bound, symbol, c.Binding.EffectPremises(symbol), []).Record!;
         var every = "reached {0 Content, 1 Value, 2 Value}";
         Assert.Equal(string.Empty, Show(own));
         Assert.Equal($"result {{0 Content, 1 Value, 2 Value}}, store 1: own {{}}, {every}, store 2: own {{}}, {every}", Show(abstractF));

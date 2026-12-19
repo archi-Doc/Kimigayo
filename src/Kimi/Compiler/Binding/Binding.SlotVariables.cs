@@ -236,16 +236,20 @@ public sealed partial class Binding
             return slotValues[SlotVariableIndex(origin, slotValues)] ?? origin;
         }
 
-        var meet = BoundOrigin.Static;
-        var changed = false;
-        for (var i = 0; i < origin.Operands.Count; i++)
+        if (origin.Kind != OriginKind.Intersection)
         {
-            var operand = this.SlotValue(origin.Operands[i], inference, slotValues);
-            changed |= !ReferenceEquals(operand, origin.Operands[i]);
-            meet = this.Meet(meet, operand);
+            return origin;
         }
 
-        return changed ? meet : origin;
+        var image = new SlotValueImage(this, inference, slotValues);
+        return this.MeetImage(origin, ref image, out _);
+    }
+
+    private readonly ref struct SlotValueImage(Binding binding, OriginInference inference, ReadOnlySpan<BoundOrigin> slotValues) : IOriginImage
+    {
+        private readonly ReadOnlySpan<BoundOrigin> slotValues = slotValues;
+
+        public BoundOrigin Of(BoundOrigin atom) => binding.SlotValue(atom, inference, this.slotValues);
     }
 
     // G1128 R1.3 (e) 3: after the call's solve its slot variables leave the inference with their values: each end of a bound or a

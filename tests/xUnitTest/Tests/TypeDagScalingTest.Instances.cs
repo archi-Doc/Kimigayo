@@ -128,7 +128,7 @@ public partial class TypeDagScalingTest
         Assert.NotNull(c.Types.Retains(call.Target, c.Types.SubstOf(call), gg.SymbolOf(), []));
     }
 
-    // PLAN G935 (blocker 1; DECISIONS Q20 B1): Writes' walk (WrittenThrough, its reach set by WriteReach) over a handed writer's parameter,
+    // PLAN G935 (blocker 1; DECISIONS Q20 B1): Writes' walk (WriteWalk, its reach set by WriteReach) over a handed writer's parameter,
     // a diamond chain `N_i { a: N_(i+1), b: N_(i+1) }` of 2^30 paths within StorageBound, past an exclusive layer (reach Exclusive) and
     // past an owning handle (reach Own, FreshBelow); the kept Type T (abstract in both functions, so y's Loan may reach its storage and
     // Filled asks whether `set` writes T) lies nowhere in it, so the walk reads every part, each (part, reach) once at its shallowest depth

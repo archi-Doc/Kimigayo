@@ -106,6 +106,16 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records($"{head}{indent}let t9 = r@follow\n{indent}y@follow = 5\n{indent}return t9\npublic func main() => ()\n"));
     }
 
+    // SPEC 15.6.4 (PLAN G2311): a held Closure is no Function entry of the callables a contract hands (TyCtxt.HandedFunctions reads those its
+    // environment holds in its place): a Field's Closure takes x of an abstract T, which its body cannot call, so r keeps nothing of e where
+    // the instance makes T a Function Type (hinstb).
+    [Fact]
+    public void AClosureHandsNoCallableThatOnlyItsInstanceShows()
+        => Assert.Equal(string.Empty, Records("struct H<T, U> {z}\n    T is Owned\n    U is Owned\n" +
+            "    public let call = func [] (x: T, e: ref/i32 during z, o: ref/U during z) -> ref/U during z => o\n    public init() => ()\n" +
+            "func g<V>(f: (ref/i32) -> ref/V, o: ref/V during w, y: uniq/i32 during w, p: (ref/V) -> i32) -> i32\n    V is Owned\n" +
+            "    let h: H<(ref/i32) -> ref/V, V> during w = H.init()\n    let r = h.call(f@move, y@follow@ref, o)\n    y@follow = 5\n    return p(r)\npublic func main() => ()\n"));
+
     // SPEC 8.10 ("`owner` acquires by Copy or `@move`, borrows the value for a Shared or Exclusive body"), 7.7.3, 15.6.4 (G2401's stop 1,
     // M's ruling): at an owner bound, a Closure with a Shared (f-own) or Exclusive (s1-ownu) body is called through a borrow of the acquired
     // value, so its record's input 0 lies one read above the bound's parameter 0 (TyCtxt.RecordOf's lift): r, its result, keeps the captured

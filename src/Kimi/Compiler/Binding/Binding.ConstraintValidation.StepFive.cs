@@ -338,13 +338,15 @@ public sealed partial class Binding
             return this.CaseValue(origin, borrows, bindings, values) ?? origin;
         }
 
-        var result = this.CaseOrigin(origin.Operands[0], borrows, bindings, values);
-        for (var i = 1; i < origin.Operands.Count; i++)
-        {
-            result = this.Meet(result, this.CaseOrigin(origin.Operands[i], borrows, bindings, values));
-        }
+        var image = new CaseOriginImage(this, borrows, bindings, values);
+        return this.MeetImage(origin, ref image, out _);
+    }
 
-        return result;
+    private readonly ref struct CaseOriginImage(Binding binding, BorrowPattern borrows, in CandidateBindings bindings, BoundOrigin[] values) : IOriginImage
+    {
+        private readonly CandidateBindings bindings = bindings;
+
+        public BoundOrigin Of(BoundOrigin atom) => binding.CaseOrigin(atom, borrows, this.bindings, values);
     }
 
     // SPEC 15.3.6, 8.15.2, 15.6.5 (R7-M256's definition; the owner's O-675 (A), O-706): a region fixed at its call, in the case whose

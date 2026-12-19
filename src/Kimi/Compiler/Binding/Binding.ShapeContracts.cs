@@ -27,7 +27,7 @@ public sealed partial class Binding
 
     private readonly record struct ShapeJudgment(bool Conflict, AcquisitionMode Mode = default, AcquisitionMode Other = default, ParameterShape Shape = default, bool Conservative = false);
 
-    private readonly record struct ShapeContract(ShapePair Pair, int Start, int Count, int Next, bool ModeOnly);
+    private readonly record struct ShapeContract(ShapePair Pair, int Start, int Count, int Next);
 
     private static bool PermittedSlotSharing(FunctionKoto left, FunctionKoto right)
         => left.IsConstructor || right.IsConstructor
@@ -49,13 +49,11 @@ public sealed partial class Binding
         var union = a.Modes | b.Modes;
         var independent = union == AcquisitionModes.None || IsSingleMode(union) || !this.KeysOverlap(a, b, pair.Left, pair.Right);
         var conditional = false;
-        var modeOnly = false;
         if (!independent)
         {
             this.shapeSharedSlots.Clear();
             if (SameBinding(left, right, pair.Left, pair.Right, sameGenerics))
             {
-                modeOnly = left.Kind == BoundTypeKind.Parameter;
                 this.CollectShapeDependencies(left, pair.Left);
                 this.CollectShapeDependencies(right, pair.Right);
                 conditional = true;
@@ -75,7 +73,7 @@ public sealed partial class Binding
                 this.shapeDependencies.AddRange(this.shapeSharedSlots);
                 var next = this.shapeContractHeads.GetValueOrDefault(pair.Right, -1);
                 this.shapeContractHeads[pair.Right] = this.shapeContracts.Count;
-                this.shapeContracts.Add(new(pair, start, this.shapeSharedSlots.Count, next, modeOnly));
+                this.shapeContracts.Add(new(pair, start, this.shapeSharedSlots.Count, next));
             }
 
             result = new(false);
