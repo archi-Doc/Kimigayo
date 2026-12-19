@@ -1376,13 +1376,13 @@ public sealed partial class Binding
     // candidate and of a raw anchor (SourcesInCase). It asks which Origins may come out at `region`, so which must outlive what a result publishes for
     // it; OutlivesOpenMeets asks the other end, which lower bounds the Origin that an input publishes must outlive, also a meet that gave the
     // candidate no choice: a bound that is a meet puts its region above the meet, not above one operand. Each recorded upper bound, whether it
-    // took part in a candidate or not, is read through to the Origins that lead there, whatever the kind of the region between; a `let` region with a
+    // took part in a candidate or not, is read through to the Origins that lead there, and each region on the way, `region` itself among them, counts by
+    // what it is, whether anything comes in there or not. One that reads its lower bounds in the case (`borrows` with its entry's Condition) is its
+    // candidate, as a bound that is another variable is that variable, "whose own candidate is read in turn", and each bound above it is checked against
+    // that where it is recorded; but not one whose candidate stands (StandsIn), as what stands above that never enters the region. A `let` region with a
     // candidate is that candidate (15.6.5), a raw anchor is an end beside what leads to it, and a pending slot is none, as the chain read has them.
-    // Beside its bounds stand, for each region on the way and `region` itself, whether anything comes in there or not: its candidate, where it reads its
-    // lower bounds in the case (`borrows` with its entry's Condition), as a bound that is another variable is that variable, "whose own candidate is read in
-    // turn", but for one that stands (StandsIn), since what stands above that candidate never enters the region; and what it publishes where the
-    // Closure takes an argument (ArgumentOrigin): an argument that outlives that comes out below it, and no bound of the body says so. Each region is
-    // read once per joined Condition.
+    // Beside either stands what a region publishes where the Closure takes an argument (ArgumentOrigin): an argument that outlives that comes out below
+    // it, and no bound of the body says so. Each region is read once per joined Condition.
     private void SourcesAbove(BoundOrigin region, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
         var start = into.Count;
@@ -1412,17 +1412,16 @@ public sealed partial class Binding
                     }
 
                     var cases = CaseSet(borrows | entry.Condition, BorrowPattern.None);
-                    if (this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body))
-                    {
-                        into.Add(new(value, BorrowPattern.None));
-                    }
-
                     if (this.ArgumentOrigin(entry.Origin, body) is { } taken && !this.EachStands(taken, body))
                     {
                         into.Add(new(taken, BorrowPattern.None));
                     }
 
-                    if (this.Region(entry.Origin) is not { Published.IsEmpty: false } || !this.ReadEntries(entry.Origin, BorrowPattern.None, borrows, into))
+                    if (this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body))
+                    {
+                        into.Add(new(value, BorrowPattern.None));
+                    }
+                    else if (this.Region(entry.Origin) is not { Published.IsEmpty: false } || !this.ReadEntries(entry.Origin, BorrowPattern.None, borrows, into))
                     {
                         this.BoundAtoms(entry.Origin, this.RegionBody(entry.Origin), into);
                     }
