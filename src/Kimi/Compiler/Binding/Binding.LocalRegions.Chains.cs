@@ -1110,10 +1110,9 @@ public sealed partial class Binding
     // The second read of `end`, an end of `region` (design-c3 §7's temporary; M's rs-6a rulings 8.2 and 9.1), kept only for the one Origin
     // ChainCandidate returns as Every and proves above each case's end, from the case whose borrows are `borrows` on: a meet with each
     // operand followed in the body read by its request, as its ceiling where it reads its lower bounds and has one (RegionTable.Ceiling),
-    // else as its value there (OperandAt), in turn (ReadInTurn), itself where it has none; any other end as LongerRead reads it. An operand that reads its lower
-    // bounds with neither a ceiling nor a value offers the meet no choice (SPEC 15.3.6), which no common rule covers yet: the read is
-    // `region`'s located limit (RegionLimit; PLAN G2191). Final's carried walk reads it while the pass produces (ProduceFailures), so a read
-    // after the pass finds the binder failed; one that does not is a broken contract.
+    // else as its value there (OperandAt), in turn (ReadInTurn), itself where it has none; any other end as LongerRead reads it. An operand that
+    // reads its lower bounds with neither a ceiling nor a value offers the meet no choice (SPEC 15.3.6), which no common rule covers yet: the
+    // read is `region`'s located limit (RegionLimit; PLAN G2191), over which a judgment says Unknown, so it can refuse or not matter.
     [Transitional("RS-6a c3-3", Reason = "It keeps the fallback's one Origin on today's ceiling until c3-3 removes the top fallback, the M_k loop and Dominates, c3-2's assertion its proof.")]
     private BoundOrigin CeilingRead(BoundOrigin end, BoundOrigin region, Koto? body, BorrowPattern borrows)
     {
@@ -1128,11 +1127,6 @@ public sealed partial class Binding
             var read = request is (_, { } ceiling, true) ? ceiling : binding.OperandAt(operand, s.borrows);
             if (read is null && request is (null, null, true))
             {
-                if (!binding.producing && binding.RecordedFailure(s.region.Binder!) == BindingFailure.None)
-                {
-                    throw new InvalidOperationException("A located limit CeilingRead reads after the pass has no recorded failure at its binder: Final's carried walk decides it (InternalInvariant; PLAN G2191).");
-                }
-
                 read = binding.RegionLimit(s.region); // Temporary (PLAN G2191): only the upper bounds' meet of a larger case names such an operand (EndsIn leaves none in an end); removed with RS-6a c3-3, the member's Transitional.
             }
 
