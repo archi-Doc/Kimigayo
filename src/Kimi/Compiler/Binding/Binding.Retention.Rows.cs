@@ -44,7 +44,7 @@ public sealed partial class Binding
     private int[] retentionSourceFirst = [];
     private int[] retentionSourceNext = [];
     private int[] retentionMarks = [];
-    private int[] retentionWholeMarks = []; // Lends' marks of a position's Whole closure, beside its caller's (retentionMarks).
+    private int[] retentionWholeMarks = []; // Lends', StandingBound's and Proven's marks of a position's or place's closure, beside their caller's (retentionMarks).
     private Holding[] retentionHolding = []; // What each storage's holds met (Hold), reused.
     private bool retentionParametric; // The computation reads its callee's kept abstract Types in the callee's terms (Parametric).
     private bool retentionFilled; // An erased callee's fill keeps a row in the Abstract storage of the walk made (Storages), whose entry Written then forms.
@@ -240,7 +240,7 @@ public sealed partial class Binding
         }
 
         var links = (first, next, sourceFirst, sourceNext, Reused(ref this.retentionMarks, environment.Closure.NodeCount + 1));
-        this.Compose(inputs.Length);
+        this.Compose(environment, inputs.Length);
         var within = KimiLibraryCatalog.Within(callee is null ? null : HirTables.Symbol(callee));
         var key = this.TransferKey(callee);
         if (this.retentionKindPool.Count > 0 && this.retentionKindPool[0].Length != inputs.Length)
@@ -486,10 +486,10 @@ public sealed partial class Binding
             }
         }
 
-        foreach (var (storage, _, _, signature, _, _, _) in this.storagePositions)
+        foreach (var (storage, _, type, signature, _, _, _) in this.storagePositions)
         {
             // What the handed callables give a position outside a kept binding, by its declared Type (Bring).
-            var brought = this.Parametric(signature) ? [] : this.Bring(storage, storage == AbstractStorage ? null : signature, this.Excluded(storage, output), output);
+            var brought = this.Parametric(signature) ? [] : this.Bring(environment, storage, storage == AbstractStorage ? null : signature, type, this.Excluded(storage, output), output);
             for (var i = 0; i < brought.Length; i++)
             {
                 kinds[storage][i] |= brought[i];
@@ -535,7 +535,7 @@ public sealed partial class Binding
         var run = this.HeldRun(bound, null, null, this.retentionViews.Instantiated, out _);
         var root = this.LayerReads(run); // The binding's root as a position of `bound` (KeepsRead): an exclusive borrow keeps a read only where it lends.
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
-        var brought = this.Bring(storage, hidden, this.Excluded(storage, excluded), excluded); // What the handed callables give the binding's root, under the same bound.
+        var brought = this.Bring(environment, storage, hidden, bound, this.Excluded(storage, excluded), excluded); // What the handed callables give the binding's root, under the same bound.
         for (var i = 0; i < kinds.Length; i++)
         {
             // An input with sources takes its own value's row from the instantiated tests that Admits lets through (their Origin fits and

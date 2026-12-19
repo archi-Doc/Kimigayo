@@ -371,13 +371,13 @@ public sealed partial class Binding
     // lasts every Origin). Met without write authority (Shared: a handle's payload, which other handles keep past the call, 15.5 ¶1) or not
     // walked (Undecided, which rests the position, SPEC 23.1.2) it lasts every Origin.
     private bool Lasts(OriginPremiseEnvironment environment, in Lender lender, int[] marks, int stamp)
-    {
-        if (lender.Life is not { } life)
-        {
-            return lender.Kind != LenderKind.Authority;
-        }
+        => lender.Life is { } life ? this.Lasts(environment, life, marks, stamp) : lender.Kind != LenderKind.Authority;
 
-        foreach (var (node, _) in this.OwnNodes(environment, life))
+    // Whether every node naming a Type's own value (OwnNodes) outlives a position's Origin by its closure (Lasts of a lender's layer; what stands at a
+    // place, StandingBound).
+    private bool Lasts(OriginPremiseEnvironment environment, BoundType own, int[] marks, int stamp)
+    {
+        foreach (var (node, _) in this.OwnNodes(environment, own))
         {
             if (!environment.Closure.Outlives(node, marks, stamp))
             {

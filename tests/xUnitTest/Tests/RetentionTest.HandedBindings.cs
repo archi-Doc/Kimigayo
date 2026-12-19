@@ -1,0 +1,138 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+/// <summary>What a caller counts through a callable that it hands over, where the callee's Types are open (SPEC 15.6.4: "by this section applied to
+/// that callable's instantiated signature"; the owner's O-926 (K), O-981 (1); PLAN G2648, part 1): the callee's body, checked once, may hand on what a
+/// function that it calls forms, whose specialization knows the open part. Each row is labelled from SPEC before any run and read in both orders: the
+/// write before the last use is the error, after it none. Fail-before on dfbcea921: every invalid program accepted, and, run natively there, each reads
+/// freed storage (91 for 5 at O0 and O2, `artifacts/units/g2648/impl/nat-base.tsv`).</summary>
+public sealed partial class RetentionTest
+{
+    // What stands in a Box and behind a Cu, formed by a specialization of a function that shows neither.
+    private const string Behind = "struct Box\n    public var a: Array<i64>\n    public init(a: Array<i64>) => self.a = a@move\n" +
+        "struct Cu {c}\n    public let v: ref/Array<i64> during c\n    public init(v: ref/Array<i64> during c) => self.v = v\n" +
+        "group Fx\n    public func peek<T>(x: ref/T during t) -> ref/Array<i64> during t => $abort(\"peek\")\n" +
+        "    specialize func peek<Box>(x: ref/Box during t) -> ref/Array<i64> during t => x@follow.a@ref\n" +
+        "    specialize func peek<Cu>(x: ref/Cu during t) -> ref/Array<i64> during t => x@follow.v\n" +
+        "func same(x: ref/Array<i64> during q) -> ref/Array<i64> during q => x\n";
+
+    private const string OfBox = "func g(b: uniq/Box, nb: Box, o: ref/Array<i64>)\n";
+
+    private const string ToBox = "    let r = f(b@follow@ref, same)\n";
+
+    private const string OverBox = "b@follow = nb@move";
+
+    // A text formed behind an open key, and the ordinary way to a text: a requirement's result.
+    private const string Texts = "contract HasName\n    func name(self: ref/Self during a) -> ref/string during a\nstruct Tag\n    public var n: string\n    public init(n: string) => self.n = n@move\n" +
+        "func textOf<C>(c: ref/C during t) -> ref/string during t => $abort(\"textOf\")\nspecialize func textOf<Tag>(c: ref/Tag during t) -> ref/string during t => c@follow.n@ref\n" +
+        "func sames(x: ref/string during q) -> ref/string during q => x\n";
+
+    private const string OfTag = "func g<U>(u: ref/U, b: uniq/Tag, nb: Tag)\n    U is HasName\n    let r = by(u, b@follow@ref, sames)\n";
+
+    // The place is a parameter of a handed callable; the value what a borrow of the open part forms (a referent's part, a borrow read through it).
+    [Theory]
+    [InlineData("func f<T, K>(x: ref/T during t, k: (ref/Array<i64> during t) -> K) -> K => k(Fx.peek(x))\n" + OfBox + ToBox)] // u-dir
+    [InlineData("func f<T, K>(x: ref/T during t, k: (ref/Array<i64> during t) -> K) -> K => k(Fx.peek(x))\nfunc g<U>(b: uniq/U, nb: U)\n" + ToBox)] // u-opn: open at the caller too
+    [InlineData("func f<T, K>(x: ref/T during t, k: (ref/Array<i64> during t) -> K) -> K => k(Fx.peek(x))\nfunc g(b: uniq/Array<i64>, nb: Array<i64>)\n    let c = Cu.init(b@follow@ref)\n    let r = f(c@ref, same)\n")] // u-rd
+    [InlineData("group Ux\n    public func peek<T>(x: uniq/T during t) -> uniq/Array<i64> during t => $abort(\"peek\")\n    specialize func peek<Box>(x: uniq/Box during t) -> uniq/Array<i64> during t => x@follow.a@uniq\n" +
+        "func sameu(x: uniq/Array<i64> during q) -> uniq/Array<i64> during q => x@move\nfunc f<T, K>(x: uniq/T during t, k: (uniq/Array<i64> during t) -> K) -> K => k(Ux.peek(x@move))\n" + OfBox + "    let r = f(b@follow@uniq, sameu)\n")] // u-uq
+    [InlineData("func f<T, K>(x: ref/T during t, k: ((ref/Array<i64> during t, i64)) -> K) -> K => k((Fx.peek(x), 1))\nfunc first(x: (ref/Array<i64> during q, i64)) -> ref/Array<i64> during q => x.0\n" + OfBox + "    let r = f(b@follow@ref, first)\n")] // a part of the parameter
+    [InlineData("struct H<T> {s}\n    public let g: ref/T during s\n    public init(g: ref/T during s) => self.g = g\nfunc f<T, K>(h: ref/(H<T> during t) during u, k: (ref/Array<i64> during t) -> K) -> K => k(Fx.peek(h@follow.g))\n" +
+        OfBox + "    let h = H.init(b@follow@ref)\n    let r = f(h@ref, same)\n")] // u-nst: the value in a Field behind a borrow
+    [InlineData("struct Step<K> {t}\n    public let k: (ref/Array<i64> during t) -> K\n    public init(k: (ref/Array<i64> during t) -> K) => self.k = k@move\n" +
+        "func f<T, K>(x: ref/T during t, s: ref/(Step<K> during t)) -> K => s@follow.k(Fx.peek(x))\n" + OfBox + "    let s = Step<ref/Array<i64>>.init(same)\n    let r = f(b@follow@ref, s@ref)\n")] // kfield: the callable in a Field
+    [InlineData("group Ix\n    public func walk<T>(x: ref/T during t) -> ArrayIterator<i64> during t => $abort(\"walk\")\n    specialize func walk<Box>(x: ref/Box during t) -> ArrayIterator<i64> during t => x@follow.a.iterate()\n" +
+        "func f<T, K>(x: ref/T during t, k: (ArrayIterator<i64> during t) -> K) -> K => k(Ix.walk(x))\nfunc itself(x: ArrayIterator<i64> during q) -> ArrayIterator<i64> during q => x@move\n" + OfBox + "    var r = f(b@follow@ref, itself)\n")] // iter: the T of a Loan<T>
+    public void AHandedCallableTakesWhatTheCodeBehindTheBodyForms(string program) => InBothOrders(Behind + program, OverBox);
+
+    // "These rules compose through any number of such calls": a forwarder, two hands in a row, filters at a written and at a per-call Origin (what one gives
+    // lasts as long as what it takes, so no filter starts a chain), a requirement whose result is a projection at its per-call Origin.
+    [Theory]
+    [InlineData("func h<T, K>(x: ref/T during t, k: (ref/Array<i64> during t) -> K) -> K => k(Fx.peek(x))\nfunc f<T, K>(x: ref/T during t, k: (ref/Array<i64> during t) -> K) -> K => h(x, k@move)\n" + OfBox + ToBox)] // u-mid
+    [InlineData("func f<T, M, K>(x: ref/T during t, k: (ref/Array<i64> during t) -> M, l: (M) -> K) -> K => l(k(Fx.peek(x)))\n" + OfBox + "    let r = f(b@follow@ref, same, same)\n")] // u-two
+    [InlineData("func f<T, K>(x: ref/T during t, trim: (ref/Array<i64> during t) -> ref/Array<i64> during t, skip: (ref/Array<i64> during t) -> ref/Array<i64> during t, k: (ref/Array<i64> during t) -> K) -> K => k(skip(trim(Fx.peek(x))))\n" +
+        OfBox + "    let r = f(b@follow@ref, same, same, same)\n")] // filt2
+    [InlineData("func f<T, K>(x: ref/T during t, trim: (ref/Array<i64>) -> ref/Array<i64>, k: (ref/Array<i64> during t) -> K) -> K => k(trim(Fx.peek(x)))\n" + OfBox + "    let r = f(b@follow@ref, same, same)\n")] // b-trim
+    [InlineData("contract Gives\n    associate X(a)\n    func mk(self: ref/Self, x: ref/Array<i64> during a) -> Self.(Gives).X(a)\nstruct S\n    Self is Gives\n    associate Gives.X(a) is ref/Array<i64> during a\n    public init() => ()\n" +
+        "    public func mk(self: ref/Self, x: ref/Array<i64> during a) -> ref/Array<i64> during a => x\nfunc f<T, V, K>(x: ref/T during t, v: ref/V, k: (V.(Gives).X(t)) -> K) -> K\n    V is Gives\n    return k(v@follow.mk(Fx.peek(x)))\n" +
+        OfBox + "    let m = S.init()\n    let r = f(b@follow@ref, m@ref, same)\n")] // prjp
+    public void AChainOfHandedCallablesTakesIt(string program) => InBothOrders(Behind + program, OverBox);
+
+    // A storage that the callable writes: a slot, a sink's Field; and a storage that a callable lends, which the body can call only with what peek forms
+    // ("from which the callee's body may form that input"): v stands in r.
+    [Theory]
+    [InlineData(
+        "func f<T, S>(x: ref/T during t, s: uniq/S, k: (uniq/S, ref/Array<i64> during t) -> ()) => k(s@move, Fx.peek(x))\nfunc set(slot: uniq/(ref/Array<i64> during q), x: ref/Array<i64> during q) => slot@follow = x\n" +
+            OfBox + "    var r = o\n    f(b@follow@ref, r@uniq, set)\n",
+        OverBox)] // u-set
+    [InlineData(
+        "contract Sink<X>\n    func absorb(self: uniq/Self, x: X)\nstruct Keep {q}\n    Self is Sink<ref/Array<i64> during q>\n    public var last: Option<ref/Array<i64> during q> = .None\n    public init() => ()\n" +
+            "    public func absorb(self: uniq/Self, x: ref/Array<i64> during q) => self.last = .Some(x)\nfunc f<T, S>(x: ref/T during t, s: uniq/S)\n    S is Sink<ref/Array<i64> during t>\n    s@follow.absorb(Fx.peek(x))\n" +
+            "func g(b: uniq/Box during w, nb: Box)\n    var r: Keep during w = Keep.init()\n    f(b@follow@ref, r@uniq)\n",
+        OverBox)] // u-snk
+    [InlineData(
+        "func f<T, S>(x: ref/T during t, v: ref/i64 during t, s: uniq/S during u, at: (uniq/S during u, ref/Array<i64> during t) -> uniq/(ref/i64 during t) during u)\n    origin t outlives u\n    at(s@move, Fx.peek(x))@follow = v\n" +
+            "func slot(s: uniq/(ref/i64 during q) during u, k: ref/Array<i64> during q) -> uniq/(ref/i64 during q) during u => s@move\nfunc g(x: ref/Box, b: uniq/i64, o: ref/i64)\n    var r = o\n    f(x, b@follow@ref, r@uniq, slot)\n",
+        "b@follow = 3")] // c-key's shape
+    public void AStorageBehindAHandedCallableTakesIt(string program, string write) => InBothOrders(Behind + program, write);
+
+    // A shown value that cannot fill the place is no reason to leave x out: its Origin is its own, shorter by a clause, or a requirement's per-call one
+    // that lasts no longer than u; or its Type shows no such part.
+    [Theory]
+    [InlineData(Behind + "func f<T, K>(x: ref/T during t, y: ref/Array<i64>, k: (ref/Array<i64> during t) -> K) -> K => k(Fx.peek(x))\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n")] // ownorig
+    [InlineData(Behind + "func f<T, K>(x: ref/T during t, y: ref/Array<i64> during u, k: (ref/Array<i64> during t) -> K) -> K\n    origin t outlives u\n    return k(Fx.peek(x))\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n")] // a-short
+    [InlineData(Behind + "struct Ho {s}\n    public let n: ref/i64 during s\n    public init(n: ref/i64 during s) => self.n = n\n    public func run<T, K>(self: ref/Self, x: ref/T during s, k: (ref/Array<i64> during s) -> K) -> K => k(Fx.peek(x))\n" +
+        "func g(b: uniq/Box, nb: Box)\n    let n: i64 = 1\n    let h = Ho.init(n@ref)\n    let r = h.run(b@follow@ref, same)\n")] // a-slot: the hand names the struct's Origin
+    [InlineData(Behind + "func f<T, K>(x: ref/T during t, z: ref/Option<T> during t, k: (ref/Array<i64> during t) -> K) -> K => k(Fx.peek(x))\n" + OfBox + "    let z: Option<Box> = .None\n    let r = f(b@follow@ref, z@ref, same)\n")] // d-opt: the open part of z may hold any, and shows none
+    [InlineData(Behind + "func f<E, K>(y: E, z: ref/Option<E> during t, k: (ref/Array<i64> during t) -> K) -> K => $abort(\"f\")\nfunc g(b: uniq/Array<i64>, nb: Array<i64>)\n" +
+        "    let z: Option<Cu> = .None\n    let r = f(Cu.init(b@follow@ref), z@ref, same)\n")] // y open by value, whose Origins last t by z's well-formedness
+    [InlineData(Behind + "func f<T, K>(x: ref/T during t, z: ref/i64 during u, k: (ref/Array<i64> during (t and u)) -> K) -> K => k(Fx.peek(x))\n" + OfBox + "    let n: i64 = 1\n    let r = f(b@follow@ref, n@ref, same)\n")] // c-meet
+    [InlineData(Texts + "func by<U, C, K>(u: ref/U, key: ref/C during t, k: (ref/string during t) -> K) -> K\n    U is HasName\n    return k(textOf(key))\n" + OfTag)] // b-nameown
+    public void AShownValueThatCannotFillThePlaceLeavesItOpen(string program) => InBothOrders(program, OverBox);
+
+    // One hand, one verdict (the owner's principle: same Type, same contract, same verdict): its callee a declared function, which composes the hand's record, a
+    // requirement or a virtual, whose implementation is erased and may keep any argument; K is the caller's.
+    [Theory]
+    [InlineData("func f<U, K>(x: ref/U during t, k: (ref/Array<i64> during t) -> K) -> K => k(Fx.peek(x))\nfunc g<U, K>(b: uniq/U, nb: U, k: (ref/Array<i64>) -> K)\n    K is Copy\n    var r = f(b@follow@ref, k@move)\n")]
+    [InlineData("contract Runs<T, K>\n    func f(self: ref/Self, x: ref/T during t, k: (ref/Array<i64> during t) -> K) -> K\nfunc g<R, U, K>(h: ref/R, b: uniq/U, nb: U, k: (ref/Array<i64>) -> K)\n    R is Runs<U, K>\n    K is Copy\n    var r = h.f(b@follow@ref, k@move)\n")]
+    [InlineData("open struct Base<U, K>\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref/U during t, k: (ref/Array<i64> during t) -> K) -> K => k(Fx.peek(x))\n" +
+        "func g<U, K>(h: objref/Base<U, K>, b: uniq/U, nb: U, k: (ref/Array<i64>) -> K)\n    K is Copy\n    var r = h.f(b@follow@ref, k@move)\n")]
+    public void AHandHasOneVerdictWhateverItsCallee(string program) => InBothOrders(Behind + program, OverBox);
+
+    // The price of part 2, the owner's answer: the contract shows a value that fills the place, so a harmless body has the same header, and the other argument
+    // at its written Origin is not counted yet. Each is refused where the owner answers (A) (`g2648/owner-q-ja.md`); the leaking body of the first is `s-dir-i`.
+    [Theory]
+    [InlineData(Behind + "func f<T, K>(x: ref/T during t, y: ref/Array<i64> during t, k: (ref/Array<i64> during t) -> K) -> K => k(y)\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n", OverBox)] // s-dir-l
+    [InlineData(Behind + "func f<T, K>(x: ref/T during t, y: ref/Array<i64> during u, k: (ref/Array<i64> during t) -> K) -> K\n    origin u outlives t\n    return k(y)\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n", OverBox)] // a-long-l
+    [InlineData(
+        Behind + "struct Ho {s}\n    public let y: ref/Array<i64> during s\n    public init(y: ref/Array<i64> during s) => self.y = y\n    public func run<T, K>(self: ref/Self, x: ref/T during s, k: (ref/Array<i64> during s) -> K) -> K => k(self.y)\n" +
+            OfBox + "    let l: Array<i64> = [7]\n    let h = Ho.init(l@ref)\n    let r = h.run(b@follow@ref, same)\n",
+        OverBox)] // a-slotf-l
+    [InlineData(Behind + "func f<T, K>(x: ref/T during t, y: ref/Array<i64> during t, trim: (ref/Array<i64>) -> ref/Array<i64>, k: (ref/Array<i64> during t) -> K) -> K => k(trim(y))\n" + OfBox + "    let r = f(b@follow@ref, o, same, same)\n", OverBox)] // b-trims-l
+    [InlineData(Behind + "func f<T, K>(x: ref/T during t, z: ref/(Array<i64>, T) during t, k: (ref/Array<i64> during t) -> K) -> K => k(z@follow.0@ref)\nfunc g(b: uniq/Box, nb: Box, z: ref/(Array<i64>, Box))\n    let r = f(b@follow@ref, z, same)\n", OverBox)] // e-tup: a shown part beside an open one
+    [InlineData(Texts + "func by<U, C, K>(u: ref/U during t, key: ref/C during t, k: (ref/string during t) -> K) -> K\n    U is HasName\n    return k(u@follow.name())\n" + OfTag, OverBox)] // b-name-l
+    [InlineData(
+        "contract Table<K, X>\n    func entry(self: uniq/Self during u, key: ref/K) -> uniq/Option<X> during u\nfunc insert<M, K, V>(m: uniq/M, key: ref/K during q, v: ref/V during q)\n    M is Table<K, ref/V during q>\n    m@follow.entry(key)@follow = .Some(v)\n" +
+            "struct One<K, X>\n    Self is Table<K, X>\n    public var slot: Option<X> = .None\n    public init() => ()\n    public func entry(self: uniq/Self during u, key: ref/K) -> uniq/Option<X> during u => self.slot@uniq\n" +
+            "func g(o: ref/string during w, b: uniq/string during w, nb: string)\n    var r: One<string, ref/string during w> = One.init()\n    insert(r@uniq, b@follow@ref, o)\n",
+        OverBox)] // l-entry-l
+    public void AShownValueThatFillsThePlaceKeepsTheOtherArgumentFree(string program, string write)
+        => Assert.Equal(string.Empty, Ordered(program, write, program.Contains("    var r", StringComparison.Ordinal) ? "see(r@ref)" : "see(r)", "    "));
+
+    // What no body can hand on is not kept: an argument of its own Origin, an exclusive borrow that x shows only past its own shared layer (SPEC 15.6.4: "a
+    // shared borrow cannot supply an exclusive borrow through that path"), a result that can hold no part of it, a hand that keeps nothing.
+    [Theory]
+    [InlineData("func f<T, K>(x: ref/T, y: ref/Array<i64> during t, k: (ref/Array<i64> during t) -> K) -> K => k(y)\n" + OfBox + "    let r = f(b@follow@ref, o, same)\n", OverBox)]
+    [InlineData("func f<T, K>(x: ref/T during u, y: ref/i64 during t, k: (ref/Array<i64> during t) -> K) -> Option<K> => .None\n" + "func g(b: uniq/Box, nb: Box, n: ref/i64)\n    let r = f(b@follow@ref, n, same)\n", OverBox)]
+    [InlineData(
+        "struct Ux {q}\n    public let u: uniq/Array<i64> during q\n    public init(u: uniq/Array<i64> during q) => self.u = u@move\nfunc sameu(x: uniq/Array<i64> during q) -> uniq/Array<i64> during q => x@move\n" +
+            "func f<T, K>(x: ref/T during t, y: uniq/Array<i64> during t, k: (uniq/Array<i64> during t) -> K) -> K => k(y@move)\nfunc g(b: uniq/Array<i64>, y: uniq/Array<i64>)\n    let h = Ux.init(b@follow@uniq)\n    let r = f(h@ref, y, sameu)\n",
+        "b@follow = [1]")] // uqpast
+    [InlineData("func f<T, K>(x: ref/T during t, k: (ref/Array<i64> during t) -> K) -> K => k(Fx.peek(x))\nfunc size(x: ref/Array<i64>) -> isize => x@follow.length\n" + OfBox + "    let n = f(b@follow@ref, size)\n    let r = n@ref\n", OverBox)]
+    [InlineData("contract Sink\n    func visit(self: uniq/Self, x: ref/Array<i64>)\nfunc f<T, V>(x: ref/T, v: uniq/V)\n    V is Sink\n    v@follow.visit(Fx.peek(x))\nfunc g<V>(b: uniq/Box, nb: Box, v: V)\n    V is Sink\n    var r = v@move\n    f(b@follow@ref, r@uniq)\n", OverBox)] // visit
+    public void WhatNoBodyCanHandOnIsNotKept(string program, string write)
+        => Assert.Equal(string.Empty, Ordered(Behind + program, write, program.Contains("    var r", StringComparison.Ordinal) ? "see(r@ref)" : "see(r)", "    "));
+}
