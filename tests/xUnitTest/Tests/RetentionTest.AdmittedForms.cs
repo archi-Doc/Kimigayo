@@ -127,6 +127,22 @@ public sealed partial class RetentionTest
             "contract Gs\n    func g(self: ref/Self, values: uniq/Array<i32>)\nstruct W<K>\n    public var k: K\n    public init(k: K) => self.k = k@move\n" +
             $"{member}{indent}let r = P.pick(values@follow[0]@ref, self.k@ref)\n{indent}values@follow = [1]\n{indent}P.see(r)\npublic func main() => ()\n"));
 
+    // SPEC 5.2.2, 15.6.4 (the owner's O-972 (A1)): a `ref/u8` may view the bytes of any storage, and a `u8` conforms to Position and PrimitiveInteger,
+    // so what an unseen implementation gives as a `ref/K` or a `Slice<K>` may be one formed in a bool (0 for 1 at run time, without it); no
+    // PositionRange is a byte.
+    [Theory]
+    [InlineData("PrimitiveInteger", "ref/K", "bool", "false", true)]
+    [InlineData("Position", "ref/K", "bool", "false", true)]
+    [InlineData("PrimitiveInteger", "Option<ref/K>", "Option<bool>", ".None", true)]
+    [InlineData("PrimitiveInteger", "Slice<K>", "bool", "false", true)]
+    [InlineData("PositionRange", "ref/K", "bool", "false", false)]
+    public void AnUnseenImplementationMayGiveAViewOfBytes(string contract, string result, string storage, string value, bool keeps)
+    {
+        string Of(string order) => MirBorrowsTest.Records("func see<T>(t: ref/T) => ()\n" +
+            $"func keep<K>(row: ref/i64, at: (ref/i64, ref/{storage}) -> {result})\n    K is {contract}\n    var first: {storage} = {value}\n    let a = at(row, first@ref)\n{order}public func main() => ()\n");
+        Assert.Equal((keeps ? $"ComparisonLoanConflict_Kd first = {value}" : string.Empty, string.Empty), (Of($"    first = {value}\n    see(a@ref)\n"), Of($"    see(a@ref)\n    first = {value}\n")));
+    }
+
     // The ways out: an argument of its own Origin, written or elided, is not kept.
     [Theory]
     [InlineData("func pick<T>(x: ref/i32 during p, y: ref/T during q) -> ref/T during q => y\n" + ForK + "    let r = pick" + OfValues)]
