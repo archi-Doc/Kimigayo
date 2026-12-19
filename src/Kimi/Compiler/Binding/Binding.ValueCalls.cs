@@ -143,12 +143,7 @@ public sealed partial class Binding
             return IsWithin(call, binder) ? CallAtoms.None : CallAtoms.Foreign;
         }
 
-        return node.Kind != OriginKind.Projection ? CallAtoms.None : node.Slot switch
-        {
-            ClosureValueSlot => CallAtoms.Receiver,
-            CallResultSlot => CallAtoms.Result,
-            _ => CallAtoms.None,
-        };
+        return DeclaredByResult(node) ? CallAtoms.Result : RoleOf(node) == ProjectionRole.ClosureValue ? CallAtoms.Receiver : CallAtoms.None;
     }
 
     // An object callee Place the payload lowering reaches only through a reference (the callee's own stored layers included), an object
