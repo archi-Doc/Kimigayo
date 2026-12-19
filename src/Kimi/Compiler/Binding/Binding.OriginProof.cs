@@ -154,12 +154,19 @@ public sealed partial class Binding
     internal bool ComparedRegionLimit(BoundOrigin longer, BoundOrigin shorter, bool equality, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         (longer, shorter) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
-        var literal = comparison.LiteralAlone;
-        var atShorter = this.ReadsLetValue(this.LiftedShorter(shorter, use, comparison, condition) ?? shorter, use);
-        var atLonger = equality && this.ReadsLetValue(this.LiftedShorter(longer, use, comparison, condition) ?? longer, use);
-        return (atShorter || atLonger) && (atShorter || Proven(longer, shorter)) && (!equality || atLonger || Proven(shorter, longer));
+        var liftedShorter = this.LiftedShorter(shorter, use, comparison, condition) ?? shorter;
+        var liftedLonger = equality ? this.LiftedShorter(longer, use, comparison, condition) ?? longer : null;
+        return this.RegionLimit(longer, shorter, liftedShorter, liftedLonger, use, comparison.LiteralAlone, condition);
+    }
 
-        bool Proven(BoundOrigin a, BoundOrigin b) => this.JudgeOriginRelation(a, b, use, this.formingBody, condition, literal) == OriginJudgment.Proven;
+    // ComparedRegionLimit's class over ends already read (ComparedEnd) and lifted (LiftedShorter; `liftedLonger` null for a direction, set
+    // for an equality): also a comparison row's at its close (ComparedRowHolds), whose ends the comparison read and lifted.
+    internal bool RegionLimit(BoundOrigin longer, BoundOrigin shorter, BoundOrigin liftedShorter, BoundOrigin? liftedLonger, Koto use, in CallableInstance literal, BorrowPattern condition)
+    {
+        var (atShorter, atLonger) = (this.ReadsLetValue(liftedShorter, use), liftedLonger is not null && this.ReadsLetValue(liftedLonger, use));
+        return (atShorter || atLonger) && (atShorter || Proven(longer, shorter, literal)) && (liftedLonger is null || atLonger || Proven(shorter, longer, literal));
+
+        bool Proven(BoundOrigin a, BoundOrigin b, in CallableInstance literal) => this.JudgeOriginRelation(a, b, use, this.formingBody, condition, literal) == OriginJudgment.Proven;
     }
 
     // Whether `end` holds a region of the use's body that may lie inside the value a use reads for it (RegionValueAtUse): a value published
@@ -710,9 +717,7 @@ public sealed partial class Binding
                 // have yet (a later use, the Closure's classification), so the judge's Proven there fails the condition too (the owner's
                 // O-661 (C); PLAN G1815) until PLAN G1100 removes the gate. A row over regions with no value at the use (`var` regions,
                 // body inference variables, an enclosing body's regions) alone needs no gate.
-                if ((this.ReadsAsValue(operand, use, condition) || this.ReadsAsValue(bound, use, condition)) &&
-                    (this.JudgeOriginRelation(this.OriginAtUse(operand, use, condition), this.OriginAtUse(bound, use, condition), use, this.formingBody, condition, comparison.LiteralAlone) != OriginJudgment.Proven ||
-                    (this.ReadsLetValue(bound, use) && ConstrainsRegions(this.OriginAtUse(operand, use, condition), this.OriginAtUse(bound, use, condition), this.formingBody))))
+                if (!this.ValuesProve(operand, bound, use, condition, comparison))
                 {
                     return false;
                 }
@@ -727,6 +732,32 @@ public sealed partial class Binding
         // longer end the view classes (the shorter end's class is the guard's, above).
         bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody);
         bool Row(BoundOrigin operand) => Chained(operand) && this.ClassedIn(operand, this.formingBody);
+    }
+
+    // O-400 (b)'s gate on a comparison's row `operand outlives bound` (LeavesBodyRows, above): false where an end reads as a value of the
+    // use's body and the values do not prove the row (or, at a `let` value read as its region, take part in region inference).
+    private bool ValuesProve(BoundOrigin operand, BoundOrigin bound, Koto use, BorrowPattern condition, in CallableInstance comparison)
+        => !((this.ReadsAsValue(operand, use, condition) || this.ReadsAsValue(bound, use, condition)) &&
+            (this.JudgeOriginRelation(this.OriginAtUse(operand, use, condition), this.OriginAtUse(bound, use, condition), use, this.formingBody, condition, comparison.LiteralAlone) != OriginJudgment.Proven ||
+            (this.ReadsLetValue(bound, use) && ConstrainsRegions(this.OriginAtUse(operand, use, condition), this.OriginAtUse(bound, use, condition), this.formingBody))));
+
+    // O-799 (P), O-400 (b) (M's G2188 ruling 9.2): a comparison's row over a `Pending` region, left at the comparison as the region had no
+    // value (ReadsAsValue), is gated at its close, once the value is published, by the same rule (ValuesProve; its comparison asked with no
+    // required sides, as the row keeps none). Where the values do not prove it, the comparison's condition fails there, classed once by
+    // ComparedRegionLimit's class (RegionLimit) over the row's ends, which the comparison read and lifted, an equality where the condition's
+    // other direction is a row too (`mirror`): a limit is recorded at the use as the comparison records one (RecordComparisonFacts), and
+    // the condition's rows record no bound. Another failure keeps its rows, which the view judges at their place (A5's
+    // UnprovenOriginRelation_Kd: the comparison's own kind, which needs its Types, is not formed again).
+    private bool ComparedRowHolds(in BindingObligation row, BoundOrigin? mirror)
+    {
+        if (!row.Compared || (this.ValuesProve(row.Longer!, row.Shorter!, row.Use, row.Condition, default) && (mirror is null || this.ValuesProve(row.Shorter!, row.Longer!, row.Use, row.Condition, default))) ||
+            !this.RegionLimit(row.Longer!, row.Shorter!, row.Shorter!, mirror, row.Use, default, row.Condition))
+        {
+            return true;
+        }
+
+        this.Fail(row.Use, BindingFailure.Unsupported);
+        return false;
     }
 
     // The shorter end as a row names it (the L1 lift): a required per-call Origin j of `comparison`, the end or a meet's operand, is rigid:

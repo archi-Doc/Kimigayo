@@ -991,13 +991,25 @@ public sealed partial class Binding
         var row = (local as VariableKoto)?.TypeKoto is { } annotation && HirTables.TypeOf(annotation) is { } type ? this.RowOf(type, pending) : default;
         var region = this.LocalRegionSlot(local, slot, row == default ? RegionRow.Of(OriginVariance.Invariant) : row);
         var published = this.PublishRegionValue(region, value, local);
+        if (published.FixedBy == RegionFixing.Pending)
+        {
+            this.pendingCloses[^1] = this.pendingCloses[^1] with { Fixed = local }; // its kind, at its publication (M's G2188 ruling 12)
+            return region;
+        }
+
+        this.FixedKind(published, value, local);
+        return region;
+    }
+
+    // FixedRegion's kind of its published slot: an equality unless `value` reads a `let` value (ReadsLetValue), and one variable with a
+    // `var` region it names; also at a `Pending` close's publication of the slot (ClosePending).
+    private void FixedKind(LocalRegion published, BoundOrigin value, Koto local)
+    {
         published.Equality = !this.ReadsLetValue(value, local);
         if (published.Value is { } read && RegionIn(read, this.formingBody) && VarRegion(read))
         {
             this.JoinRow(read, published.Row); // one variable with that `var` region, as two clauses make it (LetCandidate)
         }
-
-        return region;
     }
 
     // The pending slots no equality substituted and no failed clause rests (RestsOnFailedClause) complete: a result slot a nontrivial

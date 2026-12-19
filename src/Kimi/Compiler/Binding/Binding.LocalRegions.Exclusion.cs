@@ -115,7 +115,9 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.5: whether `origin`, or every operand of it, is an inferred region of `body` without a candidate: the Origin of a shared
     // Borrow of a raw Place, which has "no upper bound of its own", a `let` local's region whose declaration fixed none, or a call's region
     // that has none by G2334's answer (CallRegionComplete: complete with no published value, open or fixed at its call, PLAN G2369). A call's
-    // region with none yet takes the safe answer, undecided: it has a candidate (F's ruling R4).
+    // region with none yet takes the safe answer, undecided: it has a candidate (F's ruling R4). A `let` region whose close waits for its
+    // body (RegionFixing.Pending; O-799 (P)) has none where its declaration's bounds, followed without passing the asker's members, reach
+    // nothing (ReachesNothing): the sentence's own test, read at its body's end.
     private bool Candidateless(BoundOrigin origin, ExecutableBody body)
     {
         for (var i = 0; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
@@ -128,6 +130,7 @@ public sealed partial class Binding
 
         return origin.Kind == OriginKind.Intersection || (origin.Kind == OriginKind.Anchor ? !origin.Exclusive && FormedIn(origin, body)
             : origin.Kind == OriginKind.Inference && RegionIn(origin, body) && (this.FixedWithNoCandidate(origin) ||
+                (this.Region(origin) is { FixedBy: RegionFixing.Pending } && this.ReachesNothing(origin, body)) ||
                 (origin.IsOpenStandIn && this.RecordedFailure(origin.Binder!) == BindingFailure.None && this.CallRegionComplete(origin) &&
                     this.Region(origin) is not { Published.IsEmpty: false })));
     }

@@ -134,7 +134,7 @@ public sealed partial class Binding
             }
             finally
             {
-                this.formingBody = saved;
+                this.LeaveBody(saved);
             }
         }
 
@@ -504,7 +504,7 @@ public sealed partial class Binding
             }
             finally
             {
-                this.formingBody = saved;
+                this.LeaveBody(saved);
             }
         }
 
