@@ -217,9 +217,9 @@ public sealed partial class Binding
         return this.ClassForm(type, classes);
     }
 
-    // Terminates on every table (design R4.1): from a Type of a class ClassForm descends only into its Member's components, each a class
-    // graph edge the cycle marking marks, so a descent that met its class again would be a marked class, which has no Member; a class
-    // met again within one formation is the table's broken contract (InternalInvariant_Kd).
+    // Terminates on every table (design R4.1): from a Type of a class ClassForm descends only into its Member's components (an original
+    // `s/T` has none), each a class graph edge the cycle marking marks, so a descent that met its class again would be a marked class,
+    // which has no Member; a class met again within one formation is the table's broken contract (InternalInvariant_Kd).
     private BoundType ClassForm(BoundType type, IdentityClasses classes)
     {
         if (!type.HasAbstractPart)
@@ -372,8 +372,8 @@ public sealed partial class Binding
 
         internal void SetKey(BoundType type, BoundType key) => this.keys[type] = key;
 
-        // R7-C2c2: the key of a class in state One whose meets are complete, its least parameter or unresolved projection by Order (a
-        // projection of an abstract subject: a projection of a constructed Type is its binding, SPEC 8.2.3 Structure; c2-4b) (shallowest
+        // R7-C2c2: the key of a class in state One whose meets are complete, its least parameter or unresolved projection by Order (an
+        // original `s/T` is one only where its Semantics admit a borrow, Scanned; a projection of an abstract subject: a projection of a constructed Type is its binding, SPEC 8.2.3 Structure; c2-4b) (shallowest
         // first), for any Type of it (ClassOf: a node, or a Type congruent with one, c2-4b), constructed ones included (c2-4); null for a
         // Type of no class, a class with no such member, or
         // an erroneous one (an erroneous class keys nothing). The table's finality is not read: it decides only reuse (ContractSolver's
@@ -419,8 +419,10 @@ public sealed partial class Binding
         // or a Type congruent with one) in state One whose meets are complete, scanned once per table (its members are fixed after
         // Close), whatever the number asked. The Member is a constructor as the cycle marking counts it (Constructs), so every step from
         // a class into its Member's components is a class graph edge MarkCycleEdges marks (design R4.1). Its Kind list names the
-        // members that may key a class (R7-M25: a Type parameter, the original `s/T` among them, or an associated projection), not SPEC
-        // 8.2.3's abstract Type, which the meets test by IsAbstractType.
+        // members that may key a class (R7-M25: a Type parameter, the original `s/T` where a borrow is admitted among them, or an
+        // associated projection), not SPEC 8.2.3's abstract Type, which the meets test by IsAbstractType. An owner-only application is
+        // its target, a member too, so it is neither (DECISIONS R7-M461). No accepted class holds a pair application beside another
+        // constructed member: if its premise is ever accepted, the pair application, whose Semantics are open, must not be the Member.
         private (BoundType? Least, BoundType? Member) Scanned(BoundType type)
         {
             var root = this.ClassOf(type);
@@ -438,14 +440,20 @@ public sealed partial class Binding
                 {
                     var member = this.types[m];
                     binding.IdentityKeyWork++;
+                    if (this.transparent[m])
+                    {
+                        continue; // named by it, the class would give its target a pair layer over itself, which no layer walk leaves
+                    }
+
                     if (member.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection ||
                         (member.Kind == BoundTypeKind.AssociatedProjection && !this.OfConstructed(member)))
                     {
                         best = best is null || Order(member, best) < 0 ? member : best;
                     }
-                    else if (!this.Constructs(m))
+
+                    if (!this.Constructs(m))
                     {
-                        continue; // a pair target or an owner-only application is never the Member (design R4.1: Form's descents are cycle edges)
+                        continue; // an abstract Type is never the Member (design R4.1: Form's descents are cycle edges)
                     }
                     else if (!member.ContainsParameter)
                     {
