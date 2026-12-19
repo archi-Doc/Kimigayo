@@ -257,6 +257,12 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [InlineData("struct A<T>\n    public let next: Option<obj/B<T>>\n    public init(next: Option<obj/B<T>>) => self.next = next@move\n" +
         "struct B<T>\n    public let prev: Option<obj/A<T>>\n    public let q: T\n    public init(prev: Option<obj/A<T>>, q: T)\n        self.prev = prev@move\n        self.q = q@move\n" +
         "public func main()\n    let x: i32 = 7\n    let a = A<ref/i32>.init(.Some(B<ref/i32>.init(.None, x@ref)@obj))\n", null)]
+    [InlineData("func see<T>(t: ref/T) => ()\nstruct N<T>\n    public let p: Option<obj/N<T>>\n    public let q: Option<T>\n    public init(p: Option<obj/N<T>>, q: Option<T>)\n" +
+        "        self.p = p@move\n        self.q = q@move\npublic func main()\n    var y: i32 = 8\n    var a = N<ref/i32>.init(.Some(N<ref/i32>.init(.None, .None)@obj), .None)\n" +
+        "    let w = N<ref/i32>.init(.Some(N<ref/i32>.init(.None, .Some(y@ref))@obj), .None)\n    a = w@move\n    y = 9\n    see(a@ref)\n", "ComparisonLoanConflict_Kd")]
+    [InlineData("func see<T>(t: ref/T) => ()\nstruct K<T> {c}\n    public let p: Option<obj/K<T>{n}>\n        origin n.c == c\n    public let q: T\n    public let cell: uniq/T during c\n" +
+        "    public init(p: Option<obj/K<T>{m}>, q: T, cell: uniq/T during c)\n        origin m.c == c\n        self.p = p@move\n        self.q = q@move\n        self.cell = cell@move\n" +
+        "func f(h: uniq/(ref/i32 during c), z: ref/i32 during c, w: ref/i32 during d) -> ()\n    let k = K<ref/i32>.init(.None, w, h)\n    see(k@ref)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd")]
     public void OmittedOriginsThatBoundEachOtherAreSolvedAsOne(string source, string? code)
         => Assert.Equal(code is null ? [] : [code], DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code));
 

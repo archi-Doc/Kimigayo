@@ -251,14 +251,29 @@ public sealed partial class Binding
             return a;
         }
 
+        return this.MeetOf([a, b]);
+    }
+
+    // The meet of `origins`, the union of their operands, interned once: at least two distinct atoms among them, `static` none of them (Meet's
+    // shortcuts, which its other caller, ResolveInitializerOrigins, has taken).
+    private BoundOrigin MeetOf(ReadOnlySpan<BoundOrigin> origins)
+    {
         this.OriginProofMetrics?.Union();
-        var capacity = (a.Kind == OriginKind.Intersection ? a.Operands.Count : 1) + (b.Kind == OriginKind.Intersection ? b.Operands.Count : 1);
+        var capacity = 0;
+        foreach (var origin in origins)
+        {
+            capacity += origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1;
+        }
+
         var scratch = this.originScratch.Rent(capacity);
         try
         {
             var count = 0;
-            Add(a);
-            Add(b);
+            foreach (var origin in origins)
+            {
+                Add(origin);
+            }
+
             // Small Origin sets: insertion sort avoids a comparison delegate or boxed enumerator.
             for (var i = 1; i < count; i++)
             {
