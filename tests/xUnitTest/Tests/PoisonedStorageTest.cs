@@ -28,7 +28,12 @@ public class PoisonedStorageTest
         "        Raw.release(dead)\n        let next = Raw.allocate<i32>(1)\n        Raw.initialize(next, 9)\n" +
         "        Console.writeLine(\"\\(*dead) \\(*next)\")\n        Raw.release(next)";
 
-    // A run of 98 pages, above the 256 KiB of a class block. The allocator keeps it mapped as its spare (at most 1 MiB, IMPL 21.4.3) for the
+    // A medium block of 4,000 bytes, above a Slab's 1,008, released, then one of its size: the released block stays off its list too.
+    private const string ReleasedMedium = "public func main()\n    unsafe\n        let dead = Raw.allocate<i32>(1000)\n        Raw.initialize(dead, 7)\n" +
+        "        Raw.release(dead)\n        let next = Raw.allocate<i32>(1000)\n        Raw.initialize(next, 9)\n" +
+        "        Console.writeLine(\"\\(*dead) \\(*next)\")\n        Raw.release(next)";
+
+    // A run of 98 pages, above a medium block's 256 KiB. The allocator keeps it mapped as its spare (at most 1 MiB, IMPL 21.4.3) for the
     // next run of its length, so that a loop of large blocks stays bounded; it is read before any such allocation could take it.
     private const string ReleasedRun = "public func main()\n    unsafe\n        let dead = Raw.allocate<i32>(100000)\n        Raw.initialize(dead, 7)\n" +
         "        Raw.initialize(dead + 99999, 8)\n        Raw.release(dead)\n        Console.writeLine(\"\\(*dead) \\(dead[99999])\")";
@@ -46,11 +51,12 @@ public class PoisonedStorageTest
 
     public static TheoryData<string, string, string> Fixtures => new()
     {
-        // Dead storage: an inner block's local, the Place a call moved into its pointer-passed argument, a released block after the next
-        // allocation of its size, and a released run's first and last elements.
+        // Dead storage: an inner block's local, the Place a call moved into its pointer-passed argument, a released slot and a released
+        // medium block after the next allocation of its size, and a released run's first and last elements.
         { "PoisonedBlockLocal", BlockLocal, DeadLocal + "\n" },
         { "PoisonedArgument", Argument, DeadLocal + "\n" },
         { "PoisonedRelease", Released, DeadBlock + " 9\n" },
+        { "PoisonedMedium", ReleasedMedium, DeadBlock + " 9\n" },
         { "PoisonedRun", ReleasedRun, DeadBlock + " " + DeadBlock + "\n" },
 
         // Live storage keeps its values: a destructor's receiver, a Place assigned the result of a call its own value was moved into, and
@@ -75,7 +81,7 @@ public class PoisonedStorageTest
         c.PoisonsDeadStorage = false;
         Assert.Equal(off, CompilationTestHelper.WriteIr(c));
         Assert.Equal(off, CompilationTestHelper.WriteIr(MinimalEmissionTest.Analyze(Released)));
-        Assert.DoesNotContain("llvm.memset", off, StringComparison.Ordinal);
+        Assert.DoesNotContain("@llvm.memset.p0.i64", off, StringComparison.Ordinal); // The fill's; the allocator's own record clear is memset.inline.
         Assert.DoesNotContain("__kimi_heap_poison", off, StringComparison.Ordinal);
     }
 
@@ -104,7 +110,7 @@ public class PoisonedStorageTest
         var ir = Poisoned(FunctionCodegenTest.GeneratedDefinitions(source).C);
         var module = GeneratedIr.Parse(ir);
         Assert.Same(module.Function("__kimi_heap_poison"), module.Function("__kimi_heap_release").Instructions[0].Callee);
-        Assert.Single(Regex.Matches(ir, @"(?m)^declare void @llvm\.memset\."));
+        Assert.Single(Regex.Matches(ir, @"(?m)^declare void @llvm\.memset\.p0\.i64\("));
     }
 
     private static IEnumerable<string> Poisons(IrFunction function)
