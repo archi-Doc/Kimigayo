@@ -76,7 +76,11 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.13.2, 6.4.1: the Origins of the contract an implementation inherits, in its own terms, by the original's slots.
+    // SPEC 8.13.2, 6.4.1: the Origins of the contract an implementation inherits, in its own terms, by the original's slots. The body holds for
+    // every binding the original admits, so the map is one to one: each Origin the original quantifies, an input's omitted one, an aggregate
+    // slot or a name, has its own here. An omitted name takes a binder of its own (a result-only one included), never the Origin of an input
+    // it stands at: that input's own omitted Origin or another name may stand there too (a name that a clause ties to a slot), and the
+    // instance may leave the name no position there (a pair layer at `owner`, SPEC 8.1.2).
     private void InheritOrigins(FunctionKoto function, FunctionKoto definition, Span<BoundOrigin> binders, Span<BoundOrigin> inputs)
     {
         binders.Clear();
@@ -127,59 +131,16 @@ public sealed partial class Binding
         }
 
         var written = HirTables.Symbol(function)!.Schema?.Origins ?? [];
-        var originalDeclaration = this.originDeclarations.GetValueOrDefault(definition);
         var names = HirTables.Symbol(definition)!.Schema?.Origins ?? [];
         for (var i = 0; i < names.Count; i++)
         {
             BoundOrigin? inherited = null;
-            for (var j = 0; j < written.Count; j++)
+            for (var j = 0; inherited is null && j < written.Count; j++)
             {
-                if (written[j].Name == names[i].Name)
-                {
-                    inherited = written[j].Origin;
-                    break;
-                }
+                inherited = written[j].Name == names[i].Name ? written[j].Origin : null;
             }
 
-            // An omitted name is inherited through the first parameter position the original binds it at.
-            for (var p = 0; inherited is null && p < definition.Parameters.Count; p++)
-            {
-                var originalOrigin = originalDeclaration is null ? names[i].Origin : this.ResolveOrigin(names[i].Origin, originalDeclaration);
-                if (this.ParameterOf(new FnSig(definition), p) is { } parameter && MentionsOrigin(parameter, originalOrigin))
-                {
-                    inherited = inputs[p];
-                }
-            }
-
-            // A result-only binder has no input position. It is still universally quantified by the original
-            // contract: inherit that immutable binder rather than inventing an input dependency or fixing it to static.
-            binders[names[i].Slot] = inherited ?? names[i].Origin;
-        }
-
-        static bool MentionsOrigin(BoundType type, BoundOrigin origin)
-        {
-            if (ReferenceEquals(type.Origin, origin))
-            {
-                return true;
-            }
-
-            for (var i = 0; i < type.OriginArguments.Count; i++)
-            {
-                if (ReferenceEquals(type.OriginArguments[i], origin))
-                {
-                    return true;
-                }
-            }
-
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                if (MentionsOrigin(type.Components[i], origin))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            binders[names[i].Slot] = inherited ?? this.OriginAtom(function, OriginKind.Parameter, written.Count + names[i].Slot, names[i].Name);
         }
 
         void MapInputSlots(BoundType pattern, BoundType actual, Span<BoundOrigin> inputs)

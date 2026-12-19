@@ -70,6 +70,52 @@ public class ImplementationResultOriginTest(ITestOutputHelper output)
         Assert.False(c.Generate(TextWriter.Null));
     }
 
+    private const string Pair = "open struct K<s/T>\n    s is owner or ref\n    public let y: s/T\n    public init(y: s/T) => self.y = y@move\n    public virtual func m(self: objref/Self, ";
+
+    private const string AtOwner = ") -> ref/i32 during b => z\nstruct D : K<i32>\n    public init(y: i32) : base(y) => ()\n    override func m(self: objref/Self, ";
+
+    private const string Special = "func m<s/T>(k: s/T, x: s/(ref/i32 during c) during b, z: ref/i32 during b) -> ref/i32 during b\n    s is owner or ref\n    return z\nspecialize func m<i32>(k: i32, x: ref/i32, z: ref/i32) -> ref/i32 => ";
+
+    private const string Two = "struct Two {p, t}\n    public let a: ref/i32 during p\n    public let b: ref/i32 during t\n    public let n: i32\n    public init(a: ref/i32 during p, b: ref/i32 during t)\n        self.a = a\n        self.b = b\n        self.n = 0\n";
+
+    private const string Tied = "x: ref/Two{v}, z: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during a\n";
+
+    private const string TiedOverride = Two + "open struct K\n    public init() => ()\n    public virtual func m(self: objref/Self, " + Tied + "        origin v.p == a\n        origin v.t == b\n        return z\nstruct D : K\n    public init() : base() => ()\n    override func m(self: objref/Self, x: ref/Two, z: ref/i32, y: ref/i32) -> ref/i32";
+
+    // SPEC 8.13.2, 6.4.1: an implementation's body holds for every binding the original admits, so no two of the original's Origins are one in it:
+    // not a pair layer's that the instance drops and the one below it or above it, nor two names that a clause ties to one input's slots.
+    [Theory]
+    [InlineData("a layer the base drops", Pair + "x: s/(ref/i32 during c) during b, z: ref/i32 during b" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => x", "UnprovenOriginRelation_Kd")]
+    [InlineData("a layer the base drops, valid", Pair + "x: s/(ref/i32 during c) during b, z: ref/i32 during b" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => z", null)]
+    [InlineData("a layer dropped under the input's own", Pair + "x: ref/(s/i32 during b), z: ref/i32 during b" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => x", "UnprovenOriginRelation_Kd")]
+    [InlineData("a layer dropped under the input's own, valid", Pair + "x: ref/(s/i32 during b), z: ref/i32 during b" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => z", null)]
+    [InlineData("the result restated by the input", Pair + "x: s/(ref/i32 during c) during b, z: ref/i32 during b" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 during x => x", "UnprovenOriginContract_Kd")]
+    [InlineData("a claimed relation", Pair + "x: s/(ref/i32 during c) during b, z: ref/i32 during b" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32\n        origin x outlives z\n        return z", "UnprovenOriginContract_Kd")]
+    [InlineData("a specialization", Special + "x", "UnprovenOriginRelation_Kd")]
+    [InlineData("a specialization, valid", Special + "z", null)]
+    [InlineData("two tied names", TiedOverride + " => y", "UnprovenOriginRelation_Kd")]
+    [InlineData("two tied names, the slot", TiedOverride + " => x.b", "UnprovenOriginRelation_Kd")]
+    [InlineData("two tied names, the input's own", TiedOverride + " => x.n@ref", "UnprovenOriginRelation_Kd")]
+    [InlineData("two tied names, valid", TiedOverride + " => x.a", null)]
+    [InlineData("two tied names of a specialization", Two + "func m<T>(k: T, " + Tied + "    origin v.p == a\n    origin v.t == b\n    return z\nspecialize func m<i32>(k: i32, x: ref/Two, z: ref/i32, y: ref/i32) -> ref/i32 => y", "UnprovenOriginRelation_Kd")]
+    public void AnImplementationKeepsEachOriginOfTheOriginalApart(string name, string source, string? expected)
+    {
+        var c = MinimalEmissionTest.Analyze(source + "\npublic func main() => ()");
+        Assert.True((expected is null ? [] : new[] { expected }).SequenceEqual(CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code)), name + ": " + MinimalEmissionTest.Describe(c));
+    }
+
+    private const string Give = "contract Give<X>\n    func give(self: ref/Self) -> X\nopen struct K<T>\n    public init() => ()\n    public virtual func m(self: objref/Self, k: ref/T, z: ref/i32 during c, y: ref/i32 during d) -> Option<ref/i32 during ";
+
+    private const string GiveOverride = "\n        return .None\nstruct D<U> : K<U>\n    public init() : base() => ()\n    override func m(self: objref/Self, k: ref/U, z: ref/i32, y: ref/i32) -> Option<ref/i32> => k.give()";
+
+    // SPEC 6.4.2 (3): an override inherits the original's premises, whose Origins are its own contract's.
+    [Theory]
+    [InlineData("an input's name", Give + "c>\n        T is Give<Option<ref/i32 during c>>" + GiveOverride, null)]
+    [InlineData("a result-only name", Give + "r>\n        T is Give<Option<ref/i32 during r>>" + GiveOverride, null)]
+    [InlineData("another name", Give + "c>\n        T is Give<Option<ref/i32 during d>>" + GiveOverride, "UnprovenOriginRelation_Kd")]
+    public void AnOverrideReadsItsInheritedPremisesInItsOwnOrigins(string name, string source, string? expected)
+        => this.AnImplementationKeepsEachOriginOfTheOriginalApart(name, source, expected);
+
     [Fact]
     public void ResultOnlyOriginsExecuteThroughVirtualDispatch()
         => ScalarEmissionTest.EmitFixture("OverrideResultOnlyOrigin", "open struct Base\n    public init() => ()\n    public virtual func empty(self: objref/Self) -> (Option<ref/i32 during fresh>, i32) => (.None, 1)\nstruct Derived : Base\n    public init() => ()\n    override func empty(self: objref/Self) -> (Option<ref/i32>, i32) => (.None, 2)\nlet owner = Derived.init()@obj\nlet view = owner@objref/Base\nrequire view.empty().1 == 2 else => $abort(\"override\")", string.Empty);
@@ -125,10 +171,13 @@ public class ImplementationResultOriginTest(ITestOutputHelper output)
     }
 
     [Trait("Purpose", "Allocation")]
-    [Fact]
-    public void InheritedResultOnlyOriginsReuseBindingStorage()
+    [Theory]
+    [InlineData(Empty + "specialize func empty<i32>() -> Option<ref/i32> => .None\nlet value = empty<i32>()")]
+    [InlineData(TiedOverride + " => x.a\n()")]
+    [InlineData(Give + "c>\n        T is Give<Option<ref/i32 during c>>" + GiveOverride + "\n()")]
+    public void InheritedOriginsReuseBindingStorage(string source)
     {
-        var c = MinimalEmissionTest.Analyze(Empty + "specialize func empty<i32>() -> Option<ref/i32> => .None\nlet value = empty<i32>()");
+        var c = MinimalEmissionTest.Analyze(source);
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(valid, MinimalEmissionTest.Describe(c));
