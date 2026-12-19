@@ -465,30 +465,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            foreach (var fact in constraints.Facts)
-            {
-                if (fact is not { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } || HirTables.Symbol(contract.Declaration)?.Contract is not { } shape)
-                {
-                    continue;
-                }
-
-                var bounds = shape.AssociatedTypes.Count != 0 && IsBoundContractReference(contract);
-                if (!(shape.ImpliesOwned || bounds) || this.OwnedAtomNode(environment, subject, from, types) is not (>= 0 and var owned))
-                {
-                    continue;
-                }
-
-                if (shape.ImpliesOwned)
-                {
-                    AddPremiseEdge(environment, owned, environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.Declaration, CaseSet(BorrowPattern.None, BorrowPattern.None));
-                }
-
-                if (bounds && this.Instantiated(contract.Type!, types) is { } reference)
-                {
-                    this.AddStoredPremises(environment, reference, owned, OriginPremiseRule.Associated);
-                }
-            }
-
+            this.AddContractFacts(environment, constraints, from, types, OriginPremiseRule.Declaration);
             foreach (var fact in constraints.IdentityFacts)
             {
                 this.IdentityPremises(environment, fact.Subject!, fact.RequiredType!, from, types);
@@ -497,6 +474,34 @@ public sealed partial class Binding
                 {
                     this.ConformanceArguments(environment, this.RetentionForm(subject), this.RetentionForm(required), OriginPremiseRule.Associated);
                 }
+            }
+        }
+    }
+
+    // The premises of the Contract facts of one Constraint scope (AddConstraintPremises), those of `Owned` under `rule`.
+    private void AddContractFacts(OriginPremiseEnvironment environment, ConstraintEnvironment constraints, Koto from, Subst? types, OriginPremiseRule rule)
+    {
+        foreach (var fact in constraints.Facts)
+        {
+            if (fact is not { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } || HirTables.Symbol(contract.Declaration)?.Contract is not { } shape)
+            {
+                continue;
+            }
+
+            var bounds = shape.AssociatedTypes.Count != 0 && IsBoundContractReference(contract);
+            if (!(shape.ImpliesOwned || bounds) || this.OwnedAtomNode(environment, subject, from, types) is not (>= 0 and var owned))
+            {
+                continue;
+            }
+
+            if (shape.ImpliesOwned)
+            {
+                AddPremiseEdge(environment, owned, environment.Closure.Node(BoundOrigin.Static, out _), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+            }
+
+            if (bounds && this.Instantiated(contract.Type!, types) is { } reference)
+            {
+                this.AddStoredPremises(environment, reference, owned, OriginPremiseRule.Associated);
             }
         }
     }

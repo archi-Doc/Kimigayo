@@ -186,6 +186,16 @@ public sealed partial class Binding
             layer = node;
         }
 
+        // SPEC 15.6.4 (PLAN G2411): an abstract part held by value is a source at its owned atom too (StatesOrigins), but not an Owned one: `static`
+        // alone gives no storage the ability to hold a value (O-907).
+        if (at.Source.Held && this.StatesOrigins(type) && this.ProveOwned(type, this.retentionWriter!.Owner) != ConstraintProof.Proven)
+        {
+            var (node, start) = (this.PremiseNode(environment, this.OwnedOrigin(type)!), this.retentionPaths.Count);
+            this.retentionPaths.AddRange(this.retentionPath);
+            this.retentionPaths.Add(node);
+            this.retentionSources.Add(new(node, at.Source.Input, type, null, at.Signature, (start, this.retentionPaths.Count - start), at.Source.Shared));
+        }
+
         // R (PLAN G935; the owner's O-359 (a), O-364 (a) (2)): a part held by value that names no Origin and holds no part by value is a source
         // of its own value with no node, matched by CanHold alone at every position of a storage R's Origin test lets keep its input (MayRetain:
         // where the input's Type states an Origin, a storage that as a whole may retain one of them; O-435 (a), F's G935 ruling 81); a raw

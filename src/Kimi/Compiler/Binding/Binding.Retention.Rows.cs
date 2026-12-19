@@ -52,6 +52,10 @@ public sealed partial class Binding
     // enclosing function's being the caller's; and the body that runs in the call: a region of it or of a body nested in it with no value
     // is outlived by its sources (AddRegionMeet).
     private FunctionKoto? retentionCallee;
+
+    // The scope that wrote the abstract parts of the computation's Types, the only one in which a premise of such a part is asked
+    // (TyCtxt.InstanceScope; PLAN G2606): the instantiated view's, an erased signature's `scope`, which has no view (ResetRetention).
+    private BindingScope? retentionWriter;
     private bool[] retentionNamed = []; // Per storage of the walk made and input (stride: the input count): R's Origin test of its targets, MayRetain; reused.
     private bool[] retentionAssigned = []; // Written's storages already in an entry, and the storages whose pairs Pairs reads, reused.
     private bool[] retentionMembers = [];
@@ -1171,7 +1175,8 @@ public sealed partial class Binding
 
     // What the untie test leaves out (Reaches; SPEC 15.6 Holders, 15.6.4): the relations that a Type's well-formedness gives and the equal
     // Origins of one Type read by its identity (PLAN G2515). They say what a position may keep (the other closures follow them), never that
-    // its value is an argument's, which alone ties it.
+    // its value is an argument's, which alone ties it. Nor does an abstract part's owned atom (StatesOrigins): no premise makes a value one of
+    // such a part's, so Reaches counts no occurrence of one.
     private static OriginPremiseRules TieLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Associated);
 
     // The nodes the premise closure from a node reaches without the edges of `excluded`, once per computation and rule (OriginPremiseClosure.Close's
@@ -1204,7 +1209,7 @@ public sealed partial class Binding
     {
         foreach (var reached in this.Closure(environment, node, TieLeavesOut))
         {
-            if (reached < links.First.Length && links.First[reached] >= 0)
+            if (reached < links.First.Length && links.First[reached] >= 0 && environment.Closure.Origin(reached)?.OwnedType is null)
             {
                 return true;
             }

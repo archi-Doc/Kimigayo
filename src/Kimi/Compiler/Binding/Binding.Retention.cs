@@ -76,7 +76,7 @@ public sealed partial class Binding
 
     // The positions the atom walk of the contract or erased signature being walked has met (RetentionWalk), so each is walked once.
     private readonly HashSet<(BoundType Type, RetentionAtom At, OriginVariance Variance, bool Callable)> retentionPositions = new();
-    private readonly HashSet<(BoundType Type, RetentionAtom At)> retentionStored = new(); // StoredRawSources' visits, once per Type and position.
+    private readonly HashSet<(BoundType Type, RetentionAtom At)> retentionStored = new(); // StoredLayers' visits, once per Type and position.
     private readonly HashSet<(BoundType Self, BoundConformance Identity)> retentionEvidence = new(); // AssumeConformanceConditions' atoms read, per entry.
 
     // G408B-16, G408B-17: the subjects of the findings a walk of the computation left undecided, from the walks that list its handed
@@ -159,7 +159,7 @@ public sealed partial class Binding
             this.retentionPast.AddRange(this.types.HandedSubjects);
             this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases)), view);
             this.DeclareSignature(target, inputs, result);
-            environment = this.BeginRetention(use, callee, inputs, result);
+            environment = this.BeginRetention(use, callee, view.Premises!, inputs, result);
             this.retentionParts.Clear();
             foreach (var type in types is null ? [] : types.Types)
             {
@@ -172,7 +172,7 @@ public sealed partial class Binding
             this.OwnPremises(environment, callee, inputs, result, declaring);
             this.HandedPremises(environment, use, bounds);
             this.AddClausePremises(environment, use, types);
-            this.AddConstraintPremises(environment, callee, types);
+            this.AddStatedPremises(environment, callee, types);
             if (this.retentionLimit)
             {
                 return CallRetention.Limit;
@@ -230,16 +230,12 @@ public sealed partial class Binding
                 this.DeclareSignature(HirTables.Symbol(declaration), inputs, result); // Read by the atom walk alone (RetentionAtom.Own).
             }
 
-            environment = this.BeginRetention(scope.Owner, null, inputs, result);
+            environment = this.BeginRetention(scope.Owner, null, scope, inputs, result);
             this.retentionDeclared.Clear();
             this.OwnPremises(environment, null, inputs, result, null);
             this.HandedPremises(environment, callee.Binder, bounds);
             this.AddClausePremises(environment, callee.Binder, callee.Types);
-            if (callee.Types is { } types)
-            {
-                this.AddConstraintPremises(environment, callee.Binder, types); // A Function value's, an abstract F's and a destruction's state none.
-            }
-
+            this.AddStatedPremises(environment, callee.Types is null ? null : callee.Binder, callee.Types); // A Function value's, an abstract F's and a destruction's state none.
             if (this.retentionLimit)
             {
                 return CallRetention.Limit;
@@ -505,10 +501,10 @@ public sealed partial class Binding
 
     // Begins a retention computation of `callee` (null: an erased one) at `use`: resets the per-computation fields, registers each input's
     // atoms and the result's atoms, then rents the premise environment, which EndRetention returns.
-    private OriginPremiseEnvironment BeginRetention(Koto use, FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result)
+    private OriginPremiseEnvironment BeginRetention(Koto use, FunctionKoto? callee, BindingScope writer, ReadOnlySpan<BoundType> inputs, BoundType result)
     {
         this.RetentionWork++;
-        this.ResetRetention(callee);
+        this.ResetRetention(callee, writer);
         for (var i = 0; i < inputs.Length; i++)
         {
             this.RetentionInput(inputs[i], i, this.SignatureInput(i));
@@ -526,10 +522,11 @@ public sealed partial class Binding
             throw new InvalidOperationException($"The premise environment of a retention at `{use}` is not ready: it depends on itself (PLAN G74).");
 
     // Resets the per-computation fields a retention computation begins with (BeginRetention; SPEC 15.5's fact), its callee among them
-    // (retentionCallee; null for an erased signature, whose implementation is unknown).
-    private void ResetRetention(FunctionKoto? callee)
+    // (retentionCallee; null for an erased signature, whose implementation is unknown) and the scope that wrote its Types' abstract parts
+    // (retentionWriter; null where no premise of a part is asked).
+    private void ResetRetention(FunctionKoto? callee, BindingScope? writer)
     {
-        this.retentionCallee = callee;
+        (this.retentionCallee, this.retentionWriter) = (callee, writer);
         this.retentionAtoms.Clear();
         this.retentionHanded.Clear();
         this.retentionCarriers.Clear();
@@ -888,6 +885,26 @@ public sealed partial class Binding
             if (lent is { HiddenWritable: true, Carrier: { } carrier })
             {
                 AddPremiseEdge(environment, this.ReachedNode(environment, carrier), shorter, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+            }
+        }
+    }
+
+    // SPEC 15.6.4, the instantiated signature (PLAN G2411): what the Constraints in scope state of a contract's Types (AddConstraintPremises):
+    // those of `callee`'s own scopes (null: it states none) as the call's substitution `types` instantiates them, and of each abstract part
+    // that the instance brings the Contract facts of the scope that wrote it (retentionWriter), as written, the callee's own scope in a call
+    // of itself too. These relate the caller's Origins and make no value an argument's, so they are of rule Associated (TieLeavesOut). The
+    // writer's identities are the view's (RetentionForm, AddFormPremises).
+    private void AddStatedPremises(OriginPremiseEnvironment environment, Koto? callee, Subst? types)
+    {
+        this.AddConstraintPremises(environment, callee, types);
+        if (types is null || TyCtxt.HasAbstractPart(types))
+        {
+            for (var scope = this.retentionWriter; scope is not null; scope = scope.Parent)
+            {
+                if (scope.Constraints is { } constraints)
+                {
+                    this.AddContractFacts(environment, constraints, scope.Owner, null, OriginPremiseRule.Associated);
+                }
             }
         }
     }
