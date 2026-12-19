@@ -638,22 +638,23 @@ public sealed partial class Binding
 
         // `origin` read at `position` (PositionValue): a region of the body as its value there, each region that value names read at the same
         // position in turn, itself where no case gives it one, or the located limit at the region whose own read Differs (RegionLimit; DECISIONS
-        // R7-M251); a meet as its operands'. A value names no region whose value names it back, so the reads end.
-        internal BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position)
+        // R7-M251); a meet as its operands'. A value names no region whose value names it back, but one that stands names itself (PositionValue's
+        // WithStanding): `read`, the region whose value is being read, is itself there, so the reads end.
+        internal BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position, BoundOrigin? read = null)
         {
             if (origin.Kind == OriginKind.Intersection)
             {
-                var image = new OperandAtImage(this, position);
+                var image = new OperandAtImage(this, position, read);
                 return binding.MeetImage(origin, ref image, out _);
             }
 
-            if (!RegionIn(origin, body))
+            if (!RegionIn(origin, body) || ReferenceEquals(origin, read))
             {
                 return origin;
             }
 
             var (value, _, differs) = binding.PositionValue(origin, position, body);
-            return differs ? binding.RegionLimit(origin) : value is null ? origin : this.OperandAt(value, position);
+            return differs ? binding.RegionLimit(origin) : value is null ? origin : this.OperandAt(value, position, origin);
         }
     }
 
@@ -667,9 +668,9 @@ public sealed partial class Binding
         public BoundOrigin Of(BoundOrigin atom) => reading.Resolve(atom);
     }
 
-    private readonly struct OperandAtImage(LocalResultReading reading, RegionPosition position) : IOriginImage
+    private readonly struct OperandAtImage(LocalResultReading reading, RegionPosition position, BoundOrigin? read) : IOriginImage
     {
-        public BoundOrigin Of(BoundOrigin atom) => reading.OperandAt(atom, position);
+        public BoundOrigin Of(BoundOrigin atom) => reading.OperandAt(atom, position, read);
     }
 
     // ResolveLocalResultPart's KeyAt: the region read as `x`, each other atom as ValueAt reads it in the case whose borrows are `borrows`;

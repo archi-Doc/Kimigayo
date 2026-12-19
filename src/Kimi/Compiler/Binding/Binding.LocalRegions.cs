@@ -543,9 +543,9 @@ public sealed partial class Binding
     // A meet's value is its operands' meet, none where one has none. A value may name a region of `body` that has no candidate, as the bound was
     // recorded (15.3.6); OperandAt reads that region at the same position in turn. A covariant position of a region publishes an Origin
     // that the region outlives in every case (PublishedEnd; the owner's O-726 (A)), a meet its operands'. An invariant position is a covariant one
-    // too, so every source above a part outlives the value there (SourcesOutlive), else it Differs,
-    // and so it does where the value does not outlive a lower bound that its reading left out (OutlivesOpenMeets). An unused position, one with no occurrence in any case and a region with no answer yet read the same case-free value; a
-    // value that rests on a failed input decides the position (SPEC 23.1.2).
+    // too, so every source above a part outlives the value there (SourcesOutlive), else it Differs, and so it does where the value does not outlive a
+    // lower bound that its reading left out (OutlivesOpenMeets). An unused position, one with no occurrence in any case and a region with no answer
+    // yet read the same case-free value; a value that rests on a failed input decides the position (SPEC 23.1.2).
     // Memoized per root, variance and weakest cases (positionReads), since a region read in turn takes the position it is read at; NoAnswer checks
     // each region part before the memo, so n reads of a meet of n regions cost O(n^2) there (no counter). k weakest cases cost k reads, each
     // proving every entry absent there once (OneValueAbove), and at most k^2 SameAt proofs; a failing read asks each case once more (Valued).
@@ -639,7 +639,7 @@ public sealed partial class Binding
 
                     if (all)
                     {
-                        return (reads[i].Value, true, false);
+                        return (WithStanding(reads[i].Value!), true, false);
                     }
                 }
 
@@ -650,6 +650,19 @@ public sealed partial class Binding
                 reads.RemoveRange(start, reads.Count - start);
                 this.limitedRead = held;
             }
+        }
+
+        // `value`, met with each region part that stands (StandsIn), where `value` is its sources': no source's Origin is the value of a region without a
+        // candidate (SPEC 15.3.6, "never replaced by `static`"), so the part stays an operand, for which AdmissibleSources puts the fixed Origin, and
+        // Owned fails there. The parts join after the comparisons above, which judge the sources.
+        BoundOrigin WithStanding(BoundOrigin value)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                value = RegionIn(Part(i), body) && this.StandsIn(Part(i), BorrowPattern.All, body) ? this.Meet(value, Part(i)) : value;
+            }
+
+            return value;
         }
 
         // Whether some admitted case that has the position, one above a weakest case of Read's range from `start`, gives it a value.
@@ -3926,7 +3939,8 @@ public sealed partial class Binding
     // slot of `variable`, fixes, from its case-free request's `candidate`, or null with none. Where the variable is equal to a `var` region
     // with no borrow, so in every case (VarEqual): that region, which is one variable with it and takes its positions. Where the variable
     // reads its lower bounds in the case with no borrow: the request's two ends where they are one Origin, else the located
-    // limit (RegionLimit). Where it reads its upper bounds there: LetValue.
+    // limit (RegionLimit), also where it is a `var` region in a case with a borrow alone, which no proof here compares with that end. Where
+    // it reads its upper bounds there: LetValue.
     private BoundOrigin? LetCandidate(BoundOrigin member, int variable, Koto? body, (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) candidate)
     {
         var every = this.EveryBorrow(member.Binder!); // the case with every pair binder a borrow (0: none in scope); 0 is the one with none
@@ -3943,7 +3957,8 @@ public sealed partial class Binding
 
         if (candidate.Value is null)
         {
-            return !every.IsNone && this.VarCandidate(member, variable, body, CaseSet(every, BorrowPattern.None)).Value is not null ? this.ValuedInSomeCase(member) : null;
+            return every.IsNone || this.VarCandidate(member, variable, body, CaseSet(every, BorrowPattern.None)).Value is null ? null
+                : this.CaseStrongest(member, variable, body, this.CaseSet(member, variable, body, BorrowPattern.None)) is null ? this.ValuedInSomeCase(member) : this.RegionLimit(member);
         }
 
         return ReferenceEquals(candidate.Value, candidate.Every) ? candidate.Value : this.RegionLimit(member);
