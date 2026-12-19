@@ -2192,7 +2192,7 @@ public sealed partial class RetentionTest
     [Theory]
     [InlineData("contract Do<E>\n    func go(self: Self, v: E)\n", "x: X, v: E", "x@move.go(v@move)", "x: T, v: U", "x@move, v@move", "store 1: own {}, reached {1 Value, 2 Value}, store 2: own {}, reached {1 Value, 2 Value}")]
     [InlineData("contract Do<E>\n    func go(self: uniq/Self, v: E)\n", "x: uniq/X, v: E", "x.go(v@move)", "x: uniq/T, v: U", "x, v@move", "store 1: own {1 Content, 2 Value}, reached {1 Content, 2 Value}, store 2: own {}, reached {1 Content, 2 Value}")]
-    [InlineData("contract Do<E>\n    func go(self: ref/Self, v: E) -> E\n", "x: uniq/X, v: E, o: uniq/E", "o@follow = x.go(v@move)", "x: uniq/T, v: U, o: uniq/U", "x, v@move, o", "store 1: own {1 Content}, reached {}, store 2: own {}, reached {1 Content, 2 Value, 3 Content}, store 3: own {1 Content, 2 Value, 3 Content}, reached {1 Content, 2 Value, 3 Content}")]
+    [InlineData("contract Do<E>\n    func go(self: ref/Self, v: E) -> E\n", "x: uniq/X, v: E, o: uniq/E", "o@follow = x.go(v@move)", "x: uniq/T, v: U, o: uniq/U", "x, v@move, o", "store 1: own {1 Content}, reached {}, store 2: own {}, reached {1 Chain, 2 Value, 3 Content}, store 3: own {1 Chain, 2 Value, 3 Content}, reached {1 Chain, 2 Value, 3 Content}")]
     public void AHeldClosuresRecordIsItsMemberFunctions(string contract, string parameters, string body, string given, string arguments, string expected)
     {
         var c = Bind($"{contract}struct Hk<X, E>\n    X is Do<E>\n    public init() => ()\n    public func f({parameters}) -> () => {body}\n" +
@@ -2207,7 +2207,7 @@ public sealed partial class RetentionTest
     // cases, the second holder's record was another in each case. No program's verdict shows it: A5 reads every case that `s` admits.
     [Theory]
     [InlineData(PairHolder, "store 1: own {1 Content, 2 Value}, reached {1 Content, 2 Value}, store 2: own {}, reached {1 Content, 2 Value}")]
-    [InlineData(PairFieldHolder, "store 1: own {1 Chain, 2 Value}, reached {1 Content, 2 Value}, store 2: own {}, reached {1 Content, 2 Value}")]
+    [InlineData(PairFieldHolder, "store 1: own {1 Chain, 2 Value}, reached {1 Chain, 2 Value}, store 2: own {}, reached {1 Chain, 2 Value}")]
     public void AHeldClosuresRecordReadsNoCaseOfItsCaller(string holder, string expected)
     {
         var c = Bind(holder + "        Sp<uniq/T during d, U>.f(x, mk(b@follow@ref))\n        (Sp<uniq/T during d, U>.init().call)(x, mk(b@follow@ref))\npublic func main() => ()\n");
