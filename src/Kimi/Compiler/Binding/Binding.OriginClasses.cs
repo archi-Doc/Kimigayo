@@ -427,6 +427,58 @@ public sealed partial class Binding
         return ClosurePlan(function) is { } plan ? CollectionsMarshal.AsSpan(this.CarriedRegions(plan, function!)) : [];
     }
 
+    // SPEC 15.6.5: whether `body`, while it is bound, carries a region that `origin` is or meets, or may yet: one that an own entry carries
+    // (CarriedIn), or one that a value or a bound recorded so far leads to from there, in the one direction the region's candidate is formed in
+    // (ReadsLowerBounds), which Final's walk may read in turn (CarriedRegions). Any other region of a body around it is fixed there with no
+    // premise; a capture or a bound that a later statement adds is not seen.
+    private bool MayCarryRegion(BoundOrigin origin, ExecutableBody body)
+    {
+        var function = body.Definition?.Declaration;
+        var work = this.regionWork;
+        work.Clear();
+        this.regionVisited.Clear();
+        foreach (var entry in ClosurePlan(function)?.Carried ?? [])
+        {
+            if (this.CarriedIn(entry.Origin, function, out _) != 0)
+            {
+                work.Add(entry.Origin);
+            }
+        }
+
+        for (var at = 0; at < work.Count; at++)
+        {
+            var region = work[at];
+            if (!this.regionVisited.Add(region))
+            {
+                continue;
+            }
+
+            if (ReferenceEquals(region, origin) || origin.Operands.Contains(region))
+            {
+                return true;
+            }
+
+            work.AddRange(region.Operands);
+            if (this.Region(region) is not { } row)
+            {
+                continue;
+            }
+
+            foreach (var value in row.Published)
+            {
+                work.Add(value.Origin);
+            }
+
+            var lowers = ReadsLowerBounds(row.Row.At(BorrowPattern.All), row.Parents.Count != 0);
+            for (var i = 0; i < (lowers ? row.BelowCount : row.Parents.Count); i++)
+            {
+                work.Add(this.ResolveReceiver(this.CompletedOrigin(lowers ? row.Below(i).Origin : row.Parents[i].Origin)));
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 15.6.5 (the binding captured in the region's own body or in a Closure body that carries the region in turn): the cases, patterns
     // of `varying`, in which the walk admits `region`, a region an own entry of a Closure names whose evaluating body is `evaluating`: every
     // case where its body is the evaluating body, else those in which the evaluating body's Closure carries it (CarriedIn of that Closure,

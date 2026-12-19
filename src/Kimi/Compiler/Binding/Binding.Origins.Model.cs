@@ -564,6 +564,11 @@ internal readonly struct CallableInstance
     // The row sink of the reader that built the query (see the type's contract); a nested comparison carries it.
     internal List<BindingObligation>? Rows { get; init; }
 
+    // SPEC 8.3, 15.6.1: a whole-contract comparison that nothing continues, a Constraint's proof: it takes no row, and no later use of the
+    // compared Type decides what it leaves open, so it decides each condition itself but what its body still infers (Binding.ComparedAtRegion).
+    // The walk says so at each comparison of such a query (RelationWalk.FunctionFits).
+    internal bool Proof { get; init; }
+
     // SPEC 15.3.7, 15.6.1 (PLAN G2224): the anonymous function whose contract a root comparison made at its own literal judges, which is
     // a premise of its body alone, so no request of the comparison assumes its frame (ExtractOriginPremises); a nested comparison carries it
     // (RelationWalk.Comparison). Null: the implementation is no such literal.

@@ -428,7 +428,7 @@ internal static class Singles
                      return r@follow
                 """,
         },
-        new("published-u", "the published value of a solved region (`var` or `let` slot) in a header inside a Closure: the longer end is no Origin that a contract names, so it is no relation of b and e")
+        new("published-u", "the published value of a solved region (`var` or `let` slot) in a header inside a Closure: the longer end is no Origin that a contract names, so it is no relation of b and e; q bounds k.s from above, without which k.s has no candidate (15.3.6: a covariant position takes its upper bounds alone) and `c(q)` is an error in both twins")
         {
             Text = """
                  struct D {s}
@@ -437,7 +437,7 @@ internal static class Singles
                  func carry(q: ref/i32, y: ref/i32) -> ref/i32 during y
                 +    origin q outlives y
                      let f1 = func [q, y] ()
-                         var g: Option<D{k}> = .None
+                         var g: Option<D{k}> = .Some(D.init(q))
                              origin k.s outlives q
                          func inner(w: Option<ref/i32 during k.s>) -> i32 => 0
                          let zz = func [] (w: ref/i32 during k.s) -> ref/i32 during k.s => w
@@ -509,7 +509,7 @@ internal static class Singles
                      return r@follow
                 """,
         },
-        new("published-n2", "the published value of a solved region (`var` or `let` slot) in a header inside a Closure: the longer end is no Origin that a contract names, so it is no relation of b and e")
+        new("published-n2", "the published value of a solved region (`var` or `let` slot) in a header inside a Closure: the longer end is no Origin that a contract names, so it is no relation of b and e; q bounds k.s from above, without which k.s has no candidate (15.3.6: a covariant position takes its upper bounds alone) and `c(q)` is an error in both twins")
         {
             Text = """
                  struct D {s}
@@ -518,7 +518,7 @@ internal static class Singles
                  func carry(q: ref/i32, y: ref/i32) -> ref/i32 during y
                 +    origin q outlives y
                      let f1 = func [q, y] ()
-                         var g: Option<D{k}> = .None
+                         var g: Option<D{k}> = .Some(D.init(q))
                              origin k.s outlives q
                          func inner(w: Option<ref/i32 during k.s>) -> i32 => 0
                          let h: Option<D{u}> = g@move
@@ -768,6 +768,49 @@ internal static class Singles
                  public func run() -> i32
                      let one: i32 = 1
                      return outer(one@ref)
+                """,
+        },
+        new("signature-premise-compared", "the relation is a nested function's own premise (15.3.4, 15.6.1), the function never called; another function's comparison needs it of the region of a local of the body (PLAN G2309)")
+        {
+            Text = """
+                 func carry(q: ref/i32, r: ref/i32) -> ref/i32 during r
+                +    origin q outlives r
+                     var h: ref/i32 = r
+                     func u(p: Option<ref/(ref/i32 during q) during h>) => ()
+                     func m(x: ref/i32 during q) -> ref/i32 during q => x
+                     let f: (ref/i32 during q) -> ref/i32 during h = m
+                     h = f(q)
+                     return h
+                -func outer(w: ref/i32) -> ref/i32 during w
+                -    let short: i32 = 7
+                -    return carry(short@ref, w)
+                 public func run() -> i32
+                     let one: i32 = 1
+                -    let d1 = outer(one@ref)
+                +    let seven: i32 = 7
+                +    let d1 = carry(seven@ref, one@ref)
+                     return d1@follow
+                """,
+        },
+        new("signature-premise-carried", "as signature-premise-compared; a Closure that carries the local needs it, read through the candidate of the local's region (15.6.5; PLAN G2309)")
+        {
+            Text = """
+                 func carry(q: ref/i32, r: ref/i32) -> ref/i32 during r
+                +    origin q outlives r
+                     var h: ref/i32 = r
+                     func u(p: Option<ref/(ref/i32 during q) during h>) => ()
+                     let g = func [h] (x: ref/i32 during q) -> ref/i32 during h => x
+                     h = g(q)
+                     return h
+                -func outer(w: ref/i32) -> ref/i32 during w
+                -    let short: i32 = 7
+                -    return carry(short@ref, w)
+                 public func run() -> i32
+                     let one: i32 = 1
+                -    let d1 = outer(one@ref)
+                +    let seven: i32 = 7
+                +    let d1 = carry(seven@ref, one@ref)
+                     return d1@follow
                 """,
         },
         new("letless-maker", "a maker's returned Closure over a `let` region of the maker's body with no candidate, outlived by its one source there (15.3.6, 15.6.5, 15.8.2; PLAN G2538): no Route returns a maker's Closure. The use and its write stand in carry, since the frame's Errors say nothing of the use")

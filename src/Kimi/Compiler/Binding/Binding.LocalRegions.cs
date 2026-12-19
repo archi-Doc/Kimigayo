@@ -469,10 +469,10 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4 (PLAN G492-a (ii), revision 2): the Origin a region of a `let` local stands for where its own body reads it, its
     // value, which its declaration fixes (the initializer's Origin at that slot, or the slot's solved annotation candidate): a body nested
-    // in that body, or a nested signature, reads the region itself, fixed there (15.3.4; DECISIONS BU-28; equal to its value where the body
-    // carries it, which the oracle and ValueIn read, not this). A value holds no region of its
-    // own body with a value (PublishRegionValue reads each through once), so a read is one step per region and a meet's operands are read
-    // once each per read (at `least`, and again at All where that read changes the Origin). A Callable
+    // in that body, or a named function's signature, reads the region itself, fixed there (15.3.4; DECISIONS BU-28; equal to its value where
+    // the body carries it, which the oracle and ValueIn read, not this). A value holds no region of its own body with a value
+    // (PublishRegionValue reads each through once), so a read is one step per region and a meet's operands are read once each per read (at
+    // `least`, and again at All where that read changes the Origin). A Callable
     // comparison's relation reads the region where that may lie inside its value (EqualValue; the owner's O-363 (a); the contract above).
     // SPEC 8.15.2, 15.6.5 (Rule 3's equality over an up-set; RS-7d): a judgment required in the cases from `least` up (None where it is
     // required in every case, a case-free use) reads the value where it is one Origin in every one of them: the read at `least`
@@ -890,10 +890,29 @@ public sealed partial class Binding
         return false;
     }
 
-    // The innermost function whose body holds `node`: a Closure's and a nested function's signature and body are their own.
+    // The innermost function whose body holds `node`: a nested function's signature and body are its own, an anonymous function's body alone.
+    // Its header and captures are the evaluating body's (Binding.ExecutableBodies.cs), and its written result is a Type of that body (SPEC
+    // 15.3.4; PLAN G2309), so a relation over a `let` region named there is judged on its value, as one of a Function Type written there. Which
+    // body reads the name is another question (ReadingBody).
     private static Koto? BodyOwner(Koto node)
     {
-        for (var current = node.Parent; current is not null; current = current.Parent)
+        for (var (child, current) = (node, node.Parent); current is not null; (child, current) = (current, current.Parent))
+        {
+            if (current is FunctionKoto function && (!function.IsAnonymous || ReferenceEquals(child, function.Body) || ReferenceEquals(child, function.ExpressionBody)))
+            {
+                return current;
+            }
+        }
+
+        return null;
+    }
+
+    // SPEC 15.6.5 ("in any other nested body, as where a nested signature names a region"): the innermost function whose signature or body holds
+    // `name`, whose body reads the region the name selects: for a literal's own header the literal, though the body around it judges the
+    // header's relations (BodyOwner).
+    private static Koto? ReadingBody(Koto name)
+    {
+        for (var current = name.Parent; current is not null; current = current.Parent)
         {
             if (current is FunctionKoto)
             {
@@ -991,8 +1010,10 @@ public sealed partial class Binding
     // SPEC 15.3.4: the function whose body owns `origin`, a local region (BoundOrigin.Body, the body that formed it), named as BodyOwner and a
     // scope's Function name a body: its definition where that is a function, else the function enclosing it (an accessor's body, a Property's
     // initializer), a module's generated function for its top-level statements.
-    private Koto? RegionBody(BoundOrigin origin)
-        => this.BodyRoot(origin.Body) is { } root ? root as FunctionKoto ?? BodyOwner(root) : null;
+    private Koto? RegionBody(BoundOrigin origin) => this.BodyFunction(origin.Body);
+
+    // The function that owns the body `body`, as RegionBody and BodyOwner name it; null for no body.
+    private Koto? BodyFunction(ExecutableBody body) => this.BodyRoot(body) is { } root ? root as FunctionKoto ?? BodyOwner(root) : null;
 
     // Whether `origin` is a `var` region of `body` (a region variable on the `var` path; O-422 (a)).
     private bool OwnVarRegion(BoundOrigin origin, Koto? body)
@@ -3760,9 +3781,13 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.3.4, 15.6.1, 15.6.5 (PLAN G2309): the bound that a relation of an executable body gives the region graph. A declaration's row
+    // (Body.IsBody false) gives none: what a nested named function's signature states (a layer, its result's too, a clause, a Constraint's
+    // Type) is its own premise, which each use proves, never a relation of the body whose region it names. So every bound is a relation that
+    // its body judges or that the premises at its fit prove, which the readers of a region's bounds rest on (AddRegionBounds, RegionValue).
     private void RecordLocalRegionBound(in BindingObligation obligation)
     {
-        if (obligation is not { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { } shorter })
+        if (obligation is not { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: true, Longer: { } longer, Shorter: { } shorter })
         {
             return;
         }
@@ -3837,6 +3862,7 @@ public sealed partial class Binding
     // value names no region with a value, so this ends after one step.
     private void RecordRegionTarget(BoundOrigin source, BoundOrigin target, BorrowPattern condition, ExecutableBody body)
     {
+        Debug.Assert(body.IsBody, "Only a relation of an executable body bounds a region (RecordLocalRegionBound; InternalInvariant; PLAN G2309).");
         var meet = source.Kind == OriginKind.Intersection;
         for (var i = 0; i < (meet ? source.Operands.Count : 1); i++)
         {

@@ -117,8 +117,10 @@ public sealed partial class Binding
             // Associated identities also need normalization for calls without a receiver.
             substituted = this.ContractConstraint(substituted, scope, self);
             var unknown = this.ScopeReads.Unknown;
+            this.ScopeReads.Unknown = null; // The clause's own, taken below.
             var limit = this.ScopeReads.Limit;
             this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
+            var compared = false; // Whether the clause is Unknown on its comparison's limit (CallableUnknown.OnLimit).
             var proof = this.FailedClauseRead(constraint, bound) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConstraint(substituted, scope, QuerySite.Nested);
             var conformance = this.ScopeReads.Conformance;
             this.ScopeReads.Conformance = null;
@@ -127,16 +129,23 @@ public sealed partial class Binding
                 proof = ConstraintProof.Proven;
                 this.ScopeReads.Unknown = unknown; // A clause that is not judged contributes no U fact.
             }
-            else if (this.ScopeReads.Unknown is { } fact && !ReferenceEquals(fact, unknown))
+            else
             {
-                fact.Clause = constraint; // The outermost clause list's stamp is the last (design-r2 Amendment 4).
+                // SPEC 8.3.3 Limits: the list's U fact is its first that is no comparison's limit, else its first.
+                compared = this.ScopeReads.Unknown is { OnLimit: true };
+                if (this.ScopeReads.Unknown is { } fact)
+                {
+                    fact.Clause = constraint; // The outermost clause list's stamp is the last (design-r2 Amendment 4).
+                }
+
+                this.ScopeReads.Unknown = unknown is null || (unknown.OnLimit && this.ScopeReads.Unknown is { OnLimit: false }) ? this.ScopeReads.Unknown : unknown;
             }
 
             var outcome = bound.HasUnresolved && proof == ConstraintProof.Proven ? ConstraintProof.Unknown : proof;
             if (outcome != ConstraintProof.Proven)
             {
                 var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
-                best = FirstAtVerdict(best, new(constraint, substituted, outcome, onLimit) { Conformance = conformance, Order = i });
+                best = FirstAtVerdict(best, new(constraint, substituted, outcome, onLimit) { Compared = compared, Conformance = conformance, Order = i });
             }
 
             result = CombineProof(result, outcome, true);

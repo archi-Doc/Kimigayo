@@ -299,20 +299,29 @@ public sealed partial class Binding
             // stand-in instead (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
             // proven from the required contract and belong to that Origin part (SPEC 15.3.7).
             // The Unknown's comparison failure joins the proof as its U fact (design-r2 Amendment 4).
+            // The comparison is made in the scope's own body, whoever asks and when (JudgedAt, JudgedBody), as an Owned proof is.
             ComparisonFailure failure;
-            if (subject.Kind is BoundTypeKind.FunctionItem or BoundTypeKind.Closure)
+            var saved = this.EnterBody(this.JudgedBody(scope));
+            try
             {
-                var owed = this.DefinitionContractFits(subject, proposition.RequiredType!, scope.Owner, null);
-                if (owed.Proof == ConstraintProof.Proven)
+                if (subject.Kind is BoundTypeKind.FunctionItem or BoundTypeKind.Closure)
+                {
+                    var owed = this.DefinitionContractFits(subject, proposition.RequiredType!, JudgedAt(scope), null);
+                    if (owed.Proof == ConstraintProof.Proven)
+                    {
+                        return ConstraintProof.Proven;
+                    }
+
+                    failure = owed.Failure;
+                }
+                else if (this.CallableSignatureFits(signature, proposition.RequiredType!, JudgedAt(scope), out failure))
                 {
                     return ConstraintProof.Proven;
                 }
-
-                failure = owed.Failure;
             }
-            else if (this.CallableSignatureFits(signature, proposition.RequiredType!, scope.Owner, out failure))
+            finally
             {
-                return ConstraintProof.Proven;
+                this.formingBody = saved;
             }
 
             if (!TyCtxt.StorageMatches(proposition.RequiredType, signature) || this.HasOpenOrigin(proposition.RequiredType!))
