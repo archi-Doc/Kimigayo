@@ -665,8 +665,10 @@ public sealed partial class Binding
             value.CarriesAnyOrigin;
     }
 
-    // Each storage's gate (design-t 5.5): input i has Value where the Whole closure from one of its targets or positions reaches a source of
-    // i, Content and Chain where it reaches an occurrence of i: what a read through i carries, "or in turn through a borrow so read" (SPEC 15.6.4);
+    // Each storage's gate (design-t 5.5): input i has Value where the Whole closure from one of its targets or positions reaches a source of i
+    // whose whole path lasts it (Fitted) or the call's solved Origins still decide (Conjunction), and Content where the path ends before. Storages
+    // asks both of its direct rows too, but under another closure and with CanHold, and keeps the pairs: the loops share those members alone.
+    // Content and Chain where it reaches an occurrence of i: what a read through i carries, "or in turn through a borrow so read" (SPEC 15.6.4);
     // a carrier of an abstract Type Content alone, as that Type's own Origins are fixed outside the body, where nothing ends their Loans, and where
     // the call fixes the Type they are occurrences. Gate adds the undecided sources' kinds. retentionOwnGates: whether a source of i so
     // reached is of i's own value, not one formed through it.
@@ -694,6 +696,7 @@ public sealed partial class Binding
                 return;
             }
 
+            var (stamp, position) = (this.Mark(environment, node, default, links.Marks), this.Instantiated(environment, node));
             foreach (var reached in this.Closure(environment, node, default))
             {
                 for (var atom = reached < links.First.Length ? links.First[reached] : -1; atom >= 0; atom = links.Next[atom])
@@ -705,8 +708,17 @@ public sealed partial class Binding
 
                 for (var source = reached < links.SourceFirst.Length ? links.SourceFirst[reached] : -1; source >= 0; source = links.SourceNext[source])
                 {
-                    gates[(storage * inputs) + this.retentionSources[source].Input] |= RetentionKind.Value;
-                    owns[(storage * inputs) + this.retentionSources[source].Input] |= this.retentionSources[source].Own is not null;
+                    var found = this.retentionSources[source];
+                    var lasts = this.Fitted(environment, found, links.Marks, stamp);
+                    if (!lasts && position is not null)
+                    {
+                        var (start, count) = this.Conjunction(environment, found, links.Marks, stamp, position);
+                        this.retentionConjuncts.RemoveRange(start, count);
+                        lasts = count > 0;
+                    }
+
+                    gates[(storage * inputs) + found.Input] |= lasts ? RetentionKind.Value : RetentionKind.Content;
+                    owns[(storage * inputs) + found.Input] |= found.Own is not null;
                 }
             }
         }
