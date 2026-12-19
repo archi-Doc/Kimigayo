@@ -57,7 +57,7 @@ namespace Kimi.Compiler;
 // call's region reads a met region whose value is published as that value, and follows any other met node's recorded bounds only where
 // they bound that node's own value, never a raw anchor's or a meet's own row, whose later bounds stay requirements (FollowsRow; the
 // owner's O-766 (B); PLAN G2164). A `let` region with no candidate and a raw anchor have no value of their own: a value reader keeps the
-// region itself. From any other start the walk is the chain read, which no value reader reads: 15.8.2's publication (PublishesSources),
+// region itself. From any other start the walk is the chain read, which no value reader reads: 15.8.2's publication (PublishesSources, StandingRead),
 // AnchorSources, Retention's AddRegionMeet (an Origin with no value and no lower reading) and the body's own chain judgments. Their root-scoped memos (regionPositions, positionReads) are cleared at each
 // root's query. Each bound and target holds the Condition of the Semantics
 // cases it exists in (R1), and Sources each source's minimal Conditions; a request (Table.Request) reads its cases (LowerEnds
@@ -1386,13 +1386,25 @@ public sealed partial class Binding
     // to publish, and completing the slot as `static` would ask nothing of it; a contravariant one so completed asks more of a caller,
     // never less.
     private bool LowerWithoutCandidate(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
-        => this.RegionInTurn(region, body) is { } turn && (this.Table.At(turn, CaseSet(borrows, BorrowPattern.None)) is { } whole
-            ? this.LowerWithoutCandidate(whole, borrows, body) : this.HasLowerEnds(turn, borrows));
+        => this.LastInTurn(region, borrows, body) is ({ } last, null) && this.HasLowerEnds(last, borrows);
+
+    // SPEC 15.3.6 ("whose own candidate is read in turn"): the last region that `region` is as its whole value in turn (RegionInTurn) in the case
+    // whose borrows are `borrows`, with its value there, null where it has none; no region where `region` is none that is read so.
+    private (BoundOrigin? Region, BoundOrigin? Value) LastInTurn(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
+    {
+        var last = default((BoundOrigin? Region, BoundOrigin? Value));
+        for (var turn = this.RegionInTurn(region, body); turn is not null; turn = this.RegionInTurn(last.Value, body))
+        {
+            last = (turn, this.Table.At(turn, CaseSet(borrows, BorrowPattern.None)));
+        }
+
+        return last;
+    }
 
     // SPEC 15.8.2, 15.3.6 ("whose own candidate is read in turn"): `origin` where it is one region of `body` whose value a reader reads
     // in turn, a region variable with a candidate (not a meet, a call's region or a `let` region fixed with no candidate, which a published
     // position reads by its sources, PublishesSources); else null. A region that is a value whole answers for it (`let q = o`, `return q` as `return o`): the one
-    // test of PublishedEnd's reading (ReadPublishedEnd, the whole value and each operand) and of LowerWithoutCandidate.
+    // test of PublishedEnd's reading (ReadPublishedEnd, the whole value and each operand) and of LastInTurn.
     private BoundOrigin? RegionInTurn(BoundOrigin? origin, ExecutableBody body)
         => origin is { Kind: not OriginKind.Intersection } && RegionIn(origin, body) && !this.PublishesSources(origin) ? origin : null;
 
