@@ -37,6 +37,7 @@ internal sealed partial class TyCtxt
 
     // Record's fixpoint (PLAN G2301): the records being computed, in Tarjan's order (recordStack), each one's frame while it is computed
     // (recordAt), and the frame whose computation asks (recordAsker; -1: none). Empty between queries; cleared with the memo.
+    private readonly Dictionary<BindingSymbol, bool> handing = new(ReferenceEqualityComparer.Instance); // Solved's answers.
     private readonly List<RecordFrame> recordStack = new();
     private readonly Dictionary<RetentionKey, int> recordAt = new();
 
@@ -86,8 +87,34 @@ internal sealed partial class TyCtxt
         Debug.Assert(subst is null || ReferenceEquals(subst.Target, callee));
         var premises = binding.EffectPremises(definition);
         return subst is not null && this.RequirementImplementation(callee, subst) is { Kind: RequirementTargetKind.Body } runs
-            ? this.ContractRetains(runs.Target!, runs.Subst, premises, cases, null)
-            : this.ContractRetains(callee, subst, premises, cases, null);
+            ? this.ContractRetains(runs.Target!, runs.Subst, premises, cases, null, this.Solved(runs.Target!, runs.Subst))
+            : this.ContractRetains(callee, subst, premises, cases, null, this.Solved(callee, subst));
+    }
+
+    // The callee's own Origins at the call's solved values (Binding.Solve), where its contract hands its body a callable, whose record alone reads them.
+    private Binding.SolvedOrigins? Solved(BindingSymbol callee, Subst? subst)
+    {
+        if (subst is null || subst.Origins.Length + subst.Inputs.Length == 0)
+        {
+            return null;
+        }
+
+        if (!this.handing.TryGetValue(callee, out var hands))
+        {
+            for (var scope = binding.ConstraintScope(callee.Declaration); scope is not null && !hands; scope = scope.Parent)
+            {
+                hands = scope.Constraints is { Facts.Count: > 0 };
+            }
+
+            for (var i = -1; !hands && this.SignatureFormed(callee) && i < (this.Signature(callee, null, -1, out var count) is null ? 0 : count); i++)
+            {
+                hands = !this.HandedCallables(this.Signature(callee, null, i, out _)!, out _).IsEmpty;
+            }
+
+            this.handing.Add(callee, hands);
+        }
+
+        return hands ? binding.Solve(subst) : null;
     }
 
     // A function's public contract as its own body reads it (Binding.ShownTypes.Own; SPEC 8.15.1), no call's: what a specialization's bound reads of its
@@ -413,6 +440,8 @@ internal sealed partial class TyCtxt
         this.statedFits.Clear();
         this.statedParts.Clear();
         this.handedCallables.Clear();
+        this.handing.Clear();
+        binding.ForgetSolved();
         this.recordStack.Clear();
         this.recordAt.Clear();
         this.recordAsker = -1;
@@ -479,7 +508,7 @@ internal sealed partial class TyCtxt
         {
             // At a Self with evidence, through the reference its conformance states (design-t 13.3; SPEC 8.6.1, 8.2.3).
             var reference = recorded.Row == Binding.HandedRow.Conformance ? binding.ConformanceReference(member.Self!, member.Declaring!) : null;
-            return recorded with { Record = this.ContractRetains(member.Target, reference is null ? member : this.Synthesized(member.Target, member.Self!, reference), scope, cases, definition) };
+            return recorded with { Record = this.ContractRetains(member.Target, reference is null ? member : this.Synthesized(member.Target, member.Self!, reference), scope, cases, definition, view.Solved) };
         }
 
         return recorded with { Record = Numbered(this.ErasedRetention(view, Inputs(signature), signature.Components[1], new(binder, entry.Member, Relates: true, Host(definition)))) };
@@ -578,7 +607,7 @@ internal sealed partial class TyCtxt
     // computation reads. `premises`: those an instance with an abstract part is read under (InstanceScope). `host`: the callee that hands its body the
     // call (RecordOf), which chooses the Origins an erased callee's implementation may relate (ErasedCallee.Host; the key's Host, null where
     // it relates none, so such a call shares the direct call's record); null for a direct call, which chooses its own.
-    private CallRetention ContractRetains(BindingSymbol callee, Subst? subst, BindingScope premises, ReadOnlySpan<PairCase> cases, BindingSymbol? host)
+    private CallRetention ContractRetains(BindingSymbol callee, Subst? subst, BindingScope premises, ReadOnlySpan<PairCase> cases, BindingSymbol? host, Binding.SolvedOrigins? solved = null)
     {
         Debug.Assert(subst is null || ReferenceEquals(subst.Target, callee));
 
@@ -589,7 +618,7 @@ internal sealed partial class TyCtxt
         var scope = this.InstanceScope(types, callee.Declaration, premises);
         var held = types is null ? [] : this.CasesOf(types, cases);
         var chooses = host is not null && this.ErasedCallee(callee, types) is { Relates: true } ? host : null;
-        return this.Record(this.ContractKey(callee, null, types, new(scope, held), host: chooses), null);
+        return this.Record(this.ContractKey(callee, null, types, new(scope, held, solved: solved), host: chooses), null);
     }
 
     // SPEC 15.6.4 ("These rules compose through any number of such calls"; PLAN G2301): a record that a record may ask, the memoized contract
@@ -789,7 +818,7 @@ internal sealed partial class TyCtxt
     // identities under its instance (Binding.CalleeFormsOf), over the Types that the contract states in the callee's terms: `declared` and the
     // signatures that it hands (retentionBounds, as HandedSignatures left them: before HandedInstances).
     private Binding.RetentionView InstanceView(FunctionKoto callee, ReadOnlySpan<BoundType> declared, Subst? instance, Binding.RetentionView view)
-        => new(view.Premises, view.Cases, view.Whose, binding.CalleeFormsOf(callee, [.. declared, .. this.retentionBounds.ConvertAll(static bound => bound.Signature)], instance, view.Premises!));
+        => new(view.Premises, view.Cases, view.Whose, binding.CalleeFormsOf(callee, [.. declared, .. this.retentionBounds.ConvertAll(static bound => bound.Signature)], instance, view.Premises!), view.Solved);
 
     // The captures that a Closure's definition states beside its declared signature (Declared), in its enclosing declaration's terms; none for a
     // function, or where it did not bind.

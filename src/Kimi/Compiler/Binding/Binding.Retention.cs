@@ -67,6 +67,9 @@ public sealed partial class Binding
 
     // The Origins the call's Type arguments, Self and declaring Type bring (Instantiation), reused.
     private readonly HashSet<BoundOrigin> retentionInstantiated = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ExecutableBody, BoundOrigin> solvedLocals = new(); // Solve's atom for each body.
+    private BoundOrigin?[] retentionLocals = []; // BarFinite's answers by node, reused.
+    private OriginPremiseClosure.NodeKind[] retentionNodeKinds = [];
 
     // The walked signature as its declaration writes it (DeclareSignature): its inputs, then its result, each the declared counterpart
     // the walks pair with an instantiated position (StorageAt.Signature, RetentionAtom.Signature; DECISIONS BU-113); empty for an erased
@@ -199,6 +202,7 @@ public sealed partial class Binding
                 this.AddRegionMeet(environment, environment.Closure.Origin(node));
             }
 
+            this.BarFinite(environment, use);
             return this.RetentionRows(environment, nodes, inputs, result, callee);
         }
         finally
@@ -232,7 +236,7 @@ public sealed partial class Binding
         {
             this.retentionDeclared.Clear();
             this.retentionPast.AddRange(this.types.HandedSubjects);
-            this.retentionViews = (new(null, []), new(view.Premises, view.Cases, callee: view.Callee)); // ShownTypes.Instance: its implementation is written for one binding, also where a contract's own reading hands it.
+            this.retentionViews = (new(null, []), new(view.Premises, view.Cases, callee: view.Callee, solved: view.Solved)); // ShownTypes.Instance: its implementation is written for one binding, also where a contract's own reading hands it.
             if (callee.Binder is FunctionKoto declaration)
             {
                 this.DeclareSignature(declaration, HirTables.Symbol(declaration), inputs); // Read by the atom walk alone (RetentionAtom.Own).
@@ -254,11 +258,12 @@ public sealed partial class Binding
             this.AddErasedRelations(environment, 0, callee.Binder, OriginPremiseRule.Input);
             if (callee.Relates)
             {
-                this.JoinLent(environment, 0, callee.Binder, callee.Host, OriginPremiseRule.Input);
+                this.JoinLent(environment, 0, callee.Binder, OriginPremiseRule.Input);
             }
 
             this.AddFormPremises(environment);
             this.AddOwnedParts(environment);
+            this.BarFinite(environment, callee.Host);
             return this.RetentionRows(environment, nodes, inputs, result, null);
         }
         finally
@@ -847,7 +852,7 @@ public sealed partial class Binding
             this.AddErasedRelations(environment, start, binder, rule);
             if (entry.Relates)
             {
-                this.JoinLent(environment, start, binder, callee, rule);
+                this.JoinLent(environment, start, binder, rule);
             }
         }
 
@@ -1114,7 +1119,7 @@ public sealed partial class Binding
             var longer = this.AtomNode(environment, atoms[i]);
             for (var j = start; j < atoms.Count; j++)
             {
-                if ((atoms[j].Input == CallRetention.ResultOutput || atoms[j].Writable) && IsFixed(atoms[j], binder))
+                if (atoms[j].Gives(rule) && IsFixed(atoms[j], binder))
                 {
                     AddPremiseEdge(environment, longer, this.AtomNode(environment, atoms[j]), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
                 }
@@ -1142,22 +1147,17 @@ public sealed partial class Binding
     // callee encloses the calling body (a recursive call), the two nodes are one. Finite ones stay one among themselves: a local that stores another's
     // Borrow relates them, and the calling body's premises are no part of a contract's view (its valid loss: PLAN G2278). `rule`: the edges'
     // rule, as AddErasedRelations'.
-    private void JoinLent(OriginPremiseEnvironment environment, int start, Koto? binder, Koto? callee, OriginPremiseRule rule)
+    private void JoinLent(OriginPremiseEnvironment environment, int start, Koto? binder, OriginPremiseRule rule)
     {
         var atoms = this.retentionAtoms;
         var (first, several, lends) = (-1, false, false);
-        BoundOrigin? local = null;
         for (var i = start; i < atoms.Count; i++)
         {
-            lends |= (atoms[i].Input == CallRetention.ResultOutput || atoms[i].Writable) && NamesPerCall(atoms[i].Origin, binder);
+            lends |= atoms[i].Gives(rule) && NamesPerCall(atoms[i].Origin, binder);
             if (IsJoined(atoms[i], binder))
             {
                 var node = this.AtomNode(environment, atoms[i]);
                 (first, several) = (node, several || (first >= 0 && node != first));
-                if (this.BodyLocal(atoms[i].Origin) is { } found && (local is null || EnclosingAtom(local, found.Body)))
-                {
-                    local = found;
-                }
             }
         }
 
@@ -1166,35 +1166,109 @@ public sealed partial class Binding
             return;
         }
 
-        var (joined, finite) = (environment.Closure.Node(), environment.Closure.Node());
-        Edge(joined, finite);
+        var joined = environment.Closure.Node();
         for (var i = start; i < atoms.Count; i++)
         {
             if (IsJoined(atoms[i], binder))
             {
                 var node = this.AtomNode(environment, atoms[i]);
-                var ends = local is not null && this.BodyLocal(atoms[i].Origin) is { } own && own.Body == local.Body;
-                Edge(node, ends ? finite : joined);
-                Edge(ends ? finite : joined, node);
-                if (local is not null && !ends && (NamesPerCall(atoms[i].Origin, callee) || !FixedHere(atoms[i], local.Body)))
-                {
-                    Edge(finite, joined);
-                }
+                AddPremiseEdge(environment, node, joined, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                AddPremiseEdge(environment, joined, node, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
             }
         }
-
-        void Edge(int longer, int shorter)
-            => AddPremiseEdge(environment, longer, shorter, rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
 
         // A fixed input occurrence: no meet of a per-call Origin, and none inside the callee's own Type parameter.
         static bool IsJoined(in RetentionAtom atom, Koto? binder)
             => atom is { Input: >= 0, Own: false } && IsFixed(atom, binder) && !NamesPerCall(atom.Origin, binder);
+    }
 
-        // Whether an occurrence stands with the fixed Origins: FixedAround, or a region that is NeverFinite; an abstract Type's hidden Origins are
-        // fixed where a declaration enclosing the body binds the Type.
-        bool FixedHere(in RetentionAtom atom, ExecutableBody body)
-            => atom.Carrier is not { } carrier ? this.FixedAround(atom.Origin!, body) || (RegionIn(atom.Origin!, body) && this.NeverFinite(atom.Origin!, body))
-                : carrier is { Kind: BoundTypeKind.Parameter, Symbol.Scope.Owner: { } owner } && this.InContract(owner, body);
+    // SPEC 15.6.5 ("a chain requiring a finite Origin to outlive a fixed Origin outside its bound" is Refuted), 15.6.4 (PLAN G2692): the nodes
+    // of the computation's graph by the innermost body that formed a finite Origin among them: finite there (LocalOf), fixed around it (an
+    // Origin: FixedAround, or a region that is NeverFinite; an abstract Type's hidden Origins, a carrier's nodes: where a declaration enclosing
+    // the body binds the Type) or neither, a doubt and an Origin of `callee`, which the call chooses, among them. The closures then enter no
+    // finite node from a fixed one (OriginPremiseClosure.Bar), whatever relation states it; no node is barred where none is finite.
+    private void BarFinite(OriginPremiseEnvironment environment, Koto? callee)
+    {
+        var closure = environment.Closure;
+        var count = closure.NodeCount;
+        var locals = Reused(ref this.retentionLocals, count);
+        BoundOrigin? local = null;
+        for (var node = 0; node < count; node++)
+        {
+            locals[node] = this.LocalOf(closure.Origin(node));
+            local = locals[node] is { } found && (local is null || EnclosingAtom(local, found.Body)) ? found : local;
+        }
+
+        if (local is null)
+        {
+            return;
+        }
+
+        var kinds = Reused(ref this.retentionNodeKinds, count);
+        for (var node = 0; node < count; node++)
+        {
+            kinds[node] = locals[node] is { } own && own.Body == local.Body ? OriginPremiseClosure.NodeKind.Finite
+                : closure.Origin(node) is { } origin && !NamesPerCall(origin, callee) && (this.FixedAround(origin, local.Body) || (RegionIn(origin, local.Body) && this.NeverFinite(origin, local.Body)))
+                    ? OriginPremiseClosure.NodeKind.Fixed : OriginPremiseClosure.NodeKind.Other;
+        }
+
+        foreach (var nodes in (ReadOnlySpan<Dictionary<BoundType, int>>)[this.retentionCarriers, this.retentionReachedNodes])
+        {
+            foreach (var (carrier, node) in nodes)
+            {
+                if (carrier is { Kind: BoundTypeKind.Parameter, Symbol.Scope.Owner: { } owner } && !ReferenceEquals(owner, callee) && this.InContract(owner, local.Body))
+                {
+                    kinds[node] = OriginPremiseClosure.NodeKind.Fixed;
+                }
+            }
+        }
+
+        closure.Bar(kinds, count);
+    }
+
+    // BodyLocal, a called function's own Origin read at the value that the call fixed (SolvedOrigins; SPEC 15.6.4, step 3).
+    private BoundOrigin? LocalOf(BoundOrigin? origin)
+        => this.BodyLocal(origin) ?? (this.retentionViews.Instantiated.Solved is { } solved && origin is not null && solved.Names(origin) ? solved.Local : null);
+
+    // Drops Solve's atoms, at an edit, with the records that name them (TyCtxt.ResetRetentions).
+    internal void ForgetSolved() => this.solvedLocals.Clear();
+
+    // SPEC 15.6.4 (step 3: the call fixes the callee's Origins), 15.6.5: which of the callee's own Origins a direct call fixes at a finite Origin of
+    // the calling body; null for none. One atom stands for each body, so calls that agree share a record.
+    internal SolvedOrigins? Solve(Subst subst)
+    {
+        if (Innermost(subst.Inputs, Innermost(subst.Origins, null)) is not { } local)
+        {
+            return null;
+        }
+
+        if (!this.solvedLocals.TryAdd(local.Body, local))
+        {
+            local = this.solvedLocals[local.Body];
+        }
+
+        return new(OriginBinder((FunctionKoto)subst.Target.Declaration), local, Bits(subst.Origins), Bits(subst.Inputs));
+
+        BoundOrigin? Innermost(ReadOnlySpan<BoundOrigin> origins, BoundOrigin? local)
+        {
+            foreach (var origin in origins)
+            {
+                local = this.BodyLocal(origin) is { } found && (local is null || EnclosingAtom(local, found.Body)) ? found : local;
+            }
+
+            return local;
+        }
+
+        ulong Bits(ReadOnlySpan<BoundOrigin> origins)
+        {
+            var bits = 0UL;
+            for (var i = 0; i < origins.Length && i < 64; i++)
+            {
+                bits |= this.BodyLocal(origins[i]) is { } found && found.Body == local.Body ? 1UL << i : 0;
+            }
+
+            return bits;
+        }
     }
 
     // The finite Origin, in the body that formed it (BoundByItsBody), that outlives `origin` in every Semantics case, so that `origin` ends with
@@ -1531,6 +1605,27 @@ public sealed partial class Binding
         internal List<BoundType> Past { get; } = new();
     }
 
+    // The own Origins of a called function (Callee, their Binder) that its call fixes at a finite Origin of the calling body (Local, one for
+    // each body): a bit per declared Origin and per input Origin (Solve).
+    internal readonly record struct SolvedOrigins(Koto Callee, BoundOrigin Local, ulong Origins, ulong Inputs)
+    {
+        internal bool Names(BoundOrigin origin)
+        {
+            var names = ReferenceEquals(origin.Binder, this.Callee) && origin.Kind switch
+            {
+                OriginKind.Parameter => origin.Slot < 64 && (this.Origins & (1UL << origin.Slot)) != 0,
+                OriginKind.Input => origin.InputIndex < 64 && (this.Inputs & (1UL << origin.InputIndex)) != 0,
+                _ => false,
+            };
+            for (var i = 0; !names && i < origin.Operands.Count; i++)
+            {
+                names = this.Names(origin.Operands[i]);
+            }
+
+            return names;
+        }
+    }
+
     // Whose abstract Types a retention view shows (RetentionView; SPEC 8.15.1). Instance: those of an instance, a caller's or an erased callee's,
     // each standing for one admitted binding that the code behind the call may know. Own: the reading declaration's own, whose body is checked
     // once for every binding (SPEC 15.5's check, a specialization's bound). Kept: the same as the callee's declared Types state them (the kept
@@ -1552,8 +1647,11 @@ public sealed partial class Binding
     {
         private readonly PairCase[]? cases;
 
-        internal RetentionView(BindingScope? premises, PairCase[] cases, ShownTypes whose = ShownTypes.Instance, CalleeForms? callee = null)
-            => (this.Premises, this.cases, this.Whose, this.Callee) = (premises, cases, whose, callee);
+        internal RetentionView(BindingScope? premises, PairCase[] cases, ShownTypes whose = ShownTypes.Instance, CalleeForms? callee = null, SolvedOrigins? solved = null)
+            => (this.Premises, this.cases, this.Whose, this.Callee, this.Solved) = (premises, cases, whose, callee, solved);
+
+        /// <summary>Gets the called function's own Origins that the call fixes at a finite one of its body, null for none.</summary>
+        internal SolvedOrigins? Solved { get; }
 
         internal BindingScope? Premises { get; }
 

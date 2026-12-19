@@ -531,10 +531,8 @@ public sealed partial class Binding
     {
         foreach (var (slot, carried) in this.storageCarried)
         {
-            var own = slot == OwnStorage && this.retentionErased && this.BorrowReferent(this.retentionArguments[output], out _, out _) is not null;
-            this.retentionKinds[carried][output] &= own ? RetentionKind.None : RetentionKind.Value;
+            this.retentionKinds[carried][output] &= RetentionKind.Value;
             Join(this.retentionKinds[slot], this.retentionKinds[carried]);
-            this.retentionPairs.RemoveAll(x => own && x.Storage == carried && x.Input == output);
             for (var p = 0; p < this.retentionPairs.Count; p++)
             {
                 this.retentionPairs[p] = this.retentionPairs[p].Storage == carried ? this.retentionPairs[p] with { Storage = slot } : this.retentionPairs[p];

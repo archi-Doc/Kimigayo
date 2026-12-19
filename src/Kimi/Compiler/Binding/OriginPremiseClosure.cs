@@ -204,6 +204,30 @@ internal sealed class OriginPremiseClosure
         }
     }
 
+    private readonly List<int> deferred = new(); // Close's fixed nodes, expanded after every node that no fixed one leads to.
+    private NodeKind[] barred = []; // By node, to barredCount: Bar's.
+    private int barredCount;
+    private bool below;
+
+    /// <summary>A node by SPEC 15.6.5's kinds, read for one body.</summary>
+    internal enum NodeKind : byte
+    {
+        /// <summary>An inferred region, or undecided.</summary>
+        Other,
+
+        /// <summary>Fixed around the body.</summary>
+        Fixed,
+
+        /// <summary>Finite in the body.</summary>
+        Finite,
+    }
+
+    /// <summary>Gives the graph's nodes their kinds until <see cref="Clear"/>: a closure then enters no finite node from a fixed one, since a chain
+    /// that requires a finite Origin to outlive a fixed one is Refuted (SPEC 15.6.5), whichever edges make it.</summary>
+    /// <param name="kinds">The kinds by node.</param>
+    /// <param name="count">The nodes they were read for.</param>
+    internal void Bar(NodeKind[] kinds, int count) => (this.barred, this.barredCount) = (kinds, count);
+
     /// <summary>Gets the work of the last closure, or of every closure of the last request (Entails), with their count: node insertions, edge
     /// activations and operand decrements.</summary>
     internal (int Closes, int Insertions, int Activations, int Decrements) LastWork { get; private set; }
@@ -233,6 +257,7 @@ internal sealed class OriginPremiseClosure
         (this.borrowCases, this.ownerCases) = (BorrowPattern.None, BorrowPattern.None);
         this.edgeRules = 0;
         this.Body = default;
+        this.barredCount = 0;
     }
 
     /// <summary>Whether an edge of a rule in <paramref name="rules"/> may be in the graph (Binding's retention Closure: without one, a closure
@@ -577,8 +602,11 @@ internal sealed class OriginPremiseClosure
             this.stamp = 1;
         }
 
+        this.deferred.Clear();
+        this.below = false;
         var head = 0;
         var tail = 0;
+        var next = 0;
         var activations = 0;
         var decrements = 0;
         this.Reach(shorter, -1 - (int)OriginPremiseRule.Target, -1, ref tail);
@@ -593,13 +621,20 @@ internal sealed class OriginPremiseClosure
         }
 
         var entailed = false;
-        while (head < tail)
+        while (head < tail || next < this.deferred.Count)
         {
-            var node = this.queue[head++];
+            this.below |= head == tail; // Every node that no fixed one leads to is reached: from here on no finite node is (Bar).
+            var node = head < tail ? this.queue[head++] : this.deferred[next++];
             if (node == longer)
             {
                 entailed = true;
                 break;
+            }
+
+            if (!this.below && node < this.barredCount && this.barred[node] == NodeKind.Fixed)
+            {
+                this.deferred.Add(node);
+                continue;
             }
 
             for (var edge = this.firstIncoming[node]; edge >= 0; edge = this.edgeNext[edge])
@@ -731,7 +766,7 @@ internal sealed class OriginPremiseClosure
 
     private void Reach(int node, int by, int from, ref int tail)
     {
-        if (this.reachedStamp[node] == this.stamp)
+        if (this.reachedStamp[node] == this.stamp || (this.below && node < this.barredCount && this.barred[node] == NodeKind.Finite))
         {
             return;
         }
