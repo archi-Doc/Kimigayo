@@ -848,22 +848,25 @@ public sealed partial class Binding
     // rests on one through failures resting on it: the limit half of RestsOnRecoveryOrLimit's walk (a recovery is no limit), over the same
     // prerequisite storage, which it leaves empty. Read where a verdict that is a limit's dependent is no failure of its own: an inherited
     // path's limited eligibility (LimitedEligibility) and a declaration's projection input (DeclarationInputProof).
-    private bool RestsOnLimit(Koto node)
+    private bool RestsOnLimit(Koto node) => this.RestHolding(node, static (binding, cause) => binding.HoldsLimit(cause)) is not null;
+
+    // The first node that `holds` names: `node`, else one it rests on through failures resting on it.
+    private Koto? RestHolding(Koto node, Func<Binding, Koto, bool> holds)
     {
-        if (this.HoldsLimit(node))
+        if (holds(this, node))
         {
-            return true;
+            return node;
         }
 
         var pending = this.prerequisitePending;
         if (!this.PushPrerequisites(node, this.UnresolvedPart(node), pending))
         {
-            return false;
+            return null;
         }
 
         var visits = this.prerequisiteVisits;
         visits.Add(node);
-        var found = false;
+        Koto? found = null;
         while (pending.TryPop(out var cause))
         {
             if (!visits.Add(cause))
@@ -871,9 +874,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.HoldsLimit(cause))
+            if (holds(this, cause))
             {
-                found = true;
+                found = cause;
                 pending.Clear();
                 break;
             }
@@ -929,27 +932,15 @@ public sealed partial class Binding
         => RestsOnSyntaxRecord(node, requirement, out var own) ? [own] : Published(this.AddPrerequisiteKeys(node, part));
 
     // SPEC 23.1.2, 10.5.1 (AGENTS Diagnostics; PLAN G924, ruling 115 B2; G812 rulings 163-164): whether an input's own record, or the
-    // record it rests on, is reported: a recovery, its own record, or a record its prerequisites reach, directly or through failures
-    // resting on them (the records PrerequisiteKeys names); one that reaches only parts without a record rests on what is not decided
-    // yet. The one test of dependence on an input: EndAwait and a split call's completion (CompleteOnSplit) read it of a part, and a
-    // record's derivation (RestsOnReported) of each of its inputs; nothing is allocated.
-    private bool FailureReported(Koto node)
-    {
-        if (IsRecovery(node, out _) || node.BindingFailure != BindingFailure.None)
-        {
-            return true;
-        }
+    // record it rests on, is reported (ReportedRecord). The one test of dependence on an input: EndAwait and a split call's completion
+    // (CompleteOnSplit) read it of a part, and a record's derivation (RestsOnReported) of each of its inputs; nothing is allocated.
+    private bool FailureReported(Koto node) => this.ReportedRecord(node) is not null;
 
-        var keys = this.AddPrerequisiteKeys(node, this.UnresolvedPart(node));
-        var reported = false;
-        foreach (var key in keys)
-        {
-            reported |= !key.IsUnresolved;
-        }
-
-        keys.Clear();
-        return reported;
-    }
+    // The node whose record explains an input's failure: the input, a recovery or holding its own record, else the first such node
+    // its prerequisites reach, directly or through failures resting on them (the records PrerequisiteKeys names); null for an input
+    // that reaches only parts without a record, which rests on what is not decided yet.
+    private Koto? ReportedRecord(Koto node)
+        => this.RestHolding(node, static (binding, cause) => IsRecovery(cause, out _) || binding.RecordedFailure(cause) != BindingFailure.None);
 
     // Whether a record at `node` rests on an input whose own record, or the record it rests on, is reported (FailureReported, read for
     // each unresolved input PushPrerequisites names, `part` among them when it is the record's input, InputPart): IsDerived's test of a
