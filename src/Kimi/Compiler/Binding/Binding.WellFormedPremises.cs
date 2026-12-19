@@ -141,6 +141,21 @@ public sealed partial class Binding
         internal int Operand { get; set; } // The next operand of the meet that the step reads by operands (Premise).
     }
 
+    // A walk's parts (WellFormedPremises.Parts) as a `foreach`.
+    private ref struct FormedParts(WellFormedPremises walk)
+    {
+        private WellFormedPremises walk = walk;
+        private BoundType part = null!;
+
+        public readonly BoundType Current => this.part;
+
+        public readonly FormedParts GetEnumerator() => this;
+
+        public bool MoveNext() => this.walk.NextFormed(out this.part);
+
+        public readonly void Dispose() => this.walk.Dispose();
+    }
+
     private ref struct WellFormedPremises
     {
         private readonly Binding binding;
@@ -180,6 +195,11 @@ public sealed partial class Binding
 
         internal readonly Koto? Definition => this.definition;
 
+        // SPEC 15.6.1, 15.6.4 step 3: the walk read for the Types it meets in place of their relations: each part but one of a
+        // held Function Type's signature, whose inputs are that signature's premises and whose result is judged where it occurs (15.3.4), and
+        // one that is the argument part beside it, whose formation was owed where the argument's Type was formed.
+        internal readonly FormedParts Parts => new(this);
+
         // Whether the argument's Type is the evidence itself (a call's bounds, a body's inferred Type), not a Type the use's fit relates:
         // it keeps no premise (NextStored), holds a projection's atom by its place (StatedWhole) and spares no clause (TypeClauses).
         private readonly bool ArgumentIsEvidence => this.subject is WellFormedSubject.Bounds or WellFormedSubject.InferredType;
@@ -211,6 +231,28 @@ public sealed partial class Binding
             this.binding.wellFormedParts.End(this.query);
             this.binding.wellFormedFrames.Return(this.frames, clearArray: true);
             this.session?.Close();
+        }
+
+        // The next of Parts. A walk gives its parts or its relations (MoveNext), never both.
+        internal bool NextFormed(out BoundType part)
+        {
+            while (this.depth > 0)
+            {
+                ref var frame = ref this.frames[this.depth - 1];
+                var step = frame.Step++;
+                if (step != 0)
+                {
+                    this.EnterComponent(ref frame, step - 1);
+                }
+                else if (!ReferenceEquals(frame.Type, frame.Argument) && !frame.Signature)
+                {
+                    part = frame.Type;
+                    return true;
+                }
+            }
+
+            part = null!;
+            return false;
         }
 
         // Whether `argument` has `type`'s Origin arguments, which alone its declared relations and its containers' clauses read (NextClause).
@@ -426,22 +468,28 @@ public sealed partial class Binding
                 return false;
             }
 
-            var i = step - 1;
-            if (i < PartCount(shape))
-            {
-                var argument = frame.Argument is null ? null : Part(frame.Argument, i);
-                var type = Part(frame.Type, i);
-                if (FirstMet(this.binding.wellFormedParts, Part(shape, i), type, argument, frame.ByBinding, this.query))
-                {
-                    var variance = argument is null ? default : ComposeVariance(frame.Variance, ComponentVariance(frame.Type, i, this.binding, this.use, this.comparison));
-                    this.EnterPart(pattern is null ? null : Part(pattern, i), type, argument, variance, frame.Projection, frame.ByBinding); // The frame moves.
-                }
+            this.EnterComponent(ref frame, step - 1);
+            return false;
+        }
 
-                return false;
+        // The part `i` of a part above a borrow layer, or the part's end after the last.
+        private void EnterComponent(ref WellFormedFrame frame, int i)
+        {
+            var pattern = frame.Pattern;
+            var shape = pattern ?? frame.Type;
+            if (i >= PartCount(shape))
+            {
+                this.depth--;
+                return;
             }
 
-            this.depth--;
-            return false;
+            var argument = frame.Argument is null ? null : Part(frame.Argument, i);
+            var type = Part(frame.Type, i);
+            if (FirstMet(this.binding.wellFormedParts, Part(shape, i), type, argument, frame.ByBinding, this.query))
+            {
+                var variance = argument is null ? default : ComposeVariance(frame.Variance, ComponentVariance(frame.Type, i, this.binding, this.use, this.comparison));
+                this.EnterPart(pattern is null ? null : Part(pattern, i), type, argument, variance, frame.Projection, frame.ByBinding); // The frame moves.
+            }
         }
 
         // One step of a part below a borrow layer: the Origin it stores itself, then its Origin arguments and its components (EnterStored

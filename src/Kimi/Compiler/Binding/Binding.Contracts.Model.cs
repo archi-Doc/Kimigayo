@@ -362,8 +362,10 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal List<BoundAssociatedTypeEvidence> InferenceStorage { get; } = new();
 
-    // SPEC 8.6.1, 15.3.3 (PLAN G2242): a declared path's published conditions, `Longer outlives Shorter` over its Type's own Origins (Binding.ConformanceConditions).
-    internal List<(BoundOrigin Longer, BoundOrigin Shorter)> OriginConditions { get; } = new();
+    // SPEC 8.6.1, 15.3.3 (PLAN G2242): a declared path's published well-formedness: its conditions, those of the conformances that its
+    // Types' formation uses as evidence included, each `Longer outlives Shorter` over its Type's own Origins in its Semantics cases with
+    // the clause that publishes it (Binding.ConformanceConditions).
+    internal List<Binding.OriginRelation> OriginConditions { get; } = new();
 
     internal Koto Use { get; set; } = null!;
 

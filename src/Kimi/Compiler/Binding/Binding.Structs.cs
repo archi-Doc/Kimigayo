@@ -720,12 +720,22 @@ public sealed partial class Binding
                 }
             }
 
-            // SPEC 15.3.6: the constructor's own relations are its call's, which fix the construction's slots as its Type's clauses do.
+            // SPEC 15.3.6: the constructor's own relations are its call's, which fix the construction's slots as its Type's clauses do. What the
+            // conformances that its signature's Types, the constructed one among them, use as evidence need bounds the slots as in a
+            // function's solve (CollectDeclaredRelations; SPEC 15.6.4 step 3, PLAN G2242).
             if (this.originDeclarations.TryGetValue(function, out var declared))
             {
                 foreach (var relation in declared.Relations)
                 {
                     AddStaticClause(this.staticClauses, relation.Longer, relation.Shorter, relation.Equality, relation.Syntax);
+                }
+
+                foreach (var row in declared.FormationEvidence)
+                {
+                    if (!HoldsOwnedAtom(row.Longer) && !QuantifiedBy(row.Longer, function))
+                    {
+                        this.ownerBounds.Add((row.Longer, false, row.Shorter, row.Condition));
+                    }
                 }
             }
 
