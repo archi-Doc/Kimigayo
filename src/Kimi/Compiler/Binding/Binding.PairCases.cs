@@ -284,7 +284,7 @@ public sealed partial class Binding
     /// admitted set mixes borrows with other Semantics, and null when no admitted case is a borrow, so the slot never exists. A binder that
     /// is not in scope, or has no number (the located limit of a definition with parts, <see cref="CheckCaseBound"/>), is
     /// <see cref="BorrowPattern.All"/>: a premise under it is never usable, and a relation required under it is judged unconditionally. No
-    /// Condition is formed before clause binding ends (<c>clausesBindable</c>; RetainLayerOutlives defers its rows): a call before is a broken
+    /// Condition is formed while clauses are open (<c>ClausesOpen</c>; RetainLayerOutlives defers its rows): such a call is a broken
     /// contract.</summary>
     /// <param name="layer">A Type; only a pair layer has a condition.</param>
     /// <param name="use">The use whose binders give the bits; only a pair layer finds its scope.</param>
@@ -301,7 +301,7 @@ public sealed partial class Binding
 
         // Removed at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger, R7-N2d's): a clause bound on demand forms its rows at
         // once or at its own end.
-        if (!this.clausesBindable)
+        if (this.ClausesOpen)
         {
             throw new InvalidOperationException($"A Condition was formed at `{use.Use}` before clause binding ended (InternalInvariant; DECISIONS R7-M348).");
         }
@@ -337,7 +337,7 @@ public sealed partial class Binding
     /// admitted set at the relation's scope (<see cref="RelationScope(ref UseScope, in CallableInstance)"/>): none when no admitted case is
     /// a borrow, every one when each is (the slot of a Type that is no pair layer is the same in every case), and some when the binder
     /// mixes a borrow with another Semantics. It is <see cref="PairSlotCondition"/>'s admitted-set half and needs no number, so a result
-    /// default formed during clause binding reads it (SPEC 15.4.3). The answer is settled from <c>clausesBindable</c> on. Before, it is
+    /// default formed during clause binding reads it (SPEC 15.4.3). The answer is settled once no clause is open (<c>ClausesOpen</c>). Before, it is
     /// settled once every Semantics premise is bound (<c>semanticsBound</c>) where no premise bound later can change it: none and every
     /// whatever comes later (a later supply only intersects the set, and an emptied set is SPEC 8.3.4's Error), some only where no such
     /// supply can reach the set (<c>NoSupplyReaches</c>, W); any other answer is Unsettled (removed at R7-D2 d3 with
@@ -361,7 +361,7 @@ public sealed partial class Binding
         var scope = AdmittedScope(whole.Symbol!, this.RelationScope(ref use, comparison));
         var admitted = this.AdmittedSemantics(whole, scope);
         return (admitted & SemanticsMask.Borrow) == 0 ? SlotPresence.Never : !PairBinder.MixesBorrow(admitted) ? SlotPresence.Every
-            : this.clausesBindable || this.NoSupplyReaches(scope) ? SlotPresence.Some : SlotPresence.Unsettled;
+            : !this.ClausesOpen || this.NoSupplyReaches(scope) ? SlotPresence.Some : SlotPresence.Unsettled;
     }
 
     /// <summary>Gets the outer Origin a Type stores at a use and the Semantics case it is stored in (SPEC 8.1.2, 15.6.5): a pair layer's
@@ -686,9 +686,10 @@ public sealed partial class Binding
 
     // W (PairSlotCases; DECISIONS R7-M372, removed at R7-D2 d3 with clausesBindable): a mixing admitted set read during clause binding
     // is final only where no premise bound after the Semantics premises can narrow it, a whitelist over the scopes AdmittedSemantics reads
-    // from `scope`: none is a Contract's (its inherited Constraints, SPEC 8.4.3), and no clause of their lists (a function's, a
-    // Container's, a conditional conformance's premises) names a non-intrinsic Contract (a Contract premise's supply, SPEC 8.3.2, O-784
-    // (A)), read in the clause order's NamesContract row whatever the clause's binding state. A missing row reads as naming no Contract,
+    // from `scope` whose premises are still to be expanded (after clausesBindable, a body's functions' alone: AwaitsSupply): none is a
+    // Contract's (its inherited Constraints, SPEC 8.4.3), and no clause of their lists (a function's, a Container's, a conditional
+    // conformance's premises) names a non-intrinsic Contract (a Contract premise's supply, SPEC 8.3.2, O-784 (A)), read in the clause
+    // order's NamesContract row whatever the clause's binding state. A missing row reads as naming no Contract,
     // the whitelist's permissive side, and no clause that can supply lacks one: the sweep decides every clause of these lists before
     // semanticsBound is set, except a recovery clause (BindConstraintClause binds it as an Error fact, which supplies nothing) and a
     // premise that is no IsKoto (invalid; it supplies nothing).
@@ -696,6 +697,11 @@ public sealed partial class Binding
     {
         for (var current = scope; current is not null; current = current.Parent)
         {
+            if (this.clausesBindable && !this.AwaitsSupply(current))
+            {
+                continue;
+            }
+
             if (current.Owner is ContractKoto)
             {
                 return false;

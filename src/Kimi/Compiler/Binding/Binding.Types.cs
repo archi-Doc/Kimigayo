@@ -117,9 +117,10 @@ public sealed partial class Binding
     private bool Withholds(BoundType type) => this.HoldsPendingProjection(type) || (this.formingParts >= 0 && this.withheldTypes != this.formingParts);
 
     // The one predicate of a Type value not yet publishable: after the gate, a pending projection (PendingAssociatedType) is a value
-    // inference has not determined (formed Types hold a determined projection's value, never the projection). It tests a Type; Withheld
-    // tests a node, whose parts may be withheld under a Type that holds none.
-    private bool HoldsPendingProjection(BoundType type) => this.associatedInferenceReady && this.PendingAssociatedType(type);
+    // inference has not determined (formed Types hold a determined projection's value, never the projection), but in a Constraint clause,
+    // which keeps its projections as written (bindingConstraintTypes). It tests a Type; Withheld tests a node, whose parts may be withheld
+    // under a Type that holds none.
+    private bool HoldsPendingProjection(BoundType type) => this.associatedInferenceReady && !this.bindingConstraintTypes && this.PendingAssociatedType(type);
 
     // SPEC 8.3.3 Limits, 23.1.2 (O-639 (e) A4-2; the owner's O-690 (a)): a written Type held back only for a concrete projection (no part
     // withheld in its frame) is final where that projection, formed in its scope (ContractType), rests on a reached limit's record and no
@@ -381,14 +382,14 @@ public sealed partial class Binding
                         {
                             return this.Fail(syntax, BindingFailure.InvalidTypeFormation);
                         }
+                        else if (this.ClausesOpen)
+                        {
+                            // A Constraint's Type is judged once its scope's clauses are bound and the opt-outs published (VerifyEarlyObjectForms).
+                            (this.earlyObjectForms ??= []).Add((syntax, inner));
+                        }
                         else if (this.RenouncedObjectTarget(syntax, inner))
                         {
                             return null;
-                        }
-                        else if (!this.clausesBindable)
-                        {
-                            // A Constraint's Type is formed before the opt-outs are published: judged again once they are (VerifyEarlyObjectForms).
-                            (this.earlyObjectForms ??= []).Add((syntax, inner));
                         }
                     }
 

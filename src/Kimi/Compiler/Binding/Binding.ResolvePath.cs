@@ -846,11 +846,7 @@ public sealed partial class Binding
             }
 
             var evidence = ProjectionEvidence(associated, search.Reference, contract);
-            if (this.SuppliesPremises(type, evidence, environment, projection))
-            {
-                this.AddContractPremises(evidence.Contract!, type, environment);
-            }
-
+            this.SupplyUse(type, evidence, environment, projection);
             return this.ClassForm(this.NormalizedProjection(this.ProjectionIdentity(type, associated, search.Reference, contract), environment, false), environment, out _);
         }
 

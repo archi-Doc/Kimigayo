@@ -43,7 +43,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2, 8.5.2: a projection's Contract evidence, its written Contract, else the associated Type's declaring reference, else its
-    // declaring Contract; where `type is evidence` is proved (SuppliesPremises), that Contract supplies its premises for `type`
+    // declaring Contract; where `type is evidence` is proved (SupplyUse), that Contract supplies its premises for `type`
     // (AddContractPremises). The former adds them to the use's scope; the evaluation (ResolvePath's EvaluateProjection) to its own layer.
     private static BindingSymbol ProjectionEvidence(BindingSymbol associated, BindingSymbol? reference, BindingSymbol? qualifier)
         => qualifier ?? reference ?? HirTables.Symbol(associated.Scope.Owner)!;
@@ -94,7 +94,9 @@ public sealed partial class Binding
         => this.FindAssociated(type, scope, name, qualifier, use, out _);
 
     // The associated Type `name` of `type`, its search out (the declaring reference, a miss's reading); an ambiguity is recorded at
-    // `use` (SPEC 8.5.2). A miss records nothing: its writer reads the search's MissRead (ReadIdentityLimit, G1406-64).
+    // `use` (SPEC 8.5.2). A miss records nothing: its writer reads the search's MissRead (ReadIdentityLimit, G1406-64). SPEC 23.1.1,
+    // 23.1.2: a miss whose search read a failed premise that would have supplied the name read it: the use reads the unsupported form
+    // that premise rests on (Failed), so the writer's record rests on that limit.
     private BindingSymbol? FindAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, Koto use, out AssociatedSearch search)
     {
         search = this.SearchAssociatedUse(type, scope, name, qualifier, use);
@@ -102,6 +104,11 @@ public sealed partial class Binding
         {
             this.RecordAssociatedAmbiguity(use, new(search.Found!, search.Reference!), second, this.ambiguousAssociatedMatches!.Count);
             return null;
+        }
+
+        if (search is { Found: null, Failed: { } form })
+        {
+            this.ReadForFailure(use, form);
         }
 
         return search.Found;
@@ -182,7 +189,9 @@ public sealed partial class Binding
 
     // The search alone, recording nothing and judging nothing (a walk's question, 9.7.3's evidence): the candidate Contracts are the
     // qualifier's, else the Type's own Contract, the scope's Contract facts on it and its conformances; Found and Reference the first
-    // candidate, Source the conformance that supplied it, Classes the premise rows' (PremiseRows), which a miss's writer reads (MissRead).
+    // candidate, Source the conformance that supplied it, Classes the premise rows' (PremiseRows), which a miss's writer reads (MissRead),
+    // Failed the unsupported form that a failed premise read (an Error row, R7-C3) rests on, where that premise would have supplied
+    // `name` (FailedSupplier), read by a use's miss (FindAssociated).
     // Every candidate is appended to the caller's range of associatedCandidates; which of them name one associated Type is the reader's
     // (SearchAssociatedUse; a clause's QualifiedSet).
     private AssociatedSearch SearchAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier)
@@ -193,6 +202,7 @@ public sealed partial class Binding
         BoundConformance? source = null;
         BoundConformance? searching = null;
         IdentityClasses? classes = null;
+        Koto? failed = null;
         if (qualifier?.Contract is { } qualified)
         {
             Search(qualified);
@@ -222,6 +232,10 @@ public sealed partial class Binding
                         }
                     }
                 }
+                else if (this.premiseRows[i] is { Clause.Kind: ConstraintKind.Error, Raw: { } raw, Stated: { } stated })
+                {
+                    failed ??= this.FailedSupplier(raw, stated, name);
+                }
             }
 
             this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
@@ -238,7 +252,7 @@ public sealed partial class Binding
             }
         }
 
-        return new(found, foundReference, null, source, classes);
+        return new(found, foundReference, null, source, classes, failed);
 
         void Search(BoundContract shape)
         {
@@ -266,6 +280,43 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.5.2, 23.1.1, 23.1.2 (PLAN G2437): the unsupported form that the failed fact `raw` of `stated` rests on, where it would have
+    // supplied the associated Type `name`: in a clause holding it, a failed atom of the requirement's conjunction (`and` and parentheses,
+    // PremiseUse's descent; one under `not` or `or` supplies nothing) whose Contract has `name` (its own or inherited).
+    private Koto? FailedSupplier(BoundConstraint raw, BindingScope stated, string name)
+    {
+        var clauses = ClauseList(stated.Owner);
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            if (clauses[i] is IsKoto clause && HoldsConjunct(HirTables.Constraint(clause), raw) && Supplier(clause.Right) is { } form)
+            {
+                return form;
+            }
+        }
+
+        return null;
+
+        Koto? Supplier(Koto node) => node switch
+        {
+            BinaryKoto { Akind: KotoKind.And } conjunction => Supplier(conjunction.Left) ?? Supplier(conjunction.Right),
+            ParenthesizedKoto parentheses => Supplier(parentheses.Operand),
+            _ => HirTables.Symbol(node)?.Contract is { } shape && Names(shape, name) ? this.UnsupportedPart(node) : null,
+        };
+
+        static bool Names(BoundContract shape, string name)
+        {
+            for (var i = 0; i < shape.AssociatedTypes.Count; i++)
+            {
+                if (shape.AssociatedTypes[i].Symbol.Name == name)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     // SPEC 8.5.1: paths with equal bindings count once, so a use's candidate naming the first candidate's conformance names the same
     // associated Type (SearchAssociatedUse, its one reader): two keyed shapes name one conformance when they are of one declaration and one
     // key, at `type`'s arguments, is one Type with the other in `scope` (SameConformanceType; PLAN G798). A premise row gives only the keys
@@ -283,16 +334,18 @@ public sealed partial class Binding
     // holds for every binding (8.8.1); a conditional one only where its condition is proven for the written arguments ("Refuted: No
     // conformance from this path"). Judged where the qualifier is applied (9.7.1 step 3), the one former of every nested Type's
     // reference; the path's selection stands. The evidence is complete once the proofs answer (contractHeadersReady: the declared,
-    // conditional and inherited conformances are registered and a condition can be proven); a judgment that found none before that is
-    // an early read, noted and judged again by VerifyEarlyProjections (G621's list; PLAN G728).
+    // conditional and inherited conformances are registered and a condition can be proven); a judgment before that that found
+    // none, or that a clause asks while its scope's are still bound (ClausesOpen), is an early read, noted and judged again by
+    // VerifyEarlyProjections (G621's list; PLAN G728, G2437).
     private bool AlsoAssociated(BoundType qualifier, string name, MemberAccessKoto path, BindingScope scope)
     {
         var search = this.SearchAssociatedUse(qualifier, scope, name, null, path);
         var both = search.Found is { } associated && (search.Alternative is not null || search.Source is not { } source || Unconditional(this.impls.PathsOf(source)) ||
             this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, qualifier, contract: search.Reference ?? HirTables.Symbol(associated.Scope.Owner)!)), scope, path) == ConstraintProof.Proven);
-        if (!both && !this.contractHeadersReady)
+        if ((!both || this.ClausesOpen) && !this.contractHeadersReady)
         {
             this.earlyProjections.Add((path, PathEnd.Selected, qualifier, scope, name, null));
+            return false;
         }
 
         return both;
@@ -428,13 +481,7 @@ public sealed partial class Binding
             this.projectionUses.Add((syntax, type, evidence));
         }
 
-        if (this.SuppliesPremises(type, evidence, scope, syntax))
-        {
-            // Expand only a referenced receiver's proved contract. This avoids eagerly generating
-            // an unbounded chain for recursive associated requirements such as E is SelfContract.
-            this.AddContractPremises(evidence.Contract!, type, scope);
-        }
-
+        this.SupplyUse(type, evidence, scope, syntax);
         this.FormWrittenClauses(type, receiver); // The subject, which the projection's Type does not hold.
         if (this.formingBody.IsBody)
         {
@@ -457,9 +504,50 @@ public sealed partial class Binding
     private BoundType ProjectionIdentity(BoundType type, BindingSymbol associated, BindingSymbol? reference, BindingSymbol? qualifier)
         => this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [type, this.ProjectionContract(associated, reference ?? qualifier)]);
 
-    // SPEC 8.3.2: whether `type is evidence` (ProjectionEvidence) is proved in `scope`, so the Contract supplies its premises for `type`.
-    private bool SuppliesPremises(BoundType type, BindingSymbol evidence, BindingScope scope, QuerySite site)
-        => !this.bindingConstraintTypes && this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: evidence)), scope, site) == ConstraintProof.Proven;
+    // SPEC 8.3.2: where `type is evidence` (ProjectionEvidence) is proved in `scope`, the Contract supplies its premises for `type`: only a
+    // referenced receiver's proved Contract is expanded, so no unbounded chain for recursive associated requirements such as E is
+    // SelfContract is generated eagerly. A function's own expansion comes first (ConstraintEnvironment.Declares): what its header, demanded
+    // before that, would supply is noted and supplied behind it (SupplyHeld; SPEC 8.3.3 Limits; PLAN G2437).
+    private void SupplyUse(BoundType type, BindingSymbol evidence, BindingScope scope, Koto use)
+    {
+        if (this.bindingConstraintTypes)
+        {
+            return;
+        }
+
+        if (this.HeaderBeforeSupply(scope))
+        {
+            this.heldSupplies.Add((type, evidence, scope, use));
+        }
+        else if (this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: evidence)), scope, use) == ConstraintProof.Proven)
+        {
+            this.AddContractPremises(evidence.Contract!, type, scope);
+        }
+    }
+
+    // Supplies what the headers of the rank just expanded held (suppliedRank), each at its use; one of a later rank is noted again, behind
+    // these.
+    private void SupplyHeld()
+    {
+        var noted = this.heldSupplies.Count;
+        for (var i = 0; i < noted; i++)
+        {
+            var (type, evidence, scope, use) = this.heldSupplies[i];
+            var site = this.OpenQuerySite(use);
+            this.SupplyUse(type, evidence, scope, use);
+            this.CloseQuerySite(site);
+        }
+
+        this.heldSupplies.RemoveRange(0, noted);
+    }
+
+    // Whether the header of a body's function binds in `scope`, the function's own, before its rank's premises are expanded.
+    private bool HeaderBeforeSupply(BindingScope scope) => !this.formingBody.IsBody && this.AwaitsSupply(scope);
+
+    // Whether `scope` is a body's function's whose rank's premises are still to be expanded (suppliedRank).
+    private bool AwaitsSupply(BindingScope scope)
+        => this.suppliedRank < BodyRank && scope.Owner is FunctionKoto { TypeConstraints.Count: not 0 } function &&
+            HirTables.Symbol(function) is { } symbol && HeaderRank(symbol) > this.suppliedRank;
 
     // SPEC 8.5: a family with Origin parameters names a Type only once its Origin arguments are applied.
     private bool UnappliedFamily(Koto declaration, bool applyingOrigins) => !applyingOrigins && this.AssociatedParameters(declaration).Length != 0;
@@ -471,8 +559,8 @@ public sealed partial class Binding
         => this.bindingConstraintTypes || applyingOrigins ? projection : this.types.Unrested(this.ContractType(projection, scope));
 
     // One associated search (SearchAssociated): the match, its declaring reference, a second distinct match (a use's search's,
-    // SearchAssociatedUse), the match's conformance and the classes its premise rows were read in.
-    private readonly record struct AssociatedSearch(BindingSymbol? Found, BindingSymbol? Reference, BoundRequirement? Alternative, BoundConformance? Source, IdentityClasses? Classes)
+    // SearchAssociatedUse), the match's conformance, the classes its premise rows were read in and the form a failed premise rests on.
+    private readonly record struct AssociatedSearch(BindingSymbol? Found, BindingSymbol? Reference, BoundRequirement? Alternative, BoundConformance? Source, IdentityClasses? Classes, Koto? Failed)
     {
         // A miss's reading (none found; an ambiguity is a match), which the miss's writer reads (ReadIdentityLimit).
         internal IdentityClasses? MissRead => this.Found is null ? this.Classes : null;
