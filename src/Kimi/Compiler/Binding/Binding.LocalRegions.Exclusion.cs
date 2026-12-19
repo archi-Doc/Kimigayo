@@ -36,6 +36,7 @@ public sealed partial class Binding
     private readonly HashSet<BoundOrigin> exclusionStarts = new(); // ReachesNothing's starts.
     private readonly ReachWalk exclusionOpen = new(); // LeadsToOrigin's walk that passes the starts, kept for the open member list's next ones.
     private readonly ReachWalk exclusionOwn = new(); // LeadsToOrigin's walk that does not pass its own starts.
+    private readonly ReachWalk exclusionBelow = new(); // LeadsOn's walk, kept as exclusionOpen: another choice counts, where LeadsToOrigin asks for an Origin.
     private readonly HashSet<BoundOrigin> exclusionMembers = new(); // LeaveOut's variable, whose members a walk does not pass where exclusionOther is null.
     private readonly List<BoundOrigin> exclusionRecorded = new(); // CaseTaking's members, one per whole bound: the one it is recorded on; else empty.
     private readonly List<int> exclusionLeft = new(); // LeaveOut's bounds that take no part, by index (complemented: kept), until the next LeaveOut.
@@ -43,6 +44,7 @@ public sealed partial class Binding
     private readonly List<BoundOrigin> exclusionCycleWork = new(); // Bounded's walks over a met region's cycle in a case.
     private readonly HashSet<BoundOrigin> exclusionAbove = new(ReferenceEqualityComparer.Instance); // Bounded: what the region's upper bounds reach.
     private readonly HashSet<BoundOrigin> exclusionCycle = new(ReferenceEqualityComparer.Instance); // Bounded: the region's cycle in the case.
+    private Koto? exclusionFormer; // LeaveOut's former, which LeadsOn's walk asks TakesNoPart with.
     private BoundOrigin? exclusionOther; // "That other" of the bound asked: the member it is recorded on (exclusionRecorded); null: exclusionMembers in every case.
 
     // SPEC 15.3.6, 15.6.5 (O-747 (A); PLAN G2297, G2267, G2420): whether what a reader takes as the value of `origin`, a region of a body, in
@@ -265,7 +267,7 @@ public sealed partial class Binding
     // them (exclusionOwn).
     private bool LeadsToOrigin(ExecutableBody body, BorrowPattern borrows)
     {
-        var at = new ReachCase(borrows, this.exclusionOther is { } other ? this.CaseSet(other, this.regionVariables[other], this.RegionBody(other), borrows) : -1);
+        var at = new ReachCase(borrows, this.exclusionOther is { } other ? this.CaseSet(other, this.regionVariables[other], this.RegionBody(other), borrows) : -1, false);
         if (!this.Reaches(this.exclusionOpen, body, at))
         {
             return false;
@@ -296,13 +298,14 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5: whether `meet`, an end of the open member list's variable in the case whose borrows are `borrows` (EndsIn) each operand of which is left
-    // out, has another choice there: an operand leads on, below itself, to a fixed or finite Origin (MeetsChoices). An inner node that is left out
-    // leaves the ends below it ends of the variable; a meet is no inner node, so what its operands lead to would be no bound at all.
+    // out, has another choice there that takes part in the variable's candidate: an operand leads on, below itself, to a fixed or finite Origin, or to
+    // a meet that has a choice and is not left out either (Expand). An inner node that is left out leaves the ends below it ends of the variable; a
+    // meet is no inner node, so what its operands lead to would be no bound at all.
     private bool LeadsOn(BoundOrigin meet, ExecutableBody body, BorrowPattern borrows)
     {
-        var question = this.exclusionOpen.Add(1);
-        this.MeetsChoices(this.exclusionOpen, question, meet, new(borrows, -1), body);
-        return this.Answer(this.exclusionOpen, question, body);
+        var question = this.exclusionBelow.Add(1);
+        this.MeetsChoices(this.exclusionBelow, question, meet, new(borrows, -1, false), body);
+        return this.Answer(this.exclusionBelow, question, body);
     }
 
     // Reads `walk` on until `question` is reached or nothing is open.
@@ -322,9 +325,8 @@ public sealed partial class Binding
     // Bounded, else its lower ones). Below: met below a region read by its lower bounds, which "are instead" the ends that the body's relations
     // lead to through the inner nodes of a chain, so it is read by its lower ones in turn, never by its own row. An upper bound that is a meet
     // is each of its operands; a lower one is one bound, "once for each choice of its operands", and "a meet with an operand that has no choice
-    // gives none": reached where each operand that does not itself stand, and is one in the case (AtNoPosition), is reached, by its chains below
-    // or by its own row, and one is. By rows alone a candidate that only stands is not decided (15.3.6's order and its own exclusion form it), so
-    // an operand with no other choice counts as without one, and the bound it names is checked as one left out is (LeavesOut).
+    // gives none" (MeetsChoices). For LeadsOn's walk a choice that only stands counts too, where the meet is no bound that the open member
+    // list's variable leaves out (TakesNoPart); there a region that stands is met by its own row as an operand alone, and read as a start.
     private void Expand(ReachWalk walk, int node, (BoundOrigin Origin, bool Below, ReachCase At) met, bool start, ExecutableBody body)
     {
         var (row, owner) = (this.Region(met.Origin), this.RegionBody(met.Origin));
@@ -334,6 +336,7 @@ public sealed partial class Binding
             return;
         }
 
+        start |= !met.Below && this.Stands(met.Origin, body);
         var lowers = start || met.Below || (row.Row.At(met.At.Borrows) is var position && (position == OriginVariance.Contravariant ||
             (position != OriginVariance.Covariant && (row.Row != default || RegionVariable(met.Origin)) && !this.Bounded(met.Origin, body, met.At.Borrows))));
         for (var i = start || !lowers ? 0 : row.Parents.Count; i < row.Parents.Count + (lowers ? row.BelowCount : 0); i++)
@@ -352,7 +355,8 @@ public sealed partial class Binding
             }
             else if (!upper)
             {
-                this.MeetsChoices(walk, node, read, met.At, body);
+                var counts = ReferenceEquals(walk, this.exclusionBelow) && !this.TakesNoPart(read, this.exclusionFormer!, body);
+                this.MeetsChoices(walk, node, read, counts ? met.At with { Stands = true } : met.At, body);
             }
 
             for (var k = 0; upper && k < read.Operands.Count; k++)
@@ -362,58 +366,74 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 15.6.5: `meet`, a lower bound met by `node` of `walk` in the case `at`, as Expand says: one bound, once for each choice of its operands.
+    // SPEC 15.3.6, 15.6.5: `meet`, a lower bound met by `node` of `walk` in the case `at`: reached where each operand has a choice and one is
+    // reached, by its chains below or by its own row. An operand that stands, or is none in the case (AtNoPosition), needs nothing reached. By rows
+    // alone a candidate that only stands is not decided (15.3.6's order and its own exclusion form it), so LeadsToOrigin's walks count an operand with
+    // no other choice as without one; LeadsOn's counts it as one that has ("also gives that candidate as a choice"), and reads each operand that
+    // stands by all its bounds there, as LeadsToOrigin reads a start: it may only keep a bound, a valid program lost at worst.
     private void MeetsChoices(ReachWalk walk, int node, BoundOrigin meet, ReachCase at, ExecutableBody body)
     {
-        var need = 0;
+        var (need, keeps) = (1, ReferenceEquals(walk, this.exclusionBelow));
         for (var k = 0; k < meet.Operands.Count; k++)
         {
             need += GivesItself(meet.Operands[k]) ? 0 : 1;
         }
 
-        var each = walk.Add(need);
+        var (each, one) = (walk.Add(need), walk.Add(1));
+        walk.Wait(each, node);
+        walk.Wait(one, each);
         for (var k = 0; k < meet.Operands.Count; k++)
         {
-            var (operand, choice) = (meet.Operands[k], walk.Add(1));
-            this.Meets(walk, choice, operand, false, at, body);
-            this.Meets(walk, choice, operand, true, at, body);
-            walk.Wait(choice, each, GivesItself(operand) ? 0 : 1);
+            var operand = meet.Operands[k];
+            this.Meets(walk, one, operand, false, at, body);
+            this.Meets(walk, one, operand, true, at, body);
+            if (!GivesItself(operand))
+            {
+                var (choice, has) = (walk.Add(1), at with { Stands = keeps });
+                this.Meets(walk, choice, operand, false, has, body);
+                this.Meets(walk, choice, operand, true, has, body);
+                walk.Wait(choice, each);
+            }
+            else if (keeps)
+            {
+                walk.Wait(walk.Region(operand, false, at), one);
+            }
         }
 
-        walk.Wait(each, node, 1);
-
-        // Whether `operand` needs no Origin reached: it stands, so it is a choice itself, or is no operand in the case.
+        // Whether `operand` needs nothing reached: it stands, so it is a choice itself, or is no operand in the case.
         bool GivesItself(BoundOrigin operand) => this.Stands(operand, body) || this.AtNoPosition(operand, at.Borrows);
     }
 
     // What `atom`, met in the case by `node` of `walk`, below a region read by its lower bounds (`below`) or to be read by its own row, is to it
-    // (NodeOf): an end reaches it; a region that stands ends the way by its own row, and below leads on as an inner node (15.6.5); an inner node
+    // (NodeOf): an end reaches it, and a region that stands where one counts (ReachCase.Stands); else that one ends
+    // the way by its own row, and below leads on as an inner node (15.6.5); an inner node
     // leads on, "that other" and the starts that the walk does not pass apart; one that rests on a failure is none, so the failure's
     // record stands alone (23.1.2). A `var` region whose body still gives it bounds counts as reached: not all of them are known.
     private void Meets(ReachWalk walk, int node, BoundOrigin atom, bool below, ReachCase at, ExecutableBody body)
     {
         var (kind, stands) = (this.NodeOf(atom, body), this.Stands(atom, body));
-        if (kind == RelationNode.None || (stands && !below) ||
+        if (kind == RelationNode.None || (stands && !below && !at.Stands) ||
             (at.Other < 0 ? this.exclusionMembers.Contains(atom) : this.caseMembers.GetValueOrDefault((atom, at.Borrows), -1) == at.Other) ||
             (ReferenceEquals(walk, this.exclusionOwn) && this.exclusionStarts.Contains(atom)))
         {
             return;
         }
 
-        if ((!stands && (kind & RelationNode.End) != 0 && !((kind & RelationNode.Inner) != 0 && this.FixedAtCall(atom))) ||
+        if ((stands && at.Stands) || (!stands && (kind & RelationNode.End) != 0 && !((kind & RelationNode.Inner) != 0 && this.FixedAtCall(atom))) ||
             (RegionVariable(atom) && !this.RegionBounded(atom) && !this.Waiting(atom)))
         {
             walk.Reach(node);
             return;
         }
 
-        walk.Wait(walk.Region(atom, below, at), node, 1);
+        walk.Wait(walk.Region(atom, below, at), node);
     }
 
     // What the walks of the member list now closed, or of one query without one, kept.
     private void EndWalks()
     {
         this.exclusionOpen.Clear();
+        this.exclusionBelow.Clear();
         this.exclusionBounded.Clear();
     }
 
@@ -519,7 +539,7 @@ public sealed partial class Binding
         }
 
         left.Clear();
-        var former = DeclaringPart(first!.Binder!) ?? first.Binder!;
+        var former = this.exclusionFormer = DeclaringPart(first!.Binder!) ?? first.Binder!;
         for (var i = tail; i < bounds.Count; i++)
         {
             this.exclusionOther = recorded.Count == 0 ? null : recorded[i - start];
@@ -558,7 +578,7 @@ public sealed partial class Binding
         bounds.RemoveRange(to, bounds.Count - to);
         members.Clear();
         recorded.Clear();
-        this.exclusionOther = null;
+        (this.exclusionOther, this.exclusionFormer) = (null, null);
         this.EndWalks();
         return any;
     }
@@ -670,17 +690,18 @@ public sealed partial class Binding
         return this.LeaveOut(row.Taking, 0, 0, this.RegionBody(region), null) ? CollectionsMarshal.AsSpan(row.Taking) : sources;
     }
 
-    // A case as a walk reads it: its borrows, and the set that "that other" is there (CaseSet), which it does not pass; -1: exclusionMembers.
-    private readonly record struct ReachCase(BorrowPattern Borrows, int Other);
+    // A case as a walk reads it: its borrows, the set that "that other" is there (CaseSet), which it does not pass (-1: exclusionMembers), and
+    // whether a region that stands counts as reached (MeetsChoices).
+    private readonly record struct ReachCase(BorrowPattern Borrows, int Other, bool Stands);
 
-    // SPEC 15.3.6, 15.6.5: what is reached over the rows, as a least fixed point: a node is reached once `Need` of the nodes it waits for with
-    // weight 1 are, and one at least is, so one that waits for itself alone never is. A region's node needs one bound, a meet's every operand
-    // that does not stand. Reaching is passed on once per edge, so a walk is linear in the regions and relations it meets.
+    // SPEC 15.3.6, 15.6.5: what is reached over the rows, as a least fixed point: a node is reached once `Need` of the nodes it waits for are, so
+    // one that waits for itself alone never is. A region's node needs one bound, a meet's the choice of every operand that does not give itself, and one
+    // reached. Reaching is passed on once per edge, so a walk is linear in the regions and relations it meets.
     private sealed class ReachWalk
     {
         private readonly Dictionary<(BoundOrigin Origin, bool Below, ReachCase At), int> regions = new();
         private readonly List<(int Need, bool Reached, int Waits)> nodes = new(); // Waits: the first of its edges, by `Next`, -1 none.
-        private readonly List<(int To, int Weight, int Next)> edges = new();
+        private readonly List<(int To, int Next)> edges = new();
         private readonly Queue<(int Node, (BoundOrigin Origin, bool Below, ReachCase At) Met)> open = new();
         private readonly Stack<int> passing = new();
 
@@ -717,20 +738,40 @@ public sealed partial class Binding
         }
 
         // `to` waits for `node`.
-        internal void Wait(int node, int to, int weight)
+        internal void Wait(int node, int to)
         {
             if (this.nodes[node].Reached)
             {
-                this.Pass(to, weight);
+                this.Reach(to);
                 return;
             }
 
-            this.edges.Add((to, weight, this.nodes[node].Waits));
+            this.edges.Add((to, this.nodes[node].Waits));
             this.nodes[node] = this.nodes[node] with { Waits = this.edges.Count - 1 };
         }
 
-        // `node`, which needs one, is reached.
-        internal void Reach(int node) => this.Pass(node, 1);
+        // One of those that `to` needs is reached.
+        internal void Reach(int to)
+        {
+            Take(to);
+            while (this.passing.TryPop(out var node))
+            {
+                for (var e = this.nodes[node].Waits; e >= 0; e = this.edges[e].Next)
+                {
+                    Take(this.edges[e].To);
+                }
+            }
+
+            void Take(int node)
+            {
+                var (need, reached, waits) = this.nodes[node];
+                this.nodes[node] = (need - 1, reached || need <= 1, waits);
+                if (!reached && need <= 1)
+                {
+                    this.passing.Push(node);
+                }
+            }
+        }
 
         internal void Clear()
         {
@@ -738,29 +779,6 @@ public sealed partial class Binding
             this.nodes.Clear();
             this.edges.Clear();
             this.open.Clear();
-        }
-
-        private void Pass(int to, int weight)
-        {
-            Take(to, weight);
-            while (this.passing.TryPop(out var node))
-            {
-                for (var e = this.nodes[node].Waits; e >= 0; e = this.edges[e].Next)
-                {
-                    Take(this.edges[e].To, this.edges[e].Weight);
-                }
-            }
-
-            // A node takes a reached one; a meet all of whose operands stand but this one is reached by it.
-            void Take(int node, int weight)
-            {
-                var (need, reached, waits) = this.nodes[node];
-                this.nodes[node] = (need - weight, reached || need <= weight, waits);
-                if (!reached && need <= weight)
-                {
-                    this.passing.Push(node);
-                }
-            }
         }
     }
 }
