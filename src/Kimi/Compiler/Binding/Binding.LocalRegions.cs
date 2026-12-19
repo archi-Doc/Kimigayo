@@ -1046,8 +1046,9 @@ public sealed partial class Binding
     {
         public BoundOrigin? Of(BoundOrigin atom)
             => !RegionIn(atom, body) ? cases is null || binding.ClassedIn(atom, body) ? atom : BoundOrigin.Static
-                : binding.FixedWithNoCandidate(atom) || (cases is null && binding.PublishesSources(atom)) ? binding.SourcesValue(atom, cases?.Fixed ?? BorrowPattern.All)
+                : binding.FixedWithNoCandidate(atom) ? binding.LetSources(atom, cases?.Fixed ?? BorrowPattern.All, body)
                 : cases is { } set ? binding.ValueAt(atom, set, at, body)
+                : binding.SourcesAreValue(atom) ? binding.SourcesValue(atom, BorrowPattern.All)
                 : binding.Table.CaseFreeValue(atom);
     }
 
@@ -1069,16 +1070,7 @@ public sealed partial class Binding
         {
             var image = new ValueAtImage(this, cases, at, body);
             var value = this.MeetImage(origin, ref image, out _);
-            for (var i = 0; i < Math.Max(value.Operands.Count, 1); i++)
-            {
-                var atom = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
-                if (!RegionIn(atom, body) || this.FixedWithNoCandidate(atom))
-                {
-                    return value;
-                }
-            }
-
-            return null; // no operand has a candidate
+            return this.HasCandidate(value, body) ? value : null;
         }
 
         if (!RegionIn(origin, body) || this.FixedWithNoCandidate(origin))
@@ -1159,8 +1151,7 @@ public sealed partial class Binding
                 return (null, true);
             }
 
-            var read = !RegionIn(atom, body) ? atom : end is not null && !differs ? end : this.SourcesValue(atom, BorrowPattern.All);
-            meet = read is null ? meet : this.Meet(meet ?? BoundOrigin.Static, read);
+            meet = this.Meet(meet ?? BoundOrigin.Static, end ?? atom);
         }
 
         return (meet, false);
@@ -1186,8 +1177,7 @@ public sealed partial class Binding
         try
         {
             // A lower row (false) is one above already: ValueIn read it as its `every`.
-            var read = this.EntriesInTurn(origin, borrows, body, entries);
-            return read is not true ? (read is null ? null : true) : this.AbsentAbove(entries, start, borrows, value, origin.Binder!);
+            return !this.EntriesInTurn(origin, borrows, body, entries) ? true : this.AbsentAbove(entries, start, borrows, value, origin.Binder!);
         }
         finally
         {
@@ -1230,9 +1220,9 @@ public sealed partial class Binding
     // removed, so the range holds leaves only, in their order (OneValueAbove's AbsentAbove, AboveCases). False where `origin`'s row reads its lower bounds.
     // A region read in turn that reads them in that case alone gives its value there, which it outlives in each larger case, as its one
     // entry; null where it has none, or reads them in every case (PLAN G1801 (4)).
-    private bool? EntriesInTurn(BoundOrigin origin, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
+    private bool EntriesInTurn(BoundOrigin origin, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
-        var start = into.Count;
+        var (start, published) = (into.Count, this.FixedWithNoCandidate(origin));
         if (!this.ReadEntries(origin, BorrowPattern.None, borrows, into))
         {
             return false;
@@ -1248,37 +1238,32 @@ public sealed partial class Binding
                 var entry = into[i];
                 if (entry.Origin.Kind == OriginKind.Intersection)
                 {
+                    into[i] = default;
                     for (var k = 0; k < entry.Origin.Operands.Count; k++)
                     {
                         into.Add(new(entry.Origin.Operands[k], entry.Condition));
                     }
                 }
-                else if (RegionIn(entry.Origin, body) && !this.FixedWithNoCandidate(entry.Origin))
+                else if (RegionIn(entry.Origin, body) && (published || !this.FixedWithNoCandidate(entry.Origin)))
                 {
+                    into[i] = default;
                     var from = into.Count;
                     if (read.Add(entry) && !this.ReadEntries(entry.Origin, entry.Condition, borrows, into))
                     {
                         into.RemoveRange(from, into.Count - from);
-                        if (!this.VariableOf(entry.Origin).Uppers || this.Table.At(entry.Origin, CaseSet(borrows | entry.Condition, BorrowPattern.None)) is not { } floor)
+                        if (this.Table.At(entry.Origin, CaseSet(borrows | entry.Condition, BorrowPattern.None)) is { } floor)
                         {
-                            return null;
+                            into.Add(new(floor, entry.Condition));
                         }
-
-                        into.Add(new(floor, entry.Condition));
+                        else
+                        {
+                            into[i] = entry; // no candidate: the region itself
+                        }
                     }
                 }
             }
 
-            var kept = start;
-            for (var i = start; i < into.Count; i++)
-            {
-                if (into[i].Origin.Kind != OriginKind.Intersection && (!RegionIn(into[i].Origin, body) || this.FixedWithNoCandidate(into[i].Origin)))
-                {
-                    into[kept++] = into[i];
-                }
-            }
-
-            into.RemoveRange(kept, into.Count - kept);
+            into.RemoveAll(static entry => entry.Origin is null);
             return true;
         }
         finally
@@ -1287,14 +1272,50 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.8.2 ("outlived by every source of the returned values"): the meet of what stands above `region`, a `let` region without a
+    // candidate, in the case whose borrows are `borrows`, each entry read in turn; null where none has a candidate.
+    private BoundOrigin? LetSources(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
+    {
+        var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
+        try
+        {
+            this.EntriesInTurn(region, borrows, body, entries);
+            return this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], borrows) is { } meet && this.HasCandidate(meet, body) ? meet : null;
+        }
+        finally
+        {
+            entries.RemoveRange(start, entries.Count - start);
+        }
+    }
+
+    // SPEC 15.3.6: whether `value`, a region's bounds read in turn, reaches anything: an operand that is no region of `body`, or a `let` region
+    // without a candidate, which counts as reached.
+    private bool HasCandidate(BoundOrigin value, ExecutableBody body)
+    {
+        for (var i = 0; i < Math.Max(value.Operands.Count, 1); i++)
+        {
+            var atom = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
+            if (!RegionIn(atom, body) || this.FixedWithNoCandidate(atom))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // The entries of `origin`, a region of a body, appended to `into` under `condition` joined to each one's: a call's open region's
     // sources (LocalRegionSources), a region variable's upper entries (CandidateEntries); false for a row reading its lower bounds.
     private bool ReadEntries(BoundOrigin origin, BorrowPattern condition, BorrowPattern borrows, List<RegionEntry> into)
     {
         var start = into.Count;
-        if (this.PublishesSources(origin))
+        if (this.SourcesAreValue(origin))
         {
             into.AddRange(this.ValueSources(origin));
+        }
+        else if (this.FixedWithNoCandidate(origin))
+        {
+            this.BoundAtoms(origin, this.RegionBody(origin), into);
         }
         else
         {
