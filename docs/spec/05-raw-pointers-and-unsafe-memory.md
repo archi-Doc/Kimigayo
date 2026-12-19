@@ -105,7 +105,9 @@ unsafe => inspect((*p)@ref)   // Valid: the same Place, initialized again.
 
 ### 5.2.2. Borrowing raw Places
 
-`@ref`, `@uniq`, `@objref` and `@objuniq` may borrow a raw Place. The result's referent is a fresh anchor ([§3.4.2](03-types-and-values.md#342-lending-points)) for a new Loan, and the result carries that Loan alone; the anchor recovers no owner or Loan. Only a `ref` or `objref` borrow may have the Origin `static` ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)): a chain ([§15.6.5](15-ownership-and-lifetime-analysis.md#1565-judging-origin-relations)) that carries a `uniq` or `objuniq` one there is Refuted, and the code that forms it guarantees that no other fixed Origin to which a chain carries it is ever `static`, a Closure's result Origin and an enclosing body's region included. An exclusive reference, or a `Loan` over one, that the inputs contain in every state is evidence: its Origin, and every Origin that it outlives, is not `static`. The anchor is not compared with Places not derived from it ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)). That the borrow's accesses meet the conditions of [§5.2.1](#521-access-conditions) while the result or any value keeping its Origin is used is the obligation of the code that forms it. For `uniq` and `objuniq`, exclusivity rests on this obligation alone: no other path, including another raw pointer, accesses a Place overlapping the borrowed one.
+`@ref`, `@uniq`, `@objref` and `@objuniq` may borrow a raw Place. The result's referent is a fresh anchor ([§3.4.2](03-types-and-values.md#342-lending-points)) for a new Loan, and the result carries that Loan alone; the anchor recovers no owner or Loan. Only a `ref` or `objref` borrow may have the Origin `static` ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)): a chain ([§15.6.5](15-ownership-and-lifetime-analysis.md#1565-judging-origin-relations)) that carries a `uniq` or `objuniq` one there is Refuted, and the code that forms it guarantees that no other fixed Origin to which a chain carries it is ever `static`, a Closure's result Origin and an enclosing body's region included. An exclusive reference, or a `Loan` over one, that the inputs contain in every state is evidence: its Origin, and every Origin that it outlives, is not `static`. The anchor is not compared with Places not derived from it ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)). That the borrow's accesses meet the conditions of [§5.2.1](#521-access-conditions) while the result or any value keeping its Origin is used is the obligation of the code that forms it. For `uniq` and `objuniq`, exclusivity rests on this obligation alone: no other path, including another raw pointer, accesses a Place overlapping the borrowed one. An exclusive borrow of a raw Place that a body lends through shared access must also satisfy [§15.5](15-ownership-and-lifetime-analysis.md#155-exclusive-origins). The authority to write the raw Place does not discharge this requirement.
+
+**Values stored through a supplied borrow.** When a body gives out an exclusive borrow that is supplied independently of its inputs ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), unsafe code that later reads or takes from that storage, or gives safe code a borrow of it, meets condition 5 of [§5.2.1](#521-access-conditions) for every value stored there, as after a store through a raw pointer, and does not rely on a Loan having been kept. Where a safe path to a borrowed raw Place remains that no contract shows, as `x` does in the example below, the code that forms the borrow meets that condition for every use through that path.
 
 ```kimi
 func put(slot: uniq/(ref/i32 during q), value: ref/i32 during q) => slot@follow = value
@@ -150,7 +152,7 @@ unsafe
 
 Bare `@raw` takes no Type and applies to the written slot: for `p: raw/T`, `p@raw` is `raw/raw/T`, and a referent is `r@follow@raw`. It checks like an immediately ending `@ref`, reads nothing and leaves no Loan; for a Temporary Value, the pointer is valid only while the temporary lives. In an effect summary it accesses `P` ([§8.11.2](08-generics-constraints-and-contracts.md#8112-confined)). Through a conformance, `x[k]@raw` selects `index` ([§4.7.1](04-arrays-indexing-and-slices.md#471-index-expression-resolution)) and the pointer has the authority of the reference that `index` returns ([§5.2.1](#521-access-conditions)), so a pointer that writes the element is taken through an exclusive borrow: `let u = x[k]@uniq`, then `u@follow@raw`.
 
-When `U` and the operand's pointee Type are the same after normalization (aliases expanded), not merely of equal layout, `@raw/U` is an ordinary Copy and keeps the Origins in the pointee Type. An integer literal operand is fitted to `usize`. A conversion between raw pointer Types preserves address and provenance. No conversion reads a pointee, creates provenance or grants access; access as `U` still needs [§5.2](#52-raw-places) and [§5.2.1](#521-access-conditions).
+When `U` and the operand's pointee Type are the same after normalization (aliases expanded, and Origins proven equal treated as one), not merely of equal layout, `@raw/U` is an ordinary Copy and keeps the Origins in the pointee Type. An integer literal operand is fitted to `usize`. A conversion between raw pointer Types preserves address and provenance. No conversion reads a pointee, creates provenance or grants access; access as `U` still needs [§5.2](#52-raw-places) and [§5.2.1](#521-access-conditions).
 
 ```kimi
 var number: i32 = 1
@@ -161,6 +163,20 @@ unsafe
     *q = 2                    // Valid: inside r's Loan.
     *p = 3                    // Undefined behavior: conflicts with r's Loan.
 r@follow += 1                 // r's Loan is live above.
+```
+
+```kimi
+struct Cursor {at}
+    public let item: ref/i32 during at
+    public init(item: ref/i32 during at) => self.item = item
+
+func takeR2(b: ref/i32, c: ref/i32, q: raw/(ref/Option<ref/i32 during b> during c)) => ()
+
+func equalPointee(b: ref/i32, c: ref/i32, p: raw/(ref/Option<ref/i32 during b> during b))
+    var k0: Cursor{k} = Cursor.init(b)
+        origin k.at == b
+    let p2: raw/(ref/Option<ref/i32 during k.at> during b) = p
+    takeR2(b, c, p2@raw/(ref/Option<ref/i32 during b>))   // Error: with k.at == b the pointee Types are the same, so the conversion is a Copy keeping b, not c.
 ```
 
 ## 5.5. Integer addresses

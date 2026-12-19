@@ -151,6 +151,10 @@ public sealed partial class Binding
         // The solution's Type and length slots, read-only: the frame's writes are InferCtxt's (DECISIONS R7-I2).
         internal readonly ReadOnlySpan<BoundType?> Types => this.Frame.Types;
 
+        // The call's binding of its pair binders as the premise walk reads them (WellFormedPremises.PatternPart): its substitution; a call
+        // without a frame (a getter's) has its declaring occurrence's alone.
+        internal readonly CallSubstitution Pairs => this.Frame.IsSet ? this.Substitution(this.Types) : SubstitutionOf(this.Binder, this.DeclaringType, default, default);
+
         internal readonly ReadOnlySpan<BoundLength?> Lengths => this.Frame.Lengths;
 
         // Publishes Left in `left`, the caller's scratch. Contract: nothing writes that scratch between this call and the end of the
@@ -252,25 +256,16 @@ public sealed partial class Binding
         }
 
         // SPEC 15.3.6, 10.8: a Callable proof that fails only because a slot holds the open region of an argument's own per-call Origin,
-        // and holds once that per-call Origin stands in for it, is no inapplicability: the argument is reported after selection.
+        // and holds once that per-call Origin stands in for it, is no inapplicability: the argument is reported after selection. An
+        // instantiation at a required input over a fixed Origin is the call's solve's (PLAN G2342: its evidence variables are valued there).
         internal readonly bool PerCallCallables(Span<BoundArgumentOperation> marks)
         {
             var count = CallOwnSlots(this.Function).Count;
             var restored = this.Binding.typeScratch.Rent(count);
             try
             {
-                // SPEC 10.7, 10.8: first instantiate each argument's per-call input at a required input over a fixed Origin; when every
-                // Constraint then holds, that instantiation solves the slots and nothing is reported.
                 this.Types[..count].CopyTo(restored);
-                if (this.StandIns(restored.AsSpan(0, count), marks, true) && this.Prove(restored.AsSpan(0, count), false) == ConstraintProof.Proven)
-                {
-                    this.Frame.CopyTypes(restored.AsSpan(0, count));
-                    this.CompleteOperationTypes(marks);
-                    return true;
-                }
-
-                this.Types[..count].CopyTo(restored);
-                var marked = this.StandIns(restored.AsSpan(0, count), marks, false);
+                var marked = this.StandIns(restored.AsSpan(0, count), marks);
                 if (!marked || this.Prove(restored.AsSpan(0, count), false) != ConstraintProof.Proven)
                 {
                     for (var i = 0; i < PartCount(this.Call) && marked; i++)
@@ -300,10 +295,30 @@ public sealed partial class Binding
         internal void OpenSlotVariables()
         {
             var binding = this.Binding;
+
+            // PLAN G2342: the call's evidence variables (EvidenceVariable, minted by its evidence walk) are its first slot variables.
+            if (this.Call is { } call && binding.EvidenceVariableCount(call) is > 0 and var evidence)
+            {
+                var opening = this.BeginInference();
+                opening.SlotVariableCount = Math.Max(opening.SlotVariableCount, evidence);
+                if (evidence > MaxSlotVariables)
+                {
+                    binding.Fail(this.Call, BindingFailure.Unsupported);
+                    return;
+                }
+            }
+
             for (var g = 0; g < Math.Min(CallSlotCount(this.Binder), this.Types.Length); g++)
             {
                 if (this.FixedSlot(g) || !this.Frame.BindsDistinctTypes(g) || this.Frame.Bindings(g) is not { } head || !CarriesOrigin(head))
                 {
+                    // PLAN G2342 (SPEC 15.6.4 step 3): a slot whose one binding names an evidence variable is a solution of the same solve,
+                    // well formed as a skeleton is.
+                    if (this.OriginInference is { SlotVariableCount: > 0 } solve && this.Types[g] is { } held && binding.NamesSlotVariable(held, solve))
+                    {
+                        binding.CollectInputPremises(held, held, null, solve, this.Call, default);
+                    }
+
                     continue;
                 }
 
@@ -327,7 +342,7 @@ public sealed partial class Binding
                     binding.slotCollectTable.Clear();
                 }
 
-                binding.CollectInputPremises(skeleton, skeleton, inference, this.Call); // SPEC 15.6.4 step 3: the solution is well formed.
+                binding.CollectInputPremises(skeleton, skeleton, null, inference, this.Call, default); // SPEC 15.6.4 step 3: the solution is well formed.
                 this.Frame.SetType(g, skeleton);
                 if (inference.SlotVariableCount > MaxSlotVariables)
                 {
@@ -383,20 +398,19 @@ public sealed partial class Binding
             return restored;
         }
 
-        // J2 (SPEC 10.5.1, 10.8, 15.3.6; the owner's O-358 (a), O-362 (a), F's ruling 3; PLAN G936, G942, G944): a callee variable that
-        // evidence names where its bound is an upper bound and a position without evidence also names, not read by a Constraint of the
-        // callee there (CollectPositionNames; O-368 (a)), and bounded at covariant positions only (OriginInference.Openable; BindsCovariantly
-        // below), is an Origin variable that the waiting part's check bounds as well as the evidence's fit, so the call
-        // opens it as its region; each relation is then judged after selection at its own source (JudgeSelectedCall, the waiting part's
-        // completion, the uses of the result) and ownership analysis solves the region with the body's other regions: with covariant
-        // uses exactly the meet of the bounds (SPEC 15.2.2). Such a Type slot, bound without an invariant binding and fixed by no
+        // J2 (SPEC 10.5.1, 10.8, 15.3.6; the owner's O-358 (a), O-362 (a), F's ruling 3; PLAN G936, G942, G944, G441): a callee variable
+        // that a position without evidence names, not read by a Constraint of the callee there (CollectPositionNames; O-368 (a)), and that
+        // no evidence fixes or bounds from below (OriginInference.Openable; BindsCovariantly below), a Type slot only where evidence names
+        // it, is an Origin variable that the waiting part's check bounds as well as each upper bound the solve holds (an evidence's fit, a
+        // premise, a clause), so the call opens it as its region; each relation is then judged after selection at its own source
+        // (JudgeSelectedCall, the waiting part's completion, the uses of the result) and ownership analysis solves the region with the
+        // body's other regions: with covariant uses exactly the meet of the bounds (SPEC 15.2.2). Such a Type slot, bound without an invariant binding and fixed by no
         // explicit or declaring Type, takes its solution with the Origins at its covariant positions opened (OpenSlotOrigins); its
         // structure and Semantics stay the evidence's, so applicability and ranking are unchanged and no candidate is solved twice. Such
-        // an Origin parameter or per-call input (SPEC 15.3.4) is published to the solve (OriginInference.OpensRegion, by its CallRegion
-        // index: a parameter k at k, an input i at -1 - i, as OpenUnsolvedOrigins keys them), which writes a covariant one as its evidence
-        // candidate met with the call's region (CallRegion). Either way the solution is `(E and region)`, SPEC 15.3.6's candidate
-        // with the region for the bounds not known yet, and E is kept in the candidate's openings (OriginInference.Opened), which
-        // start empty at its first solve. The same rule opens an Origin parameter or per-call input whose limits only some Semantics
+        // an Origin parameter or per-call input (SPEC 15.3.4), a variable of the solve, is published to it (OriginInference.OpensRegion),
+        // which writes it as its evidence candidate met with the call's region (CallRegion). Either way the solution is `(E and region)`,
+        // SPEC 15.3.6's candidate with the region for the bounds not known yet, and E is kept in the candidate's openings
+        // (OriginInference.Opened), which start empty at its first solve. The same rule opens an Origin parameter or per-call input whose limits only some Semantics
         // cases require the solve would fold into one value for every case (OriginInference.CaseLimited, collected here first; SPEC
         // 8.15.2; PLAN G1801 (13)): it names into `waiting` as a position without evidence does. A candidate with neither
         // (HasWaitingPosition, the rows CollectPositionNames reads; CaseLimited) reads nothing more. The Origin parameters' half runs
@@ -415,17 +429,17 @@ public sealed partial class Binding
             }
 
             var opened = this.KeptInference();
+            opened.Reopens = !this.FirstSolve;
             if (this.FirstSolve)
             {
                 opened.Opened.Clear();
             }
 
-            var inputs = InputOriginCount(this.Binder);
-            for (var k = 0; this.OriginInference is not null && k < this.OriginCount + inputs; k++)
+            for (var v = 0; this.OriginInference is { } solve && v < solve.Variables.Count; v++)
             {
-                if (waited.Opens(CallSlotCount(this.Binder) + k))
+                if (solve.Openable(solve.Variables[v]) && waited.Opens(OriginNameIndex(this.Binder, solve.Variables[v].Origin)))
                 {
-                    this.OriginInference.OpensRegion.Add(k < this.OriginCount ? k : this.OriginCount - 1 - k);
+                    solve.OpensRegion.Add(solve.Variables[v].Origin);
                 }
             }
 
@@ -442,7 +456,7 @@ public sealed partial class Binding
             var opened = this.KeptInference();
             for (var g = 0; g < CallOwnSlots(this.Function).Count; g++)
             {
-                if (waited.Opens(g) && this.Types[g] is { CarriesOrigin: true } solution && this.Frame.BindsCovariantly(g) && !this.FixedSlot(g))
+                if (waited.OpensSlot(g) && this.Types[g] is { CarriesOrigin: true } solution && this.Frame.BindsCovariantly(g) && !this.FixedSlot(g))
                 {
                     var ordinal = 0;
                     this.Frame.SetType(g, this.Binding.OpenSlotOrigins(solution, this.Call, g, 1, ref ordinal, opened));
@@ -464,7 +478,7 @@ public sealed partial class Binding
 
             var count = CallSlotCount(this.Binder) + this.OriginCount + InputOriginCount(this.Binder);
             var waiting = binding.RentSlotSet(count);
-            var covariant = binding.RentSlotSet(count);
+            var covariant = binding.RentSlotSet(CallSlotCount(this.Binder));
             var blocked = binding.RentSlotSet(count);
             binding.CollectPositionNames(this, ref waiting, ref covariant, ref blocked);
             return new(waiting, covariant, blocked);
@@ -587,8 +601,8 @@ public sealed partial class Binding
 
         // A slot's own validity: a length is Unknown while unbound; a Type slot is checked when bound and Proven when it is unbound only
         // because it is unsolved.
-        // Replaces the open regions of each argument whose Callable signature holds one, marking that argument unless `fixedOnly`.
-        private readonly bool StandIns(Span<BoundType?> slots, Span<BoundArgumentOperation> targets, bool fixedOnly)
+        // Replaces the open regions of each argument whose Callable signature holds one, marking that argument.
+        private readonly bool StandIns(Span<BoundType?> slots, Span<BoundArgumentOperation> targets)
         {
             var binding = this.Binding;
             var replaced = false;
@@ -599,7 +613,7 @@ public sealed partial class Binding
                     BoundTypeOf(source) is null ||
                     !binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _) ||
                     this.Type(binding.ContractType(binding.CallMemberPattern(requiredSignature, this.DeclaringType), this.Scope, this.Self, normalize: false)) is not { } required ||
-                    binding.PerCallStandIn(required, source.Node!, required, fixedOnly) is null)
+                    binding.PerCallStandIn(required, source.Node!, required) is null)
                 {
                     continue;
                 }
@@ -608,15 +622,11 @@ public sealed partial class Binding
                 {
                     if (slots[g] is { } solution)
                     {
-                        slots[g] = binding.ReplaceOpenOrigins(solution, source.Node!, required, fixedOnly);
+                        slots[g] = binding.ReplaceOpenOrigins(solution, source.Node!, required);
                     }
                 }
 
-                if (!fixedOnly)
-                {
-                    targets[i] = targets[i] with { MissingOrigin = true };
-                }
-
+                targets[i] = targets[i] with { MissingOrigin = true };
                 replaced = true;
             }
 

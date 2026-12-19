@@ -11,6 +11,14 @@ namespace Kimi.Compiler;
 // HasRegionBounds, CarrierOf).
 public sealed partial class Binding
 {
+    // What a part-by-part rewrite of a Type (RebuildEachPart) makes of each Origin position and each component Type, at its row.
+    private interface IPartRewrite
+    {
+        BoundOrigin Origin(BoundOrigin origin, OriginVariance row);
+
+        BoundType Part(BoundType part, OriginVariance row);
+    }
+
     // Whether an Origin of the Type's parts, a raw layer's included, is a local region or a pending atom; a Function or Function Item part
     // keeps its own, so no Origin summary answers it, and each distinct part is visited once per query (DECISIONS BU-19, BU-63).
     internal bool HasLocalRegion(BoundType type)
@@ -137,7 +145,7 @@ public sealed partial class Binding
 
     // An Origin of a Type read at a use, when it carries `origin` (CarrierOf).
     private BoundOrigin? RegionCarrier(BoundOrigin? expression, BoundOrigin origin, Koto use)
-        => expression is not null && this.OriginAtUse(expression, use) is var read && this.RegionContains(read, origin) ? read : null;
+        => expression is not null && this.OriginAtUse(expression, use, BorrowPattern.None) is var read && this.RegionContains(read, origin) ? read : null;
 
     private bool LocalRegionPart(BoundType type, uint query)
     {
@@ -218,102 +226,62 @@ public sealed partial class Binding
             return type;
         }
 
-        var query = IsMutableDeclaration(owner) ? 0u : this.rewrittenParts.Begin(this.storageVersion);
-        var merged = 0u; // MarkMerged's visitedParts query, begun at the first part met again.
+        var opening = new LocalOpening(this, owner, value, slot, IsMutableDeclaration(owner) ? 0u : this.rewrittenParts.Begin(this.storageVersion));
         BoundType result;
         try
         {
-            result = Open(type, OriginVariance.Covariant);
+            result = opening.Part(type, OriginVariance.Covariant);
         }
         finally
         {
-            if (merged != 0)
+            if (opening.Merged != 0)
             {
-                this.visitedParts.End(merged);
+                this.visitedParts.End(opening.Merged);
             }
 
-            if (query != 0)
+            if (opening.Query != 0)
             {
-                this.rewrittenParts.End(query);
+                this.rewrittenParts.End(opening.Query);
             }
         }
 
         _ = this.CheckTypeUse(type, result, value, OriginVariance.Covariant, out _);
         return result;
+    }
 
-        BoundType Open(BoundType current, OriginVariance variance)
+    // SPEC 15.4.2, 6.1.3 (O-560 (a); design-b23-stop7 §1): `current` rebuilt over every part, its held row's included (PartsOf), each at
+    // its variance (OriginArgumentVariance, PartVariance) composed with `variance`, through `rewrite` and RebuildParts: the one walk of a
+    // Type opened into regions (LocalBorrowType's LocalOpening, FormBindingTypes' HeldOpening), whose callers decide which parts it enters.
+    private BoundType RebuildEachPart<T>(BoundType current, OriginVariance variance, ref T rewrite)
+        where T : struct, IPartRewrite
+    {
+        var parts = this.PartsOf(current);
+        var components = this.RentTypes(parts.Types.Count);
+        var arguments = this.originScratch.Rent(parts.Origins.Count);
+        try
         {
-            if (query == 0)
+            var origin = current.Origin is { } own ? rewrite.Origin(own, variance) : null;
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                return OpenPart(current, variance);
+                arguments[i] = rewrite.Origin(parts.Origins[i], ComposeVariance(variance, this.OriginArgumentVariance(current, i, this)));
             }
 
-            if (!this.rewrittenParts.TryGet(current, query, out var opened))
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                opened = OpenPart(current, variance);
-                this.rewrittenParts.Set(current, query, opened);
-            }
-            else
-            {
-                merged = merged == 0 ? this.visitedParts.Begin(this.storageVersion) : merged;
-                if (this.FirstVisit(opened!, merged))
-                {
-                    this.MarkMerged(opened!, owner, merged);
-                }
+                components[i] = rewrite.Part(parts.Types[i], ComposeVariance(variance, this.PartVariance(current, i, this, null, default)));
             }
 
-            return opened!;
+            return this.RebuildParts(
+                current,
+                this.types.Rebuild(current, components.AsSpan(0, current.Components.Count), origin, arguments.AsSpan(0, current.OriginArguments.Count)),
+                components.AsSpan(0, parts.Types.Count),
+                arguments.AsSpan(0, parts.Origins.Count));
         }
-
-        BoundType OpenPart(BoundType current, OriginVariance variance)
+        finally
         {
-            // SPEC 15.6.5, 8.1.2 (PLAN G758): a pair layer's outer-Origin slot, the original's implicit `o` included (OuterOrigin), is a
-            // slot of the local's Type as a concrete layer's Origin is; its target stays the binder's.
-            if (current.Kind == BoundTypeKind.Parameter && this.OuterOrigin(current) is { } outer)
-            {
-                return this.types.Rebuild(current, (BoundType[])current.Components, Region(outer, variance), (BoundOrigin[])current.OriginArguments);
-            }
-
-            // A complete generic binding and a callable's quantified signature are contracts, not local storage slots.
-            if (!current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter)
-            {
-                return current;
-            }
-
-            // SPEC 15.4.2, 6.1.3 (O-560 (a); design-b23-stop7 §1): the local's Type is inferred over every part, its held row's included
-            // (PartsOf), each at its variance (OriginArgumentVariance, PartVariance), and rebuilt through RebuildParts.
-            var parts = this.PartsOf(current);
-            var components = this.RentTypes(parts.Types.Count);
-            var arguments = this.originScratch.Rent(parts.Origins.Count);
-            try
-            {
-                var origin = current.Origin is { } own ? Region(own, variance) : null;
-                for (var i = 0; i < parts.Origins.Count; i++)
-                {
-                    arguments[i] = Region(parts.Origins[i], ComposeVariance(variance, this.OriginArgumentVariance(current, i, this)));
-                }
-
-                for (var i = 0; i < parts.Types.Count; i++)
-                {
-                    components[i] = Open(parts.Types[i], ComposeVariance(variance, this.PartVariance(current, i, this, null, default)));
-                }
-
-                return this.RebuildParts(
-                    current,
-                    this.types.Rebuild(current, components.AsSpan(0, current.Components.Count), origin, arguments.AsSpan(0, current.OriginArguments.Count)),
-                    components.AsSpan(0, parts.Types.Count),
-                    arguments.AsSpan(0, parts.Origins.Count));
-            }
-            finally
-            {
-                this.typeScratch.Return(components, clearArray: true);
-                this.originScratch.Return(arguments, clearArray: true);
-            }
+            this.typeScratch.Return(components, clearArray: true);
+            this.originScratch.Return(arguments, clearArray: true);
         }
-
-        // A `let` region's value is the initializer's Origin at its slot (SPEC 15.3.6, 15.4.4: its one bound, fixed at the declaration).
-        BoundOrigin Region(BoundOrigin initial, OriginVariance row)
-            => query != 0 ? this.ValuedRegion(owner, slot--, row, initial, value) : this.LocalRegionSlot(owner, slot--, row);
     }
 
     // DECISIONS R8-M56 (PLAN G922 U1, the owner's O-534 (a) interim): the regions of `owner`'s opened part that its opening met again on
@@ -372,10 +340,10 @@ public sealed partial class Binding
 
                 for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = this.RegionValueAtUse(parts.Origins[i], use);
+                    arguments[i] = this.RegionValueAtUse(parts.Origins[i], use, BorrowPattern.None);
                 }
 
-                var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use) : null;
+                var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use, BorrowPattern.None) : null;
                 read = this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
             }
             finally
@@ -431,6 +399,7 @@ public sealed partial class Binding
             return type;
         }
 
+        var reading = new LocalResultReading(this, root, body);
         var parts = this.PartsOf(type);
         var components = this.RentTypes(parts.Types.Count);
         var arguments = this.originScratch.Rent(parts.Origins.Count);
@@ -449,7 +418,7 @@ public sealed partial class Binding
             var origin = type.Origin is { } outer ? At(type, null, outer) : null;
             if (type.RawOrigin is { } raw)
             {
-                origin = Resolve(raw);
+                origin = reading.Resolve(raw);
             }
 
             return this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
@@ -475,7 +444,7 @@ public sealed partial class Binding
         // DECISIONS R7-M251, R7-M276).
         BoundOrigin At(BoundType part, int? argument, BoundOrigin named)
         {
-            var resolved = Resolve(named);
+            var resolved = reading.Resolve(named);
             if (this.Rests(resolved) || FirstRegion(named) is not { } region
                 || OriginPosition.Find(this.PositionOf(root, region).Positions, part, argument) is not { } place)
             {
@@ -487,24 +456,7 @@ public sealed partial class Binding
                 return exact;
             }
 
-            return OneOrigin(region, place.Position) is { } one ? With(named, region, one) : this.RegionLimit(region);
-        }
-
-        // `named` with `region` read as `one` (OneOrigin's), each other operand as Resolve reads it: Resolve(named) where `one` is the fold.
-        BoundOrigin With(BoundOrigin named, BoundOrigin region, BoundOrigin one)
-        {
-            if (named.Kind != OriginKind.Intersection)
-            {
-                return one;
-            }
-
-            var value = BoundOrigin.Static;
-            for (var i = 0; i < named.Operands.Count; i++)
-            {
-                value = this.Meet(value, ReferenceEquals(named.Operands[i], region) ? one : Resolve(named.Operands[i]));
-            }
-
-            return value;
+            return OneOrigin(region, place.Position) is { } one ? reading.With(named, region, one) : this.RegionLimit(region);
         }
 
         // SPEC 15.8.2, 8.15.2 (DECISIONS R7-M251, R7-M276; K's (L) within the owner's O-656 (A) and O-669 (a), and the owner's O-676 (b);
@@ -523,7 +475,7 @@ public sealed partial class Binding
         // value (tw-p-r2key); two whole groups at incomparable cases (two binders) are not covered by this, and no program has them.
         BoundOrigin? OneOrigin(BoundOrigin region, RegionPosition place)
         {
-            var fold = Resolve(region);
+            var fold = reading.Resolve(region);
             if (this.Rests(fold) || Serves(fold) is not false)
             {
                 return fold;
@@ -576,39 +528,30 @@ public sealed partial class Binding
             // Whether `key` with `x` for the region is `value` at each weakest case of its group (SameAt's three values joined).
             bool? Same(BoundOrigin x, BoundOrigin key, BoundOrigin value, RegionPosition group)
             {
-                var (bits, zero) = this.WeakestCases(group.Pairs, body);
-                var same = zero ? In(0) : true;
-                for (var rest = bits; same is not false && rest != 0; rest &= rest - 1)
+                var (binders, zero) = this.WeakestCases(group.Pairs, body);
+                var same = zero ? In(BorrowPattern.None) : true;
+                for (var rest = binders; same is not false && !rest.IsNone; rest = rest.Less(rest.Lowest))
                 {
-                    same &= In(rest & (~rest + 1));
+                    same &= In(rest.Lowest);
                 }
 
                 return same;
 
-                bool? In(ulong borrows) => KeyAt(key, x, borrows, group.At) is { } image ? this.SameAt(image, value, region.Binder!, borrows) : null;
+                bool? In(BorrowPattern borrows) => KeyAt(key, x, borrows, group.At) is { } image ? this.SameAt(image, value, region.Binder!, borrows) : null;
             }
 
             // `key` with `x` for the region in the case whose borrows are `borrows`, each other operand read in turn there (ValueAt, as an
             // Exact value reads it: a per-call input of a returned literal as `static`, tw-l-ownw-v); null where one has no value there.
-            BoundOrigin? KeyAt(BoundOrigin key, BoundOrigin x, ulong borrows, OriginVariance at)
+            BoundOrigin? KeyAt(BoundOrigin key, BoundOrigin x, BorrowPattern borrows, OriginVariance at)
             {
                 if (ReferenceEquals(key, region))
                 {
                     return x;
                 }
 
-                var image = BoundOrigin.Static;
-                for (var i = 0; i < key.Operands.Count; i++)
-                {
-                    if ((ReferenceEquals(key.Operands[i], region) ? x : this.ValueAt(key.Operands[i], borrows, at, body)) is not { } operand)
-                    {
-                        return null;
-                    }
-
-                    image = this.Meet(image, operand);
-                }
-
-                return image;
+                var image = new KeyImage(this, region, x, borrows, at, body);
+                var read = this.MeetImage(key, ref image, out var none);
+                return none ? null : read;
             }
         }
 
@@ -631,22 +574,30 @@ public sealed partial class Binding
 
             return null;
         }
+    }
+
+    // ResolveLocalResultPart's reading of a part's Origins over `body`'s regions, each at its position in `root` (PositionOf): Resolve
+    // and With, which At and OneOrigin read, and the reads at an occurrence they make.
+    private readonly struct LocalResultReading(Binding binding, BoundType root, ExecutableBody body)
+    {
+        // `named` with `region` read as `one` (OneOrigin's), each other operand as Resolve reads it: Resolve(named) where `one` is the fold.
+        // An atom `named` is `one`: At's `region` is FirstRegion(named), which for an atom is `named` itself.
+        internal BoundOrigin With(BoundOrigin named, BoundOrigin region, BoundOrigin one)
+        {
+            var image = new WithOneImage(this, region, one);
+            return binding.MeetImage(named, ref image, out _);
+        }
 
         // A part's Origin: each region of the body read at its own position in `root`, each group of its occurrences judged at its own
         // weakest cases (PLAN G1801 (14)): each meet that names it (MeetAt), then its whole occurrences, where it is the slot's whole Origin
         // (ResolveAt); a region named only inside meets, or inside a meet MeetAt does not judge, reads as an operand at every occurrence
         // (OperandAt).
-        BoundOrigin Resolve(BoundOrigin origin)
+        internal BoundOrigin Resolve(BoundOrigin origin)
         {
             if (origin.Kind == OriginKind.Intersection)
             {
-                var resolved = BoundOrigin.Static;
-                for (var i = 0; i < origin.Operands.Count; i++)
-                {
-                    resolved = this.Meet(resolved, Resolve(origin.Operands[i]));
-                }
-
-                return resolved;
+                var image = new ResolvedPartImage(this);
+                return binding.MeetImage(origin, ref image, out _);
             }
 
             if (!RegionIn(origin, body))
@@ -654,11 +605,11 @@ public sealed partial class Binding
                 return origin;
             }
 
-            var position = this.PositionOf(root, origin);
+            var position = binding.PositionOf(root, origin);
             var operand = position.At == OriginVariance.Unused && position.Meets is not null;
             for (var meet = position.Meets; meet is not null; meet = meet.Next)
             {
-                var (limit, judged) = MeetAt(origin, meet);
+                var (limit, judged) = this.MeetAt(origin, meet);
                 if (limit is not null)
                 {
                     return limit;
@@ -667,7 +618,22 @@ public sealed partial class Binding
                 operand |= !judged;
             }
 
-            return operand ? OperandAt(origin, position.Every) : ResolveAt(origin, position);
+            return operand ? this.OperandAt(origin, position.Every) : this.ResolveAt(origin, position);
+        }
+
+        // `origin`, an operand of a meet (a region Resolve reads as one, MeetAt's limits aside, or a region's value), read for a region at
+        // `position` as ResolveAt reads a whole Origin, but as PositionValue's Value where its values differ, never the limit at its own
+        // position: an operand's variation alone is not the slot's, the meet's is (R7-M251, R7-M254; PLAN G1801).
+        internal BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position)
+        {
+            if (origin.Kind == OriginKind.Intersection)
+            {
+                var image = new OperandAtImage(this, position);
+                return binding.MeetImage(origin, ref image, out _);
+            }
+
+            return !RegionIn(origin, body) || binding.PositionValue(origin, position, body).Value is not { } value ? origin
+                : this.OperandAt(value, position);
         }
 
         // `origin`, a region `meet` names as an operand: the meet is those slots' Origin, judged case by case at its own occurrences
@@ -687,10 +653,10 @@ public sealed partial class Binding
         // answer) is not, and a region in one reads as an operand at every occurrence (OperandAt over Every, dev's reading), since its one
         // published Origin also serves that meet: its whole group's exact value would be its value there in cases its whole occurrences
         // never read (tw-m-covx).
-        (BoundOrigin? Limit, bool Judged) MeetAt(BoundOrigin origin, MeetPosition meet)
+        private (BoundOrigin? Limit, bool Judged) MeetAt(BoundOrigin origin, MeetPosition meet)
         {
-            var (_, exact, differs) = this.PositionValue(meet.Meet, meet.Position, body);
-            return (differs && this.PositionValue(origin, meet.Position, body).Differs ? this.RegionLimit(origin) : null, exact || differs);
+            var (_, exact, differs) = binding.PositionValue(meet.Meet, meet.Position, body);
+            return (differs && binding.PositionValue(origin, meet.Position, body).Differs ? binding.RegionLimit(origin) : null, exact || differs);
         }
 
         // `origin`, a region of the body that is a slot's whole Origin, read at `position`: its value there, or the located limit where its
@@ -698,30 +664,83 @@ public sealed partial class Binding
         // differs; an Exact value as it is (read in turn already, PositionValue's ValueAt; DECISIONS R7-M265), a region variable's dev
         // reading as operands (OperandAt: dev's case-free value can name a region whose values the slot never reads, recheck-r4 C1), and
         // a call's open region's sources' meet as it is (dev's in-turn reading).
-        BoundOrigin ResolveAt(BoundOrigin origin, RegionPosition position)
+        private BoundOrigin ResolveAt(BoundOrigin origin, RegionPosition position)
         {
-            var (value, exact, differs) = this.PositionValue(origin, position, body);
-            return differs ? this.RegionLimit(origin) : value is null ? origin : exact || !RegionVariable(origin) ? value : OperandAt(value, position);
+            var (value, exact, differs) = binding.PositionValue(origin, position, body);
+            return differs ? binding.RegionLimit(origin) : value is null ? origin : exact ? value : this.OperandAt(value, position);
         }
+    }
 
-        // `origin`, an operand of a meet (a region Resolve reads as one, MeetAt's limits aside, or a region's value), read for a region at
-        // `position` as ResolveAt reads a whole Origin, but as PositionValue's Value where its values differ, never the limit at its own
-        // position: an operand's variation alone is not the slot's, the meet's is (R7-M251, R7-M254; PLAN G1801).
-        BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position)
+    private readonly struct WithOneImage(LocalResultReading reading, BoundOrigin region, BoundOrigin one) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? one : reading.Resolve(atom);
+    }
+
+    private readonly struct ResolvedPartImage(LocalResultReading reading) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => reading.Resolve(atom);
+    }
+
+    private readonly struct OperandAtImage(LocalResultReading reading, RegionPosition position) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => reading.OperandAt(atom, position);
+    }
+
+    // ResolveLocalResultPart's KeyAt: the region read as `x`, each other atom as ValueAt reads it in the case whose borrows are `borrows`;
+    // none where one has no value there.
+    private readonly struct KeyImage(Binding binding, BoundOrigin region, BoundOrigin x, BorrowPattern borrows, OriginVariance at, ExecutableBody body) : IOriginImage
+    {
+        public BoundOrigin? Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? x : binding.ValueAt(atom, borrows, at, body);
+    }
+
+    // LocalBorrowType's opening of `owner`'s Type: a `let` local opens each distinct part once (Query, its rewrittenParts query; 0 for a
+    // reassignable one, whose paths are opened apart) and marks a part met again Merged; each Origin position takes the next slot.
+    private struct LocalOpening(Binding binding, Koto owner, Koto value, int slot, uint query) : IPartRewrite
+    {
+        internal readonly uint Query = query;
+        internal uint Merged; // MarkMerged's visitedParts query, begun at the first part met again.
+        private int slot = slot;
+
+        // A `let` region's value is the initializer's Origin at its slot (SPEC 15.3.6, 15.4.4: its one bound, fixed at the declaration).
+        public BoundOrigin Origin(BoundOrigin initial, OriginVariance row)
+            => this.Query != 0 ? binding.ValuedRegion(owner, this.slot--, RegionRow.Of(row), initial, value) : binding.LocalRegionSlot(owner, this.slot--, RegionRow.Of(row));
+
+        public BoundType Part(BoundType current, OriginVariance variance)
         {
-            if (origin.Kind == OriginKind.Intersection)
+            if (this.Query == 0)
             {
-                var resolved = BoundOrigin.Static;
-                for (var i = 0; i < origin.Operands.Count; i++)
-                {
-                    resolved = this.Meet(resolved, OperandAt(origin.Operands[i], position));
-                }
-
-                return resolved;
+                return this.OpenPart(current, variance);
             }
 
-            return !RegionIn(origin, body) || this.PositionValue(origin, position, body).Value is not { } value ? origin
-                : RegionVariable(origin) ? OperandAt(value, position) : value;
+            if (!binding.rewrittenParts.TryGet(current, this.Query, out var opened))
+            {
+                opened = this.OpenPart(current, variance);
+                binding.rewrittenParts.Set(current, this.Query, opened);
+            }
+            else
+            {
+                this.Merged = this.Merged == 0 ? binding.visitedParts.Begin(binding.storageVersion) : this.Merged;
+                if (binding.FirstVisit(opened!, this.Merged))
+                {
+                    binding.MarkMerged(opened!, owner, this.Merged);
+                }
+            }
+
+            return opened!;
+        }
+
+        private BoundType OpenPart(BoundType current, OriginVariance variance)
+        {
+            // SPEC 15.6.5, 8.1.2 (PLAN G758): a pair layer's outer-Origin slot, the original's implicit `o` included (OuterOrigin), is a
+            // slot of the local's Type as a concrete layer's Origin is; its target stays the binder's.
+            if (current.Kind == BoundTypeKind.Parameter && binding.OuterOrigin(current) is { } outer)
+            {
+                return binding.types.Rebuild(current, (BoundType[])current.Components, this.Origin(outer, variance), (BoundOrigin[])current.OriginArguments);
+            }
+
+            // A complete generic binding and a callable's quantified signature are contracts, not local storage slots.
+            return !current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter
+                ? current : binding.RebuildEachPart(current, variance, ref this);
         }
     }
 }

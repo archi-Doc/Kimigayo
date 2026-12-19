@@ -13,8 +13,8 @@ namespace Kimi.Compiler;
 //   an input, an enclosing body's Origin the declaration names, a meet of them; DeclarationAtom, DECISIONS BU-89), is Fixed. Origins are
 //   the view's canonical ones; each row is a relation Longer -> Shorter, and back for an equality, whose edges MeetNode's rule gives
 //   (TyCtxt.OriginChains.Relate) for each row alone, so a shorter meet's operand edges are each row's.
-// - Condition (SPEC 15.6.5): a row's Condition is the set of pair binders that must all be borrows for the row to be required, as bits of
-//   PairBinders' order at its use (BindingObligation, PairSlotCondition), and a premise serves a request only when its binders are among
+// - Condition (SPEC 15.6.5): a row's Condition is the set of pair binders that must all be borrows for the row to be required, a BorrowPattern
+//   in PairBinders' order at its use (BindingObligation, PairSlotCondition), and a premise serves a request only when its binders are among
 //   the request's (OriginPremiseClosure.Close). A chain is required exactly where each of its rows is, so its condition is the OR of its
 //   rows' Conditions. The graph's nodes are the chains' states (chainStates): each Fixed Origin, and each Dependent Origin under each
 //   condition a path from a Fixed Origin reaches it with, formed forward from the Fixed Origins' edges; a row's edge from a state under P
@@ -42,9 +42,9 @@ public sealed partial class Binding
     private readonly List<int> chainFirst = new();
     private readonly Dictionary<BoundOrigin, int> chainIndex = new(ReferenceEqualityComparer.Instance);
     private readonly List<(int Tail, int Head, int Row, int Next)> chainEdges = new(); // The rows' edges, linked per tail.
-    private readonly List<(int Node, ulong Condition)> chainStates = new(); // The graph's nodes (a Fixed Origin's condition is 0).
-    private readonly Dictionary<(int Node, ulong Condition), int> chainStateIndex = new();
-    private readonly List<((int Row, int Tail, int Head, int Source) Key, ulong Condition, int Next)> chainEnds = new(); // Linked per key.
+    private readonly List<(int Node, BorrowPattern Condition)> chainStates = new(); // The graph's nodes (a Fixed Origin's condition is None).
+    private readonly Dictionary<(int Node, BorrowPattern Condition), int> chainStateIndex = new();
+    private readonly List<((int Row, int Tail, int Head, int Source) Key, BorrowPattern Condition, int Next)> chainEnds = new(); // Linked per key.
     private readonly Dictionary<(int Row, int Tail, int Head, int Source), int> chainEndHead = new(); // A key's last end, or ChainRecorded.
 
     // A node of a declaration row's graph is Dependent when an Unbound atom is in it.
@@ -62,8 +62,8 @@ public sealed partial class Binding
         {
             var (row, longer, shorter, _) = this.unboundRows[r];
             var relation = new DeclarationRelation(this, r);
-            var from = this.ChainNode(this.CanonicalOrigin(longer));
-            var to = this.ChainNode(this.CanonicalOrigin(shorter));
+            var from = this.ChainNode(longer);
+            var to = this.ChainNode(shorter);
             this.chains.Begin();
             this.chains.Relate(ref relation, from, to);
             if (row.Equality)
@@ -77,7 +77,7 @@ public sealed partial class Binding
         {
             if (this.chainKinds[this.chainEdges[e].Tail] == OriginAtomKind.Fixed)
             {
-                this.ChainStep(this.ChainState(this.chainEdges[e].Tail, 0), e);
+                this.ChainStep(this.ChainState(this.chainEdges[e].Tail, BorrowPattern.None), e);
             }
         }
 
@@ -138,7 +138,7 @@ public sealed partial class Binding
     }
 
     // A chain's state: a Fixed Origin's, or a Dependent Origin's under a path condition, formed once.
-    private int ChainState(int node, ulong condition)
+    private int ChainState(int node, BorrowPattern condition)
     {
         if (!this.chainStateIndex.TryGetValue((node, condition), out var state))
         {
@@ -155,7 +155,7 @@ public sealed partial class Binding
     {
         var (tail, head, row, _) = this.chainEdges[e];
         var condition = this.chainStates[s].Condition | this.unboundRows[row].Obligation.Condition;
-        var to = this.ChainState(head, this.chainKinds[head] == OriginAtomKind.Fixed ? 0 : condition);
+        var to = this.ChainState(head, this.chainKinds[head] == OriginAtomKind.Fixed ? BorrowPattern.None : condition);
         if (!this.chains.Joins(s, this.chainKinds[tail], to, this.chainKinds[head], e))
         {
             _ = this.JudgeChainPair(row, tail, head, condition);
@@ -163,7 +163,7 @@ public sealed partial class Binding
     }
 
     // S >= X by the position judge at row r's use under a condition, an outlives pair whatever the row's Equality; true when it recorded.
-    private bool JudgeChainPair(int r, int longer, int shorter, ulong condition)
+    private bool JudgeChainPair(int r, int longer, int shorter, BorrowPattern condition)
     {
         var obligation = this.unboundRows[r].Obligation;
         var from = this.chainNodes[longer];
@@ -193,7 +193,7 @@ public sealed partial class Binding
     }
 
     // A source at a last edge under a path condition, kept once per condition and linked with its key's others; S >= S holds.
-    private void ChainEnd((int Row, int Tail, int Head, int Source) key, ulong condition)
+    private void ChainEnd((int Row, int Tail, int Head, int Source) key, BorrowPattern condition)
     {
         if (key.Source == key.Head)
         {
@@ -224,7 +224,7 @@ public sealed partial class Binding
         var first = this.chainEndHead[key];
         for (var at = first; at >= 0; at = this.chainEnds[at].Next)
         {
-            if (this.chainEnds[at].Condition != condition && (this.chainEnds[at].Condition & ~condition) == 0)
+            if (this.chainEnds[at].Condition != condition && this.chainEnds[at].Condition.PresentIn(condition))
             {
                 return;
             }

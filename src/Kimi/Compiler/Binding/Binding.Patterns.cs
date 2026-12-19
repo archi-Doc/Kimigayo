@@ -17,7 +17,6 @@ public sealed partial class Binding
     private readonly List<PatternWarning> patternWarnings = new();
     private readonly List<BoundType?> payloadReads = new(); // BindPattern's Case payload Types, null where not read: a stack of runs.
     private PatternMarker? patternMarker;
-    private UnsupportedMarker? unsupportedMarker;
 
     /// <summary>Gets warnings without changing Binding validity.</summary>
     public IReadOnlyList<PatternWarning> PatternWarnings => this.patternWarnings;
@@ -117,10 +116,6 @@ public sealed partial class Binding
     private void MarkPatternTree(Koto pattern, Koto? failure, BindingScope scope)
         => (this.patternMarker ??= new(this)).Mark(pattern, failure, scope);
 
-    /// <summary>Marks an unbound guard/body so later analyses see unknown Types instead of a fabricated Unit.</summary>
-    private void MarkUnsupportedTree(Koto node)
-        => (this.unsupportedMarker ??= new()).Visit(node);
-
     // SPEC 23.1.2: a pattern node no position bound, or no position holds (BindPattern's Case leaf), rests on the failure above it; one
     // that failed on its own keeps that failure and its record. A binding it declares, for the body or as a guard candidate, has no
     // Type, as a local rests on a failed initializer, so a use of it consults this declaration (ConsultTypeSource); its name, if bound,
@@ -159,8 +154,8 @@ public sealed partial class Binding
 
         // SPEC 8.6.3, 23.1.2 (PLAN G1278, G1321): the Subject Type is carried from the Subject, never formed by the match, so its formation
         // is judged at its site (a written occurrence, or a call's own proof) and the plan reads that verdict once, at its root position
-        // (the first arm's Pattern), with no record. A refuted one is the coverage's prerequisite (plan.Invalid), never the arms': every
-        // position keeps its kind and test and every binding its part's Type (SPEC 15.1.6).
+        // (the first arm's Pattern), with no record. A refuted or unproven one is the coverage's prerequisite (plan.Invalid), never the
+        // arms': every position keeps its kind and test and every binding its part's Type (SPEC 15.1.6).
         if (subject is not null && match.Arms.Count != 0)
         {
             this.ReadSubjectTypeVerdict(plan, KotoHelper.UnwrapParentheses(match.Arms[0].Pattern), subject, scope);
@@ -187,13 +182,14 @@ public sealed partial class Binding
             this.MarkPatternTree(arm.Pattern, subject is null ? match.Expression : null, scope);
         }
 
+        this.FormBindingTypes(plan, match, match.Expression, this.BorrowsInPlace(match.Expression, subject) ? null : subject);
         this.AcquireReferenceBindings(plan); // Before the guards and bodies, which state the bindings' atoms.
 
-        // Pattern bindings must have their Subject Types before collecting result evidence.
-        // Otherwise an unfitted literal arm could default to f64 before seeing an f32 binding.
+        // A written array shape binds the arms' elements for its holes (SPEC 4.3.1, InferArrayResult), so the Pattern bindings must have their
+        // Subject Types before it.
         if (resultContext.Target is null)
         {
-            this.InferResultExpected(match, scope, resultContext);
+            this.BeginSources(match, scope, resultContext);
         }
 
         this.CalculateMatchCoverage(plan, subject);
@@ -202,21 +198,6 @@ public sealed partial class Binding
         for (var i = 0; i < match.Arms.Count; i++)
         {
             var arm = match.Arms[i];
-            if (plan.Pending)
-            {
-                // Implicit shared inspection needs candidate/body Loan semantics before
-                // the ordinary expression binder may use these Pattern bindings.
-                if (arm.Guard is { } pendingGuard)
-                {
-                    this.MarkUnsupportedTree(pendingGuard);
-                    this.Fail(pendingGuard, BindingFailure.Unsupported, true);
-                }
-
-                this.MarkUnsupportedTree(arm.Body);
-                this.Fail(arm.Body, BindingFailure.Unsupported, true);
-                continue;
-            }
-
             if (arm.Guard is { } guard && this.BindNode(guard, this.scopes[guard], BoundType.Boolean) is { } guardType &&
                 !this.FitsType(guardType, BoundType.Boolean))
             {
@@ -228,15 +209,9 @@ public sealed partial class Binding
         }
 
         // SPEC 14.8.4, 14.9.2, 23.1.2: the match's own requirements are its coverage and its result join, as an if's, a do's and a loop's
-        // are their joins (FinishResult; Withheld keeps back the Type of one that is not exhaustive). A failed Subject, a failed Pattern
+        // are their joins (FinishResult; PublishVerdict withholds the Type of one that is not exhaustive). A failed Subject, a failed Pattern
         // position, a failed guard and a failed arm body are those parts' own failures, each with its record or resting on one: the join
-        // reads the arm bodies and the expected Type, never the Subject or the Patterns, and a failed body is one failed source of it. A
-        // Pending plan's guards and bodies are not bound.
-        if (plan.Pending)
-        {
-            return this.Fail(match, BindingFailure.Unsupported, true);
-        }
-
+        // reads the arm bodies and the expected Type, never the Subject or the Patterns, and a failed body is one failed source of it.
         return this.FinishResult(match, resultContext);
     }
 
@@ -328,7 +303,7 @@ public sealed partial class Binding
             return subject;
         }
 
-        var region = this.ValuedRegion(construct, -1, OriginVariance.Covariant, value, expression);
+        var region = this.ValuedRegion(construct, -1, RegionRow.Of(OriginVariance.Covariant), value, expression);
         return this.types.Rebuild(subject, (BoundType[])subject.Components, region, (BoundOrigin[])subject.OriginArguments);
     }
 
@@ -356,7 +331,6 @@ public sealed partial class Binding
         var structural = !wildcard && syntax is not SyntaxFormKoto { Akind: KotoKind.BindingPattern };
         var layers = 0;
         var type = wildcard ? matched : this.SelectLayers(plan, matched, structural, outer, ref reach, out layers);
-        var unsupported = false;
 
         if (structural && type.Semantics != SemanticsKind.Owner)
         {
@@ -374,8 +348,8 @@ public sealed partial class Binding
                 // SPEC 15.1.6: a whole-Subject binding of a reference-valued Subject copies that reference and never selects the
                 // internal slot. Exclusive access to an owned part of the Subject lends the Subject Place itself, which a getter result
                 // cannot lend exclusively (SPEC 15.1.5, 11.5): the binding is an error, never a shared binding. SPEC 5.7 J4: an exclusive
-                // binding of an owning raw layer's Place, or of an enclosing Tuple's, is a borrow of it, final here (PositionStored).
-                symbol.Type = this.BindingTypeOf(type, reach, binding);
+                // binding of an owning raw layer's Place, or of an enclosing Tuple's, is a borrow of it, final here (PositionStored). Its
+                // Type and its guard candidate's are formed from the position once the match's Patterns are bound (FormBindingTypes).
                 symbol.BindsReference = reach.Access != PatternAccessMode.Owned || (parent < 0 && plan.Mode != SubjectMode.ByValue);
                 if (reach is { Access: PatternAccessMode.Exclusive, OwnedPart: true } && IsGetterResult(plan.Syntax.Expression))
                 {
@@ -393,16 +367,9 @@ public sealed partial class Binding
                 position = position with { Kind = BoundPatternKind.Binding, BodySymbol = symbol, WholePosition = true };
                 if (this.symbols.TryGetValue(binding.Operands[0], out var candidate) && candidate.Kind == BindingSymbolKind.PatternCandidate)
                 {
-                    // SPEC 14.8.3: a guard candidate is a shared reference to its Place, the one the body binding takes, whatever the mode
-                    // and Copy capability.
-                    var candidateOrigin = this.OriginAtom(CandidateOriginBinder(candidate), OriginKind.Projection, candidate.Slot);
-                    candidate.Type = parent < 0 && matched?.SafeReferent is { } matchedReferent
-                        ? this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [matchedReferent], origin: matched.Origin ?? candidateOrigin)
-                        : this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [type], origin: candidateOrigin);
                     position = position with { CandidateSymbol = candidate };
                 }
 
-                unsupported |= symbol.Type is null;
                 break;
             case UnitLiteralKoto when ReferenceEquals(type, BoundType.Unit):
                 position = position with { Kind = BoundPatternKind.Unit, WholePosition = true };
@@ -494,17 +461,14 @@ public sealed partial class Binding
             AccessMode = reach.Access,
             ImplicitFollows = layers,
             OwnedPart = reach.OwnedPart,
+            SelectedType = type,
+            Dependency = reach.Origin,
         };
         plan.PositionStorage[index] = position;
         if (position.Kind == BoundPatternKind.Invalid)
         {
             plan.Invalid = true;
             this.Record(syntax, BindingFailure.InvalidPattern, []);
-        }
-        else if (unsupported)
-        {
-            plan.Pending = true;
-            this.Fail(syntax, BindingFailure.Unsupported, true);
         }
         else
         {
@@ -563,6 +527,7 @@ public sealed partial class Binding
             return null;
         }
 
+        this.FormWrittenClauses(qualified, qualifier);
         for (var i = 0; i < qualified.Components.Count; i++)
         {
             if (!ReferenceEquals(qualified.Components[i], expected.Components[i]))
@@ -627,15 +592,14 @@ public sealed partial class Binding
 
     // The plan's one reading of its Subject Type's formation verdict, at its root position `syntax` (BindMatch; its recheck,
     // CompletePatternAcquisitions). The Subject carries that Type (PLAN G1278), so a refuted or unproven one records nothing here: its
-    // record is at the Type's formation site; the plan is Invalid or Pending. Invariant: this proof is never less decided than the
-    // judgment that records the Type's formation, a written site's in the same or an enclosing declaration, whose premises the match's
-    // scope includes, or, for a call result (its site is in the callee), the call's own proof at the call; so a Pending plan rests on an
-    // Unknown recorded at Final there, and a Pending plan with no record anywhere is a broken contract.
+    // record is at the Type's formation site; the plan is Invalid. Invariant: this proof is never less decided than the judgment that
+    // records the Type's formation, a written site's in the same or an enclosing declaration, whose premises the match's scope includes,
+    // or, for a call result (its site is in the callee), the call's own proof at the call; so an Invalid plan's unproven root rests on an
+    // Unknown recorded at Final there.
     private bool ReadSubjectTypeVerdict(BoundMatch plan, Koto syntax, BoundType type, BindingScope scope)
     {
         var proof = this.CheckTypeConstraints(type, scope, syntax);
-        plan.Invalid |= proof is not (ConstraintProof.Proven or ConstraintProof.Unknown);
-        plan.Pending |= proof == ConstraintProof.Unknown;
+        plan.Invalid |= proof != ConstraintProof.Proven;
         return proof == ConstraintProof.Proven;
     }
 
@@ -646,15 +610,15 @@ public sealed partial class Binding
         foreach (var row in this.matches.Values.In(this.pass))
         {
             // The root's verdict read again after late declaration/constraint validation, including discards (BindMatch's reading, once); a
-            // resting root matched no Type. A refuted one, here or at BindMatch, leaves each arm's root-level Binding, which reads the
-            // Subject Type, unacquired (one reached through a reference layer keeps BindMatch's Borrow, AcquireReferenceBindings); a
-            // position below selects a part, acquired without a proof (AcquireBinding).
+            // resting root matched no Type. A refuted or unproven one, here or at BindMatch, leaves each arm's root-level Binding, which
+            // reads the Subject Type, unacquired (one reached through a reference layer keeps BindMatch's Borrow, AcquireReferenceBindings);
+            // a position below selects a part, acquired without a proof (AcquireBinding).
             var plan = row!;
             var failed = plan.PositionStorage.Count != 0 && plan.PositionStorage[0].MatchedType is { } subject &&
                 !this.ReadSubjectTypeVerdict(plan, plan.PositionStorage[0].Source, subject, this.ConstraintScope(plan.Syntax));
             if (failed)
             {
-                plan.Coverage = new(plan.Invalid ? MatchCoverageState.Invalid : MatchCoverageState.Pending);
+                plan.Coverage = new(MatchCoverageState.Invalid);
             }
 
             for (var i = 0; i < plan.PositionStorage.Count; i++)
@@ -689,8 +653,8 @@ public sealed partial class Binding
     // or of a reference-typed temporary, has a reference layer's Type, whose Copy its Semantics decides (SPEC 3.5.2): Copied for `ref/`,
     // `objref/` and raw, Moved (the Reborrow) for `uniq/` and `objuniq/`; its plan's Subject Type passed ReadSubjectTypeVerdict's
     // recheck, so any other verdict there is a broken contract (F's C8 ruling 27, amending R4-M179). Its plan stays buildable and its
-    // coverage stays the Patterns' (Invalid means a located Pattern or guard failure, or a Subject Type refuted at its formation site; SPEC
-    // 14.8.4, 23.1.2).
+    // coverage stays the Patterns' (Invalid means a located Pattern or guard failure, or a Subject Type refuted or unproven at its
+    // formation site; SPEC 14.8.4, 23.1.2).
     private void AcquireBinding(BoundMatch plan, int index)
     {
         var position = plan.PositionStorage[index];
@@ -703,6 +667,82 @@ public sealed partial class Binding
                 var other => throw new InvalidOperationException($"A whole-Subject binding's reference layer has a {other} Copy proof (F's C8 ruling 27)."),
             };
         plan.PositionStorage[index] = position with { Acquisition = acquisition };
+    }
+
+    // SPEC 14.8.2, 14.8.3, 15.1.6: the one step that forms a construct's Pattern binding Types, run once its Patterns are bound (BindMatch,
+    // BindIteration): each standing Binding position's local takes BindingTypeOf of the part its layer step selected and the reach it
+    // published (SelectedType, AccessMode, Dependency), and its guard candidate a shared reference to the Place the binding takes, whatever
+    // the mode and Copy capability, both read through the held value's opening. A binding a Case leaf rested has no standing position
+    // (RestOnFailure), so it takes no Type and stores nothing.
+    // The opening, SPEC 15.1.6, 14.8.3, 15.3.6 (O-735 (A): "A variable of that declaration, the local's or one that its initializer or
+    // Subject forms, is no bound in another's candidate when its own bounds ... reach nothing"), 14.8.2; PLAN G1974: a `let`-bound part of
+    // the value a Pattern takes apart. `held` is the Type of the value `construct` holds (a match Subject acquired as written, a for item),
+    // whose variables `subject` forms; null for a Subject borrowed in place, which forms only its Borrow's region (SubjectRegion). Each open
+    // variable of it (a call's region, a stand-in) that a standing `let` binding or immutable for slot stores, by its selected part or its
+    // dependency, is one region of `construct` at every position, valued at it (ValuedRegion: PublishRegionValue and Reaches fix it, with no
+    // candidate where it reaches nothing, and no later bound gives one), at its first row in `held`, slot -2 on (slot -1 is an in-place
+    // Borrow's). Any other Origin stays, a variable only reassignable locals store included (14.8.2, 14.6.1; R7-M305: their bounds are the
+    // body's to complete), and a for slot `_`, which binds nothing (SPEC 15.1.6's `_` row, 14.6.1), stores nothing. Where a `let` binding stands, `held` is stated well
+    // formed as a local's Type (FormInferredType, R7-M310). The positions keep the Types their layer step selected, before the opening.
+    // Linear in distinct parts; never a region per position (identical parts merge, R8-M56) or per binding (two bindings of one variable
+    // would differ, 14.8.3).
+    private void FormBindingTypes(BoundMatch plan, Koto construct, Koto subject, BoundType? held)
+    {
+        var opening = new HeldOpening(this, construct, subject);
+        var declares = false;
+        if (held is not null)
+        {
+            var visit = this.visitedParts.Begin(this.storageVersion);
+            try
+            {
+                for (var i = 0; i < plan.PositionStorage.Count; i++)
+                {
+                    if (plan.PositionStorage[i] is { BodySymbol: not null, Source: var source } position && !IsMutableDeclaration(source) &&
+                        source is not IdentifierNameKoto { IdentifierName: "_" })
+                    {
+                        declares = true;
+                        opening.Store(position.Dependency);
+                        opening.Store(position.SelectedType!, visit);
+                    }
+                }
+            }
+            finally
+            {
+                this.visitedParts.End(visit);
+            }
+        }
+
+        opening.Begin();
+        try
+        {
+            if (declares)
+            {
+                this.FormInferredType(opening.Part(held!, OriginVariance.Covariant), construct, subject);
+            }
+
+            for (var i = 0; i < plan.PositionStorage.Count; i++)
+            {
+                if (plan.PositionStorage[i] is not { BodySymbol: { } symbol } position)
+                {
+                    continue;
+                }
+
+                var selected = opening.Part(position.SelectedType!, OriginVariance.Covariant);
+                var dependency = position.Dependency is { } reached ? opening.Origin(reached, OriginVariance.Covariant) : null;
+                symbol.Type = this.BindingTypeOf(selected, new(position.AccessMode, dependency, position.OwnedPart), position.Source);
+                if (position.CandidateSymbol is { } candidate)
+                {
+                    var candidateOrigin = this.OriginAtom(CandidateOriginBinder(candidate), OriginKind.Projection, candidate.Slot);
+                    var whole = position.Parent < 0 && position.MatchedType?.SafeReferent is { } matchedReferent ? opening.Part(matchedReferent, OriginVariance.Covariant) : null;
+                    var origin = whole is not null && position.MatchedType!.Origin is { } own ? opening.Origin(own, OriginVariance.Covariant) : null;
+                    candidate.Type = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [whole ?? selected], origin: origin ?? candidateOrigin);
+                }
+            }
+        }
+        finally
+        {
+            opening.End();
+        }
     }
 
     // SPEC 15.1.6: a binding reached with shared or exclusive access borrows the Place its step selected, which its access alone decides
@@ -721,8 +761,8 @@ public sealed partial class Binding
 
     private void CalculateMatchCoverage(BoundMatch plan, BoundType? subject)
     {
-        // A failed Subject leaves the coverage Pending, as an unproven position does.
-        if (subject is null || plan.Invalid || plan.Pending)
+        // A failed Subject leaves the coverage Pending; an Invalid plan's is Invalid.
+        if (subject is null || plan.Invalid)
         {
             plan.Coverage = new(plan.Invalid ? MatchCoverageState.Invalid : MatchCoverageState.Pending);
             return;
@@ -854,20 +894,6 @@ public sealed partial class Binding
         }
     }
 
-    private sealed class UnsupportedMarker : KotoVisitor
-    {
-        public override void Visit(Koto node)
-        {
-            if (HirTables.State(node) == BindingState.Unvisited)
-            {
-                // Unknown, not failed: the enclosing guard/body reports the single Unsupported diagnostic.
-                HirTables.WriteState(node, BindingState.Unresolved);
-            }
-
-            node.VisitChildren(this);
-        }
-    }
-
     /// <summary>The `matches` family's one accessor (DECISIONS BU-220): a pass family, the plan of each match the pass indexed (the plan
     /// matchPlans keeps for it), in the match's module's NodeColumns at its SyntaxId; absent after a pass until the column's first write.
     /// Its members keep the names its readers use.</summary>
@@ -931,5 +957,121 @@ public sealed partial class Binding
                 HirTables.In(binding.pass[i].Syntax).Families.IndexedPatterns.Empty();
             }
         }
+    }
+
+    // HeldOpening's Origin of each atom of a meet, at the meet's row.
+    private readonly ref struct HeldOperandImage(ref HeldOpening opening, OriginVariance row) : IOriginImage
+    {
+        private readonly ref HeldOpening opening = ref opening;
+
+        public BoundOrigin Of(BoundOrigin atom) => this.opening.Origin(atom, row);
+    }
+
+    // FormBindingTypes' opening of a held value: the open variables the standing `let` positions store (Store; none: the identity), each
+    // one region of `construct`, slot -2 on, valued at the variable; each distinct part rebuilt once (Query, its rewrittenParts query); an
+    // intersection's operands each so, met again; any other Origin unchanged.
+    private struct HeldOpening(Binding binding, Koto construct, Koto subject) : IPartRewrite
+    {
+        private HashSet<BoundOrigin>? variables; // Allocated at the first stored variable.
+        private Dictionary<BoundOrigin, BoundOrigin>? regions; // Allocated at the first region.
+        private uint query;
+        private int slot = -2;
+
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance row)
+        {
+            if (this.variables is null)
+            {
+                return origin;
+            }
+
+            if (origin.Kind == OriginKind.Intersection)
+            {
+                var operands = new HeldOperandImage(ref this, row);
+                return binding.MeetImage(origin, ref operands, out _);
+            }
+
+            if (!this.variables.Contains(origin))
+            {
+                return origin;
+            }
+
+            this.regions ??= new(ReferenceEqualityComparer.Instance);
+            if (!this.regions.TryGetValue(origin, out var region))
+            {
+                this.regions[origin] = region = binding.ValuedRegion(construct, this.slot--, RegionRow.Of(row), origin, subject);
+            }
+
+            return region;
+        }
+
+        public BoundType Part(BoundType current, OriginVariance variance)
+        {
+            if (this.variables is null || KeepsOrigins(current))
+            {
+                return current;
+            }
+
+            if (!binding.rewrittenParts.TryGet(current, this.query, out var held))
+            {
+                held = binding.RebuildEachPart(current, variance, ref this);
+                binding.rewrittenParts.Set(current, this.query, held);
+            }
+
+            return held!;
+        }
+
+        // The variables a `let` binding stores: its dependency's and its selected part's open ones, each distinct part once (`visit`).
+        internal void Store(BoundOrigin? origin)
+        {
+            if (origin?.Kind == OriginKind.Intersection)
+            {
+                for (var i = 0; i < origin.Operands.Count; i++)
+                {
+                    this.Store(origin.Operands[i]);
+                }
+            }
+            else if (origin is { IsOpenStandIn: true })
+            {
+                (this.variables ??= new(ReferenceEqualityComparer.Instance)).Add(origin);
+            }
+        }
+
+        internal void Store(BoundType part, uint visit)
+        {
+            if (KeepsOrigins(part))
+            {
+                return;
+            }
+
+            this.Store(part.Origin);
+            var parts = binding.PartsOf(part);
+            for (var i = 0; i < parts.Origins.Count; i++)
+            {
+                this.Store(parts.Origins[i]);
+            }
+
+            for (var i = 0; i < parts.Types.Count; i++)
+            {
+                if (binding.FirstVisit(parts.Types[i], visit))
+                {
+                    this.Store(parts.Types[i], visit);
+                }
+            }
+        }
+
+        // The rewrittenParts query of the regions' rebuilt parts, where a variable is stored.
+        internal void Begin() => this.query = this.variables is null ? 0 : binding.rewrittenParts.Begin(binding.storageVersion);
+
+        internal readonly void End()
+        {
+            if (this.query != 0)
+            {
+                binding.rewrittenParts.End(this.query);
+            }
+        }
+
+        // A Function, Function Item or Type Parameter part is a contract and keeps its own Origins.
+        private static bool KeepsOrigins(BoundType part)
+            => !part.CarriesOrigin || part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter;
     }
 }

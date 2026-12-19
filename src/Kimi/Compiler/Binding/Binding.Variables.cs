@@ -40,6 +40,36 @@ public sealed partial class Binding
         return type;
     }
 
+    // A stored Property's parts, bound with the bodies (BindContainedDeclarations, a conformance block's walk), never with its Type (PLAN
+    // G2426: no body binds before the formations are published): the literal bodies its header left and its accessors' bodies.
+    private void BindStoredParts(Koto member, BindingScope scope)
+    {
+        if (member is PropertyKoto property && HirTables.Symbol(property)?.Property is { IsStored: true })
+        {
+            this.BindPropertyParts(property, scope);
+        }
+    }
+
+    // SPEC 23.1.2 (DECISIONS G52-1): a Property's verdict, stored or computed, reads no binding result of its accessors (its Type is its
+    // header's or its initializer's, SPEC 11.4, 11.6), nor of the literal bodies its header left (G812 ruling 174, SPEC 10.5.4), so they
+    // are bound outside its frame, as a container's declarations are (BindContainedDeclarations).
+    private void BindPropertyParts(PropertyKoto property, BindingScope scope)
+    {
+        var consultation = this.SuspendConsultation();
+        try
+        {
+            this.BindLeftBodies(HirTables.Symbol(property)!.Property!);
+            for (var i = 0; i < property.Accessors.Count; i++)
+            {
+                this.BindNode(property.Accessors[i], scope);
+            }
+        }
+        finally
+        {
+            this.ResumeConsultation(consultation);
+        }
+    }
+
     private BoundType? BindVariableCore(VariableKoto variable, BindingScope scope)
     {
         if (variable is PropertyKoto)
@@ -96,7 +126,7 @@ public sealed partial class Binding
 
         if (declared is not null)
         {
-            this.LocalInputRows(declared, OriginVariance.Covariant); // Before the initializer's fit records a bound on one (SPEC 15.3.4).
+            this.LocalInputRows(declared, variable); // Before the initializer's fit records a bound on one (SPEC 15.3.4).
         }
 
         // A Property's initializer and its fit are its initializer's body (SPEC 11.8, 6.3.3; DECISIONS R4-M101 E1, E4); a local's are
@@ -110,6 +140,7 @@ public sealed partial class Binding
         var fitted = holder is null ? null : this.ReadHolder(holder);
         var saved = this.EnterBody(symbol.Property is null ? this.formingBody : InitializerBody(symbol));
         BoundType? inferred;
+        var begin = this.obligations.Count;
         try
         {
             inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
@@ -117,10 +148,12 @@ public sealed partial class Binding
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {
                 // SPEC 15.4.4: finish all initializer acquisition bounds before checking the local's fixed Type.
-                inferred = this.ResolveInitializerOrigins(inferred, initializerOrigins, variable, scope, ref slot);
+                inferred = this.ResolveInitializerOrigins(inferred, initializerOrigins, variable, scope, begin, ref slot);
             }
 
-            if (symbol.Kind == BindingSymbolKind.Local && declared is not null && inferred is not null)
+            // PLAN G2166: with no Type from its initializer (it failed or rests), the local's omitted Origins rest on that initializer
+            // (InferLocalOrigins).
+            if (symbol.Kind == BindingSymbolKind.Local && declared is not null && variable.InitializerKoto is not null)
             {
                 declared = this.InferLocalOrigins(declared, inferred, variable, scope, slot);
             }
@@ -157,7 +190,7 @@ public sealed partial class Binding
 
         if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is null && declared is null && inferred is not null)
         {
-            declared = this.LocalBorrowType(inferred, variable, variable.InitializerKoto!, slot);
+            declared = this.FormInferredType(this.LocalBorrowType(inferred, variable, variable.InitializerKoto!, slot), variable, variable.InitializerKoto!, inferred);
         }
 
         // An unavailable written Type cannot be replaced by the initializer's Type.
@@ -166,9 +199,9 @@ public sealed partial class Binding
         Complete(variable.NameKoto, symbol.Type);
         if (variable is PropertyKoto property)
         {
-            // SPEC 23.1.2 (DECISIONS G52-1): a Property's verdict, stored or computed, reads no binding result of its accessors (its Type is
-            // its header's or its initializer's, SPEC 11.4, 11.6), nor of the literal bodies its header left (G812 ruling 174, SPEC 10.5.4),
-            // so they are bound outside its frame, as a container's declarations are (BindContainedDeclarations).
+            // The accessor signatures the header left wait for the Type (SignaturesWaitForType) and are bound outside the Property's frame
+            // (BindPropertyParts' reason); its parts are bound here for a computed Property, and with the bodies for a stored one
+            // (BindStoredParts, PLAN G2426: a stored Property's Type may be bound before the formations are published).
             var consultation = this.SuspendConsultation();
             try
             {
@@ -176,16 +209,15 @@ public sealed partial class Binding
                 {
                     this.BindAccessorSignatures(symbol.Property!);
                 }
-
-                this.BindLeftBodies(symbol.Property!);
-                for (var i = 0; i < property.Accessors.Count; i++)
-                {
-                    this.BindNode(property.Accessors[i], scope);
-                }
             }
             finally
             {
                 this.ResumeConsultation(consultation);
+            }
+
+            if (!symbol.Property!.IsStored)
+            {
+                this.BindPropertyParts(property, scope);
             }
         }
 

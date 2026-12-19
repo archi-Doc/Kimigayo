@@ -84,6 +84,15 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
         Assert.True(codes == string.Join(" ", c.Binding.Issues.Select(static x => x.Code.ToString()).Order(StringComparer.Ordinal)), $"{form}: {MinimalEmissionTest.Describe(c)}");
     }
 
+    // PLAN G2196 (SPEC 6.4.3, 23.1.2; twins `artifacts\units\g2187-c2\p2`, labelled from SPEC first): the override's inherited premises
+    // record by JudgeFacts' rule. A premise failed on its missing-information part (`(Nope)`) rests on it, and `T is not Copy`, Refuted for
+    // `i32`, is the override's own declaration error whatever the order of the two (ovr-i; dev recorded only the first, ovrr-i).
+    [Theory]
+    [InlineData("ovr-i", "open struct Base<T, F>\n    public virtual func read(self: objref/Self) -> i32\n        F is Callable<owner, (Nope) -> i32>\n        T is not Copy\n        return 1\nstruct Derived : Base<i32, i32>\n    override func read(self: objref/Self) -> i32 => 2")]
+    [InlineData("ovrr-i", "open struct Base<T, F>\n    public virtual func read(self: objref/Self) -> i32\n        T is not Copy\n        F is Callable<owner, (Nope) -> i32>\n        return 1\nstruct Derived : Base<i32, i32>\n    override func read(self: objref/Self) -> i32 => 2")]
+    public void AnOverridesInheritedPremisesRecordWhateverTheirOrder(string form, string program)
+        => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", "UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32> | InvalidConstraint_Kd: override func read(self: objref/Self) -> i32 => 2");
+
     // R7-E2 E2-5a (B's O8 and C3, M1; labelled from SPEC first): an override of a slot whose substituted condition is Refuted (x1) or
     // Error (s5n: `contract Bad: Missing`) also breaking the slot's external names (6.4.2's third step) fails two independent requirements:
     // the names are the two declarations' own, so each is its own record at the override (SPEC 6.4.3, 23.1.2; dev kept the first only).
@@ -137,13 +146,15 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
     // same-node form: its Error proof read the override's own refuted inherited premise (o5r3, same1, dup3's first override), whose record
     // stands, so the check records nothing. The block form: a condition its block holds Failed by the block's own premise error (and2's And)
     // or over a failed Contract (cpy1's `Copyy`, cfail's `contract Marker: Missing`) names the block, and its record derives. dup3's duplicate
-    // is skipped (SkipsDuplicateOverride, Transitional until G1141-B5b): its records stay dev's three. Counted codes, as the row above: no
+    // is skipped (SkipsDuplicateOverride, Transitional until G1141-B5b): its records stay dev's three. and2's override f reports no view of
+    // the block's failed premise (8:23; SPEC 8.2.3, G2202): the block's record (7:5) is where the premises first meet; the `Self` in f's
+    // signature (8:38) is a use of it, which rests (DECISIONS R7-M63 "its uses rest"; G2200f). Counted codes, as the row above: no
     // UnprovenOverrideCondition_Kd and no InternalInvariant_Kd.
     [Theory]
     [InlineData("o5r3", "contract Marker\ncontract Other\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32\n        T is Copy and Marker\n        return value\nstruct Derived<U> : Base<U>\n    U is not Copy\n    Self is Other when U is Copy\n        override func f(self: objref/Self, value: i32) -> i32 => value", "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd")]
     [InlineData("same1", "contract Marker\ncontract Other\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32\n        T is Copy and Marker\n        return value\nstruct Derived<U> : Base<U>\n    U is not Copy\n    Self is Other when U is Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value", "InvalidConstraint_Kd InvalidConstraint_Kd")]
     [InlineData("dup3", "contract Marker\ncontract Other\ncontract Another\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32\n        T is Copy and Marker\n        return value\nstruct Derived<U> : Base<U>\n    U is not Copy\n    Self is Other when U is Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value\n    Self is Another when U is Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value", "DuplicateOverride_Kd InvalidConstraint_Kd InvalidConstraint_Kd")]
-    [InlineData("and2", "contract Marker\ncontract Other\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32 => value\nstruct Derived<U> : Base<U>\n    U is not Copy\n    Self is Other when U is Copy and Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value", "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd")]
+    [InlineData("and2", "contract Marker\ncontract Other\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32 => value\nstruct Derived<U> : Base<U>\n    U is not Copy\n    Self is Other when U is Copy and Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value", "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd")]
     [InlineData("cpy1", "contract Marker\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32 => value\nstruct Derived<U> : Base<U>\n    Self is Marker when U is Copyy\n        override func f(self: objref/Self, value: i32) -> i32 => value", "InvalidConstraint_Kd InvalidConstraint_Kd UnresolvedBinding_Kd")]
     [InlineData("cfail", "contract Marker: Missing\ncontract Other\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32 => value\nstruct Derived<U> : Base<U>\n    Self is Other when U is Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value", "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd UnresolvedBinding_Kd")]
     public void AConditionOverAFailedInputPublishesNoConditionRecord(string form, string program, string codes)

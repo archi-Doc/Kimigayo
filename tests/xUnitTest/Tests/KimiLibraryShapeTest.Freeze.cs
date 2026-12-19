@@ -23,17 +23,14 @@ public partial class KimiLibraryShapeTest
     // entry naming no field or family fails the row.
     private static readonly Dictionary<string, string> NotStamps = new(StringComparer.Ordinal)
     {
-        ["OriginRequirementWork.Consumer"] = "n1: read only behind Pass == the requirement call, never for a frozen work",
+        ["SlotPropertyWork.Consumer"] = "n1: read only behind Pass == the requirement call, never for a frozen work",
         ["BindingScope.LinkVersion"] = "n2: a change counter of the scope's link, which no pass changes on a library scope",
         ["ConstraintEnvironment.Version"] = "n2: a change counter of the environment, which no pass changes on a library scope",
         ["BindingScope.ViewSerial"] = "n3: a change counter SerialOf compares for equality; the library pass settles it (B1)",
         ["BindingScope.ViewState"] = "n3: the chain state the view serial names",
         ["ViewIndex.Serial"] = "a Closure(view) entry's view serial at its forming, compared for equality with its scope's (n3's counter, settled by B1)",
         ["OrdinalSet.low"] = "a word of an ordinal bit set, selected by its width",
-        ["BindingObligation.Condition"] = "an obligation's condition mask, selected by its width",
-        ["ObligationKey.Condition"] = "the obligation's condition mask in its dedup key (R7-N5 B8), selected by its width",
-        ["RegionBound.Condition"] = "a region bound's condition mask (t4d-j3 R1), selected by its width",
-        ["RegionEntry.Condition"] = "a region target's condition mask (t4d-j3 R1), selected by its width",
+        ["BorrowPattern.binders"] = "a borrow pattern's word (RS-1: an obligation's, a dedup key's, a region bound's or entry's Condition, a region row's binders), selected by its width",
         ["SyntaxTable.Version"] = "n4: the module's syntax change counter, compared only with its numbering memo",
         ["SyntaxTable.numberedVersion"] = "n4: the numbering memo",
         ["BoundContract.State"] = "n5: a completion state, not a counter copy (complete in the layer's part: e3)",
@@ -78,6 +75,7 @@ public partial class KimiLibraryShapeTest
         ["NodeColumns.EarlyReads"] = "never written: the library declares no struct with a base (TheLibraryDeclaresNoStructWithABase), so no library lookup sees a clause not ready",
         ["NodeColumns.RequirementGroups"] = "released at the freeze: the library pass's requirement groups, its member lookups' working state, no reader reads after it (R7-N5 B3-2, R7-P11d-1; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.PropertyUpdateInputs"] = "released at the freeze: the library pass's property updates' destination Types, read only by each update's fit in the same pass (R7-P11d-3a; TheFreezeReleasesTheLibrarysWorkingState)",
+        ["NodeColumns.EvidenceVariables"] = "released at the freeze: the library pass's calls' evidence variables, each a row of that run's pooled lists, read only inside each call's own solve in the same run (PLAN G2342; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.ResolvedSlices"] = "released at the freeze: the library pass's range-value slices, its working state; IsResolvedSlice refuses a library node (R7-N5 B2b-2; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.SynthesizedCalls"] = "released at the freeze: the library pass's synthesized calls and their consumers, its working state, read only by that pass's checks (R7-N5 B1b-1; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.ResolvingTypes"] = "released at the freeze: BindType's cycle guard, the library pass's working state, every row reset as its BindType returns (R7-N5 B1b-1; TheFreezeReleasesTheLibrarysWorkingState)",
@@ -192,7 +190,7 @@ public partial class KimiLibraryShapeTest
         Assert.Empty(TestDiagnostics.Of(c));
         Assert.Equal(atoms, LibraryAtoms(c));
         var program = ProgramAtoms(c);
-        Assert.Equal(2, program.Count); // tryResolve's two inputs, interned once for both bodies.
+        Assert.Equal(2, program.Count); // tryResolve's two inputs, interned once for both bodies; the erased Item reads P's owned atom in its caller's view (G2295).
         Assert.All(program, x => Assert.Same(c.Library.Kotonoha.Syntax, x.Binder!.SyntaxOwner));
         Assert.True(c.Bind().IsComplete);
         Assert.Equal<object>(program, ProgramAtoms(c), ReferenceEqualityComparer.Instance);
@@ -257,7 +255,7 @@ public partial class KimiLibraryShapeTest
         var source = c.Library.Layer.Part.Regions.Keys.First(x => !ReferenceEquals(x, target) && !row.Parents.Exists(p => ReferenceEquals(p.Origin, x)));
         var record = typeof(Binding).GetMethod("RecordRegionBound", BindingFlags.Instance | BindingFlags.NonPublic)!;
         _ = record.Invoke(c.Binding, [row.Parents[0].Origin, target, row.Parents[0].Evidence, row.Parents[0].Condition, default(ExecutableBody)]);
-        Refused(() => record.Invoke(c.Binding, [source, target, node, 0UL, default(ExecutableBody)]));
+        Refused(() => record.Invoke(c.Binding, [source, target, node, default(BorrowPattern), default(ExecutableBody)]));
         Assert.DoesNotContain(row.Parents, p => ReferenceEquals(p.Origin, source));
 
         // A new solution: RecordOpening on a library row and one of its parents, so its bound is an identical re-record and only the
@@ -271,14 +269,14 @@ public partial class KimiLibraryShapeTest
         var solved = new Binding.LocalRegion { Version = Binding.FrozenRegion };
         regions.Add(solution, solved);
         var opening = typeof(Binding).GetMethod("RecordOpening", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        Refused(() => opening.Invoke(c.Binding, [region, bound, 0UL, node]));
+        Refused(() => opening.Invoke(c.Binding, [region, bound, default(BorrowPattern), node]));
         Assert.Null(solved.Solved);
         Assert.True(regions.Remove(solution));
 
         // A row of frozen library atoms only: a bound on a library atom that has no row makes none, in either part.
         var atom = LibraryLayer.Families().Where(static x => x.Name == "OriginAtoms")
             .SelectMany(x => LibraryLayer.RowObjects(x.GetValue(HirTables.In(table).Families)!, c.Binding)).OfType<BoundOrigin>().First(x => x.Binder is not null && !regions.ContainsKey(x));
-        Refused(() => record.Invoke(c.Binding, [source, atom, node, 0UL, default(ExecutableBody)]));
+        Refused(() => record.Invoke(c.Binding, [source, atom, node, default(BorrowPattern), default(ExecutableBody)]));
         var program = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.False(regions.ContainsKey(atom) || program.Regions.ContainsKey(atom));
 
@@ -508,6 +506,7 @@ public partial class KimiLibraryShapeTest
         Released(families.ResolvingTypes);
         Released(families.SynthesizedCalls);
         Released(families.PropertyUpdateInputs);
+        Released(families.EvidenceVariables);
         var nodes = library.Kotonoha.Syntax.Nodes.ToArray().Where(static x => x is not null).Select(static x => x!).ToArray();
         Assert.Contains(nodes, static x => x is IfKoto or MatchKoto or DoKoto or LoopKoto);
         Assert.Contains(nodes, static x => x is IndexKoto { Right: RangeKoto });
@@ -560,7 +559,7 @@ public partial class KimiLibraryShapeTest
     // the dump after each later step of a compilation of each of c2's programs: Analyze, a second Bind, a Provisional Bind and an edit then
     // a Bind (the first Bind's is TheLibraryLayerIsIndependentOfTheProgram's), each store by its disposition: a fact equal, a memo a
     // superset with every earlier row unchanged (MemoStamps), an epoch or program store not compared, and a library scope's view serial
-    // and state and a library Origin requirement work's Consumer by value (ruling 205 C2, the row below). Before S1-1 every run's
+    // and state and a library slot property work's Consumer by value (ruling 205 C2, the row below). Before S1-1 every run's
     // library pass rewrote the layer; before w1 (i) Analyze formed the effect bounds of the library's `#Lang` marker Contracts (Copy's
     // among them), and before ruling 199's dispositions the rows MIR's reads add to Binding's memos and scratch read as facts.
     [Theory]
@@ -572,7 +571,7 @@ public partial class KimiLibraryShapeTest
     public void NoLaterStepWritesTheLibraryLayerOfTheCorpus(string program) => SameLayerAfterEachStep(program);
 
     // w1's reach (G949 ruling 205 C2; s11-design 3.2 O28, 4 E7, 6.3 w1; plan F6): a library scope's view serial and the chain state it
-    // names, and a library Origin requirement work's Consumer mark, compare by value, so a later step's write to one is a difference:
+    // names, and a library slot property work's Consumer mark, compare by value, so a later step's write to one is a difference:
     // each written here after the empty program's Bind changes w1's dump. Before ruling 205 the dump printed the three as # (the number
     // rule), and such a write passed w1.
     [Theory]
@@ -585,7 +584,7 @@ public partial class KimiLibraryShapeTest
         var families = HirTables.In(c.Library.Kotonoha.Syntax).Families;
         var dump = LibraryLayer.Dump(c, MemoStamps);
         var scope = First(families.Scopes.Enumerate());
-        var work = First(families.OriginRequirementNodes.Enumerate());
+        var work = First(families.SlotPropertyNodes.Enumerate());
         switch (field)
         {
             case "ViewSerial":
@@ -769,6 +768,10 @@ public partial class KimiLibraryShapeTest
         var paths = StoredPaths(library.Layer.Impls).Where(static x => x.Current).ToArray();
         Assert.NotEmpty(paths);
         Assert.Empty(paths.Where(static x => !x.IsVerified || x.Unsupported).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
+
+        // SPEC 8.6.1 (PLAN G2242): no library conformance has an Origin condition, so a use of one owes nothing and a program that
+        // declares none pays one test a use (Binding.ConformanceConditions: publishesConditions reads the pass's own paths).
+        Assert.Empty(paths.Where(static x => x.OriginConditions.Count != 0).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
     }
 
     // c1's twin (invalid use: an internal contract; SPEC 12.7, OCC-X): a library whose inherited conformance (an exclusive witness reached
@@ -970,7 +973,7 @@ public partial class KimiLibraryShapeTest
     }
 
     // The library layer's objects by reachability from its roots (f1, d6; s11-design 6.3): every present row of the library's node
-    // families (the `symbols` family's library store, the scopes, the library's Origin requirement works among them), the layer (Impls
+    // families (the `symbols` family's library store, the scopes, the library's slot property works among them), the layer (Impls
     // with its identities, paths and satellites; Part with every part collection) and $abort, and the given roots; from each object its
     // fields, a collection's elements, and from a library node its own symbol (an accessor's execution function's). A program node and
     // WalkEnds end the walk.

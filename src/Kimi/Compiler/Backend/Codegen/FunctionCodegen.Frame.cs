@@ -7,9 +7,10 @@ namespace Kimi.Compiler.Backend;
 
 // The function frame of FunctionCodegen (R5 package C 3.2 I2; DECISIONS R5-M65, R5-M89, R5-M102): each local's home and layout under the
 // signature ModuleCodegen gives the item, the entry block (the prologue: the homes' and the copy slots' allocas, the Value arguments'
-// stores) and the return. The argument order and the copy slots are FunctionCodegen.Arguments'. A platform member's body
-// (FunctionAbi.PlatformMember) brackets its every run with the none layer's enter, the last before the entry block's branch, and its leave,
-// directly above each `ret` after the result is computed (IMPL 21.6.3); a path that does not return keeps the flag set.
+// stores), a home's end in a checking build and the return. The argument order and the copy slots are FunctionCodegen.Arguments'. A
+// platform member's body (FunctionAbi.PlatformMember) brackets its every run with the none layer's enter, the last before the entry
+// block's branch, and its leave, directly above each `ret` after the result is computed (IMPL 21.6.3); a path that does not return keeps
+// the flag set.
 internal sealed partial class FunctionCodegen
 {
     private Value run; // A platform member's run: its enter's value, which each return passes to its leave.
@@ -117,6 +118,26 @@ internal sealed partial class FunctionCodegen
         }
 
         return Abi.Kind(Abi.Convention.Internal, this.types[1]);
+    }
+
+    // A local's StorageDead (SPEC 16): in a checking build (ModuleCodegen.PoisonsDeadStorage) its whole home holds LlvmModuleText.DeadLocal
+    // from here on, an alloca's or a pointer-passed argument's, whose storage the callee owns from the call on (SPEC 3.5; DECISIONS
+    // R5-M89). Nothing for a zero-sized local, or for a receiver (MirLocalRole.Receiver), whose storage another body makes and ends (SPEC
+    // 6.3.4, 16.3.1); nothing in any other build.
+    private void EndStorage(int local)
+    {
+        var slot = this.slots[local];
+        if (!this.module.PoisonsDeadStorage || slot.Home == Home.None || this.body.Locals[local].Role == MirLocalRole.Receiver)
+        {
+            return;
+        }
+
+        var output = this.output;
+        output.Write("  call void @llvm.memset.p0.i64(ptr ");
+        this.WriteValue(new('h', local));
+        output.Write(", i8 " + DeadLocal + ", i64 ");
+        WriteNumber(output, slot.Value.Layout.Size);
+        output.Write(", i1 true)\n");
     }
 
     // An aligned alloca of the entry block (I2).

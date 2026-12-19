@@ -34,6 +34,22 @@ public sealed partial class Binding
     private static bool SkipsDuplicateOverride(FunctionKoto function, VirtualSlot slot)
         => !OverrideEntryRows.TryGetValue((HirTables.Symbol(HirTables.Symbol(function)!.Scope.Owner)!, slot.Original), out var entry) || !ReferenceEquals(entry, function);
 
+    // The virtual and override functions among members in member order, a conditional-conformance Block's in its place, added to `into`.
+    private static void AddSlotMembers(IReadOnlyList<Koto> members, List<FunctionKoto> into)
+    {
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (members[i] is FunctionKoto function && (function.IsVirtual || function.IsOverride))
+            {
+                into.Add(function);
+            }
+            else if (members[i] is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } syntax && TryConditionalBlock(syntax, out var block))
+            {
+                AddSlotMembers(block.Items, into);
+            }
+        }
+    }
+
     // Header names must be independent of slot selection. Only premises common to the accessible
     // virtual group can supply an unqualified associated name; a qualified name needs no guess. The scope the header binds in: an
     // override's header layer holding those premises (SPEC 6.4.2 step 2), else the function's scope. The layer serves the header only:
@@ -358,7 +374,7 @@ public sealed partial class Binding
         }
 
         this.slotMembers.Clear();
-        this.AddSlotMembers(structure.Members);
+        AddSlotMembers(structure.Members, this.slotMembers);
         var own = 0;
         foreach (var function in this.slotMembers)
         {
@@ -389,22 +405,6 @@ public sealed partial class Binding
 
         table.Resolved = true;
         return table;
-    }
-
-    // The virtual and override functions among members in member order, a conditional-conformance Block's in its place.
-    private void AddSlotMembers(IReadOnlyList<Koto> members)
-    {
-        for (var i = 0; i < members.Count; i++)
-        {
-            if (members[i] is FunctionKoto function && (function.IsVirtual || function.IsOverride))
-            {
-                this.slotMembers.Add(function);
-            }
-            else if (members[i] is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } syntax && TryConditionalBlock(syntax, out var block))
-            {
-                this.AddSlotMembers(block.Items);
-            }
-        }
     }
 
     // The overrides' inherited conditions are decided once, when the proofs answer (after VerifyEarlyProjections; before it every
@@ -475,16 +475,26 @@ public sealed partial class Binding
         premises.Function = function;
         // ResetPass owns this shared environment. Resetting premises would also erase the body's facts.
         premises.Constraints = bodyScope.Constraints ??= new();
-        this.InheritVirtualConstraints(function, this.scopes[slot.Original], slot, premises);
+        Koto? resting = null;
+        this.InheritVirtualConstraints(function, this.scopes[slot.Original], slot, premises, ref resting);
         if (HirTables.Symbol(slot.Original)!.ConditionalDeclaration is { } block)
         {
-            this.InheritVirtualConstraints(function, this.scopes[block], slot, premises);
+            this.InheritVirtualConstraints(function, this.scopes[block], slot, premises, ref resting);
+        }
+
+        // G2196 (JudgeFacts' rule): the override's record rests on the first resting premise's part only when no inherited premise of
+        // either source failed on its own.
+        if (resting is not null && this.RecordedFailure(function) == BindingFailure.None)
+        {
+            this.FailConstraint(function, resting);
         }
 
         this.ExpandScopeContractPremises(premises);
     }
 
-    private void InheritVirtualConstraints(FunctionKoto function, BindingScope source, VirtualSlot slot, BindingScope premises)
+    // `resting`: the missing-information part the first premise failing on one rests on (FindConformanceDiagnosticCause; the proof runs
+    // in no judgment frame, so the cause channel names none), held by the caller across both sources.
+    private void InheritVirtualConstraints(FunctionKoto function, BindingScope source, VirtualSlot slot, BindingScope premises, ref Koto? resting)
     {
         if (source.Constraints is not { } environment)
         {
@@ -504,7 +514,15 @@ public sealed partial class Binding
             premises.Constraints!.AddStatement(bound, source.Owner, fact); // the slot's premise as written (SPEC 6.4.2 step 3, 8.11.4)
             if (proof is ConstraintProof.Refuted or ConstraintProof.Error)
             {
-                this.FailConstraint(function, this.FindConformanceDiagnosticCause(source.Owner, fact));
+                if (this.FindConformanceDiagnosticCause(source.Owner, fact) is { } part)
+                {
+                    resting ??= part;
+                }
+                else
+                {
+                    this.FailConstraint(function);
+                }
+
                 FailRefuted(bound);
             }
         }

@@ -797,7 +797,7 @@ public sealed partial class Binding
                 // SPEC 13.5.5, 15.6.2: a payload Field extends the handle Place's path, exclusively only through an exclusive payload.
                 if (HirTables.TypeOf(access.Left)?.HandleMode is { } handle)
                 {
-                    return (!exclusive || handle.PayloadAuthority == LoanRequirement.Uniq) &&
+                    return (!exclusive || handle.ExclusivePayload) &&
                         this.LendsHandle(access.Left, this.LentOwner(owner, access.Left, scope, exclusive), out staticRoot);
                 }
 

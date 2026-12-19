@@ -28,7 +28,7 @@
 // a Reason fact the subject and as its Value a row of the closed Binding enumeration its requirement names, or its code's packed rows
 // (ParameterShapeMismatch_Kd's packs its mode, the other mode and the matching key, a byte each; a selection's candidate its CandidateFlags
 // and two receivers), and above them an ordinal into its party's own parameters, Type parameters or Origin slots (a candidate's receiver
-// parameter, a correlation's slot, E3c-2's Case index, a Callable call's position in its candidates' common signature, a slot case's slot,
+// parameter, a correlation's slot, E3c-2's Case index, a Callable call's position in its candidates' common signature,
 // an Owned record's member in its kind's numbering, R7-E4 E4e),
 // or a set of parameter ordinals (a per-call slot's parameters, a mask whose 64 bits are -1L, so no reader tests a Reason's Value for -1;
 // R7-E4 E4c), and a Key fact the conflicting
@@ -43,8 +43,7 @@
 // its witness's, its causes, which come last, its Related facts, each read by its role (its Value) and shown in the order its site
 // records them, its Count and Instance facts, in their row's order, and an acquisition record's or a bare capture entry's second
 // Reason, a transfer's moving cases after its packed Reason (R7-E4 E4a-2, E4b, read by position), a Constraint clause record's case mask
-// after its Related facts (G944, read by kind), a slot case's one SemanticsMask
-// Reason per binder of the slot's requirement after its packed Reason, always present, and a per-call slot's parameter mask after its
+// after its Related facts (G944, read by kind), and a per-call slot's parameter mask after its
 // ordinal (R7-E4 E4c, read by position); a selection's record is the subject's facts, then per party its
 // Related (role 3 or 5) and that party's entries up to the next party Related, in the order its adapter renders them, read by position,
 // never by a kind's first fact; QualificationRequired's facts are a subject of Related roles 0-2 (role 3 for an inherited stop) and one

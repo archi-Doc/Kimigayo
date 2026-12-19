@@ -7,8 +7,8 @@
 // the bound but without a record of its own, so every pair binder of a published part admits a case; a Semantics requirement read from
 // that set (a case adaptation's rows, a follow, a selection through the layer: FollowablePair None) rests on the environment too
 // (RestOnEmptiedSet).
-// It also owns the located limit of a binder in the definition's scope that no Condition can name (beyond the 64th and mixing a borrow with
-// another Semantics; PairSlotCondition): Unsupported at the binder, whatever the count and however many definitions read it.
+// It also owns the located limit of a binder in the definition's scope that no Condition can name (PairBinder.Bit All: the 65th or later to
+// mix in its declaring chain): Unsupported at the binder, whatever the count and however many definitions read it.
 // Decided once per definition and pass, before its parts (defaults, base initializer, bodies, initializer, accessor bodies) are bound, or
 // at its first demand (NoCaseCause); beyond the bound the definition records CaseLimit, which takes its slot only as its first failure
 // (R7-E5 b2-case). Its parts are still
@@ -17,8 +17,8 @@
 // its calls are checked normally. A definition without parts is never bounded; Closures, default templates and accessors share their
 // definition's binders.
 // It publishes the borrow patterns a judgment that reads a region of a definition analyzes (VaryingBinders: the definition's cases,
-// CaseCount's list) and, where that definition has no analyzed case, what the judgment rests on (NoCaseCause), read by StaticOrigin's
-// Owned judgment.
+// CaseCount's list; those a retention view admits, ViewPatterns) and, where that definition has no analyzed case, what the judgment rests
+// on (NoCaseCause), read by StaticOrigin's Owned judgment.
 // Must not bound an operation or keep the case count in a table: the report recomputes it.
 
 using Kimi.Compiler.Parsing;
@@ -29,6 +29,12 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private List<PairBinder>? caseBinders;
+
+    // RS-6b (design §2 rule 4 (rv1); M's rulings 2.1, 9.2): a set of Semantics cases in CL's form over every bit a Condition can carry,
+    // built from its least borrows `borrows` and the binders `fixedBinders` its cases take from them: Fixed the borrows each case has, Free
+    // the bits a case may have or not, every other bit fixed as no borrow (owner-fixed). (B, none) is ↑B, (B, all) the case B alone, (∅, {j})
+    // the cases where j is no borrow. The one form of a premise-closure edge's cases and of a closure's (OriginPremiseClosure).
+    internal static (BorrowPattern Fixed, BorrowPattern Free) CaseSet(BorrowPattern borrows, BorrowPattern fixedBinders) => (borrows, BorrowPattern.All.Less(borrows | fixedBinders));
 
     // A definition's parts: a function's defaults, base initializer and bodies; a Property's initializer and accessor bodies.
     private static bool HasParts(Koto definition)
@@ -64,27 +70,29 @@ public sealed partial class Binding
         return null;
     }
 
-    // The borrow patterns of `varying` (VaryingBinders) in their one order: the successor of the pattern `borrows`, from 0 (no borrow) to
-    // `varying` (every one), whose successor is 0 again. A set of patterns holds the i-th as its bit i; within the bound there are at most
-    // 64. Read by StaticOrigin, the carried walk (CarriedRegions) and PatternsAbove.
-    private static ulong NextPattern(ulong borrows, ulong varying) => (borrows - varying) & varying;
+    // The set of the borrow patterns of `varying` (VaryingBinders) that contain `borrows` (its binders outside `varying` vary nothing), never
+    // empty: a set of patterns, not a pattern, holds the i-th in BorrowPattern.Next's order as its bit i (within the bound there are at most
+    // 64); its lowest bit is the pattern `borrows` itself, the least of them. Read with StaticOrigin and the carried walk (CarriedRegions),
+    // which walk the patterns by Next.
+    private static ulong PatternsAbove(BorrowPattern varying, BorrowPattern borrows) => PatternsIn(varying, CaseSet(borrows, BorrowPattern.None));
 
-    // The set of the borrow patterns of `varying` that contain `borrows` (its bits outside `varying` vary nothing), never empty; its lowest
-    // bit is the pattern `borrows` itself, the least of them in NextPattern's order.
-    private static ulong PatternsAbove(ulong varying, ulong borrows)
+    // The borrow patterns of `varying` that some case of the case set `cases` has (PatternsAbove's form): those containing its Fixed bits
+    // and no bit it fixes as no borrow, never empty; its lowest bit is the pattern of Fixed. The up-set's are PatternsAbove's, a set whose
+    // Free holds no bit of `varying` has the one pattern of Fixed (PatternAt) (RS-6b c2a, M's rs-6b ruling 23.3).
+    private static ulong PatternsIn(BorrowPattern varying, (BorrowPattern Fixed, BorrowPattern Free) cases)
     {
-        var (set, pattern, bit) = (0UL, 0UL, 1UL);
+        var (set, pattern, bit) = (0UL, BorrowPattern.None, 1UL);
         do
         {
-            set |= RegionEntry.PresentIn(borrows & varying, pattern) ? bit : 0;
+            set |= (cases.Fixed & varying).PresentIn(pattern) && pattern.Less(cases.Fixed | cases.Free).IsNone ? bit : 0;
             bit <<= 1;
         }
-        while ((pattern = NextPattern(pattern, varying)) != 0);
+        while (!(pattern = pattern.Next(varying)).IsNone);
         return set;
     }
 
     // The borrow pattern `borrows` of `varying` as a set of that pattern alone (PatternsAbove's lowest bit).
-    private static ulong PatternAt(ulong varying, ulong borrows) => PatternsAbove(varying, borrows) is var above ? above & (~above + 1) : 0;
+    private static ulong PatternAt(BorrowPattern varying, BorrowPattern borrows) => PatternsAbove(varying, borrows) is var above ? above & (~above + 1) : 0;
 
     // SPEC 8.3.4, 8.15.2: a binder that admits no case gives the definition no case; it rests on the environment whose premises
     // emptied the set (its failure is that set's one record), so its parts are bound but none is analyzed. A definition whose own
@@ -99,20 +107,18 @@ public sealed partial class Binding
 
         var count = this.CaseCount(definition);
 
-        // SPEC 8.15.2, 15.6.5, 23.1 (PLAN G1943): a pair binder without a bit in a Condition whose slot exists only in its borrow cases
-        // (PairSlotCondition). A relation required under it is judged in every case, which is only stricter, but a bound of a local region
-        // recorded under it would be a premise in every case, and only a definition's parts have local regions (15.3.4): the binder is the
-        // located limit of a definition with parts. Its index and set are its declaring scope's: an inner scope's list continues the outer
-        // one's and its clauses only narrow a set, so every reader agrees. Numbers carried from the declaring scopes remove the limit.
+        // SPEC 8.15.2, 15.6.5, 23.1 (PLAN G1943): a pair binder with no number (PairBinder.Bit All: the 65th or later to mix in its declaring
+        // chain), whose slot exists only in its borrow cases (PairSlotCondition). A relation required under it is judged in every case, which
+        // is only stricter, but a bound of a local region recorded under it would be a premise in every case, and only a definition's parts
+        // have local regions (15.3.4): the binder is the located limit of a definition with parts.
         // A baseless implicit constructor's one part is an empty body: its Fields' initializers are their Properties' parts (6.3.6).
         if (definition is not FunctionKoto { IsImplicitConstructor: true, BaseInitializer: null })
         {
-            for (var i = 64; i < this.caseBinders!.Count; i++)
+            foreach (var binder in this.caseBinders!)
             {
-                var binder = this.caseBinders[i].Target;
-                if (PairBinder.MixesBorrow(this.LayerAdmitted(binder.WholeType!)))
+                if (binder.Bit == BorrowPattern.All)
                 {
-                    this.Fail(binder.Declaration, BindingFailure.Unsupported);
+                    this.Fail(binder.Target.Declaration, BindingFailure.Unsupported);
                 }
             }
         }
@@ -133,6 +139,38 @@ public sealed partial class Binding
         {
             this.Record(definition, BindingFailure.CaseLimit, []);
         }
+    }
+
+    // SPEC 8.15.2, 23.1.1, 23.1.2 (M's o757 ruling 48, B's on req7): the limit of a relation at `at` that the case bound leaves undecided
+    // (OriginEntailment.Undecided). It rests on the CaseLimit record of the definition around it; a signature without parts has none, so the
+    // relation is the located limit itself.
+    private void LimitRelation(Koto at)
+    {
+        if (this.CaseLimitOf(Definition(at)) is { } definition)
+        {
+            this.RestOnPart(at, definition);
+        }
+        else
+        {
+            this.Fail(at, BindingFailure.Unsupported);
+        }
+    }
+
+    // The definition whose CaseLimit record an undecided relation in it rests on, demanded as NoCaseCause does; null for one without parts,
+    // which CheckCaseBound never bounds.
+    private Koto? CaseLimitOf(Koto? definition)
+    {
+        if (definition is null || !HasParts(definition))
+        {
+            return null;
+        }
+
+        if (this.RecordedFailure(definition) == BindingFailure.None)
+        {
+            this.CheckCaseBound(definition);
+        }
+
+        return definition;
     }
 
     // Whether a definition's parts are verified, which the HIR publishes them on (PartsPublished). With no failure and not Invalid (a
@@ -190,18 +228,25 @@ public sealed partial class Binding
         return PairBinder.CaseProduct(binders);
     }
 
-    // SPEC 8.15.2: the borrow patterns a judgment analyzes that reads a region of `definition` (the definition declaring the region whose
-    // candidate the read takes, LocalRegions.CaseRegion; StaticOrigin), as the pair binders of the definition's cases, CaseCount's list,
-    // whose admitted set mixes a borrow with another Semantics (PairBinder.MixesBorrow; bit i in PairBinders' order, PairSlotCondition's
-    // bit): each subset of them is one pattern. A binder admitting only borrows (slots of Condition 0) or none (no slot) adds none. 0 for
-    // no definition: a read that is one Origin in every case has the one case-free judgment, under condition 0, which holds in every
-    // admitted binding (8.1.2; PLAN G1667, D). Null outside 1..CaseBound cases, where CheckCaseBound fails the definition: no case is
+    // SPEC 8.15.2: the borrow patterns a judgment analyzes that reads a region of `definition` (the judgment's definition, declaring every
+    // region a Cased read takes, ValueIn; StaticOrigin), as the pair binders of the definition's cases, CaseCount's list,
+    // whose admitted set mixes a borrow with another Semantics (PairBinder.MixesBorrow; each by its number, PairBinder.Bit, a binder with
+    // none excluded): each subset of them is one pattern. A binder admitting only borrows (slots of Condition None) or none (no slot) adds none. None
+    // for no definition: a read that is one Origin in every case has the one case-free judgment, under its slot's Condition (StaticOrigin;
+    // 8.1.2, 15.6.5). Null outside 1..CaseBound cases, where CheckCaseBound fails the definition: no case is
     // analyzed, and the judgment rests on what it published (NoCaseCause). Within the bound at most 6 binders vary.
-    private ulong? VaryingBinders(Koto? definition)
+    private BorrowPattern? VaryingBinders(Koto? definition) => this.ViewPatterns(definition, [])?.Free;
+
+    // SPEC 8.15.2: the borrow patterns a retention view (`view`: a partial assignment of whole Semantics by target) admits for a region of
+    // `definition`, over VaryingBinders' binders and bits: each is in Fixed where the view assigns it a borrow, in neither where it assigns
+    // another Semantics, and in Free where it assigns none, so the patterns are Fixed | f for each f within Free (BorrowPattern.Next). A
+    // view's binder of no definition the region belongs to is not read (by target). (None, None) for no definition; null outside
+    // 1..CaseBound cases, as VaryingBinders: no case is analyzed, so no pattern. Read by Retention (AddRegionMeet).
+    private (BorrowPattern Fixed, BorrowPattern Free)? ViewPatterns(Koto? definition, ReadOnlySpan<PairCase> view)
     {
         if (definition is null)
         {
-            return 0;
+            return (BorrowPattern.None, BorrowPattern.None);
         }
 
         var binders = this.RentBinders();
@@ -213,13 +258,18 @@ public sealed partial class Binding
                 return null;
             }
 
-            var varying = 0UL;
-            for (var i = 0; i < binders.Count && i < 64; i++)
+            var (borrows, free) = (BorrowPattern.None, BorrowPattern.None);
+            foreach (var binder in binders)
             {
-                varying |= PairBinder.MixesBorrow(binders[i].Admitted) ? 1UL << i : 0;
+                if (PairBinder.MixesBorrow(binder.Admitted) && binder.Bit != BorrowPattern.All)
+                {
+                    var assigned = PairCase.Of(view, binder.Target);
+                    borrows |= assigned is { } semantics && IsBorrow(semantics) ? binder.Bit : BorrowPattern.None;
+                    free |= assigned is null ? binder.Bit : BorrowPattern.None;
+                }
             }
 
-            return varying;
+            return (borrows, free);
         }
         finally
         {

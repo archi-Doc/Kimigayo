@@ -41,6 +41,10 @@ public partial class OriginPremiseCatalogTest
 
     private const string CaseG = "    let g = func [r] () -> ref/i32 during static => r\n";
 
+    // RS-6c's wide path: o enters r through r1 only where s and t are ref.
+    private const string GateWide = "    var r1: ref/i32 = x\n    var r: ref/i32 = x\n    let w1: Option<s/(ref/i32 during o) during r1> = .None\n" +
+        "    let w2: Option<t/(ref/i32 during r1) during r> = .None\n";
+
     // The class 1 family (invalid rows accepted before (ii)), their annotated and `var` twins, and the forms beside them; pl1, a chain of
     // `let` locals named in a Closure's signature with no comparison, has its `var` twin's record (review-ii-r4 N2). a1p and a1s3
     // take their `var` twin's records (a1pv, a1s3v): a named nested function's signature names the local's region, fixed there with no
@@ -106,7 +110,9 @@ public partial class OriginPremiseCatalogTest
         { "rvh", "func outer(h: ref/(ref/i64 during e, i32)) -> ref/i64 during e\n    return match h.0\n        let w => w\n", string.Empty },
         { "rvf", "func outer(h: ref/(ref/Array<i64> during e, i32)) -> i32\n    for x in h.0\n        func inner(y: ref/i64 during x) -> ref/i64 during x => y\n    return 0\n", string.Empty },
         { "rvc", "func outer(u: ref/(ref/i64 during e, ref/i64 during e)) -> i32\n    match u\n        (let a, _)\n            match a\n                let w\n                    let g = func [w] () -> ref/(ref/i64 during e) during u => w\n                    return 0\n    return 0\n", string.Empty },
-        { "tfl", "func outer(pairs: ref/Array<(ref/i64 during e, ref/i64 during f)>) -> i32\n    let r = pairs\n    for x in r\n        func inner(y: ref/(ref/i64 during e, ref/i64 during f) during x) -> ref/(ref/i64 during e, ref/i64 during f) during pairs => y\n    return 0\n", "UnprovenOriginRelation_Kd@4:134" },
+        // tfl: 1 -> 3 records, a counted Q13 move (o757 ruling 16.2) naming PLAN G2169, removed by the unit that reads OwnedMeet's image of
+        // a `let`-fixed operand as its value.
+        { "tfl", "func outer(pairs: ref/Array<(ref/i64 during e, ref/i64 during f)>) -> i32\n    let r = pairs\n    for x in r\n        func inner(y: ref/(ref/i64 during e, ref/i64 during f) during x) -> ref/(ref/i64 during e, ref/i64 during f) during pairs => y\n    return 0\n", "UnprovenOriginRelation_Kd@4:134|UnprovenOriginRelation_Kd@4:134|UnprovenOriginRelation_Kd@4:134" },
         { "twl", "func outer(u: ref/(ref/i64 during e, ref/i64 during e)) -> i32\n    let r = u\n    match r\n        let w\n            func inner(x: ref/(ref/i64 during e, ref/i64 during e) during w) -> ref/(ref/i64 during e, ref/i64 during e) during u => x\n            return 0\n    return 0\n", "UnprovenOriginRelation_Kd@5:134" },
         { "rcp", "func outer(u: ref/(ref/i64 during e, ref/i64 during e)) -> i32\n    match u@copy\n        let w\n            func inner(x: ref/(ref/i64 during e, ref/i64 during e) during w) -> ref/(ref/i64 during e, ref/i64 during e) during u => x\n            return 0\n    return 0\n", string.Empty },
         { "tex", "func outer(u: ref/(ref/i64 during e, ref/i64 during e)) -> i32\n    match u@follow@ref\n        let w\n            func inner(x: ref/(ref/i64 during e, ref/i64 during e) during w) -> ref/(ref/i64 during e, ref/i64 during e) during u => x\n            return 0\n    return 0\n", string.Empty },
@@ -186,12 +192,11 @@ public partial class OriginPremiseCatalogTest
         { "veqzvr", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a == c\n    return 0\nfunc outer(p: ref/i64) -> ref/i64 during p\n    var x = p\n    var z = x@ref\n    let f: (uniq/(ref/i64 during z), uniq/(ref/i64 during x)) -> i32 = eqi\n    return x\n", "UnsatisfiedOriginRelation_Kd@7:72|UnsatisfiedOriginRelation_Kd@8:12" },
         { "veqza", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a outlives c\n    return 0\nfunc outer(p: ref/i64) -> i32\n    let x = p\n    let z = x@ref\n    let f: (uniq/(ref/i64 during z), uniq/(ref/i64 during x)) -> i32 = eqi\n    return 0\n", "Unsupported_Kd@7:72" },
         { "veqzav", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a outlives c\n    return 0\nfunc outer(p: ref/i64) -> i32\n    var x = p\n    var z = x@ref\n    let f: (uniq/(ref/i64 during z), uniq/(ref/i64 during x)) -> i32 = eqi\n    return 0\n", string.Empty },
-        // PLAN G1815 (the owner's O-661 (C)): veqzc (valid; the values p and x@ref agree) takes the limit at its first input's
-        // well-formedness. The Borrow rule proves `x outlives z`, so the solve takes `z and x` for `a`, and `(z and x)` outliving the
-        // input's omitted Origin is lifted to `x outlives (z and x@ref)` (L1), a `let` region with a Borrow value at its shorter end; the
-        // failure is classed as the gate reads that end (ComparedRegionLimit). veqzcq (valid; `let z = x`, one Borrow value) takes it at
-        // the clause.
-        { "veqzc", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin c outlives a\n    return 0\nfunc outer(p: ref/i64) -> i32\n    let x = p\n    let z = x@ref\n    let f: (uniq/(ref/i64 during z), uniq/(ref/i64 during x)) -> i32 = eqi\n    return 0\n", "Unsupported_Kd@7:72" },
+        // PLAN G1815 (the owner's O-661 (C)): veqzc (valid; the values p and x@ref agree) is accepted since the comparison's solve reads
+        // the first input's well-formedness as a bound (the owner's O-802 (A); RR-1 c2 commit 3): its omitted per-call Origin is shortened
+        // by `(z and x)`, so no row is lifted to a `let` region (before, `x outlives (z and x@ref)`, L1, took the limit there).
+        // veqzcq (valid; `let z = x`, one Borrow value) still takes the limit at the clause.
+        { "veqzc", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin c outlives a\n    return 0\nfunc outer(p: ref/i64) -> i32\n    let x = p\n    let z = x@ref\n    let f: (uniq/(ref/i64 during z), uniq/(ref/i64 during x)) -> i32 = eqi\n    return 0\n", string.Empty },
         { "veqzcq", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin c outlives a\n    return 0\nfunc outer(p: ref/i64) -> i32\n    let n: i64 = 1\n    let x = n@ref\n    let z = x\n    let f: (uniq/(ref/i64 during z), uniq/(ref/i64 during x)) -> i32 = eqi\n    return 0\n", "Unsupported_Kd@8:72" },
         { "veqzcv", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin c outlives a\n    return 0\nfunc outer(p: ref/i64) -> i32\n    var x = p\n    var z = x@ref\n    let f: (uniq/(ref/i64 during z), uniq/(ref/i64 during x)) -> i32 = eqi\n    return 0\n", string.Empty },
         { "veqz3", "func eqa(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a outlives c\n    return 0\nfunc outer(p: ref/i64) -> i32\n    let n: i64 = 1\n    let w = n@ref\n    let z = p\n    let x = p\n    let f1: (uniq/(ref/i64 during w), uniq/(ref/i64 during z)) -> i32 = eqa\n    let f2: (uniq/(ref/i64 during z), uniq/(ref/i64 during x)) -> i32 = eqa\n    return 0\n", "Unsupported_Kd@9:73" },
@@ -334,7 +339,8 @@ public partial class OriginPremiseCatalogTest
         { "sib2esc", "func eqa(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a outlives c\n    return 0\nfunc outer(p: ref/i64) -> ref/i64 during p\n    let n: i64 = 1\n    let w = n@ref\n    let z = p\n    let x = p\n    let f1: (uniq/(ref/i64 during w), uniq/(ref/i64 during z)) -> i32 = eqa\n    let f2: (uniq/(ref/i64 during z), uniq/(ref/i64 during x)) -> i32 = eqa\n    let k = func (v: ref/i64 during x) -> ref/i64 during p => v\n    return k(w)\n", "Unsupported_Kd@9:73|UnprovenOriginRelation_Kd@11:63|UnsatisfiedOriginRelation_Kd@12:14" },
         { "sib2escv", "func eqa(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a outlives c\n    return 0\nfunc outer(p: ref/i64) -> ref/i64 during p\n    let n: i64 = 1\n    var w = n@ref\n    var z = p\n    var x = p\n    let f1: (uniq/(ref/i64 during w), uniq/(ref/i64 during z)) -> i32 = eqa\n    let f2: (uniq/(ref/i64 during z), uniq/(ref/i64 during x)) -> i32 = eqa\n    let k = func (v: ref/i64 during x) -> ref/i64 during p => v\n    return k(w)\n", "UnprovenOriginRelation_Kd@11:63" },
         { "mxy", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a == c\n    return 0\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    let x = p\n    let y = q\n    let z = x@ref\n    let f: (uniq/(ref/i64 during z), uniq/(ref/i64 during (x and y))) -> i32 = eqi\n    return 0\n", "Unsupported_Kd@8:80" },
-        { "mxyv", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a == c\n    return 0\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    var x = p\n    var y = q\n    var z = x@ref\n    let f: (uniq/(ref/i64 during z), uniq/(ref/i64 during (x and y))) -> i32 = eqi\n    return 0\n", string.Empty },
+        { "mxyv", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a == c\n    return 0\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    var x = p\n    var y = q\n    var z = x@ref\n    let f: (uniq/(ref/i64 during z), uniq/(ref/i64 during (x and y))) -> i32 = eqi\n    return 0\n", "UnsatisfiedOriginRelation_Kd@8:80" }, // x@ref does not outlive the candidates (p and q): the owner's O-728 (A) (PLAN G1975; valid before)
+        { "mxyvp", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a == c\n    return 0\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    var x = p\n    var y = q\n    var z = p\n    let f: (uniq/(ref/i64 during z), uniq/(ref/i64 during (x and y))) -> i32 = eqi\n    return 0\n", string.Empty }, // z's candidates are x's and y's
         { "mxyg", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a == c\n    return 0\nfunc mixr(w: uniq/(ref/i64 during a)) -> ref/i64 during a => $abort(\"a\")\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    let x = p\n    let y = q\n    let z = x@ref\n    let f: (uniq/(ref/i64 during z), uniq/(ref/i64 during (x and y))) -> i32 = eqi\n    let g: (uniq/(ref/i64 during x)) -> ref/i64 during p = mixr\n    let g2: (uniq/(ref/i64 during y)) -> ref/i64 during q = mixr\n    return 0\n", "Unsupported_Kd@9:80" },
         { "mxygv", "func eqi(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a == c\n    return 0\nfunc mixr(w: uniq/(ref/i64 during a)) -> ref/i64 during a => $abort(\"a\")\nfunc outer(p: ref/i64, q: ref/i64) -> i32\n    var x = p\n    var y = q\n    var z = x@ref\n    let f: (uniq/(ref/i64 during z), uniq/(ref/i64 during (x and y))) -> i32 = eqi\n    let g: (uniq/(ref/i64 during x)) -> ref/i64 during p = mixr\n    let g2: (uniq/(ref/i64 during y)) -> ref/i64 during q = mixr\n    return 0\n", "UnsatisfiedOriginRelation_Kd@9:80" },
         { "sib2c", "func eqa(w: uniq/(ref/i64 during a), v: uniq/(ref/i64 during c)) -> i32\n    origin a outlives c\n    return 0\nfunc id(v: ref/i64 during a) -> ref/i64 during a => v\nfunc outer(p: ref/i64) -> i32\n    let n: i64 = 1\n    let w = n@ref\n    let z = p\n    let x = id(p)\n    let f1: (uniq/(ref/i64 during w), uniq/(ref/i64 during z)) -> i32 = eqa\n    let f2: (uniq/(ref/i64 during z), uniq/(ref/i64 during x)) -> i32 = eqa\n    let k = func (v: ref/i64 during x) -> ref/i64 during p => v\n    return 0\n", "Unsupported_Kd@10:73|UnprovenOriginRelation_Kd@12:63" },
@@ -450,8 +456,10 @@ public partial class OriginPremiseCatalogTest
     // premise only in the Semantics cases it exists in, since a relation is Proven only from premises that hold in every case that
     // requires it; where s is ref, w's well-formedness gives `o outlives static`, and c(x@move) bounds r by o. A comparison with a local
     // region of its body at a condition's shorter end is a relation of the body (15.6.1; PLAN G1476, DECISIONS R7-M257): `o
-    // outlives r` bounds r by o in every case (15.4.4), so tw-turn (r's value in turn through q's region), tw-meet (a meet at the
-    // shorter end) and tw-nested (a Closure body's own region, its Condition numbered by that body) are V, rejected at `idr` before.
+    // outlives r` bounds r by o in every case (15.4.4), so tw-turn (r's value in turn through q's region) and tw-nested (a Closure
+    // body's own region, its Condition numbered by that body) are V, rejected at `idr` before. A meet on the right bounds r by nothing
+    // (15.3.6), so tw-meet's `o outlives (r and n)` is judged with r's candidate, static where s is owner: `o outlives n` is I (the owner's
+    // O-728 (A), which takes that result of O-655 (a)'s landing back; PLAN G1975).
     // A later use that requires r to outlive static then needs `o outlives static`, a premise only where s is ref: r2-a (g's `=> r`)
     // and r2-b (`return r`) are I, the record at that use (at `idr` before; accepted before R5/J1 read the entry in every case,
     // probe-c2 round 2). Each -v twin adds `origin o outlives static` (V), and r2-ctl (V) requires `static outlives r`, a bound every
@@ -465,10 +473,22 @@ public partial class OriginPremiseCatalogTest
         { "r2-ctl", Idr + CaseK + ") -> i32\n    s is owner or ref\n" + CaseBound + "    let h: (ref/i32 during static) -> ref/i32 during r = idr\n" + CaseG + "    return 0\n", string.Empty },
         { "tw-turn", Idr + CaseK + ") -> i32\n    s is owner or ref\n    var q = p\n    let c = func [q] (y: s/T during q) -> i32 => 0\n    q = p\n    let e = c(x@move)\n    var r = q\n" + CaseH + "    return 0\n", string.Empty },
         { "tw-turn-v", Idr + CaseK + ") -> i32\n    s is owner or ref\n    origin o outlives static\n    var q = p\n    let c = func [q] (y: s/T during q) -> i32 => 0\n    q = p\n    let e = c(x@move)\n    var r = q\n" + CaseH + "    return 0\n", string.Empty },
-        { "tw-meet", Idr + CaseK + ", n: ref/i32) -> i32\n    s is owner or ref\n" + CaseBound + "    let h: (ref/i32 during o) -> ref/i32 during (r and n) = idr\n    return 0\n", string.Empty },
+        { "tw-meet", Idr + CaseK + ", n: ref/i32) -> i32\n    s is owner or ref\n" + CaseBound + "    let h: (ref/i32 during o) -> ref/i32 during (r and n) = idr\n    return 0\n", "UnprovenOriginRelation_Kd@8:61" },
         { "tw-meet-v", Idr + CaseK + ", n: ref/i32) -> i32\n    s is owner or ref\n    origin o outlives static\n" + CaseBound + "    let h: (ref/i32 during o) -> ref/i32 during (r and n) = idr\n    return 0\n", string.Empty },
         { "tw-nested", Idr + CaseK + ") -> i32\n    s is owner or ref\n    let f = func [p] (x2: s/T during o) -> i32\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        let h: (ref/i32 during o) -> ref/i32 during r = idr\n        return 0\n    return 0\n", string.Empty },
         { "tw-nested-v", Idr + CaseK + ") -> i32\n    s is owner or ref\n    origin o outlives static\n    let f = func [p] (x2: s/T during o) -> i32\n        var r = p\n        let c = func [r] (y: s/T during r) -> i32 => 0\n        r = p\n        let e = c(x2@move)\n        let h: (ref/i32 during o) -> ref/i32 during r = idr\n        return 0\n    return 0\n", string.Empty },
+
+        // RS-6c c1 (SPEC 15.6.5's entry rule, 8.15.2; `artifacts\units\rs-6c\m-review\p\`, `impl-f\family\`): the O-400 (b) gate judges
+        // `l outlives q` through r's sources, each at the conjunct's case k joined with its Condition c. mr-gate-v (o under {s}, k = None)
+        // and mr-gate-wide-v (o through r1 on {s, t}) are V, UnprovenOriginContract_Kd while c was dropped; fa-incomp-v (k = {s}, c =
+        // {t}) too. Their I twins move h's premise to a binder the entry's case does not have; mr-gate-0-i's source is in every case.
+        { "mr-gate-v", Gate("ref", "s", "    var r: ref/i32 = x\n    let w1: Option<s/(ref/i32 during o) during r> = .None\n"), string.Empty },
+        { "mr-gate-i", Gate("ref", "t", "    var r: ref/i32 = x\n    let w1: Option<s/(ref/i32 during o) during r> = .None\n"), "UnprovenOriginContract_Kd@9:40" },
+        { "mr-gate-wide-v", Gate("ref", "t", GateWide), string.Empty },
+        { "mr-gate-wide-i", Gate("ref", "u", GateWide), "UnprovenOriginContract_Kd@11:40" },
+        { "mr-gate-0-i", Gate("ref", "s", "    var r: ref/i32 = o\n"), "UnprovenOriginContract_Kd@8:40" },
+        { "fa-incomp-v", Gate("s", "t", "    var r: ref/i32 = x\n    let w1: Option<t/(ref/i32 during o) during r> = .None\n"), string.Empty },
+        { "fa-incomp-i", Gate("s", "u", "    var r: ref/i32 = x\n    let w1: Option<t/(ref/i32 during o) during r> = .None\n"), "UnprovenOriginContract_Kd@9:38" },
     };
 
     [Theory]
@@ -495,4 +515,11 @@ public partial class OriginPremiseCatalogTest
     [MemberData(nameof(StoredReadingRows))]
     public void AStoredOriginKeepsItsProducersReading(string row, string body, string records)
         => Assert.True(records == LocalOriginClauseTest.Records(body + Main), $"{row}: {LocalOriginClauseTest.Records(body + Main)}");
+
+    // RS-6c's gate frame: f compares w, whose input is q, to `(slot/i32 during l) -> i32`, l a `let` region valued r (`bounds`); x
+    // outlives q in every case, and h gives `o outlives q` where `premise` is ref.
+    private static string Gate(string slot, string premise, string bounds)
+        => $"func f<s/T, t/U, u/V>(x: ref/i32, o: ref/i32, q: ref/i32, w: ({slot}/i32 during q) -> i32, h: Option<{premise}/(ref/i32 during o) during q>) -> i32\n" +
+            "    s is owner or ref\n    t is owner or ref\n    u is owner or ref\n    origin x outlives q\n" + bounds +
+            $"    let l = r\n    let b: ({slot}/i32 during l) -> i32 = w@move\n    return 0\n";
 }

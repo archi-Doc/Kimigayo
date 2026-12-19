@@ -95,7 +95,8 @@ public sealed partial class Binding
     // (SPEC 15.4.4), inside them the pure FitsOriginOutlives; (3) a body chain (an end not fixed in the body, an Unbound end included,
     // or a region chain) is the row whatever (2) said, since its obligation bounds the region graph (RecordLocalRegionBound), its ends
     // read as the fit reads them, a `let` region of the use's body as its value (RegionValueAtUse; PLAN G492-a (ii)); (4) a fixed-fixed
-    // relation (2) proves needs no row; (5) any other is the row, through AddObligation.
+    // relation (2) proves needs no row; (5) any other is the row, through AddObligation, but for one whose shorter end (2) bounded: the
+    // bound's obligation is its row (BoundInitializerOrigin; PLAN G2269).
     private void FormBodyRelation(in BindingObligation row)
     {
         var (at, longer, shorter, equality, condition) = (row.Use, row.Longer!, row.Shorter!, row.Equality, row.Condition);
@@ -104,8 +105,8 @@ public sealed partial class Binding
             return;
         }
 
-        var chain = ConstrainsRegions(this.RegionValueAtUse(longer, at), this.RegionValueAtUse(shorter, at), this.formingBody);
-        if (!chain && !equality && longer.Kind == OriginKind.Intersection && !this.FitConjunct(this.OriginAtUse(longer, at), this.OriginAtUse(shorter, at), at, default, condition))
+        var chain = ConstrainsRegions(this.RegionValueAtUse(longer, at, condition), this.RegionValueAtUse(shorter, at, condition), this.formingBody);
+        if (!chain && !equality && longer.Kind == OriginKind.Intersection && !this.FitConjunct(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition))
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
@@ -115,8 +116,15 @@ public sealed partial class Binding
             return;
         }
 
-        var forward = this.FitConjunct(this.OriginAtUse(longer, at), this.OriginAtUse(shorter, at), at, default, condition);
-        var backward = !equality || this.FitConjunct(this.OriginAtUse(shorter, at), this.OriginAtUse(longer, at), at, default, condition);
+        var (from, to) = (this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition));
+        var forward = this.FitConjunct(from, to, at, default, condition);
+        if (!equality && this.BoundedInitializer(from, to, at) is not null)
+        {
+            Debug.Assert(this.RecordsFacts, "A fit that bounds an omitted Origin recorded its obligation, the relation's one row (InternalInvariant; PLAN G2269).");
+            return;
+        }
+
+        var backward = !equality || this.FitConjunct(this.OriginAtUse(shorter, at, condition), this.OriginAtUse(longer, at, condition), at, default, condition);
         if (chain || !forward || !backward)
         {
             this.AddObligation(row);
@@ -144,14 +152,16 @@ public sealed partial class Binding
     // The obligation list's dedup key (R7-N5 B8, the Front's C-521 form (d); DECISIONS BU-220): the obligation with each node it names
     // as its SourceRef (B7's per-pass memo form), equal exactly when the obligations are, since every such node is numbered when its
     // obligation forms (the probe: none without an id). The set is its pass part's, emptied each pass (ResetPass), so no key outlives a
-    // numbering, and a library pass's set keys no library node.
-    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, SourceRef Clause, bool WellFormed, OriginDischarge Discharge, ulong Condition, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared)
+    // numbering, and a library pass's set keys no library node. A clause row is keyed by being one, not by its clause: two clauses that
+    // substitute to one relation at one use are one row, the first its related location (DECISIONS R7-M422; records were already one per
+    // relation).
+    internal readonly record struct ObligationKey(BindingObligationKind Kind, SourceRef Use, BindingDeadline Deadline, BoundType? Type, BoundOrigin? Longer, BoundOrigin? Shorter, BoundLength? Length, bool Equality, bool Clause, bool WellFormed, OriginDischarge Discharge, BorrowPattern Condition, SourceRef FixedBy, SourceRef Site, ExecutableBody Body, bool Compared)
     {
         internal ObligationKey(in BindingObligation obligation)
-            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, SourceRef.Written(obligation.Clause), obligation.WellFormed, obligation.Discharge, obligation.Condition, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared)
+            : this(obligation.Kind, SourceRef.Written(obligation.Use), obligation.Deadline, obligation.Type, obligation.Longer, obligation.Shorter, obligation.Length, obligation.Equality, obligation.Clause is not null, obligation.WellFormed, obligation.Discharge, obligation.Condition, SourceRef.Written(obligation.FixedBy), SourceRef.Written(obligation.Site), obligation.Body, obligation.Compared)
         {
             Debug.Assert(
-                Numbered(obligation.Use, this.Use) && Numbered(obligation.Clause, this.Clause) && Numbered(obligation.FixedBy, this.FixedBy) && Numbered(obligation.Site, this.Site),
+                Numbered(obligation.Use, this.Use) && Numbered(obligation.FixedBy, this.FixedBy) && Numbered(obligation.Site, this.Site),
                 "Every node an obligation key names is numbered: an unnumbered one would key as no node (SourceRef.Written's default).");
         }
 

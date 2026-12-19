@@ -263,11 +263,12 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     // b1..bh, and half under t, during d1..dh, at n = 8, 16, 32, 64 (V: each is `b1` by the clauses, so r is one Origin in every case that
     // gives it a value; g is unused). r has no value in its weakest case, where neither borrows, so PositionValue reads the two cases above
     // it (AboveCases), each proving the n/2 entries absent there once (OneValueAbove): k = 2 at every n, so the proof requests grow
-    // linearly in n.
+    // linearly in n. O-757 C1's owned atom adds a second conditional entry to r, so its `let` is the located limit (F-C's kind): a named
+    // loss, owner O-877 (4), regained by RegionSolution's per-case value; the counters are read beside it.
     [Fact]
     public void AValuelessCasesEntriesAreProvenOncePerCaseAbove()
     {
-        var work = new[] { 8, 16, 32, 64 }.Select(static n => Metrics(Sources(n / 2)).Entries).ToArray();
+        var work = new[] { 8, 16, 32, 64 }.Select(static n => Metrics(Sources(n / 2), 1).Entries).ToArray();
         var text = string.Join(' ', work);
         output.WriteLine(text);
         Assert.True(work[0] < work[1] && work[2] - work[1] <= 2.3 * (work[1] - work[0]) && work[3] - work[2] <= 2.3 * (work[2] - work[1]), text);
@@ -291,11 +292,12 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     // w1 and w2 make `b == d`). Above expands only the part with no value at a case, so PositionValue reads
     // k = (m + 1)^2 cases (the weakest, the m cases of each part above it, and the m^2 above those), each proving at most 2m entries absent
     // once; SameIn runs at most k^2 times. So the proof requests grow at most as k^2 from one m to the next: within (16 / 9)^2 from m = 2
-    // to 3.
+    // to 3. From m = 2, O-757 C1's owned atom makes r1's and r2's `let` the located limit (F-C's kind): a named loss, owner O-877 (4),
+    // regained by RegionSolution's per-case value; the counters are read beside them.
     [Fact]
     public void AMeetsValuelessPartsAreReadWithinTheirCases()
     {
-        var work = new[] { 1, 2, 3 }.Select(static m => Metrics(Source(m)).Entries).ToArray();
+        var work = new[] { 1, 2, 3 }.Select(static m => Metrics(Source(m), m == 1 ? 0 : 2).Entries).ToArray();
         var text = string.Join(' ', work);
         output.WriteLine(text);
         Assert.True(work[0] < work[1] && work[1] < work[2] && work[2] <= (16.0 / 9) * (16.0 / 9) * work[1], text);
@@ -359,8 +361,8 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         return metrics.Nodes + metrics.Edges + metrics.Insertions;
     }
 
-    // The Origin proof counters of one binding of a valid source.
-    private static OriginProofMetrics Metrics(string source)
+    // The Origin proof counters of one binding of a source, valid but for `limits` located limits (Unsupported_Kd).
+    private static OriginProofMetrics Metrics(string source, int limits = 0)
     {
         var c = Compilation.CreateForTest();
         Assert.True(c.Prepare(TargetProfile.Windows.Target));
@@ -368,7 +370,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         var metrics = new OriginProofMetrics();
         c.Binding.OriginProofMetrics = metrics;
         c.Bind();
-        Assert.Empty(c.Binding.Issues);
+        Assert.Equal(Enumerable.Repeat(DiagnosticCode.Unsupported_Kd, limits), c.Binding.Issues.Select(static x => x.Code));
         return metrics;
     }
 

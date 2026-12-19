@@ -109,6 +109,26 @@ public partial class ResultPremiseTest
 
     private const string Clause = "    origin q outlives r\n";
 
+    private const string PairClause = "struct D {a, b}\n    origin a outlives b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n";
+
+    private const string Stores = "func mk(p: ref/i32, q: ref/i32, slot: uniq/(ref/i32 during q)) -> Option<D{r}>\n    origin r.a == p\n    origin r.b == q\n    slot@follow = p\n    return .None\n";
+
+    private const string Converted = "let f: (ref/i32 during e, ref/i32 during c, uniq/(ref/i32 during c)) -> Option<D> = mk";
+
+    private const string Give = "contract K\n    associate Item\n    func give(self: ref/Self) -> Self.Item\n";
+
+    private const string Slots = "struct S {a, b, d}\n    origin a outlives d\n    origin b outlives d\n";
+
+    private const string SlotFields = "    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public let z: ref/i32 during d\n";
+
+    private const string GiveSelf = "contract K\n    func give(self: ref/Self) -> Option<D{t}>\n        origin t.a == self\n        origin t.b == self\n";
+
+    private const string Gives = "    public func give(self: ref/Self) -> Option<D{r}>\n        origin r.a == a\n        origin r.b == b\n        return .None\n";
+
+    private const string PairItem = "    associate K.Item is Option<D{r}>\n        origin r.a == a\n        origin r.b == b\n";
+
+    private const string PairFields = "    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n";
+
     private const string ClauseType = "struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n\n    public init(x: ref/i32 during a) => self.x = x\n\n";
 
     // A Type whose argument must be Copy: `Box<Array<i32>>` fails a closed clause wherever it is written.
@@ -130,9 +150,6 @@ public partial class ResultPremiseTest
 
     // HeldFixed's control: the same well-formedness without a Function Type.
     private const string StoredFixed = "func mk(b: ref/i32, q: ref/i32) -> Option<ref/(ref/i32 during b) during q>\n";
-
-    // The located limit at HeldFixed's result layer (F's ruling O3-24).
-    private const string HeldLimit = nameof(DiagnosticCode.Unsupported_Kd) + "|ref/((ref/i32 during b) -> i32) during q|";
 
     private const string Loan = nameof(DiagnosticCode.ComparisonLoanConflict_Kd) + "|";
 
@@ -161,6 +178,18 @@ public partial class ResultPremiseTest
     private const string Mismatch = nameof(DiagnosticCode.TypeMismatch_Kd) + "|";
 
     private const string Unsatisfied = nameof(DiagnosticCode.UnsatisfiedConstraint_Kd) + "|";
+
+    // PairLayerRows' parts: a result whose pair layer stores q below `static` where s is ref, a body that needs x.s Owned with x.s's upper
+    // bounds r (every case) and q (where s is ref), and a caller that keeps the call's result.
+    private const string PairResult = "func f<s/T>(q: ref/i32) -> Option<s/(ref/i32 during q) during static>\n    s is owner or ref\n    return .None\n";
+
+    private const string NeedsSlot = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc need<T>(t: T) -> ()\n    T is Owned\n";
+
+    private const string SlotBounds = "    s is owner or ref\n    origin r outlives static\n    var h: Option<D{x}> = .None\n    let k: Option<s/(ref/i32 during q) during x.s> = .None\n    let k2: Option<ref/(ref/i32 during r) during x.s> = .None\n    need(h@move)\n    return .None\n";
+
+    private const string Keeps = PairResult + "func use1<T>(t: T) -> () => ()\n";
+
+    private const string Required = "func impl<s/T>(a: ref/i32) -> Option<s/(ref/i32 during a) during static>\n    s is owner or ref\n    return .None\nfunc k<s2/U>(z: s2/U, p: ref/i32) -> i32\n    s2 is owner or ref\n";
 
     // SPEC 15.6.5: pickRelated is valid and runs; the call's result keeps the Loans of both borrows, so writing either referent while
     // it lives is a Loan conflict.
@@ -247,7 +276,7 @@ public partial class ResultPremiseTest
         Assert.True(DiagnosticCorpus.Check(source.Replace("    origin h.a outlives x\n", "    origin h.a outlives x\n    origin x outlives s\n", StringComparison.Ordinal)).Accepted);
     }
 
-    // SPEC 15.3.7 (PLAN G778): a recursive call's result premises are proven without the definition's own (resultPremiseExcluded), each
+    // SPEC 15.3.7 (PLAN G778): a recursive call's result premises are proven without the definition's own (DefinitionProves: without the rule Result), each
     // a request at the definition; each one the definition does not prove becomes an obligation of the call, which changes the Origin
     // state, so the next request rebuilds the definition's premise environment in place. Three nested layers give three such premises:
     // the call passing its inputs in order is valid, and its twin passing q for p needs q outlives p, which is unproven.
@@ -312,8 +341,10 @@ public partial class ResultPremiseTest
         var failure = Assert.Single(DiagnosticCorpus.Check(clause).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "local@ref"), (failure.Code, Text(clause, failure.Span)));
         Assert.Equal("requires the borrow local@ref outlives static, which is false", failure.Label);
-        Assert.Equal("declared", failure.Reason!.Single(x => x.Name == "source").Value);
-        Assert.Contains(failure.Related!, x => x.Role == "relation" && Text(clause, x.Span) == "origin p outlives static");
+        // The owner's O-835 (A) (SPEC 15.3.6): pin's clause makes p `static`, so the record is the argument's fit to it; a value call's fit
+        // relates no clause yet (class 4, PLAN row pending).
+        Assert.Equal("fit", failure.Reason!.Single(x => x.Name == "source").Value);
+        Assert.DoesNotContain(failure.Related ?? [], x => x.Role == "relation");
         Assert.True(DiagnosticCorpus.Check(written.Replace("func escape(x: ref/i32) -> ref/i32 during x", "func escape(x: ref/i32) -> i32", StringComparison.Ordinal)
             .Replace("    return pair.1\n", "    return pair.1@follow\n", StringComparison.Ordinal)).Accepted);
     }
@@ -378,6 +409,132 @@ public partial class ResultPremiseTest
         var refused = "contract Leaker\n    func leak(self: ref/Self, p: ref/i32, q: ref/i32) -> (Option<ref/(ref/i32 during (p and q)) during (p and q)>, ref/i32 during p)\n\n" + implementation + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(refused).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.IncompatibleContractImplementation_Kd), "Self is Leaker"), (error.Code, Text(refused, error.Span)));
+    }
+
+    // SPEC 15.3.7, 15.6.1, 15.3.3, 11.9.1 (PLAN G2223, G2229): a definition assumes its result Type well formed, its Types' clauses included,
+    // so a whole-contract comparison proves each such relation that the definition's other premises do not: a reference, a conformance's
+    // method, its getter, a component of the result and an equality's failing direction. The relation follows from the definition's own
+    // container (set-aside), from a premise of the requirement, or from the conforming Type's well-formedness (SPEC 8.6.3): its clauses, for
+    // an inherited implementation, alone or beside a premise of the requirement (mixed), or from what the conformance's own associated-Type
+    // bindings need, those that the Contract declaring the requirement declares or inherits (SPEC 8.6.1, 8.5.5; parent, parent-own): neither
+    // another conformance's, conditional or not (published-other, published-later, published-conditional), nor a child Contract's, which a
+    // use through the parent does not owe (child). A pair binder's layer is the layer its binding forms (SPEC 8.1.2; PLAN G2249: pair).
+    // Labels from SPEC before the runs:
+    // `artifacts/units/root-relations/rr1c1/labels.md`. Fail first: every `-i` row was accepted.
+    public static TheoryData<string, string, string> ComparedResultRows => new()
+    {
+        { "reference-i", PairClause + Stores + Reference(string.Empty), "UnprovenOriginContract_Kd: " + Converted },
+        { "reference-v", PairClause + Stores + Reference("    origin e outlives c\n"), string.Empty },
+        { "equality-i", "struct D {a, b}\n    origin a == b\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n" + Stores + Reference("    origin e outlives c\n"), "UnprovenOriginContract_Kd: " + Converted },
+        { "method-i", ClauseConformance(string.Empty, "d"), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "method-v", ClauseConformance("    origin a outlives b\n", "d"), string.Empty },
+        { "set-aside-v", ClauseConformance("    origin a outlives b\n", "b"), string.Empty },
+        { "inherited-v", Inheriting(Give, Gives, "    origin a outlives b\n", PairItem), string.Empty },
+        { "conforming-v", Inheriting(GiveSelf, Gives, "    origin a outlives b\n", string.Empty), string.Empty },
+        { "conforming-i", Inheriting(GiveSelf, Gives, string.Empty, string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "reverse-i", Inheriting(GiveSelf, Gives, "    origin b outlives a\n", string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "mixed-v", Mixed("    origin a outlives b\n"), string.Empty },
+        { "mixed-i", Mixed(string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "inferred-v", PairClause + Give + Publishing("    Self is K\n") + Gives, string.Empty },
+        { "published-v", PairClause + Give + Other(GiveSelf).Replace("contract L\n", string.Empty, StringComparison.Ordinal) + Publishing("    Self is K\n") + Gives + Other(Gives), string.Empty },
+        { "published-other-i", PairClause + Give + Other(GiveSelf) + Publishing("    Self is K\n    Self is L\n") + Gives + Other(Gives), "IncompatibleContractImplementation_Kd: Self is L" },
+        { "published-conditional-i", PairClause + Give + Other(GiveSelf) + Publishing("    Self is K when T is Copy\n    Self is L when T is Copy\n    public let t: T\n").Replace("struct S ", "struct S<T> ", StringComparison.Ordinal) + Gives + Other(Gives), "IncompatibleContractImplementation_Kd: Self is L when T is Copy" },
+        { "parent-v", PairClause + Give + Other(GiveSelf).Replace("contract L\n", "contract L: K\n", StringComparison.Ordinal) + Publishing("    Self is L\n") + Gives + Other(Gives), string.Empty },
+        { "parent-own-v", PairClause + Give + Other(GiveSelf).Replace("contract L\n", string.Empty, StringComparison.Ordinal) + "contract L: K\n" + Publishing("    Self is L\n") + Gives + Other(Gives), string.Empty },
+        { "child-i", PairClause + GiveSelf + Other(Give).Replace("contract L\n", "contract L: K\n", StringComparison.Ordinal) + Publishing("    Self is L\n") + Gives + Other(Gives), "IncompatibleContractImplementation_Kd: Self is L" },
+        { "child-v", PairClause + GiveSelf + Other(Give).Replace("contract L\n", "contract L: K\n", StringComparison.Ordinal) + Publishing("    origin a outlives b\n    Self is L\n") + Gives + Other(Gives), string.Empty },
+        { "published-later-i", PairClause + Give + Other(GiveSelf) + Publishing("    Self is L\n    Self is K\n") + Gives + Other(Gives), "IncompatibleContractImplementation_Kd: Self is L" },
+        { "conditional-i", PairClause + Give + Other(GiveSelf) + Publishing("    Self is K when T is Copy\n    Self is L\n    public let t: T\n").Replace("struct S ", "struct S<T> ", StringComparison.Ordinal) + Gives + Other(Gives), "IncompatibleContractImplementation_Kd: Self is L" },
+        { "unpublished-i", PairClause + GiveSelf + Publishing("    Self is K\n") + Gives, "IncompatibleContractImplementation_Kd: Self is K" },
+        { "getter-i", GetterConformance(string.Empty), "IncompatibleContractImplementation_Kd: Self is Src" },
+        { "getter-v", GetterConformance("    origin a outlives b\n"), string.Empty },
+        { "inherited-getter-v", InheritedGetter("    origin a outlives b\n"), string.Empty },
+        { "inherited-getter-i", InheritedGetter(string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "pair-i", PairReference("Option<s0/(ref/i32 during a) during z>", "Option<ref/(ref/i32 during b) during q>", string.Empty), "UnprovenOriginContract_Kd: *" },
+        { "pair-v", PairReference("Option<s0/(ref/i32 during a) during z>", "Option<ref/(ref/i32 during b) during q>", "    origin b outlives e\n"), string.Empty },
+        { "pair-below-i", PairReference("Option<ref/(s0/(ref/i32 during a) during z) during y>", "Option<ref/(ref/(ref/i32 during b) during q) during q>", string.Empty), "UnprovenOriginContract_Kd: *" },
+        { "pair-below-v", PairReference("Option<ref/(s0/(ref/i32 during a) during z) during y>", "Option<ref/(ref/(ref/i32 during b) during q) during q>", "    origin b outlives e\n"), string.Empty },
+        { "pair-inherited-i", PairInherited("Option<s/(ref/i32 during a) during b>", string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "pair-inherited-v", PairInherited("Option<s/(ref/i32 during a) during b>", "    origin a outlives b\n"), string.Empty },
+        { "pair-stored-inherited-i", PairInherited("Option<ref/(s/i32 during a) during b>", string.Empty), "IncompatibleContractImplementation_Kd: Self is K" },
+        { "pair-stored-inherited-v", PairInherited("Option<ref/(s/i32 during a) during b>", "    origin a outlives b\n"), string.Empty },
+    };
+
+    [Theory]
+    [MemberData(nameof(ComparedResultRows))]
+    public void AComparisonProvesTheResultItsImplementationAssumes(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 8.6.3, 15.3.7 (owner O-882, O-885): a conformance's solve reads the implementation's inputs as written, each binder at its own
+    // signature's clauses (G801), and their well-formedness over the requirement's Type parameters, so a method Type parameter's owned atom
+    // below a layer (PLAN G2134) is the required input's, whose well-formedness the comparison assumes: cf-plain-v's identical signature
+    // conforms, as with `T is Owned` (cf-own-v) and a projection (cf-proj-v) on both sides. An implementation's own Constraint that no
+    // premise of the requirement gives keeps the conformance's Constraint record (cf-where-i, cf-wnot-i: 8.6.3's Constraints row). Controls:
+    // the Contract's own Type parameter, one binder on both sides (cf-tl-v), a per-call layer (cf-gen2-v) and no layer (cf-nob-v).
+    [Theory]
+    [InlineData("cf-plain-v", "contract C\n    func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b, y: ref/i32) -> ref/i32 during b\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b, y: ref/i32) -> ref/i32 during b\n        return a\n", "")]
+    [InlineData("cf-where-i", "contract C\n    func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b, y: ref/i32) -> ref/i32 during b\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b, y: ref/i32) -> ref/i32 during b\n        T is ref/i32 during y\n        return a\n", "UnprovenConstraint_Kd: Self is C")]
+    [InlineData("cf-wnot-i", "contract C\n    func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b, y: ref/i32) -> ref/i32 during b\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b, y: ref/i32) -> ref/i32 during b\n        T is Owned\n        return a\n", "UnprovenConstraint_Kd: Self is C")]
+    [InlineData("cf-own-v", "contract C\n    func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b) -> ref/i32 during b\n        T is Owned\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b) -> ref/i32 during b\n        T is Owned\n        return a\n", "")]
+    [InlineData("cf-proj-v", "contract K\n    associate X\ncontract C\n    func m<T>(self: ref/Self, t: Option<ref/T.(K).X during b>, a: ref/i32 during b) -> ref/i32 during b\n        T is K\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: Option<ref/T.(K).X during b>, a: ref/i32 during b) -> ref/i32 during b\n        T is K\n        return a\n", "")]
+    [InlineData("cf-tl-v", "contract C<T>\n    func m(self: ref/Self, t: Option<ref/T during b>, a: ref/i32 during b) -> ref/i32 during b\nstruct S<U>\n    Self is C<U>\n    public init() => ()\n    public func m(self: ref/Self, t: Option<ref/U during b>, a: ref/i32 during b) -> ref/i32 during b\n        return a\n", "")]
+    [InlineData("cf-gen2-v", "contract C\n    func m<T>(self: ref/Self, t: ref/T, a: ref/i32 during b) -> ref/i32 during b\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: ref/T, a: ref/i32 during b) -> ref/i32 during b\n        return a\n", "")]
+    [InlineData("cf-nob-v", "contract C\n    func m<T>(self: ref/Self, t: Option<T>, a: ref/i32 during b) -> ref/i32 during b\nstruct S\n    Self is C\n    public init() => ()\n    public func m<T>(self: ref/Self, t: Option<T>, a: ref/i32 during b) -> ref/i32 during b\n        return a\n", "")]
+    public void AConformanceSolvesUnderTheRequirementsTypeParameters(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 10.7, 8.6.3 (owner O-885; F1 of F's (C) check): a reference's comparison (ContractFits) reads each input's well-formedness over
+    // its member, already the image under the reference's Type arguments, with no second application: `f<U, T>` within `f<T, U>` is never
+    // substituted back. fs-swaprn-i keeps 7.7.4's Owned record (one more application gave UnprovenOriginContract_Kd in its place); with
+    // `T is Owned` and `U is Owned` fs-swap-v and fs-swapr-v fit, and fs-swapr-i's result is not proven (no premise gives b outlives a).
+    [Theory]
+    [InlineData("fs-swap-v", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> i32\n    T is Owned\n    U is Owned\n    let g: (ref/U during b, ref/T during a) -> i32 = f<U, T>\n    return 0\n", "")]
+    [InlineData("fs-swapr-v", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> ref/T during a\n    T is Owned\n    U is Owned\n    let g: (ref/U during b, ref/T during a) -> ref/U during b = f<U, T>\n    return x\n", "")]
+    [InlineData("fs-swapr-i", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> ref/T during a\n    T is Owned\n    U is Owned\n    let g: (ref/U during b, ref/T during a) -> ref/U during a = f<U, T>\n    return x\n", "UnprovenOriginContract_Kd: let g: (ref/U during b, ref/T during a) -> ref/U during a = f<U, T>")]
+    [InlineData("fs-swaprn-i", "func f<T, U>(x: ref/T during a, y: ref/U during b) -> ref/T during a\n    let g: (ref/U during b, ref/T during a) -> ref/U during b = f<U, T>\n    return x\n", "UnprovenConstraint_Kd: let g: (ref/U during b, ref/T during a) -> ref/U during b = f<U, T>")]
+    public void AReferenceReadsItsInputsUnderItsTypeArgumentsOnce(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 8.1.2, 8.6.3 (PLAN G2249): a layer that a pair's binding formed and the same layer as written are two parts, whose rows rest on
+    // other premises (WellFormedPremise.ByBinding): the answer does not depend on which of them the result Type names first.
+    [Fact]
+    public void APairsLayerAndTheWrittenOneAreTwoPartsInEitherOrder()
+    {
+        const string Bound = "s/(ref/(ref/i32 during a) during b) during b";
+        const string Written = "ref/(ref/i32 during a) during b";
+        const string Stored = "ref/(ref/i32 during self) during self";
+        Assert.Equal(Records(Bound, Written, $"ref/({Stored}) during self, {Stored}"), Records(Written, Bound, $"{Stored}, ref/({Stored}) during self"));
+
+        static string[] Records(string first, string second, string required)
+            => CompilationTestHelper.RecordsAtLines(PairInherited($"Option<({first}, {second})>", "    origin a outlives b\n").Replace($"Option<{Stored}>", $"Option<({required})>", StringComparison.Ordinal) + Main);
+    }
+
+    // The record names the clause's relation, an equality's failing direction (DIAGNOSTICS; PLAN G1084's result half).
+    [Fact]
+    public void AResultClausesFailureNamesItsRelation()
+    {
+        foreach (var (clause, premise, label) in new[]
+        {
+            ("origin a outlives b", string.Empty, "the result's well-formedness requires e outlives c, which is not proven"),
+            ("origin a == b", "    origin e outlives c\n", "the result's well-formedness requires c outlives e, which is not proven"),
+        })
+        {
+            var error = Assert.Single(DiagnosticCorpus.Check(PairClause.Replace("origin a outlives b", clause, StringComparison.Ordinal) + Stores + Reference(premise) + Main).Diagnostics);
+            Assert.Equal((nameof(DiagnosticCode.UnprovenOriginContract_Kd), label), (error.Code, error.Label));
+        }
+    }
+
+    // SPEC 15.3.7 (PLAN G1084's input half): a reference's comparison that fails an input's clause, here `s.m outlives s.n` read as
+    // `h.m outlives h.n` with h's Origins only equal to t's, is the comparison's record, as the result's is; never an internal error.
+    [Fact]
+    public void AnInputClausesFailureIsTheComparisonsRecord()
+    {
+        const string Source = "struct Two {m, n}\n    origin m outlives n\n    public let x: ref/i32 during m\n    public let y: ref/i32 during n\n" +
+            "func pickt(r: Two{s}, v: ref/i32 during s.m) -> ref/i32 during s.n\n    return v\n" +
+            "func k(t: Two, o: ref/i32 during b) -> i32\n    let f: (Two{h}, ref/i32 during b) -> ref/i32 during t.n = pickt\n        origin h.m == t.m\n" +
+            "        origin h.n == t.n\n    return 0\n" + Main;
+        var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.UnprovenOriginContract_Kd), "pickt"), (error.Code, Text(Source, error.Span))); // At the reference (8:63).
     }
 
     // SPEC 15.3.6, 15.6.1: a meet at the longer end of a fit is decomposed; the record names its failing operand, and either a premise
@@ -602,41 +759,41 @@ public partial class ResultPremiseTest
         Assert.Equal(records, DiagnosticCorpus.Check(text).Diagnostics.Select(x => $"{x.Code}|{Text(text, x.Span)}|{x.Label}"));
     }
 
-    // SPEC 15.6.1, 15.2.3, 15.6.4 step 3 (DECISIONS BU-73's amendment, R7-O3 O3-B2, F's rulings O3-24, O3-27): a definition's result premise
-    // holds a held Function Type's fixed Origins, but no call carries that part yet (WellFormedPremises.EnterStored, PLAN's O3-B2 issue), so
-    // a row they form at the result Type that the definition's premises without that part do not prove is the located Unsupported_Kd at the
-    // written borrow layer (HeldResult; dev: UnprovenOriginRelation_Kd there, a Language record on a valid definition), and no program is
-    // accepted on that part: sres_fix, sres_use, leak_mk, ret_mk (valid) the limit only; call_ok (valid) and call_bad, leak_use, ret_use
-    // (invalid, SPEC 15.6.4 step 3) rejected by mk's limit, beside A5's Loan record where the borrow is retained; sres_bad keeps its own
-    // record at `g`. Every other part of the result premise, which the calls carry, proves such a row: tw_pair's second component stores b
-    // below q (valid, accepted), and so does tw_a1's element, the same part met inside and outside the held Function Type in one walk (F's
-    // ruling O3-29 C1). The controls without a Function Type, and the input premise (in_prem, in_prem_bad), are unchanged. A row the limit
-    // could hide stays a Judgment row and keeps its record beside the limit (F's ruling O3-30, the Middle's C-571 twins): h_nres_fixed_bad's
-    // nested result is judged where it occurs (SPEC 15.3.4), and s_local_hide's local Type is not assumed (SPEC 15.3.3, 15.6.1).
+    // SPEC 15.6.1, 15.2.3, 15.6.4 step 3 (DECISIONS BU-73's amendment, R7-O3 O3-27; PLAN G1337, RR-1 c2 commit 4): a definition's result
+    // premise holds a held Function Type's fixed Origins, a premise of its body, which every use proves: each call its instantiated result's
+    // held part, and each whole-contract comparison the implementation's (ContractRelations.OweResult). So each row is its _ctl twin's:
+    // sres_fix, sres_use, leak_mk, ret_mk and call_ok (valid) are accepted; call_bad, leak_use and ret_use (invalid, SPEC 15.6.4 step 3)
+    // keep the call's own records; sres_bad keeps its record at `g`. tw_pair's second component and tw_a1's element store b below q (valid,
+    // accepted; F's ruling O3-29 C1). The controls without a Function Type and the input premise (in_prem, in_prem_bad) are unchanged.
+    // h_nres_fixed_bad's nested result is judged where it occurs (SPEC 15.3.4), and s_local_hide's local Type is not assumed (SPEC 15.3.3,
+    // 15.6.1). rp_conv and rp_con are invalid (the result premise needs o outlives e, b outlives e): the conversion's and the conformance's
+    // comparison owe the held part (UnprovenOriginContract_Kd, IncompatibleContractImplementation_Kd).
     [Theory]
-    [InlineData(HeldFixed + "    return .None\n\n", HeldLimit)] // sres_fix
-    [InlineData(HeldFixed + "    let r: ref/i32 during q = b\n    return .None\n\n", HeldLimit)] // sres_use: the premise decides the initializer
+    [InlineData(HeldFixed + "    return .None\n\n")] // sres_fix
+    [InlineData(HeldFixed + "    let r: ref/i32 during q = b\n    return .None\n\n")] // sres_use: the premise decides the initializer
     [InlineData(StoredFixed + "    return .None\n\n")] // sres_fix_ctl
     [InlineData(StoredFixed + "    let r: ref/i32 during q = b\n    return .None\n\n")] // sres_use_ctl
     [InlineData("func mk(b: ref/i32, q: ref/i32) -> (Option<ref/((ref/i32 during b) -> i32) during q>, Option<ref/(ref/i32 during b) during q>)\n    return (.None, .None)\n\n")] // tw_pair
     [InlineData("func mk(b: ref/i32, q: ref/i32) -> Option<ref/(((ref/i32 during b) -> i32), ref/i32 during b) during q>\n    return .None\n\n")] // tw_a1
-    [InlineData("func mk(b: ref/i32, q: ref/i32, g: ref/((ref/i32 during b) -> i32)) -> Option<ref/((ref/i32 during b) -> i32) during q>\n    return .Some(g)\n\n", HeldLimit, Unproven + "g|requires g outlives q, which is not proven")] // sres_bad
-    [InlineData("func mk(b: ref/i32, c: ref/i32, q: ref/i32) -> Option<ref/(() -> ref/(ref/i32 during b) during c) during q>\n    return .None\n\n", nameof(DiagnosticCode.Unsupported_Kd) + "|ref/(() -> ref/(ref/i32 during b) during c) during q|", Unproven + "ref/(ref/i32 during b) during c|requires b outlives c, which is not proven")] // h_nres_fixed_bad
-    [InlineData("func mk(b: ref/i32, q: ref/i32, x: ref/i32) -> Option<ref/((ref/i32 during b) -> i32) during q>\n    let g: Option<ref/((ref/i32 during x) -> i32) during q> = .None\n    return .None\n\n", HeldLimit, Unproven + "ref/((ref/i32 during x) -> i32) during q|requires x outlives q, which is not proven")] // s_local_hide
+    [InlineData("func mk(b: ref/i32, q: ref/i32, g: ref/((ref/i32 during b) -> i32)) -> Option<ref/((ref/i32 during b) -> i32) during q>\n    return .Some(g)\n\n", Unproven + "g|requires g outlives q, which is not proven")] // sres_bad
+    [InlineData("func mk(b: ref/i32, c: ref/i32, q: ref/i32) -> Option<ref/(() -> ref/(ref/i32 during b) during c) during q>\n    return .None\n\n", Unproven + "ref/(ref/i32 during b) during c|requires b outlives c, which is not proven")] // h_nres_fixed_bad
+    [InlineData("func mk(b: ref/i32, q: ref/i32, x: ref/i32) -> Option<ref/((ref/i32 during b) -> i32) during q>\n    let g: Option<ref/((ref/i32 during x) -> i32) during q> = .None\n    return .None\n\n", Unproven + "ref/((ref/i32 during x) -> i32) during q|requires x outlives q, which is not proven")] // s_local_hide
     [InlineData("func f(b: ref/i32, q: ref/i32, g: ref/((ref/i32 during b) -> i32) during q) -> ref/i32 during q\n    return b\n\n")] // in_prem: the input's premise b outlives q
     [InlineData("func f(b: ref/i32, q: ref/i32, g: ref/(ref/i32 during b) during q) -> ref/i32 during q\n    return b\n\n")] // in_prem_ctl
     [InlineData("func f(b: ref/i32, q: ref/i32, g: ref/((ref/i32) -> i32) during q) -> ref/i32 during q\n    return b\n\n", Unproven + "b|requires b outlives q, which is not proven")] // in_prem_bad: per-call Origins relate nothing
-    [InlineData(HeldFixed + "    return .None\n\nfunc use(x: ref/i32) -> i32\n    let local: i32 = 1\n    let o = mk(local@ref, x)\n    return 0\n\n", HeldLimit)] // call_ok: mk's limit
+    [InlineData(HeldFixed + "    return .None\n\nfunc use(x: ref/i32) -> i32\n    let local: i32 = 1\n    let o = mk(local@ref, x)\n    return 0\n\n")] // call_ok: mk's limit
     [InlineData(StoredFixed + "    return .None\n\nfunc use(x: ref/i32) -> i32\n    let local: i32 = 1\n    let o = mk(local@ref, x)\n    return 0\n\n")] // call_ok_ctl
-    [InlineData(HeldFixed + "    return .None\n\nfunc use(x: ref/i32) -> Option<ref/((ref/i32 during x) -> i32) during x>\n    let local: i32 = 1\n    return mk(local@ref, x)\n\n", HeldLimit)] // call_bad: mk's limit
+    [InlineData(HeldFixed + "    return .None\n\nfunc use(x: ref/i32) -> Option<ref/((ref/i32 during x) -> i32) during x>\n    let local: i32 = 1\n    return mk(local@ref, x)\n\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|mk(local@ref, x)|requires the borrow local@ref outlives x, which is false")] // call_bad: mk's limit and call_bad_ctl's record
     [InlineData(StoredFixed + "    return .None\n\nfunc use(x: ref/i32) -> Option<ref/(ref/i32 during x) during x>\n    let local: i32 = 1\n    return mk(local@ref, x)\n\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|mk(local@ref, x)|requires the borrow local@ref outlives x, which is false")] // call_bad_ctl: the return's fit itself
-    [InlineData(HeldLeak, HeldLimit)] // leak_mk: the premise decides the store
-    [InlineData(HeldLeak + LeakUse, HeldLimit, Loan + "let local: i32 = 41|")] // leak_use
+    [InlineData(HeldLeak)] // leak_mk: the premise decides the store
+    [InlineData(HeldLeak + LeakUse, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|mk(local@ref, x, arr@uniq)|requires the borrow local@ref outlives x, which is false")] // leak_use: and leak_use_ctl's
     [InlineData(StoredLeak + StoredLeakUse, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|mk(local@ref, x, arr@uniq)|requires the borrow local@ref outlives x, which is false")] // leak_use_ctl
-    [InlineData(HeldPair, HeldLimit)] // ret_mk: the premise decides the return
-    [InlineData(HeldPair + PairUse, HeldLimit, Loan + "let local: i32 = 41|")] // ret_use
+    [InlineData(HeldPair)] // ret_mk: the premise decides the return
+    [InlineData(HeldPair + PairUse, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|t.1|requires the borrow local@ref outlives x, which is false")] // ret_use: and ret_use_ctl's
     [InlineData(StoredPair + PairUse, Loan + "let local: i32 = 41|", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) + "|t.1|requires the borrow local@ref outlives x, which is false")] // ret_use_ctl
-    public void AHeldFunctionTypeInADefinitionsResultIsTheLocatedLimit(string program, params string[] records)
+    [InlineData("func mk(v: ref/i32 during b, q: ref/i32) -> (Option<ref/((ref/i32 during b) -> i32) during q>, ref/i32 during q) => (.None, v)\n\nfunc k(o: ref/i32, e: ref/i32, g: ref/i32) -> i32\n    origin g outlives o\n    origin g outlives e\n    let f: (ref/i32 during o, ref/i32 during e) -> (Option<ref/((ref/i32 during g) -> i32) during e>, ref/i32 during e) = mk\n    return 0\n\n", nameof(DiagnosticCode.UnprovenOriginContract_Kd) + "|mk|the result requires (o and e and g) outlives e, which is not proven")] // rp_conv: the conversion's record
+    [InlineData("contract M\n    func mk(self: ref/Self, v: ref/i32 during b, q: ref/i32 during e, y: ref/i32 during g) -> (Option<ref/((ref/i32 during g) -> i32) during e>, ref/i32 during e)\n        origin g outlives b\n\nstruct H\n    Self is M\n    public init() => ()\n    public func mk(self: ref/Self, v: ref/i32 during c, q: ref/i32 during d, y: ref/i32) -> (Option<ref/((ref/i32 during c) -> i32) during d>, ref/i32 during d) => (.None, v)\n\n", nameof(DiagnosticCode.IncompatibleContractImplementation_Kd) + "|Self is M|")] // rp_con: the conformance's record
+    public void AHeldFunctionTypeInADefinitionsResultIsAPremiseEachUseProves(string program, params string[] records)
     {
         var text = program + Main;
         Assert.Equal(records, DiagnosticCorpus.Check(text).Diagnostics.Select(x => $"{x.Code}|{Text(text, x.Span)}|{x.Label}"));
@@ -703,6 +860,46 @@ public partial class ResultPremiseTest
         AssertOneRecordAtTheValue(ResultOnly + "func run(x: ref/i32) -> ref/i32 during x\n    let local: i32 = 99\n    let pair = f(local@ref)\n    return pair.1\n" + Main);
     }
 
+    // SPEC 15.6.1, 15.6.5, 8.15.2 (PLAN G1945, G503; DECISIONS R7-M358): a definition assumes its result's pair layer well formed in the
+    // layer's borrow cases, as an input's (WellFormedLayer): `Option<s/(ref/i32 during q) during static>` gives `q outlives static` where s
+    // is ref, so the result Type has no record (decl, every, method, nested, and a pair target's own layer: pair-target, X-5 N3's H0) and
+    // need's case proof reads it (slot). It is no premise of a case without the slot (every-i: e's Type needs it where s is owner), nor of
+    // another Origin (slot-i: r2's), nor of the body's return (pair-target-i: `b outlives a`). A call's retention environment reads it by
+    // the same walk (RetentionPremises): owner, ref and a caller's pair binder are accepted, and a write under the retained shared Loan
+    // (keep-owner-i) and a finite Origin at `static` (keep-ref-i) keep their records. A comparison assumes its required result alike
+    // (AddRequiredPremises): required's Origin contract is proven, leaving its conversion's own failure (SPEC 7.7.4: the inherited `s2/i32`
+    // is not Owned) and its annotation's (15.6.1), and required-i's is not (its required result gives `p outlives p`). A plain layer
+    // (plain) and a Closure literal's written result (closure-i, judged where it occurs, SPEC 15.3.4) are unchanged. Labels from SPEC
+    // before the runs: `artifacts/units/rs-6h/labels.md`, `x5-n3/probes.txt`. Fail first: every row but plain and closure-i had a record at
+    // the result Type (UnprovenOriginRelation_Kd), a removed false record on slot-i, every-i, pair-target-i, keep-owner-i, keep-ref-i and
+    // required-i.
+    public static TheoryData<string, string, string> PairLayerRows => new()
+    {
+        { "slot", NeedsSlot + "func f<s/T>(q: ref/i32, r: ref/i32) -> Option<s/(ref/i32 during q) during static>\n" + SlotBounds, string.Empty },
+        { "slot-i", NeedsSlot + "func f<s/T>(q: ref/i32, r: ref/i32, r2: ref/i32) -> Option<s/(ref/i32 during r2) during static>\n" + SlotBounds, "UnprovenConstraint_Kd: need(h@move)" },
+        { "decl", PairResult, string.Empty },
+        { "every", "func f<s/T>(q: ref/i32) -> Option<s/(ref/i32 during q) during static>\n    s is ref\n    let e: Option<ref/(ref/i32 during q) during static> = .None\n    return .None\n", string.Empty },
+        { "every-i", "func f<s/T>(q: ref/i32) -> Option<s/(ref/i32 during q) during static>\n    s is owner or ref\n    let e: Option<ref/(ref/i32 during q) during static> = .None\n    return .None\n", "UnprovenOriginRelation_Kd: let e: Option<ref/(ref/i32 during q) during static> = .None" },
+        { "method", "struct M\n    public init() => ()\n    public func m<s/T>(self: ref/Self, q: ref/i32) -> Option<s/(ref/i32 during q) during static>\n        s is owner or ref\n        return .None\n", string.Empty },
+        { "nested", "func f() -> i32\n    func g<s/T>(q: ref/i32) -> Option<s/(ref/i32 during q) during static>\n        s is owner or ref\n        return .None\n    return 0\n", string.Empty },
+        { "pair-target", "func run<m/T>(value: m/(ref/i32 during b) during c) -> m/(ref/i32 during a) during c\n    m is owner or ref\n    origin b outlives a\n    return value@move\n", string.Empty },
+        { "pair-target-i", "func run<m/T>(value: m/(ref/i32 during b) during c) -> m/(ref/i32 during a) during c\n    m is owner or ref\n    return value@move\n", "UnprovenOriginRelation_Kd: return value@move" },
+        { "keep-owner", Keeps + "func k() -> i32\n    var x: i32 = 1\n    let r = f<owner/i32>(x@ref)\n    let y = x\n    use1(r)\n    return y\n", string.Empty },
+        { "keep-owner-i", Keeps + "func k() -> i32\n    var x: i32 = 1\n    let r = f<owner/i32>(x@ref)\n    x = 2\n    use1(r)\n    return 0\n", "ComparisonLoanConflict_Kd: x = 2" },
+        { "keep-ref", Keeps + "func k(g: ref/i32 during static) -> i32\n    let r = f<ref/i32>(g)\n    use1(r)\n    return 0\n", string.Empty },
+        { "keep-ref-i", Keeps + "func k() -> i32\n    var x: i32 = 1\n    let r = f<ref/i32>(x@ref)\n    use1(r)\n    return 0\n", "UnsatisfiedOriginRelation_Kd: let r = f<ref/i32>(x@ref)" },
+        { "keep-pair", Keeps + "func k<s2/U>(z: s2/U, g: ref/i32 during static) -> i32\n    s2 is owner or ref\n    let r = f<s2/i32>(g)\n    use1(r)\n    return 0\n", string.Empty },
+        { "required", Required + "    let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during static> = impl<s2/i32>\n    return 0\n", "UnprovenOriginRelation_Kd: let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during static> = impl<s2/i32> | UnprovenConstraint_Kd: let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during static> = impl<s2/i32>" },
+        { "required-i", Required + "    let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during p> = impl<s2/i32>\n    return 0\n", "UnprovenOriginContract_Kd: let h: (ref/i32 during p) -> Option<s2/(ref/i32 during p) during p> = impl<s2/i32>" },
+        { "plain", "func need<T>(t: T) -> ()\n    T is Owned\nfunc f(q: ref/i32) -> Option<ref/(ref/i32 during q) during static>\n    need(q)\n    return .None\n", string.Empty },
+        { "closure-i", "func f<s/T>(q: ref/i32) -> i32\n    s is owner or ref\n    let k = func [] () -> Option<s/(ref/i32 during q) during static> => .None\n    return 0\n", "UnprovenOriginRelation_Kd: let k = func [] () -> Option<s/(ref/i32 during q) during static> => .None" },
+    };
+
+    [Theory]
+    [MemberData(nameof(PairLayerRows))]
+    public void ADefinitionAssumesItsResultsPairLayerInItsBorrowCases(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData(0)]
@@ -734,6 +931,53 @@ public partial class ResultPremiseTest
         => Assert.Equal(
             [(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "let local: i32 = 99", null), (nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "pair.1", "requires the borrow local@ref outlives x, which is false")],
             DiagnosticCorpus.Check(escape).Diagnostics.Select(x => (x.Code, Text(escape, x.Span), x.Label)));
+
+    private static string Reference(string clause)
+        => "func k(p: ref/i32 during e, o: ref/i32 during c) -> i32\n" + clause + "    " + Converted + "\n    return 0\n";
+
+    private static string ClauseConformance(string clause, string item)
+        => PairClause + Give + Slots + clause + $"    Self is K\n    associate K.Item is Option<D{{t}}>\n        origin t.a == a\n        origin t.b == {item}\n" + SlotFields +
+            "    public func give(self: ref/Self) -> Option<D{r}>\n        origin r.a == a\n        origin r.b == b\n        return .None\n";
+
+    private static string Inheriting(string contract, string member, string clause, string item)
+        => PairClause + contract + "open struct Base {a, b}\n" + PairFields + "    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n" + member +
+            "struct S {a, b}: Base{h}\n    origin h.a == a\n    origin h.b == b\n" + clause + "    Self is K\n" + item + "    public init(x: ref/i32 during a, y: ref/i32 during b) : base(x, y) => ()\n";
+
+    private static string Mixed(string clause)
+        => Inheriting(
+            "contract K\n    associate Item\n    func give(self: ref/Self, s: uniq/(ref/i32 during q), p: ref/Self.Item during q) -> Option<D{t}>\n        origin t.a == t.b\n        origin self outlives t.a\n        origin q outlives t.b\n",
+            "    public func give(self: ref/Self, s: uniq/(ref/i32 during q), p: ref/(ref/i32 during b) during q) -> Option<D{r}>\n        origin r.a == a\n        origin r.b == q\n        return .None\n",
+            clause,
+            "    associate K.Item is ref/i32 during b\n");
+
+    private static string InheritedGetter(string clause)
+        => Inheriting(
+            "contract K\n    property value: Option<ref/(ref/i32 during self) during self> has get\n",
+            "    public computed value: Option<ref/(ref/i32 during a) during b>\n        get() -> Option<ref/(ref/i32 during a) during b> => .None\n",
+            clause,
+            string.Empty);
+
+    private static string PairReference(string result, string required, string clause)
+        => "func pick<s0/S0>(v: ref/i32 during a, p: uniq/(ref/i32 during z)) -> " + result + "\n    s0 is ref or uniq\n    p@follow = v\n    return .None\n" +
+            "func k(o: ref/i32 during b, p: uniq/(ref/i32 during e), m: ref/i32 during q)\n    origin b outlives q\n    origin e outlives q\n" + clause +
+            $"    let g: (ref/i32 during b, uniq/(ref/i32 during e)) -> {required} = pick<ref/i32 during static>\n";
+
+    private static string PairInherited(string result, string clause)
+        => Inheriting(
+            "contract K\n    func give(self: ref/Self) -> Option<ref/(ref/i32 during self) during self>\n",
+            $"    public func give(self: ref/Self) -> {result} => .None\n",
+            clause,
+            string.Empty).Replace("Base {a, b}\n", "Base<s/T> {a, b}\n    s is ref or uniq\n", StringComparison.Ordinal).Replace("Base{h}", "Base<ref/i32 during static>{h}", StringComparison.Ordinal);
+
+    private static string Other(string text) => text.Replace("K", "L", StringComparison.Ordinal).Replace("give", "other", StringComparison.Ordinal);
+
+    private static string Publishing(string conformances) => "struct S {a, b}\n" + conformances + PairFields;
+
+    private static string GetterConformance(string clause)
+        => "contract Src\n    associate Item\n    property value: Self.Item has get\n" + Slots + clause +
+            "    Self is Src\n    associate Src.Item is (Option<ref/(ref/i32 during a) during d>, ref/i32 during b)\n" + SlotFields +
+            "    public computed value: (Option<ref/(ref/i32 during a) during b>, ref/i32 during b)\n" +
+            "        get() -> (Option<ref/(ref/i32 during a) during b>, ref/i32 during b) => (.None, self.x)\n";
 
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;
 }

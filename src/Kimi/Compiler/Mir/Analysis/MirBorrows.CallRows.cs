@@ -13,7 +13,7 @@ namespace Kimi.Compiler.Mir;
 // slots' operand positions (slotPositions) and the outputs the call writes only where their receiver refers to (its referent stores,
 // CallRetention.ReferentStores, by position); Retaining, the CallRetention of a callee's contract; Broken, a Value call whose declared
 // signature does not number its operands.
-// - A callee's contract: its records, slots to positions (Position: a Closure callee's input 0, its call receiver, at the callee operand,
+// - A callee's contract: its records, slots to positions (Position: a Closure's or Callable-bounded callee's input 0, its call receiver, at the callee operand,
 //   position call.Count, where TyCtxt.HasReceiverInput says the contract has it; every other slot as MirCallee.Position maps it), and an
 //   intrinsic's Value for the operand the builder adds beyond its declaration. The records and the referent stores map through the one
 //   Position.
@@ -25,11 +25,12 @@ namespace Kimi.Compiler.Mir;
 // - P9 (SPEC 7.2.3, R4-M93): a default template's call keeps each input's Content in its untied result: its inputs are the prologue's
 //   shared borrows of the slots, and each input's Content, its slot's value, reaches the result; no store (the omitting call's own
 //   records apply the default's raw stores, SPEC 7.2.3, 5.2.1 Retained dependencies; R4-M116 PQ-5).
-// Invariants: a CallRetention.Limit, a genuine limit (Binding's storage bounds), retains nothing the stratum follows;
+// Invariants: a CallRetention.Limit, a genuine limit (Binding's storage bounds), or CallRetention.Unsupported (a Limited premise table,
+// DECISIONS R7-M306), retains nothing the stratum follows;
 // a Deep contract's rows (CallRetention.IsDeep, a part past a walk's bound beside them) are planned as any rows, a lower bound;
 // another terminator, an intrinsic without a declaration and a default template's call have no CallRetention.
 // Must not read a state or apply a record (MirBorrows.Calls), derive retention (TyCtxt.Retains) or record a problem: the checks record the
-// Limit and the Deep part as OwnershipDepthLimit_Kd at the call (R4-M51, R4-M153, MirBorrows.Locations).
+// Limit and the Deep part as OwnershipDepthLimit_Kd at the call (R4-M51, R4-M153, MirBorrows.Locations), Unsupported as Unsupported_Kd.
 internal sealed partial class MirBorrows
 {
     private RetentionKind[] resultKinds = []; // A Call's result kinds by operand position (Planned).

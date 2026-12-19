@@ -12,7 +12,7 @@ Resolution first checks that the committed function group satisfies the paramete
 2. Match arguments to parameters and record the defaults used ([§10.1.1](#1011-argument-matching)).
 3. Infer Type arguments from the receiver and the arguments, including call-signature matching ([§10.8](#108-generic-argument-inference)).
 4. Let an independently known expected result Type fill the remaining Type arguments, without changing fixed ones.
-5. After substitution, check the argument adaptations ([§10.2](#102-common-adaptation)), including the Copy proof a bare Place's by-value acquisition needs ([§3.5](03-types-and-values.md#35-copy-and-move)), the Constraints and any conditional-member premises ([§7.5](07-functions-and-callable-values.md#75-function-constraints), [§8.8](08-generics-constraints-and-contracts.md#88-conditional-conformance)).
+5. After substitution, check the argument adaptations ([§10.2](#102-common-adaptation)), including the Copy proof a bare Place's by-value acquisition needs ([§3.5](03-types-and-values.md#35-copy-and-move)), the Constraints and any conditional-member premises ([§7.5](07-functions-and-callable-values.md#75-function-constraints), [§8.8](08-generics-constraints-and-contracts.md#88-conditional-conformance)). Where a Semantics case fixes an Origin of the substitution, the check is made at each admitted case's value ([§8.15.2](08-generics-constraints-and-contracts.md#8152-semantics-cases)).
 6. With an expected result, reject a candidate whose result the use position cannot admit ([§10.3](#103-expected-results)).
 
 Arguments are checked by their kind ([§10.5.1](#1051-argument-kinds)): an independently typable argument is typed once for every candidate, and an argument checked against the expected Type is checked at each remaining candidate's expected Type, as that section states.
@@ -28,6 +28,39 @@ func keep<T>(value: T, tag: i32 = 0) -> () => ()
 func store(view: ref/i32)
     keep(view)     // The first is strictly best (fewer defaults); Error: T is Owned is not proven.
     keep(view, 1)  // The second: the only candidate with two parameters.
+```
+
+```kimi
+contract Eats<A>
+    func eat(self: ref/Self, a: A) -> i32
+
+func pick<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q
+    s2 is owner or ref
+    U is Eats<ref/i32 during q>
+    return $abort("no")
+
+func everyCase<s/T>(p: ref/i32 during static, x: s/T during o) -> i32
+    s is owner or ref
+    T is Eats<ref/i32 during o>
+    let t = pick<s/T>(x@move, p)      // Error: where s is owner, q is static, and T is Eats<ref/i32 during static> is not proven.
+    let w: ref/i32 during o = t
+    return 0
+
+func pickNot<s2/U>(a: s2/U during q, b: ref/i32 during q) -> ref/i32 during q
+    s2 is owner or ref
+    U is not Eats<ref/i32 during q>
+    return $abort("no")
+
+func pickNot<s2/U>(a: s2/U during q, b: ref/i32 during q, tag: i32 = 0) -> ref/i32 during q
+    s2 is owner or ref
+    return $abort("no")
+
+func conjunction<s/T>(p: ref/i32 during static, x: s/T during o) -> i32
+    s is owner or ref
+    T is Eats<ref/i32 during o>
+    let t = pickNot<s/T>(x@move, p)   // Valid: the first pickNot is Refuted where s is ref, so the conjunction is Refuted and the second is selected.
+    let w: ref/i32 during o = t
+    return 0
 ```
 
 ### 10.1.1. Argument matching
@@ -209,7 +242,7 @@ measure(if ready => (1, 2) else => (3, identity(4))) // measure((i32, i32)): the
 - Local Types are fixed at their declaration; fixed-array annotation holes ([§4.3.1](04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes)) are resolved from that initializer.
 - Named functions have a written result or Unit ([§7.1](07-functions-and-callable-values.md#71-declarations-bodies-and-results)); bodies and callers never infer their signatures. Anonymous functions are inferred ([§7.7.1](07-functions-and-callable-values.md#771-syntax-and-inference)).
 - Explicit specializations take no part in inference or applicability; one is chosen after the original declaration and its arguments are determined.
-- Substitution preserves bound Origins and Loan requirements, including nested ones, and creates no borrow ([§15](15-ownership-and-lifetime-analysis.md#15-ownership-and-lifetime-analysis)).
+- Substitution preserves bound Origins, including nested ones, and creates no borrow ([§15](15-ownership-and-lifetime-analysis.md#15-ownership-and-lifetime-analysis)).
 - A `try` operand has no expected Type ([§17.3](17-failure-handling.md#173-try-propagation)), nor does an explicitly discarded expression ([§14.2.4](14-control-flow.md#1424-explicit-discard)).
 
 ### 10.5.1. Argument kinds
@@ -217,7 +250,7 @@ measure(if ready => (1, 2) else => (3, identity(4))) // measure((i32, i32)): the
 Each argument of a call is exactly one of the following kinds, except two forms that are not classified themselves. A Tuple, array, fill or Dictionary literal argument is not classified: each of its parts (an element, the fill value, a key or a value) is, one by one and recursively, as an argument at its position. Nor is a selection, `do` or `loop` argument: each of its result sources ([§14.9.1](14-control-flow.md#1491-result-sources)) other than those of Type Never is classified as the same expression would be as that argument, and the parts its sources hold at one position meet there as the parts of one literal argument at one position do; how such an argument ranks is stated in step 1 of [§10.4](#104-best-candidate).
 
 - **Independently typable**: an argument whose complete Type is fixed with no expectation from the call and no literal default, such as a typed value or Place (with any explicit `@` operation) or a function reference that does not need `S` ([§10.5.3](#1053-function-references)). A nested call qualifies only when it has exactly one applicable candidate without an expected result. An anonymous function never qualifies. An independently typable argument is typed once for every candidate, and its Type is evidence for the outer candidate's slots.
-- **Checked against the expected Type**: every other argument, such as an untyped literal or a literal-only expression ([§12.3](12-expressions.md#123-literal-typing)), a nested call that is not independently typable, an anonymous function or a function reference that needs `S`. It is checked against the expected Type at its position ([§12.3.1](12-expressions.md#1231-expected-types-and-defaults)) under each remaining candidate, except that an anonymous function is checked against an expectation the remaining candidates share, or that of the selected candidate, as [§10.5.4](#1054-anonymous-functions) states. A candidate at whose expected Type such an argument does not check is inapplicable ([§10.1](#101-candidate-applicability)). A nested call or a function reference ([§10.5.3](#1053-function-references)) that is ambiguous at that expected Type does not check there. Such an argument is ranked by the Expected-Type fitting row of [§10.2.2](#1022-inference-and-adaptation-classes), unless its fit is an erasure, which belongs to no class, and is never evidence for an outer slot, except that an anonymous function's written header arity and Types filter candidates and are evidence by call-signature matching ([§10.5.4](#1054-anonymous-functions), [§10.8](#108-generic-argument-inference)); its body and completed Closure never are. At a position whose expected Type contains a slot the candidate leaves unbound ([§10.8](#108-generic-argument-inference), Unbound slots), it is still no evidence while candidates are compared. After selection, the untyped literals and literal-only expressions ([§12.3](12-expressions.md#123-literal-typing)) at such positions first take their defaults ([§10.2.1](#1021-literals)), which bind the slots still unbound there; a literal without a default (`null`, an empty collection) binds nothing. Then each nested call of this kind (a construction, `Option.None` included, is a nested call; a leading-dot Case is not, [§6.5.2](06-declarations-and-containers.md#652-case-references)) at a position whose expected Type contains a slot the candidate still leaves unbound after those defaults takes its own Type, resolved with no expected result, its own literals defaulting, and that Type binds those slots. Every other argument of this kind at such positions, a literal without a default and an anonymous function included ([§10.5.4](#1054-anonymous-functions)), is checked against its expected Type, now fixed. A failure is an error and never reselects.
+- **Checked against the expected Type**: every other argument, such as an untyped literal or a literal-only expression ([§12.3](12-expressions.md#123-literal-typing)), a nested call that is not independently typable, an anonymous function or a function reference that needs `S`. It is checked against the expected Type at its position ([§12.3.1](12-expressions.md#1231-expected-types-and-defaults)) under each remaining candidate, except that an anonymous function is checked against an expectation the remaining candidates share, or that of the selected candidate, as [§10.5.4](#1054-anonymous-functions) states. A candidate at whose expected Type such an argument does not check is inapplicable ([§10.1](#101-candidate-applicability)). A nested call or a function reference ([§10.5.3](#1053-function-references)) that is ambiguous at that expected Type does not check there. Such an argument is ranked by the Expected-Type fitting row of [§10.2.2](#1022-inference-and-adaptation-classes), unless its fit is an erasure, which belongs to no class, and is never evidence for an outer slot, except that an anonymous function's written header arity and Types filter candidates and are evidence by call-signature matching ([§10.5.4](#1054-anonymous-functions), [§10.8](#108-generic-argument-inference)); its body and completed Closure never are. At a position whose expected Type contains a slot the candidate leaves unbound ([§10.8](#108-generic-argument-inference), Unbound slots), it is still no evidence while candidates are compared. After selection, the untyped literals and literal-only expressions ([§12.3](12-expressions.md#123-literal-typing)) at such positions first take their defaults ([§10.2.1](#1021-literals)), which bind the slots still unbound there; a literal without a default (`null`, an empty collection) binds nothing, and neither does an integer literal-only expression ([§12.3.3](12-expressions.md#1233-literal-only-expressions)) at a `Wrapping` Type, since no default is a wrapping Type ([§3.1.1](03-types-and-values.md#311-wrapping-integer-types)). Then each nested call of this kind (a construction, `Option.None` included, is a nested call; a leading-dot Case is not, [§6.5.2](06-declarations-and-containers.md#652-case-references)) at a position whose expected Type contains a slot the candidate still leaves unbound after those defaults takes its own Type, resolved with no expected result, its own literals defaulting, and that Type binds those slots. Every other argument of this kind at such positions, a literal without a default, an integer literal-only expression ([§12.3.3](12-expressions.md#1233-literal-only-expressions)) at a `Wrapping` Type and an anonymous function included ([§10.5.4](#1054-anonymous-functions)), is checked against its expected Type, now fixed. A failure is an error and never reselects.
 
 A Tuple, array, fill or Dictionary literal argument is fitted per candidate ([§4.3.1](04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes), [§12.4.1](12-expressions.md#1241-names-literals-and-grouping)): a part checked against the expected Type is checked against the Type at its position, and an independently typable part is evidence for the slots at its position. The parts at one position meet as the parts at one place do ([§4.3.1](04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes)), and their meet, not each part's own Type, is the evidence there, a literal still being none of its own; if they do not meet, a candidate that does not fix the position's Type is inapplicable, as conflicting evidence makes it ([§10.8](#108-generic-argument-inference)). After selection, each part of a literal that no unbound slot takes whole is bound or checked as an argument at its position would be (the second bullet above). A slot that takes literals whole gathers them, from every argument and in any order, with its other bindings at the places of [§4.3.1](04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes) before any of them is checked; it is bound from them only when every place that holds no Tuple, array, fill or Dictionary literal of the whole holds an independently typable part or a binding. So with `consume<T>(x: Array<T>)` and `n: ref/i32`, `consume([n, 1])` binds `T = i32`, as `let a = [n, 1]` and then `consume(a)` does; with `y: i32` and `identity<T>(value: T) -> T`, `identity([[2 of y], [y, y]])` binds `T = Array<[2 of i32]>`, the Type of `let b = [[2 of y], [y, y]]`; and `consume([n, "x"])` has no applicable candidate. Where the candidate fixes the position's Type, each element is still fitted to it (`f(x: Array<ref/i32>)` takes `[n, 1]`). While a slot that takes a literal whole stays unbound ([§10.8](#108-generic-argument-inference), Unbound slots), step 1 of [§10.4](#104-best-candidate) does not compare its candidate with another at any position within the literal: the fits there that need the slot are judged after selection, as the fit of an argument checked against the expected Type at an unbound slot is ([§10.2.1](#1021-literals)), so the other positions and step 2 decide.
 
@@ -363,11 +396,65 @@ struct Impossible
 
 Explicit arguments bind first. Type, Semantics, length ([§4.4](04-arrays-indexing-and-slices.md#44-function-length-parameters)) and Origin constraints are then collected together from the receiver, the independently typable arguments ([§10.5.1](#1051-argument-kinds)) and the written headers of anonymous function arguments ([§10.5.4](#1054-anonymous-functions)), and the expected result fills only unbound parts. A slot bound by any of these gives the parts at its positions their expected Type ([§12.3.1](12-expressions.md#1231-expected-types-and-defaults)), so an argument checked against the expected Type there takes it. A call without explicit Type arguments to a group whose validity relies on correlated slots must establish each correlation as [§7.4](07-functions-and-callable-values.md#74-parameter-acquisition-shape) requires.
 
-**Call-signature matching.** Each parameter with a fixed expected call signature `S` ([§10.5.2](#1052-call-signatures)) matches `S` against the known call signature of its argument, or for `F`, `ref/F` or `uniq/F` of the Type the argument binds to `F`. Task-slot presence, structure and Semantics match by normalized identity and Origins by limited inference ([§15.3.6](15-ownership-and-lifetime-analysis.md#1536-origin-inference)), without adaptation or search. Only parts containing an unbound slot are matched this way; other parts must fit as [§10.7](#107-callable-signature-compatibility) requires (erasure at a common Function Type, the Callable Constraint at `F`), so header Types need only be compatible. A per-call Origin never solves an Origin inside a slot: `(T) -> ()` against `(ref/i32) -> ()` gives `T = ref/i32` with its Origin left to other evidence.
+**Call-signature matching.** Each parameter with a fixed expected call signature `S` ([§10.5.2](#1052-call-signatures)) matches `S` against the known call signature of its argument, or for `F`, `ref/F` or `uniq/F` of the Type the argument binds to `F`. Task-slot presence, structure and Semantics match by normalized identity and Origins by limited inference ([§15.3.6](15-ownership-and-lifetime-analysis.md#1536-origin-inference)), without adaptation or search. Only parts containing an unbound slot are matched this way; other parts must fit as [§10.7](#107-callable-signature-compatibility) requires (erasure at a common Function Type, the Callable Constraint at `F`), so header Types need only be compatible. A per-call Origin cannot itself be the solution of an Origin inside a slot. Bounds obtained through its instantiation in a signature comparison contribute to inference under the ordinary rules of [§15.3.6](15-ownership-and-lifetime-analysis.md#1536-origin-inference). Thus `(T) -> ()` against `(ref/i32) -> ()` gives `T = ref/i32` with its Origin left to other evidence. For `(T) -> U` against `(ref/i32) -> ref/i32`, where the result has the input's Origin, instantiating that Origin from `T` gives an upper bound on the Origin of `U`.
 
-**Solving.** A failed match, or conflicting structure or Semantics evidence, makes the candidate inapplicable; Origin evidence never does ([§15.6.1](15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness)). An explicit Type argument is kept. Otherwise the slot's solution has the structure and Semantics its bindings agree in, and each of its Origins is an inference variable of [§15.3.6](15-ownership-and-lifetime-analysis.md#1536-origin-inference), solved by that section's table at its composed polarities: each binding places it at the polarity ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)) of its position, with that binding in place of the slot, in the parameter Type or the call signature `S` ([§10.5.2](#1052-call-signatures)) that holds the slot, and gives it an equality where that polarity is invariant, an upper bound where it is covariant and a lower bound where it is contravariant. Each argument's Origin fit to the solution is judged after selection. An unresolved associated projection such as `T.Element` is never inverted: an argument of Type `i32` at `value: T.Element` binds no `T`, and another parameter such as `witness: Tag<T>` must bind it. Traversal order, conversion chains, common-base search and Constraint strength never choose a solution. An anonymous function argument's completed Closure fills no outer slot. An argument or element of Type Never supplies no evidence, even for a slot that takes a whole Tuple or array literal holding it, as Never supplies no candidate in [§14.9.2](14-control-flow.md#1492-target-result-type-and-expression-type); it still fits its position ([§3.8](03-types-and-values.md#38-type-relations-and-operations)).
+**Solving.** A failed match, or conflicting structure or Semantics evidence, makes the candidate inapplicable; Origin evidence never does ([§15.6.1](15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness)). An explicit Type argument is kept. Otherwise the slot's solution has the structure and Semantics its bindings agree in, and each of its Origins is an inference variable of [§15.3.6](15-ownership-and-lifetime-analysis.md#1536-origin-inference), solved by that section's table at its composed polarities: each binding places it at the polarity ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)) of its position, with that binding in place of the slot, in the parameter Type or the call signature `S` ([§10.5.2](#1052-call-signatures)) that holds the slot, and gives it an equality where that polarity is invariant, an upper bound where it is covariant and a lower bound where it is contravariant. That the slot also appears in the result Type gives these Origins no further position or polarity; an Origin of the callee's own signature keeps its position there. Each argument's Origin fit to the solution is judged after selection. That fit bounds the solution's Origins as a binding does, so an Origin that evidence bounds and that an argument checked against the expected Type ([§10.5.1](#1051-argument-kinds)) also bounds is solved from both, the meet of their upper bounds; so is a written Origin of the callee that both positions name. Origin well-formedness conditions required by conformance evidence ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)) do not supply bounds for choosing an inferred Origin of a Type argument, inferred or explicit. They are checked against the solution determined by ordinary inference and never cause that solution to be shortened, revised or reselected. An unresolved associated projection such as `T.Element` is never inverted: an argument of Type `i32` at `value: T.Element` binds no `T`, and another parameter such as `witness: Tag<T>` must bind it. Traversal order, conversion chains, common-base search and Constraint strength never choose a solution. An anonymous function argument's completed Closure fills no outer slot. An argument or element of Type Never supplies no evidence, even for a slot that takes a whole Tuple or array literal holding it, as Never supplies no candidate in [§14.9.2](14-control-flow.md#1492-target-result-type-and-expression-type); it still fits its position ([§3.8](03-types-and-values.md#38-type-relations-and-operations)).
 
-**Semantics.** Under an expected `s/T`, an operand of `n@s` that is literal-only, or a selection, `do` or `loop` whose sources other than Never are, fits `T` (not for object targets, [§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle)); a typed operand keeps its Type. An unbound `s` is inferred with no conversion search from the outer Semantics of the evidence matched, at any depth, against the original `s/T`, against `s/V` whose `V` is a Type slot the inference solves (`y: s/V` beside the pair `s/T`), or against `s/U` whose `U` is a constructed Type with no components ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises); `y: s/i64`), an enclosing declaration's slot that the call's qualifier or receiver fixes to such a Type included ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths), [§7.5](07-functions-and-callable-values.md#75-function-constraints)). Any other pair layer of `s` ([§13.5.5](13-operators-and-assignment.md#1355-follow)), such as `s/(ref/i32)`, `s/(t/i32)`, a target with components (`s/(i64, i32)`, `s/Option<i32>`, `s/(Outer<i32>.Leaf)`), `s/U` over another pair's target or `s/V` over an enclosing declaration's slot fixed to any other Type, gives no evidence for `s`. Once `s` is bound (by the evidence above, else by the expected result, else after selection by the Type [§10.5.1](#1051-argument-kinds) gives an argument checked against the expected Type (a literal its default, [§10.2.1](#1021-literals)) at the original, at such an `s/V` or at such an `s/U`), such a layer is formed ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters), [§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations); under `owner`, as its target itself even when the target is a reference), the parameter Type so formed binds its remaining slots from the argument ([§10.2.2](#1022-inference-and-adaptation-classes)), and the argument fits it by common adaptation ([§10.2](#102-common-adaptation)), as at any parameter. Where the target of the original, of such an `s/V` or of such an `s/U` is already fixed, a literal there fits that target, as at a parameter of that Type (`y: s/i64` takes `6` as `i64`, [§12.3.1](12-expressions.md#1231-expected-types-and-defaults)), and binds a still-unbound `s` to `owner` when the literals take their defaults ([§10.5.1](#1051-argument-kinds)). `owner` and `ref` evidence for one `s` conflict in any argument order, and the expected result fills `s` only through the original `s/T`, an `s/V` over a Type slot the inference solves, or such an `s/U`, in the candidate's result Type, and only when no evidence binds it. `s is reference` checks the Semantics projection and the pair's `T is C` its target projection; an ordinary `T` keeps its complete Semantics.
+```kimi
+func same<T>(x: Option<T>, y: T) => ()
+
+func typeArgument(p: ref/i32, q: ref/i32) -> i32
+    same(.Some(p), q)                 // Valid: T's Origin is bounded by both arguments, so it is the meet of p and q.
+    return 0
+
+func both(x: Option<ref/i32 during c>, y: ref/i32 during c) => ()
+
+func writtenOrigin(p: ref/i32, q: ref/i32) -> i32
+    both(.Some(p), q)                 // Valid: c too is bounded by both arguments.
+    return 0
+```
+
+```kimi
+struct Inv<T>                                                 // T is invariant.
+    public let g: Option<(T) -> T>
+    public init() => self.g = .None
+
+func inSlot<T>(f: (T) -> i32) -> Inv<T> => Inv<T>.init()
+func written<T>(f: (ref/T during q) -> i32) -> Inv<ref/T during q> => Inv<ref/T during q>.init()
+func take(w: ref/Inv<ref/(ref/i32 during c) during z>, y: uniq/(ref/i32 during z)) -> i32 => 0
+
+func slotInResult(x: ref/i32 during b, y: uniq/(ref/i32 during e)) -> i32
+    origin b outlives e
+    let w = inSlot(func [] (p: ref/(ref/i32 during b)) -> i32 => 0)    // T's outer Origin has only the input position: the call leaves it open.
+    return take(w@ref, y)                                              // Valid: this use makes it e.
+
+func originInResult(x: ref/i32 during b, y: uniq/(ref/i32 during e)) -> i32
+    origin b outlives e
+    let w = written(func [] (p: ref/(ref/i32 during b)) -> i32 => 0)   // q also has the written invariant position: the call fixes it at b.
+    return take(w@ref, y)                                              // Error: b and e are not proven equal.
+```
+
+```kimi
+// Maker and Two are those of §8.6.1: the conformance of Two{t} to Maker publishes t.a outlives t.b.
+func one<T>(t: ref/T) -> i32
+    T is Maker
+    return 0
+
+func two<T>(t: ref/T, u: ref/T) -> i32
+    T is Maker
+    return 0
+
+func checkedAfter(p: ref/i32, q: ref/i32, r: ref/i32, s: ref/Two{t}, z: ref/Two{v}) -> i32
+    origin t.a == p
+    origin t.b == q
+    origin v.a == p
+    origin v.b == r
+    origin p outlives r
+    let i = two(s, z)    // Valid: T is Two over p and (q and r), and p outlives r.
+    return one(s)        // Error: T is Two over p and q; q is not shortened to prove the condition.
+```
+
+**Semantics.** Under an expected `s/T`, an operand of `n@s` that is literal-only, or a selection, `do` or `loop` whose sources other than Never are, fits `T` (not for object targets, [§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle)); a typed operand keeps its Type. An unbound `s` is inferred with no conversion search from the outer Semantics of the evidence matched, at any depth, against the original `s/T`, against `s/V` whose `V` is a Type slot the inference solves (`y: s/V` beside the pair `s/T`), or against `s/U` whose `U` is a constructed Type with no components ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises); `y: s/i64`), an enclosing declaration's slot that the call's qualifier or receiver fixes to such a Type included ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths), [§7.5](07-functions-and-callable-values.md#75-function-constraints)). The outer Semantics of an abstract Type as evidence is the one a Proven premise fixes for it, as `owner` for `X is PrimitiveInteger` or `X is ObjectPayload` ([§8.7.3](08-generics-constraints-and-contracts.md#873-objectpayload), [§8.7.4](08-generics-constraints-and-contracts.md#874-primitiveinteger)). Any other pair layer of `s` ([§13.5.5](13-operators-and-assignment.md#1355-follow)), such as `s/(ref/i32)`, `s/(t/i32)`, a target with components (`s/(i64, i32)`, `s/Option<i32>`, `s/(Outer<i32>.Leaf)`), `s/U` over another pair's target or `s/V` over an enclosing declaration's slot fixed to any other Type, gives no evidence for `s`. Once `s` is bound (by the evidence above, else by the expected result, else after selection by the Type [§10.5.1](#1051-argument-kinds) gives an argument checked against the expected Type (a literal its default, [§10.2.1](#1021-literals)) at the original, at such an `s/V` or at such an `s/U`), such a layer is formed ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters), [§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations); under `owner`, as its target itself even when the target is a reference), the parameter Type so formed binds its remaining slots from the argument ([§10.2.2](#1022-inference-and-adaptation-classes)), and the argument fits it by common adaptation ([§10.2](#102-common-adaptation)), as at any parameter. Where the target of the original, of such an `s/V` or of such an `s/U` is already fixed, a literal there fits that target, as at a parameter of that Type (`y: s/i64` takes `6` as `i64`, [§12.3.1](12-expressions.md#1231-expected-types-and-defaults)), and binds a still-unbound `s` to `owner` when the literals take their defaults ([§10.5.1](#1051-argument-kinds)). `owner` and `ref` evidence for one `s` conflict in any argument order, and the expected result fills `s` only through the original `s/T`, an `s/V` over a Type slot the inference solves, or such an `s/U`, in the candidate's result Type, and only when no evidence binds it. `s is reference` checks the Semantics projection and the pair's `T is C` its target projection; an ordinary `T` keeps its complete Semantics.
 
 **Unbound slots.** A slot that no evidence binds once steps 3 and 4 of [§10.1](#101-candidate-applicability) are complete (the Types [§10.5.1](#1051-argument-kinds) gives after selection, literal defaults among them, are not yet applied), such as one that only arguments checked against the expected Type reach ([§10.5.1](#1051-argument-kinds)), is not a mismatch: the candidate stays applicable on its other checks, and Constraints needing the slot are not judged. A parameter Type containing it is identical to, and a subtype of, no other Type. A parameter `F`, `ref/F` or `uniq/F` bound by an anonymous function or a function reference that needs `S` is not such a slot: equal forms compare equal in step 2 of [§10.4](#104-best-candidate). Infinite substitutions such as `X = ref/X` are errors, and cycles supply no evidence.
 
@@ -387,6 +474,21 @@ let t: i32 = identity(stop())              // T = i32 from the expected result.
 let wide: [2 of i64] = identity([2 of 1])  // T = [2 of i64] from the expected result; then 1 is checked against i64.
 let small: i32 = 1
 // let narrow: [2 of i32] = identity([small, small]) // Error: the literal's evidence binds T; the expected result fills only unbound parts.
+```
+
+```kimi
+func put<s/W, V>(m: s/W, y: s/V) -> i32
+    s is owner or ref
+    return 0
+
+func call<X>(x: X) -> i32
+    X is PrimitiveInteger
+    let a: i32 = 1
+    return put(a@move, x@move)        // Valid: X is PrimitiveInteger fixes X's outer Semantics, so x is owner evidence for s.
+
+func noPremise<X>(x: X) -> i32
+    let a: i32 = 1
+    return put(a@move, x@move)        // Error: with no evidence for its outer Semantics, x's Type does not fit s/V.
 ```
 
 ### 10.8.1. Constructor Type inference

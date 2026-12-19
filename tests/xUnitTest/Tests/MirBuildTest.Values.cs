@@ -131,6 +131,18 @@ public sealed partial class MirBuildTest
         Assert.All(sites, static x => Assert.Equal(0, x.Count));
     }
 
+    // SPEC 13.2: a unary plus on an operand other than a number literal (a direct literal is one Literal, SPEC 12.3.2) is that operand's
+    // value, unchanged: no operation is built (MirBuilder.Primitive's PrefixPlus row).
+    [Fact]
+    public void AUnaryPlusIsItsOperandsValue()
+    {
+        var program = Compile("func f(a: i32) -> i32 => +a\n").BuildMir();
+        Assert.Empty(program.Findings);
+        var dump = MirDumpTest.Unsited(program, program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f"));
+        Assert.Contains("_0 = copy _1", dump, StringComparison.Ordinal);
+        Assert.DoesNotContain("Neg(", dump, StringComparison.Ordinal);
+    }
+
     // SPEC 23.1.2 (DECISIONS R4-M88): an operation Binding left unresolved (a built-in operator, `and`/`or`, a runtime Type test, a
     // selection whose index Type it rejected, PLAN G95) is an Error node whose value is the derived Opaque, never a form built from a Type
     // that does not exist, and a join Binding left without a Type (no source supplies a candidate) is held at no Type, its value its

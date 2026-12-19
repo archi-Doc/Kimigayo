@@ -57,7 +57,7 @@ let all = pair@move
 
 A **Move Path** is a statically trackable path with its own initialization state and responsibility: a Field reached through statically known base-subobject paths, a Tuple element, a fixed-array element at a constant index, or a combination of these. Runtime indices, dynamic containers and user indexers never form Move Paths, and constant propagation and integer proofs add none.
 
-**Constant index.** A constant index is one nonnegative integer literal (any base, digit separators allowed, [§2.6](02-source-and-lexical-structure.md#26-number-literals)) in optional grouping parentheses; it must fit `i32` ([§4.6.2](04-arrays-indexing-and-slices.md#462-ranges)). It forms an element Move Path of `[N of T]` only when its value `n` satisfies `0 <= n < N`; identity uses the value, so `1`, `0x1` and `(1)` name one element. `1 + 1`, `-1`, `3@isize`, names, selections and `^1` are not constant indices. An out-of-range literal forms no path but is not itself an error; its bounds check Aborts if executed ([§17.4.4](17-failure-handling.md#1744-builds-and-compile-time-evaluation)). An operation that needs a Move Path is an error when none exists.
+**Constant index.** A constant index is one nonnegative integer literal (any base, digit separators allowed, [§2.6](02-source-and-lexical-structure.md#26-number-literals)) in optional grouping parentheses; it must fit `i32` ([§4.6.2](04-arrays-indexing-and-slices.md#462-ranges)). It forms an element Move Path of `[N of T]` only when its value `n` satisfies `0 <= n < N`; identity uses the value, so `1`, `0x1` and `(1)` name one element. `1 + 1`, `-1`, `3@isize`, names, selections and `^1` are not constant indices. An out-of-range literal forms no path but is not itself an error; its bounds check Aborts if executed ([§17.4.4](17-failure-handling.md#1744-builds-and-compile-time-evaluation)). An operation that needs a Move Path is an error when none exists. Placing a value that is not complete needs one: such a write where none exists, as to an indexed element, a Slice or Dictionary element or through `r@follow`, is an error at the write.
 
 - An element reached through an index that forms no Move Path is Initialized only when the whole array is complete; reading, borrowing, Copying or writing it while any element is Moved or Uninitialized is an error.
 - Inside an owned match Subject, selected Case payload positions are Move Paths too ([§15.1.6](#1516-match-and-for-subjects)).
@@ -75,6 +75,20 @@ inspect(items[1])          // Valid: literal index, element 1 is Initialized.
 // inspect(items[i])       // Error: a runtime index needs a complete array.
 items[0] = Resource.init() // Complete again.
 inspect(items[i])          // Valid.
+```
+
+```kimi
+func fail() -> Never => $abort("fail")
+
+func pathless()
+    let y: i32 = 5
+    var s: Array<(i32, i32)> = [(y, y)]
+    s[0] = (y, fail())                // Error: an incomplete value is placed where no Move Path exists.
+
+func complete()
+    let y: i32 = 5
+    var s: Array<(i32, i32)> = [(y, y)]
+    s[0] = (y, y)                     // Valid.
 ```
 
 ### 15.1.4. Consume checks
@@ -189,28 +203,90 @@ struct View<T> {source}
 
 `origin a outlives b` requires `region(a) ⊇ region(b)`; it is reflexive and transitive, and `static` outlives every Origin. `origin a == b` requires equal regions and merges no Loans. `a and b` is the meet: `region(a and b) = region(a) ∩ region(b)`.
 
-Intersections are commutative, associative and idempotent, and `a and b = b` when `a outlives b` is proven ([§15.3.6](#1536-origin-inference)). They are compared after flattening, treating proven-equal Origins as one operand, and removing duplicates and every operand proven to outlive a different remaining operand; a singleton intersection is its operand. Two intersections are equal when the resulting operand sets are equal. Proofs use only the premises of the declaration being checked; when two contracts are compared ([§15.3.7](#1537-contract-comparison)), each is normalized under its own declared premises. Operand order is not observable. Simplifying an Origin expression never removes a distinct input's Loan dependency.
+Intersections are commutative, associative and idempotent, and `a and b = b` when `a outlives b` is proven ([§15.3.6](#1536-origin-inference)). They are compared after flattening, treating proven-equal Origins as one operand, and removing duplicates and every operand proven to outlive a different remaining operand; a singleton intersection is its operand. Two intersections are equal when the resulting operand sets are equal. Proofs use only the premises of the declaration being checked, the input conditions of its enclosing declarations included ([§6.1.4](06-declarations-and-containers.md#614-constraint-roles)); when two contracts are compared ([§15.3.7](#1537-contract-comparison)), each is normalized under its own declared premises. Operand order is not observable. Simplifying an Origin expression never removes a distinct input's Loan dependency.
 
 ### 15.2.3. `static` and `Owned`
 
-A borrow during `static` must satisfy [§11.8](11-properties.md#118-static-storage). A new safe borrow of mutable static storage has a finite Origin ([§15.6.5](#1565-judging-origin-relations)). No `uniq` or `objuniq` reference, or `Loan` over one, has the Origin `static`: safe code cannot form one, and unsafe code and foreign declarations must not form, take, read or return one, under any binding of their contracts' Origins. In safe code, an Origin whose Loan requirement is `uniq` cannot be bound to `static` ([§15.5](#155-exclusive-origins)).
+A borrow during `static` must satisfy [§11.8](11-properties.md#118-static-storage). A new safe borrow of mutable static storage has a finite Origin ([§15.6.5](#1565-judging-origin-relations)). No `uniq` or `objuniq` reference, or `Loan` over one, has the Origin `static`: safe code cannot form one, and unsafe code and foreign declarations must not form, take, read or return one, under any binding of their contracts' Origins. A `uniq` or `objuniq` layer, but not a pair layer, written `during static` is an error; a slot may be bound to `static` whatever its Type stores behind it.
 
 `Owned` is a Type Constraint for independence from non-static lifetimes, not ownership or permission to allocate. A complete Type `T` is `Owned` exactly when every Origin in **OwnedOrigins(T)** equals `static`. After expanding aliases and substituting bindings, OwnedOrigins(T) collects:
 
 - the outer Origin and the Semantics target (referent, payload or View Target, raw pointee Type);
 - all instantiated Type and Origin arguments, including unused and inherited ones ([§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references));
 - bases, stored Fields, payloads of every Case, Tuple components, array elements and concrete Closure captures;
-- a Function Item's bound arguments, a concrete Closure's fixed signature Origins, and the fixed Origins written in a common Function Type; per-call Origins ([§8.10](08-generics-constraints-and-contracts.md#810-callable-constraints)) are excluded. The hidden environment of a common Function Type, and the payload of a base or runtime-Contract view, were certified at erasure ([§15.8.1](#1581-object-payload-erasure)).
+- a Function Item's bound arguments, a concrete Closure's fixed signature Origins, and the fixed Origins in a common Function Type's input and result Types, OwnedOrigins(U) of an abstract Type `U` there included; only the per-call Origins that the signature itself quantifies ([§8.10](08-generics-constraints-and-contracts.md#810-callable-constraints)) are excluded. The hidden environment of a common Function Type, and the payload of a base or runtime-Contract view, were certified at erasure ([§15.8.1](#1581-object-payload-erasure)).
 
-Recursive Types follow [§15.3.5](#1535-variance-loan-requirements-and-phantom-origins). These dependencies imply no Loan; empty containers and unselected Cases do not exempt them, so `raw/(ref/i32 during local)` is not Owned. `a outlives static` proves `a` equal to `static`. An unproven Origin gives Unknown under Finality ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)); a generic definition proves `Owned` only from its declared Constraints ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)).
+Recursive Types follow [§15.3.5](#1535-variance-loan-requirements-and-phantom-origins). These dependencies imply no Loan; empty containers and unselected Cases do not exempt them, so `raw/(ref/i32 during local)` is not Owned. `a outlives static` proves `a` equal to `static`. An unproven Origin gives Unknown under Finality ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)); in an executable body a local region, such as a `var` local's, is read there as its candidate ([§15.3.6](#1536-origin-inference)); a generic definition proves `Owned` only from its declared Constraints ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)).
 
-`Owned` is required by static storage, payload erasure into views, Function Type environment erasure, cyclic-factory payloads ([§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle)) and declared Constraints only. It discharges no acquisition, Loan, destruction-order, unsafe or concurrency check. A failed `Owned` proof, also in a Function Type conversion ([§7.7.4](07-functions-and-callable-values.md#774-function-references-and-erasure)), is a Constraint failure ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)), never a Type mismatch or an Origin relation failure.
+```kimi
+func fromParameter<U>(g: ref/((U) -> i32) during q, x: ref/i32 during q) -> i32
+    let w: Option<ref/U during q> = .None     // Valid: g's Type is well formed, and OwnedOrigins((U) -> i32) includes OwnedOrigins(U), so it outlives q.
+    return 0
+
+func writtenInput<U>(x: ref/i32 during q, y: ref/i32 during b) -> i32
+    let w: Option<ref/((ref/U during b) -> i32) during q> = .None   // Error: the input Type's fixed Origin b must outlive q, and no premise gives it.
+    return 0
+```
+
+**Unresolved projections.** For an unresolved projection `P.(C).A(o…)` ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)), if every Origin in OwnedOrigins(P) and every Origin argument `o…` outlives `q`, then every Origin in OwnedOrigins(P.(C).A(o…)) outlives `q`. For a reference `C` to a Contract that declares or inherits an associated Type, directly or indirectly, wherever `P is C` is proven, if every Origin in OwnedOrigins(P) outlives `q`, so does every Origin in OwnedOrigins of each Type argument and every Origin argument of the bound reference `C`, including unused arguments and those inherited from enclosing declarations ([§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)), whether or not a projection is written; an argument need not be passed to the ancestor that declares the associated Type. Neither implication holds in reverse. A conformance determines its associated-Type binding in its path's head scope, with the associated Type's Origin parameters ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)); at a use, every Origin in OwnedOrigins of the binding and of the bound Contract reference's Type arguments, and every Origin argument of that reference, is `static`, one of those parameters, an Origin in OwnedOrigins of the conforming Type, or a meet of such Origins. The implications give Origin relations only: even with `static` for `q`, neither proves the Constraint `is Owned` of the projection or of a Type argument.
+
+```kimi
+contract K
+    associate X
+    func x(self: ref/Self) -> ref/Self.(K).X
+
+func throughSubject<T>(t: ref/T) -> i32
+    T is K
+    let y: ref/T.(K).X = t.x()                     // Valid: OwnedOrigins(T) outlives t's Origin, so OwnedOrigins(T.(K).X) does.
+    return 0
+
+func unrelated<T>(t: ref/T, b: ref/i32) -> i32
+    T is K
+    let w: Option<ref/T.(K).X during b> = .None    // Error: no premise makes OwnedOrigins(T) or OwnedOrigins(T.(K).X) outlive b.
+    return 0
+```
+
+```kimi
+contract Lender<E>
+    associate View(a) is ref/E during a
+
+func lent<T, E>(t: ref/T during o) -> i32
+    T is Lender<E>
+    let w: Option<T.(Lender<E>).View(o)> = .None   // Valid: OwnedOrigins(T) outlives o, so OwnedOrigins(E) does, which View(o) needs (§8.5.4).
+    let v: Option<ref/E during o> = .None          // Valid by the same proof: View(o) is this Type.
+    return 0
+```
+
+`Owned` is required by static storage, payload erasure into views, Function Type environment erasure, cyclic-factory payloads ([§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle)), exclusive lending through shared access ([§15.5](#155-exclusive-origins)) and declared Constraints only. It discharges no acquisition, Loan, destruction-order, unsafe or concurrency check. A failed `Owned` proof, also in a Function Type conversion ([§7.7.4](07-functions-and-callable-values.md#774-function-references-and-erasure)), is a Constraint failure ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)), never a Type mismatch or an Origin relation failure.
+
+```kimi
+func see(r: ref/i32) => ()
+
+func erasure(x: ref/i32 during static)
+    var s = x
+    let c = func [s] () => s
+    let f: () -> ref/i32 during static = c@move   // Valid: s's region reads as its candidate, x's static.
+    see(f())
+```
+
+```kimi
+func needOwned<T>(value: T) -> T
+    T is Owned
+    return value@move
+
+unsafe func example(p: raw/i32)
+    unsafe
+        let u = (*p)@ref
+        let a = needOwned(u)                      // Error: u's Origin has no candidate, so its equality with static is not proven.
+        let v: ref/i32 during static = (*p)@ref
+        let b = needOwned(v)                      // Valid: v has the Origin static; the unsafe function must guarantee its validity (§5.2.2).
+```
 
 ### 15.2.4. `Transferable`
 
 `Kimi.Transferable` is a compiler-intrinsic Contract ([§8.7.1](08-generics-constraints-and-contracts.md#871-compiler-intrinsic-contracts)), with no parameters or members. Its written name follows ordinary lookup; only the Kimi declaration has these rules. Conformance is determined structurally, never granted by a user declaration. It decides which values structured workers may receive ([§22.3.6](22-core-execution-and-foreign-functions.md#2236-structured-worker-offload)), the only worker boundary, and which immutable statics a `confined` implementation may read ([§8.11.2](08-generics-constraints-and-contracts.md#8112-confined)). It requires no `Owned`: borrows of caller storage may qualify, with their Loans kept until join. It supplies no synchronization and permits no concurrent foreign reentry.
 
-- It visits the components of OwnedOrigins ([§15.2.3](#1523-static-and-owned)), including concrete object payloads; a callable signature alone stores nothing. Empty containers and inactive Cases do not exempt their component Types.
+- It visits the components of OwnedOrigins ([§15.2.3](#1523-static-and-owned)), including concrete object payloads; a callable signature alone stores no component here, though the fixed Origins of its Types still count in OwnedOrigins ([§15.2.3](#1523-static-and-owned)). Empty containers and inactive Cases do not exempt their component Types.
 - Any reachable `rc`, Weak of an `rc` or raw pointer refutes it, even behind `ref` or `arc`, and so do common Function Types, runtime-Contract views and base-object views.
 - The only exception is the raw pointers inside the Kimi collection Types `Array`, `Dictionary`, `Slice` and `UniqSlice` and the standard iterators of [§22.2.2](22-core-execution-and-foreign-functions.md#2222-standard-adapters-and-iterators); the implementation keeps them sound under worker use. Every other raw pointer, including the internal state of `Async.Sender` and `Async.Receiver`, refutes `Transferable`; user code cannot claim the exception.
 - Recursive Types follow [§15.3.5](#1535-variance-loan-requirements-and-phantom-origins); a cycle hides no excluded component. Abstract Types need premises ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)).
@@ -284,7 +360,7 @@ A struct or enum declares its own Origin slots in a header after its generic par
 - **Names in storage** (Fields, payloads, bases) resolve to a declared slot or a visible enclosing Origin ([§15.3.4](#1534-names-scope-and-quantification)); on a raw layer the only name is `self`, the owning mark ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)); an undeclared name is an error. Nested Types inherit enclosing slots lexically.
 - **Fragments** follow [§6.1.2](06-declarations-and-containers.md#612-container-fragments), including the shared Constraint region and generated members; enums cannot be split.
 - **Stability.** Slot names are API ([§15.3.7](#1537-contract-comparison)). A slot that no storage uses stays a Phantom Origin ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins)).
-- **Storage completion.** Every stored borrow layer and aggregate slot is completed from the Type's public Origins, `static`, complete Type arguments, annotations and relations; initializers never infer it, and no hidden slot is created. A Field-local set is visible only in that Field and its clauses. Remaining Field and payload conditions must follow from the Type's public premises and well-formedness; extra premises belong in its Constraint region.
+- **Storage completion.** Every stored borrow layer and aggregate slot is completed from the Type's public Origins, `static`, complete Type arguments, annotations and relations; initializers never infer it, and no hidden slot is created. A Field-local set is visible only in that Field and its clauses. Remaining Origin well-formedness conditions of stored Types (Fields, payloads and the base Type), expressed in terms of the declaring Type's slots and abstract Types, are published as part of its well-formedness. They are assumed in its declaration and proven at each use after substitution. This includes the substituted Origin well-formedness conditions that a stored Type itself publishes, the base Type's included. The conditions of a conformance's bound reference and associated-Type bindings belong to the conformance ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)).
 
 ```kimi
 struct Renamed<T> {buffer}
@@ -296,6 +372,27 @@ func forward<T>(value: Renamed<T>) -> Renamed<T>{result}
     return value@move
 ```
 
+```kimi
+struct R<T> {b}
+    public let d: ref/T during b
+
+struct S {a, c}
+    public let d: ref/(ref/i32 during c) during a   // Valid: c outlives a is published as S's well-formedness.
+
+func fieldUse(o: ref/i32, x: ref/i32 during q) -> i32
+    let w: Option<R<ref/i32 during o> during q> = .None   // Error: R's well-formedness needs o outlives q, which is not proven here.
+    return 0
+
+open struct Holder<T>
+    public let t: T
+    public init(t: T) => self.t = t@move
+struct Heir<T> {z} : Holder<ref/T during z>               // Valid: the base's condition, OwnedOrigins(T) outlives z, is published as Heir's.
+    public init(t: ref/T during z) : base(t) => ()
+func baseUse(o: ref/i32, x: ref/i32 during q) -> i32
+    let w: Option<Heir<ref/i32 during o> during q> = .None   // Error: as for R.
+    return 0
+```
+
 ### 15.3.3. Declaration-attached relations
 
 `origin a == b` and `origin a outlives b` each state one relation; several clauses are conjunctive, and there are no chains, disjunctions, negations or runtime tests. A function's or Type's clauses are in its leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). Fields, locals, enum Cases, associated-Type specifications and Container aliases attach clauses indented under the declaration, before any accessors or bodies; every name must be visible there.
@@ -303,8 +400,8 @@ func forward<T>(value: Renamed<T>) -> Renamed<T>{result}
 | Owner | Obligation |
 | --- | --- |
 | Public function or Type | Check the definition for every admitted binding; prove the substituted premises at each use |
-| Field, payload, associated-Type specification | Prove remaining conditions from the enclosing public contract |
-| Base Type | Publish extra premises in the Type's Constraint region |
+| Field, payload, base Type | Publish remaining Origin conditions as the Type's well-formedness ([§15.3.2](#1532-type-schemas-and-storage)); prove them at each use after substitution |
+| A conformance's bound Contract reference and associated-Type bindings | Publish remaining Origin conditions as the conformance's well-formedness ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)); prove them at each use of the conformance after substitution ([§8.9.2](08-generics-constraints-and-contracts.md#892-merging-paths-and-cycles)). Conditions on a family's Origin parameters follow [§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters) |
 | Local or Container alias | Check against established evidence and the initializer; assume nothing |
 
 A closed condition that depends on no declaration parameter is a definition-time obligation; a false one is an error.
@@ -332,7 +429,7 @@ In a named callable signature, an unbound simple name in a borrow annotation int
   - a Contract-wide clause's: that clause alone, since a Contract has no Origins.
 
   A set that no relation relates quantifies every choice of its Origins.
-- A named nested function's signature may name visible Origins of enclosing functions. Such a name is a fixed Origin of the nested function, not a new universal one, and captures nothing at run time; a function value of the nested function depends on those Origins like any value whose Type names them.
+- A named nested function's signature may name visible Origins of enclosing functions. Such a name is a fixed Origin of the nested function, not a new universal one, and captures nothing at run time; a function value of the nested function depends on those Origins like any value whose Type names them. The nested function is a definition and no nested signature (below): what its signature and clauses need of these Origins is its own premise, which each use of the function proves and the declaration alone does not ask of the body around it ([§15.6.1](#1561-origin-relations-and-well-formedness)).
 
 ```kimi
 // Source and Cursor as in §15.3.1; Marker and Shown are Contracts without members.
@@ -363,7 +460,7 @@ contract Lens
     // func read(self: ref/Self) -> ref/i32 during n.at  // Error: n is not visible here.
 ```
 
-**Nested signatures.** Function Types, Callable and anonymous functions introduce no named Origins: they keep per-call direct-input quantification and their own result elision ([§8.10](08-generics-constraints-and-contracts.md#810-callable-constraints)), and their set names belong to the enclosing declaration. Each nested aggregate input slot is fixed by a complete Type or an outer Origin expression, except that in a local's initialized Type and an anonymous function's parameters an omitted one, or an omitted Origin of a nested borrow layer, is a body inference variable, fixed once ([§15.3.6](#1536-origin-inference)); in a `let` local's Type too, it is an inferred region of its body ([§15.6.5](#1565-judging-origin-relations)), never read as an Origin that the local's declaration fixes ([§15.3.6](#1536-origin-inference), [§15.6.5](#1565-judging-origin-relations)). Inner per-call Origins cannot escape their binder. A nested signature's result Type, written or inferred, is a Type of the declaration that contains it: it must be well-formed where it occurs, under that declaration's premises and the nested signature's own well-formed inputs, for every choice of its per-call Origins. Its well-formedness is never a premise of the containing body. A relation that it needs among the enclosing Origins is declared with an `origin` clause; a relation of a per-call Origin must follow from the nested signature's inputs.
+**Nested signatures.** Function Types, Callable and anonymous functions introduce no named Origins: they keep per-call direct-input quantification and their own result elision ([§8.10](08-generics-constraints-and-contracts.md#810-callable-constraints)), and their set names belong to the enclosing declaration. Each nested aggregate input slot is fixed by a complete Type or an outer Origin expression, except that in a local's initialized Type and an anonymous function's parameters an omitted one, or an omitted Origin of a nested borrow layer, is a body inference variable, fixed once ([§15.3.6](#1536-origin-inference)); in a `let` local's Type too, it is an inferred region of its body ([§15.6.5](#1565-judging-origin-relations)), never read as an Origin that the local's declaration fixes ([§15.3.6](#1536-origin-inference), [§15.6.5](#1565-judging-origin-relations)). Inner per-call Origins cannot escape their binder. Nor does a written Origin in a nested signature's input, at an aggregate slot or at a direct or nested borrow layer, name a per-call Origin of that signature. A nested signature's result Type, written or inferred, is a Type of the declaration that contains it: it must be well-formed where it occurs, under that declaration's premises and the nested signature's own well-formed inputs, for every choice of its per-call Origins. Its well-formedness is never a premise of the containing body. A relation among the enclosing Origins that neither the nested signature's own inputs nor that declaration's premises give is declared with an `origin` clause; a relation of a per-call Origin must follow from the nested signature's inputs.
 
 ```kimi
 func useView<T>(x: View<T>, callback: (View<T>{c}) -> ())
@@ -382,15 +479,32 @@ func use(source: uniq/i32, bound: ref/i32) -> i32
     return source@follow          // Valid: child has no later use.
 ```
 
+```kimi
+struct U {a}
+    public let x: ref/i32 during a
+    public init(x: ref/i32 during a) => self.x = x
+
+func nested(p: ref/i32) -> i32
+    let c1 = func [] (x: ref/i32, y: U during x) -> i32 => 0                               // Error: y's set names x's per-call Origin.
+    let c2 = func [] (x: ref/i32, y: ref/(ref/i32 during x) during static) -> i32 => 0     // Error: a nested layer names x's per-call Origin.
+    let c3 = func [] (x: ref/i32, y: ref/i32 during x) -> i32 => 0                         // Error: y names x's per-call Origin.
+    let c4 = func [] (x: ref/i32, y: ref/(ref/i32) during static) -> i32 => 0              // Valid: the nested layer's Origin is omitted.
+    return 0
+```
+
 ### 15.3.5. Variance, Loan requirements and Phantom Origins
 
-**Variance.** A safe borrow is covariant in its outer Origin. `uniq`, `obj`, `objuniq` and `raw` are invariant in their target; every other Semantics is covariant in its target, because `ref`, `objref`, `rc` and `arc` grant no mutation ([§15.6.2](#1562-place-overlap-and-conflicts)). In declaration variance the original `s/T`, annotated or not, counts as covariant whatever its binder admits, because it carries the argument `W`'s own layers ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)), which give the variance; an `s/U` for another `U` ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)) has no such argument. Every other pair layer, and the original in a generic body, is invariant in its target when the admitted set of its binder ([§8.3.4](08-generics-constraints-and-contracts.md#834-semantics-admitted-set)) contains one of these invariant Semantics, and covariant otherwise. Function parameters reverse polarity. A concrete Closure Type's instantiation Origins and Type arguments take their variance from their occurrences in its call signature ([§7.7.3](07-functions-and-callable-values.md#773-call-receiver)): equal occurrences keep their variance, and one named at different variances or not named is invariant; a Function Item Type's instantiation Origins and Type arguments are invariant. A Type derives its variance from its storage; there are no variance annotations.
+**Variance.** A safe borrow is covariant in its outer Origin. `uniq`, `obj`, `objuniq` and `raw` are invariant in their target; every other Semantics is covariant in its target, because `ref`, `objref`, `rc` and `arc` grant no mutation ([§15.6.2](#1562-place-overlap-and-conflicts)). In declaration variance the original `s/T`, annotated or not, counts as covariant whatever its binder admits, because it carries the argument `W`'s own layers ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)), which give the variance; an `s/U` for another `U` ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)) has no such argument. Every other pair layer, and the original in a generic body, is invariant in its target when the admitted set of its binder ([§8.3.4](08-generics-constraints-and-contracts.md#834-semantics-admitted-set)) contains one of these invariant Semantics, and covariant otherwise. Function parameters reverse polarity. A concrete Closure Type's instantiation Origins and Type arguments take their variance from their occurrences in its call signature ([§7.7.3](07-functions-and-callable-values.md#773-call-receiver)): equal occurrences keep their variance, and one named at different variances or not named is invariant; a Function Item Type's instantiation Origins and Type arguments are invariant. A Type derives its variance from its storage and, for a struct, its virtual slots. There are no variance annotations.
 
-**Loan requirements.** Each slot has a requirement `none < ref < uniq`, from its shared or exclusive uses; nested uses propagate the stronger. A conditional slot ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)) is a use only in the admitted borrow cases of its binder, shared in the `ref` and `objref` cases and exclusive in the `uniq` and `objuniq` cases, so a slot's requirement and Phantom status are judged per admitted Semantics case of the declaration's pair binders; an instance has those of the case its arguments select ([§8.15.2](08-generics-constraints-and-contracts.md#8152-semantics-cases)). An owning raw layer's pointee counts as stored content of its Type ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)). A requirement names the caller-side Loan to keep and grants nothing. Equal or shortened Origins never merge Loans or create exclusive access.
+**Virtual slots.** For variance alone, each virtual slot that a struct declares contributes as a stored Function Type with the original's signature without its receiver parameter, whose Origin stays a per-call one. The rules of Input premises, below, also apply to the Origin premises that the original's `origin` clauses and Constraints and the well-formedness of its result give its body; a Constraint `P is C` from which [§15.2.3](#1523-static-and-owned) bounds an Origin `x` of the reference `C` gives the premise that `x` outlives the meet of OwnedOrigins(P). An inherited slot contributes through the base Type; an override adds no occurrence. These rules preserve the contract of the implementation that the Dynamic Type selects ([§6.4.3](06-declarations-and-containers.md#643-calls-and-conditional-slots)).
 
-**Fixed points.** Variance, Loan requirements, OwnedOrigins and `Transferable` are computed once per declaration (Loan requirements and Phantom status once per admitted Semantics case of its pair binders), in terms of its own Type parameters and slots, never by expanding instantiations. Each is the least fixed point from the bottom value (unused, `none`, empty set, no exclusion), so recursive Types, including non-regular ones such as a Field `rc/Nest<(T, T)>?`, terminate.
+**Projections.** An associated-Type projection that Type identity makes one with another Type, by a selected binding or by a premise ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)), has that Type's variance. Where only unresolved projections are identified with each other, each is invariant in its own subject and arguments. Any other is invariant in its subject, its bound Contract's arguments and its Origin arguments. Where an instance of a declared Type resolves a projection that the declaration stores, the instance takes the variance of the Type stored there; in every other respect variance is one per declaration (Fixed points and Phantom Origins, below). The declaration itself is checked from its own premises alone ([§8.15.1](08-generics-constraints-and-contracts.md#8151-universal-verification)).
 
-**Phantom Origins.** A slot is **Phantom** when no chain of stored Fields, including slots of nested Types bound to it, reaches a stored safe reference or a `Loan<T>` Field. It keeps its dependency but grants no validity, Loan, Copy or access, and its requirement is `none`. A Type argument counts as stored where its generic declaration stores the Type parameter it binds: such a chain passes through the argument only where a chain of that declaration reaches the parameter, and there it reaches the argument's Origins that this occurrence of the parameter keeps (`s/T during b` keeps `b` in place of the argument's outer Origin, [§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)). Variance stays one per declaration: a slot that is Phantom in every admitted case is invariant, unless such a chain reaches it in a stored Function Type's signature or in a stored concrete Closure's call signature or instantiation Origins and Type arguments; then it takes its variance from the declaration's storage like any other slot (Variance, above).
+**Input premises.** Variance preserves the Origin premises that a call signature's inputs supply to its body. Each such premise `L outlives R` contributes a covariant occurrence of `L` and a contravariant occurrence of `R` in that signature. Equality contributes both directions. When `L` is a meet, the premise counts only as one premise `a outlives R` for each operand `a` of `L` ([§15.3.6](#1536-origin-inference)). Premises that hold unconditionally, including `a outlives a`, `static outlives a` and `a outlives (a and b)`, contribute no occurrences; a premise holds unconditionally exactly when the solver rules of [§15.3.6](#1536-origin-inference) prove it from no premises, neither itself nor any other. A meet `R` remains one end, and each of its operands takes `R`'s occurrence. These occurrences combine with all other occurrences under the ordinary variance rules. The premises include the inputs' well-formedness conditions ([§15.6.1](#1561-origin-relations-and-well-formedness)) and the declared Origin relations of their Types after substitution ([§15.3.3](#1533-declaration-attached-relations), [§15.6.4](#1564-calls)), including those supplied through Type parameters. A premise supplied by an argument of one of the declaration's own Type parameters contributes no occurrence if it is already required for that argument's own well-formedness or by its declared Origin relations when the instance is formed. The same rule applies to common Function Types and the call signatures of concrete Closure Types.
+
+**Fixed points.** Variance, Phantom status, OwnedOrigins, `Transferable` and the published Origin conditions, a Type's ([§15.3.2](#1532-type-schemas-and-storage)) and a conformance's ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)), are computed once per declaration (Phantom status and the conditions once per admitted Semantics case of its pair binders), in terms of its own Type parameters and slots, never by expanding instantiations. Each is the least fixed point from the bottom value (unused, Phantom, empty set, no exclusion, no condition), so recursive Types, including non-regular ones such as a Field `rc/Nest<(T, T)>?`, terminate.
+
+**Phantom Origins.** A slot is **Phantom** when no chain of stored Fields, including slots of nested Types bound to it, reaches a stored safe reference or a `Loan<T>` Field. It keeps its dependency but grants no validity, Loan, Copy or access. An owning raw layer's pointee counts as stored content of its Type ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)). A Type argument counts as stored where its generic declaration stores the Type parameter it binds: such a chain passes through the argument only where a chain of that declaration reaches the parameter, and there it reaches the argument's Origins that this occurrence of the parameter keeps (`s/T during b` keeps `b` in place of the argument's outer Origin, [§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)). Variance stays one per declaration: a slot that is Phantom in every admitted case is invariant, unless such a chain reaches it in a stored Function Type's signature or in a stored concrete Closure's call signature or instantiation Origins and Type arguments; then it takes its variance like any other slot (Variance, Virtual slots and Input premises, above). A virtual slot is not storage for determining Phantom status and does not by itself remove the invariance of a Phantom slot.
 
 **`Kimi.Loan<T>`** is a zero-sized compiler-managed struct that expresses a dependency without storage. `T` must be a borrow Type with outer `ref`, `uniq`, `objref` or `objuniq`. A `Loan<T>` Field counts as storing a `T` for all slot properties; it is Copy when `T` is, has no address and grants no access. `Loan<T>.init(value: T)` is safe and keeps the borrow's dependency; destroying it ends only its own responsibility, and the Loan stays live while the values that carry it are used ([§15.6](#156-borrow-checking)). `Slice<T>` ([§22.1](22-core-execution-and-foreign-functions.md#221-required-kimi-declarations)), `UniqSlice<T>` (invariant, [§4.8.4](04-arrays-indexing-and-slices.md#484-views-and-uniqslice)) and `Array<T>` ([§4.5](04-arrays-indexing-and-slices.md#45-array-ownership)) take slot properties from their own rules; `Weak<S>` counts as storing an `S` ([§3.2.2](03-types-and-values.md#322-weak-references)) and `Dictionary<K, V>` as storing a `K` and a `V` ([§4.9](04-arrays-indexing-and-slices.md#49-dynamic-collections)).
 
@@ -421,15 +535,24 @@ struct Marker<T>
 
 struct Tagged {a}                       // Invariant in a, a Phantom slot no chain reaches.
     let marker: Marker<ref/i32 during a>
+
+open struct Sink<T>                     // Invariant in T: last gives a covariant occurrence, accept's parameter a contravariant one.
+    public let last: Option<T>
+    public init() => self.last = .None
+    public virtual func accept(self: objref/Self, value: T) -> () => ()
+
+func narrowed(v: objref/Sink<ref/i32 during static>, x: ref/i32 during w) -> ()
+    let s: objref/Sink<ref/i32 during w> = v   // Error: an override written for static would receive x as a static reference.
+    s.accept(x)
 ```
 
 ```kimi
 struct Holder<s/T> {a}
     s is owner or uniq
-    let item: s/T during a          // a is uniq in the uniq case, none and Phantom in the owner case.
+    let item: s/T during a          // a is Phantom in the owner case only.
 
-func cached(h: Holder<i32> during static) => ()                   // Valid: the owner case stores no reference.
-// func lent(h: Holder<uniq/i32 during r> during static) => ()   // Error: a is uniq in the uniq case (§15.2.3).
+func cached(h: Holder<i32> during static) => ()              // Valid: the owner case stores no reference.
+func lent(h: Holder<uniq/i32 during r> during static) => ()  // Valid, but no such h exists (§15.2.3).
 ```
 
 ### 15.3.6. Origin inference
@@ -442,9 +565,48 @@ Inference variables are placed only at unresolved positions, constrained by vari
 | Invariant | The proven equality; otherwise the covariant, else the contravariant candidate |
 | Contravariant | A lower bound proven to outlive every other lower bound |
 
-Variables connected by a cycle of `outlives` relations are equal and solved as one. For a per-call Origin of a callable signature in a call or a contract comparison, a position's polarity is the direction of the bound it gives: a position that gives an upper bound is covariant and an input position that gives a lower bound is contravariant; a result reverses the bound, so its contravariant positions are covariant. A lower bound that a result gives makes no variable contravariant; a variable at no covariant or contravariant position takes the covariant candidate, else the contravariant candidate. A variable at both covariant and contravariant positions is solved as invariant. Each remaining variable takes its candidate from its row using only bounds of that row's kind; an invariant one without a proven equality uses its upper bounds for the covariant candidate, else its lower bounds for the contravariant candidate. Each variable's other bounds are then checked against its candidate. In a contract comparison with pair binders ([§15.3.7](#1537-contract-comparison)), an upper bound that exists only in some admitted Semantics cases ([§15.6.5](#1565-judging-origin-relations)) joins the meet of the covariant row unless some upper bound exists in every case and, in each admitted case that requires it, the bound is proven from the premises of that case to outlive the meet of the upper bounds that exist in every case. In such a comparison the candidate is one Origin for all admitted cases, and each bound is checked against it in the cases that require it. A variable's bounds are followed through other variables to fixed or finite Origins ([§15.6.5](#1565-judging-origin-relations)) and `static`; if none is reached, the variable has no candidate. The candidate is formed from the bounds as recorded, so following decides only whether one exists: a bound that is another variable stays that variable, whose own candidate is read in turn (variables in a cycle being one); where reading in turn comes back to a variable whose candidate is being read, every variable on that reading cycle (a cycle of `outlives` relations counting as one) takes its own candidate, in which a bound that is another of them stays that variable, its candidate not read in turn, and is neither a proven lower bound nor one of the other lower bounds that a contravariant candidate is proven to outlive, so no candidate depends on the order of reading. In the body that declares a `let` local, outside a contract comparison made there ([§15.3.7](#1537-contract-comparison)), a bound that is that local's region is instead the Origin its declaration fixes for it ([§15.4.4](#1544-locals-and-independent-type-expressions)). If its row has no candidate, the variable is a local region in an executable body ([§15.6](#156-borrow-checking)), never replaced by `static`; elsewhere an annotation is needed. Inference is judged after overload selection and never makes a candidate inapplicable.
+Variables connected by a cycle of `outlives` relations are equal and solved as one, except that a `let` local's region whose declaration fixed no candidate is not merged with another variable for candidate formation by a cycle formed by later uses. It retains no candidate and may itself be a bound in another variable's candidate under the rules below. In a Semantics case where the upper bounds of a `var` local's covariant region, own relations aside, lead through upper bounds alone to the region of a shared Borrow of a raw Place ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)) and to no fixed or finite Origin, as u's do after `var u = (*p)@ref`, that region is in every rule a `let` local's region whose declaration fixed no candidate. For a per-call Origin of a callable signature in a call or a contract comparison, a position's polarity is the direction of the bound it gives: a position that gives an upper bound is covariant and an input position that gives a lower bound is contravariant; a result reverses the bound, so its contravariant positions are covariant. A lower bound that a result gives makes no variable contravariant; a variable at no covariant or contravariant position takes the covariant candidate, else the contravariant candidate. A variable at both covariant and contravariant positions is solved as invariant. A variable's positions are only those at which the declaration, call, contract comparison or other expression that introduces it places it; a later use, also one that names the variable, gives it bounds and no position ([§15.4.4](#1544-locals-and-independent-type-expressions)). A relation of a callee's contract that holds unconditionally as declared, such as `static outlives a` ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins)), gives no bound. A body inference variable's positions are counted in each Semantics case ([§8.15.2](08-generics-constraints-and-contracts.md#8152-semantics-cases)): a pair layer's outer Origin is a position only in the cases where its binder is a borrow ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)), while the variance of a declared Type's slots stays one per declaration ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins)). Each remaining variable takes its candidate from its row using only bounds of that row's kind; an invariant one without a proven equality uses its upper bounds for the covariant candidate, else its lower bounds for the contravariant candidate. Each variable's other bounds are then checked against its candidate. In a contract comparison with pair binders ([§15.3.7](#1537-contract-comparison)), an upper bound that exists only in some admitted Semantics cases ([§15.6.5](#1565-judging-origin-relations)) joins the meet of the covariant row unless some upper bound exists in every case and, in each admitted case that requires it, the bound is proven from the premises of that case to outlive the meet of the upper bounds that exist in every case. In such a comparison the candidate is one Origin for all admitted cases, and each bound is checked against it in the cases that require it. To determine whether a candidate exists, follow only the bounds that the variable's row uses to form a candidate. At each variable reached, apply that variable's own row in turn. If no fixed or finite Origin ([§15.6.5](#1565-judging-origin-relations)) or `static` is reached, the variable has no candidate. A bound in the other direction only checks the candidate's fit and cannot establish its existence ([§15.6.5](#1565-judging-origin-relations)). The candidate is formed from the bounds as recorded, so following decides only whether one exists: a bound that is another variable stays that variable, whose own candidate is read in turn (variables solved as one being one); where reading in turn comes back to a variable whose candidate is being read, every variable on that reading cycle (variables solved as one counting as one) takes its own candidate, in which a bound that is another of them stays that variable, its candidate not read in turn, and is neither a proven lower bound nor one of the other lower bounds that a contravariant candidate is proven to outlive, so no candidate depends on the order of reading. In an executable body the lower bounds of a variable solved from its lower bounds, other than a `let` local's region, are instead every fixed Origin, finite Origin, meet and `let` local's region without a candidate that the body's relations lead to from it through the inner nodes of a chain, a meet once for each choice of its operands ([§15.6.5](#1565-judging-origin-relations)), where a `let` local's region without a candidate, and any other region without a candidate whose own row is upper bounds, one of which reaches the region of a shared Borrow of a raw Place ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)), such as a call's fresh region for an argument `(*p)@ref`, also give themselves as a choice; a meet that then names the variable itself is none of them, nor is the Origin of an inferred result ([§15.8.2](#1582-closure-dependencies)), nor a `let` local's region that the rule below makes no bound in the variable's candidate, through which the relations still lead on. Giving itself as a choice for candidate formation does not make the region a fixed or finite Origin or an end of a chain, and gives no premise for proving other relations ([§15.6.5](#1565-judging-origin-relations)). A `let` local's region has only the candidate its declaration fixes ([§15.4.4](#1544-locals-and-independent-type-expressions)). A variable of that declaration, the local's or one that its initializer or Subject forms, is no bound in the candidate of another variable of that declaration or of an earlier one when, in every admitted Semantics case, its own bounds present in that case, followed without passing that other or the variable itself, reach nothing, or only regions of `let` locals without a candidate; it is checked against that candidate as the other's other bounds are, and it stays an operand of a meet that names it. Once a call made by the declaration has fixed a region, every other candidate reads that region as the value fixed by the call, before determining whether to exclude it as a bound. This applies even when the fixed value is itself a region without a candidate. For this exclusion, where the variable is the local's region and that other belongs to an earlier declaration, every bound that the body's relations give the region in that case is followed, its lower bounds as well as its upper bounds, not only those its row uses to form a candidate; otherwise, and at each variable reached, only the bounds of the variable's own row are followed, as above. A variable whose bounds reach anything else in some case is excluded by this rule in no case; each case keeps its own bounds and the premises of its proofs ([§15.6.5](#1565-judging-origin-relations)). In the body that declares the local, outside a contract comparison made there ([§15.3.7](#1537-contract-comparison)), a bound that is that region is instead that candidate, or, where there is none, the region itself, which then counts as reached. There, two lower bounds of a contravariant candidate are ordered as the solver below proves from the premises and these two rules alone. A fixed Origin outlives a finite one whose bound is that body ([§15.6.5](#1565-judging-origin-relations)). Where one of the two is such a region without a candidate or a finite Origin whose bound excludes only `static` ([§15.6.5](#1565-judging-origin-relations)), alone or as an operand of a meet, the body's Proven relations ([§15.6.5](#1565-judging-origin-relations)), with the premises, also prove the one they lead from to outlive the other; they are no premise, and never prove a relation between fixed Origins ([§15.6.1](#1561-origin-relations-and-well-formedness)). If its row has no candidate, the variable is a local region in an executable body ([§15.6](#156-borrow-checking)), never replaced by `static`; elsewhere an annotation is needed. Inference is judged after overload selection and never makes a candidate inapplicable.
 
-The solver uses exactly these rules: reflexivity; transitivity; `static` outlives every Origin; substitution of `==`; the laws of [§15.2.2](#1522-ordering-and-intersection); `a outlives (a and b)` and `b outlives (a and b)`; and `(a and b) outlives c` exactly when `a outlives c` and `b outlives c`. A meet on the right is never split into separate requirements, but `x outlives a` proves `x outlives (a and b)`. Entailment does not depend on the order or repetition of premises and forms no Origin beyond the queried expressions, the premises and their subexpressions. Unknown is distinct from Refuted and is decided under Finality ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)).
+**Equalities of a local declaration or call.** In a local declaration, an equality that follows from its attached Origin relations and the Origin conditions that the declared Types in its written or inferred Type publish ([§15.6.1](#1561-origin-relations-and-well-formedness)) after substitution, taken together, fixes the corresponding inference variable just as a written equality does. A declared Type in a nested signature's input gives none: its conditions are premises of that signature ([§15.3.4](#1534-names-scope-and-quantification)). In particular, a slot required to outlive `static` is equal to `static` ([§15.2.3](#1523-static-and-owned)). A call's fresh regions are fixed in the same way by the callee's substituted Origin relations and the conditions that the declared Types in its instantiated parameter and result Types publish ([§15.6.4](#1564-calls)). A borrow layer's own well-formedness ([§15.6.1](#1561-origin-relations-and-well-formedness)), in a local's Type or in the callee's parameter and result Types, fixes no variable. In a local's Type, a relation of a borrow layer's own well-formedness, or an Origin condition that a declared Type there publishes ([§15.3.2](#1532-type-schemas-and-storage)) other than in such an equality, is an own relation of the local if it mentions an inference variable introduced for the local's Type. Whether a variable has a candidate in a Semantics case, and from its upper or its lower bounds, and whether it is excluded as a bound, is determined without own relations, also where they close a cycle; such a cycle merges no variable without a candidate with another for candidate formation. Own relations then join the candidate's bounds of the same side by the rules for bounds in the paragraph on candidates; if the row then gives none, the candidate of the remaining bounds stays. Each own relation is checked against the candidates or, where there is none, judged on the inferred regions ([§15.6.5](#1565-judging-origin-relations)). A well-formedness relation in a local's Type that mentions no such variable contributes bounds to candidate formation under the ordinary rules for uses of existing Origins ([§15.4.4](#1544-locals-and-independent-type-expressions), [§15.6.5](#1565-judging-origin-relations)). Here a variable that an equality fixes is the Origin it is fixed to, and a nested signature's input gives none of these relations, as above. These relations stay obligations: all relations of the declaration or call, including those from the initializer or the arguments, must hold with the variable so fixed. A later use establishes no such equality for the declaration ([§15.4.4](#1544-locals-and-independent-type-expressions)).
+
+```kimi
+func needOwned<T>(value: T) -> ()
+    T is Owned
+
+struct Kept {s}
+    Self is Copy
+    origin s outlives static
+    public let p: Option<ref/i32 during s>
+    public init(p: Option<ref/i32 during s>) => self.p = p
+
+unsafe func keptBorrow(p: raw/i32)
+    unsafe
+        let h = Kept.init(.Some((*p)@ref))
+        needOwned(h)                              // Valid: Kept publishes s outlives static, so h's slot is static; the unsafe function must guarantee the borrow's validity (§5.2.2).
+        needOwned(Kept.init(.Some((*p)@ref)))     // Valid: the call's region is fixed in the same way.
+```
+
+```kimi
+struct D {s}
+    public let v: ref/i32 during s
+
+func wellFormedOnly(q: ref/i32, w: ref/i32 during a) -> i32
+    let b: (Option<D{y}>, Option<ref/(ref/i32 during q) during y.s>) = (.None, .None)
+    let e: Option<ref/i32 during y.s> = .Some(w)   // Valid: q outlives y.s alone gives y.s no candidate, and a outlives y.s holds on its inferred region.
+    return 0
+
+func layerJoins(w: ref/(ref/i32 during c) during a, u: ref/(ref/i32 during c) during o) -> i32
+    let y: ref/(ref/i32 during o) = w              // Valid: w gives y's outer Origin the bound a, and the layer's bound o joins it: (a and o).
+    return 0
+
+func laterPosition(a: ref/i32) -> i32              // C as in perCase.
+    var k: Option<C{v}> = .None                    // v.s is at a contravariant position only.
+    let g: Option<ref/(ref/i32 during a) during v.s> = .None   // A later use: the upper bound a, and no position.
+    let d = func [k@move] (w: ref/i32 during a) -> ref/i32 during v.s => w   // Error: v.s has no lower bound, so no candidate, and a outlives v.s is not proven.
+    return 0
+```
+
+The solver uses exactly these rules: reflexivity; transitivity; `static` outlives every Origin; substitution of `==`; the laws of [§15.2.2](#1522-ordering-and-intersection); the implications of [§15.2.3](#1523-static-and-owned); `a outlives (a and b)` and `b outlives (a and b)`; and `(a and b) outlives c` exactly when `a outlives c` and `b outlives c`. A meet on the right is never split into separate requirements, but `x outlives a` proves `x outlives (a and b)`. Entailment does not depend on the order or repetition of premises and forms no Origin beyond the queried expressions, the premises and their subexpressions. Unknown is distinct from Refuted and is decided under Finality ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)).
 
 ```kimi
 func choose<T>(x: ref/T, y: ref/T) -> ref/T  // Result Origin: (x and y).
@@ -453,12 +615,67 @@ func choose<T>(x: ref/T, y: ref/T) -> ref/T  // Result Origin: (x and y).
 // later(w: ref/i64 during a) -> (ref/i64 during a) -> i32: a is covariant; both positions give an upper bound.
 ```
 
+```kimi
+struct C {s}
+    public let call: (ref/i32 during s) -> i32
+    public init(call: (ref/i32 during s) -> i32) => self.call = call@move
+
+func perCase<s/T>(hr: C, z: ref/i32) -> i32
+    s is owner or ref
+    origin z outlives hr.s
+    var b: (C{x}, Option<s/i32 during x.s>) = (hr@move, .None)
+        origin z outlives x.s
+    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during z => w   // Error: where s is owner, x.s's candidate is hr.s, and hr.s outlives z is not proven.
+    return 0
+```
+
+```kimi
+func g3(x: ref/i32 during q, e: Option<Option<ref/i32 during q>>) -> ref/i32 during q => x
+
+func earlierLet(y: ref/i32) -> i32
+    let e: Option<ref/i32> = .None   // e's region has no candidate.
+    let t = g3(y, .Some(e))          // q's bounds are y and e's region, which counts as reached: q's candidate is (y and e's region).
+    let w: i32 = 3
+    let m: ref/i32 during t = w@ref  // Valid: no chain from e's region reaches a fixed or finite Origin, so in judging this borrow that operand offers no choice.
+    return m@follow
+
+func earlierLetInClosure(y: ref/i32) -> ref/i32 during y
+    let e: Option<ref/i32> = .None
+    let t = g3(y, .Some(e))
+    let k = func [t] () -> ref/i32 during y => t   // Error: in k, e's region is a fixed Origin with no premise, so it is not proven to outlive y.
+    return k()
+```
+
+```kimi
+// C and D as in perCase and letNoCandidate.
+func twoCases<s/T>(a1: ref/i32) -> i32
+    s is owner or ref
+    var h: Option<C{x}> = .None
+    let b: Option<D{u}> = .None
+    let g1: Option<s/(ref/i32 during a1) during u.s> = .None      // Where s is ref, a1 outlives u.s; where s is owner, u.s reaches nothing.
+    let e1: Option<ref/(ref/i32 during x.s) during u.s> = .None   // u.s is a lower bound of x.s in both cases.
+    let d = func [h@move] (w: ref/i32 during u.s) -> ref/i32 during x.s => w   // Valid: u.s is excluded in no case, so x.s is u.s in both.
+    return 0
+```
+
+```kimi
+// C and D as in perCase and letNoCandidate.
+func ordered(z: ref/i32) -> i32
+    var h: Option<C{x}> = .None
+    let b: Option<D{u}> = .None                                  // u.s has no candidate.
+    let g2: Option<ref/(ref/i32 during u.s) during z> = .None    // A later use: u.s outlives z, Proven in this body.
+    let e1: Option<ref/(ref/i32 during x.s) during u.s> = .None  // u.s is a lower bound of x.s.
+    let e2: Option<ref/(ref/i32 during x.s) during z> = .None    // z is a lower bound of x.s.
+    let d = func [h@move] (w: ref/i32 during u.s) -> ref/i32 during x.s => w   // Valid: g2 proves u.s to outlive z, so x.s is u.s.
+    return 0
+```
+
 ### 15.3.7. Contract comparison
 
 Well-formedness is a definition premise and a use-site obligation ([§15.6.1](#1561-origin-relations-and-well-formedness)). Slots have declaration-bound identity.
 
 - **Equality** compares normalized structure, quantification, conditions, bindings and guarantees, each side normalized under its own premises. Origin or set spelling alone distinguishes neither overloads nor specializations. Slot names are API.
-- **Compatibility** admits every call the requirement allows and gives at least its result guarantees. Required universal Origins are rigid; only the implementation's instantiable call Origins may be solved. A body inference variable ([§15.3.4](#1534-names-scope-and-quantification)) on either side is solved too: each position of the comparison gives it the bound its polarity gives at a use ([§15.3.6](#1536-origin-inference)), on the required side as on the implementation's, and the comparison's relations on it hold when its candidate satisfies them; it is never judged from premises. Inputs are checked as `required <: implementation` and results as `implementation <: required` ([§3.8](03-types-and-values.md#38-type-relations-and-operations)), and implementation conditions are proven from the requirement's premises, except as [§15.6.1](#1561-origin-relations-and-well-formedness) judges a comparison made in an executable body. Receivers, environments, authority and Loans are checked separately, in every admitted Semantics case.
+- **Compatibility** admits every call the requirement allows and gives at least its result guarantees. Required universal Origins are rigid; only the implementation's instantiable call Origins may be solved. A body inference variable ([§15.3.4](#1534-names-scope-and-quantification)) on either side is solved too: each position of the comparison gives it the bound its polarity gives at a use ([§15.3.6](#1536-origin-inference)), on the required side as on the implementation's, and the comparison's relations on it hold when its candidate satisfies them; it is never judged from premises. Inputs are checked as `required <: implementation` and results as `implementation <: required` ([§3.8](03-types-and-values.md#38-type-relations-and-operations)), and implementation conditions are proven from the requirement's premises, in a conformance from those of its conformance scope ([§8.8.2](08-generics-constraints-and-contracts.md#882-verification-and-use)), except as [§15.6.1](#1561-origin-relations-and-well-formedness) judges a comparison made in an executable body. Receivers, environments, authority and Loans are checked separately, in every admitted Semantics case.
 
 ```kimi
 func use(p: ref/i32, q: ref/i32) -> i32
@@ -499,7 +716,7 @@ After aliases, grouping and redundant owner prefixes are normalized, an omitted 
 | Local with an initializer | Inferred ([§15.4.4](#1544-locals-and-independent-type-expressions)) |
 | Local without an initializer, Field, payload | Must be complete from explicit information |
 | Type in a Constraint, outside a Function Type | Must be complete from explicit information |
-| Static storage | Requires `Owned` and [§11.8](11-properties.md#118-static-storage); shared layers and `none`/`ref` slots default to `static`; `uniq` is an error |
+| Static storage | Requires `Owned` and [§11.8](11-properties.md#118-static-storage); shared layers and aggregate slots default to `static`; an exclusive layer is an error |
 | Accessor or specialization | The inherited contract first; getter results use the getter receiver |
 | Adaptation Target, test or cast target | From the operand ([§13.5.1](13-operators-and-assignment.md#1351-forms-and-adaptation-targets), [§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)) |
 
@@ -511,7 +728,7 @@ Each remaining omitted result Origin is completed independently:
 
 1. With direct borrowed inputs, including borrowed receivers, use the meet of all their outer Origins, never aggregate-internal Origins.
 2. Otherwise a shared layer defaults to `static`, and an exclusive layer needs an explicit contract.
-3. Otherwise an aggregate slot defaults to `static` only when every input Type is provably `Owned` (true with no inputs) and its Loan requirement is `none` or `ref`; else it needs an explicit contract.
+3. Otherwise an aggregate slot defaults to `static` only when every input Type is provably `Owned` (true with no inputs); else it needs an explicit contract.
 
 Conditional direct-borrow inputs are evaluated in every admitted Semantics case. Elision never adds an `Owned` Constraint. For `func f<T>(x: ref/T? during a) -> ref/T`, `x` is not a direct borrowed input, so the result is `static`.
 
@@ -530,7 +747,7 @@ Ordinary storage keeps complete Types and actual Loans through acquisition, Move
 
 ## 15.5. Exclusive Origins
 
-An exclusive borrow is unique because of the conflict rules ([§15.6.2](#1562-place-overlap-and-conflicts)) and Reborrow containment ([§15.6.3](#1563-reborrowing-and-region-splitting)), not because of its Origin. Hence a `uniq` result reached through an exclusive receiver must lie within that receiver's Origin, and safe code cannot bind an Origin whose Loan requirement is `uniq` to `static`; violations are errors.
+An exclusive borrow is unique because of the conflict rules ([§15.6.2](#1562-place-overlap-and-conflicts)) and Reborrow containment ([§15.6.3](#1563-reborrowing-and-region-splitting)), not because of its Origin. Hence a `uniq` result Reborrowed through an exclusive receiver must lie within that receiver's Origin; a violation is an error.
 
 The signature `(self: uniq/Self) -> uniq/T during self.source` is valid, but a body cannot satisfy it by Reborrowing a stored Field through `self`: such a Reborrow is contained in `self`'s Origin, so returning it is an error at the return. Raw storage splitting implements this signature with an unsafe `uniq` borrow of a raw Place ([§15.6.3](#1563-reborrowing-and-region-splitting)).
 
@@ -554,6 +771,62 @@ struct UniqView<T> {source}
         return self.data          // Error: a Reborrow through self stays within self.
 ```
 
+**Exclusive lending through shared access.** Where a body lends storage exclusively from an input through a shared layer (ref, objref, rc or arc), the referent Type of the exclusive borrow must be Proven Owned ([§15.2.3](#1523-static-and-owned)). This requirement applies also to storage lent through a borrow held in a result or written value, and to an exclusive borrow formed by unsafe code. An exclusive borrow supplied independently of that shared access is unaffected. A body lends a borrow when it gives the borrow, or a value that keeps its Origin, to its result, to storage the body does not own ([§15.6](#156-borrow-checking)) or to a call. It lends storage from an input through a shared layer when the exclusive borrow refers to a Place of storage that a value reached from that input past a shared layer ([§15.6.2](#1562-place-overlap-and-conflicts)), also through a raw pointer, answers for: that value's own Places, a handle's payload, or storage it owns through an owning raw layer ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)), whose values only code acting for it ends or takes and which only such code releases. The pointer through which the borrow is formed, and the write authority that an operation contract gives that pointer ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)), change nothing: a Place of such storage to which a foreign function returns a pointer is still lent from the input, and an exclusive borrow is supplied independently of the shared access only when no such value answers for its storage, as for storage reached from an exclusive input through no shared layer, storage the body owns, or storage that no value owns.
+
+The requirement is judged on the contract, as its callers read it ([§15.6.4](#1564-calls)): a function, constructor, accessor, `drop`, Closure or foreign function, a requirement included, whose result or a part of it at any depth, or storage it may write, has an exclusive layer that [§15.6.4](#1564-calls) lets an input, a call receiver ([§7.7.3](07-functions-and-callable-values.md#773-call-receiver)) included, lend past a shared layer and lets no input lend through no shared layer is an error unless that layer's referent Type is proven `Owned`. Where an input may also lend that layer through no shared layer, the contract does not show lending through a shared layer. An input may also lend whole an exclusive layer that it reaches through no shared layer, as `exchange` hands it out ([§15.7](#157-whole-value-updates)); the path's lifetime bound is then that layer's own Origin. Lent whole, a layer counts for the result and for the storage of another input, not for the storage of the input that holds it: that a storage already holds a borrow does not show where a borrow written there comes from. No input is asked for lending past a shared layer into its own storage. A callable that the contract hands the callee's body ([§15.6.4](#1564-calls)) lends whole, to the result and to any storage, an exclusive layer that its result shows and that its own contract lets none of its inputs, its call receiver included, lend; how the callable is held does not matter, since its result borrows nothing from a hidden receiver ([§8.10](08-generics-constraints-and-contracts.md#810-callable-constraints)).
+
+An input can lend an exclusive layer of a result or written storage only through a permitted lending path ([§15.6.4](#1564-calls)) that provides exclusive access to a Place of the layer's referent Type, subject to the ordinary Type and Origin compatibility rules ([§15.6.1](#1561-origin-relations-and-well-formedness)). When checking a lending path, follow a raw layer to its pointee whether or not the layer is owning ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)). Crossing a raw layer grants no additional access authority and preserves the restrictions of every preceding shared layer. Past a non-owning raw layer, the lifetime bound of the lending path is determined by OwnedOrigins of the pointee Type ([§15.2.3](#1523-static-and-owned)), not by the layers before it. Each of them must outlive the exclusive layer's Origin for the path to meet that layer's lifetime requirement. Where the pointee Type has none, this step imposes no lifetime bound. An owning raw layer's pointee, stored content of the holding value ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)), keeps the bound of the path to that value. This check creates no Loan and gives a non-owning raw layer no ownership or retention.
+
+The layer's own Origin determines which of those paths meet its lifetime requirement. Sharing an Origin alone establishes no lending path.
+
+The required access, Type compatibility and lifetime must hold on the same path. Different inputs cannot supply separate parts of this proof. For example, a `uniq/i32 during p` can lend an `i32` Place, but cannot by itself lend a Place holding a `ref/i32 during p`, even when both layers of the requested result have Origin `p`.
+
+A shared layer counts only where the input's Type shows it, as `k: ref/K` or a Field `peer: ref/Buf<T>` does; one that an abstract Type or a View Target that is not Sealed may hold inside it counts as none, as inside the elements of `xs: uniq/Array<T>`, but the owning raw layer that such a Type may hold behind a shown shared layer counts, as for `k: ref/K` ([§15.6.4](#1564-calls)). A body that lends storage from an input through a shared layer where its contract does not show it, such as to a callable it is handed, meets the requirement as the obligation of the code that forms the borrow ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)), and breaks its contract where it lends a borrow that its contract does not admit ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)).
+
+```kimi
+// grant(cellar: raw/u8) -> raw/u8 is a foreign import whose operation contract gives a new Place of cellar, readable and writable until cellar is released.
+struct Cells {a}
+    let cellar: raw/u8 during self
+    let first: ref/i32 during a
+
+    func slot(self: ref/Self) -> uniq/(ref/i32 during self.a) during self   // Error: the shared self may lend the result, and ref/i32 during self.a is not proven Owned.
+        unsafe
+            let p: raw/(ref/i32 during self.a) = grant(self.cellar)@raw/(ref/i32)
+            Raw.initialize(p, self.first)
+            return (*p)@uniq             // grant's write authority exempts nothing.
+
+    func slotOf(self: ref/Self, w: uniq/(ref/i32 during self.a) during u) -> Option<uniq/(ref/i32 during self.a) during (self and u)>   // Valid: w lends the layer through no shared layer; a body that lent it from self would break the obligation of §5.2.2.
+        return .Some(w)
+
+    func slotUniq(self: uniq/Self) -> uniq/(ref/i32 during self.a) during self   // Valid: lent through the exclusive self.
+        unsafe
+            let p: raw/(ref/i32 during self.a) = grant(self.cellar)@raw/(ref/i32)
+            Raw.initialize(p, self.first)
+            return (*p)@uniq
+
+struct Config
+    let cells: ref/(Cells during static) during static
+
+func shift<T>(to: uniq/Option<uniq/T during u>, from: uniq/Option<uniq/T during u>, config: ref/Config) => to@follow = Kimi.Intrinsics.exchange(from, with: .None)   // Valid: each slot may lend the other its layer whole.
+
+func clear<T>(list: uniq/Array<uniq/T during u>, config: ref/Config) => list.clear()   // Error: only the shared config may lend what the call writes into list, and T is not proven Owned.
+```
+
+```kimi
+struct Vault
+    let cells: ref/(Cells during static) during static
+
+func lendSlot(vault: ref/Vault during s, value: ref/(ref/i32 during a) during u) -> uniq/(ref/i32 during a) during u => $abort("unused")   // Error: the `static` that Vault's Field fixes counts as inside vault's referent, so the shared vault may lend the result, and ref/i32 during a is not proven Owned.
+```
+
+```kimi
+func head<T>(xs: uniq/Array<T>) -> uniq/T during xs    // Valid: a shared layer that T may hold inside an element counts as none.
+    return xs[0]@uniq
+
+func lend<T>(t: ref/T) -> uniq/T during t               // Error: t's shown ref may reach an owning raw layer that T may hold, and T is not proven Owned.
+    unsafe => return (*(t@follow@raw))@uniq
+```
+
 ## 15.6. Borrow checking
 
 A **program point** is a position immediately before or after an operation. A static Field's storage ([§22.4.4](22-core-execution-and-foreign-functions.md#2244-static-storage-keys)) is a Place root like a local ([§15.6.2](#1562-place-overlap-and-conflicts)); non-standard accessors are call boundaries. Local regions are inferred, signature Origins denote universal regions, and `static` is the maximum region.
@@ -562,7 +835,7 @@ A **program point** is a position immediately before or after an operation. A st
 
 - The values that carry a Loan are the borrow itself, its Copies, references derived from it, and every aggregate, Closure or storage that holds one of these. After a call, its results and the writable storage its public contract lets it write carry the Loans of the arguments they may retain ([§15.6.4](#1564-calls)). A raw pointer carries no Loan, alone or as a part of a value, and neither does a value read through one ([§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory)); values stored at an owning raw layer's pointee are stored content of the holding value ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins)), so its holder carries their Loans (next item).
 - **Holders** are locals, parameters and temporaries. A holder carries the Loans of the values stored in every part of it. A value read, Copied or Moved from a part carries every Loan the holder carries, and so does a Borrow through a reference stored in a part, as its parent Loans ([§15.6.3](#1563-reborrowing-and-region-splitting)); a destruction of a part that may observe a Loan ([§15.6.6](#1566-destruction-lifetime-checking)) uses the whole holder. A holder that is completely replaced, by `=` to the whole holder or by the start or end of its storage, no longer carries the Loans of its old value. Writing or Moving a part ends none of them, and a written value's Loans are added to the holder. Storage the body does not own (next item) follows the holder as Loans do: a value derives from a reference that reaches such storage when the value is a Copy or Reborrow of one, a value a call may retain from one, a read of a borrowed argument included ([§15.6.4](#1564-calls)), or a value read from a part of a holder that holds one, directly or through a reference to that holder.
-- A write through a reference, a non-path index or a dynamic container adds the written value's Loans to every holder it may reach and ends none. A call writes the storage its contract lets it write the same way, so `replace`, `exchange` and `swap` ([§15.7](#157-whole-value-updates)) completely replace no holder; `replace` ends Loans only as [§15.6.3](#1563-reborrowing-and-region-splitting) states. A reference reaches the holders named by those Loans it carries whose access paths have no dereference ([§15.6.2](#1562-place-overlap-and-conflicts)), its own and those of the references it was Reborrowed through. It also reaches **storage the body does not own** when it comes from a parameter or capture, from static storage or from a part of a call result that its contract ties to no argument ([§15.6.4](#1564-calls)), or derives from such a reference (above); a raw pointer reaches no such storage ([§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory)). A part, also one that a value of an abstract Type may hold, is tied to an argument only where [§15.6.4](#1564-calls) lets it retain that argument; an Origin its Type shares with the argument's ties nothing alone. A value stored there may be used after every point. A read through a reference carries the Loans of what it reaches. A read, of the referent or of a part of it, through a reference that a call returns as its result or as a part of the result (a Case payload, a Tuple element or a Field), directly or from a local that holds only such a reference or such a result, carries none of the Loans of what that reference reaches when no value of the referent's Type can carry a Loan, that is, when no part of it, through its own storage, its Type arguments and the storage its `obj`, `rc` and `arc` handles and owning raw layers own, is a borrow ([§3.3](03-types-and-values.md#33-semantics)), a callable value other than a Function Item, or a value of an abstract Type: `v[0]` of a `UniqSlice<i32>` view and `s.nRef()@follow` of a method `nRef(self: ref/Self) -> ref/i32 during self` give an `i32` that carries no Loan, though the reference reaches `v` or `s` ([§4.7.1](04-arrays-indexing-and-slices.md#471-index-expression-resolution), [§15.6.4](#1564-calls)); a read of a referent whose Type can carry a Loan, such as an `Array<ref/i32>` element, carries the Loans of what the reference reaches, and a reference the body forms, a Reborrow of such a reference included, is read by the rule above. A value Moved or Copied out of a Case payload that a holder reaches through Case payloads alone, or out of a part of that payload, carries, on each path to the Move or Copy on which the holder holds only calls' results, values calls write ([§15.6.4](#1564-calls)) and Case payloads of these, only the Loans those values hold through that Case: of each call whose result or written value the holder may hold on that path, those [§15.6.4](#1564-calls) gives a result or storage whose Type is the payload's, and none of an argument whose Type can carry a Loan when no value of the payload's Type can; on any other path, every Loan the holder carries on it (previous item). A call's result Moved or Copied whole stays one; a value stored in a holder, like its Loans, leaves it only when the holder is completely replaced; the bound holds for a read through a shared reference the body forms to the holder or to such a payload as for a direct read; and a Case payload that the holder reaches through any other step of its access path ([§15.6.2](#1562-place-overlap-and-conflicts)), a Field, a base subobject, a Tuple element, an index, an own step or a dereference, other than within a payload this bound covers, carries every Loan the holder carries (previous item). So `e` in the `.Err(let e)` arm of `match mk(a@uniq)`, for `mk(x: uniq/i32) -> Result<uniq/i32, u64>`, carries no Loan, and `a = 2` in that arm is valid though `e` is used after it. A compound assignment writes its destination through its reservation ([§13.7.2](13-operators-and-assignment.md#1372-compound-assignment)), so it ends none of the Loans the destination carried.
+- A write through a reference, a non-path index or a dynamic container adds the written value's Loans to every holder it may reach and ends none. A call writes the storage its contract lets it write the same way, so `replace`, `exchange` and `swap` ([§15.7](#157-whole-value-updates)) completely replace no holder; `replace` ends Loans only as [§15.6.3](#1563-reborrowing-and-region-splitting) states. A reference reaches the holders named by its own Loan and by the own Loans of the references it was Reborrowed through, where their access paths have no dereference ([§15.6.2](#1562-place-overlap-and-conflicts)). Copied or Moved, it reaches the same holders wherever it is stored or read: another Loan it carries, such as a view's when it is read through the view, names no holder it reaches. A reference in a value that a call returns or writes counts as each reference that [§15.6.4](#1564-calls) lets the call retain there: one that an argument holds, one that a read through it gives, or a borrow formed through either; a borrow that the call forms within an argument's storage ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)) counts as formed through that argument. A view or another value with a `Loan<T>` Field ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins)) counts as a reference here. It also reaches **storage the body does not own** when it comes from a parameter or capture or from static storage, or derives from such a reference (above); a raw pointer reaches no such storage ([§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory)). A value stored there may be used after every point. An exclusive layer that a call gives, in its result or in storage it writes, also one that a value of an abstract Type may hold, reaches such storage only through an input, a call receiver included, that may lend the layer ([§15.5](#155-exclusive-origins)). Where it reaches neither such storage nor a holder through such an input, as where no input may lend it, it is supplied independently of the inputs: it and every reference that derives from it (above) reach the holders that hold it or an exclusive layer derived from it. Once no holder holds such a layer, no Loan is kept for its storage ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)). A read through a reference carries the Loans of what it reaches. A read, of the referent or of a part of it, through a reference that a call returns as its result or as a part of the result (a Case payload, a Tuple element or a Field), directly or from a local that holds only such a reference or such a result, carries none of the Loans of what that reference reaches when no value of the referent's Type can carry a Loan, that is, when no part of it, through its own storage, its Type arguments and the storage its `obj`, `rc` and `arc` handles and owning raw layers own, is a borrow ([§3.3](03-types-and-values.md#33-semantics)), a callable value other than a Function Item, or a value of an abstract Type: `v[0]` of a `UniqSlice<i32>` view and `s.nRef()@follow` of a method `nRef(self: ref/Self) -> ref/i32 during self` give an `i32` that carries no Loan, though the reference reaches `v` or `s` ([§4.7.1](04-arrays-indexing-and-slices.md#471-index-expression-resolution), [§15.6.4](#1564-calls)); a read of a referent whose Type can carry a Loan, such as an `Array<ref/i32>` element, carries the Loans of what the reference reaches, and a reference the body forms, a Reborrow of such a reference included, is read by the rule above. A value Moved or Copied out of a Case payload that a holder reaches through Case payloads alone, or out of a part of that payload, carries, on each path to the Move or Copy on which the holder holds only calls' results, values calls write ([§15.6.4](#1564-calls)) and Case payloads of these, only the Loans those values hold through that Case: of each call whose result or written value the holder may hold on that path, those [§15.6.4](#1564-calls) gives a result or storage whose Type is the payload's, and none of an argument whose Type can carry a Loan when no value of the payload's Type can; on any other path, every Loan the holder carries on it (previous item). A call's result Moved or Copied whole stays one; a value stored in a holder, like its Loans, leaves it only when the holder is completely replaced; the bound holds for a read through a shared reference the body forms to the holder or to such a payload as for a direct read; and a Case payload that the holder reaches through any other step of its access path ([§15.6.2](#1562-place-overlap-and-conflicts)), a Field, a base subobject, a Tuple element, an index, an own step or a dereference, other than within a payload this bound covers, carries every Loan the holder carries (previous item). So `e` in the `.Err(let e)` arm of `match mk(a@uniq)`, for `mk(x: uniq/i32) -> Result<uniq/i32, u64>`, carries no Loan, and `a = 2` in that arm is valid though `e` is used after it. A compound assignment writes its destination through its reservation ([§13.7.2](13-operators-and-assignment.md#1372-compound-assignment)), so it ends none of the Loans the destination carried.
 - A Loan is **live** at a point P when a value that carries it may be used after P, including an observation by its destruction ([§15.6.6](#1566-destruction-lifetime-checking)). A value is also used wherever a value that carries a Loan on a Place overlapping the first value's holder is used. An operation at P is checked against the Loans carried before P by the values used after P, other than those P replaces, and by the values P stores into a holder used after P or into storage the body does not own. These values decide, never a Loan's identity: a Borrow is not checked against the Loan it forms, which no value carries before it, but it is checked against an earlier execution of its own site that such a value carries. The activation of a reservation ([§15.6.7](#1567-call-reservations)) is checked against the values live into its call other than its own argument.
 - Liveness is a may-analysis: after a join a Loan is live if it is live on any incoming path, and loops use the least fixed point.
 - Origin regions and `outlives` relations only check that lifetimes are compatible; they never keep a Loan live.
@@ -586,6 +859,28 @@ let r = slot@uniq
 r@follow = b@ref    // A write through r: slot may now carry b's Loan, and a's Loan is not ended.
 // a = 3            // Error: slot may still carry a's Loan and is used below.
 inspect(slot)
+```
+
+A Copy of a reference does not reach the holder it is read from; a borrow formed through a view does:
+
+```kimi
+func throughView(y: uniq/Array<i32>) -> i32
+    let q: i32 = 3
+    var a0 = [q@ref]
+    a0[0] = y@follow[0]@ref
+    var v0 = a0.sliceUniq()
+    let s = v0[0]@follow       // The copied reference does not reach a0 through v0, so s carries no Loan.
+    y@follow = [5, 6, 7, 8]    // Valid: a0 is not used below.
+    return s
+
+func intoView() -> i32
+    let q: i32 = 3
+    var b: i32 = 4
+    var a0 = [q@ref]
+    var v0 = a0.sliceUniq()
+    v0[0] = b@ref              // The element reference is formed through v0, so it reaches a0, which now carries b's Loan.
+    b = 5                      // Error: a0 is used below.
+    return a0[0]@follow
 ```
 
 A raw pointer carries no Loan, also as a part of a value:
@@ -614,13 +909,17 @@ let view = passPair(if ready => [2 of identity(1)] else => [2 of identity(2)])  
 
 **Liveness.** If a value whose Type contains Origin `o` may be used after P, then P belongs to `region(o)`.
 
-**Well-formedness.** For every safe borrow layer `B/V during o`, where `B` is `ref`, `uniq`, `objref` or `objuniq`, or a pair binder in its admitted borrow cases, every Origin in OwnedOrigins(V) ([§15.2.3](#1523-static-and-owned)) must outlive `o`. For an object borrow, `V` is the View Target with its Type and Origin arguments. The rule is judged per admitted Semantics case: a pair layer's outer Origin is part of OwnedOrigins only in the cases of its binder that have one ([§15.6.5](#1565-judging-origin-relations)). Every written or inferred Type must be well-formed. A definition may assume that the Types of its signature (parameters, receiver, result and `Self`) are well-formed, except a nested signature inside them: its inputs are premises of that signature, proven at each of its calls, and its result is judged where it occurs ([§15.3.4](#1534-names-scope-and-quantification)); each call proves this for the instantiated Types ([§15.6.4](#1564-calls)).
+**Well-formedness.** For every safe borrow layer `B/V during o`, where `B` is `ref`, `uniq`, `objref` or `objuniq`, or a pair binder in its admitted borrow cases, every Origin in OwnedOrigins(V) ([§15.2.3](#1523-static-and-owned)) must outlive `o`. For an object borrow, `V` is the View Target with its Type and Origin arguments. The rule is judged per admitted Semantics case: a pair layer's outer Origin is part of OwnedOrigins only in the cases of its binder that have one ([§15.6.5](#1565-judging-origin-relations)). A Type is well-formed only when the relations that its declaration and its containers declare ([§15.3.3](#1533-declaration-attached-relations)) and the Origin conditions of every conformance that its formation uses as evidence, for a Constraint or for a projection ([§8.5.2](08-generics-constraints-and-contracts.md#852-projections), [§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)), also hold after substitution. Every written or inferred Type must be well-formed. A definition may assume that the Types of its signature (parameters, receiver, result and `Self`) and the Types its Constraints name, except in a conformance `Self is C` ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)), are well-formed, except a nested signature inside them: its inputs are premises of that signature, proven at each of its calls, and its result is judged where it occurs ([§15.3.4](#1534-names-scope-and-quantification)); each call proves this for the instantiated Types ([§15.6.4](#1564-calls)).
 
-**Origin relations.** A fit of a value to a destination Type ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)) has a structural part, normalized Type identity with Origins treated as equal ([§3.8](03-types-and-values.md#38-type-relations-and-operations)); only its failure is a Type mismatch, and then no Origin relation forms. Once it holds, each Origin position yields a relation by its variance: `outlives` at covariant and contravariant positions, `==` at invariant ones. Declared relations, relations substituted at a call and well-formedness are Origin relations too; the static-storage rule of [§11.8](11-properties.md#118-static-storage) is a fit to `static`. Applicability ([§10.1](10-overload-resolution-and-inference.md#101-candidate-applicability)) and expected-result filtering ([§10.3](10-overload-resolution-and-inference.md#103-expected-results)) use only structural parts; Origin relations are judged after selection ([§15.6.5](#1565-judging-origin-relations)) and never change it. When equalities make a call's fresh Origin equal to several fixed Origins, those must be equal.
+**Published conditions.** An Origin well-formedness condition is published by the contract that needs it, assumed where that contract is verified and proven at each use of that contract; a use that another contract needs makes it a condition of that contract. What each contract needs is stated with it: for a function's signature above, for a nested signature in [§15.3.4](#1534-names-scope-and-quantification), for a declared Type in [§15.3.2](#1532-type-schemas-and-storage) and [§15.3.3](#1533-declaration-attached-relations), for a Contract's associated Type in [§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters) and for a conformance in [§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity). The conditions of a nested signature's result Type are published by none and are proven where it occurs; a condition that only a body needs is published by none either: the body proves it.
 
-Constraints whose proof involves Origins (`Owned`, Callable, Type identity, [§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)) are separate requirements that take part in applicability. The Origin part of a whole-contract comparison ([§8.6](08-generics-constraints-and-contracts.md#86-conformance), [§8.13](08-generics-constraints-and-contracts.md#813-explicit-full-function-specialization), [§10.7](10-overload-resolution-and-inference.md#107-callable-signature-compatibility)) is judged under [§15.3.7](#1537-contract-comparison) from premises alone, apart from the body inference variables that [§15.3.7](#1537-contract-comparison) solves, so it is Proven or Unknown, except as the next sentence judges a comparison made in an executable body; Unknown is an error of the Proof category, or a Constraint failure inside a Callable Constraint. In a comparison made in an executable body, a relation that requires an Origin to outlive the Origin of a Borrow of a local of that body also follows from every Origin stored in that local, every Origin in OwnedOrigins of its Type ([§15.2.3](#1523-static-and-owned)), outliving that Borrow's Origin, also for a Borrow of a part of the local, and in turn for each such stored Origin that is the Origin of a Borrow of another local of that body, or of a part of one, as `x outlives z` after `let z = x@ref`; a meet on the left is judged operand by operand ([§15.3.6](#1536-origin-inference)); a relation with, at either end, a local region ([§15.6](#156-borrow-checking)) of that body or of a body enclosing it, such as a body inference variable ([§15.3.4](#1534-names-scope-and-quantification)) or a slot of a local's Type, or with a meet on its right that has such an operand, is one of that body's relations and is judged with them, each Origin read there as [§15.6.5](#1565-judging-origin-relations) reads it: it constrains a region of that body as a later use does ([§15.4.4](#1544-locals-and-independent-type-expressions)), and a body inference variable is solved as [§15.3.7](#1537-contract-comparison) states; in the body that declares a `let` local, that local's region when it has a candidate, which [§15.3.6](#1536-origin-inference) reads outside the comparison as the Origin the declaration fixes, is no such region, and a relation that requires an Origin to outlive that region or a meet that has it as an operand is not one of that body's relations; every other relation not on a body inference variable ([§15.3.7](#1537-contract-comparison)), a relation between fixed Origins among them, follows from premises alone.
+**Conditions of a conformance path.** When determining the remaining conditions of a conformance path ([§8.9.2](08-generics-constraints-and-contracts.md#892-merging-paths-and-cycles)), only independently established premises may discharge a condition; a condition that the same declaration publishes because of conformance evidence is no such premise. A condition that holds without premises is established: one that the solver derives from none ([§15.3.6](#1536-origin-inference)), and one that requires a fixed Origin to outlive a finite Origin whose bound is the body ([§15.6.5](#1565-judging-origin-relations)). This determination adds no region constraints and uses neither provisional inference results nor obligations that depend on the judgment itself. The resulting conditions are ordinary conjunctive Origin relations. Region inference is neither branched nor repeated for individual paths.
 
-**Errors.** A Refuted Origin relation is an error. One still Unknown under Finality ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)) is an error of the Proof category: not proven, not false. A failed relation adds no constraint to region inference, so it causes no Loan conflict or result mismatch of its own. Clauses and well-formedness a body must establish are obligations, never premises: no proof from premises ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof), [§15.3.6](#1536-origin-inference)) uses them, except as the comparison sentence above allows, which never proves a relation between fixed Origins, so none proves itself or a chain between fixed Origins, also in a named nested function or a nested signature ([§15.3.4](#1534-names-scope-and-quantification)). A chain requiring an Origin to outlive a finite Origin is never Unknown or Refuted ([§15.6.5](#1565-judging-origin-relations)), so the well-formedness of the Type of a Borrow whose Origin is finite, such as a body-local one, needs no premise and constrains the body's region inference like every Proven relation.
+**Origin relations.** A fit of a value to a destination Type ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)) has a structural part, normalized Type identity with Origins treated as equal ([§3.8](03-types-and-values.md#38-type-relations-and-operations)); only its failure is a Type mismatch, and then no Origin relation forms. Once it holds, each Origin position yields a relation by its variance: `outlives` at covariant and contravariant positions, `==` at invariant ones. Declared relations, relations substituted at a call, Type well-formedness and the Origin well-formedness conditions of a conformance used as evidence ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)) are Origin relations too; the static-storage rule of [§11.8](11-properties.md#118-static-storage) is a fit to `static`. Applicability ([§10.1](10-overload-resolution-and-inference.md#101-candidate-applicability)) and expected-result filtering ([§10.3](10-overload-resolution-and-inference.md#103-expected-results)) use only structural parts; Origin relations are judged after selection ([§15.6.5](#1565-judging-origin-relations)) and never change it. Checking a conformance's Origin conditions may constrain local regions under [§15.6.5](#1565-judging-origin-relations) but does not reopen generic argument inference ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference)). When equalities make a call's fresh Origin equal to several fixed Origins, those must be equal.
+
+Constraints whose proof involves Origins (`Owned`, Callable, Type identity, [§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)) are separate requirements that take part in applicability. The Origin part of a whole-contract comparison ([§3.8](03-types-and-values.md#38-type-relations-and-operations) for common Function Types, [§8.6](08-generics-constraints-and-contracts.md#86-conformance), [§8.13](08-generics-constraints-and-contracts.md#813-explicit-full-function-specialization), [§10.7](10-overload-resolution-and-inference.md#107-callable-signature-compatibility)) is judged under [§15.3.7](#1537-contract-comparison) from premises alone, apart from the body inference variables that [§15.3.7](#1537-contract-comparison) solves, so it is Proven or Unknown, except as the next sentence judges a comparison made in an executable body; Unknown is an error of the Proof category, or a Constraint failure inside a Callable Constraint. In a comparison made in an executable body, a relation that requires an Origin to outlive the Origin of a Borrow of a local of that body also follows from every Origin stored in that local, every Origin in OwnedOrigins of its Type ([§15.2.3](#1523-static-and-owned)), outliving that Borrow's Origin, also for a Borrow of a part of the local, and in turn for each such stored Origin that is the Origin of a Borrow of another local of that body, or of a part of one, as `x outlives z` after `let z = x@ref`; a meet on the left is judged operand by operand ([§15.3.6](#1536-origin-inference)); a relation with, at either end, a local region ([§15.6](#156-borrow-checking)) of that body or of a body enclosing it, such as a body inference variable ([§15.3.4](#1534-names-scope-and-quantification)) or a slot of a local's Type, or with a meet on its right that has such an operand, is, unless the requirement's own premises prove it, one of that body's relations and is judged with them, each Origin read there as [§15.6.5](#1565-judging-origin-relations) reads it: it constrains a region of that body as a later use does ([§15.4.4](#1544-locals-and-independent-type-expressions)), and a body inference variable is solved as [§15.3.7](#1537-contract-comparison) states; in the body that declares a `let` local, that local's region when it has a candidate, which [§15.3.6](#1536-origin-inference) reads outside the comparison as the Origin the declaration fixes, is no such region, but is read as that Origin, so a relation that requires that region to outlive an Origin is one of that body's relations where the Origin the declaration fixes is such a region, and a relation that requires an Origin to outlive that region or a meet that has it as an operand is not one of that body's relations; every other relation not on a body inference variable ([§15.3.7](#1537-contract-comparison)), a relation between fixed Origins among them, follows from premises alone. A relation that requires a per-call Origin of the required signature ([§15.3.4](#1534-names-scope-and-quantification)) to outlive a region outside that signature, or a meet that has one as an operand, is neither a relation of that body nor one on a body inference variable: it follows from premises alone, and no such region takes that Origin as a bound. In such a comparison a relation between fixed Origins is never proven by a chain through a local region of the body, even where the body's relations give one. Where the requirement's premises are read, a region that the call or local declaration forming it makes equal to a fixed Origin, by a cycle of relations or an equality ([§15.3.6](#1536-origin-inference)) and not by its candidate alone, is that Origin; the relations that make it equal stay that body's relations and are judged with them.
+
+**Errors.** A Refuted Origin relation is an error. One still Unknown under Finality ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)) is an error of the Proof category: not proven, not false. A failed relation adds no constraint to region inference, so it causes no Loan conflict or result mismatch of its own. Clauses and well-formedness a body must establish are obligations, never premises: no proof from premises ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof), [§15.3.6](#1536-origin-inference)) uses them, except as the comparison sentence above, which proves a relation between fixed Origins only from the requirement's premises, and the ordering of two lower bounds in [§15.3.6](#1536-origin-inference), which never proves one, allow, so none proves itself or a chain between fixed Origins, also in a named nested function or a nested signature ([§15.3.4](#1534-names-scope-and-quantification)). A chain requiring an Origin to outlive a finite Origin is never Unknown or Refuted ([§15.6.5](#1565-judging-origin-relations)), so the well-formedness of the Type of a Borrow whose Origin is finite, such as a body-local one, needs no premise and constrains the body's region inference like every Proven relation.
 
 ```kimi
 // Holder<T> is a struct with the Field value: T.
@@ -633,6 +932,17 @@ func relay(p: ref/i32, q: ref/i32) -> ref/i32 during q
     let r = p
     let rr = r@ref   // Valid: the Origin of r@ref is body-local, so its Type is well-formed.
     return rr@follow // Error: p outlives q is not proven; no relation the body establishes is a premise.
+```
+
+```kimi
+func layerFromPremises(p: ref/i32 during a, anchor: ref/i32 during s, sink: (Option<ref/(ref/i32 during a) during s>) -> ()) -> i32
+    let g: (Option<ref/(ref/i32 during a)>) -> () = sink@move   // Error: sink's input needs a outlives s, which no premise gives; no chain through g's omitted Origin proves it.
+    return 0
+
+func layerWithPremise(p: ref/i32 during a, anchor: ref/i32 during s, sink: (Option<ref/(ref/i32 during a) during s>) -> ()) -> i32
+    origin a outlives s
+    let g: (Option<ref/(ref/i32 during a)>) -> () = sink@move   // Valid: the premise gives a outlives s.
+    return 0
 ```
 
 ### 15.6.2. Place overlap and conflicts
@@ -727,16 +1037,34 @@ A call is checked as follows:
 
 1. creates fresh regions for the callee's abstract Origins;
 2. instantiates the parameter Types and fits the arguments; a pair slot bound to an abstract original `s/T` keeps its Origins, and the conditional slot of `s/U` binds the argument's outer-Origin slot ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations));
-3. instantiates the result Type and proves the substituted declared relations and the well-formedness of every instantiated parameter and result Type, solving the fresh regions by [§15.3.6](#1536-origin-inference);
-4. collects its dependencies; a result that names a borrowed input's Origin, including a Closure's call receiver ([§7.7.3](07-functions-and-callable-values.md#773-call-receiver)), also depends on every Origin in OwnedOrigins of that input's referent Type;
+3. instantiates the result Type and proves the substituted declared relations, the well-formedness of every instantiated parameter and result Type and the Origin conditions of every conformance that proves the callee's Constraints or premises ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)), solving the fresh regions by [§15.3.6](#1536-origin-inference), where a conformance's conditions bound no Origin of a Type argument ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference)); a call that its callee value, receiver or an argument makes is solved first, by its own contract, and this call never reopens that solution: a region that call fixed is read as the value the call fixed, also where a cycle of `outlives` relations makes it one variable with a region of this call, with each region that value names read in turn under its own rules, and a relation of this call on it is a relation on the Origin so obtained;
+4. collects the Origins it depends on; a result that names a borrowed input's Origin, including a Closure's call receiver ([§7.7.3](07-functions-and-callable-values.md#773-call-receiver)), also depends on every Origin in OwnedOrigins of that input's referent Type; which Loans it carries is decided by retention, below;
 5. creates the caller-side Loans, which stay live while the values that carry them are used.
 
-A `uniq` requirement creates an exclusive Loan, and an exclusive Loan stays exclusive while a result depends on it; Origin equalities neither create nor release Loans. Protection begins when a Borrow is formed, in evaluation order (eligible exclusive borrows start as reservations, [§15.6.7](#1567-call-reservations)), and lasts through the whole call, including callee cleanup. Which results and writable storage, including storage reached through a Closure's captures, may retain an argument is determined by the instantiated public contract, for direct and indirect calls alike; an unproven absence of retention never permits access. A destruction retains as a call of each `drop` it runs, whose `self` is a `uniq/Self` receiver referring to the destroyed part ([§16.3.1](16-scope-exit-and-destruction.md#1631-destruction-receiver)), and a callee that destroys a by-value input or the elements of its receiver includes that cleanup in its own contract, as it does its effects ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)); for an operation of [§4.6](04-arrays-indexing-and-slices.md#46-positions-and-ranges) to [§4.9](04-arrays-indexing-and-slices.md#49-dynamic-collections), that cleanup is the destruction its row lists, composed at the call, never a library body's own ([§4.9.6](04-arrays-indexing-and-slices.md#496-loans-dependencies-and-call-effects)). Retention is decided per argument, never per Origin: a result or storage that may retain an Origin inside a borrowed argument's referent Type, including a Closure's call receiver, carries every Loan that a read through the argument carries ([§15.6](#156-borrow-checking)), whichever of those Origins it names; one that may retain any other Origin of an argument carries the argument's Loans where it can hold a value of its Type, of a part it holds by value, or a borrow formed through it, and those of such a read too when the argument is a borrow. A raw layer is no borrow here, in an argument or in what may retain it: a result or storage holds a value through a raw layer only at an owning raw layer's pointee, which counts as stored content of the holding value ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins); Calls, [§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)). The hidden environment of a common Function Type and an erased payload retain no argument: an `Owned` value ([§15.2.3](#1523-static-and-owned)) needs no Loan. The argument's own value, with its Loans, is retained only by a result or storage that can hold a value of its Type, of a part it holds by value, or a borrow formed through it ([§15.6.3](#1563-reborrowing-and-region-splitting)), or by a result the call forms within the argument's storage ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places), [§5.6](05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations)). Storage of an abstract Type can hold such a value only where the premises make it one, or where a callable the instantiated contract hands the callee's body (a Callable bound, a requirement of a Contract premise, or a callable value an input holds) may retain the argument there by this section applied to that callable's signature, through its result or its writes. Conversely, a value of an abstract Type ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)), also as a handle's payload, reaches what a reference that carries its holder's Loans reaches ([§15.6](#156-borrow-checking)), a payload's holder being that of the handle it is reached through. Of what it reaches, a call or destruction through it writes, by provenance:
+```kimi
+struct View<T> {source}
+    public let item: ref/T during source
+    public init(item: ref/T during source) => self.item = item
+    public func touch(self: uniq/Self, w: View<T> during source) => ()
+
+func viewB(r: ref/(ref/i32 during b) during s) -> View<ref/i32 during b> during s => $abort("no")
+
+func mkB(q: ref/i32 during b) -> View<ref/i32 during b> during s => $abort("no")
+
+func touchB(h: uniq/(View<ref/i32 during b> during x), w: View<ref/i32 during b> during x) => ()
+
+func nested(q: ref/i32 during c) -> i32
+    let r = q
+    touchB(mkB(q)@uniq, viewB(r@ref))   // Error: mkB's s is c, so x is c, and the borrow of r cannot outlive c.
+    mkB(q).touch(viewB(r@ref))          // Error: the same at the receiver: the receiver's source is c.
+    return 0
+```
+
+An exclusive Loan stays exclusive while a result depends on it; Origin equalities neither create nor release Loans. Protection begins when a Borrow is formed, in evaluation order (eligible exclusive borrows start as reservations, [§15.6.7](#1567-call-reservations)), and lasts through the whole call, including callee cleanup. Which results and writable storage, including storage reached through a Closure's captures, may retain an argument is determined at the call by the callable's **instantiated signature**: its public contract with its Type arguments, Origins and other bindings applied as the call fixes them. The same holds for direct calls, for indirect calls and for calls that the callee's body may make through a callable the call hands it. The contract of a handed callable is its own public one: a Function Item's or Closure's signature, a Function value's Function Type, for a requirement the Contract's signature at the bound `Self`, never that of the implementing member ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)), and for a virtual function the original's signature at the receiver's static Type, never that of an override ([§6.4.1](06-declarations-and-containers.md#641-declarations)); where the call does not fix the function, it is the signature of the Callable bound. An unproven absence of retention never permits access. Where the body is not visible (a requirement on an abstract Type, a Function value), the callable's implementation may relate the Origins of its Type, those of its Contract reference and the callable's fixed Origins as it likes; no absence of such a relation is proven. A destruction retains as a call of each `drop` it runs, whose `self` is a `uniq/Self` receiver referring to the destroyed part ([§16.3.1](16-scope-exit-and-destruction.md#1631-destruction-receiver)), and a callee that destroys a by-value input or the elements of its receiver includes that cleanup in its own contract, as it does its effects ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)); for an operation of [§4.6](04-arrays-indexing-and-slices.md#46-positions-and-ranges) to [§4.9](04-arrays-indexing-and-slices.md#49-dynamic-collections), that cleanup is the destruction its row lists, composed at the call, never a library body's own ([§4.9.6](04-arrays-indexing-and-slices.md#496-loans-dependencies-and-call-effects)). Retention is decided per argument, never per Origin: a result or storage that may retain an Origin inside a borrowed argument's referent Type, including a Closure's call receiver, carries every Loan that a read through the argument carries ([§15.6](#156-borrow-checking)), whichever of those Origins it names, where it can hold, their Origins set aside, a value that such a read gives, a part that value holds by value or a borrow formed through it; one that may retain any other Origin of an argument carries the argument's Loans where it can hold a value of its Type, of a part it holds by value, or a borrow formed through it, and those of such a read too when the argument is a borrow. A borrow that an argument holds by value, directly or in a stored part, is a source of reads as well, and the argument need not itself be a borrow: a result or storage that may retain an Origin of the argument carries the Loans of a value read through that borrow, or in turn through a borrow so read, where it can hold that value, a part it holds by value or a borrow formed through it. An `rc` or `arc` handle holds its payload's parts by value here, as storage it owns, although past it only reads and shared borrows are possible ([§15.6.2](#1562-place-overlap-and-conflicts)). A raw layer is no borrow here, in an argument or in what may retain it: a result or storage holds a value through a raw layer only at an owning raw layer's pointee, which counts as stored content of the holding value ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins); Calls, [§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)). The rules in this section for retention and reach through raw layers do not limit the examination of lending paths under [§15.5](#155-exclusive-origins). In this section, the Origins that an argument's Type states are those carried by what the argument stores or by what a read through it reaches: the Origin of each safe reference and `Loan<T>` Field there, and OwnedOrigins ([§15.2.3](#1523-static-and-owned)) of each abstract Type there, whether the signature writes them or a declaration fixes them, as in the Type of a stored Field. Those inside a borrowed argument's referent Type are those of its referent. What counts as stored is decided as for Phantom Origins ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins)); an Origin that nothing stored carries, such as one named only by a Phantom slot, a callable's signature or the pointee of a non-owning raw layer, grants no Loan and is none of them. The hidden environment of a common Function Type and an erased payload retain no argument: an `Owned` value ([§15.2.3](#1523-static-and-owned)) needs no Loan. No other result or storage is exempt this way: an Origin inside a borrowed argument's referent Type that is `static`, or that the premises make `static`, such as one in OwnedOrigins(U) under the premise `U is Owned`, is one of the Origins the per-argument rule above names, so that rule applies to a result or storage that may retain it. The argument's own value, with its Loans, is retained only by a result or storage that can hold a value of its Type, of a part it holds by value, or a borrow formed through it ([§15.6.3](#1563-reborrowing-and-region-splitting)), or by a result or written storage that can hold a borrow the call forms within the argument's storage ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places), [§5.6](05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations)). A borrow formed through an argument must be permitted by the access path's authority ([§3.4.1](03-types-and-values.md#341-access-paths-and-value-kinds), [§15.6.3](#1563-reborrowing-and-region-splitting)). In particular, a shared borrow cannot supply an exclusive borrow through that path. A raw Place has no access path, and the contract does not state its pointer's authority ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)): where the argument's Type holds an owning raw layer ([§5.7](05-raw-pointers-and-unsafe-memory.md#57-owning-raw-layers)), also behind a borrow or handle, or may hold one, as an abstract Type or a View Target that is not Sealed ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)) may, a borrow of its pointee counts as possible in either mode. Exclusive lending through a shared layer is subject to [§15.5](#155-exclusive-origins). Such lending gives the shared input no additional writable storage for retaining non-`static` dependencies. A result's Origin alone makes it retain neither an argument's Loan nor a Loan that a read through the argument carries. For an argument whose Type states an Origin, a result or storage that may retain none of those Origins by the contract, such as an `i32` result, retains neither its value nor its Loans. Storage of an abstract Type can hold such a value only where the premises make it one, or where a callable the instantiated signature hands the callee's body (a Callable bound, a requirement of a Contract premise, a callable value an input holds, or a virtual function of a Type the contract names) may retain the argument there by this section applied to that callable's instantiated signature, through its result or its writes, or where such a callable lends that storage exclusively, as follows. Where the result of such a callable, or a part of it, may lend storage exclusively from an input of that callable, its call receiver ([§7.7.3](07-functions-and-callable-values.md#773-call-receiver)) included, under [§15.5](#155-exclusive-origins) and this section applied to its instantiated signature, that storage counts as storage of each argument of the call being checked from which the callee's body may form that input: whatever the callee's body, or a callable it is handed, may write there, that argument's storage may hold. These rules compose through any number of such calls. Conversely, a value of an abstract Type ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)), also as a handle's payload, reaches what a reference with any of its holder's Loans as its own reaches ([§15.6](#156-borrow-checking)), a payload's holder being that of the handle it is reached through. Of what it reaches, a call or destruction through it writes, by provenance:
 
 1. the holders its exclusive Loans name, and what is reached on from them by reads through no shared layer ([§15.6](#156-borrow-checking)), never a holder that only a shared Loan names;
 2. storage the body does not own that it reaches from a parameter or a capture, or by a read through an exclusive borrow, since its binding may hold an exclusive reference with Origins of its own ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters), [§8.15.1](08-generics-constraints-and-contracts.md#8151-universal-verification));
-3. static storage, a Place root like a local's ([§15.6](#156-borrow-checking)), through an exclusive Loan on it;
-4. storage the body does not own that it reaches from a part of a call result that its contract ties to no argument.
+3. static storage, a Place root like a local's ([§15.6](#156-borrow-checking)), through an exclusive Loan on it.
 
 What it reaches only through a shared Loan or a shared borrow, or derives by a read through one, it reaches for reads only ([§15.6.2](#1562-place-overlap-and-conflicts)). A raw layer adds no reach, storage the body does not own included, whether the abstract Type's binding holds it or a Type shows it: an access through it is the obligation of the code that dereferences it ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)). A safe reference the binding holds is no such layer, and the routes above apply to it; an owning raw layer's pointee is reached with the holding value ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins)).
 
@@ -755,6 +1083,61 @@ func twoLayers(y: uniq/i32)
     inspect(cell)
 ```
 
+```kimi
+func second(p: (ref/i32 during a, i32)) -> i32 => p.1
+
+func originFree() -> i32
+    var x: i32 = 1
+    return second((x@ref, 1))         // Valid: the i32 result names no Origin of p, so it carries none of p's Loans.
+```
+
+A `static` Origin inside a borrowed argument's referent, a Closure's call receiver included, is retained like any other:
+
+```kimi
+func ownedCapture<U>(x: ref/i32 during q, z: U) -> ref/i32 during q
+    U is Owned
+    let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y
+    return c(x)     // Error: c's result may retain OwnedOrigins(U), `static` by `U is Owned`, inside its receiver's referent, so it carries the capture's Loan on z past z's destruction.
+```
+
+A borrow that an argument holds by value is read through too:
+
+```kimi
+struct Route {a}
+    public let stop: ref/(ref/i32 during a) during a
+    public init(stop: ref/(ref/i32 during a) during a) => self.stop = stop
+
+func labelOf(route: Route during a, label: ref/Array<i32> during a) -> ref/Array<i32> during a => label
+
+func stopOf(route: Route during a) -> ref/i32 during a => route.stop@follow
+
+func heldReads(names: ref/Array<i32>)
+    var first: i32 = 1
+    var second: i32 = 2
+    let start = first@ref
+    let end = second@ref
+    let label = labelOf(Route.init(stop: start@ref), names)
+    first = 3                       // Valid: label can hold no value that a read through the Route's stop gives.
+    inspect(label)
+    let current = stopOf(Route.init(stop: end@ref))
+    second = 4                      // Error: current can hold the `ref/i32` read through stop, so it carries second's Loan.
+    inspect(current)
+```
+
+```kimi
+struct Table
+    public var slots: [4 of i32]
+    public init() => self.slots = [0, 0, 0, 0]
+    public func place(self: uniq/Self, index: ref/i32) -> uniq/i32 => self.slots[index@follow]@uniq
+
+func heldPlace()
+    var table = Table.init()
+    var index: i32 = 1
+    let place = table.place(index@ref)
+    index = 2                         // Valid: place names index's Origin, but no exclusive borrow is formed through a shared one.
+    place@follow = 7
+```
+
 A value of an abstract Type writes only by the routes above, never through a shared Loan, and its calls and destruction store within that reach ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)):
 
 ```kimi
@@ -764,6 +1147,50 @@ func count<S>(items: S) -> i32
     for _ in items                  // Valid: the Iterator's Loan on items is shared, so next and its destruction write only its own holder.
         n += 1
     return n
+```
+
+The Loans of what is written through an exclusive layer that no input lends end with the holders that hold the layer ([§15.6](#156-borrow-checking)), whether the caller's Types show it or an abstract Type hides it; where an input lends the layer, that input's storage carries them:
+
+```kimi
+// slot() -> uniq/(ref/i32 during a) during c has no input; consume<T>(value: T) destroys value.
+// whole(x: uniq/(ref/i32 during a) during c) -> uniq/(ref/i32 during a) during c may lend x's storage.
+func supplied(count: uniq/i32)
+    var place = slot()
+    place@follow = count@follow@ref
+    // count@follow = 2             // Error: place carries count's Loan and is used below.
+    consume(place@move)
+    count@follow = 2                // Valid: no value that carries count's Loan is left.
+
+func hidden<S>(items: S) -> i32
+    S is Iterable
+    var it = items.iterate()
+    consume(it.next())
+    consume(it@move)
+    return 0                        // Valid: a Loan that next wrote through a layer hidden in it ended with it.
+
+func tied(count: uniq/i32)
+    var spare: i32 = 1
+    var target = spare@ref
+    var place = whole(target@uniq)
+    place@follow = count@follow@ref // target may now carry count's Loan.
+    consume(place@move)
+    count@follow = 2                // Error: target may still carry count's Loan and is used below.
+    inspect(target)
+```
+
+```kimi
+func inspect<T>(value: ref/T) => ()
+
+func put(slot: uniq/(ref/u32 during a) during q, x: ref/i32 during a)
+    unsafe => slot@follow = (*(x@follow@raw@raw/u32))@ref
+
+func storedBorrow() -> ()
+    var v: i32 = 1
+    var w: u32 = 0
+    var s = w@ref
+    put(s@uniq, v@ref)
+    v = 2                             // Error: s may keep a borrow formed in v's storage, and it is used below.
+    inspect(s)
 ```
 
 A raw pointer that a value of an abstract Type is given or stores adds nothing to that reach:
@@ -783,6 +1210,50 @@ func later<T>(y: uniq/i32)
     consume(x@move)
     y@follow = 5                    // Valid: no value used below carries w's Loan.
     inspect(slot)
+```
+
+```kimi
+struct Holder<T>
+    public var v: T
+    public init(v: T) => self.v = v@move
+
+func store(h: uniq/(ref/i32 during o), v: ref/i32 during o) => h@follow = v@move
+
+func pass<S, T0>(slot: uniq/T0, y: rc/Holder<S>, set: (uniq/T0, S) -> ())
+    S is Copy
+    set(slot, y.v)
+
+func rcPayload()
+    var x = 1
+    var k: i32 = 0
+    var y = 2
+    var h = x@ref
+    pass(h@uniq, Holder.init(y@ref)@rc, store)
+    y = 3                             // Error: the rc payload's part is held by value, so h may keep y's Loan.
+    k = h@follow
+```
+
+```kimi
+func inspect<T>(value: ref/T) => ()
+
+struct Cell<T>
+    public var v: T
+    public init(v: T) => self.v = v@move
+
+func slot(s: uniq/Cell<ref/i32 during a> during u) -> uniq/(ref/i32 during a) during u => s@follow.v@uniq
+
+func writeAt<S>(at: (uniq/S during u) -> uniq/(ref/i32 during a) during u, v: ref/i32 during a, s: uniq/S during u)
+    origin a outlives u               // at's result needs it (§15.3.4).
+    let p = at(s)
+    p@follow = v                      // Valid: at lends a place of s's storage.
+
+func lentPlace()
+    var x: i32 = 1
+    let q: i32 = 7
+    var z = Cell.init(q@ref)
+    writeAt(slot, x@ref, z@uniq)
+    x = 2                             // Error: at may lend storage of z, and v may be written there, so z may keep x's Loan.
+    inspect(z@ref)
 ```
 
 **Effect summaries.** A callable's **effect summary** lists the static Fields ([§22.4.4](22-core-execution-and-foreign-functions.md#2244-static-storage-keys)) whose storage, handle payloads included, it may access with its reads, borrows, writes, replacements, destructions and first-access initializations. It includes the effects of its callees, of every implementation in its closed explicit-specialization set ([§12.7.2](12-expressions.md#1272-implementation-families)), and of defaults, accessors, lazy initialization and cleanup. It is computed once per declaration, in terms of its own Type parameters, as the least fixed point over recursive calls. Its **parameter-dependent effects** are those it keeps in terms of a Type parameter or an associated-Type projection: destructions of such a Type not proven Copy ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)), the user-code effects of published operations on such a Type ([§4.9.6](04-arrays-indexing-and-slices.md#496-loans-dependencies-and-call-effects), [§22.10.1](22-core-execution-and-foreign-functions.md#22101-writer-adapter)) and calls through Callable inputs. When a summary would keep one on a projection one of whose bases (its base, that base's base, and so on) the premises of the summary's declaration prove to conform to a recursive Contract ([§8.3.3](08-generics-constraints-and-contracts.md#833-recursion-and-finality)), it has unknown environment effects instead. The other parameter-dependent effects have a bounded projection depth, so the fixed point is finite. Calls through Callable inputs are recorded once per input and receiver mode and composed with the actual arguments at each use. Conformance effect bounds are checked against the completed summaries ([§8.11.3](08-generics-constraints-and-contracts.md#8113-checking-and-use)).
@@ -852,16 +1323,17 @@ A body must work for every caller of its universally quantified signature. An Or
   - A **body-local Origin** belongs to a Borrow anchored in a local, parameter or temporary root of the body, or in the receiver of a constructor or `drop` ([§6.3.4](06-declarations-and-containers.md#634-the-construction-receiver), [§16.3.1](16-scope-exit-and-destruction.md#1631-destruction-receiver)), reached by Field, element or owning-layer projections, never through a borrow or raw pointer; its bound is the body. Implicit Borrows and capture-entry Borrows ([§7.7.2](07-functions-and-callable-values.md#772-captures)) are included. A Closure's environment bindings are Fields of its call receiver's referent ([§15.8.2](#1582-closure-dependencies)), so borrowing them through a borrowed receiver is not body-local; in a Consuming call it is.
   - A Borrow anchored in mutable static storage ([§15.6](#156-borrow-checking)) is bounded by the body too: a relation that carries it to a fixed Origin, such as returning it or storing it through a parameter or a capture, is Refuted ([§15.6.4](#1564-calls)).
   - An exclusive Borrow of a raw Place ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)), or of a payload reached from one through owning layers, has in its own body a bound that excludes only `static` ([§15.2.3](#1523-static-and-owned)) and an Origin that the solver ([§15.3.6](#1536-origin-inference)) proves equal to it; elsewhere its Origin is an inferred region with no candidate.
-  - A local region that a `let` local's declaration fixes with no candidate ([§15.3.6](#1536-origin-inference)) is also a finite Origin in its own body, bounded by that body as a body-local Origin is; in a nested body it is read as an inferred region with no candidate (next item).
-- An **inferred region** is any other local Origin, such as a slot of an unannotated local's Type. In a Closure body, an enclosing body's inferred region that an environment binding's Type carries ([§7.7.2](07-functions-and-callable-values.md#772-captures)), the binding being captured in the region's own body or in a Closure body that carries the region in turn, is a fixed Origin equal to its candidate ([§15.3.6](#1536-origin-inference)) when it has one, and a fixed Origin with no premise otherwise; each region that candidate reaches is read in turn, also where only the nested signature names it; in any other nested body, as where a nested signature names a region that no such candidate reaches ([§15.3.4](#1534-names-scope-and-quantification)), its candidate gives no premise. A shared Borrow of a raw Place ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)) has no upper bound of its own, so its Origin is not finite; it is an inferred region. So is the Origin of a Borrow reached through a borrow: it has no bound of its own, and its containment in the borrows it is reached through follows [§15.6.3](#1563-reborrowing-and-region-splitting).
+- An **inferred region** is any other local Origin, such as a slot of an unannotated `var` local's Type. In a Closure body, an enclosing body's inferred region that an environment binding's Type carries ([§7.7.2](07-functions-and-callable-values.md#772-captures)), the binding being captured in the region's own body or in a Closure body that carries the region in turn, is a fixed Origin equal to its candidate ([§15.3.6](#1536-origin-inference)) when it has one, and a fixed Origin with no premise from its candidate otherwise, except that a region solved from its lower bounds, other than a `let` local's, outlives each fixed or finite one; each region that candidate reaches, or that lies on a path from the region to that candidate, is read in turn, also where only the nested signature names it; in any other nested body, as where a nested signature names a region that no such candidate reaches ([§15.3.4](#1534-names-scope-and-quantification)), its candidate gives no premise unless it is a `let` local's (below). A path from the region to its candidate runs only in the direction its candidate is formed in ([§15.3.6](#1536-origin-inference)): through upper bounds for a candidate of the covariant row, through lower bounds for one of the contravariant row; a bound in the other direction only checks the candidate's fit and lies on no such path. It may use a relation between fixed Origins that the solver derives from the premises of the region's own body, such as the equality of two enclosing regions that are fixed Origins equal to the same candidate there. A region whose candidate a Closure body or a Constraint proof takes as its value ([§15.3.6](#1536-origin-inference), read in turn) outlives that candidate in its own body: the relation is one of that body's relations. A Closure body assumes the well-formedness of the Types of its environment bindings as part of its receiver's well-formedness ([§15.6.1](#1561-origin-relations-and-well-formedness), [§15.8.2](#1582-closure-dependencies)), including where a captured region has no candidate. The enclosing body must establish that well-formedness independently of this assumption. Capturing a value supplies no other premises from the enclosing body's inferred relations. A shared Borrow of a raw Place ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)) has no upper bound of its own, so its Origin is not finite; it is an inferred region. So is the Origin of a Borrow reached through a borrow: it has no bound of its own, and its containment in the borrows it is reached through follows [§15.6.3](#1563-reborrowing-and-region-splitting). A bound that a later use ([§15.4.4](#1544-locals-and-independent-type-expressions)) or the well-formedness of the Borrow's own Type ([§15.6.1](#1561-origin-relations-and-well-formedness)) gives the Origin of a shared Borrow of a raw Place constrains it but takes no part in its candidate.
 
-Every relation the body checks is judged, including unreachable result sources ([§14.9](14-control-flow.md#149-result-validation)) and the assumed-path state of [§14.10.3](14-control-flow.md#14103-unreachable-code); judging uses neither liveness nor reachability. Each relation `a outlives b` is an edge from `a` to `b`, and `a == b` is edges both ways. A **chain** is a path whose ends are fixed or finite Origins and whose inner nodes are inferred regions or finite Origins; it requires its first end to outlive its last. A relation with a meet on its right requires, for each choice of one fixed or finite Origin per operand that a chain from it reaches (only itself if fixed, itself included if finite), that its left outlive their meet. Chains are judged by reachability, not by enumerating paths:
+A `let` local's region with a candidate is no kind of its own: in its own body it is read as that candidate, the Origin its declaration fixes ([§15.3.6](#1536-origin-inference), [§15.4.4](#1544-locals-and-independent-type-expressions)), also where a cycle of `outlives` relations makes it one variable with another `let` local's region, and in a nested body it is a fixed Origin equal to that candidate. A region that the declaration makes equal to another inferred region remains that region. A region fixed by a call is read as the value the call fixed ([§15.6.4](#1564-calls)), with each region that value names read in turn under its own rules ([§15.3.6](#1536-origin-inference)). A relation that a later use ([§15.4.4](#1544-locals-and-independent-type-expressions)) gives the local's region is a relation on the Origin so obtained. A `let` local's region with no candidate, in a case, is an inferred region of its own body, an inner node of the chains through it; that it counts as reached in another's candidate ([§15.3.6](#1536-origin-inference)) makes it no end of a chain.
+
+Every relation the body checks is judged, including unreachable result sources ([§14.9](14-control-flow.md#149-result-validation)) and the assumed-path state of [§14.10.3](14-control-flow.md#14103-unreachable-code); judging uses neither liveness nor reachability. Each relation `a outlives b` is an edge from `a` to `b`, and `a == b` is edges both ways. A **chain** is a path whose ends are fixed or finite Origins and whose inner nodes are inferred regions or finite Origins; it requires its first end to outlive its last. A relation with a meet on its right requires, for each choice of one fixed or finite Origin per operand that a chain from it reaches (only itself if fixed, itself included if finite), that its left outlive their meet. The relations may also lead from an operand, through the inner nodes of a chain, to a meet. Each choice of one for every operand of that meet, found in the same way, then gives their meet as a choice; so a meet of fixed Origins gives itself, and a meet with an operand that has no choice gives none. An operand whose choices are being read, or the variable whose bounds are being read, gives none there. An operand that is an inferred region with a candidate ([§15.3.6](#1536-origin-inference)) also gives that candidate as a choice, as one Origin, the regions it names read in turn. The meet of a choice is judged as a finite Origin where one of its Origins is finite, and as a fixed Origin otherwise. Chains are judged by reachability, not by enumerating paths:
 
 - **Refuted:** a chain requiring a finite Origin to outlive a fixed Origin outside its bound. This is the only rule that refutes an Origin relation.
 - **Proven:** a chain between fixed Origins that the solver ([§15.3.6](#1536-origin-inference)) derives from the premises; or a chain with a finite Origin or inferred region at one end that is not Refuted, which then constrains region inference.
 - **Unknown:** a chain between fixed Origins that the solver cannot derive.
 
-With pair binders, the well-formedness premises are those of each Semantics case's Types ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)); a pair layer's outer-Origin slot exists only in cases that have an outer Origin ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)), and a relation is Proven only from premises that hold in every case that requires it. A use beyond a local Place's lifetime is a Loan conflict at its destruction or Move ([§15.6.6](#1566-destruction-lifetime-checking)), never an Origin relation failure; returning a borrow of a local or temporary is the Refuted relation at the returned value.
+With pair binders, the well-formedness premises are those of each Semantics case's Types ([§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)); a pair layer's outer-Origin slot exists only in cases that have an outer Origin ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)), and a relation is judged in each case that requires it, where it is Proven only from premises that hold in that case. A use beyond a local Place's lifetime is a Loan conflict at its destruction or Move ([§15.6.6](#1566-destruction-lifetime-checking)), never an Origin relation failure; returning a borrow of a local or temporary is the Refuted relation at the returned value.
 
 A Loan conflict on the Loan of a Borrow whose finite Origin Refuted chains carry to fixed Origins is caused only by the Refuted relations of those chains ([§23.1.2](23-compiler-services.md#2312-reporting)) when every value that carries the Loan and may be used after the access is the result or storage the body does not own and received the Loan only as the borrow or a Copy or Reborrow of it ([§15.6](#156-borrow-checking)), stored into a part with a fixed Origin; a call's result, or storage the call writes, that may retain such a value as an argument counts as a Copy of it ([§15.6.4](#1564-calls)), and a read through a reference to a whole value counts as a Copy of that value.
 
@@ -872,12 +1344,33 @@ func bad(x: ref/i32) -> ref/i32 during x
 
 func f(x: ref/i32, y: ref/i32) -> ref/i32 during y
     let r = x
-    return r              // Error: the chain x -> r -> y needs x outlives y, which is not proven.
+    return r              // Error: r's region is x, the Origin its declaration fixes, and x outlives y is not proven.
 
 // Box<E> has the Field item: E.
 func pick<s/T>(b: ref/Box<s/T during a> during c, x: ref/i32 during a) -> ref/i32 during c
     s is owner or ref
     return x              // Error: a outlives c holds only in the ref case.
+```
+
+```kimi
+struct D {s}
+    public let v: ref/i32 during s
+    public init(v: ref/i32 during s) => self.v = v
+
+func letNoCandidate(p: ref/i32, o: ref/i32) -> ref/i32 during p
+    origin o outlives p
+    let b: Option<D{y}> = .None
+    let k: ref/i32 during y.s = o
+    return k                          // Valid: y.s has no candidate; the chain o -> y.s -> p is judged from its fixed ends.
+```
+
+```kimi
+func g4(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort("no")
+
+func fixedByCall(y: ref/i32, a1: ref/i32, ts: Option<ref/i32 during y>) -> i32
+    let s = g4(ts)                                               // The call fixes q at y, so s's region is read as y.
+    let g1: Option<ref/(ref/i32 during a1) during s> = .None     // Error: a1 outlives y is between fixed Origins and is not proven.
+    return 0
 ```
 
 ```kimi
@@ -892,8 +1385,50 @@ func throughLet(p: ref/i32) -> i32
     let b = p
     let r = b
     let g = func [r] () -> ref/i32 during b
-        return r              // Error: r's bound is p, the Origin b's declaration fixes; b's region gives no premise in g.
+        return r              // Valid: in g, r's and b's regions are both fixed Origins equal to p, the Origin that b's declaration fixes.
     return g()@follow
+
+func throughLocalBorrow() -> ()
+    let one: i32 = 1
+    let b = one@ref
+    let g = func [] (x: ref/i32) -> ref/i32 during b => x   // Error: in g, b's region is a fixed Origin, and x's own Origin is not proven to outlive it.
+```
+
+```kimi
+func throughEquality(p: ref/i32) -> i32
+    var a = p
+    var u = p
+    let d = func [a, u] (target: uniq/(ref/i32 during a)) -> i32
+        var x = a
+        target@follow = x         // x's and a's regions form a cycle, so a's region is x's candidate.
+        x = u                     // u's region is an upper bound of x's region.
+        let e = func [x] () -> ref/i32 during u
+            return x              // Valid: in d, a's and u's regions both equal p, so u's region lies on a path from x's region to its candidate and is read in turn.
+        return 0
+    return 0
+
+func noBound(p: ref/i32) -> i32
+    var a = p
+    var u = p
+    let d = func [a, u] (target: uniq/(ref/i32 during a)) -> i32
+        var x = a
+        target@follow = x
+        let e = func [x] () -> ref/i32 during u
+            return x              // Error: u's region is no upper bound of x's region, so it lies on no such path and gives no premise in e.
+        return 0
+    return 0
+
+func lowerPath(p: ref/i32) -> i32
+    var a = p
+    var v = p
+    let d = func [a, v] (target: uniq/(ref/i32 during a), sink: uniq/(ref/i32 during v)) -> i32
+        var x = a
+        target@follow = x
+        sink@follow = x           // v's region is a lower bound of x's region: it only checks the candidate's fit.
+        let e = func [x] () -> ref/i32 during v
+            return x              // Error: v's region is in the other direction, so it lies on no such path and gives no premise in e.
+        return 0
+    return 0
 ```
 
 ```kimi
@@ -907,6 +1442,31 @@ func keep(x: ref/i32) -> ref/i32 during x
     let r = value@ref
     value = 2                   // Error: independent of the relation below, since r keeps the Loan and is used after.
     return r                    // Error: the borrow of value cannot outlive x.
+```
+
+```kimi
+func laterBound(w: ref/i32, u1: ref/i32, p: raw/i32) -> i32
+    origin u1 outlives w
+    unsafe
+        let u = (*p)@ref
+        let b: Option<ref/(ref/i32 during u1) during u> = .None    // A later use: u1 outlives u's region.
+        let g = func [u] () -> ref/i32 during w
+            return u              // Error: b gives the Origin of the Borrow of `*p` no candidate, so u's region gives no premise in g.
+        let v: ref/i32 during u1 = (*p)@ref
+        let h = func [v] () -> ref/i32 during w
+            return v              // Valid: v's Type states u1, and u1 outlives w.
+    return 0
+
+func declBound(w: ref/i32, u1: ref/i32, p: raw/(ref/i32 during u1)) -> i32
+    origin u1 outlives w
+    unsafe
+        let u = (*p)@ref          // The well-formedness of u's Type gives u1 outlives u's region, and no candidate.
+        let g = func [u] () -> ref/(ref/i32 during u1) during w
+            return u              // Error: u's region has no candidate, so it gives no premise in g.
+        let v: ref/(ref/i32 during u1) during u1 = (*p)@ref
+        let h = func [v] () -> ref/(ref/i32 during u1) during w
+            return v              // Valid: v's Type states the outer Origin u1, and u1 outlives w.
+    return 0
 ```
 
 ### 15.6.6. Destruction lifetime checking
@@ -1025,7 +1585,7 @@ inspect(inner)
 
 ### 15.8.1. Object payload erasure
 
-Erasing a concrete payload behind a base or runtime-Contract view requires its complete data Type to be `Owned` ([§15.2.3](#1523-static-and-owned)); the handle's own Origin is not part of the test, so a local object borrow keeps a local Origin. Creating an object requires [§8.7.3](08-generics-constraints-and-contracts.md#873-objectpayload). An erased view certifies the proof; later upcasts and casts inherit it, as does lexical `self` in an override body ([§6.4.5](06-declarations-and-containers.md#645-receiver-safety)). Only proof-covered fixed bindings may be supplied as `static` in the Target completion of runtime tests and casts ([§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)). The proof lasts for the object's lifetime because `obj` and `objuniq` are invariant in their View Target and other handles grant no mutation.
+Erasing a concrete payload behind a base or runtime-Contract view requires its complete data Type to be `Owned` ([§15.2.3](#1523-static-and-owned)); the handle's own Origin is not part of the test, so a local object borrow keeps a local Origin. Creating an object requires [§8.7.3](08-generics-constraints-and-contracts.md#873-objectpayload). An erased view certifies the proof; later upcasts and casts inherit it, as does lexical `self` in an override body ([§6.4.5](06-declarations-and-containers.md#645-receiver-safety)). Only proof-covered fixed bindings may be supplied as `static` in the Target completion of runtime tests and casts ([§13.6.5](13-operators-and-assignment.md#1365-checked-casts-and-target-completion)). The proof lasts for the object's lifetime because `obj` and `objuniq` are invariant in their View Target, other handles grant no mutation, and a struct's variance counts its virtual slots ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins)).
 
 ### 15.8.2. Closure dependencies
 
@@ -1041,7 +1601,7 @@ A Closure body is checked against its call receiver ([§7.7.3](07-functions-and-
 | Reference moved out by a Consuming call | Transfers its Origin and capability |
 | Borrowed argument | Follows the parameter's Origin contract |
 
-When the result Type is omitted, each Origin in the inferred result is a per-call Origin of the internal call contract, outlived by every source of the returned values by the receiver rules. Each such Origin is published from the sources: at a covariant position, and likewise at a contravariant one such as a callback's input slot ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins)), it is the meet of their Origins, which at a contravariant position must outlive each source's Origin; at an invariant position several returned values require equal Origins. At a covariant position the sources are those of every admitted Semantics case ([§8.15.2](08-generics-constraints-and-contracts.md#8152-semantics-cases)), so that Origin is one for all cases, as a written one is. The Origin of a whole result inferred from the body is a fixed Origin outside the body; each result source is judged against it, so a source whose Origin is body-local, such as a Borrow of call-local storage or of an environment consumed by the call, is Refuted at the returned value, not a Loan conflict at the storage's destruction ([§15.6.5](#1565-judging-origin-relations)), while a source of Origin `static`, such as a Borrow of an immutable static Field, outlives it.
+When the result Type is omitted, each Origin in the inferred result is a per-call Origin of the internal call contract, outlived by every source of the returned values by the receiver rules. Each such Origin is published from the sources: at a covariant position, and likewise at a contravariant one such as a callback's input slot ([§15.3.5](#1535-variance-loan-requirements-and-phantom-origins)), it is the meet of their Origins, which at a contravariant position must outlive each source's Origin; at an invariant position several returned values require equal Origins. At a covariant position the sources are those of every admitted Semantics case ([§8.15.2](08-generics-constraints-and-contracts.md#8152-semantics-cases)), so that Origin is one for all cases, as a written one is. At a contravariant position in an inferred result, a region solved from its lower bounds has the candidate determined by [§15.3.6](#1536-origin-inference). If it has no candidate, proving that an argument's Origin outlives each of those lower bounds does not establish that it outlives the region itself. The lower bounds are not published as separate requirements on the argument. The Origin of a whole result inferred from the body is a fixed Origin outside the body; each result source is judged against it, so a source whose Origin is body-local, such as a Borrow of call-local storage or of an environment consumed by the call, is Refuted at the returned value, not a Loan conflict at the storage's destruction ([§15.6.5](#1565-judging-origin-relations)), while a source of Origin `static`, such as a Borrow of an immutable static Field, outlives it. A shared Borrow of a raw Place that the body forms gives the published Origin no bound and is not judged against it; that its accesses meet the conditions of [§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions) while the result is used is that body's obligation ([§5.2.2](05-raw-pointers-and-unsafe-memory.md#522-borrowing-raw-places)).
 
 An annotated result, or a fixed expected call signature ([§10.5](10-overload-resolution-and-inference.md#105-inference-boundaries)), uses ordinary result elision ([§15.4.3](#1543-result-defaults)) without the hidden receiver, which no Origin expression names. The receiver stays hidden because common Function Types and Callable Constraints never return results that depend on it ([§3.2.1](03-types-and-values.md#321-callable-value-types), [§8.10](08-generics-constraints-and-contracts.md#810-callable-constraints)). Origin names in a Closure's parameter and result annotations resolve among its parameters and enclosing scopes, never to its own environment bindings; an enclosing Closure's environment binding is a binding of an enclosing scope, so a nested Closure's annotations may name it ([§7.7.2](07-functions-and-callable-values.md#772-captures)).
 
@@ -1055,6 +1615,43 @@ inspectText(view)
 let other = makeText()
 let invalid = func [other@move] () -> ref/string => other@ref
 // Error: the annotated result defaults to static, not the environment borrow.
+```
+
+```kimi
+struct C {s}
+    public let call: (ref/i32 during s) -> i32
+    public init(call: (ref/i32 during s) -> i32) => self.call = call@move
+
+func unordered(q: ref/i32, y: ref/i32, hz: C) -> ref/i32 during y
+    origin q outlives hz.s
+    origin q outlives y
+    let make = func [hz@move, y] ()
+        var zk: C{z} = hz@move                                                // z.s outlives hz.s.
+        let p: (ref/i32 during z.s) -> ref/i32 during y = func [] (w: ref/i32 during z.s) -> ref/i32 during z.s => w    // The conversion needs z.s outlives y.
+        return func [p@move] (w: ref/i32 during z.s) -> ref/i32 during y => p(w)
+    let c = make@move()
+    return c(q)         // Error: neither lower bound of z.s is proven to outlive the other, so z.s has no candidate.
+
+func stated(q: ref/i32, y: ref/i32, hz: C) -> ref/i32 during y
+    origin q outlives hz.s
+    origin q outlives y
+    let make = func [hz@move, y] ()
+        var zk: C{z} = hz@move
+            origin z.s == q                                                   // The order of hz.s and y need not be known.
+        let p: (ref/i32 during z.s) -> ref/i32 during y = func [] (w: ref/i32 during z.s) -> ref/i32 during z.s => w
+        return func [p@move] (w: ref/i32 during z.s) -> ref/i32 during y => p(w)
+    let c = make@move()
+    return c(q)         // Valid: c's input is ref/i32 during q.
+```
+
+```kimi
+func anchoredResult(y: ref/i32, p: raw/i32) -> ref/i32 during y
+    let c = func ()
+        unsafe
+            let u = (*p)@ref
+            return u              // Valid: the Borrow of `*p` gives c's result Origin no bound; that the Borrow's accesses stay valid while r is used is c's obligation (§5.2.2).
+    let r: ref/i32 during y = c()
+    return r
 ```
 
 Retention into the environment follows the binding's permissions:

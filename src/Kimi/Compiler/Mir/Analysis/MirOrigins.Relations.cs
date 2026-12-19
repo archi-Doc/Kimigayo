@@ -26,18 +26,17 @@ internal enum MirRelation : byte
 //   reads as its solved value (UniversalRelations.Outlives).
 // - Inputs: the class's edges (ClassEdges: its active rows by MeetNode's rule, each a relation the body's problems check, and its
 //   containment edges); the C1-F4 view's atoms (TyCtxt.OriginAtom) of the class's kinds (KindOf, as Judge reads them) and the body's
-//   fixed-fixed oracle (TyCtxt.UniversalRelations, the layer's for the layer's part) under the class's borrow binders.
+//   fixed-fixed oracle (TyCtxt.UniversalRelations, the layer's for the layer's part) over the class's case set (B, F).
 // - Outputs: a MirRelation: Holds where the relation, added as an edge, adds no relation the body could not satisfy for every value of
 //   its Fixed Origins: each Fixed node at or above the longer end (stopping at Fixed nodes) outlives, by the oracle, each Fixed node at or
 //   below the shorter end, and no Finite node above the longer end meets a Fixed one below the shorter end (SPEC 15.6.5), an exclusive
 //   raw borrow's one at `static` in every view of the class (BelowAtStatic); Fails otherwise;
 //   Rests where it reads a recorded failure directly (SPEC 23.1.2): an end that is a Dependent atom (Binding's record), or the class's
 //   meet law over the storage limit (D20), whose one OwnershipStorageLimit_Kd Judge recorded at the body first (JudgeClass forms the same
-//   edges and stops the classes there). A pair the oracle derives only by a limited case holds, as Derives reads it, its located limit
-//   at each region's binder recorded into Judge's report (UniversalRelations.Limits; Limits, Report; RS-F1b). A view Judge did not
+//   edges and stops the classes there). A view Judge did not
 //   classify, or another body, is a broken contract (a throw): Judge classifies each view it is given, the views the Loan stratum then
 //   runs.
-// - Invariants: a query reads one class's edges, indexed once until the next class or body; it records no problem but RS-F1b's limit
+// - Invariants: a query reads one class's edges, indexed once until the next class or body; it records no problem
 //   and changes no state Judge's problems read; an oracle it opens is disposed before it returns; Fixed's equality (Pin, MirOrigins.Causes.cs) reads the same
 //   index and walk (IndexClass, Walk).
 // - Prohibitions: no Loan set, liveness or CFG order read; no fact of a body other than the one judged.
@@ -58,8 +57,9 @@ internal sealed partial class MirOrigins
     private int edgesClass = -1; // The class whose edges the query arrays hold for Outlives (-1: none; Judge re-forms classEdges).
     private int edgesNodes; // The node count they were indexed for.
 
-    /// <summary>Gets whether one Origin can outlive another at a site under the class of a view of the body Judge last judged (SPEC
-    /// 15.6.4; DECISIONS R4-M154, Revisions 2 and 4: a call retention's pair).</summary>
+    /// <summary>Gets whether one Origin can outlive another at a site in a view of the body Judge last judged (SPEC 15.6.4; DECISIONS
+    /// R4-M154, Revisions 2 and 4: a call retention's pair). The walks read the view's class; the premises are asked in the view's own case,
+    /// as a missed proof drops a Loan here: the class misses an edge that needs a borrow some view of it lacks.</summary>
     /// <param name="body">The body Judge last judged.</param>
     /// <param name="view">The view.</param>
     /// <param name="longer">The Origin that would outlive.</param>
@@ -88,7 +88,7 @@ internal sealed partial class MirOrigins
         var from = types.OriginAtom(this.key, longer, site);
         var to = types.OriginAtom(this.key, shorter, site);
         var atoms = this.slice.Atoms;
-        if (atoms[from].Kind == OriginAtomKind.Dependent || atoms[to].Kind == OriginAtomKind.Dependent)
+        if (this.ClassKind(from, c) == OriginAtomKind.Dependent || this.ClassKind(to, c) == OriginAtomKind.Dependent)
         {
             return MirRelation.Rests; // Binding's record (SPEC 23.1.2).
         }
@@ -107,36 +107,24 @@ internal sealed partial class MirOrigins
         this.Bounds(to, this.queryOutStart, this.queryOut, this.queryHeads, this.below);
         var part = this.slice.InLayer(from) || this.slice.InLayer(to) ? this.slice.Layer : this.key;
         using var oracle = this.below.Count == 0 ? null : types.UniversalRelations(part);
-        if (this.BelowAtStatic(oracle, this.classes[c].Borrows))
+        if (this.BelowAtStatic(oracle, c, view))
         {
             return MirRelation.Fails;
         }
 
         foreach (var lower in this.below)
         {
-            oracle!.Close(atoms[lower].Atom, this.classes[c].Borrows);
+            oracle!.Close(atoms[lower].Atom, this.viewBorrows[view], BorrowPattern.All);
             foreach (var upper in this.above)
             {
-                if (upper == lower || this.ExclusiveRaw(upper))
+                if (upper == lower || this.ExclusiveRaw(upper, c))
                 {
                     continue; // An exclusive raw borrow's atom outlives any other end (BelowAtStatic), by no case of the oracle's.
                 }
 
-                if (atoms[upper].Kind != OriginAtomKind.Fixed || !oracle.Outlives(atoms[upper].Atom))
+                if (this.ClassKind(upper, c) != OriginAtomKind.Fixed || !oracle.Outlives(atoms[upper].Atom))
                 {
                     return MirRelation.Fails;
-                }
-
-                // RS-F1b (M's ruling 12 §2, F's C3): a pair derived only by a limited case holds, as Derives reads it, with the located
-                // limit at each region's binder recorded here into Judge's report (a pair is no row Judge judged; MirReport merges it
-                // with Derives' record there); a region whose binder holds Binding's failure has none (UniversalRelations.Limits).
-                if (oracle.Limits.Length != 0)
-                {
-                    var (start, views) = (this.pending.Count, this.classViews);
-                    this.classViews = this.classes[c].Views;
-                    this.Limits(oracle);
-                    this.classViews = views;
-                    this.Report(start);
                 }
             }
         }
@@ -144,26 +132,25 @@ internal sealed partial class MirOrigins
         return MirRelation.Holds;
     }
 
-    // An exclusive raw borrow's atom of the body; one of an enclosing body's is Fixed here.
-    private bool ExclusiveRaw(int node) => this.slice.Atoms[node] is { Kind: OriginAtomKind.Finite, Atom.Exclusive: true };
+    // An exclusive raw borrow's atom of the body in class `c`; one of an enclosing body's is Fixed here.
+    private bool ExclusiveRaw(int node, int c) => this.slice.Atoms[node].Atom.Exclusive && this.ClassKind(node, c) == OriginAtomKind.Finite;
 
-    // Whether an exclusive raw borrow's atom is above the longer end and a node below the shorter end is at `static` by the premises every view
-    // of the class has (its `borrows`): such an atom's bound excludes only `static` (SPEC 15.6.5), so the pair can hold anywhere else. An
-    // end at `static` in each view by another premise keeps the pair, and so its Loan.
-    private bool BelowAtStatic(Binding.UniversalRelations? oracle, ulong borrows)
+    // Whether an exclusive raw borrow's atom is above the longer end and a node below the shorter end is at `static` by the premises of
+    // `view`'s own case: such an atom's bound excludes only `static` (SPEC 15.6.5), so the pair can hold anywhere else.
+    private bool BelowAtStatic(Binding.UniversalRelations? oracle, int c, long view)
     {
         var (raw, fails) = (false, false);
         foreach (var upper in this.above)
         {
-            raw |= oracle is not null && this.ExclusiveRaw(upper);
+            raw |= oracle is not null && this.ExclusiveRaw(upper, c);
         }
 
         if (raw)
         {
-            oracle!.Close(BoundOrigin.Static, borrows);
+            oracle!.Close(BoundOrigin.Static, this.viewBorrows[view], BorrowPattern.All);
             foreach (var lower in this.below)
             {
-                fails |= oracle.Outlives(this.slice.Atoms[lower].Atom) && oracle.Limits.Length == 0;
+                fails |= oracle.Outlives(this.slice.Atoms[lower].Atom);
             }
         }
 
@@ -207,7 +194,7 @@ internal sealed partial class MirOrigins
         for (var head = 0; head < tail; head++)
         {
             var node = this.reachQueue[head];
-            tail = this.slice.Atoms[node].Kind == OriginAtomKind.Fixed ? tail : this.Expand(node, tail, index, edges, ends);
+            tail = this.ClassKind(node, this.edgesClass) == OriginAtomKind.Fixed ? tail : this.Expand(node, tail, index, edges, ends);
         }
 
         this.work += tail;

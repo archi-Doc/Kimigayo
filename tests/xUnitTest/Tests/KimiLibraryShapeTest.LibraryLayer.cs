@@ -35,8 +35,8 @@ namespace XunitTest;
 // multiset. How a store compares
 // is its disposition (S1-0b r2: the dispositions' §2 with the review's C1, C2 and C5), named in one table (LibraryLayer.Disposition);
 // a store not in it is a fact:
-// - fact: each program's rows equal the empty program's. Call scratch (suppliedExpansions, activeOriginRequirements and an Origin
-//   requirement work's Dependents) is a fact once its call empties it at its end (G949 S1-e), so a leftover is a difference;
+// - fact: each program's rows equal the empty program's. Call scratch (suppliedExpansions, activeSlotWorks and a slot
+//   property work's Dependents) is a fact once its call empties it at its end (G949 S1-e), so a leftover is a difference;
 //   storedCases, storedFields and the Origin summaries' forming lists likewise (G949 S1-r1b, ACallsScratchIsEmptyAfterABind);
 // - subset: a content interner or Type-keyed memo keeps every row of the empty program's unchanged, and a program's extra row is the
 //   program's level (D2b-d §1.1, §1.5). The table classes each subset store (G949 ruling 167 Q4): a Type interner's extra row is
@@ -54,7 +54,7 @@ namespace XunitTest;
 //   live-prefix rule stays a row: inlineSummaryPool's live prefix is inlineSummaries' values after every Bind (AssertLivePrefix).
 // Any other difference is a program fact in the library layer, never filtered: it moves to the program overlay by design (F decides).
 // The layer is clean since G949 S1-e (S1-r1 waited for it): before it the rows differed in the lazy library facts S1-e makes eager (the
-// dispositions' rows 1, 1b and 2), in the call scratch it empties (rows 8 and 17, and a library Origin requirement work's Dependents,
+// dispositions' rows 1, 1b and 2), in the call scratch it empties (rows 8 and 17, and a library slot property work's Dependents,
 // which held the program's consumers) and in the synthesized nodes' HIR rows, which Milestones 27 and 30 numbered by their uses (R8-M32's
 // Temporary 1). The fast row runs in every Unit, about 0.4 s per program; the corpus row (593 programs, a few minutes) is Explicit,
 // run by each G949 unit and window.
@@ -245,7 +245,7 @@ public partial class KimiLibraryShapeTest
         "List`1._version", // A List's mutation counter, in list-valued rows.
         "ConstraintEnvironment.Version", // An environment's change counter, which the contract solver's view serial reads.
         "BindingScope.LinkVersion", // A scope's link counter, read with it.
-        "OriginRequirementWork.Pass", // The requirement call that last visited a work.
+        "SlotPropertyWork.Pass", // The requirement call that last visited a work.
         "BoundConformance.Stamp", // A conformance identity's reset stamp, the run's counter.
         "BoundConformancePath.Stamp", // A conformance path's reset stamp, the run's counter.
         "InstanceStorage.Version", // The run whose substitution formed an instance (Binding.instances, a Type-keyed memo): from S1-1's freeze a restart reruns the program pass alone, so an instance the library pass formed keeps the first run's.
@@ -440,7 +440,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.identityReadings"] = Rule.Epoch, // the readings' kept tables
             ["Binding.identityReadingClosures"] = Rule.Epoch, // and their closure sets
 
-            // Numbers: Tarjan's visit order. A scope's view serial and the chain state it names, and an Origin requirement work's
+            // Numbers: Tarjan's visit order. A scope's view serial and the chain state it names, and a slot property work's
             // Consumer mark, compare by value (PLAN G949 S1-1, ruling 205 C2): the library pass settles every library scope's serial
             // (SettleViewSerials) and a frozen work is never active, so a later step's write to a library one is a difference.
             ["InlineSummary.Index"] = Rule.Number,
@@ -459,6 +459,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.hirPublisher.completion.outward"] = Rule.Program, // The publisher's Outward target chains for the body it published last (M4).
             ["Binding.memberSelections.rows"] = Rule.Program, // MemberSelections' rows its column's slots index (R7-N5 B1b-2), emptied by each pass's ResetContracts.
             ["Binding.comparisonFacts"] = Rule.Program, // The last recording root walk's facts, cleared at each such root's start; a fact's failing pair names Types (OE-419).
+            ["Binding.staticPremises"] = Rule.Program, // PremisesProveStatic's facts per signature, cleared with the declarations at each pass's start (PLAN G2080).
 
             // A run's view, a per-run cache and a walk's reused scratch the reads after a Bind (MIR's) use too (PLAN G949 S1-1, ruling 199 w1
             // (ii)): rebuilt at the run's first read, current in one run, or cleared at the walk's start, so after a step it holds what the
@@ -478,11 +479,16 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionSources"] = Rule.Program, // The retention sources' walk.
             ["Binding.retentionWalked"] = Rule.Program,
             ["Binding.retentionMet"] = Rule.Program, // The retention rows' walk.
-            ["Binding.retentionArguments"] = Rule.Program, // Filled's instantiated inputs, per computation (PLAN G935).
-            ["Binding.retentionFills"] = Rule.Program, // Filled's answers, per computation.
+            ["Binding.retentionArguments"] = Rule.Program, // The contract's instantiated inputs, per computation (PLAN G935).
+            ["Binding.retentionValues"] = Rule.Program, // Compose's values, per computation (PLAN G2301), cleared at its start and EndRetention.
+            ["Binding.retentionPartRuns"] = Rule.Program, // Parts' runs, as retentionValues.
+            ["Binding.retentionPartList"] = Rule.Program,
+            ["Binding.retentionPartDepths"] = Rule.Program, // Parts' walk (Enters' depths).
+            ["Binding.retentionSites"] = Rule.Program, // Sites' answer (WrittenValues).
             ["Binding.retentionHidden"] = Rule.Program, // HiddenKinds' answers per kept Type, per Storages.
-            ["Binding.retentionHiddenSeen"] = Rule.Program, // HiddenKind's walk, per input.
-            ["Binding.retentionReaches"] = Rule.Program, // Writes' walk (WrittenThrough), per handed callable.
+            ["Binding.retentionLent"] = Rule.Program, // Lent's walk (Lends), per input: the states met, cleared at each query's start (PLAN G2347).
+            ["Binding.retentionReaches"] = Rule.Program, // Writes' walk (WriteWalk), per handed callable.
+            ["Binding.retentionWritten"] = Rule.Program, // Its answer (WrittenParts).
             ["Binding.retentionHandedTypes"] = Rule.Program, // HandedTypes' answer for the output written last.
             ["Binding.retentionWrites"] = Rule.Program, // The computation's OutputRetentions (a kept one names its library callee: PLAN G935).
             ["Binding.ownSeen"] = Rule.Program, // OwnLayers' walk.
@@ -493,13 +499,19 @@ public partial class KimiLibraryShapeTest
             ["Binding.storageTargets"] = Rule.Program, // With the walked signature (Admits; PLAN G935).
             ["Binding.storageBound"] = Rule.Program, // The kept Type's bindings' written roots (HiddenKinds).
             ["Binding.storageKept"] = Rule.Program, // The kept abstract Types the output's walk met (Handed).
+            ["Binding.storageOwn"] = Rule.Program, // The Own roots' Types the output's walk entered (Written's OwnTypes).
             ["Binding.storageResultLeaves"] = Rule.Program, // ResultLeaves' walk and its answer, per computation (PLAN G935).
             ["Binding.storageResultSeen"] = Rule.Program,
             ["Binding.retentionOccurred"] = Rule.Program,
             ["Binding.types.handedFound"] = Rule.Program, // HandedCallables' walk.
             ["Binding.types.handedSeen"] = Rule.Program,
+            ["Binding.types.handedHeld"] = Rule.Program, // HandedFunctions' held Closures and its answer.
+            ["Binding.types.handedFunctions"] = Rule.Program,
             ["Binding.types.handedPast"] = Rule.Program, // HandedPast's answers, per HandedCallables query (G408-B).
-            ["Binding.types.retentionBounds"] = Rule.Program, // A retention computation's Callable bounds.
+            ["Binding.types.retentionBounds"] = Rule.Program, // A retention computation's handed callables (HandedSignatures, HandedInstances, InstanceParts).
+            ["Binding.types.retentionSubjects"] = Rule.Program, // The list's subjects, cleared at its start (HandedSignatures, ErasedRetention).
+            ["Binding.types.recordStack"] = Rule.Program, // Record's open records, empty between queries.
+            ["Binding.types.recordAt"] = Rule.Program,
             ["Binding.types.composedTypes"] = Rule.Program, // Compose's bindings before interning.
             ["Binding.types.composedOrigins"] = Rule.Program,
             ["Binding.types.caseScratch"] = Rule.Program, // CasesOf's case list before interning.

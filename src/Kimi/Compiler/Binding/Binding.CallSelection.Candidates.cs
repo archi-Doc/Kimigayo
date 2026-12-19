@@ -15,6 +15,10 @@ public sealed partial class Binding
     // Applicable or Waiting candidate with such slots stays rankable, and its selection is the inference-boundary record,
     // FailUnboundSlots), ClosureReceiver, IndependentRejection, ConstraintFailure, PremiseUnknown, OriginsAlone and Acquisition, each on
     // every path. It runs under the solution's requirement reference (SPEC 8.6.4) and restores the enclosing reference and acquisition.
+    // SPEC 7.4.4, 10.1 (DECISIONS R7-M<f3-ev>): a trial runs 10.1 steps 3 and 4 over its mapped arguments before it acts on a refusal by
+    // step 2 or by an argument's failed match, since the call's contract reads its evidence before candidates are filtered. The first
+    // refusal is the verdict whatever return ends the trial, and its facts are the candidate's (FirstRefusal): nothing a later step
+    // writes is one. So a refused candidate's frame holds every mapped argument's evidence and the expected result's fill.
     private void TryCandidate(SlotSolution solution, BoundType? expected, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
     {
         if (this.MeasureCallInference)
@@ -28,9 +32,17 @@ public sealed partial class Binding
         var enclosing = this.OpenTrial(); // A candidate trial is a frame (design-r2 Amendment 5; r2-6).
         var wholesMark = this.wholes.Count;
         var ownTypesMark = this.ownTypes.Count;
+        FirstRefusal? refused = null;
         try
         {
-            var state = this.TryCandidateCore(ref solution, expected, operations, ref row);
+            var state = this.TryCandidateCore(ref solution, expected, operations, ref row, ref refused);
+            if (refused is { } first)
+            {
+                state = CandidateApplicability.Inapplicable;
+                (row, this.refusedOnSplit, this.failedCause, this.trialPending) = (first.Row, first.OnSplit, first.Cause, null);
+                first.Operations.AsSpan(0, operations.Length).CopyTo(operations);
+                this.consulted.RemoveRange(first.Consulted, this.consulted.Count - first.Consulted);
+            }
 
             // Only a candidate whose other inputs, result and Constraints fit can explain the absent spelling (LastAcquisition).
             row.Acquisition = state == CandidateApplicability.Applicable ? this.acquisitionFailure : null;
@@ -69,10 +81,26 @@ public sealed partial class Binding
         }
         finally
         {
+            if (refused is { } held)
+            {
+                this.argumentOperationScratch.Return(held.Operations, clearArray: true);
+            }
+
             this.wholes.RemoveRange(wholesMark, this.wholes.Count - wholesMark);
             this.ownTypes.RemoveRange(ownTypesMark, this.ownTypes.Count - ownTypesMark);
             this.CloseTrial(enclosing);
             this.acquisitionFailure = savedAcquisition;
+        }
+    }
+
+    // SPEC 10.1: holds the trial's first refusal with the facts as they stand (FirstRefusal); a later one adds nothing.
+    private void Refuse(ref FirstRefusal? refused, in EvaluatedCandidate row, ReadOnlySpan<BoundArgumentOperation> operations)
+    {
+        if (refused is null)
+        {
+            var kept = this.argumentOperationScratch.Rent(operations.Length);
+            operations.CopyTo(kept);
+            refused = new(row, kept, this.refusedOnSplit, this.failedCause, this.consulted.Count);
         }
     }
 
@@ -118,12 +146,12 @@ public sealed partial class Binding
             {
                 if (waiting.Contains(i) && !this.HasOpenApplication(this.ParameterOf(solution.Signature, solution.Mapping[i])!, owner, solution.Frame))
                 {
+                    waiting.Remove(i); // Before its match, so a refused trial settles the others (TryCandidateCore).
                     if (!this.InferWaiting(ref solution, i))
                     {
                         return false;
                     }
 
-                    waiting.Remove(i);
                     settled = true;
                 }
             }
@@ -160,16 +188,17 @@ public sealed partial class Binding
     {
         var type = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
         var part = PartAt(solution.Call, i);
-        var mark = this.unformedWrites;
+        var start = this.EvidenceMark;
         return (solution.Pattern(type) is { } evidencePattern ? solution.InferArgument(evidencePattern, part, late: false) : BoundTypeOf(part) is null) ||
-            this.UnformedPart(ref solution, type, i, this.FormsNone(type, mark)) == true;
+            this.UnformedPart(ref solution, type, i, this.RestsUnformed(type, start)) == true;
     }
 
     // DECISIONS BU-240 with rule W (BU-79; G812 ruling 88, design revision 1): argument i's check failed; whether it failed through its own
-    // pattern's formation, `formsNone` (FormsNone over a mark taken at that part's evidence check, which forms only the part's own
-    // pattern: its adaptation pattern, application, direct target; or around its `solution.Type` in the pass loop). Null where its
-    // pattern formed: the part's own failure. A Literal is judged at its target (FitsLiteralShape, SPEC 10.2.1): false, the part's own
-    // failure, or unknown. A typed part at a closed leaf that disagrees with its binder's evidence fails (IsSource, the owner's
+    // pattern's formation, `formsNone` (RestsUnformed of that part's evidence match, which forms only the part's own pattern: its
+    // adaptation pattern, application, direct target; or FormsNone around its `solution.Type` in the pass loop). Null where its
+    // pattern formed, or where a place that formed refused it: the part's own failure. A Literal is judged at its target
+    // (FitsLiteralShape, SPEC 10.2.1): false, the part's own failure, or unknown. A typed part at a closed leaf that disagrees with
+    // its binder's evidence fails (IsSource, the owner's
     // O-338 (a); F's O1 (a)), and so does one that no case of the split layer adapts (FitsOpenLayer; the owner's O-366 (a)). Any other
     // part is unknown, a wildcard in every later check as a parameter Type that failed to bind is (SPEC 10.1's Unknown applicability),
     // and the trial goes on.
@@ -182,7 +211,7 @@ public sealed partial class Binding
 
         var part = PartAt(solution.Call, i);
         if (this.KindOf(part) == PartKind.Literal
-            ? this.PartDefault(part, solution.Scope) is { } shape && !solution.FitsLiteralShape(type, shape, part.Node!, out _)
+            ? this.PartDefault(part) is { } shape && !solution.FitsLiteralShape(type, shape, part.Node!, out _)
             : this.TypedPartFails(ref solution, type, part))
         {
             return false;
@@ -196,6 +225,14 @@ public sealed partial class Binding
     // a closed Type forms under no binding, while a call's Type also reads every pair's outer slot (CallType), so only a pattern with
     // an abstract part counts.
     private bool FormsNone(BoundType pattern, int mark) => pattern.HasAbstractPart && this.UnformedSince(mark);
+
+    // Ends a part's evidence match that failed since `start`: whether the part rests on a place that formed no Type (RestsSince). One that
+    // a place refused in every case (AtPlace) is not refused only through the split (refusedOnSplit), whatever its sources compared.
+    private bool RestsUnformed(BoundType pattern, (int Writes, int Refused, int OnSplit) start)
+    {
+        this.refusedOnSplit &= this.refusedPlaces == start.Refused;
+        return pattern.HasAbstractPart && this.RestsSince(start);
+    }
 
     // SPEC 10.8, 10.2: whether a typed part whose pattern forms no Type fails case-independently: at a closed leaf by IsSource
     // (LeafDisagrees), or where no case of the split layer adapts it (FitsOpenLayer); otherwise it rests on the split.
@@ -351,8 +388,7 @@ public sealed partial class Binding
     {
         var function = solution.Function;
         var declaringType = solution.DeclaringType;
-        if (expected is null ||
-            (function.IsConstructor && declaringType is not null ? this.SelfType(declaringType.Symbol!) : HirTables.Symbol(function)?.Type) is not { } returnPattern)
+        if (expected is null || this.ResultPattern(function) is not { } returnPattern)
         {
             return true;
         }
@@ -387,9 +423,13 @@ public sealed partial class Binding
 
         for (var g = 0; g < CallSlotCount(function); g++)
         {
-            if (solution.Types[g] is null)
+            if (solution.Types[g] is not { } given)
             {
                 filled.Remove(g);
+            }
+            else if (filled.Contains(g))
+            {
+                solution.Frame.SetExpectedType(g, given);
             }
         }
 
@@ -399,12 +439,18 @@ public sealed partial class Binding
         return structure;
     }
 
+    // SPEC 10.8, 10.8.1: the declared result a call's expected result is matched with: a construction's is its owner Type over the owner's
+    // slots, the same for every constructor. Read by the trial's fill (InferExpectedResult), the call contract (SPEC 7.4.4) and OwnerResultAt.
+    private BoundType? ResultPattern(FunctionKoto function)
+        => function.IsConstructor ? this.SelfType(HirTables.Symbol(CallSlotOwner(function))!) : HirTables.Symbol(function)?.Type;
+
     // SPEC 10.2.2 item 2, 10.8.1, 12.3.1 (PLAN G924; PLAN G1862): the Type a call's expected result is read as, the one reading of both
-    // call forms (InferExpectedResult, SolveValueCallOrigins): at an expected `ref/U` a result that is no borrow value (OwnerResult; a bare
-    // own slot as its evidence bound it, and while unbound a returned value, which U then fills) is the owner temporary of U, so the expected
-    // result is U (ExpectedTypeOf), which inverts nothing; a returned `ref/T` is matched against `ref/U`. The result's declared outer
-    // Semantics decides (SPEC 10.3 step 2): a declared `s/T` is a Semantics parameter's, matched against `ref/U` by structure (`T = U`,
-    // `s = ref`) whatever binder its sources fix. A value callee has no own slot (BindValueCall), so its bare-parameter result reads as itself.
+    // call forms (InferExpectedResult, SolveValueCallOrigins) and of the call contract (SameArgumentEvidence): at an expected `ref/U` a
+    // result that is no borrow value (OwnerResult; a bare own slot as its evidence bound it, and while unbound a returned value, which U
+    // then fills) is the owner temporary of U, so the expected result is U (ExpectedTypeOf), which inverts nothing; a returned `ref/T` is
+    // matched against `ref/U`. The result's declared outer Semantics decides (SPEC 10.3 step 2): a declared `s/T` is a Semantics
+    // parameter's, matched against `ref/U` by structure (`T = U`, `s = ref`) whatever binder its sources fix. A value callee has no own
+    // slot (BindValueCall), so its bare-parameter result reads as itself.
     private BoundType ExpectedResultRead(in SlotSolution solution, BoundType pattern, BoundType expected)
         => this.ExpectedTypeOf(expected) is var referent && !ReferenceEquals(referent, expected) &&
             OwnerResult(pattern is { Kind: BoundTypeKind.Parameter, IsPairLayer: false } ? solution.Type(pattern) ?? pattern : pattern) ? referent : expected;
@@ -422,7 +468,7 @@ public sealed partial class Binding
         }
     }
 
-    private CandidateApplicability TryCandidateCore(ref SlotSolution solution, BoundType? expected, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
+    private CandidateApplicability TryCandidateCore(ref SlotSolution solution, BoundType? expected, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row, ref FirstRefusal? refused)
     {
         var argumentMap = row.ArgumentMap;
         var call = solution.Call;
@@ -453,12 +499,17 @@ public sealed partial class Binding
             row.ConstraintFailure = null;
             row.PremiseUnknown = false;
             row.Deferred = false;
-            if (!argumentMap.InputsValid || (function.IsConstructor && declaringType is null))
+            if (function.IsConstructor && declaringType is null)
             {
-                return CandidateApplicability.Inapplicable;
+                return CandidateApplicability.Inapplicable; // No declaring Type to seed the slots from.
             }
 
-            if (this.InvalidDeclarationContext(function))
+            if (!argumentMap.InputsValid)
+            {
+                this.Refuse(ref refused, row, operations);
+            }
+
+            if (refused is null && this.InvalidDeclarationContext(function))
             {
                 return CandidateApplicability.Error;
             }
@@ -499,23 +550,16 @@ public sealed partial class Binding
             var name = call.Method is { } written ? generic?.Identifier ?? KotoHelper.UnwrapParentheses(written) : null;
             if (receiver is null && HirTables.Symbol(function)!.ReceiverIndex >= 0 && name is not (null or MemberAccessKoto))
             {
-                return CandidateApplicability.Inapplicable;
+                this.Refuse(ref refused, row, operations);
             }
 
             var receiverSlot = receiver is null ? -1 : HirTables.Symbol(function)!.ReceiverIndex;
             var receiverPath = receiver is not null && name is MemberAccessKoto member && this.memberSelections.TryGetValue(member, out var selection) ? selection.Path : null;
-            if (receiver is not null)
+            if (receiver is not null && (receiverSlot < 0 || HirTables.TypeOf(receiver) is not { } receiverType ||
+                (this.ParameterOf(solution.Signature, receiverSlot) is { } parameterType &&
+                !solution.InferInput(parameterType, receiverType, receiver, receiverPath, receiver: true))))
             {
-                if (receiverSlot < 0 || HirTables.TypeOf(receiver) is not { } receiverType)
-                {
-                    return CandidateApplicability.Inapplicable;
-                }
-
-                if (this.ParameterOf(solution.Signature, receiverSlot) is { } parameterType &&
-                    !solution.InferInput(parameterType, receiverType, receiver, receiverPath, receiver: true))
-                {
-                    return CandidateApplicability.Inapplicable;
-                }
+                this.Refuse(ref refused, row, operations);
             }
 
             var contextualInputs = false;
@@ -528,9 +572,9 @@ public sealed partial class Binding
                 var kind = this.KindOf(part);
                 contextualInputs |= kind is PartKind.Aggregate or PartKind.Join;
                 contextualCallables |= kind is PartKind.Function or PartKind.Reference;
-                if (this.ParameterOf(solution.Signature, mapping[i]) is not { } type)
+                if (mapping[i] < 0 || this.ParameterOf(solution.Signature, mapping[i]) is not { } type)
                 {
-                    continue; // A parameter Type that failed to bind is a wildcard (rule W; TryCandidate reads it at the verdict).
+                    continue; // No parameter; or one whose Type failed to bind, a wildcard (rule W; TryCandidate reads it at the verdict).
                 }
 
                 if (this.HasOpenApplication(type, CallSlotOwner(function), frame))
@@ -539,10 +583,10 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var mark = this.unformedWrites;
+                var start = this.EvidenceMark;
                 if ((solution.Pattern(type) is { } evidencePattern
                     ? !solution.InferArgument(evidencePattern, part, late: false) : BoundTypeOf(part) is not null) &&
-                    this.UnformedPart(ref solution, type, i, this.FormsNone(type, mark)) is not true)
+                    this.UnformedPart(ref solution, type, i, this.RestsUnformed(type, start)) is not true)
                 {
                     if (BoundTypeOf(part) is { } actual)
                     {
@@ -555,28 +599,34 @@ public sealed partial class Binding
                         }
                     }
 
-                    return CandidateApplicability.Inapplicable;
+                    this.Refuse(ref refused, row, operations);
                 }
             }
 
-            IdentityClasses? callableRead = null, requiredRead = null;
-            var inferred = this.SettleSources(ref solution, ref waiting, ref sourced, wholes, late: false) &&
-                solution.InferCallableSignatures(operations, out callableRead, out requiredRead);
-            (row.CallableRead, row.RequiredRead) = (callableRead, requiredRead);
-            if (!inferred)
+            // A failed match ends at its own input, which neither walk takes again; the others still give their evidence.
+            while (!this.SettleSources(ref solution, ref waiting, ref sourced, wholes, late: false))
             {
-                return CandidateApplicability.Inapplicable;
+                this.Refuse(ref refused, row, operations);
+            }
+
+            for (var next = 0; !solution.InferCallableSignatures(ref next, operations, ref row);)
+            {
+                this.Refuse(ref refused, row, operations);
             }
 
             // Supplied inputs have an independent mapping even when a required input is absent.
             // Preserve their known signature-refusal facts before rejecting the incomplete call.
             if (!argumentMap.Valid)
             {
-                return CandidateApplicability.Inapplicable;
+                this.Refuse(ref refused, row, operations);
             }
 
             // Established input types cannot change; expectations only fill unresolved slots.
             var expectedStructure = this.InferExpectedResult(ref solution, expected, ref filled);
+            if (refused is not null)
+            {
+                return CandidateApplicability.Inapplicable;
+            }
 
             // SPEC 10.8: the expected result is the last source of a binder; an input formed only now is inferred now.
             if (!this.SettleSources(ref solution, ref waiting, ref sourced, wholes, late: false))
@@ -678,13 +728,12 @@ public sealed partial class Binding
 
                         // SPEC 10.2.1, 10.5.1: a Literal is no evidence; its default is, once applied to the selected candidate (DefaultArguments),
                         // and before that only checks the slot-free shape of the fit. All established inputs were processed above.
-                        if (this.PartDefault(argument, scope) is not { } shape)
+                        if (this.PartDefault(argument) is not { } shape)
                         {
                             BoundType? openType = null;
-                            if (kind != PartKind.Literal &&
-                                this.MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)) &&
-                                ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case)) ||
-                                this.ClassifiedResultOpen(expected, call, function, unboundSlots) || (openType = solution.OpenType(pattern)) is not null))
+                            if (this.MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)) &&
+                                ((kind != PartKind.Literal && ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case)) ||
+                                this.ClassifiedResultOpen(expected, call, function, unboundSlots))) || (openType = solution.OpenType(pattern)) is not null))
                             {
                                 // SPEC 10.8: an argument that supplies no evidence, such as an omitted header at `(T) -> i32` or `.None` at
                                 // Option<T>, at a parameter Type that holds a slot no evidence binds: the position stays open and the
@@ -692,14 +741,16 @@ public sealed partial class Binding
                                 // parts that bind the position's slots are completed with the selected candidate instead (SPEC 10.5.4).
                                 // SPEC 10.5.1, 10.4 step 1 (PLAN G924 AF-3b v3-A commit 3a, PLAN G814; ArgFlow rulings 156, 159, 160): a
                                 // checked part, a nested call, construction or Case that awaits its call or a Tuple or array literal or a join,
-                                // is checked at the position's open Type (OpenType), its candidate the in-flight owner, by FitArgument, as at
+                                // and a Literal that has no default (`null`: no own Type ever reaches its slot, 10.2.1), is checked at the position's
+                                // open Type (OpenType), its candidate the in-flight owner, by FitArgument, as at
                                 // a closed position: a part that does not fit there makes the candidate inapplicable (a Pending or Error fit is
                                 // its state, as the closed row below returns it), and its operation's class and positions are the fit's
                                 // (CheckedClass, the place rule at a bare atom, FitComposite), so its closed positions are ranked while a part
                                 // held at an atom is ranked whole (BetterCandidate's walk). A waiting part is completed after selection, never
                                 // at an atom. At a classified position a candidate whose result holds a slot no evidence binds queries none
                                 // (ClassifiedResultOpen): a call part has no class, and the candidate defers the call unranked (Deferred; ArgFlow
-                                // ruling 171 C2); a literal or join keeps the class of its materialization at the pattern, with no positions.
+                                // ruling 171 C2); an aggregate or join keeps the class of its materialization at the pattern, with no positions; a
+                                // Literal is checked there too, being no other candidate's to check.
                                 row.Deferred |= openType is null && this.AwaitedKind(argument) is PartKind.Call or PartKind.Case;
                                 var adaptation = pattern.Kind == BoundTypeKind.Function && this.IsWaitingCallable(argument) ? ArgumentAdaptation.Erasure
                                     : kind is PartKind.Aggregate or PartKind.Join
@@ -827,7 +878,8 @@ public sealed partial class Binding
             // Fitted literals can add Origin evidence after the first contextual pass.
             // Publish only the final substituted parameter Types, never preliminary binders.
             if (solution.OriginInference is not null &&
-                !this.SolveCallOriginInference(solution.OriginInference, origins, inputs, [], declaringType, select: true))
+                !this.SolveCallOriginInference(
+                    solution.OriginInference, origins, inputs, [], declaringType, solution.Pairs, CarriesResultPremises(function) ? solution.FrameType(HirTables.Symbol(function)!.Type!) : null, select: true))
             {
                 return CandidateApplicability.Inapplicable;
             }
@@ -865,7 +917,7 @@ public sealed partial class Binding
 
             solution.CompleteOperationTypes(operations);
 
-            var resultPattern = function.IsConstructor && declaringType is not null ? this.SelfType(declaringType.Symbol!) : HirTables.Symbol(function)!.Type;
+            var resultPattern = this.ResultPattern(function);
             var resultMark = this.unformedWrites;
             var result = resultPattern is not null ? solution.Type(resultPattern) : null;
             if (result is not null && !this.ProveTypeLengths(result, scope.Function))
@@ -1013,10 +1065,10 @@ public sealed partial class Binding
                 continue;
             }
 
-            var mark = this.unformedWrites;
+            var start = this.EvidenceMark;
             var gathered = this.ownTypes.Count;
             if (solution.Pattern(parameter) is { } latePattern && !solution.InferArgument(latePattern, PartAt(call, i), late: true) &&
-                this.UnformedPart(ref solution, parameter, i, this.FormsNone(parameter, mark)) is not true)
+                this.UnformedPart(ref solution, parameter, i, this.RestsUnformed(parameter, start)) is not true)
             {
                 return false;
             }
@@ -1031,14 +1083,14 @@ public sealed partial class Binding
         // pattern's formation is judged as its argument is (UnformedPart).
         for (var p = ownTypes; p < this.ownTypes.Count; p++)
         {
-            var mark = this.unformedWrites;
+            var start = this.EvidenceMark;
             if (solution.InferGathered(p, out var i))
             {
                 continue;
             }
 
             var parameter = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
-            if (this.UnformedPart(ref solution, parameter, i, this.FormsNone(parameter, mark)) is not true)
+            if (this.UnformedPart(ref solution, parameter, i, this.RestsUnformed(parameter, start)) is not true)
             {
                 return false;
             }
@@ -1070,13 +1122,19 @@ public sealed partial class Binding
                     solution.FrameType(pattern) is { } instantiated)
                 {
                     this.DiscoverPremiseOrigins(solution, inference, instantiated);
-                    this.CollectInputPremises(pattern, instantiated, inference, call); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).
+                    this.CollectInputPremises(pattern, instantiated, null, inference, call, solution.Pairs); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).
                 }
             }
 
+            BoundType? frame = null;
             if (solution.OriginInference is { } collected)
             {
-                this.CollectDeclaredRelations(collected, solution.DeclaringType); // The solve's last bounds, collected before the opening.
+                this.CollectDeclaredRelations(collected, solution.DeclaringType); // Before the opening, as the result premises' after them (AddResultBounds).
+                if (CarriesResultPremises(function))
+                {
+                    frame = solution.FrameType(HirTables.Symbol(function)!.Type!);
+                    this.AddResultBounds(function, collected, solution.DeclaringType, solution.Pairs, frame);
+                }
             }
 
             solution.OpenWaited(); // J2: the Origin parameters' half, after every premise of the solve, before the solve.
@@ -1088,7 +1146,8 @@ public sealed partial class Binding
             try
             {
                 applicable = solution.OriginInference is not { } solved ||
-                    this.SolveCallOriginInference(solved, solution.Origins, solution.Inputs, slotValues.AsSpan(0, slotCount), solution.DeclaringType, select: true);
+                    this.SolveCallOriginInference(
+                        solved, solution.Origins, solution.Inputs, slotValues.AsSpan(0, slotCount), solution.DeclaringType, solution.Pairs, frame, select: true);
                 // G1128: the solve's values replace the slot variables; the root rows read them, then J2 opens the waited slots over them.
                 if (solution.RestoreSlotValues(slotValues.AsSpan(0, slotCount)))
                 {

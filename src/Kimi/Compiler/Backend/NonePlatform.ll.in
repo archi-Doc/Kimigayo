@@ -1,9 +1,10 @@
 ; none-x64-v1 platform layer of a freestanding x86-64 program booted by Limine (IMPL 21.6; the Tatara plan's decisions 30
 ; and 31): Limine's base-revision tag and its higher-half direct map and memory map requests (base revision 6, Limine's PROTOCOL.md at
-; limine-protocol c5a7f597a, implemented by Limine v11.2.1), the boot that passes their answers to the program's platform, and the
-; routines through which the common runtime (Runtime.ll.in) writes and exits, its allocator (HeapRuntime.ll.in) maps and releases pages
-; and Kimi.Time reads the clock, each over the program's platform member through its adapter (__kimi_platform_member_<member>, which
-; ModuleCodegen's frame defines). A routine calls its adapter and maps the result. The flag is tested where SPEC 22.4.5 paragraph 3
+; limine-protocol c5a7f597a, implemented by Limine v11.2.1), the boot that passes their answers to the program's platform, the calling
+; thread's identity, which the allocator calls, and the routines through which the common runtime
+; (Runtime.ll.in) writes and exits, its allocator (HeapRuntime.ll.in) maps and releases pages and Kimi.Time reads the clock, each over
+; the program's platform member through its adapter (__kimi_platform_member_<member>, which ModuleCodegen's frame defines). A routine
+; calls its adapter and maps the result. The flag is tested where SPEC 22.4.5 paragraph 3
 ; ends the program: the write, clock and exit routines and the allocator call the idle test first, so a Console write, a clock read,
 ; an Abort (its report or its end) and an allocation while a member runs halt the processor with interrupts disabled, without a
 ; report. A release is ordinary (IMPL 21.6.3). Every run of a member sets the flag on entry and restores it directly above each of its
@@ -108,8 +109,9 @@ entry:
 }
 
 ; The platform's mapPages: a run below the unmapped bound or not 4,096-aligned is refused as null, so no heap block lies below the
-; bound and every run is page-aligned. It is reached only from the allocator's allocation (__kimi_heap_allocate, and its
-; __kimi_heap_take_run), after its allocation calls, so it has no test of its own.
+; bound and every run is page-aligned. It is reached only from the allocator's allocation (__kimi_heap_allocate), after its
+; allocation calls (a release's spill maps pages only for a thread without a record, and the one thread has one once it allocated), so
+; it has no test of its own.
 {{__kimi_pages}}
 entry:
   %run = call ptr @__kimi_platform_member_mapPages(i64 %bytes)
@@ -131,6 +133,15 @@ entry:
   %failure = select i1 %unexplained, i64 {{no_os_error}}, i64 %result
   %error = select i1 %succeeded, i64 -1, i64 %failure
   ret i64 %error
+}
+
+; The calling thread's identity (RuntimeAbi.ThreadId): 0, since only the program's one thread reaches the allocator, its caller: an
+; interrupt handler, on any processor, never allocates or releases (IMPL 21.6.9 rule 1). The first unit that brings SPEC 22.3.6's
+; worker, a runtime start of another processor, callbacks or export, a relaxed rule 1, or a caller a handler can reach replaces 0 with
+; the processor's per-CPU data address (the owner's O-859 (A); DECISIONS T-M71).
+{{__kimi_thread_id}}
+entry:
+  ret i64 0
 }
 
 ; The platform's clock: monotonic nanoseconds, a negative result a failure, returned as it is.

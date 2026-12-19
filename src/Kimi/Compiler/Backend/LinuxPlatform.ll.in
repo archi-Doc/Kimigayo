@@ -1,8 +1,9 @@
 ; linux-x64-v1 platform layer over x86-64 Linux system calls, without a C library (the Tatara plan's decision 21): the routines through
 ; which the common runtime (Runtime.ll.in) writes and exits and its allocator (HeapRuntime.ll.in) maps and releases pages, the
-; process's setup before the start, the monotonic clock, and the Abort report's OS-error prefix. Every system call of the runtime lies
-; in these definitions, each the `syscall` instruction (number in rax; arguments in rdi, rsi, rdx, r10, r8, r9; the result in rax, a
-; failure as -errno in [-4095, -1]; rcx and r11 clobbered). Every call exists since Linux 2.6.
+; calling thread's identity, which the allocator calls, the process's setup before the start, the
+; monotonic clock, and the Abort report's OS-error prefix. Every system call of the runtime lies in these definitions, each the
+; `syscall` instruction (number in rax; arguments in rdi, rsi, rdx, r10, r8, r9; the result in rax, a failure as -errno in
+; [-4095, -1]; rcx and r11 clobbered). Every call exists since Linux 2.6.
 
 @__kimi_os_prefix = private constant [{{os_prefix_length}} x i8] c"{{os_prefix}}"
 
@@ -85,6 +86,14 @@ failure:
   ret i64 %errno
 done:
   ret i64 -1
+}
+
+; The calling thread's identity (RuntimeAbi.ThreadId): 0, since only the program's one thread reaches the allocator, its caller (no
+; worker, SPEC 22.3.6; no callback; DECISIONS T-M71). The first unit that brings a worker, callbacks or export, or a caller another
+; thread can reach replaces 0 with the thread pointer that unit's start sets; fs:0 is not read, since the libc-free start sets no FS.
+{{__kimi_thread_id}}
+entry:
+  ret i64 0
 }
 
 ; The process's setup before the start: rt_sigaction (13) of SIGPIPE (13) to SIG_IGN (1), the kernel's struct sigaction { handler,

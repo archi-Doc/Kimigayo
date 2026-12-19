@@ -22,6 +22,7 @@ public sealed partial class Binding
     private static readonly Func<BoundOrigin, AtomRowKey> AtomKey = static x => new(x.Kind, x.Slot, x.BorrowRoot is not null, x.Binder);
 
     private readonly OriginAtomRows originAtoms;
+
     private readonly Dictionary<int, List<BoundOrigin>> originExpressions = new();
     private long originRowProbes;
 
@@ -76,6 +77,20 @@ public sealed partial class Binding
         return order != 0 || a.Binder is not { } x || b.Binder is not { } y ? order : CompareNodes(x, y);
     }
 
+    // Whether `origin`, where it is a meet, has its operands in Meet's order (CompareOrigins, kept stable), as every meet Meet forms has.
+    private static bool InMeetOrder(BoundOrigin origin)
+    {
+        for (var i = 1; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
+        {
+            if (CompareOrigins(origin.Operands[i - 1], origin.Operands[i]) > 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // A declaration node's place among every source: its module, its source path, its span and, for a source-less generated fragment,
     // its immutable source snapshot. Never order by addresses.
     private static int CompareNodes(Koto left, Koto right)
@@ -99,11 +114,12 @@ public sealed partial class Binding
         return order != 0 ? order : StringComparer.Ordinal.Compare(left.CodeContext.SourceDocument?.SourceText, right.CodeContext.SourceDocument?.SourceText);
     }
 
-    /// <summary>Proves only context-independent outlives facts; lack of proof is not equality. An exclusive raw anchor has none but its
-    /// own identity: whether the other end is at <c>static</c> is the premises' (SPEC 15.6.5; OriginPremiseClosure.AtStatic).</summary>
+    /// <summary>Proves only context-independent outlives facts; lack of proof is not equality. A raw anchor has none but its own identity:
+    /// its Origin is an inferred region (SPEC 15.6.5, 5.2.2), above every Origin of its own body only as that body's relation, which the
+    /// premise closure reads (OriginPremiseRule.Anchor) and a fit records as its row.</summary>
     private static bool OriginOutlives(BoundOrigin a, BoundOrigin b)
     {
-        if (ReferenceEquals(a, b) || a.Kind == OriginKind.Static || a is { Kind: OriginKind.Anchor, Exclusive: false })
+        if (ReferenceEquals(a, b) || a.Kind == OriginKind.Static)
         {
             return true;
         }
@@ -135,6 +151,13 @@ public sealed partial class Binding
         return false;
     }
 
+    // Whether `a outlives b` holds with nothing left to state: OriginOutlives, but for a longer end that a relation states something with.
+    // An anchor is above every Origin of its body as an end of its own, yet it names the Loan of a raw Place's Borrow, so a meet keeps it,
+    // and a relation over it is a relation of the body, which relates what is put above it (SPEC 15.6.5; PLAN G1997, G2002). `static`
+    // outlives every Origin, yet `static outlives v` is a variable v's upper bound, which SPEC 15.3.6 follows bounds to: its candidate
+    // where it is the only one (PLAN G1944). A relation so formed between fixed Origins is Proven where it is judged.
+    private static bool HeldAlone(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (a.Kind != OriginKind.Static && !HasAnchor(a) && OriginOutlives(a, b));
+
     private static bool HasAnchor(BoundOrigin origin)
     {
         if (origin.Kind == OriginKind.Anchor)
@@ -159,16 +182,23 @@ public sealed partial class Binding
         => ReferenceEquals(atom.BorrowRoot ?? atom.Binder, owner) && AtomKey(atom) == key ? atom
             : throw new InvalidOperationException($"{atom} was interned at ({owner}, {key}) (InternalInvariant; DECISIONS BU-220).");
 
+    // SPEC 15.2.3, Unresolved projections (PLAN G2264): the one atom for what the unresolved projection `type` stores, whatever that is:
+    // O-757 C1's owned atom (OwnedOrigin, keyed by the projection's root). A layer over the projection relates this atom, never the Origins
+    // that the projection names: their relations imply the atom's, and neither implication holds in reverse. Any other Type is a broken
+    // contract. Its readers are temporary until O-757's 2c makes it a Fixed atom of A5's view.
+    private BoundOrigin ProjectionAtom(BoundType type)
+        => type.Kind == BoundTypeKind.AssociatedProjection && this.OwnedOrigin(type) is { } atom ? atom
+            : throw new InvalidOperationException($"`{type}` is no unresolved projection, which alone has an atom for what it stores (InternalInvariant; PLAN G2264).");
+
     // The atom of `binder`'s slot, owned by `borrowRoot` when it names one Borrow (PlaceAtom alone passes it) and else by its binder.
-    private BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null, BoundOrigin? within = null)
+    private BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null)
     {
         var key = (borrowRoot ?? binder, kind, slot, binder, borrowRoot is not null);
-        if (!this.originAtoms.TryGetValue(key, out var origin) || (name is not null && origin.Name != name) || !ReferenceEquals(origin.Within, within))
+        if (!this.originAtoms.TryGetValue(key, out var origin) || (name is not null && origin.Name != name))
         {
-            // An edited declaration may reuse a slot with a different name, and a raw anchor's place a different stated Origin (by
-            // reference, none included). Keep old expressions immutable while rebuilding the current signature; unchanged passes
-            // retain the same interned atom.
-            this.originAtoms[key] = origin = new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot, Within = within };
+            // An edited declaration may reuse a slot with a different name. Keep old expressions immutable while rebuilding the current
+            // signature; unchanged passes retain the same interned atom.
+            this.originAtoms[key] = origin = new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot };
         }
 
         return origin;
@@ -190,16 +220,17 @@ public sealed partial class Binding
         if (origin.Kind == OriginKind.Anchor)
         {
             return origin.Exclusive || origin.Body != this.formingBody ? origin
-                : this.OriginAtom(origin.Binder!, OriginKind.Anchor, BoundOrigin.ExclusiveAnchorSlot, origin.Name, within: origin.Within);
+                : this.OriginAtom(origin.Binder!, OriginKind.Anchor, BoundOrigin.ExclusiveAnchorSlot, origin.Name);
         }
 
-        var met = this.LentOrigin(origin.Operands[0], exclusive);
-        for (var i = 1; i < origin.Operands.Count; i++)
-        {
-            met = this.Meet(met, this.LentOrigin(origin.Operands[i], exclusive));
-        }
+        var image = new LentImage(this);
+        return this.MeetImage(origin, ref image, out _);
+    }
 
-        return met;
+    // LentOrigin's exclusive image of one atom.
+    private readonly struct LentImage(Binding binding) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.LentOrigin(atom, exclusive: true);
     }
 
     // SPEC 13.5.6, 5.2.2: the Type of the borrow of `referent` in `semantics` this body forms, at the Origin of the Place it lends
@@ -210,22 +241,17 @@ public sealed partial class Binding
 
     private BoundOrigin Meet(BoundOrigin a, BoundOrigin b)
     {
-        // An anchor outlives every Origin but is no lifetime bound: it names the Loan of a raw Place borrow, so a meet keeps it.
-        if (ReferenceEquals(a, b))
-        {
-            return a;
-        }
-
-        if (a.Kind == OriginKind.Static || (OriginOutlives(a, b) && !HasAnchor(a)))
+        if (a.Kind == OriginKind.Static || HeldAlone(a, b))
         {
             return b;
         }
 
-        if (b.Kind == OriginKind.Static || (OriginOutlives(b, a) && !HasAnchor(b)))
+        if (b.Kind == OriginKind.Static || HeldAlone(b, a))
         {
             return a;
         }
 
+        this.OriginProofMetrics?.Union();
         var capacity = (a.Kind == OriginKind.Intersection ? a.Operands.Count : 1) + (b.Kind == OriginKind.Intersection ? b.Operands.Count : 1);
         var scratch = this.originScratch.Rent(capacity);
         try

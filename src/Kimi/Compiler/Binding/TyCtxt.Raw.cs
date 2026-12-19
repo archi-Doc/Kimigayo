@@ -8,10 +8,11 @@ namespace Kimi.Compiler;
 // input holds at its own address (OwnLayers) and the Type that names a kept storage's entry (EntryType), which W's keys read (C-189),
 // normalized identity with Origins equal (SameStructuralPart, W's designation judge), the nonnull Option's Some Case (NonnullSome, PLAN
 // U8's), the stored parts through which a walk reaches the instance storing a layer (StoredParts, retention's) and an instance's stored
-// Types (Storage), and SPEC 5.2's punnable set (Punnable, its one owner), which PLAN G562's call retention fit is to read.
+// Types (Storage), and SPEC 5.2's punnable set (Punnable, its one owner), which call retention's lender readers read (Binding.Lends,
+// Binding.SharedLending).
 internal sealed partial class TyCtxt
 {
-    private readonly Dictionary<BoundType, bool> punnable = new(); // Punnable's answer per composite Type, memoized like the interning.
+    private readonly Dictionary<BoundType, Punning> punnable = new(); // Punnable's answer per composite Type, memoized like the interning.
 
     // SPEC 5.2, 4.7.1, 15.1.5 (PLAN G672, G806): whether a part of a raw Place of this Type is itself a raw Place, so that a Take moves
     // it without state tracking: an `owner` struct's stored Field or base, a Tuple's element, a fixed
@@ -29,17 +30,24 @@ internal sealed partial class TyCtxt
     // published. Static; allocates nothing.
     internal static bool NoStore(BindingSymbol? callee, int input) => Binding.NoStore(callee, input);
 
-    // SPEC 5.2 Type-punned access (PLAN G562-a; the set's one owner): whether a Type is punnable: the `owner` Scalars of 3.1 (BoundType.IsScalar,
-    // the one definition), raw pointer Types, and Tuples and fixed arrays of punnable Types, an `owner` layer as its component. An abstract
-    // part is a binding's (SPEC 8.15.1: every binding, a Scalar of any size among them; PLAN G792), so it is punnable. Any other Type is
-    // not. No reader until PLAN G562's call retention fit, its planned reader (A4 deleted A5's pun rule, DECISIONS R7-M217). A function
-    // of the interned Type, each composite one decided once (`punnable`, kept like the interning: a Type's answer never changes); a walk that
-    // ends with the Type (no bound of its own); total; allocates nothing for a Type already decided.
-    internal bool Punnable(BoundType type)
+    // SPEC 5.2 Type-punned access (PLAN G562-a; the set's one owner): whether a Type is punnable, for every binding (Every) or for some
+    // (May): the `owner` Scalars of 3.1 (BoundType.IsScalar, the one definition) and raw pointer Types are Every; an abstract part is a
+    // binding's (SPEC 8.15.1: every binding, a Scalar of any size among them; PLAN G792), so it is May; a Tuple or fixed array, an `owner`
+    // layer as its component, takes the least answer of its parts. Any other Type is No. Its readers: KeepsRead's Lends (`!= No`, PLAN
+    // G2375's P2, temporary: when PLAN G562 puts the punned Place into Holds, the one fit, that fit reads it; A4 deleted A5's pun rule,
+    // DECISIONS R7-M217) and SPEC 15.5's SharedLending (Every: a Punned row, Unsupported until G562's sized fit). A function of the
+    // interned Type, each composite one decided once (`punnable`, kept like the interning: a Type's answer never changes); a walk that ends
+    // with the Type (no bound of its own); total; allocates nothing for a Type already decided.
+    internal Punning Punnable(BoundType type)
     {
-        if (type.IsScalar || type.IsAbstract || type.IsPointer)
+        if (type.IsAbstract)
         {
-            return true;
+            return Punning.May;
+        }
+
+        if (type.IsScalar || type.IsPointer)
+        {
+            return Punning.Every;
         }
 
         var parts = type switch
@@ -51,17 +59,17 @@ internal sealed partial class TyCtxt
 
         if (parts < 0)
         {
-            return false;
+            return Punning.No;
         }
 
         if (!this.punnable.TryGetValue(type, out var answer))
         {
-            answer = true;
+            answer = Punning.Every;
 
             // By index: a foreach over the interface would allocate an enumerator per call.
-            for (var i = 0; answer && i < parts; i++)
+            for (var i = 0; answer != Punning.No && i < parts; i++)
             {
-                answer = this.Punnable(type.Components[i]);
+                answer = (Punning)Math.Min((byte)answer, (byte)this.Punnable(type.Components[i]));
             }
 
             this.punnable[type] = answer;
@@ -149,4 +157,18 @@ internal sealed partial class TyCtxt
     // SPEC 8.15: an instance's stored Types, Binding's one substitution per instance and pass (Binding.Instance): the one entry to them
     // outside Binding, which AdtDef's instance readers and StoredParts read.
     internal AdtDef.InstanceStorage Storage(BoundType instance) => binding.Instance(instance);
+}
+
+/// <summary>Whether a Type is in SPEC 5.2's punnable set (<see cref="TyCtxt.Punnable"/>), ordered so that a composite takes the least
+/// answer of its parts.</summary>
+internal enum Punning : byte
+{
+    /// <summary>For no binding.</summary>
+    No,
+
+    /// <summary>For some binding: an abstract part (SPEC 8.15.1).</summary>
+    May,
+
+    /// <summary>For every binding.</summary>
+    Every,
 }

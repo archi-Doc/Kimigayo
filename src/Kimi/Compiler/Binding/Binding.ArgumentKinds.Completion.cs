@@ -80,8 +80,9 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5, 10.2: completes the selected candidate's arguments at its operations: a part still unbound is bound at its parameter's
-    // Type, and a Closure or Function Item the candidate erases is converted to the common Function Type. Every part is completed; false
-    // when one fails. Every failing part is reported, since the call rests on it and another candidate is never selected.
+    // Type, and a Closure or Function Item the candidate erases is converted to the common Function Type (a join taken through its sources
+    // was erased at them, so its operation's source is a Function Type). Every part is completed; false when one fails. Every failing part
+    // is reported, since the call rests on it and another candidate is never selected.
     private bool CompleteArguments(InvocationKoto call, BindingScope scope, Span<BoundArgumentOperation> operations)
     {
         var completed = true;
@@ -99,15 +100,33 @@ public sealed partial class Binding
 
                 operations[i] = operations[i] with { SourceType = this.ArgumentTypeAt(argument) };
             }
-            else if (BoundTypeOf(argument) is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } closureType &&
-                operations[i].ParameterType is { Kind: BoundTypeKind.Function } erasedType && operations[i].Adaptation == ArgumentAdaptation.Erasure)
+            else if (operations[i] is { Adaptation: ArgumentAdaptation.Erasure, SourceType: not { Kind: BoundTypeKind.Function }, ParameterType: { Kind: BoundTypeKind.Function } erased })
             {
-                completed &= this.ErasePart(argument.Node!, closureType, erasedType);
-                operations[i] = operations[i] with { SourceType = erasedType };
+                completed &= this.EraseArgument(argument.Node!, erased);
+                operations[i] = operations[i] with { SourceType = erased };
             }
         }
 
         return completed;
+    }
+
+    // An argument that its selected operation erases, at that operation's Type and at the node that keeps the callable's own Type: the
+    // argument, else its core. The completion of a waiting core (CompleteWaitingPart) gave its groups the Function Type of its context,
+    // which a slot solved later may have changed in an Origin (KeepsWaitingContexts), so they take this one.
+    private bool EraseArgument(Koto argument, BoundType erased)
+    {
+        var node = HirTables.TypeOf(argument) is { Kind: BoundTypeKind.Function } ? KotoHelper.UnwrapParentheses(argument) : argument;
+        if (HirTables.TypeOf(node) is not { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } callable)
+        {
+            throw new InvalidOperationException("An erased argument is a Closure or a Function Item (InternalInvariant).");
+        }
+
+        for (var group = argument; !ReferenceEquals(group, node); group = ((ParenthesizedKoto)group).Operand)
+        {
+            Complete(group, erased);
+        }
+
+        return this.ErasePart(node, callable, erased);
     }
 
     // SPEC 7.7.4, 10.5: a Closure or Function Item part completed at a common Function Type is converted to it; its signature, Shared
@@ -136,21 +155,24 @@ public sealed partial class Binding
 
     // SPEC 10.5.1, 10.5.4, 7.7.4, 15.6.4 step 2 (PLAN G494): whether a value call's prepared part waits for the call's solve, to be completed
     // at its instantiated parameter, as a named call completes its waiting parts and erasures after selection (CompleteAtSelectedParameters,
-    // CompleteArguments): every part CompleteValueCallPart binds at its parameter or erases there. A Literal is no Type evidence (SPEC
-    // 10.5.1; `null` takes any Origin, SPEC 5.7, PLAN G584); the temporary's bound is AddTemporaryBound's. An aggregate or a join its call
-    // classifies is the solve's evidence only by its typed parts' rows (PLAN G504, SolveValueCallOrigins).
+    // CompleteArguments): every part that CompleteValueCallPart binds at its parameter, erases there or lets take its position's Type
+    // there (TakesPosition; PLAN G2058). A Literal is no Type evidence (SPEC 10.5.1; `null` takes any Origin, SPEC 5.7, PLAN G584); the
+    // temporary's bound is AddTemporaryBound's. An aggregate or a join its call classifies is the solve's evidence only by its typed parts'
+    // rows, read whether or not they wait (PLAN G504, G2058, SolveValueCallOrigins): the first pass is this predicate's one reader.
     private bool WaitsForValueCallSolve(Koto part, BoundType parameter) => this.KindOf(part) switch
     {
-        PartKind.Typed => HirTables.TypeOf(part) is not { } typed ||
+        PartKind.Typed => HirTables.TypeOf(part) is not { } typed || this.TakesPosition(part, parameter) ||
             (typed.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && parameter.Kind == BoundTypeKind.Function),
         _ => true,
     };
 
     // SPEC 12.5.2, 10.5.1, 10.1.1 (D1): a value call's part, classified as a named call's is (PrepareArgument, by its caller, which
     // composes its rows in between) and completed at its known parameter Type with no selection probe, since a value call has one
-    // candidate: a Typed part keeps its own Type, which the call adapts; every other part is bound at the parameter Type, a Literal at
-    // its literal input Type. A part that waits for the solve (WaitsForValueCallSolve) is completed at its instantiated parameter. Null
-    // when it fails.
+    // candidate: a Typed part keeps its own Type, which the call adapts, unless it takes the parameter Type (PropagateBound, as a named
+    // call's CompleteArguments); every other part is bound at the parameter Type, a Literal at its literal input Type. A part that waits
+    // for the solve (WaitsForValueCallSolve) is completed at its instantiated parameter on the unsplit path; a split call
+    // (BindValueCallOnSplit) completes at its formed parameter and always fails, so the view rests (BU-102 in an incomplete compilation).
+    // Null when it fails.
     private BoundType? CompleteValueCallPart(Koto part, BoundType parameter, BindingScope scope)
     {
         if (this.KindOf(part) != PartKind.Typed || HirTables.TypeOf(part) is not { } typed)
@@ -164,7 +186,7 @@ public sealed partial class Binding
         if (typed.Kind is not (BoundTypeKind.Closure or BoundTypeKind.FunctionItem) || parameter.Kind != BoundTypeKind.Function ||
             !this.ErasesToFunction(part, typed, parameter, out _))
         {
-            return typed;
+            return this.PropagateBound(part, parameter);
         }
 
         HirTables.WriteErasedType(part, parameter);

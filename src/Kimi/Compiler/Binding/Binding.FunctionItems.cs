@@ -532,7 +532,40 @@ public sealed partial class Binding
         }
 
         Complete(use, type);
+        if (this.formingBody.IsBody && type.CarriesAnyOrigin)
+        {
+            this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, type));
+        }
+
+        if (symbol.Declaration is FunctionKoto function && this.types.SubstOfItem(type) is { } bound)
+        {
+            // SPEC 8.6.1, 10.5.3, 15.6.1: forming the reference proves the function's Constraints and its where Types; a later call of the
+            // value owes nothing more.
+            var scope = this.ConstraintScope(use);
+            var substitution = this.SubstitutionOf(bound);
+            this.RequireWhereTypes(use, function, substitution, scope, null, null);
+            this.OweEvidence(function.TypeConstraints, substitution, null, scope, use);
+            this.OweMemberEvidence(symbol, ItemDeclaringType(type, function), scope, use);
+        }
+
         return type;
+    }
+
+    // SPEC 10.5, 8.3.3, 15.3.6 (PLAN G2297): the Constraints of a referenced function over its Item's bound arguments, judged again once
+    // every body is bound (JudgeErasedOwned), as a call's are (RequireCallVerdicts): a later line may bound a region an argument names.
+    private ConstraintProof ProveItemArguments(BoundType item, Koto use)
+    {
+        var function = (FunctionKoto)item.Symbol!.Declaration;
+        var arguments = this.typeScratch.Rent(function.GenericArguments.Count);
+        try
+        {
+            CopyItemArguments(item, function, arguments);
+            return this.ReferenceArgumentProof(function, arguments, this.ConstraintScope(use), ItemDeclaringType(item, function), use, item.LengthArguments);
+        }
+        finally
+        {
+            this.typeScratch.Return(arguments, clearArray: true);
+        }
     }
 
     private BoundType FunctionItemType(BindingSymbol symbol, ReadOnlySpan<BoundType?> typeArguments, BoundType? declaringType = null, ReadOnlySpan<BoundLength?> lengthArguments = default)

@@ -14,7 +14,7 @@ public sealed partial class Binding
 /// </summary>
 internal sealed class OriginProofMetrics
 {
-    private readonly long[] edges = new long[(int)OriginPremiseRule.Value + 1];
+    private readonly long[] edges = new long[(int)OriginPremiseRule.Handed + 1];
     private long toReceiver;
     private long toStatic;
     private long unchanged;
@@ -25,7 +25,8 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets every proof request, nested ones included.</summary>
     internal long Entries { get; private set; }
 
-    /// <summary>Gets the premise closures: one per request the structural instances did not answer.</summary>
+    /// <summary>Gets the premise closures: one per request the structural instances did not answer, and one per part of a request asked case
+    /// by case (OriginPremiseClosure.Entails).</summary>
     internal long Closures { get; private set; }
 
     /// <summary>Gets the premise environments built for requests: one per request outside a premise session, one per anchor and Origin
@@ -60,6 +61,9 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the carried-region walks formed (<c>Binding.CarriedRegions</c>: one per Closure per region-graph version).</summary>
     internal long CarriedWalks { get; private set; }
 
+    /// <summary>Gets the meets formed as the union of their operands (<c>Binding.Meet</c> past its shortcuts).</summary>
+    internal long Unions { get; private set; }
+
     /// <summary>Gets the admissions of a Closure's own entry's region (<c>Binding.AdmittedEntry</c>: while a body is bound, one per
     /// enclosing Closure the region is carried through; at Final, one per entry per walk).</summary>
     internal long CarriedAdmissions { get; private set; }
@@ -77,9 +81,18 @@ internal sealed class OriginProofMetrics
     internal long ClassifyMoves { get; private set; }
 
     /// <summary>Gets the regions whose recorded bounds a local region's candidate reads (<c>Binding.BoundAtoms</c>: one per region whose
-    /// recorded bounds OutlivesCycles, UpperEntries or UpperBounds reads); at most 2W per FixDeclaredRegions close of W waiting regions,
+    /// recorded bounds OutlivesCycles or a case variable reads, CaseSet, UpperEntries, CaseBounds, Reaches or the exclusion's walk
+    /// (LeadsToOrigin) follows, or whose Targets PublishRegionValue reads, one per Target); at most 2W per FixDeclaredRegions close of W waiting regions,
     /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerEnds starts.</summary>
     internal long CandidateSteps { get; private set; }
+
+    /// <summary>Gets the rows of RegionTable.Binders' walks (<c>Binding.RowBinders</c>: one per region each walk visits; a region with a
+    /// row at the table's key is read, not visited, so once per region per key where the table holds, PremiseCases with it).</summary>
+    internal long BinderRows { get; private set; }
+
+    /// <summary>Gets the strongest-end solves of the lower rows (<c>Binding.StrongestEnd</c>: one per region and case each time it is
+    /// solved), so that a lower floor's case solves are a count (RS-3's lower-floor rows).</summary>
+    internal long CaseSolves { get; private set; }
 
     /// <summary>Gets the declaration judge's chain work (<c>TyCtxt.OriginChains.Work</c> of its graphs, PLAN G318): the core's only, as
     /// the minimal-condition rule at a last edge is quadratic in its key's conditions by design (at most 64 binders), as the copy's was.</summary>
@@ -88,6 +101,13 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the parts the well-formedness walks visited: a pattern part beside its Type at the use, above a borrow layer or
     /// below one (R7-O1 d).</summary>
     internal long WellFormedParts { get; private set; }
+
+    /// <summary>Gets the premises the premise scan of declaration variance read (<c>Binding.JoinInputPremises</c>, SPEC 15.3.5).</summary>
+    internal long ScannedPremises { get; private set; }
+
+    /// <summary>Gets the premise closures the fixed-fixed oracle formed (<c>Binding.UniversalRelations</c>, A5's and the published
+    /// readings'), which <see cref="Closures"/> does not count: one per target, condition and case while its graph stands.</summary>
+    internal long OracleClosures { get; private set; }
 
     /// <summary>Gets the worklist insertions of all closures.</summary>
     internal long Insertions { get; private set; }
@@ -100,6 +120,10 @@ internal sealed class OriginProofMetrics
 
     /// <summary>Gets the time spent building environments and closing them, in Stopwatch ticks.</summary>
     internal long ClosureTicks { get; private set; }
+
+    /// <summary>Gets the published facts of the Origins premises prove `static` (Binding.PremisesProveStatic): those formed, and their
+    /// closures' insertions.</summary>
+    internal (long Facts, long Insertions) StaticPremises { get; private set; }
 
     /// <summary>Gets the closures whose work exceeded their graph: insertions over nodes, activations over edges or decrements over
     /// meet incidences (proposal §3.7); always zero.</summary>
@@ -130,12 +154,17 @@ internal sealed class OriginProofMetrics
         this.ClosureTicks = 0;
         this.ChainWork = 0;
         this.WellFormedParts = 0;
+        this.ScannedPremises = 0;
         this.CarriedWalks = 0;
+        this.Unions = 0;
         this.CarriedAdmissions = 0;
         this.ValueInReads = 0;
         this.CandidateSteps = 0;
+        this.CaseSolves = 0;
+        this.BinderRows = 0;
         (this.toReceiver, this.toStatic, this.unchanged) = (0, 0, 0);
         this.ClassifyMoves = 0;
+        this.OracleClosures = 0;
         Array.Clear(this.edges);
     }
 
@@ -143,11 +172,19 @@ internal sealed class OriginProofMetrics
 
     internal void CarriedWalk() => this.CarriedWalks++;
 
+    internal void Union() => this.Unions++;
+
+    internal void OracleClosure() => this.OracleClosures++;
+
     internal void CarriedAdmission() => this.CarriedAdmissions++;
 
     internal void ValueInRead() => this.ValueInReads++;
 
     internal void CandidateStep() => this.CandidateSteps++;
+
+    internal void CaseSolve() => this.CaseSolves++;
+
+    internal void BinderRow() => this.BinderRows++;
 
     internal void ClosureRow(BoundOrigin atom, BoundOrigin read)
     {
@@ -171,6 +208,8 @@ internal sealed class OriginProofMetrics
 
     internal void WellFormedPart() => this.WellFormedParts++;
 
+    internal void ScannedPremise() => this.ScannedPremises++;
+
     internal void Enter(int depth)
     {
         this.Entries++;
@@ -189,9 +228,12 @@ internal sealed class OriginProofMetrics
         }
     }
 
+    internal void StaticPremise(OriginPremiseClosure closure) => this.StaticPremises = (this.StaticPremises.Facts + 1, this.StaticPremises.Insertions + closure.LastWork.Insertions);
+
     internal void Closure(OriginPremiseClosure closure, bool nested, long ticks)
     {
-        this.Closures++;
+        var (closes, insertions, activations, decrements) = closure.LastWork;
+        this.Closures += closes;
         this.ClosureTicks += ticks;
         if (nested)
         {
@@ -203,11 +245,10 @@ internal sealed class OriginProofMetrics
         this.MeetIncidences += closure.MeetIncidences;
         this.MaxNodes = Math.Max(this.MaxNodes, closure.NodeCount);
         this.MaxEdges = Math.Max(this.MaxEdges, closure.EdgeCount);
-        var (insertions, activations, decrements) = closure.LastWork;
         this.Insertions += insertions;
         this.Activations += activations;
         this.Decrements += decrements;
-        if (insertions > closure.NodeCount || activations > closure.EdgeCount || decrements > closure.MeetIncidences)
+        if (insertions > closes * closure.NodeCount || activations > closes * closure.EdgeCount || decrements > closes * closure.MeetIncidences)
         {
             this.BoundViolations++;
         }

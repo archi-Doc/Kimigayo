@@ -36,6 +36,10 @@ public class IntrinsicCapabilityTest
     // An Owned chain through a projection whose conformance binding uses itself (the deleted guard's Owned case; SPEC 11.8, 15.3.5).
     private const string OwnedChain = "contract Has\n    associate Out\nstruct W<X>\n    Self is Has\n    associate Has.Out is Box<W<(X, X)>>\nstruct Box<T>\n    T is Has\n    var f: Array<T.(Has).Out>\n";
 
+    // A Copy opt-in reading a nested Copy whose stored Type is a missing name (G2204's nm form).
+    private const string NestedMissing = "struct Inner\n    Self is Copy\n    let x: Nada\nstruct Box\n    Self is Copy\n    let i: Inner\n" +
+        "func need<T>(x: T) -> i32\n    T is Copy\n    return 0\nfunc use(b: Box) -> i32\n    return need(b)\n";
+
     [Theory]
     [InlineData("i32", true, true)]
     [InlineData("bool", true, true)]
@@ -311,14 +315,56 @@ public class IntrinsicCapabilityTest
     }
 
     // S opts in to Copy, so the proof reads its incomplete storage: without the opt-in, S is Refuted by its declaration before any
-    // Field is read (SPEC 3.5.2; G1220-1 O2, as G1220-2 rules for TypeDagScalingTest.AFailedPartOfASharedTupleFailsItsConstraint).
+    // Field is read (SPEC 3.5.2; G1220-1 O2, as G1220-2 rules for TypeDagScalingTest.AFailedPartOfASharedTupleFailsItsConstraint). A
+    // failed stored Type is Error resting on its node (G2204; DECISIONS R7-M233's G2204 line), still not Refuted.
     [Fact]
     public void IncompleteStorageDoesNotSupplyNegativeCopyEvidence()
     {
         var c = CompilationTestHelper.ParseSuccess("struct S\n    Self is Copy\n    let x: Missing\nfunc inspect(x: S) => ()");
         c.Bind();
         var f = Function(c, "inspect");
-        Assert.Equal(ConstraintProof.Unknown, c.Binding.ProveCopy(f.Parameters[0].Type.TypeOf()!, f));
+        Assert.Equal(ConstraintProof.Error, c.Binding.ProveCopy(f.Parameters[0].Type.TypeOf()!, f));
+    }
+
+    // SPEC 3.5.2, 23.1.2 (DECISIONS R7-M233's G2204 line): a Copy read of a stored Type that is missing information (a missing name or
+    // Type, or Unsupported_Kd) rests on that node (FailedStoredType), so beside its record nothing is recorded by the opt-in's
+    // derivation (cf; box2cf beside its own `Nope`), a use's NominalCopy reading that derivation (cfuse), or an opt-in reading it through
+    // a nested Copy (nm). Guards keep their own records: a Refuted Field (cfind) or payload (pm) beside the missing name, and the use's own
+    // `T` beside an arity failure (pa; its opt-in's record reads a generic Field Type's stored syntax left Unvisited, untraced: A1).
+    [Theory]
+    [InlineData("struct Box\n    Self is Copy\n    let other: Nada\n", "UnresolvedBinding_Kd 3:16")] // cf
+    [InlineData("struct Box<T>\n    Self is Nope\n    T is Copy\n    Self is Copy\n    let value: T\n    let other: Nada\n", "UnresolvedBinding_Kd 2:13; UnresolvedBinding_Kd 6:16")] // box2cf
+    [InlineData("struct Box\n    Self is Copy\n    let other: Nada\nfunc need<T>(x: T) -> i32\n    T is Copy\n    return 0\nfunc use(b: Box) -> i32\n    return need(b)\n", "UnresolvedBinding_Kd 3:16")] // cfuse
+    [InlineData(NestedMissing, "UnresolvedBinding_Kd 3:12")] // nm
+    [InlineData("struct NC\n    let v: i32\nstruct Box\n    Self is Copy\n    let a: NC\n    let other: Nada\n", "UnsatisfiedConstraint_Kd 4:5; UnresolvedBinding_Kd 6:16")] // cfind
+    [InlineData("struct NC\n    let v: i32\nenum Box\n    Self is Copy\n    A(Nada)\n    C(NC)\n    B\n", "UnsatisfiedConstraint_Kd 4:5; UnresolvedBinding_Kd 5:7")] // pm
+    [InlineData("struct W2\n    Self is Copy\n    let v: i32\nenum Box<T>\n    Self is Copy when T is Copy\n    A(W2<i32>)\n    C(T)\n    B\nfunc need<T>(x: T) -> i32\n    T is Copy\n    return 0\nfunc use<T>(b: Box<T>) -> i32\n    return need(b)\n", "UnprovenConstraint_Kd 5:5; InvalidTypeFormation_Kd 6:7; TransferRequired_Kd 13:17")] // pa
+    public void ACopyReadOfAMissingStoredTypeRestsOnIt(string source, string records)
+    {
+        var located = DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n");
+        Assert.Equal(records, string.Join("; ", located.Select(static x => string.Join(' ', x.Split(' ', 3)[..2]))));
+    }
+
+    // The moved rows' claim at the Binding layer (G2204; review C2): nm's use leaves no record, and its Copy is Error resting on `Nada`
+    // through Box's derivation, never Proven.
+    [Fact]
+    public void ACopyReadThroughANestedFailedStoredTypeIsError()
+    {
+        var c = CompilationTestHelper.ParseSuccess(NestedMissing);
+        Assert.False(c.Bind().IsComplete);
+        var f = Function(c, "use");
+        Assert.Equal(ConstraintProof.Error, c.Binding.ProveCopy(f.Parameters[0].Type.TypeOf()!, f));
+    }
+
+    // A failed stored read's cause is kept once per node (BindingScope.FailedCause; BU-64): a warm Bind of a rejected Copy program
+    // allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmCopyReadOfAFailedStoredTypeAllocatesNothing()
+    {
+        var c = CompilationTestHelper.ParseSuccess(NestedMissing);
+        Assert.False(c.Binding.Bind(BindingMode.Final).IsComplete);
+        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
     }
 
     // s22b (PLAN G949 Stage 2 U3, B4; changed by decision, B's U3 ruling 30): a compilation's library is fixed when its Binding is made,
@@ -575,14 +621,16 @@ public class IntrinsicCapabilityTest
     // SPEC 8.3.3 Limits, 23.1.2 (R7-M38, R7-M94; C8 ruling 30, PLAN G651 U2b (5)): after the pass a capability work's own height refusal
     // is the work's, the fourth after-run owner, as s-dlint-V's lint inside the lint walk's site: a Copy question no judgment of the pass
     // asked, asked after Bind with no after-run site open, answers Unknown with no record, never a broken contract (no owner: R13.1's
-    // throw) or a mark at an enclosing owner.
+    // throw) or a mark at an enclosing owner. The question's works grow its Type to the height limit, a deep row, so it is asked on the
+    // compile stack (CompilerThread.Run; DECISIONS R4-M178, BU-135): the occurs check walks that Type, which a 1.5 MB Debug host
+    // overflowed (PLAN G2152).
     [Fact]
     public void AnEndlessCopyGrowthAskedAfterThePassIsTheWorksUnknown()
     {
         var c = CompilationTestHelper.ParseSuccess(GrowingCopy + Endless + "func f(x: G<W<i32>>) => ()\n");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Function(c, "f");
-        Assert.Equal(ConstraintProof.Unknown, c.Binding.ProveCopy(f.Parameters[0].Type.TypeOf()!, f));
+        Assert.Equal(ConstraintProof.Unknown, CompilerThread.Run((c, f), static s => s.c.Binding.ProveCopy(s.f.Parameters[0].Type.TypeOf()!, s.f)));
         c.Binding.ReportDiagnostics();
         Assert.Empty(TestDiagnostics.Of(c));
     }

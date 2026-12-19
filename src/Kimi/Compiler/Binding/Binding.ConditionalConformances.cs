@@ -46,6 +46,12 @@ public sealed partial class Binding
     private static BoundConformancePath? FailedPath(BoundConformancePath path)
         => path.Invalid || path.Identity.Invalid ? path : path.DeclaredPath is { Invalid: true } declared ? declared : null;
 
+    // SPEC 8.8.1, F.6: the premise list of a conditional conformance in a struct's or enum's body, after its head (`Self is C`); null for
+    // any other node and for a form BindConditionalDeclarations records, whose premises bind in no pass.
+    private static SyntaxFormKoto? ConditionalPremises(Koto node)
+        => node is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: StructKoto or EnumKoto } syntax && syntax.Operands.Length is 2 or 3 &&
+            syntax.Operands[0] is IsKoto && syntax.Operands[1] is SyntaxFormKoto premises ? premises : null;
+
     private bool SameConformanceType(BoundType? a, BoundType? b, BindingScope scope, QuerySite site)
         => ReferenceEquals(a, b) || (a is not null && b is not null && this.ProveConstraint(this.InternConstraint(new(ConstraintKind.TypeIdentity, this.ContractType(a, scope), this.ContractType(b, scope))), scope, site) == ConstraintProof.Proven);
 
@@ -67,12 +73,13 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (container is not (StructKoto or EnumKoto) || syntax.Operands.Length is not (2 or 3) || syntax.Operands[0] is not IsKoto target || syntax.Operands[1] is not SyntaxFormKoto premises)
+            if (ConditionalPremises(syntax) is not { } premises)
             {
                 this.Record(syntax, BindingFailure.InvalidConstraint, []);
                 continue;
             }
 
+            var target = (IsKoto)syntax.Operands[0];
             var outer = this.scopes[container];
             var scope = this.GetScope(syntax, outer);
             if (IsRecovery(target, out _) || IsRecovery(target.Right, out _))
@@ -132,12 +139,17 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    if (this.DeferredConstraint(condition, scope) != (pass != 0))
+                    var order = this.DeferredConstraint(condition, scope);
+                    if (((order & ClauseOrder.AfterConformances) != 0) != (pass != 0))
                     {
                         continue;
                     }
 
-                    this.BindConstraint(condition, scope);
+                    if ((order & ClauseOrder.Semantics) == 0)
+                    {
+                        this.BindConstraint(condition, scope); // A Semantics premise is bound already (BindSemanticsPremises).
+                    }
+
                     this.AddPrerequisite(syntax, condition);
                     this.AddPrerequisite(target, condition);
                     var subject = HirTables.Constraint(condition)?.Subject ?? condition.Left.BoundType;
@@ -403,12 +415,30 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 8.6.3, 8.3.1: evidence about an instance of a generic declaration (a conformance, a capability, a stored instance)
     // holds only for the bindings the declaration's Constraints allow, so it rests on those Constraints at the instance's arguments (the
-    // formation step alone, BeginTypeFormation and EndTypeFormation; R7-C2e2 e2-3b R2.5), each proven with SPEC 8.3.3's re-entry rule: a
-    // Constraint whose obligation is open supplies none. An argument's own formation is its written site's, judged there.
+    // formation step's declaration context and Constraints, EndTypeFormation; R7-C2e2 e2-3b R2.5), each proven with SPEC 8.3.3's re-entry
+    // rule: a Constraint whose obligation is open supplies none. An argument's own formation is its written site's, judged there. SPEC
+    // 15.3.3, 15.6.1 (owner O-866 (A)): the declaration's Origin clauses and formation rows are each use's obligations, proven where the
+    // Type is used, and decide no evidence, so the step's Origin part (BeginTypeFormation, PLAN G1459's temporary judge) is not run.
     private ConstraintProof InstanceFormation(BoundType type, BindingScope scope, QuerySite site)
-        => type.Symbol is not { Declaration: DeclarationContainerKoto, Schema.GenericSlots.Count: > 0 } symbol ? ConstraintProof.Proven
-            : type.Components.Count != symbol.Schema.GenericSlots.Count ? ConstraintProof.Unknown
-            : this.BeginTypeFormation(type, scope, site) is { } proof ? this.EndProof(this.EndTypeFormation(type, scope, proof)) : ConstraintProof.Error;
+    {
+        if (type.Symbol is not { Declaration: DeclarationContainerKoto declaration, Schema.GenericSlots.Count: > 0 } symbol)
+        {
+            return ConstraintProof.Proven;
+        }
+
+        if (type.Components.Count != symbol.Schema.GenericSlots.Count)
+        {
+            return ConstraintProof.Unknown;
+        }
+
+        if (this.InvalidDeclarationContext(declaration))
+        {
+            return ConstraintProof.Error;
+        }
+
+        this.BeginProof(site);
+        return this.EndProof(this.EndTypeFormation(type, scope, UnresolvedTypeDeclarationContext(declaration) ? ConstraintProof.Unknown : ConstraintProof.Proven));
+    }
 
     // SPEC 8.3.2's closed world before ResolveConformance refutes: a conformance to the required reference's Contract declaration is a
     // path not ruled out unless its instance (ConformanceInstance) is known to differ from the required one, both in the scope's terms
@@ -460,23 +490,9 @@ public sealed partial class Binding
     private ConstraintProof PathEvidence(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)
         => FailedPath(path) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConformanceConditions(path, type, scope, site);
 
+    // SPEC 8.8.2: the declared path's conditions at the declared Self at this Type (DeclaredPathAt); Unknown where it does not form.
     private ConstraintProof ProveConformanceConditions(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)
-    {
-        if (path.InheritedFrom is not null)
-        {
-            // SPEC 8.8.2: the declared path's conditions at the declared Self at this Type (BoundConformancePath.DeclaredPath); where the
-            // generic Self was refused, the instance's is formed one base clause at a time. A Type past the limit is refused here.
-            this.inheritedPremiseSteps++;
-            if (path.DeclaredSelf is { } layer)
-            {
-                return this.StoredType(layer, type) is { } declared ? this.ProveConformanceConditions(path.DeclaredPath!, declared, scope, site) : ConstraintProof.Unknown;
-            }
-
-            return this.StoredType(path.InheritedBase!, type) is { } parent ? this.ProveConformanceConditions(path.InheritedFrom, parent, scope, site) : ConstraintProof.Unknown;
-        }
-
-        return this.ProveConditionalPremises(path.Premises, type, scope, site);
-    }
+        => this.DeclaredPathAt(path, type) is { } declared ? this.ProveConditionalPremises(declared.Path.Premises, declared.Type, scope, site) : ConstraintProof.Unknown;
 
     private ConstraintProof ProveConditionalPremises(SyntaxFormKoto? premises, BoundType type, BindingScope scope, QuerySite site)
     {

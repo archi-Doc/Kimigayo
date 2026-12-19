@@ -276,12 +276,13 @@ public class ConditionalConformanceBindingTest
     // SPEC 8.1.2, 8.8.2, 15.6.1, 15.3.7 (PLAN G801): an implementation input's well-formedness needs a pair layer's slot only in the
     // borrow cases the conformance scope admits: under `when s is owner` the input stores no `a`, as the layer itself or as a borrow's
     // target, so it needs no premise (rejected before G801's merge fix); without the `when` the ref case needs `p outlives a` (or
-    // `a outlives p`), which no premise of the requirement gives.
+    // `a outlives p`), which no premise of the requirement gives where `a` stores the layer; where p is the implementation's own layer
+    // (the second pair), the comparison's solve shortens p by the input's well-formedness (the owner's O-802 (A); RR-1 c2 commit 3).
     [Theory]
     [InlineData(" when s is owner", "s/(ref/i32 during static) during a", "s/(ref/i32 during p) during a", "clean")]
     [InlineData("", "s/(ref/i32 during static) during a", "s/(ref/i32 during p) during a", "1*IncompatibleContractImplementation_Kd")]
     [InlineData(" when s is owner", "ref/(s/(ref/i32 during static) during static) during static", "ref/(s/(ref/i32 during static) during a) during p", "clean")]
-    [InlineData("", "ref/(s/(ref/i32 during static) during static) during static", "ref/(s/(ref/i32 during static) during a) during p", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("", "ref/(s/(ref/i32 during static) during static) during static", "ref/(s/(ref/i32 during static) during a) during p", "clean")]
     public void AnImplementationInputsPairSlotNeedsAPremiseOnlyInTheConformanceScopesBorrowCases(string condition, string required, string written, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             "contract M<P>\n    func put(self: uniq/Self, p: ref/i32, value: P) -> i32\n" +
@@ -291,10 +292,11 @@ public class ConditionalConformanceBindingTest
 
     // SPEC 8.1.2, 8.8.2, 15.6.1, 15.3.7 (PLAN G801): a required input's pair slot is a premise of the comparison in the borrow cases the
     // conformance scope admits: under `when s is ref` the required `w` gives `a outlives p` in every case, which the written `value`
-    // needs (rejected before G801's merge fix); without the `when` the owner case has no such premise.
+    // needs (rejected before G801's merge fix); without the `when` the owner case has no such premise, and the comparison's solve shortens
+    // the written `value`'s per-call layer by its own well-formedness instead (the owner's O-802 (A); RR-1 c2 commit 3).
     [Theory]
     [InlineData(" when s is ref", "clean")]
-    [InlineData("", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("", "clean")]
     public void ARequiredInputsPairSlotIsAPremiseInTheConformanceScopesBorrowCases(string condition, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             "contract M<P>\n    func put(self: uniq/Self, p: ref/i32, w: ref/P during p, value: ref/(ref/i32 during static) during p) -> i32\n" +
@@ -302,6 +304,19 @@ public class ConditionalConformanceBindingTest
             "    var store: s/(ref/i32 during static) during a\n" +
             "    public func put(self: uniq/Self, p: ref/i32, w: ref/(s/(ref/i32 during static) during a) during p, " +
             "value: ref/(ref/i32 during a) during p) -> i32\n        return 0\n"));
+
+    // SPEC 8.1.2, 8.8.2, 15.6.1, 15.3.7 (PLAN G269 (C)): the solve's bounds for an implementation's result need a pair layer's slot only in
+    // the borrow cases the conformance scope admits, as its proof does: under `when s is owner` the result stores no `a`, so x stays the
+    // requirement's (rejected before: the bound `a outlives x` was read in no conformance scope, in every case); under `when s is ref` the
+    // required result's own well-formedness gives `a outlives x`.
+    [Theory]
+    [InlineData(" when s is owner")] // scope-own-v
+    [InlineData(" when s is ref")] // scope-ref2-v
+    public void AnImplementationResultsPairSlotBoundsTheSolveOnlyInTheConformanceScopesBorrowCases(string condition)
+        => Assert.Equal("clean", DiagnosticCorpus.RecordProfile(
+            "contract M<P>\n    func get(self: ref/Self, x: ref/i32) -> Option<ref/P during x>\n" +
+            $"struct H<s/T> {{a}}\n    s is owner or ref\n    Self is M<s/i32 during a>{condition}\n    var store: s/i32 during a\n" +
+            "    public func get(self: ref/Self, x: ref/i32) -> Option<ref/(s/i32 during a) during x> => .None\n"));
 
     // SPEC 7.5, 8.3.4, 15.3.5 (PLAN G801): a fit in a conditional member's body reads the admitted set at its use, the member's clauses
     // and an enclosing `when` included: under `s is ref` the longer target fits the stored one, directly or through a local (rejected
@@ -493,18 +508,22 @@ public class ConditionalConformanceBindingTest
             "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
             "struct H {a, b}\n    Self is L<ref/(ref/i32 during a) during a, ref/(ref/i32 during b) during a>\n" + members));
 
-    // SPEC 6.2.2, 11.9.2, 8.8.2 (PLAN G801; the Middle's MR7: inh-v, inh-base-i): an inherited conformance's bridge is compared under
-    // the derived Type's premises: `origin y outlives x` proves the base's fit through the path (rejected before C2); without it only
-    // the base clause fails, and the Base's own valid conformance keeps no record (it had one before C2).
+    // SPEC 6.2.2, 11.9.2, 8.8.2, 15.3.2 (PLAN G801; the Middle's MR7: inh-v, inh-base-i; O-819 (B)): an inherited conformance's bridge is
+    // compared under the derived Type's premises: `origin y outlives x` proves the base's fit through the path, and without it the base's
+    // clause is D's published condition, which D assumes. Either way D records nothing and its use owes the relation once.
     [Theory]
-    [InlineData("    origin y outlives x\n", "clean")]
-    [InlineData("", "1*UnprovenOriginRelation_Kd")] // the base clause's record is the judge's at the base node (the Hold, H12; DECISIONS Q13, counted by code); D's record names its clause and is derived (G1141-in B1, Q13 class 4: InvalidTypeFormation_Kd -1)
-    public void AnInheritedConformancesBridgeIsComparedUnderTheDerivedTypesPremises(string premise, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
+    [InlineData("    origin y outlives x\n")]
+    [InlineData("")]
+    public void AnInheritedConformancesBridgeIsComparedUnderTheDerivedTypesPremises(string premise)
+    {
+        var source = "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
             "open struct Base {a, b}\n    origin b outlives a\n    Self is L<ref/i32 during a, ref/i32 during b>\n" +
             "    public var item: ref/i32 during a\n    public var other: ref/i32 during b\n" +
-            "struct D {x, y} : Base{v}\n    origin v.a == x\n    origin v.b == y\n" + premise));
+            "struct D {x, y} : Base{v}\n    origin v.a == x\n    origin v.b == y\n" + premise;
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(source));
+        Assert.Equal("1*UnprovenOriginRelation_Kd", DiagnosticCorpus.RecordProfile(
+            source + "func use(x: ref/i32, y: ref/i32)\n    let d: Option<D{z}> = .None\n        origin z.x == x\n        origin z.y == y\n"));
+    }
 
     // SPEC 8.8.2, 11.9.2 (PLAN G801; the Middle's MR7: g-copy-v, g-copy-i): a generic caller of a Copy-bridge conformance proves its
     // `when` at the call; a caller whose binder still admits `uniq` fails only that proof.

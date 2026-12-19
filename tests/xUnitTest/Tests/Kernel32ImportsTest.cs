@@ -258,7 +258,7 @@ public sealed class Kernel32ImportsTest
     {
         var runtime = LlvmModuleText.Frame(TargetProfile.Find(row)!).Runtime;
         var allocate = Definition(runtime, RuntimeAbi.HeapAllocate.GetDefinition(exported: false));
-        Assert.StartsWith("entry:\n" + calls + "  %size = add i64 %bytes, 16\n", allocate, StringComparison.Ordinal);
+        Assert.StartsWith("entry:\n" + calls + "  %is_small = icmp ule i64 %bytes, 1008\n", allocate, StringComparison.Ordinal);
         if (calls.Length == 0)
         {
             Assert.DoesNotContain("@" + RuntimeAbi.PlatformIdle.Name, runtime, StringComparison.Ordinal);
@@ -269,6 +269,19 @@ public sealed class Kernel32ImportsTest
             "entry:\n  %busy = load i8, ptr @__kimi_platform_busy, align 1\n  %reentered = icmp ne i8 %busy, 0\n" +
             "  br i1 %reentered, label %halt, label %idle\nhalt:\n  call void @__kimi_halt()\n  unreachable\nidle:\n  ret void\n}\n",
             Definition(runtime, RuntimeAbi.PlatformIdle.GetDefinition(exported: false)));
+    }
+
+    // DECISIONS T-M71 (the owner, 12-17): every layer defines the calling thread's identity once, with no failure, OS call, allocation
+    // or lock. windows-x64's is one load of the TEB's address from gs:[0x30] and no kernel32 call; linux-x64's and x86_64-unknown-none's
+    // is 0, with no syscall, segment read or platform member call, while only the program's one thread reaches the allocator.
+    [Theory]
+    [InlineData("x86_64-pc-windows-msvc", "entry:\n  %teb = load i64, ptr addrspace(256) inttoptr (i64 48 to ptr addrspace(256)), align 8\n  ret i64 %teb\n}\n")]
+    [InlineData("x86_64-unknown-linux-musl", "entry:\n  ret i64 0\n}\n")]
+    [InlineData("x86_64-unknown-none", "entry:\n  ret i64 0\n}\n")]
+    public void EachLayerDefinesTheThreadIdentityWithoutACall(string row, string body)
+    {
+        var runtime = LlvmModuleText.Frame(TargetProfile.Find(row)!).Runtime;
+        Assert.Equal(body, Definition(runtime, RuntimeAbi.ThreadId.GetDefinition(exported: false)));
     }
 
     // IMPL 21.6.3 (O-538 (a)): every run of a platform member is the none layer's bracket, which code generation calls in the member's
@@ -327,13 +340,13 @@ public sealed class Kernel32ImportsTest
         var allocated = AllocationMeasurement.MeasureOnce(static () =>
         {
             var frame = LlvmModuleText.Frame(TargetProfile.Windows);
-            LlvmModuleText.WriteRuntime(TextWriter.Null, frame, null);
-            LlvmModuleText.WriteRuntime(TextWriter.Null, frame, TestRuntime.Text);
+            LlvmModuleText.WriteRuntime(TextWriter.Null, frame, null, poisons: false);
+            LlvmModuleText.WriteRuntime(TextWriter.Null, frame, TestRuntime.Text, poisons: false);
         });
         var texts = new StringWriter();
         var windows = LlvmModuleText.Frame(TargetProfile.Windows);
-        LlvmModuleText.WriteRuntime(texts, windows, null);
-        LlvmModuleText.WriteRuntime(texts, windows, TestRuntime.Text);
+        LlvmModuleText.WriteRuntime(texts, windows, null, poisons: false);
+        LlvmModuleText.WriteRuntime(texts, windows, TestRuntime.Text, poisons: false);
         texts.Write(LlvmModuleText.TryAllocate + LlvmModuleText.TransferBytes);
         var chars = texts.GetStringBuilder().Length;
         Assert.True(allocated <= 11L * chars, $"runtime texts allocation {allocated} for {chars} chars");

@@ -14,16 +14,17 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    /// <summary>Gets whether an Op is an operation (SPEC 3.1, 4.7, 6.2.2, 12.3, 13.2-13.6): a literal's constant, a Field, a Deref, a
-    /// built-in selection, a built-in operator, <c>and</c>/<c>or</c>, a borrow, a conversion or a runtime Type test, whose building forms the
-    /// node's value or Place from Binding's selection for the node, for which the node's Type stands (<see cref="HasFacts"/>; for a Field
-    /// Place over its Field's failed slot, that slot's fact, <see cref="FailedField"/>); one Binding left unresolved otherwise is an Error,
-    /// which keeps the operands its form evaluates on every path (DECISIONS R4-M88, Z16). A new HirOp member decides here whether it is
+    /// <summary>Gets whether an Op is an operation (SPEC 3.1, 4.6.3, 4.7, 6.2.2, 12.3, 13.2-13.6): a literal's constant, a Field, a Deref, a
+    /// built-in selection or a key it applies directly, a built-in operator, <c>and</c>/<c>or</c>, a borrow, a conversion or a runtime Type
+    /// test, whose building forms the node's value or Place from Binding's selection for the node, for which the node's Type stands
+    /// (<see cref="HasFacts"/>; for a Field Place over its Field's failed slot, that slot's fact, <see cref="FailedField"/>); one Binding
+    /// left unresolved otherwise is an Error, which keeps the operands its form evaluates on every path (DECISIONS R4-M88, Z16), such as a
+    /// range or <c>^x</c> resting on a boundary, which constructs no value (PLAN G1698). A new HirOp member decides here whether it is
     /// one.</summary>
     /// <param name="op">The Op a node's form calls for.</param>
     /// <returns>Whether it is an operation.</returns>
-    internal static bool Operation(HirOp op) => op is HirOp.Literal or HirOp.Field or HirOp.Deref or HirOp.Index or HirOp.PrimitiveOp or
-        HirOp.Logical or HirOp.Borrow or HirOp.Convert or HirOp.RuntimeTypeTest;
+    internal static bool Operation(HirOp op) => op is HirOp.Literal or HirOp.Field or HirOp.Deref or HirOp.Index or HirOp.Range or
+        HirOp.PrimitiveOp or HirOp.Logical or HirOp.Borrow or HirOp.Convert or HirOp.RuntimeTypeTest;
 
     /// <summary>Gets whether a published node is a failure fact, from which the MIR builder derives a value or a check (DECISIONS Z16):
     /// an <see cref="HirOp.Error"/>; a consumed Place or a Pattern binding whose acquisition failed (<see cref="HirAcquire.Failed"/>, at
@@ -50,7 +51,7 @@ public sealed partial class Binding
     /// key resolution its Prepared argument, an assignment or update of a Property its accessors' plans (an update's setter with its
     /// Prepared argument) and, for an update with one standard accessor, the Property's symbol; an interpolation its Type, heap,
     /// adapter (or a <c>$tryWrite</c>'s status) and writes, each with its two arguments and a value's Type; a for loop its Type and
-    /// its entry, step, iterator symbol and decomposition; a match its current plan, settled (not pending), whose Invalid
+    /// its entry, step, iterator symbol and decomposition; a match its current plan, whose Invalid
     /// positions are leaves that test, select and bind nothing and whose other positions are buildable
     /// (<see cref="BoundPatternKind.Invalid"/>); a try its plan (<see cref="TryPlan"/>); a dictionary literal its lookup; a closure's creation its Type, which a failed
     /// environment or a failed slot leaves null, beside its parts (which HirPublisher.Parts publishes: its definition and its slots
@@ -100,7 +101,7 @@ public sealed partial class Binding
                     CallPlan.Of(this, node, 1) is { Receiver: { } receiver } step && Complete(entry) && Complete(step) && HirTables.Symbol(receiver) is not null &&
                     this.SlotsStated(node);
             case HirOp.Match:
-                return BoundMatch.Of(this, node) is { IsCurrent: true, Pending: false } && this.SlotsStated(node);
+                return BoundMatch.Of(this, node) is { IsCurrent: true } && this.SlotsStated(node);
             case HirOp.Try: // A failure path not rejected has its Target by construction (Binding.CheckFailurePath).
                 return HirTables.TryPlanOf((TryKoto)node) is not null && HirTables.TypeOf(node) is not null;
             case HirOp.DictionaryLiteral:

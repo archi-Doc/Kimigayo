@@ -4,8 +4,9 @@
 // obligations on a pass's first read, each Origin row in the unit of the body Binding formed it in (BindingObligation.Body); a body's slice
 // on its first read, a constructor's own rows then its layer's (E4), each row's Site converted once to the SourceRef MIR names syntax by
 // (DECISIONS R4-M113). The slice's atom table is Binding.OriginRows.Atoms.cs's, the body's fixed-fixed oracle Binding.OriginRows.Oracle.cs's.
-// Input: the pass's obligations of the body-origin deadline. Output: OriginRows (a body's OriginRowSet; the layer key's is its layer
-// body's, the one source of that slice, DECISIONS R7-M115).
+// Input: the pass's obligations of the body-origin deadline. Output:
+// OriginRows (a body's OriginRowSet with its ValueBinders; the layer key's is its layer body's, the one source of that slice, DECISIONS
+// R7-M115).
 // Invariants: a slice is read-only for consumers and filled only through IOriginRowSetBuilder; a row formed with no body is in no slice
 // (DECISIONS BU-26); storage is kept across passes. The view is its own validator (DECISIONS BU-102). Its contract: no row with no body
 // is left (the declaration judge consumes every one whose ends are declaration atoms, and a header or a nested signature's per-call row
@@ -27,12 +28,13 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // The pass's rows by body, each unit's in obligation order (ends resolved and canonical, CaseMask in the body's binder order), the
+    // The pass's rows by body, each unit's in obligation order (ends resolved and canonical, Condition in the body's binder order), the
     // slices read so far this pass, and reused scratch; their storage is kept across passes.
     private readonly Dictionary<ExecutableBody, int> originUnitIndex = [];
     private readonly List<List<OriginRowDraft>> originUnits = [];
     private readonly Dictionary<ExecutableBody, int> originSliceIndex = [];
     private readonly List<OriginRowSet> originSlices = [];
+
     private int originUnitCount;
     private int originSliceCount;
     private ulong originRowsVersion;
@@ -48,6 +50,9 @@ public sealed partial class Binding
         Dictionary<BoundOrigin, int> Index { get; }
 
         List<byte> Parts { get; }
+
+        // The slice's ValueBinders, none until its first read (Binding.ValueBinders).
+        BorrowPattern? ValueBinders { get; set; }
 
         void Reset(ExecutableBody body, ExecutableBody layer);
 
@@ -85,6 +90,41 @@ public sealed partial class Binding
 
         this.originSliceIndex.Add(body, this.originSliceCount++); // Once its atoms passed their checks (BU-102).
         return slice;
+    }
+
+    // RS-6b (§2, M's rulings 2.2 and 4.2, amended by M's o757 ruling 47): a body's ValueBinders, the binders the values and the premises its
+    // view reads depend on. The values: the union of Table.Binders over the regions its walk carries (CarriedWalk: row 6, in turn included)
+    // and over its own call regions fixed at their calls, a layer's included (CallRegionsFixedIn: row 5), never the slice's atoms, which A5
+    // extends after formation. The premises: the binders an edge of the body's own oracle fixes as no borrow, whatever its rule
+    // (OriginPremiseClosure.OwnerCases), read from `relations`, that oracle, which A5 holds open for the body; none for a body with one view,
+    // whose cases no binder splits. Formed at its first read, once no body is being bound, and kept on the slice (a body's table holds once
+    // its slice forms; nothing Table.Binders reaches moves the region-graph version after Bind, so the walk's span stays valid). A5 reads it
+    // as its classes' key and F (MirOrigins.Classify).
+    internal BorrowPattern ValueBinders(ExecutableBody body, UniversalRelations? relations)
+    {
+        var slice = this.OriginRows(body);
+        IOriginRowSetBuilder builder = slice;
+        if (builder.ValueBinders is { } formed)
+        {
+            return formed;
+        }
+
+        var binders = relations?.OwnerCases ?? BorrowPattern.None;
+        foreach (var (region, _) in this.CarriedWalk(slice.Body.Definition?.Declaration))
+        {
+            binders |= this.Table.Binders(region);
+        }
+
+        for (var part = slice.Body; part.IsBody; part = part == slice.Body ? slice.Layer : default)
+        {
+            foreach (var region in this.CallRegionsFixedIn(part))
+            {
+                binders |= this.Table.Binders(region);
+            }
+        }
+
+        builder.ValueBinders = binders;
+        return binders;
     }
 
     // MIR keys a Getter or Setter by the function its calls target; the formation context names the accessor itself.
@@ -136,38 +176,45 @@ public sealed partial class Binding
             }
 
             var supplier = longer; // As formed (R4-M133): the adapter shows its Borrow (OriginRow.Supplier).
-            longer = this.CanonicalOrigin(this.OriginAtUse(longer, obligation));
-            shorter = this.CanonicalOrigin(this.OriginAtUse(shorter, obligation));
+            longer = this.OriginAtUse(longer, obligation);
+            shorter = this.OriginAtUse(shorter, obligation);
             if (!ReferenceEquals(longer, shorter))
             {
                 var source = obligation.Clause is not null ? OriginRowSource.Declared : obligation.WellFormed ? OriginRowSource.WellFormed : OriginRowSource.Fit;
-                var mask = this.BodyCaseMask(obligation.Condition, obligation.Use, obligation.Body);
+                var condition = this.InBody(obligation.Condition, obligation.Use, obligation.Body);
                 var unit = this.OriginUnit(obligation.Body);
-                unit.Add(new(obligation.Site ?? obligation.Use, longer, shorter, obligation.Equality, source, obligation.Clause, obligation.Type, mask, obligation.FixedBy, supplier));
-                this.AddRegionValueRows(unit, longer, obligation, mask);
-                this.AddRegionValueRows(unit, shorter, obligation, mask);
+                unit.Add(new(obligation.Site ?? obligation.Use, longer, shorter, obligation.Equality, source, obligation.Clause, obligation.Type, condition, obligation.FixedBy, supplier));
+                this.AddRegionValueRows(unit, longer, obligation, condition);
+                this.AddRegionValueRows(unit, shorter, obligation, condition);
             }
         }
 
         this.originRowsVersion = this.storageVersion; // Once the walk passed its checks (BU-102).
     }
 
-    // PLAN G492-a (ii), the owner's O-363 (a): a row that names a `let` region of its own body as the region (a comparison's row; the
+    // PLAN G492-a (ii), the owner's O-363 (a): a row that names a region of its own body that has a value as the region (a comparison's row
+    // over one published as an inclusion, EqualValue; the
     // owner's O-397 (A): a nested signature's written result formed where written, whose occurrence lies in the nested signature, so
     // its clause names the region, PLAN G962) names an inference variable no other row of the body names (they read its value). Its
     // value, which the declaration fixes, is its bound: the row `value outlives region` beside it, under its condition, so A5 solves
     // the region from the value and the row alone (the region stays the region; SPEC 15.3.4). The value is the published one
-    // (Binding.LocalRegions.cs), its receivers resolved (RegionValue); a region of another body (an enclosing one, fixed in a nested
-    // body, DECISIONS BU-28) and any other end form no row.
-    private void AddRegionValueRows(List<OriginRowDraft> unit, BoundOrigin end, in BindingObligation obligation, ulong mask)
+    // (Binding.LocalRegions.cs): one row per published entry, `entry outlives region` under the obligation's Condition joined with the
+    // entry's, the entry completed and its receivers resolved. That is today's reading, an upper row's entries (one, Condition None,
+    // until P2): in each case their conjunction is the value there outliving the region (SPEC 15.3.6's solver law). RS-7f c2 restates
+    // the row for entries per case (the up-set row is false at a case whose larger case has no candidate). A region of another body (an
+    // enclosing one, fixed in a nested body, DECISIONS BU-28) and any other end form no row.
+    private void AddRegionValueRows(List<OriginRowDraft> unit, BoundOrigin end, in BindingObligation obligation, BorrowPattern condition)
     {
         var parts = end.Kind == OriginKind.Intersection ? end.Operands.Count : 1;
         for (var i = 0; i < parts; i++)
         {
             var region = parts == 1 ? end : end.Operands[i];
-            if (region.Body == obligation.Body && this.Region(region) is { Value: { } value })
+            if (region.Body == obligation.Body && this.Region(region) is { Published.IsEmpty: false } row)
             {
-                unit.Add(new(obligation.Site ?? obligation.Use, this.CanonicalOrigin(this.RegionValue(region)!), region, false, OriginRowSource.Fit, null, null, mask, null, value));
+                foreach (var entry in row.Published)
+                {
+                    unit.Add(new(obligation.Site ?? obligation.Use, this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), region, false, OriginRowSource.Fit, null, null, condition | entry.Condition, null, entry.Origin));
+                }
             }
         }
     }
@@ -202,7 +249,7 @@ public sealed partial class Binding
         {
             var longer = this.InternAtom(slice, draft.Longer, draft.Site, part);
             var shorter = this.InternAtom(slice, draft.Shorter, draft.Site, part);
-            builder.Rows.Add(new(SourceRef.Of(draft.Site), longer, shorter, draft.Equality, draft.Source, draft.Clause, draft.Destination, draft.CaseMask, draft.FixedBy, draft.Supplier));
+            builder.Rows.Add(new(SourceRef.Of(draft.Site), longer, shorter, draft.Equality, draft.Source, draft.Clause, draft.Destination, draft.Condition, draft.FixedBy, draft.Supplier));
         }
     }
 
@@ -213,6 +260,7 @@ public sealed partial class Binding
         private readonly List<OriginAtomEntry> atoms = [];
         private readonly Dictionary<BoundOrigin, int> index = new(ReferenceEqualityComparer.Instance);
         private readonly List<byte> parts = [];
+        private BorrowPattern? valueBinders; // Binding.ValueBinders, none until its first read.
 
         List<OriginRow> IOriginRowSetBuilder.Rows => this.rows;
 
@@ -221,6 +269,8 @@ public sealed partial class Binding
         Dictionary<BoundOrigin, int> IOriginRowSetBuilder.Index => this.index;
 
         List<byte> IOriginRowSetBuilder.Parts => this.parts;
+
+        BorrowPattern? IOriginRowSetBuilder.ValueBinders { get => this.valueBinders; set => this.valueBinders = value; }
 
         internal ExecutableBody Body { get; private set; }
 
@@ -235,7 +285,7 @@ public sealed partial class Binding
 
         void IOriginRowSetBuilder.Reset(ExecutableBody body, ExecutableBody layer)
         {
-            (this.Body, this.Layer, this.LayerStart) = (body, layer, 0);
+            (this.Body, this.Layer, this.LayerStart, this.valueBinders) = (body, layer, 0, null);
             this.rows.Clear();
             this.atoms.Clear();
             this.index.Clear();
@@ -260,7 +310,7 @@ public sealed partial class Binding
         OriginRowSource Source,
         Koto? Clause,
         BoundType? Destination,
-        ulong CaseMask,
+        BorrowPattern Condition,
         Koto? FixedBy,
         BoundOrigin Supplier);
 }

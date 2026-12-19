@@ -33,6 +33,14 @@ public class ScalarTemporaryBorrowTest
 
     private const string Inspect = "func inspect<T>(value: ref/T) -> () => ()\nfunc makeValue() -> i64 => 1\n";
 
+    private const string Groups = "func rr(v: ref/i64) -> i64 => 1\nfunc t<s/T>(a: bool, rq: ref/i64, p: s/i64, x: s/T, v: i64) -> i32\n    s is owner or uniq\n";
+
+    private const string SourceCallees = "func rr(v: ref/i64) -> i64 => v\nfunc kf(v: ref/i64 during x) -> ref/i64 during x => v\nfunc mk() -> i64 => 5\nfunc us(v: i64) -> () => ()\n";
+
+    private const string SourceBody = "func t(a: bool, m: i64, sr: ref/i64) -> i32\n    var n: i64 = 1\n";
+
+    private const string Sources = SourceCallees + SourceBody;
+
     // SPEC 10.2: an owner scalar temporary is materialized once and shared-borrowed for a ref/T argument.
     [Theory]
     [InlineData("Call", Read + "require read(one()) else => $abort(\"value\")", "called\n")]
@@ -209,6 +217,63 @@ public class ScalarTemporaryBorrowTest
     [InlineData("tuple-ref", Fills + "    let r = ptr(if c => (n, 1) else => (n, 2))\n", "")]
     [InlineData("typed-call", Fills + "    let r = kf(if c => a else => a)\n", "")]
     public void AJoinAtTheReferentKeepsItsOneBorrow(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
+
+    // SPEC 10.2 row 2, 14.4, 14.9.2: a group (a label, parentheses) delivers the temporary its operand is, so the group's Type is that
+    // value, which the group's one borrow takes: a labelled `do` or `loop` whose join its call decides at `ref/U`, also in parentheses,
+    // and a value in parentheses at an annotated `ref/U` are built at U. Kept past its statement, the temporary is the Loan record; a
+    // missing source is its own record alone. A Place in parentheses is that Place, borrowed where it is, so its borrow outlives the let;
+    // a stored `uniq` one takes the shared-reference row in its own place (paren-uniq: SPEC 3.4.1, 10.2; PLAN G2109).
+    [Theory]
+    [InlineData("do", Groups + "    let r = rr(label l9: do\n        if a => exit to l9 p\n        exit to l9 rq\n    )\n", "")]
+    [InlineData("loop", Groups + "    let r = rr(label l9: loop\n        if a => exit to l9 p\n        exit to l9 rq\n    )\n", "")]
+    [InlineData("paren-do", Groups + "    let r = rr((label l9: do\n        if a => exit to l9 p\n        exit to l9 rq\n    ))\n", "")]
+    [InlineData("paren-let", Groups + "    let y: ref/i64 = (v + 1)\n", "")]
+    [InlineData("paren-let-use", Groups + "    let y: ref/i64 = (v + 1)\n    let b: i64 = y\n", "ComparisonLoanConflict_Kd: let y: ref/i64 = (v + 1)")]
+    [InlineData("paren-place", Groups + "    let y: ref/i64 = (v)\n    let b: i64 = y\n", "")]
+    [InlineData("paren-uniq", "func t2(u: uniq/i64) -> i32\n    let y: ref/i64 = (u)\n    let b: i64 = y\n    return 0\n" + Groups, "")]
+    [InlineData("do-missing", Groups + "    let r = rr(label l9: do\n        if a => exit to l9 p\n        exit to l9 missing\n    )\n", "UnresolvedBinding_Kd: exit to l9 missing")]
+    public void AGroupDeliversItsOperandsTemporary(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
+
+    // SPEC 14.9.2 steps 1 and 3, 15.6.3 (PLAN G2058): a join argument whose sources are all Places or borrow values is no one value: at
+    // `ref/i64` each source is borrowed or passed, so a cleanup's write meets the live borrow of `n`, a returned borrow keeps `n`'s Loan
+    // and returned `during sr` cannot (kept-escape, as `n@ref` would: SPEC 15.6.1). A join with an owner value source (`mk()`) is one
+    // value, read before the cleanup. A stored `uniq` source takes the shared-reference row at `ref/i32` beside a borrow value or another
+    // `uniq` (pu-ref, pu-ref2, pu-uu: SPEC 10.2; PLAN G814-L's twins), also in parentheses, which keep a Place expression's classification
+    // (pu-uu-paren, pu-uu-paren2, pu-uu-fail-paren, value-pu-uu-paren: SPEC 3.4.1; PLAN G2109). A function value's call takes the verdict
+    // of its named twin: a Closure, a Function Type value and a second input (value-*), a retaining Closure (value-kept*), and an input
+    // Origin another argument bounds too is solved from the join's evidence as well (value-meet, SPEC 15.3.6, 10.5.1), also where the join
+    // is an array's element beside another (value-arr, value-arr-tup, value-arr-kept-write; a Tuple's component, value-tup: SPEC 4.3.1,
+    // 10.5.1).
+    [Theory]
+    [InlineData("loop", Sources + "    us(rr(loop\n        defer => n += 10\n        if a => exit n\n        exit m\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
+    [InlineData("loop-ref", Sources + "    us(rr(loop\n        defer => n += 10\n        if a => exit n\n        exit sr\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
+    [InlineData("loop-value", Sources + "    us(rr(loop\n        defer => n += 10\n        if a => exit n\n        exit mk()\n    ))\n", "")]
+    [InlineData("kept", Sources + "    let k = kf(if a => n else => m)\n    us(k)\n", "")]
+    [InlineData("kept-write", Sources + "    let k = kf(if a => n else => m)\n    n = 4\n    us(k)\n", "ComparisonLoanConflict_Kd: n = 4")]
+    [InlineData("nested", Sources + "    us(rr(if a => (if a => n else => m) else => sr))\n", "")]
+    [InlineData("kept-escape", SourceCallees + "func e(a: bool, sr: ref/i64) -> ref/i64 during sr\n    var n: i64 = 1\n    return kf(if a => n else => sr)\n" + SourceBody, "UnsatisfiedOriginRelation_Kd: return kf(if a => n else => sr)")]
+    [InlineData("pu-ref", "func pk(p: ref/i32 during a) -> i32 => 0\nfunc k(c: bool, n: ref/i32, u: uniq/i32) -> i32\n    return pk(if c => n else => u)\n" + Sources, "")]
+    [InlineData("pu-ref2", "func pk2(p: ref/i32 during a, q: ref/i32 during b) -> i32 => 0\nfunc k(c: bool, n: ref/i32, u: uniq/i32) -> i32\n    return pk2(if c => n else => u, u)\n" + Sources, "")]
+    [InlineData("pu-uu", "func pk(p: ref/i32 during a) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(if c => u else => w)\n" + Sources, "")]
+    [InlineData("pu-uu-paren", "func pk(p: ref/i32 during a) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(if c => (u) else => w)\n" + Sources, "")]
+    [InlineData("pu-uu-paren2", "func pk(p: ref/i32 during a) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(if c => ((u)) else => w)\n" + Sources, "")]
+    [InlineData("pu-uu-fail-paren", "func fail() -> Never => $abort(\"x\")\nfunc pk(p: ref/i32 during a) -> i32 => 0\nfunc k(d: i32, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(match d\n        0 => (u)\n        1 => w\n        _ => fail()\n    )\n" + Sources, "")]
+    [InlineData("value-pu-uu-paren", "func pk(p: ref/i32 during a) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    let g = pk\n    return g(if c => (u) else => w)\n" + Sources, "")]
+    [InlineData("value-loop", Sources + "    let gr = func (x: ref/i64) -> i64 => x\n    us(gr(loop\n        defer => n += 10\n        if a => exit n\n        exit m\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
+    [InlineData("value-fn", Sources + "    let gg: (ref/i64) -> i64 = rr\n    us(gg(loop\n        defer => n += 10\n        if a => exit n\n        exit m\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
+    [InlineData("value-two", Sources + "    let gt = func (x: i64, y: ref/i64) -> i64 => y\n    us(gt(1, loop\n        defer => n += 10\n        if a => exit n\n        exit m\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
+    [InlineData("value-lit", Sources + "    let gr = func (x: ref/i64) -> i64 => x\n    us(gr(loop\n        defer => n += 10\n        if a => exit n\n        exit 5\n    ))\n", "")]
+    [InlineData("value-read", Sources + "    let gr = func (x: ref/i64) -> i64 => x\n    us(gr(loop\n        defer => us(n)\n        if a => exit n\n        exit m\n    ))\n", "")]
+    [InlineData("value-kept", Sources + "    let kc = func (x: ref/i64) -> ref/i64 => x\n    let k = kc(if a => n else => m)\n    us(k)\n", "")]
+    [InlineData("value-kept-write", Sources + "    let kc = func (x: ref/i64) -> ref/i64 => x\n    let k = kc(if a => n else => m)\n    n = 4\n    us(k)\n", "ComparisonLoanConflict_Kd: n = 4")]
+    [InlineData("value-meet", "func kc2(v: ref/i64 during x, w: ref/i64 during x) -> i64 => 0\n" + Sources + "    let g2 = kc2\n    us(g2(if a => n else => m, sr))\n", "")]
+    [InlineData("value-arr", "func ka(v: [2 of ref/i64 during x]) -> i64 => 0\n" + Sources + "    let g = ka\n    us(g([(if a => n else => m), sr]))\n", "")]
+    [InlineData("value-arr-tup", "func kq(v: [2 of (ref/i64 during x, ref/i64 during x)]) -> i64 => 0\n" + Sources + "    let g = kq\n    us(g([((if a => n else => m), sr), (sr, sr)]))\n", "")]
+    [InlineData("value-arr-kept-write", "func kr(v: [2 of ref/i64 during x], w: ref/i64 during x) -> ref/i64 during x => w\n" + Sources + "    let g = kr\n    let k = g([(if a => n else => m), sr], sr)\n    n = 4\n    us(k)\n", "ComparisonLoanConflict_Kd: n = 4")]
+    [InlineData("value-tup", "func kt(v: (ref/i64 during x, ref/i64 during x)) -> i64 => 0\n" + Sources + "    let h = kt\n    us(h(((if a => n else => m), sr)))\n", "")]
+    public void AJoinOfPlacesIsBorrowedSourceBySource(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
 
     // SPEC 10.2 row 2, 15.3.6 (PLAN G585): a function value's call takes the Place Origin of every borrowed temporary that waits for its

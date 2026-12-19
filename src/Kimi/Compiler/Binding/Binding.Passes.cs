@@ -33,8 +33,8 @@ namespace Kimi.Compiler;
 //   does no Binding work beyond publishing the refusal); between Binds, and after a throw, the running pass is the program pass with
 //   Binding's own part, and a reader outside a pass reads the views, never a field a pass writes; the library pass runs Final whatever
 //   the Bind's mode (PLAN G949 S1-1, B2: no library fact is a Provisional pass's), so its Check publishes the library module; a
-//   library declaration's Origin requirement work is never an edge source in the program pass (its Pass is Frozen32, never the
-//   running pass's requirement call, which CollectRequirementEdges compares).
+//   library declaration's slot property work is never an edge source in the program pass (its Pass is Frozen32, never the
+//   running pass's slot work call, which CollectSlotEdges compares).
 // - Prohibitions: no step body here; no flag or mode steering a step; no second copy of a step for the library; no consumer
 //   composing parts.
 public sealed partial class Binding
@@ -96,11 +96,11 @@ public sealed partial class Binding
     }
 
     // The one currency rule: a stamp is current when it equals its counter's value or is Frozen. A counter that could reach a Frozen
-    // value skips it: the run counter's uint image (BeginRun) and the requirement counter (SolveOriginRequirements); the edit counter
+    // value skips it: the run counter's uint image (BeginRun) and the slot work counter (SolveSlotProperties); the edit counter
     // (ulong) and the region version (one run's bounds) stay far below theirs. Every stamp compared with a counter is read here: a
     // declaration query's (BindingSymbol), a stamped column's (StampedColumn), an instance's ADT (Instance), a VTable (FillVTable) and a
     // local region (LocalRegionSources). Not ImplTable's objects, current by their own store's Pass, and not an
-    // Origin requirement work, active only in its own call. Only S1-1's freeze writes Frozen; until then no stamp holds it.
+    // slot property work, active only in its own call. Only S1-1's freeze writes Frozen; until then no stamp holds it.
     internal static bool Current(ulong stamp, ulong counter) => stamp == counter || stamp == Frozen;
 
     internal static bool Current(uint stamp, uint counter) => stamp == counter || stamp == Frozen32;
@@ -137,8 +137,8 @@ public sealed partial class Binding
 
     // Per run, a restart's included, and per edit (Invalidate): a new counter value, so no stamp of an earlier run reads current, and
     // the work counters, which the scaling checks read as the last run's work. The local-region graph's version starts again: every
-    // bound a run records moves it, whichever part holds the row, so it only rises within a run (n55-design 2.4); ValueIn's memo, read
-    // per version, is stale with it, so no run reads another run's entries or keeps its keys.
+    // bound a run records moves it, whichever part holds the row, so it only rises within a run (n55-design 2.4); the region table, read
+    // per key, is stale with it, so no run reads another run's rows or keeps its keys.
     private void BeginRun()
     {
         if ((uint)++this.storageVersion == Frozen32)
@@ -147,20 +147,23 @@ public sealed partial class Binding
         }
 
         this.regionVersion = 0;
-        this.valueInVersion = -1;
+        (this.tableAt, this.floorFill) = (NoTableKey, (0, 0, NoTableKey));
         this.signatureWalks = 0;
         this.duplicateSteps = 0;
         this.memberWalks = 0;
         this.unreadIdentityWork = 0;
         this.termWalks = 0;
         this.relationVisits = 0;
+        this.awaitSourceVisits = 0;
         this.substitutedPartVisits = 0;
         this.occurrenceVisits = 0;
         this.slotWalks = 0;
         this.slotVariables = 0;
+        this.evidenceListCount = 0;
         this.baseSteps = 0;
         this.inheritedSteps = 0;
         this.inheritedPremiseSteps = 0;
+        this.evidencePaths = 0;
         this.sourceChecks = 0;
         this.ResetInferenceMetrics();
     }
@@ -265,7 +268,7 @@ public sealed partial class Binding
         this.Library.Layer.Impls.Freeze();
         HirTables.In(this.Library.Kotonoha.Syntax).Families.Freeze(this);
         this.FreezeLocalRegions();
-        this.FreezeRequirementWorks();
+        this.FreezeSlotWorks();
         this.Library.Layer.TypeCount = this.types.TypeCount;
         this.Library.Kotonoha.Syntax.Freeze(); // Last: also the seal of the layer's interner levels (KimiLibrary.Frozen; PLAN G949 Stage 2 U4).
         return true;
@@ -323,7 +326,7 @@ public sealed partial class Binding
     [MemberNotNull(nameof(virtualDeclarations), nameof(callableEffectUses), nameof(callableEffectClauses), nameof(localRegions))]
     [MemberNotNull(nameof(contractShapes), nameof(boundedRequirements), nameof(importDeclarations), nameof(foreignFailures))]
     [MemberNotNull(nameof(enumerateIndex), nameof(enumerateGrounds), nameof(enumerateGroundsPool), nameof(enumerateIndexPool))]
-    [MemberNotNull(nameof(aliasesByDocument), nameof(boundContracts))]
+    [MemberNotNull(nameof(aliasesByDocument), nameof(boundContracts), nameof(callFixedRegions))]
     private void EnterPass(BindingPass pass)
     {
         this.pass = pass;
@@ -340,6 +343,7 @@ public sealed partial class Binding
         var layer = this.Library.Layer.Part;
         this.selectableEffectClauses = new(part.CallableEffectClauses, ReferenceEquals(part, layer) ? this.noClauses : layer.CallableEffectClauses);
         this.localRegions = part.Regions;
+        this.callFixedRegions = part.CallFixedRegions;
         this.contractShapes = part.ContractShapes;
         this.boundedRequirements = part.BoundedRequirements;
         this.importDeclarations = part.ImportDeclarations;
@@ -406,6 +410,9 @@ public sealed partial class Binding
 
         // The local-region graph's rows by their target Origin (Binding.LocalRegions.cs), keyed by reference.
         internal Dictionary<BoundOrigin, LocalRegion> Regions { get; } = new(ReferenceEqualityComparer.Instance);
+
+        // The call regions of the part's bodies fixed at their calls, per body (Binding.LocalRegions.cs: FixAtCall, CallRegionsFixedIn).
+        internal Dictionary<ExecutableBody, List<BoundOrigin>> CallFixedRegions { get; } = new();
 
         // The bound Contract references by their reference Type (Binding.BoundContracts.cs): each made and reset (ResetContracts) by its
         // pass, so the layer's part holds exactly the entries the library pass made, each filled from entries found first in the layer's

@@ -37,7 +37,7 @@ namespace Kimi.Compiler;
 //   NormalizedProjection, the former's own steps), its written Contract reference formed first by its former (ProjectionQualifier), and
 //   the premises a proved projection's Contract supplies (AddContractPremises, the former's one supply) added to the use scope's kept
 //   layer (BindingScope.EvaluatedPremises), never to that scope; BindAssociatedProjection forms the projection after the reading is
-//   decided, so every question (ReadLeft, ResultSurvey's MayBeValueQualifier) gives one answer whatever was published before it.
+//   decided, so ReadLeft gives one answer whatever was published before it.
 
 // SPEC 9.2's Lookup Roles: a use's syntactic position chooses one (UseRow), the row alone decides eligibility (HasLookupRole), and
 // Qualifier alone reaches stage 4 (SPEC 9.5). Type legality rejects the rest after selection, never resuming lookup.
@@ -873,16 +873,6 @@ public sealed partial class Binding
         }
 
         return PathEnd.None;
-    }
-
-    // ResultSurvey's question before a call binds: whether a member access's left reads as a value, publishing nothing.
-    private bool MayBeValueQualifier(Koto left, BindingScope scope)
-    {
-        var mark = this.nameSteps.Count;
-        this.EvaluateUse(left, scope, OmittedBeforeMember, out _);
-        var value = this.LeftValue(left, scope, mark, out _, out _, out _) != LeftValueKind.None;
-        this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
-        return value;
     }
 
     // An early read (BaseLayers) evaluated again as it was read, judged as it was and publishing nothing: a value name by its name (Lookup's

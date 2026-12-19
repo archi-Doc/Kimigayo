@@ -144,7 +144,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("k-qorx", G866Origins + "func g<W>(f: ref/((ref/i32) -> i32))\n    needNotCallN<(ref/i32) -> i32, W>(f)\n", "UnprovenConstraint_Kd: needNotCallN<(ref/i32) -> i32, W>(f)")]
     [InlineData("k-qorx2", G866Origins + "func g<W>(f: ref/((ref/i32) -> i32))\n    needNotCallR<(ref/i32) -> i32, W>(f)\n", "UnprovenConstraint_Kd: needNotCallR<(ref/i32) -> i32, W>(f)")]
     [InlineData("r6-occpv", G866Parts + "func g<s/T>(f: ref/((s/T) -> i32))\n    needNotCallN<(s/T) -> i32, Option<s/T>>(f)\n", "")]
-    [InlineData("r6-occpx", G866Parts + "func g<s/T>(f: ref/((s/Leaf) -> i32))\n    needNotCallN<(s/Leaf) -> i32, Leaf>(f)\n", "UnprovenConstraint_Kd: needNotCallN<(s/Leaf) -> i32, Leaf>(f) | UnprovenOriginContract_Kd: needNotCallN<(s/Leaf) -> i32, Leaf>(f)")]
+    [InlineData("r6-occpx", G866Parts + "func g<s/T>(f: ref/((s/Leaf) -> i32))\n    needNotCallN<(s/Leaf) -> i32, Leaf>(f)\n", "UnprovenConstraint_Kd: needNotCallN<(s/Leaf) -> i32, Leaf>(f)")]
     [InlineData("r6-occpx2", G866Heads + "func g<s/T>(f: ref/((s/T) -> i32))\n    needNotCallN<(s/T) -> i32, T>(f)\n", "UnprovenConstraint_Kd: needNotCallN<(s/T) -> i32, T>(f)")]
     [InlineData("r6-samev2", G866Heads + "func g<s/T>(f: ref/((s/Leaf) -> i32))\n    s is object\n    needNotCallN<(s/Leaf) -> i32, s/Leaf2>(f)\n", "")]
     [InlineData("r6-samex2", G866Heads + "func g<s/T>(f: ref/((s/Leaf) -> i32))\n    s is object\n    needNotCallN<(s/Leaf) -> i32, s/Leaf>(f)\n", "NoApplicableOverload_Kd: needNotCallN<(s/Leaf) -> i32, s/Leaf>(f)")]
@@ -155,7 +155,8 @@ public sealed partial class RecursiveContractTest
     [InlineData("r10-clov", G866Closure + "func g()\n    let c = func (x: i64) => x\n    needNotCallI(c)\n", "")]
     [InlineData("r10-clox", G866Closure + "func g()\n    let c = func (x: i32) => x\n    needNotCallI(c)\n", "NoApplicableOverload_Kd: needNotCallI(c)")]
     [InlineData("r11-qa", G866Quantification + "struct LeafS\n    Self is Conv<(ref/i32) -> ref/i32 during static>\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc g(x: ref/LeafS)\n    needNotConv<LeafS, (ref/i32) -> ref/i32>(x)\n", "")]
-    [InlineData("r11-qb", G866Quantification + "func g<W>(x: ref/LeafQ)\n    needNotConv<LeafQ, (ref/W) -> ref/W during static>(x)\n", "")]
+    [InlineData("r11-qb", G866Quantification + "func g<W>(x: ref/LeafQ)\n    needNotConv<LeafQ, (ref/W) -> ref/W during static>(x)\n", "UnprovenOriginRelation_Kd: needNotConv<LeafQ, (ref/W) -> ref/W during static>(x)")] // I by SPEC 15.3.4 Nested signatures and 15.6.1 Well-formedness (owner O-877 (4)): the nested result `ref/W during static` owes OwnedOrigins(W) outlives static, which g does not give
+    [InlineData("r11-qb-own", G866Quantification + "func g<W>(x: ref/LeafQ)\n    W is Owned\n    needNotConv<LeafQ, (ref/W) -> ref/W during static>(x)\n", "")] // r11-qb's vehicle: V, `W is Owned` gives the nested result its well-formedness
     [InlineData("r11-qc", G866Quantification + "func g<W>(x: ref/LeafQ)\n    needNotConv<LeafQ, (ref/W) -> ref/W>(x)\n", "UnprovenConstraint_Kd: needNotConv<LeafQ, (ref/W) -> ref/W>(x)")]
     [InlineData("r11-qd", G866Quantification + "struct LeafP\n    Self is Conv<(ref/i32) -> i32>\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc g(x: ref/LeafP)\n    needNotConv<LeafP, (ref/i32 during static) -> i32>(x)\n", "")]
     [InlineData("r11-qe", G866Quantification + "func g(x: ref/LeafQ)\n    needNotConv<LeafQ, (ref/i32) -> ref/i32>(x)\n", "NoApplicableOverload_Kd: needNotConv<LeafQ, (ref/i32) -> ref/i32>(x)")]

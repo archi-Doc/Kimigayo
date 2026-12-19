@@ -27,7 +27,7 @@ public sealed partial class Binding
     // (SelfType), an Origin slot's atom or a Type slot's parameter; Unused where no Closure signature names it, so always for an Item's.
     // One numbering, InheritedArguments' over HeldInstance(type): the held Origin slots, then the held Type slots, so PartsOf's held
     // .Origins[i] is slot i - type.OriginArguments.Count and its held .Types[i] is (parts.Origins.Count - type.OriginArguments.Count) +
-    // i - type.Components.Count; RequirementPart, Occurrences and Relate pass it so. Final while schema variances are pending: no
+    // i - type.Components.Count; SlotPropertyPart, Occurrences and Relate pass it so. Final while schema variances are pending: no
     // composition yields Unused (ComposeVariance). PartsOf's layout is the own parts, then the held row, and nothing after it: a part
     // appended after the held row (G1466p; B's ruling (z) 7) must bound these held loops and this numbering by HeldInstance's counts.
     internal OriginVariance HeldSlotOccurrence(BoundType type, int slot) => this.HeldSlotPosition(type, slot).Position.At;
@@ -38,7 +38,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.5 (R7-P7b-2, B's ruling (m)): the variance of a Type's Type part `index` in PartsOf's numbering (a precondition), the one
     // every walk over a Type's parts reads for a Type part (Relate, Occurrences, PlaceCommonType, ComponentPolarity,
-    // RequirementPart; B's ruling (z15)): an own component's ComponentVariance, a held Type slot's HeldSlotVariance, in design-b3a §3e's
+    // SlotPropertyPart; B's ruling (z15)): an own component's ComponentVariance, a held Type slot's HeldSlotVariance, in design-b3a §3e's
     // numbering (the held Origin slots first). `use` and `comparison` are the reading site's relation scope, which ComponentVariance's
     // layer arm reads (B's ruling (z14)); `null, default` is the binder's declaring scope.
     internal OriginVariance PartVariance(BoundType type, int index, Binding? binding, Koto? use, in CallableInstance comparison)
@@ -123,10 +123,15 @@ public sealed partial class Binding
             : outer == OriginVariance.Covariant ? OriginVariance.Contravariant : OriginVariance.Covariant;
 
     // SPEC 15.3.5, 15.3.6: the row of one variable's positions joined, in either order: equal positions keep their variance, different
-    // ones are invariant, and no position (Unused) adds none. Read by an atom's occurrences (OccurrenceVariance) and a slot recorded again
-    // (LocalRegionSlot).
+    // ones are invariant, and no position (Unused) adds none. Read by an atom's occurrences (OccurrenceVariance).
     private static OriginVariance JoinVariance(OriginVariance a, OriginVariance b)
         => a == OriginVariance.Unused || a == b ? b : b == OriginVariance.Unused ? a : OriginVariance.Invariant;
+
+    // OccurrenceOf's grouping of a target's occurrences (DECISIONS R7-M254): occurrences of variance `at` with the pair layers `pairs`,
+    // named by the Origin `by`, join the target's own group where `by` is the target, else the group of the meet `by` that names it as
+    // an operand (MeetPosition). Every occurrence is grouped so, a premise's (TargetPremises) included.
+    private static RegionPosition Grouped(RegionPosition into, BoundOrigin by, BoundOrigin target, OriginVariance at, PairOccurrences pairs)
+        => ReferenceEquals(by, target) ? into.Join(at, pairs) : into with { Meets = MeetPosition.Join(into.Meets, by, at, pairs) };
 
     // SPEC 15.3.1, 23.1.2: a binding set that reuses a visible name failed as DuplicateBinding_Kd and declares nothing.
     private static bool RepeatedSet(TypeSemanticsKoto set) => set.BindingFailure == BindingFailure.Duplicate;
@@ -179,7 +184,7 @@ public sealed partial class Binding
     // (OriginParameter.Occurrence, never by expanding the instance: SPEC 15.3.5), each at a pair slot of the declaration's binder read as
     // the instance's argument selects it (SelectedOccurrences; a slot at a pair parameter's outer slot is a use only in the cases its
     // arguments select, SPEC 15.3.5, 8.1.2). DECISIONS R7-M265 (PLAN G1801 (12)). A slot whose Variance is still Unused (no position
-    // reached yet: phases 0 and 1 of the requirement fixed point, before phase 2 closes it as Invariant) has no Occurrence. It is read as
+    // reached yet: phases 0 and 1 of the slot fixed point, before phase 2 closes it as Invariant) has no Occurrence. It is read as
     // invariant and as existing in every case, as HeldOccurrence's unnamed slot, so the walk keeps it (Join's Add drops an Unused group
     // with no pair layer) and HeldSlotOccurrence stays final while variances are pending; phase 2 closes it so, its Occurrence in every
     // case (DECISIONS R7-M280; PLAN G1801 (12)).
@@ -202,9 +207,11 @@ public sealed partial class Binding
             return (new(OriginVariance.Unused, default), null);
         }
 
+        // SPEC 15.3.5, Input premises: the premises the signature's inputs supply join the slot's occurrences (the premise scan).
         var self = this.SelfType(declaration);
-        return ((slot < self.OriginArguments.Count ? this.OccurrenceOf(signature, self.OriginArguments[slot], null, this)
-            : this.OccurrenceOf(signature, null, self.Components[slot - self.OriginArguments.Count], this)).Every, declaration.Schema);
+        var (atom, parameter) = slot < self.OriginArguments.Count ? (self.OriginArguments[slot], (BoundType?)null) : (null, self.Components[slot - self.OriginArguments.Count]);
+        var premises = this.PremisePosition(signature, atom, parameter?.Symbol, declaration.Declaration!);
+        return (this.OccurrenceOf(signature, atom, parameter, this).Join(premises).Every, declaration.Schema);
     }
 
     // A held slot's position (OriginArgumentOccurrence): HeldSlotPosition's, its pair layers of the declaring Type's binders read as the
@@ -218,8 +225,8 @@ public sealed partial class Binding
             : new(OriginVariance.Invariant, new(true, null));
 
     // A declared slot's occurrences (OriginParameter.Occurrence) in `instance`: its unconditional part, and each pair binder's as the
-    // instance's argument selects it (Selected). A slot without Occurrence binders returns at once, as RequirementAt reads Requirement.
-    // Cost: per read, ListingSchema and, per Occurrence binder, Selecting (O(GenericSlots)) and ClassRange or one PairLayer. For
+    // instance's argument selects it (Selected). A slot without Occurrence binders returns at once.
+    // Cost: per read, ListingSchema and, per Occurrence binder, Selecting (O(GenericSlots)) and TakesBorrow or one PairLayer. For
     // HeldOccurrence, one PairLayer per layer of the held walk (SelectedLayers). Paid by every reader of OriginArgumentOccurrence,
     // including the variance readers that read only Every.At: OriginArgumentVariance's (Relate, TypeRelations.Walk; PlaceCandidate,
     // TypeRelations.Origins; OriginInference; OpenOrigins; Retention.Atoms; LocalRegions.Types) and OccurrenceOf's (OccurrenceVariance:
@@ -229,11 +236,11 @@ public sealed partial class Binding
     {
         if (slot.Occurrence.Binders.IsEmpty)
         {
-            return new(slot.Occurrence.Unconditional != LoanRequirement.None, null);
+            return new(slot.Occurrence.Unconditional, null);
         }
 
         var schema = ListingSchema(slot, instance);
-        var pairs = new PairOccurrences(slot.Occurrence.Unconditional != LoanRequirement.None, null);
+        var pairs = new PairOccurrences(slot.Occurrence.Unconditional, null);
         for (var ordinal = slot.Occurrence.Binders.Next(0); ordinal >= 0; ordinal = slot.Occurrence.Binders.Next(ordinal + 1))
         {
             pairs = this.Selected(pairs, schema, ordinal, instance);
@@ -257,13 +264,13 @@ public sealed partial class Binding
     }
 
     // `pairs` with an occurrence at the outer slot of `schema`'s pair binder `ordinal` in `instance` (SPEC 15.3.5, 8.15.2): at the slot of
-    // the argument's binder where the argument is a pair layer, in every case where it takes a borrow in some case (ClassRange), and
+    // the argument's binder where the argument is a pair layer, in every case where it takes a borrow in some case (TakesBorrow), and
     // nowhere where it takes none.
     private PairOccurrences Selected(PairOccurrences pairs, DeclarationSchema schema, int ordinal, BoundType instance)
     {
         var argument = Selecting(schema, ordinal, instance);
         return TryPairLayer(argument, out _, out _) ? pairs.With(argument)
-            : this.ClassRange(argument).Strongest == LoanRequirement.None ? pairs : pairs with { Unconditional = true };
+            : this.TakesBorrow(argument) ? pairs with { Unconditional = true } : pairs;
     }
 
     // The parts OccurrenceOf's walk visited in the latest pass: one per Occurrences call, its root or a part FirstVisit admits.
@@ -280,8 +287,8 @@ public sealed partial class Binding
     // atom or a held Type slot's parameter, HeldSlotVariance). The walk continues on any part that carries an Origin or a Type parameter
     // (CarriesOriginOrSlot). One query of `visitedParts` meets each distinct part once per polarity (a state bit per polarity): the join is
     // idempotent, so a part met again at a polarity adds nothing (DECISIONS BU-63). The table is this Binding's, whether or not the caller
-    // reads premises (`binding`). Read by a Closure Type's argument variance, a held slot's (HeldSlotVariance) and a local region's row
-    // (LocalRegionSlot).
+    // reads premises (`binding`). Read by a Closure Type's argument variance and a held slot's (HeldSlotVariance); a local region's row is
+    // RowOf's.
     private OriginVariance OccurrenceVariance(BoundType type, BoundOrigin? atom, BoundType? parameter, Binding? binding)
         => this.OccurrenceOf(type, atom, parameter, binding).Every.At;
 
@@ -374,43 +381,51 @@ public sealed partial class Binding
                 own = Add(own, meet.Meet, meet.Position.At, meet.Position.Pairs);
             }
 
-            position = position.Join(own);
+            // RowOf's count: an Origin argument is a position in every case, its slot's one variance (SPEC 15.3.5); Pairs reads it as a use.
+            position = position.Join(own).Placed(own.Every.At, argument is null ? occurrences.Pairs : new(true, null));
             return own.Meets is null ? position : position with { Positions = OriginPosition.Join(position.Positions, part, argument, own) };
 
             RegionPosition Add(RegionPosition into, BoundOrigin by, OriginVariance at, PairOccurrences pairs)
-                => at == OriginVariance.Unused && pairs == default ? into
-                    : ReferenceEquals(by, target) ? into.Join(ComposeVariance(polarity, at), pairs)
-                    : into with { Meets = MeetPosition.Join(into.Meets, by, ComposeVariance(polarity, at), pairs) };
+                => at == OriginVariance.Unused && pairs == default ? into : Grouped(into, by, target, ComposeVariance(polarity, at), pairs);
         }
     }
 
     // SPEC 15.3.5, 15.6.5, 8.15.2 (DECISIONS R7-M249, R7-M251, R7-M265): the weakest cases of a region's occurrences in a published Type
-    // (its position's Pairs), numbered by `body`, the Closure's body (BodyCaseMask): 0 for one that exists in every case (no pair layer's
-    // outer slot, or one whose binder admits only borrows: Zero), its binder's bit for a pair layer's slot (SPEC 8.1.1, 15.3.6; Bits), none
+    // (its position's Pairs), tested in `body`, the Closure's body (InBody): None for one that exists in every case (no pair layer's
+    // outer slot, or one whose binder admits only borrows: Zero), its binder for a pair layer's slot (SPEC 8.1.1, 15.3.6; Binders), none
     // for a slot that never exists. Each occurrence's requirement starts at its own weakest case, so the cases are read one by one, never
-    // merged; every one is returned (no Bits and no Zero: no occurrence exists in any case). Each layer's weakest case is 0 or one
-    // binder's bit (SlotCondition: one layer, one binder), so Bits and Zero name them all. Read by LocalRegions' PositionValue.
-    private (ulong Bits, bool Zero) WeakestCases(PairOccurrences pairs, ExecutableBody body)
+    // merged; every one is returned (no Binders and no Zero: no occurrence exists in any case). Each layer's weakest case is None or one
+    // binder (SlotCondition: one layer, one binder), so Binders and Zero name them all. Read by LocalRegions' PositionValue and by RowOf.
+    private PositionCases WeakestCases(PairOccurrences pairs, ExecutableBody body)
     {
-        var (bits, zero) = (0UL, pairs.Unconditional);
+        var (binders, zero) = (BorrowPattern.None, pairs.Unconditional);
         for (var at = pairs.Layers; at is not null; at = at.Next)
         {
             if (this.SlotCondition(at.Layer, body) is { } condition)
             {
-                (bits, zero) = (bits | condition, zero || condition == 0);
+                (binders, zero) = (binders | condition, zero || condition.IsNone);
             }
         }
 
-        return (bits, zero);
+        return new(binders, zero);
+    }
+
+    // SPEC 15.3.6, 8.1.2, 15.3.5, 8.15.2 (RS-F5a; DECISIONS R7-M339): a region's row in `type`, its declaration's Type, from OccurrenceOf's
+    // one walk: its positions of each polarity (RegionPosition's Covariant and Contravariant) with the cases that have them, numbered by the
+    // body the region is formed in, as SlotCases numbers them. A pair layer that is a borrow in no admitted case is no position.
+    private RegionRow RowOf(BoundType type, BoundOrigin atom)
+    {
+        var position = this.OccurrenceOf(type, atom, null, this);
+        return new(this.WeakestCases(position.Covariant, this.formingBody), this.WeakestCases(position.Contravariant, this.formingBody));
     }
 
     // A pair occurrence's weakest case (WeakestCases): its layer's outer slot exists in its binder's borrow cases (PairSlotCondition,
-    // RequiredCondition: 0 for a binder that admits only borrows), renumbered to `body` (BodyCaseMask); null for a slot that never exists.
-    private ulong? SlotCondition(BoundType layer, ExecutableBody body)
+    // RequiredCondition: None for a binder that admits only borrows), tested in `body` (InBody); null for a slot that never exists.
+    private BorrowPattern? SlotCondition(BoundType layer, ExecutableBody body)
     {
         var root = this.BodyRoot(body)!;
         var use = new UseScope(root);
-        return this.PairSlotCondition(layer, ref use, default) is { } condition ? this.BodyCaseMask(RequiredCondition(condition), root, body) : null;
+        return this.PairSlotCondition(layer, ref use, default) is { } condition ? this.InBody(RequiredCondition(condition), root, body) : null;
     }
 
     // SPEC 15.3.4: whether a use is a binding set named in a Constraint (not an associated specification) that its declaration holds.
@@ -481,6 +496,7 @@ public sealed partial class Binding
 
     private void PrepareOriginDeclarations()
     {
+        this.staticPremises.Clear(); // The premises' published fact (PremisesProveStatic) goes with the declarations it reads.
         foreach (var declaration in this.originDeclarations.Values.In(this.pass))
         {
             declaration!.Reset();
@@ -709,7 +725,7 @@ public sealed partial class Binding
         }
     }
 
-    private BoundOrigin? PendingOrigin(Koto use, BindingScope scope, TypeBindingContext context, LoanRequirement requirement, int slot, BindingSymbol? borrowCondition)
+    private BoundOrigin? PendingOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int slot, BindingSymbol? borrowCondition)
     {
         var owner = OriginOwner(use);
         if (owner is null || !this.originDeclarations.TryGetValue(owner, out var declaration) || declaration.Forming.State != 1 ||
@@ -727,7 +743,7 @@ public sealed partial class Binding
         }
 
         var origin = this.OriginAtom(use, OriginKind.Unbound, slot);
-        declaration.Forming.Pending.Add(new(use, scope, context, requirement, slot, origin, borrowCondition));
+        declaration.Forming.Pending.Add(new(use, scope, context, exclusive, slot, origin, borrowCondition));
         return origin;
     }
 
@@ -745,16 +761,16 @@ public sealed partial class Binding
 
         if (origin.Kind == OriginKind.Intersection)
         {
-            var result = BoundOrigin.Static;
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                result = this.Meet(result, this.ResolveOrigin(origin.Operands[i], declaration, depth));
-            }
-
-            return result;
+            var image = new ResolvedImage(this, declaration, depth);
+            return this.MeetImage(origin, ref image, out _);
         }
 
-        return origin;
+        return origin.Projection is { } projection ? this.ProjectionAtom(this.RewriteOrigins(projection, declaration)) : origin; // SPEC 8.2.3: one projection.
+    }
+
+    private readonly struct ResolvedImage(Binding binding, OriginDeclaration declaration, int depth) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.ResolveOrigin(atom, declaration, depth);
     }
 
     // SPEC 15.3.3, 15.4.1: a declaration's completion binds its clauses, a failed one resting the slots it names
@@ -814,10 +830,10 @@ public sealed partial class Binding
     // clause is judged against the initializer (ValidateOriginRelations).
     private void SubstituteOriginEqualities(OriginDeclaration declaration)
     {
-        var regions = 0;
+        var (slots, regions, changed) = (declaration.Forming.Pending, 0, false);
         for (var pass = 0; pass <= declaration.Relations.Length; pass++)
         {
-            var changed = false;
+            changed = false;
             foreach (var relation in declaration.Relations)
             {
                 if (!relation.Equality)
@@ -841,9 +857,7 @@ public sealed partial class Binding
 
                 if (Flexibility(a) != 0 && !ContainsOrigin(b, a) && !(declaration.IsLocal && Flexibility(b) != 0))
                 {
-                    declaration.Forming.Replacements[a] = declaration.IsLocal ? this.FixedRegion(declaration.Owner, a, b, -1 - regions++) : b;
-                    this.originStateVersion++;
-                    changed = true;
+                    Substitute(a, b);
                 }
             }
 
@@ -853,13 +867,88 @@ public sealed partial class Binding
             }
         }
 
+        // SPEC 15.3.6 (the owner's O-835 (A)): a local's relations and the clauses of the declared Types in which its slots stand
+        // (NextClause, a formation's rows of every Semantics case; a nested signature's input gives none), taken together, fix each slot
+        // they put above `static` to `static`, as a written equality does, from `static` and each end equal to it by no clause (StaticEnd).
+        // They stay obligations (ValidateOriginRelations, AddTypeClauseObligations).
+        var start = this.staticClauses.Count;
+        for (var i = 0; declaration.IsLocal && i < declaration.Relations.Length; i++)
+        {
+            AddClause(declaration.Relations[i]);
+        }
+
+        foreach (var pending in slots)
+        {
+            if (Own(pending) is { } type)
+            {
+                var cursor = ClausesOf(type);
+                while (this.NextClause(type, ref cursor, pending.Use, out var clause))
+                {
+                    if (clause.Condition.IsNone)
+                    {
+                        AddClause(clause);
+                    }
+                }
+            }
+        }
+
+        CloseStatics(this.statics, this.staticClauses, start);
+        this.staticClauses.RemoveRange(start, this.staticClauses.Count - start);
+        foreach (var pending in slots)
+        {
+            if (Own(pending) is not null && this.ResolveOrigin(pending.Origin, declaration) is { Kind: OriginKind.Unbound } slot && this.statics.ContainsKey(slot))
+            {
+                Substitute(slot, BoundOrigin.Static);
+            }
+        }
+
+        // An unfixed slot takes `value`: a local's its region, which has that value (FixedRegion).
+        void Substitute(BoundOrigin slot, BoundOrigin value)
+        {
+            declaration.Forming.Replacements[slot] = declaration.IsLocal ? this.FixedRegion(declaration.Owner, slot, value, -1 - regions++) : value;
+            this.originStateVersion++;
+            changed = true;
+        }
+
+        void AddClause(OriginRelation relation)
+        {
+            var (longer, shorter) = (this.ResolveOrigin(relation.Longer, declaration), this.ResolveOrigin(relation.Shorter, declaration));
+            AddStaticClause(this.staticClauses, longer, shorter, relation.Equality, relation.Syntax);
+            StaticEnd(longer);
+            StaticEnd(shorter);
+        }
+
+        // SPEC 15.2.3, 15.3.6: an end, or each operand of a meet, outlives the value its own body fixed for its region (RegionValueIn),
+        // itself read so, or `static` where the signature's premises prove it equal to `static` (PremisesProveStatic).
+        void StaticEnd(BoundOrigin end)
+        {
+            for (var i = 0; i < end.Operands.Count; i++)
+            {
+                StaticEnd(end.Operands[i]);
+            }
+
+            var read = end.Binder is { } binder ? this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.None) : end;
+            if (!ReferenceEquals(read, end))
+            {
+                this.staticClauses.Add((end, read, null));
+                StaticEnd(read);
+            }
+            else if (end.Kind is not (OriginKind.Static or OriginKind.Intersection) && this.PremisesProveStatic(end, declaration.Owner))
+            {
+                this.staticClauses.Add((end, BoundOrigin.Static, null));
+            }
+        }
+
+        // The Type in which a pending slot of a local's own Type stands; none in a nested signature.
+        BoundType? Own(PendingOriginSlot pending) => declaration.IsLocal && ReferenceEquals(pending.Context.Owner, declaration.Owner) ? HirTables.TypeOf(pending.Use) : null;
+
         int Flexibility(BoundOrigin origin)
         {
             if (origin.Kind == OriginKind.Unbound)
             {
                 // An enclosing input can complete an equality class containing a nested
                 // signature or result. Such dependent occurrences must not elide first.
-                foreach (var pending in declaration.Forming.Pending)
+                foreach (var pending in slots)
                 {
                     if (ReferenceEquals(pending.Origin, origin))
                     {
@@ -876,19 +965,25 @@ public sealed partial class Binding
         }
     }
 
-    // A local's slot `pending` an equality fixes to `value` (SubstituteOriginEqualities): its region at `slot`, its row the slot's variance
-    // in the local's written Type, where a slot no position of that Type names (no written Type, or a slot of the initializer's written
-    // Type) is invariant, as SPEC 15.3.5 compares an unused position (ComposeVariance, ClosureArgumentOccurrence); publishing `value` as the
-    // region's value (DECISIONS R8-M56 as amended, C-548, C-554). The region is `value`, so the published value, `value` as the body reads
-    // it, is an equality, unless `value` holds a region of the body published as an inclusion (ReadsLetValue), which the region then is:
-    // an inclusion (`origin k.at == r` with `let r = p` publishes p as an inclusion, as r's region does; with a region published as an
-    // equality the equality composes).
+    // A local's slot `pending` an equality fixes to `value` (SubstituteOriginEqualities): its region at `slot`, its row the slot's
+    // positions in the local's written Type (RowOf), where a slot no position of that Type names (no written Type, or a slot of the
+    // initializer's written Type) is invariant, as SPEC 15.3.5 compares an unused position (ComposeVariance, ClosureArgumentOccurrence);
+    // publishing `value` as the region's value (DECISIONS R8-M56 as amended, C-548, C-554). The region is `value`, so the published value,
+    // `value` as the body reads it, is an equality, unless `value` holds a region of the body published as an inclusion (ReadsLetValue),
+    // which the region then is: an inclusion (`origin k.at == r` with `let r = p` publishes p as an inclusion, as r's region does; with a
+    // region published as an equality the equality composes). Where the published value is a `var` region of the body, the slot is one
+    // variable with it (SPEC 15.3.6, the owner's O-725 (a); M's ruling 21 (1)) and its positions join that region's row, as two clauses join them.
     private BoundOrigin FixedRegion(Koto local, BoundOrigin pending, BoundOrigin value, int slot)
     {
-        var row = (local as VariableKoto)?.TypeKoto is { } annotation && HirTables.TypeOf(annotation) is { } type ? this.OccurrenceVariance(type, pending, null, this) : OriginVariance.Unused;
-        var region = this.LocalRegionSlot(local, slot, row == OriginVariance.Unused ? OriginVariance.Invariant : row);
+        var row = (local as VariableKoto)?.TypeKoto is { } annotation && HirTables.TypeOf(annotation) is { } type ? this.RowOf(type, pending) : default;
+        var region = this.LocalRegionSlot(local, slot, row == default ? RegionRow.Of(OriginVariance.Invariant) : row);
         var published = this.PublishRegionValue(region, value, local);
         published.Equality = !this.ReadsLetValue(value, local);
+        if (published.Value is { } read && RegionIn(read, this.formingBody) && VarRegion(read))
+        {
+            this.JoinRow(read, published.Row); // one variable with that `var` region, as two clauses make it (LetCandidate)
+        }
+
         return region;
     }
 
@@ -951,7 +1046,7 @@ public sealed partial class Binding
             else
             {
                 // SPEC 15.4.1: the slot completes as it would have without the clauses, including its Semantics condition.
-                completed = this.OmittedOrigin(pending.Use, pending.Scope, pending.Context, pending.Requirement, pending.Slot, pending.BorrowCondition);
+                completed = this.OmittedOrigin(pending.Use, pending.Scope, pending.Context, pending.Exclusive, pending.Slot, pending.BorrowCondition);
             }
 
             if (completed is not null && !ReferenceEquals(completed, origin))
@@ -1040,6 +1135,17 @@ public sealed partial class Binding
 
             return joined;
         }
+    }
+
+    // A group of occurrences' weakest cases (WeakestCases): whether one exists in every case (Zero), and the binder of each that exists only
+    // in its binder's borrow cases (Binders, a body's numbering): a set of binders, each its own weakest case, not one borrow pattern, so
+    // never passed to PresentIn (BorrowPattern's third reading); In is its one test.
+    internal readonly record struct PositionCases(BorrowPattern Binders, bool Zero)
+    {
+        // Whether an occurrence exists in the case whose borrows are `borrows`: some binder of it is a borrow there.
+        internal bool In(BorrowPattern borrows) => this.Zero || !(this.Binders & borrows).IsNone;
+
+        internal PositionCases Join(PositionCases other) => new(this.Binders | other.Binders, this.Zero || other.Zero);
     }
 
     // A pair layer of a group of occurrences (PairOccurrences.Layers), one per binder, then the next: a short list, made only where a pair

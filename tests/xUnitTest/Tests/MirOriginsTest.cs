@@ -194,7 +194,8 @@ public sealed partial class MirOriginsTest
     // and the meet of two local regions read into a `during x` local (where the operand y is also Unknown); the valid counterpart names x.
     // The meet is also at the initializer's shorter end: the meet law's derived edge from the finite initializer into the meet's bound is
     // Refuted at that in-edge's site too (SPEC 15.3.6; one record per edge into a Fixed node and failing source, as at the use). A local
-    // annotation's fit is recorded at its initializer (R7-O1 H's D5), and the meet stays one row for MeetNode (R7-O1 H's F-H-13).
+    // annotation's fit is recorded at its initializer (R7-O1 H's D5), and the meet stays one row for MeetNode (R7-O1 H's F-H-13). The
+    // meet law's read meet of (p and q), their candidates (x and y), is Refuted at the initializer as well (PLAN G1975, Q13).
     [Theory]
     [InlineData(
         MeetHead + "    let m: ref/i32 during (p and x) = local@ref\n    return m\n",
@@ -202,6 +203,7 @@ public sealed partial class MirOriginsTest
         "UnsatisfiedOriginRelation_Kd m")]
     [InlineData(
         MeetHead + "    let m: ref/i32 during (p and q) = local@ref\n    let n: ref/i32 during x = m\n    return n\n",
+        "UnsatisfiedOriginRelation_Kd local@ref",
         "UnsatisfiedOriginRelation_Kd local@ref",
         "UnsatisfiedOriginRelation_Kd m",
         "UnprovenOriginRelation_Kd m")]

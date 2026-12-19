@@ -171,6 +171,7 @@ public sealed partial class Binding
             shape.AssociatedStorage.Clear();
             shape.ClauseStorage.Clear();
             shape.HoldsIdentity = false;
+            shape.ImpliesOwned = false;
             shape.Seen.Clear();
             shape.SeenRequirements.Clear();
             foreach (var members in shape.MembersByName.Values)
@@ -213,9 +214,22 @@ public sealed partial class Binding
     // through its parts), and its ancestors. Rounds over the pass's Contracts until none changes; an earlier pass's Contract keeps its
     // own (a library or earlier-layer Contract never refers to a later one). Once per BindConstraints, after every Contract clause is
     // bound and before the supply (ExpandContractPremises), so ConstraintEnvironment.Add reads it for every supplied fact; a written
-    // Contract premise added before it is read through its supply's facts.
+    // Contract premise added before it is read through its supply's facts. Beside it, with no round, whether `A is K` supplies
+    // `A is Owned` (BoundContract.ImpliesOwned; o757 C1 CS, DECISIONS R7-M424): K or one of its Ancestors (transitive) is the library's
+    // Owned or supplies `Self is Owned` for its own Self, read from each one's own clauses, so an ancestor declared later is read alike
+    // (SPEC 8.4.3 and 8.7.1 admit no other Contract-wide Self clause that could imply it).
     private void PublishIdentityClauses()
     {
+        for (var c = 0; c < this.contractShapes.Count; c++)
+        {
+            var shape = this.contractShapes[c];
+            shape.ImpliesOwned = this.SuppliesOwned(shape);
+            for (var i = 0; !shape.ImpliesOwned && i < shape.Ancestors.Count; i++)
+            {
+                shape.ImpliesOwned = HirTables.Symbol(shape.Ancestors[i].Declaration)?.Contract is { } ancestor && this.SuppliesOwned(ancestor);
+            }
+        }
+
         for (var changed = true; changed;)
         {
             changed = false;
@@ -257,6 +271,28 @@ public sealed partial class Binding
             ConstraintKind.And => HoldsClause(clause.Left!) || HoldsClause(clause.Right!),
             _ => false,
         };
+    }
+
+    // Whether a Contract declaration is the library's Owned or one of its own clauses supplies `Self is Owned` for its own Self (the
+    // supplied part, RolePart's Supplied column, as ContractSupply reads it).
+    private bool SuppliesOwned(BoundContract shape)
+    {
+        if (ReferenceEquals(shape.Symbol, this.Library.Owned))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < shape.ClauseStorage.Count; i++)
+        {
+            if (HirTables.Constraint(shape.ClauseStorage[i]) is { } clause && this.RolePart(shape.ClauseStorage[i], clause, RoleColumn.Supplied) is
+                { Kind: ConstraintKind.Contract, Subject.Symbol.SelfOf: { } self } supplied && ReferenceEquals(self, shape.Symbol) &&
+                ReferenceEquals(supplied.Contract, this.Library.Owned))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void DeclareAssociatedType(Koto declaration, ContractKoto contract)
@@ -487,6 +523,17 @@ public sealed partial class Binding
         }
     }
 
+    // The intake of `type is contract` in `scope`, the proof's (ProveConformance) and its evidence's (Binding.ConformanceConditions): the
+    // subject is its class's Member (R7-C2c2 c2-4, design R1.1). R7-C2c2 c2-4b (design R4.12b, J1): the Contract judge's own entry is J1's
+    // intake too, since its direct callers bypass ProveProposition: the subject in its class's form in the judging view (SPEC 8.2.3,
+    // 8.3.1), and the demanded reference read by NormalizeProofConstraint's Contract arm (R7-C2c2 c2-5c: completed, then formed, as every
+    // Type of a Contract proof); the Completion unthreaded (ClassForm's contract).
+    private void ConformanceInput(ref BoundType type, ref BindingSymbol contract, BindingScope scope)
+    {
+        type = this.ClassForm(this.MemberOf(type, scope, out _, out _), scope, out _);
+        contract = IsBoundContractReference(contract) ? this.NormalizedContract(contract, scope, out _) : contract;
+    }
+
     private ConstraintProof ProveConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
         if (this.UnprovenInputRead(type, contract, scope) is { } failed)
@@ -494,14 +541,7 @@ public sealed partial class Binding
             return this.JoinOrSettle(ConstraintProof.Error, failed, null); // R7-C3 (B1'): as ProveProposition's intake; the direct callers read the failed premises too
         }
 
-        type = this.MemberOf(type, scope, out _, out _); // R7-C2c2 c2-4 (design R1.1): the Contract judge's subject is its class's Member
-
-        // R7-C2c2 c2-4b (design R4.12b, J1): the Contract judge's own entry is J1's intake too, since its direct callers bypass
-        // ProveProposition: the subject in its class's form in the judging view (SPEC 8.2.3, 8.3.1), and the demanded reference read by
-        // NormalizeProofConstraint's Contract arm (R7-C2c2 c2-5c: completed, then formed, as every Type of a Contract proof); the
-        // Completion unthreaded, as MemberOf's above (ClassForm's contract).
-        type = this.ClassForm(type, scope, out _);
-        contract = IsBoundContractReference(contract) ? this.NormalizedContract(contract, scope, out _) : contract;
+        this.ConformanceInput(ref type, ref contract, scope);
 
         // SPEC 8.7.4: a proven PrimitiveInteger supplies PrimitiveIntegerSupplies; Wrapping<T> over it has the comparison
         // conformances of its argument but is never a Position (SPEC 3.1.1). Its Utf8Format is the witness table's WrappingFormat

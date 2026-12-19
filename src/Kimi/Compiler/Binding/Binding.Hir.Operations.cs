@@ -3,8 +3,8 @@
 // The evaluated Op classification and what a node's parent covers, part of the Adjust column's rule (Binding.Hir.Adjust), and the HIR
 // publisher's evaluation positions.
 // - The rule (lasting): a node's evaluated Op (OpOf: Body, Syntax, Error or the Op its form and Binding's facts give, published only with
-//   the facts it guarantees, HasFacts) and Covers, whether a parent covers a child. Inputs: syntax slots and completed Binding facts; it
-//   classifies only existing Binding decisions.
+//   the facts it guarantees, HasFacts), a struct's (LayerOp, from its members' published Ops) and Covers, whether a parent covers a
+//   child. Inputs: syntax slots and completed Binding facts; it classifies only existing Binding decisions.
 // - The publisher's positions: each child's position (PositionOf), the parts an Error or a closure keeps (Keeps, the one rule of an Error's
 //   evaluated children, DECISIONS Z16; Parts) and the Op at a position, from the inputs the walk passes; the publisher owns the walk,
 //   retained storage and column writes.
@@ -42,6 +42,33 @@ public sealed partial class Binding
     // (DECISIONS R7-M269).
     private static bool BindingRejected(Koto node)
         => node.BindingFailure != BindingFailure.None || HirTables.State(node) == BindingState.Invalid || MisfitWrite(node) is not null;
+
+    // SPEC 6.3.3, 6.3.6, 23.1.2 (DECISIONS R7-M115 as R7-M364 amends it): a struct's Op once its members are published, which the publisher
+    // asks after its children: Body where its Field initializers are a layer body of their own, as a constructor would place them: some own
+    // Field has an initializer whose declaration is published Body (the test by which MIR places a step's value), and no constructor of
+    // the struct, declared or synthesized, is published with its body (HirTables.Evaluates: none exists, its Body is missing, 14.2.1, Binding
+    // rejected it, or a Kimi one has no definition); else Syntax. It forms no Type and allocates nothing.
+    private static HirOp LayerOp(StructKoto structure)
+    {
+        if (HirTables.Symbol(structure) is not { Adt: { } adt } || !Array.Exists(adt.Fields, static x => x.InitializerKoto is not null && HirTables.Op(x) == HirOp.Body) ||
+            (structure.SynthesizedConstructor is { } synthesized && Built(synthesized)))
+        {
+            return HirOp.Syntax;
+        }
+
+        var members = structure.Members;
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (HirTables.Symbol(members[i]) is { } symbol && AdtDef.IsConstructor(symbol) && Built((FunctionKoto)symbol.Declaration!))
+            {
+                return HirOp.Syntax;
+            }
+        }
+
+        return HirOp.Body;
+
+        static bool Built(FunctionKoto constructor) => HirTables.Evaluates(constructor, (Koto?)constructor.Body ?? constructor.ExpressionBody);
+    }
 
     // SPEC 23.1.2: a definition's parts (body, defaults, base initializer, initializer, accessor bodies) are published when Binding bound
     // them, whatever the definition's own failure, so their independent records stay visible; a check in them rests only where it reads
@@ -84,7 +111,8 @@ public sealed partial class Binding
     };
 
     // A node's evaluated Op: a declaration's Body (with its slots stated, HasFacts, else Error) or Syntax; Syntax for a form nothing
-    // evaluates (a Type, a name it declares, an attribute, an Origin clause or effect bound); Error for a node the lexer, the parser or
+    // evaluates (a Type, a name it declares, an attribute, an Origin clause or effect bound), a struct's final Op being LayerOp's, which the
+    // publisher writes after its children; Error for a node the lexer, the parser or
     // Binding rejected but an undecided placement, which places (HirTables.UndecidedPlacement, SPEC 13.7.1, 23.1.2: its value is the
     // Error); else its form's Op, published only with the facts it guarantees (HasFacts).
     private HirOp OpOf(Koto node)

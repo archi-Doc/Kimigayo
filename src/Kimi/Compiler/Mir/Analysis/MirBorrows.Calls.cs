@@ -37,7 +37,7 @@ internal sealed partial class MirBorrows
     private readonly Dictionary<(StorageRetention Record, MirBody Body, long View, SourceRef Site), (ulong Proven, ulong Undecided)> solved = new();
     private int[] argValues = []; // A Call's operand values by position (Input), the callee operand's at call.Count.
     private int[] argReferents = []; // Beside argValues: each input's referent (MirBorrows.Values' Referent), formed at its first Value-less read, or Unread.
-    private bool limit; // Whether the replay's Call at the location has a record's input past the mask (R4-M154), read and reset by Check.
+    private bool limit; // Whether the replay's Call at the location has a record's input past the mask (R4-M154), or a drop it runs an Unsupported retention, read and reset by Check.
     private bool deep; // Whether that store is undecided past a walk's bound (R4-M153), read and reset by Check.
     private ulong reachedVersion; // The program version whose case Types the entry memo answers.
 
@@ -98,7 +98,7 @@ internal sealed partial class MirBorrows
         for (var p = 0; p <= call.Count; p++)
         {
             var kind = this.resultKinds[p];
-            result = kind == RetentionKind.None ? result : this.sets.Union(result, this.Retained(state, this.Input(call, p), p, kind));
+            result = kind == RetentionKind.None ? result : this.sets.Union(result, this.Handed(call, p, CallRetention.ResultOutput, this.Retained(state, this.Input(call, p), p, kind)));
         }
 
         if (this.writeCount > 0 && this.planned is { Writes.IsEmpty: false } writing)
@@ -131,6 +131,8 @@ internal sealed partial class MirBorrows
 
         // The Call's last reader of `sourceSlots`: Store's write slot update (MirBorrows.Holders' WriteStored) reruns KeepsSourced, which
         // refills them, so every step that reads them (Keep's Deliver, Destroying's) comes before it.
+        result = this.Loosened(result); // What the callee gives is read by its record: MirBorrows.Inputs.
+        this.Given(state, call.Place, result, null);
         this.Store(state, call.Place, result, 0, issue: false);
     }
 
@@ -163,17 +165,21 @@ internal sealed partial class MirBorrows
     private void Deliver(ulong[] state, in MirTerminator call, OutputRetention written, BoundType? receiving, int through)
     {
         var sourced = this.writeCount > 0 ? this.Sourcing(written) : 0;
+        var (delivered, escaped) = (0, false);
         for (var t = 0; t < this.targets.Count; t++)
         {
             var target = this.targets[t];
             var value = this.Arrive(target, receiving, whole: false, through, this.Received(state, call, written, target));
-            value = target == Escaped ? value : this.sets.Union(value, this.unformedSet); // W writes exposed holders and E only (Written).
+            (delivered, escaped) = (this.carried > 0 ? this.sets.Union(delivered, value) : 0, escaped || target == Escaped);
+            value = target == Escaped ? this.Landed(target, through, value) : this.sets.Union(value, this.unformedSet); // W writes exposed holders and E only (Written).
             this.AddSlot(target, value, 0, JoinedThrough, issue: false);
             if (sourced != 0 && this.slotWrites[target] >= 0)
             {
                 this.AddSlot(this.slotWrites[target], sourced, 0, Joined, issue: false); // Its write slot (MirBorrows.Holders' WriteSlots).
             }
         }
+
+        this.Delivered(state, through, delivered, receiving, escaped); // Into the marked inputs' storage (MirBorrows.Inputs).
     }
 
     // What an output's store may put in a Loan-free Case payload: the values of the inputs at the call's source slots (MirBorrows.Holders'
@@ -200,11 +206,11 @@ internal sealed partial class MirBorrows
         var via = this.writingVia[target];
         var own = (via & ViaRoot) != 0 ? written.Own : null;
         var past = target == Escaped || (via & ViaPast) != 0 ? this.PastEntry(written, target) : null;
-        return this.sets.Union(this.RecordValue(state, call, own), this.RecordValue(state, call, past));
+        return this.sets.Union(this.RecordValue(state, call, own, written.Output), this.RecordValue(state, call, past, written.Output));
     }
 
     // What one record stores: each input's value by its kinds, its pairs judged (Solved); none for no record.
-    private int RecordValue(ulong[] state, in MirTerminator call, StorageRetention? record)
+    private int RecordValue(ulong[] state, in MirTerminator call, StorageRetention? record, int output)
     {
         var value = 0;
         var proven = record is null ? 0 : this.Solved(state, call, record);
@@ -213,7 +219,7 @@ internal sealed partial class MirBorrows
             var kind = Proven(record.Kinds[i], proven, i);
             var operand = this.Input(call, this.slotPositions[i]);
             var position = this.slotPositions[i];
-            value = kind == RetentionKind.None ? value : this.sets.Union(value, this.Retained(state, operand, position, kind));
+            value = kind == RetentionKind.None ? value : this.sets.Union(value, this.Handed(call, position, output, this.Retained(state, operand, position, kind)));
         }
 
         return value;

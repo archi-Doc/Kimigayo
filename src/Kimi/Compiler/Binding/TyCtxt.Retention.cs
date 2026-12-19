@@ -8,7 +8,10 @@
 // A Closure callee's contract has its call receiver at input 0 (HasReceiverInput; SPEC 15.8.2, 7.7.3, DECISIONS R4-M148, Z4-M):
 // `R/Env during ρ`, R the receiver Env's Type admits (ClosureReceiverIn), `Env` by value under `owner/Self`, its `let` bindings never
 // written (D1), its environment written only by an exclusive R; every Closure part of an input is read as its body sees it, its
-// definition's environment under its closure context (ClosureEnvironment), one that does not substitute a CallRetention.Limit. A local
+// definition's environment under its closure context (ClosureEnvironment), one that does not substitute a CallRetention.Limit. A
+// Callable-bounded value's erased contract has its call receiver at input 0 too (BoundedReceiver; SPEC 8.10, 15.6.4; PLAN G2296): `R/F`,
+// R the layer the call acquires it in (F itself by value), without an Origin, unlike a requirement's `self` over an abstract Self, whose
+// Origin is per call. A local
 // region is one form in signature and environment; one with BU-127's solved value equals it, any other reaches the meet of its sources
 // (Binding.AddRegionMeet; DECISIONS: G570, PLAN G492-a (ii), the owner's O-422 (a)).
 // A destruction retains as a call of each `drop` it runs (SPEC 15.6.4, 16.3.1; DECISIONS BU-47): a `drop`'s contract has its destruction
@@ -28,7 +31,9 @@
 // the call writes retains in the storage holding it, never in every storage of the output; C-352);
 // CallRetention.Limit, a genuine limit only, where the contract or a Type its hold walk reaches has storage past Binding's limits (nested
 // past its depth bound, which a growing recursive Type of SPEC 15.3.5 always reaches; Binding.StorageOutcome.Limit) or the contract's
-// substitution does not complete (no reproducer); a Deep contract (CallRetention.IsDeep), its rows with a part past the bound beside
+// substitution does not complete (no reproducer); CallRetention.Unsupported, read as the Limit, where the computation read a Limited
+// premise table (Binding.PremiseClassesOf, past OriginsAsideBudget; DECISIONS R7-M306), A5's located Unsupported_Kd at the call; a
+// Deep contract (CallRetention.IsDeep), its rows with a part past the bound beside
 // them, where a walk over a contract Type leaves a finding undecided past its own bound and both a holder the rows name and the
 // finding's subject can carry a Loan or an address (Binding.Retention.cs, retentionPast; G408B-17, R4-M153's Join). Storage a Binding
 // failure left Rejected is no limit: its parts that do not substitute hold nothing and the rows that hold whatever they are stay (SPEC
@@ -47,9 +52,15 @@
 // pair, under which the input is Value, and A5 judges it with the caller's Origin classes. An erased callable, one whose implementation
 // the call cannot see (a Function Type value or a value of a Callable-bounded Type parameter, each callable its premises and inputs hand
 // its body: a Callable bound, a requirement of a Contract premise, a Function part of an input; a requirement called on an abstract Self,
-// a virtual or overriding function called on an abstract declaring Type), is read as its erased signature (Binding.ErasedSignature, the
-// signature with the Binder of its per-call Origins): compared under premises no view reads, it relates each fixed Origin of an input to
-// each fixed Origin of an output, an abstract carrier's hidden Origins among them (owner decision 2026-10-17, DECISIONS R4-M52, R4-M154).
+// a virtual or overriding function called on an abstract declaring Type), is read as its erased signature (the signature with the Binder
+// of its per-call Origins; Binding.HandedCallable for a handed one): compared under premises no view reads, it relates each fixed Origin
+// of an input to each fixed Origin of an output, an abstract carrier's hidden Origins among them (owner decision 2026-10-17, DECISIONS
+// R4-M52, R4-M154),
+// and a requirement's, accessor's or virtual's own clauses relate what they state (PLAN G2278); where an output names a per-call Origin, all
+// but a virtual relate the fixed Origins of their inputs to each other too (Binding.JoinLent): a virtual's retention is the original's
+// signature at the receiver's static Type (O-845 (2)), since an override that makes two of its declaring Type's arguments one runs only
+// behind a view at its base clause's arguments, all `static` (SPEC 15.8.1), which a struct's variance keeps exact (SPEC 15.3.5, Virtual
+// slots), and at `static` no argument carries a Loan of the calling body: no `uniq` has that Origin (SPEC 15.2.3).
 // An unproven absence of retention is a row. Raw layers (SPEC 5.7 Calls, 15.6.4; D6, D10, D15; DECISIONS BU-24, R4-M116): a raw layer
 // stating no Origin is no borrow (SPEC 15.6.4): in an input nothing past it gives a row, and in an output no storage past it is
 // retained; a result or storage holds a value through a raw layer only at an owning raw layer's pointee (`during self` content).
@@ -144,23 +155,33 @@ internal sealed class StorageRetention(RetentionKind[] kinds, (int Input, BoundO
     /// <summary>Whether this storage may hold an input, by any kind or under a condition.</summary>
     /// <param name="input">The input slot.</param>
     /// <returns>Whether a row names it.</returns>
-    internal bool Holds(int input)
-    {
-        if ((uint)input < (uint)this.kinds.Length && this.kinds[input] != RetentionKind.None)
-        {
-            return true;
-        }
+    internal bool Holds(int input) => this.At(input) is not (RetentionKind.None, false);
 
+    /// <summary>How this storage holds an input: its unconditioned kinds (<see cref="Kinds"/>), and whether a pair row names it, under whose
+    /// condition alone it is Value.</summary>
+    /// <param name="input">The input slot.</param>
+    /// <returns>The kinds and whether a pair names the input.</returns>
+    internal (RetentionKind Kinds, bool Paired) At(int input)
+    {
+        var paired = false;
         foreach (var pair in this.pairs)
         {
-            if (pair.Input == input)
-            {
-                return true;
-            }
+            paired |= pair.Input == input;
         }
 
-        return false;
+        return ((uint)input < (uint)this.kinds.Length ? this.kinds[input] : RetentionKind.None, paired);
     }
+
+    /// <summary>Whether another storage's record has the same rows (<see cref="CallRetention.Same"/>).</summary>
+    /// <param name="other">The other record.</param>
+    /// <returns>Whether kinds, pairs and untie are equal.</returns>
+    internal bool Same(StorageRetention other)
+        => this.kinds.AsSpan().SequenceEqual(other.kinds) && this.pairs.AsSpan().SequenceEqual(other.pairs) && this.Untie == other.Untie;
+
+    /// <summary>These rows with a row-less input 0 before the inputs (<see cref="CallRetention.WithReceiverInput"/>).</summary>
+    /// <returns>The rows, each input one slot later.</returns>
+    internal StorageRetention WithReceiverInput()
+        => new(this.kinds.Length == 0 ? [] : [RetentionKind.None, .. this.kinds], [.. this.pairs.Select(static pair => pair with { Input = pair.Input + 1 })], this.Untie);
 }
 
 /// <summary>What a call may retain in the storage it may write through one input (<see cref="Output"/>; DECISIONS R4-M154): its root
@@ -175,9 +196,11 @@ internal sealed class StorageRetention(RetentionKind[] kinds, (int Input, BoundO
 /// an instantiated Type's are one entry only where the call's Subst names the callee's own Types (a self-recursive generic call, a
 /// Closure or a nested function inside the callee): the Types are then one and their rows are joined. <see cref="Handed"/>: where
 /// <see cref="Kept"/> is not null, the kept Types this output's walk meets that a callable the callee's declaration hands its body
-/// writes (SPEC 15.6.4 "through its result or its writes"; PLAN G935, C-370, the owner's O-398 (a)). Immutable.</summary>
-internal sealed class OutputRetention(int output, StorageRetention own, (BoundType? Type, StorageRetention Retention)[] reached, StorageRetention all, FunctionKoto? kept, BoundType[] handed)
+/// writes (SPEC 15.6.4 "through its result or its writes"; PLAN G935, C-370, the owner's O-398 (a)). <see cref="OwnTypes"/>: the Types
+/// of the Own roots, where <see cref="Own"/> lies. Immutable.</summary>
+internal sealed class OutputRetention(int output, StorageRetention own, BoundType[] ownTypes, (BoundType? Type, StorageRetention Retention)[] reached, StorageRetention all, FunctionKoto? kept, BoundType[] handed)
 {
+    private readonly BoundType[] ownTypes = ownTypes;
     private readonly (BoundType? Type, StorageRetention Retention)[] reached = reached;
     private readonly BoundType[] handed = handed;
 
@@ -199,9 +222,46 @@ internal sealed class OutputRetention(int output, StorageRetention own, (BoundTy
 
     internal StorageRetention Own { get; } = own;
 
+    /// <summary>Gets the Types (Origins erased, named as a Reached entry's) at which the output's walk entered its root storage: each
+    /// referent past the first exclusive layers met through parts held by value, so a written value of <see cref="Own"/> lies there
+    /// (Binding's WrittenValues places it by these Types, as a Reached entry). Empty where the walk entered no Own root.</summary>
+    internal ReadOnlySpan<BoundType> OwnTypes => this.ownTypes;
+
     internal ReadOnlySpan<(BoundType? Type, StorageRetention Retention)> Reached => this.reached;
 
     internal StorageRetention All { get; } = all;
+
+    /// <summary>Whether another output's record has the same rows (<see cref="CallRetention.Same"/>): its output, kept function, storages
+    /// by entry and kept Types.</summary>
+    /// <param name="other">The other record.</param>
+    /// <returns>Whether every part is the same.</returns>
+    internal bool Same(OutputRetention other)
+    {
+        if (this.Output != other.Output || !ReferenceEquals(this.Kept, other.Kept) || !this.Own.Same(other.Own) || !this.All.Same(other.All))
+        {
+            return false;
+        }
+
+        if (this.reached.Length != other.reached.Length || !this.handed.AsSpan().SequenceEqual(other.handed) || !this.ownTypes.AsSpan().SequenceEqual(other.ownTypes))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < this.reached.Length; i++)
+        {
+            if (!ReferenceEquals(this.reached[i].Type, other.reached[i].Type) || !this.reached[i].Retention.Same(other.reached[i].Retention))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>This output one slot later, its storages' rows too (<see cref="CallRetention.WithReceiverInput"/>).</summary>
+    /// <returns>The output with a row-less input 0.</returns>
+    internal OutputRetention WithReceiverInput()
+        => new(this.Output + 1, this.Own.WithReceiverInput(), this.ownTypes, [.. this.reached.Select(static entry => (entry.Type, entry.Retention.WithReceiverInput()))], this.All.WithReceiverInput(), this.Kept, this.handed);
 }
 
 /// <summary>A call's retention: what its result retains (<see cref="Result"/>), what the storage it may write through each input
@@ -217,15 +277,27 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
 
     /// <summary>A genuine limit: the retention of a call whose contract, or a Type its hold walk reaches, has storage past Binding's limits
     /// under its Subst (nested past its depth bound, which a growing recursive Type of SPEC 15.3.5 always reaches), as A4's effects take
-    /// it: nothing is computed, and A5 records a located Unsupported_Kd at the call. Storage a Binding failure left Rejected is not a Limit
-    /// (DECISIONS BU-36). Reading its Result, Writes or ReferentStores is a broken contract.</summary>
+    /// it: nothing is computed, and A5 records the depth limit (OwnershipDepthLimit_Kd) at the call. Storage a Binding failure left
+    /// Rejected is not a Limit (DECISIONS BU-36). Reading its Result, Writes or ReferentStores is a broken contract.</summary>
     internal static readonly CallRetention Limit = new(null, [], [], composes: true, deep: false);
+
+    /// <summary>The retention of a call whose computation read a Limited premise table (Binding.PremiseClassesOf; F's ruling 10, DECISIONS
+    /// R7-M306: a limit never decides retention): nothing is computed and A5 records a located Unsupported_Kd at the call. Every other
+    /// reader reads it as the <see cref="Limit"/> (<see cref="IsLimit"/>).</summary>
+    internal static readonly CallRetention Unsupported = new(null, [], [], composes: true, deep: false);
+
+    /// <summary>The record of a call that keeps nothing: no rows, composing, not Deep (SPEC 15.6.4; PLAN G2301). The least record, where
+    /// TyCtxt.Record's fixpoint starts each record of a strongly connected set (its Approximation); a reader cannot tell it from a computed
+    /// record that keeps nothing (<see cref="Keeps"/> is false for every input).</summary>
+    internal static readonly CallRetention None = new(new([], [], RetentionUntie.None), [], [], composes: true, deep: false);
 
     private readonly StorageRetention? result = result;
     private readonly OutputRetention[] writes = writes;
     private readonly int[] referentStores = referentStores;
 
     internal bool IsLimit => this.result is null;
+
+    internal bool IsUnsupported => ReferenceEquals(this, Unsupported);
 
     /// <summary>Gets a value indicating whether a part of the contract lies past a walk's bound beside its rows (G408B-17): a finding a
     /// retention walk left undecided there where both a holder the rows name and the finding's subject can carry a Loan or an address
@@ -283,4 +355,70 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     /// element through a view (KimiLibraryShapeTest pins the operations this covers; DECISIONS BU-42).</summary>
     internal ReadOnlySpan<int> ReferentStores
         => this.result is null ? throw new InvalidOperationException("The Limit retention has no ReferentStores.") : this.referentStores;
+
+    /// <summary>Whether another record has the same rows, compared by its parts (TyCtxt.Record's rounds: each computation makes a new
+    /// record): the result, the writes, the referent stores, Composes and Deep; a record without a result (the Limit, the Unsupported
+    /// record) only as itself.</summary>
+    /// <param name="other">The other record.</param>
+    /// <returns>Whether the rows are equal.</returns>
+    internal bool Same(CallRetention other)
+    {
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        if (this.result is null || other.result is null || !this.result.Same(other.result) || this.writes.Length != other.writes.Length)
+        {
+            return false;
+        }
+
+        if (!this.referentStores.AsSpan().SequenceEqual(other.referentStores) || this.Composes != other.Composes || this.IsDeep != other.IsDeep)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < this.writes.Length; i++)
+        {
+            if (!this.writes[i].Same(other.writes[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>How an output holds an input: the result's record, or the Own and All rows of the write at the output, as
+    /// <see cref="Keeps"/> reads them, joined; nothing where the call writes none. The Limit is read by no caller.</summary>
+    /// <param name="input">The input slot.</param>
+    /// <param name="output"><see cref="ResultOutput"/> or the written input's slot.</param>
+    /// <returns>The unconditioned kinds, and whether a pair row names the input there.</returns>
+    internal (RetentionKind Kinds, bool Paired) At(int input, int output)
+    {
+        if (output == ResultOutput)
+        {
+            return this.Result.At(input);
+        }
+
+        foreach (var written in this.Writes)
+        {
+            if (written.Output == output)
+            {
+                var (own, all) = (written.Own.At(input), written.All.At(input));
+                return (own.Kinds | all.Kinds, own.Paired || all.Paired);
+            }
+        }
+
+        return (RetentionKind.None, false);
+    }
+
+    /// <summary>This record with a row-less call receiver input at 0, every input one slot later (SPEC 8.10, 15.6.4; design-t 13.2): the
+    /// record of a callable value whose own call has no receiver input (a Function value, whose environment is Owned and keeps nothing; a
+    /// function item, which has none) where a Callable bound hands it, whose entry numbers the bound's receiver at input 0
+    /// (TyCtxt.RecordOf). The Limit and the Unsupported record stay themselves.</summary>
+    /// <returns>The record in the bound's numbering.</returns>
+    internal CallRetention WithReceiverInput()
+        => this.result is null ? this
+            : new(this.result.WithReceiverInput(), [.. this.writes.Select(static written => written.WithReceiverInput())], [.. this.referentStores.Select(static store => store + 1)], this.Composes, this.IsDeep);
 }

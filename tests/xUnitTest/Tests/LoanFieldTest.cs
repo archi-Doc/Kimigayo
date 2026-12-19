@@ -6,7 +6,7 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 15.3.5: Kimi.Loan<T> is a zero-sized struct over a complete ref, uniq, objref or objuniq borrow Type. A Loan<T> Field is
-// analyzed as storing a T, so the slot it uses keeps that borrow's Loan requirement and is not a Phantom Origin; it is Copy exactly
+// analyzed as storing a T, so the slot it uses takes its variance from it and is not a Phantom Origin; it is Copy exactly
 // when T is Copy, has no address and grants no access.
 public class LoanFieldTest
 {
@@ -123,8 +123,8 @@ public class LoanFieldTest
     // SPEC 15.3.5, 15.6 (DECISIONS BU-44): a holder keeps the Loan of a slot only a conditional pair slot uses as its instance's case
     // requires it: none in an owner case, also of `s is owner` and of a nested `Inner<i32>`, so `y` is written while `h` is live; shared
     // in a `ref` case, which a write conflicts with, and exclusive in a `uniq` case, which a read conflicts with, `s is uniq`'s included.
-    // The `uniq` case keeps its own argument's Loan only, so with `k: ref/i32` the holder keeps `y`'s shared Loan: a read of `y` while `h`
-    // is live is accepted and a write conflicts.
+    // With `k: ref/i32` the `uniq` case keeps no Loan of `y`: no exclusive borrow is formed through a shared one, and naming its Origin keeps
+    // none (SPEC 15.6.4; owner O-843 (A)), so `y` is read and written while `h` is live.
     [Theory]
     [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "func make(r: ref/i32) -> Holder<i32> during r => $abort(\"x\")\nfunc use(h: ref/Holder<i32>) => ()\n", "y@ref", "y = 3", null)]
     [InlineData("struct V<s/T> {a}\n    s is owner\n    public let item: s/T during a\nfunc make(k: ref/i32) -> V<i32> during k => $abort(\"x\")\nfunc use(h: ref/V<i32>) => ()\n", "y@ref", "y = 3", null)]
@@ -154,19 +154,21 @@ public class LoanFieldTest
         "let z = y",
         nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData(UniqSlotSharedK, "x@uniq, y@ref", "let z = y", null)]
-    [InlineData(UniqSlotSharedK, "x@uniq, y@ref", "y = 3", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData(UniqSlotSharedK, "x@uniq, y@ref", "y = 3", null)]
     public void AConditionalSlotKeepsTheLoanOfItsCase(string declarations, string arguments, string access, string? code)
         => AssertLoans(declarations, arguments, access, code);
 
-    // SPEC 15.3.5, 15.6: a concrete `uniq/i32` Field keeps its own argument's Loan only, so with `k: ref/i32` the holder keeps `y`'s
-    // shared Loan, as the conditional slot's `uniq` case does: a read of `y` while `h` is live is accepted and a write conflicts.
+    // SPEC 15.3.5, 15.6.4: a concrete `uniq/i32` Field keeps the Loan of an argument that can lend it, as the conditional slot's `uniq` case
+    // does: none of `k: ref/i32`, whose Origin alone the holder names (owner O-843 (A)), and the exclusive one of `k: uniq/i32`.
     [Theory]
-    [InlineData("let z = y", null)]
-    [InlineData("y = 3", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
-    public void AUniqFieldKeepsOnlyItsOwnArgumentsLoan(string access, string? code)
+    [InlineData("ref", "let z = y", null)]
+    [InlineData("ref", "y = 3", null)]
+    [InlineData("uniq", "let z = y", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("uniq", "y = 3", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    public void AUniqFieldKeepsOnlyItsOwnArgumentsLoan(string lender, string access, string? code)
         => AssertLoans(
-            "struct Holder {a}\n    public let item: uniq/i32 during a\nfunc make(r: uniq/i32, k: ref/i32) -> Holder during k => $abort(\"x\")\nfunc use(h: ref/Holder) => ()\n",
-            "x@uniq, y@ref",
+            "struct Holder {a}\n    public let item: uniq/i32 during a\nfunc make(r: uniq/i32, k: " + lender + "/i32) -> Holder during k => $abort(\"x\")\nfunc use(h: ref/Holder) => ()\n",
+            "x@uniq, y@" + lender,
             access,
             code);
 

@@ -93,11 +93,11 @@ public sealed class BoundClosure
     // SPEC 15.6.5, 15.3.6, 8.15.2 (R7-O2 A1+A2; the owner's O-471 (a)): the regions the body carries, in turn included
     // (Binding.CarriedRegions), each once with the set of cases that carry it, the borrow patterns of WalkVarying (Binding.PatternsAbove's
     // bits): those cases are no up-set, so one Condition does not state them. Formed once no body is being bound and once per region-graph
-    // version (WalkVersion; -1 when not formed, reset with Carried when the literal is bound again); read by Binding.CarriedIn alone. MIR
-    // never reads it.
+    // version (WalkVersion; -1 when not formed, reset with Carried when the literal is bound again); read by Binding.CarriedIn and
+    // Binding.CarriedWalk. MIR never reads it.
     internal List<(BoundOrigin Region, ulong Cases)> Walk { get; } = new();
 
-    internal ulong WalkVarying { get; set; }
+    internal BorrowPattern WalkVarying { get; set; }
 
     internal int WalkVersion { get; set; } = -1;
 

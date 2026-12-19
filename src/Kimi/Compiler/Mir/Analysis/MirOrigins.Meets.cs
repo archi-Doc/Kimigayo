@@ -5,9 +5,15 @@ namespace Kimi.Compiler.Mir;
 // MirOrigins' meet law at a shorter end (SPEC 15.3.6: `(a and b) outlives c` exactly when `a outlives c` and `b outlives c`), the last step
 // of ClassEdges, so that Judge's chains and Outlives' walks both read its edges.
 // - Responsibility: for each non-Fixed meet m = o1 and ... and on and each class edge u -> m whose tail is not one of m's operands, an edge
-//   u -> (g1 and ... and gn) at that edge's site and row for each choice of one bound gi per operand, judged as any edge into a Fixed node.
+//   u -> (g1 and ... and gn) at that edge's site and row for each choice of one bound gi per operand, judged as any edge into a Fixed node;
+//   first, the same in-edge into m read, m with each region it names read as its candidate in the class's case (TyCtxt.ReadMeet; SPEC
+//   15.3.6, 15.6.5, the owner's O-728 (A); PLAN G1975), a Fixed node judged as any derived edge, a meet with a region left closed below,
+//   none where one non-Fixed operand is left alone (what outlives a meet bounds no operand of it: SPEC 15.3.6, a variable left out of a
+//   candidate "stays an operand of a meet that names it"; M's g2267 m-q13 8); and likewise each in-edge into a region whose value left a bound out
+//   (ReadsShorter; PLAN G2297, G2267), a meet of one, but from a node with that same reading, whose own in-edges are related to it.
 // - Inputs: the class's row and containment edges (classEdges); the C1-F4 view's atoms, a meet's operands as the view holds them
-//   (TyCtxt.MeetOperand) and a choice's canonical meet by TyCtxt.MeetAtom (a Fixed atom of the body's table).
+//   (TyCtxt.MeetOperand), a choice's canonical meet by TyCtxt.MeetAtom (a Fixed atom of the body's table) and a read meet by
+//   TyCtxt.ReadMeet, in the class's borrow binders.
 // - Outputs: the derived edges, appended to classEdges by meet in the order the meets first keep a bound, then by in-edge and bound; and
 //   meetWords, the words the choices and derived edges add to the class's arena (D20).
 // - Invariants: an operand's bounds are the operand when it is Fixed, else each Fixed node its walk over the class's edges meets (never
@@ -30,6 +36,7 @@ internal sealed partial class MirOrigins
     private int[] lawOut = [];
     private int[] lawInStart = [];
     private int[] lawIn = [];
+    private bool[] lawShorter = []; // Per node before the law: whether its value may be no end of its in-edges (TyCtxt.ReadsShorter).
     private int lawNodes; // The nodes before the law; a canonical meet it adds is Fixed and on no edge it walks.
     private int[] operandAt = []; // Per meet: where its operand nodes start in operandNodes (-1: not named yet).
     private int[] operandNodes = [];
@@ -52,15 +59,18 @@ internal sealed partial class MirOrigins
     private int[] digits = [];
     private long meetWords;
 
-    // The meet law over the class's edges formed so far (ClassEdges); false when its words are over the limit (D20).
-    private bool MeetLaw()
+    // The meet law over the class's edges formed so far (ClassEdges), in the class's borrow binders; false when its words are over the
+    // limit (D20).
+    private bool MeetLaw(BorrowPattern borrows)
     {
-        var (nodes, count) = (this.slice.Atoms.Count, this.classEdgeCount);
+        var nodes = this.slice.Atoms.Count;
         (this.lawNodes, this.meetWords) = (nodes, 0);
         var any = false;
-        for (var v = 0; v < nodes && !any; v++)
+        MirDataflow.Grow(ref this.lawShorter, nodes);
+        for (var v = 0; v < nodes; v++)
         {
-            any = this.IsMeet(v);
+            this.lawShorter[v] = this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed && types.ReadsShorter(this.slice.Atoms[v].Atom);
+            any |= this.lawShorter[v] || this.IsMeet(v);
         }
 
         if (!any)
@@ -68,6 +78,23 @@ internal sealed partial class MirOrigins
             return true;
         }
 
+        // A read meet is interned before the law takes its nodes, so one with a region left (none there) is closed below as any meet; a read
+        // that is one of the meet's operands, not Fixed, relates nothing.
+        this.ResetLaw(nodes);
+        for (int e = 0, formed = this.classEdgeCount; e < formed; e++)
+        {
+            var edge = this.classEdges[e];
+            var meet = this.IsMeet(edge.Head);
+            if ((meet ? !this.OperandEdge(edge) : this.lawShorter[edge.Head]) && types.ReadMeet(this.key, edge.Head, borrows, this.valueBinders, edge.Site) is var read && read != edge.Head &&
+                (meet ? this.ClassKind(read, this.formedClass) == OriginAtomKind.Fixed || !this.OperandOf(edge.Head, read, edge.Site)
+                    : types.ReadMeet(this.key, edge.Tail, borrows, this.valueBinders, edge.Site) != read))
+            {
+                this.Related(edge.Tail, read, edge.Site, edge.Row);
+            }
+        }
+
+        var count = this.classEdgeCount;
+        (nodes, this.lawNodes) = (this.slice.Atoms.Count, this.slice.Atoms.Count);
         MirDataflow.Grow(ref this.lawTails, count);
         MirDataflow.Grow(ref this.lawHeads, count);
         for (var e = 0; e < count; e++)
@@ -202,7 +229,7 @@ internal sealed partial class MirOrigins
         MirDataflow.Grow(ref this.reachQueue, this.lawNodes);
         var stamp = ++this.reachStamp;
         var depth = 0;
-        if (atoms[start].Kind == OriginAtomKind.Fixed)
+        if (this.ClassKind(start, this.formedClass) == OriginAtomKind.Fixed)
         {
             return this.Found(start, stamp, found);
         }
@@ -220,7 +247,7 @@ internal sealed partial class MirOrigins
                     continue;
                 }
 
-                if (atoms[edge.Head].Kind == OriginAtomKind.Fixed)
+                if (this.ClassKind(edge.Head, this.formedClass) == OriginAtomKind.Fixed)
                 {
                     found = this.Found(edge.Head, stamp, found);
                     continue;
@@ -335,15 +362,13 @@ internal sealed partial class MirOrigins
     }
 
     // Whether an edge is an operand's into its own meet (`o outlives (o and ...)`, a fact that bounds nothing).
-    private bool OperandEdge(in ClassEdge edge)
-    {
-        if (!this.IsMeet(edge.Head))
-        {
-            return false;
-        }
+    private bool OperandEdge(in ClassEdge edge) => this.IsMeet(edge.Head) && this.OperandOf(edge.Head, edge.Tail, edge.Site);
 
-        var at = this.Operands(edge.Head, edge.Site);
-        return this.operandNodes.AsSpan(at, this.MeetOperands(edge.Head)).Contains(edge.Tail);
+    // Whether `node` is an operand of the meet m (Operands first: it may grow operandNodes).
+    private bool OperandOf(int m, int node, SourceRef site)
+    {
+        var at = this.Operands(m, site);
+        return this.operandNodes.AsSpan(at, this.MeetOperands(m)).Contains(node);
     }
 
     // A meet's operand nodes, named once (as the view holds them, TyCtxt.MeetOperand); where they start in operandNodes.
@@ -365,5 +390,5 @@ internal sealed partial class MirOrigins
 
     // A non-Fixed meet the law closes: an Inferred or Dependent meet node before the law.
     private bool IsMeet(int v)
-        => v < this.lawNodes && this.slice.Atoms[v] is { Atom.Kind: OriginKind.Intersection, Kind: not OriginAtomKind.Fixed };
+        => v < this.lawNodes && this.slice.Atoms[v].Atom.Kind == OriginKind.Intersection && this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed;
 }

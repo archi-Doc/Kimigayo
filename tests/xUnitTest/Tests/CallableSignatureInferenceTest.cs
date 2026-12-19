@@ -121,6 +121,21 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         Assert.Contains("(i32) -> R", error.Note, StringComparison.Ordinal);
     }
 
+    // SPEC 10.5.2, 10.8: a misfit's record says what the candidate requires of the argument; the argument's own call signature shapes no
+    // part of that requirement, after the misfit or before it.
+    [Theory]
+    [InlineData("(p: i32) -> i32 => p", "(i64) -> T")]
+    [InlineData("(p: i32, q: i32) -> () => ()", "(i64, T) -> ()")]
+    [InlineData("(p: i32, q: i32) -> () => ()", "(T, i64) -> ()")]
+    public void AMisfittingSignatureShapesNoRequirement(string argument, string required)
+    {
+        var c = MinimalEmissionTest.Analyze($"func h{argument}\nfunc f<T, F>(g: F) -> T\n    F is Callable<{required}>\n    return $abort(\"no\")\nlet r = f(h)");
+        c.Binding.ReportDiagnostics();
+        var error = Assert.Single(TestDiagnostics.Of(c));
+        Assert.Equal("NoApplicableOverload_Kd", error.Code);
+        Assert.Contains("the candidate requires " + required + " from", error.Note, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -463,7 +478,9 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
             "func h(p: ref/i32, q: ref/i32) -> ref/i32 during q => make(p, pick)\npublic func main() -> ()\n    Console.writeLine(\"\\(g()@follow)\")\n";
         var rejected = DiagnosticCorpus.Check(escape);
         Assert.False(rejected.Accepted);
-        Assert.Equal(["pick", "pick"], rejected.Diagnostics.Select(x => Text(escape, x.Span)));
+        // SPEC 10.8 sentence 2 (O-854 (I); PLAN G2342): pick's instantiation bounds T by x, so each failure is the call's relation (local@ref
+        // outlives static, refuted; p outlives q, unproven), and pick's contract then fits: a record moved from the argument to the call.
+        Assert.Equal(["make(local@ref, pick)", "make(p, pick)"], rejected.Diagnostics.Select(x => Text(escape, x.Span)));
     }
 
     // Rows as CompilationTestHelper.AssertRecordsAtLines reads them: (unit, form, program, records), the verdict from SPEC. A unit other than

@@ -71,6 +71,8 @@ public sealed partial class Binding
         private bool closed; // Close ended: the congruence index holds the final partition (ClassOf reads it)
         private int reading; // Same's meets in progress: they ask the attribute domains, which read no identity, so nothing reopens the table
         private int restTest = -1; // the projection node RestingPass tests (RestingClass records it as a reader), else -1
+        private IdentityClasses? aside; // OriginsAside's table, reused
+        private bool setAside; // whether it is this closed table's (Open clears it)
 
         internal byte Worst { get; private set; }
 
@@ -81,6 +83,8 @@ public sealed partial class Binding
         internal bool Final => !this.provisional;
 
         internal int Work { get; private set; }
+
+        internal int Nodes => this.types.Count; // OriginsAsideBudget's count (Binding.AddSuppliedPremises)
 
         // G1406-11 C-a: whether this is a Limited reading's table (R(A), Binding.ReadingOf, its one writer by MarkLimited: a closure past
         // the bound, an asked part ContractTypes' closed read left unresolved past the limit (Binding.CloseAsked; O-639 (e) A2), or a head's
@@ -103,7 +107,7 @@ public sealed partial class Binding
         // SPEC 8.2.3's Refuted at known heads (G1406-26 D1): whether `a` and `b` differ at a corresponding position where both heads are
         // known, which no premise can change (a premise joining them is itself an erroneous class, IdentityPremiseErrorRead), so such an
         // answer reads no class and no closure (8.3.3: it depends on no limited analysis). An abstract Type, a pair layer or an open
-        // position decides nothing here; SameHead reads no length arguments.
+        // position decides nothing here.
         internal static bool Distinct(TyCtxt types, BoundType a, BoundType b)
         {
             if (ReferenceEquals(a, b) || !Known(a) || !Known(b))
@@ -214,6 +218,7 @@ public sealed partial class Binding
             this.familyMembers.Clear();
             this.applied.Clear();
             this.closed = false;
+            this.setAside = false;
             this.order.Clear();
             this.low.Clear();
             this.component.Clear();
@@ -246,11 +251,8 @@ public sealed partial class Binding
 
         // The one finality rule (W7): a class is final unless one of its meets rests on an Origin "no" from incomplete declarations or an
         // unrentable premise environment.
-        internal bool Failed(BoundType type) => this.FinalState(type) != One;
-
-        // The state of a Type's final class; One for a Type in no class or in a provisional one (read by Failed and ClassOmits).
-        internal byte FinalState(BoundType type)
-            => this.ClassOf(type) is var root && root >= 0 && !this.incompleteClass[root] ? this.state[root] : One;
+        internal bool Failed(BoundType type)
+            => this.ClassOf(type) is var root && root >= 0 && this.state[root] != One && !this.incompleteClass[root];
 
         // The members of a Type's class in index order, appended to `into`, where the class is final and One (Same's condition: an
         // erroneous or provisional class fixes no form); nothing for a Type outside the classes (PLAN G823's key walk reads them).
@@ -533,7 +535,7 @@ public sealed partial class Binding
         // (R7-C2c2 c2-4); one class is no difference; an abstract Type (IsAbstractType) differs only as
         // a proper part; two constructors differ where their meet conflicts or a pair of their parts differs, or as a proper part.
         // The meet is the premises' own: a Function pair's quantification structure is a compared attribute (Correspond), while an
-        // attribute's Unproven (Origins whose agreement is not proven) decides nothing. Limit: SameHead reads no length arguments.
+        // attribute's Unproven (Origins or lengths whose agreement is not proven) decides nothing.
         internal bool Refuted(BoundType a, BoundType b)
         {
             (a, b) = (this.Applied(this.Target(a)), this.Applied(this.Target(b))); // R7-C3: a family application reads as its instance
@@ -578,27 +580,10 @@ public sealed partial class Binding
         {
             do
             {
-                for (var i = 0; i < this.pending.Count; i++)
-                {
-                    this.Union(this.pending[i].A, this.pending[i].B);
-                }
-
-                this.pending.Clear();
-                this.Congruence();
-                this.Members();
+                this.JoinPending();
                 this.BindingGrounds();
                 this.FamilyGrounds();
-                this.state.Clear();
-                this.decomposition.Clear();
-                for (var n = 0; n < this.types.Count; n++)
-                {
-                    this.state.Add(One);
-                }
-
-                for (var root = 0; root < this.types.Count; root++)
-                {
-                    this.MeetMembers(root);
-                }
+                this.MeetClasses();
             }
             while (this.pending.Count != 0);
 
@@ -637,6 +622,59 @@ public sealed partial class Binding
             }
 
             this.closed = true;
+        }
+
+        // SPEC 8.2.3, 15.6.4 (DECISIONS R7-M306): the classes of the view's whole premises with every Origin set aside: the least relation on
+        // erased Types (TyCtxt.Erase) that holds this base table's classes and every identity the view's Contract premises supply at any
+        // depth (Binding.AddSuppliedPremises), closed under replacement, decomposition and the binding grounds. Each step of a body is a
+        // consequence of those rows, so two Types a body can make one, through any spelling of its scope, are Same in it. It proves nothing,
+        // so no state is kept: a class in conflict holds in no instance, and any other error or limit, recorded where its premises stand,
+        // leaves its Types possibly one. Limited where the supply or a ground passed its bound. The premises once per table (Open clears it);
+        // `a` and `b` (erased) are added as nodes where they hold an abstract part (a node joins no two others) and the rounds run again
+        // where one is new, each linear in the nodes plus the class sizes' squares. Its one reader is Binding.PremiseClassesOf.
+        internal IdentityClasses OriginsAside(BoundType a, BoundType b)
+        {
+            var classes = this.aside ??= new IdentityClasses(binding);
+            var counted = this.setAside ? classes.Work : 0;
+            if (!this.setAside)
+            {
+                classes.Open(this.scope!);
+                classes.Limited = !binding.AddSuppliedPremises(this.scope!, classes);
+                for (var n = 0; n < this.types.Count; n++)
+                {
+                    classes.Premise(binding.types.Erase(this.types[n]), binding.types.Erase(this.types[this.Find(n)]), this.Completion);
+                }
+            }
+
+            foreach (var type in (ReadOnlySpan<BoundType>)[a, b])
+            {
+                if (type.HasAbstractPart)
+                {
+                    classes.Add(type);
+                }
+            }
+
+            if (classes.state.Count != classes.types.Count)
+            {
+                classes.closed = false;
+                classes.congruent.Clear();
+                do
+                {
+                    classes.JoinPending();
+                    classes.BindingGrounds();
+                    classes.MeetClasses();
+                }
+                while (classes.pending.Count != 0);
+
+                CollectionsMarshal.AsSpan(classes.state).Fill(One);
+                CollectionsMarshal.AsSpan(classes.incompleteClass).Fill(false);
+                classes.Limited |= classes.Cut;
+                classes.closed = true;
+                binding.IdentityClassWork += classes.Work - counted;
+            }
+
+            this.setAside = classes.Final;
+            return classes;
         }
 
         // R7-C3 (design §3 R1; SPEC 8.2.3 Projections, 8.5.4): a Contract binds a family "for every a" (Iterator's `LentItem(step) is
@@ -816,8 +854,7 @@ public sealed partial class Binding
         private static bool SameHead(TyCtxt types, BoundType x, BoundType y)
             => x.Kind == y.Kind && ReferenceEquals(x.Symbol, y.Symbol) && x.Semantics == y.Semantics && x.Components.Count == y.Components.Count &&
             types.SameContext(x, y) && (x.Kind != BoundTypeKind.Primitive || ReferenceEquals(x, y)) &&
-            x.OriginArguments.Count == y.OriginArguments.Count &&
-            (x.LengthExpression is not null || y.LengthExpression is not null || x.Length == y.Length);
+            x.OriginArguments.Count == y.OriginArguments.Count && LengthsAgree(x, y) != ConstraintProof.Refuted;
 
         // Whether `part` is `type` up to structure or is reached from it by steps into components, a pair layer's target included; an
         // abstract Type and a family end a route (ProperPart's walk).
@@ -940,6 +977,35 @@ public sealed partial class Binding
             }
 
             return false;
+        }
+
+        // A round's joins (Close, OriginsAside): every pending pair, then the congruent nodes; then each class's members.
+        private void JoinPending()
+        {
+            for (var i = 0; i < this.pending.Count; i++)
+            {
+                this.Union(this.pending[i].A, this.pending[i].B);
+            }
+
+            this.pending.Clear();
+            this.Congruence();
+            this.Members();
+        }
+
+        // A round's meets: every class's state, its constructor pairs' agreeing parts pending for the next round (MeetMembers).
+        private void MeetClasses()
+        {
+            this.state.Clear();
+            this.decomposition.Clear();
+            for (var n = 0; n < this.types.Count; n++)
+            {
+                this.state.Add(One);
+            }
+
+            for (var root = 0; root < this.types.Count; root++)
+            {
+                this.MeetMembers(root);
+            }
         }
 
         // The class's constructor pairs (an owner-only pair application is no constructor): an agreeing pair's parts join, and the state
@@ -1484,7 +1550,7 @@ public sealed partial class Binding
         private bool SameFamily(BoundType x, BoundType y)
         {
             if (x.Kind != y.Kind || !ReferenceEquals(x.Symbol, y.Symbol) || x.Components.Count != y.Components.Count || !ReferenceEquals(x.Origin, y.Origin) ||
-                !ReferenceEquals(x.LengthExpression, y.LengthExpression) || x.Length != y.Length || x.Semantics != y.Semantics ||
+                LengthsAgree(x, y) != ConstraintProof.Proven || x.Semantics != y.Semantics ||
                 !binding.types.SameContext(x, y) || x.OriginArguments.Count != y.OriginArguments.Count)
             {
                 return false;
@@ -1663,7 +1729,7 @@ public sealed partial class Binding
                 this.parts.Add((x.Components[i], y.Components[i]));
             }
 
-            var meet = ReferenceEquals(x.LengthExpression, y.LengthExpression) ? this.OriginMeet(x.Origin, y.Origin) : Unproven;
+            var meet = LengthsAgree(x, y) == ConstraintProof.Proven ? this.OriginMeet(x.Origin, y.Origin) : Unproven;
             var (left, right) = (binding.PartsOf(x).Origins, binding.PartsOf(y).Origins);
             for (var i = 0; i < left.Count && meet != Unproven; i++)
             {
@@ -1704,7 +1770,7 @@ public sealed partial class Binding
                 return Conflict;
             }
 
-            var meet = !ReferenceEquals(x.LengthExpression, y.LengthExpression) ? Unproven : this.SlotMeet(x, y);
+            var meet = LengthsAgree(x, y) != ConstraintProof.Proven ? Unproven : this.SlotMeet(x, y);
             var (left, right) = (binding.PartsOf(x).Origins, binding.PartsOf(y).Origins);
             for (var i = 0; i < left.Count && meet != Conflict; i++)
             {

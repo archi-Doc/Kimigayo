@@ -111,7 +111,7 @@ public sealed partial class Binding
             return type;
         }
 
-        if (classes.Member(type) is { } member && !this.OperandContexts(member).Unresolved)
+        if (this.MemberOf(type, classes) is { } member)
         {
             table = classes;
             return member;
@@ -120,6 +120,12 @@ public sealed partial class Binding
         this.ReadIdentityPremiseError(scope, type); // R7-C3 (F's C2 ruling 276 (4)): a Type of an erroneous class is a failed input
         return type;
     }
+
+    // MemberOf in a table already read (`classes`, none: no table), which asks no closure of `type`: its class's Member there where it
+    // stands for a Type (its operand contexts resolved), else null. Its readers: MemberOf, and WellFormedPremises' BoundSubject in the
+    // table a call's instance was formed in (ClassForm's `classes`; PLAN G2227).
+    private BoundType? MemberOf(BoundType type, IdentityClasses? classes)
+        => classes?.Member(type) is { } member && !this.OperandContexts(member).Unresolved ? member : null;
 
     // ClassForm (R7-C2c2 c2-4b; design R4.12, R4.12b, R4.12c with F's ruling 211; SPEC 8.2.3: "all Type checking in the scope treats
     // identical Types as one Type"; an abstract Type "takes the form its binding ... fixes").
@@ -138,7 +144,7 @@ public sealed partial class Binding
     //   gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
     //   bound-slot branch, in SlotFrame.View. (ii), a use's binding input: BindAndAdaptNode (the expected and the bound Type, BU-72),
     //   BindVariableCore, a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
-    //   PLAN G1240) and a join's common-Type sources (SelectCommonType's intake; the survey reads published Types; PLAN G1226). The
+    //   PLAN G1240) and a join's common-Type sources (SelectCommonType's intake; PLAN G1226). The
     //   inline walk (VisitInlineProjection, SPEC 6.2) reads a by-value projection's form in the walking node's scope, a judgment of that
     //   scope's storage (F's C2 ruling 304). (iii), a member step's receiver (SPEC 9.6; R7-N1 c-b): QualifierSelection's
     //   receiver Type, in the use's view, and EvaluateProjection's normal form, in the left evaluation's view (its kept layer); each form
@@ -148,7 +154,9 @@ public sealed partial class Binding
     //   which reached Type the walk walks, one per form in the callee's view; the form is the walk's set key only, so the walk skips
     //   same-form duplicates and the signatures Recurs leaves out for an identical Type. (vii), SPEC 8.5.5's evidence in a path's head
     //   (Binding.AssociatedInference's HeadForm, in the head the evidence is formed in; O-639 (e) AD): the extraction walk, InferredEvidence's
-    //   pairing and an inferred binding's stored representative (SameEvidence). J2, the
+    //   pairing and an inferred binding's stored representative (SameEvidence). (viii), SPEC 15.3.5's storage of a declaration
+    //   (Binding.SlotProperties: StoredForm; PLAN G2270), in the declaration's scope: the slot walks read each stored projection's form, a
+    //   Type parameter as written. J2, the
     //   identity proposition, reads the classes (IdentityProven, among
     //   others ResolveAssociated's candidate agreement), no form. Every comparison of identical Types whose inputs are formed is one of
     //   J1-J4; one input is not formed: an anonymous function's written header Types, which the unifier's decomposition, Infer's
@@ -184,17 +192,23 @@ public sealed partial class Binding
     //   never added as a site); no second comparison after a failed one, no mode or bool parameter, no per-form clause, no first-premise
     //   or premise-order choice. ClassForm does not read MemberOf's unresolved-operand gate: a fit compares Types, not closed worlds (N1).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion)
+    private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion) => this.ClassForm(type, scope, out completion, out _);
+
+    // ClassForm with `classes`, the table the form was read in (none where the Type stays as written: no abstract part, no identity premise
+    // or no table), in which a call's result premises read their subjects' Members (WellFormedPremises' input; PLAN G2227).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? classes)
     {
         completion = Completion.Complete;
-        return type.HasAbstractPart && HasTypeIdentity(scope) ? this.AbstractClassForm(type, scope, out completion) : type;
+        classes = null;
+        return type.HasAbstractPart && HasTypeIdentity(scope) ? this.AbstractClassForm(type, scope, out completion, out classes) : type;
     }
 
     // ClassForm past its inlined domain test (F's C2 ruling 317 (3)): a Type with an abstract part in a view with an identity premise,
     // in the view's classes.
-    private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion)
+    private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? classes)
     {
-        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
+        if ((classes = this.ClassesOf(scope, [type], out completion)) is null)
         {
             return type;
         }

@@ -24,7 +24,7 @@ namespace Kimi.Compiler;
 //   place it opens.
 // - Readers: JudgeOwn (FormPlaces: a join's root and its held joins) and FormRoot (FormPlaces: a collecting literal's root);
 //   WholeEvidence (PlaceType: IsWholeEvidence, SlotSolution.BindWholes) and a join's typed place beside an aggregate (PlaceType:
-//   FormPlaces, whose Standing its whole's root judges, or a decider where one judges the join's places: JudgedByDecider); a
+//   FormPlaces, whose Standing its whole's root judges, or a decider where one judges the join's places: AtClassifiedPosition); a
 //   position's kind (PositionKind) and FormPlaces (PositionType); the evidence walk's places at a call (AddPartsAt: Positions'
 //   AddEvidencePlace; SPEC 10.5.1 ¶2, PLAN G1841).
 // - Prohibitions: no fit, materialization, relation, record or binding here.

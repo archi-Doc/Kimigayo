@@ -60,6 +60,14 @@ public sealed class BoundContract
     /// ancestors or its associates' bound Contracts (SPEC 8.2.3's grounds; Binding.PublishIdentityClauses, once per pass).</summary>
     internal bool HoldsIdentity { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether a premise <c>A is K</c> supplies <c>A is Owned</c> in one step (SPEC 8.3.2 Contract
+    /// refinement, 8.7.1, 15.2.3; DECISIONS R7-M&lt;q&gt;): this Contract, or one of its Ancestors, is the library's Owned or holds a clause
+    /// whose supplied part is <c>Self is Owned</c> with the declaring Contract's own Self. Published once per pass by
+    /// Binding.PublishIdentityClauses, beside HoldsIdentity, with no round, before any supply or premise reader; its one reader is an
+    /// environment's Owned premise (Binding.AddConstraintPremises), which never asks the judge. It never reads a requirement member's
+    /// clause, a projection's or an argument's Constraint.</summary>
+    internal bool ImpliesOwned { get; set; }
+
     internal HashSet<BindingSymbol> Seen { get; } = new(ReferenceEqualityComparer.Instance);
 
     internal HashSet<BoundRequirement> SeenRequirements { get; } = new();
@@ -354,6 +362,9 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal List<BoundAssociatedTypeEvidence> InferenceStorage { get; } = new();
 
+    // SPEC 8.6.1, 15.3.3 (PLAN G2242): a declared path's published conditions, `Longer outlives Shorter` over its Type's own Origins (Binding.ConformanceConditions).
+    internal List<(BoundOrigin Longer, BoundOrigin Shorter)> OriginConditions { get; } = new();
+
     internal Koto Use { get; set; } = null!;
 
     internal bool Active { get; set; }
@@ -487,6 +498,7 @@ public sealed class BoundConformancePath : ICheckCause
         this.Needed = false;
         this.AssociatedStorage.Clear();
         this.InferenceStorage.Clear();
+        this.OriginConditions.Clear();
         this.RequirementMatches?.Clear();
         this.InferencePublished = false;
         if (this.AssociatedBindings is { } bindings)

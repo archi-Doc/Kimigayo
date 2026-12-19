@@ -351,8 +351,8 @@ public class InferenceSlotScalingTest
 
     // The n = 40 rows (SPEC 10.5.1: inner calls are never resolved once per outer candidate; 10.3): a nested call that waits is checked at the
     // Type its position gives, once, so the count of candidate evaluations at depth 10, 20 and 40 is linear: nested generic calls, an overloaded
-    // call at every level, and a join in every nested call. No public counter reads the join walks (PLAN G335), so jn pins the calls
-    // around its joins only. A unit other than guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and
+    // call at every level, and a join in every nested call. jn pins the calls around its joins; the join walks' own count is
+    // AJoinTreesAwaitedSourcesAreReadAtMostQuadraticallyInItsDepth's (AwaitSourceWork). A unit other than guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and
     // removes the marker. PrepareArgument reads a Call part's per-pass record before it probes (DECISIONS R7-M132), so each level is probed
     // once and bound again only by its completion at its Type.
     // G1128 (Q20; design R1.7, F's ruling 38): a slot's skeleton, its bindings' collection and the values' substitution decide each
@@ -430,6 +430,32 @@ public class InferenceSlotScalingTest
     {
         long[] work = [.. new[] { 10, 20, 40 }.Select(depth => Work(Bound(NestedArgument(form, depth))))];
         Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"{form} [{unit}]: work {string.Join(", ", work)}");
+    }
+
+    // R7-I2 i-2 (SPEC 14.9.2 steps 2-3, 10.5.1): a join tree n deep, each join `if c => (J, 1) else => stop()` holding the one below in a
+    // Tuple beside an unbound literal, at a `let` (l) and at a generic call's argument (k). What its Waiting joins await is read from their
+    // sources (SourcesAwait, AwaitSourceWork) at most quadratically in n, the order of the tree's own formation (JudgeOwn flattens the held
+    // subtree at each level): at n = 40, 80 and 160 a quadratic count with lower terms gives a ratio of steps of at most about 4, a cubic one 8.
+    [Theory]
+    [InlineData("l")]
+    [InlineData("k")]
+    public void AJoinTreesAwaitedSourcesAreReadAtMostQuadraticallyInItsDepth(string form)
+    {
+        long[] work = [.. new[] { 40, 80, 160 }.Select(n => Work(n, form))];
+        Assert.True(work[0] > 0 && 2 * (work[2] - work[1]) <= 9 * (work[1] - work[0]) && work[2] <= 3 * 160 * 160, $"{form}: work {string.Join(", ", work)}");
+
+        static long Work(int n, string form)
+        {
+            var join = "1";
+            for (var i = 0; i < n; i++)
+            {
+                join = $"if c => ({join}, 1) else => stop()";
+            }
+
+            var body = form == "l" ? $"    let x = {join}\n    return 0\n" : $"    return kp({join})\n";
+            var c = CompilationTestHelper.BindSuccess($"func stop() -> Never => $abort(\"x\")\nfunc kp<T>(p: (T, i64)) -> i32 => 0\nfunc probe(c: bool) -> i32\n{body}");
+            return c.Binding.AwaitSourceWork;
+        }
     }
 
     // SPEC 10.8 (PLAN G1569, DECISIONS BU-294 (b), t7-deep): a self-call whose parameter nests its slot d levels deep meets the caller's

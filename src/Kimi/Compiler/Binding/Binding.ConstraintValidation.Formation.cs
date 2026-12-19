@@ -11,7 +11,8 @@ namespace Kimi.Compiler;
 //   declared signature in its own scope (FormSignature; CheckSignatureTypeConstraints keeps its Proven as the declaration query
 //   SignatureVerdict). Both enter every component but a Function Type's, at any depth (SPEC 15.6.1, 15.3.4: a nested signature); they
 //   differ only in the clause fact the per-use walk hands on and the declaration walk's SignatureVerdict. An instance's evidence
-//   (InstanceFormation, SPEC 8.6.3) reads the step alone: its declaration's Constraints at its arguments; so does the question which
+//   (InstanceFormation, SPEC 8.6.3) reads the step's declaration context and Constraints at its arguments, never its Origin clauses,
+//   which are each use's obligations (SPEC 15.3.3, 15.6.1; O-866 (A)); the step alone is read by the question which
 //   parts of a Refuted signature failed where written (RefutedSignatureParts, DECISIONS Q13 rule W), at each part's root.
 // - Inputs: a Type and the scope whose premises apply; the declaration contexts, Origin declarations and constraint clauses bound so far.
 // - Outputs: the proof, combined as P < E < U < L < R in a conjunction, with the cause it rests on read into the enclosing proof scope;
@@ -155,7 +156,22 @@ public sealed partial class Binding
         // pass-level validator forming it in its container's or an accessor's scope (a base, a Property Type's or an enum Case's
         // projection, an accessor's circular proof of its Field's Type). Removal condition: R7-E5 or G491 D1's owner decision, whichever
         // comes first; this part then judges only a Type with no written occurrence (PLAN G1459).
-        return CombineProof(proof, this.CheckTypeOriginRelations(type, scope.Owner), true);
+        // SPEC 8.5.4 (DECISIONS R7-M422): in a family's formation scope (AssociatedFormationScope, owned by its requirement) the conformance's
+        // requirement proof reads its right-hand side's one judge, the specification's, the refinement's or the fixed side's published
+        // well-formedness, and judges none of its Origin relations again.
+        // A relation the case bound leaves undecided rests, as an Unknown does on its limit, on the definition's CaseLimit record.
+        if (IsAssociatedRequirement(scope.Owner))
+        {
+            return proof;
+        }
+
+        var relations = this.CheckTypeOriginRelations(type, scope.Owner, this.JudgedBody(scope)) switch
+        {
+            OriginEntailment.Proven => ConstraintProof.Proven,
+            OriginEntailment.Undecided when this.CaseLimitOf(Definition(JudgedAt(scope))) is { } definition => this.ReadVerdict(ConstraintProof.Unknown, new PremiseFailure(definition, null), null),
+            _ => ConstraintProof.Unknown,
+        };
+        return CombineProof(proof, relations, true);
     }
 
     // The step's closing judgment, after the walk's components: a constructed part's clauses and every enclosing container's under its

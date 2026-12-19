@@ -7,7 +7,7 @@
 // an Origin the view of B classes (ClassedIn), a local region the view classes in B, B's own or an enclosing body's (HasLocalRegionIn),
 // an atom B formed (FormedIn), which a Closure's
 // inferred result leaves out (SPEC 15.8.2), whether an Origin's anchors outlive every Origin in B (AnchorsTopIn: an anchor of B does,
-// and elsewhere it equals the Origin its pointer states, BoundOrigin.Within, with no premise without one; SPEC 15.6.5's raw sentence,
+// and elsewhere it is a fixed Origin with no premise; SPEC 15.6.5's raw sentence,
 // 5.2.2), a relation that takes part in region inference
 // (ConstrainsRegions, RegionChain), a Refuted relation (RefutesOriginRelation), a pending atom (PendingAtom) and a call's region still
 // forming (FormingCallRegion: the view's row 6 marks it for the nested-body limit). They share one rule, the
@@ -28,21 +28,28 @@
 //   also by a Callable Constraint's record (Binding.CallableProofs.cs, ReportCallableConstraint), an Origin contract record
 //   (Binding.Diagnostics.cs, ReportOriginContract) and a value call's receiver dependence (Binding.ValueCalls.cs, HasEnvironmentOrigin).
 //   A raw anchor's modes (AnchorModes) are read by an adaptation's fit (FitsResult) and MirValidator's check of them (LendsRawShared).
-// - Invariants: AnchorsTopIn reads only the atom's Body, and the premise graph is Within's one reader (OriginPremiseClosure.Node).
-//   Each class is decided here once, by one predicate that every reader shares; only SourcesIn, CarriedIn and
+//   The walk's regions (CarriedWalk) are read by the view's ValueBinders (Binding.OriginRows.cs; RS-6b).
+// - Invariants: AnchorsTopIn reads only the atom's Body.
+//   Each class is decided here once, by one predicate that every reader shares; only SourcesIn, CarriedIn, CarriedWalk and
 //   FormingCallRegion read state, the region graph's (FormingCallRegion its row's mark, LocalRegion.FixedBy, read once no
 //   body is being bound), and the capture formation's with the regions' values (RegionValue),
 //   CarriedIn's walk formed once per Closure
 //   per region-graph version once no body is being bound (BoundClosure.Walk, its one memo), and while a body is bound its admission over
 //   the own entries alone (AdmittedEntry, shared with the walk); the set of the cases that carry a region is formed and read here alone,
 //   each reader asking its own cases of it (PatternsAbove); a pending atom is tested before any other class.
-// - Prohibitions: no proof, judgment or record, and no state but the walk's memo; no class derived from syntax; no walk while a body is
-//   being bound (a carried candidate is complete only once its body is bound, RegionBounded).
+// - Prohibitions: no proof, judgment or record, and no state but the walk's memo and its pooled path list; no class derived from syntax;
+//   no walk while a body is being bound (a carried candidate is complete only once its body is bound, RegionBounded).
+
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    // CarriedRegions' path (PathRegions), one range per walk from its start, as walks nest (AdmittedEntry, a region's value); reused.
+    private readonly List<BoundOrigin> walkPath = new();
+
     // The C1-F4 view's row 6 (2a0-D section 3): an atom of a body that B's evaluation reaches, B's Closure's evaluating body and so on
     // outward, by the body that formed it or its slot's role (RootOf); in the declaration judge's frame, any body's atom (BU-89).
     internal static bool EnclosingAtom(BoundOrigin atom, ExecutableBody body)
@@ -125,11 +132,6 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.5: a local region that `body` judges through its sources; an enclosing body's region is fixed in it.
     internal static bool RegionIn(BoundOrigin origin, ExecutableBody body) => IsLocalRegion(origin) && !EnclosingAtom(origin, body);
 
-    // SPEC 15.6.5: an Origin a relation formed in `body` may bound in the region graph: a local region, a Borrow's Origin or a meet, unless
-    // it is an enclosing body's atom, fixed in `body`.
-    internal static bool BoundableIn(BoundOrigin origin, ExecutableBody body)
-        => (IsLocalRegion(origin) || origin.Kind is OriginKind.Projection or OriginKind.Anchor or OriginKind.Intersection) && !EnclosingAtom(origin, body);
-
     // SPEC 15.6.5: whether a relation in `body` takes part in region inference: an end, as the caller has it, not fixed in `body` (finite,
     // an inferred region, a pending atom, or Unbound, whose chains A5 judges through it, R4-M118) or a region at either end (RegionChain);
     // it is a row whatever the premises answer, and any other relation is between fixed Origins, decided by the premises alone (SPEC
@@ -151,7 +153,7 @@ public sealed partial class Binding
     // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`, an exclusive borrow's
     // every one not at `static` (OriginPremiseClosure.AtStatic): an anchor `body` formed
     // does (RootOf's own-body row), and so does every anchor where no body is named; in a body that carries it, an anchor is a fixed Origin
-    // equal to the Origin its pointer states (BoundOrigin.Within, the premise graph's two edges), with no premise without one.
+    // with no premise (no pointer on its path states an Origin, RawAnchor).
     internal static bool AnchorsTopIn(BoundOrigin origin, ExecutableBody body)
     {
         if (origin.Kind == OriginKind.Anchor)
@@ -188,6 +190,42 @@ public sealed partial class Binding
         return modes;
     }
 
+    // SPEC 15.6.5, 10.8 (Solving), 15.3.4: whether a relation formed in `body`, `source outlives target`, bounds `target` in the region
+    // graph: a local region or a Borrow's Origin of `body`, unless it is an enclosing body's atom, fixed in `body`, and a meet. A meet
+    // holding an enclosing body's atom and no operand that `body` may bound, such as an enclosing call's solution `(E and region)`,
+    // belongs to the body whose call owns the meet, the innermost that roots an operand: a fit formed in `body` bounds it as a binding
+    // does where that body classes the longer end (ClassedIn; the waiting part's fit, DECISIONS BU-223 D1c), and a longer end naming
+    // `body`'s own atoms, its per-call Origin or a region of it, is `body`'s row (15.3.4: inner per-call Origins cannot escape their
+    // binder; DECISIONS BU-28; PLAN G2352). An operand rooted further out is fixed there and takes no bound.
+    internal bool BoundableIn(BoundOrigin source, BoundOrigin target, ExecutableBody body)
+    {
+        if (target.Kind != OriginKind.Intersection)
+        {
+            return (IsLocalRegion(target) || target.Kind is OriginKind.Projection or OriginKind.Anchor) && !EnclosingAtom(target, body);
+        }
+
+        for (var i = 0; i < target.Operands.Count; i++)
+        {
+            if (this.BoundableIn(source, target.Operands[i], body))
+            {
+                return true;
+            }
+        }
+
+        for (var outer = EvaluatingBody(body); outer.IsBody; outer = EvaluatingBody(outer))
+        {
+            for (var i = 0; i < target.Operands.Count; i++)
+            {
+                if (RootOf(target.Operands[i], RoleOf(target.Operands[i]), outer))
+                {
+                    return this.ClassedIn(source, outer);
+                }
+            }
+        }
+
+        return true;
+    }
+
     // SPEC 15.6.5: an Origin that `body` judges through the sources the region graph records for it; an enclosing body's atom, fixed in
     // `body`, is never followed.
     internal bool SourcesIn(BoundOrigin origin, ExecutableBody body) => this.HasRegionBounds(origin) && !EnclosingAtom(origin, body);
@@ -195,9 +233,11 @@ public sealed partial class Binding
     // The C1-F4 view's classes (2a0-D section 3's precedence; DECISIONS R4-M101 E5, BU-102; board C-400: a row's every end is one A5 judges
     // in the body): whether the view of `body` gives `origin` a class: static, a Constraint set or an Unbound end (Dependent, R4-M118); a
     // declaration atom of `body`'s contract (row 1: not ForeignDeclarationAtom); a meet whose every operand is classed; any other atom
-    // formed in a body (E5) that is pending, `body`'s own call atom (row 5), its root (RootOf) or an enclosing body's atom (row 6). Never
-    // another declaration's atom (row 1) or another body's root (row 9), which no relation of `body` names. ClassifyAtom classes exactly
-    // these (and, in a constructor's slice, its layer's roots); LeavesBodyRows leaves a row only over them, operand by operand.
+    // formed in a body (E5) that is a pending ρ, `body`'s own call atom (row 5), its root (RootOf) or an enclosing body's atom (row 6).
+    // Never another declaration's atom (row 1) or another body's root (row 9), an environment binding's of a Closure inside `body` among
+    // them, pending or not, which no relation of `body` names. ClassifyAtom classes exactly these (and, in a constructor's slice, its
+    // layer's roots); LeavesBodyRows leaves a row only over them, operand by operand, and an Origin that a local's initializer omits takes
+    // no other bound (BoundedInitializer; PLAN G2269).
     internal bool ClassedIn(BoundOrigin origin, ExecutableBody body)
     {
         switch (origin.Kind)
@@ -220,16 +260,18 @@ public sealed partial class Binding
 
         var role = RoleOf(origin);
         return (role is not (ProjectionRole.None or ProjectionRole.Place) || origin.Body.IsBody) &&
-            (PendingAtom(origin) || OwnCallAtom(origin, body) || RootOf(origin, role, body) || EnclosingAtom(origin, body));
+            ((role == ProjectionRole.ClosureValue && PendingAtom(origin)) || OwnCallAtom(origin, body) || RootOf(origin, role, body) || EnclosingAtom(origin, body));
     }
 
     // SPEC 15.3.6, 15.4.4, 15.6.5's Closure sentence (PLAN G450, G1544, G936): whether `origin` is, or has as a meet operand, a call's
     // region still forming, whose bounds the waiting part gives after selection: in a nested body only its own body's rows decide a
     // relation over it (the view's row 6, EnclosingCallRegion; A5's nested-body limit), no region is carried in turn through a value
-    // naming it (CarriedRegions) and the body's oracle does not equate that value (UniversalRelations.Value), so that no premise proves
+    // naming it (CarriedRegions) and the body's oracle does not equate that value (UniversalRelations.Reads), so that no premise proves
     // what the limit leaves open, until G936's late solve. A call region that a `let` declaration or its call fixed (LocalRegion.FixedBy)
-    // is not one, whatever bounds it records: a Closure body that carries it reads it through the sources of its recorded bounds, or as
-    // a fixed Origin with no premise where it has none (15.3.6), and a failing chain there is its own record. Read once no body is being
+    // is not one, whatever bounds it records: a Closure body that carries it reads it through the sources of its recorded bounds, and a
+    // failing chain there is its own record. Nor is a call's slot variable (IsSlotVariable, PLAN G2342): its solve is complete, so one it
+    // left without a value is 15.3.6's local region, an inferred region of the body that no waiting part bounds after selection (15.6.5;
+    // join-captured). Read once no body is being
     // bound, when every bound of the pass is recorded. A call fixes its regions in RecordOpening and FixCallRegions (PLAN G1862).
     internal bool FormingCallRegion(BoundOrigin origin)
     {
@@ -246,7 +288,7 @@ public sealed partial class Binding
             return false;
         }
 
-        return IsCallRegion(origin) && this.Region(origin) is not { FixedBy: not RegionFixing.None };
+        return IsCallRegion(origin) && !IsSlotVariable(origin) && this.Region(origin) is not { FixedBy: not RegionFixing.None };
     }
 
     // SPEC 15.6.5 (its Closure sentence and last clause; DECISIONS R7-O2 A1), 7.7.2, 8.15.2, 15.3.6 (O-466 (b); D-993's bullet: a region
@@ -263,10 +305,10 @@ public sealed partial class Binding
     // binding naming the region carries nothing, though it is evaluated in one that does, and a region a nested signature only names is
     // not carried by that name: either stays a fixed Origin with no premise (SPEC 15.3.4). Readers: the view's row 6 Value, the body's
     // oracle, StaticOrigin (ValueIn; a Closure's header and body, O-443 (a)) and the walk's admission.
-    internal ulong CarriedIn(BoundOrigin region, Parsing.Koto? function, out ulong varying)
+    internal ulong CarriedIn(BoundOrigin region, Parsing.Koto? function, out BorrowPattern varying)
     {
-        (varying, var cases) = (0, 0UL);
-        if (!RegionVariable(region) || function is not Parsing.FunctionKoto { IsAnonymous: true } literal || HirTables.ClosureStorage(literal) is not { } plan)
+        (varying, var cases) = (BorrowPattern.None, 0UL);
+        if (!RegionVariable(region) || ClosurePlan(function) is not { } plan)
         {
             return 0;
         }
@@ -277,23 +319,17 @@ public sealed partial class Binding
             {
                 if (ReferenceEquals(entry.Origin, region))
                 {
-                    varying = this.VaryingBinders(function) ?? 0;
+                    varying = this.VaryingBinders(function!) ?? BorrowPattern.None;
                     cases |= PatternsAbove(varying, entry.Condition);
                 }
             }
 
-            return cases == 0 ? 0 : cases & this.AdmittedEntry(this.symbols[function].DeclaringBody, region, varying);
+            return cases == 0 ? 0 : cases & this.AdmittedEntry(this.symbols[function!].DeclaringBody, region, varying);
         }
 
-        if (plan.WalkVersion != this.regionVersion)
-        {
-            this.CarriedRegions(plan, function);
-            plan.WalkVersion = this.regionVersion;
-            this.OriginProofMetrics?.CarriedWalk();
-        }
-
+        var walk = this.CarriedRegions(plan, function!);
         varying = plan.WalkVarying;
-        foreach (var carried in plan.Walk)
+        foreach (var carried in walk)
         {
             cases |= ReferenceEquals(carried.Region, region) ? carried.Cases : 0;
         }
@@ -352,6 +388,10 @@ public sealed partial class Binding
         return false;
     }
 
+    // The capture plan of `function` where it is a Closure (its literal's), the walk's owner; null for any other body.
+    private static BoundClosure? ClosurePlan(Parsing.Koto? function)
+        => function is Parsing.FunctionKoto { IsAnonymous: true } literal ? HirTables.ClosureStorage(literal) : null;
+
     // Joins `cases` into the set of the cases that carry `region` in a walk being formed. A region that gains a case moves to the end, so
     // that the walk's loop, at `at`, reads its value for that case too.
     private static void Carry(List<(BoundOrigin Region, ulong Cases)> carried, BoundOrigin region, ulong cases, ref int at)
@@ -378,29 +418,45 @@ public sealed partial class Binding
         }
     }
 
+    // RS-6b (`ValueBinders`' row-6 half, OriginRows): the walk CarriedIn reads, exactly the regions r with CarriedIn(r, function) != 0, each a
+    // region variable with a nonempty case set (CarryOrigin, CarriedRegions and PathRegions carry region variables alone, Carry stores no
+    // empty set); none for a body that is no Closure's. Read once no body is being bound (no walk is read while one is: CarriedIn reads the
+    // admission there), the span valid until the region-graph version moves.
+    private ReadOnlySpan<(BoundOrigin Region, ulong Cases)> CarriedWalk(Parsing.Koto? function)
+    {
+        Debug.Assert(!this.formingBody.IsBody, "No walk is read while a body is being bound (RS-6b: ValueBinders reads a formed slice).");
+        return ClosurePlan(function) is { } plan ? CollectionsMarshal.AsSpan(this.CarriedRegions(plan, function!)) : [];
+    }
+
     // SPEC 15.6.5 (the binding captured in the region's own body or in a Closure body that carries the region in turn): the cases, patterns
     // of `varying`, in which the walk admits `region`, a region an own entry of a Closure names whose evaluating body is `evaluating`: every
     // case where its body is the evaluating body, else those in which the evaluating body's Closure carries it (CarriedIn of that Closure,
     // of the same definition and so the same patterns: while a body is bound its own admission, at Final its walk).
     // The walk's answer is a superset of the while-bound one, so a while-bound "carried" is never withdrawn at Final.
-    private ulong AdmittedEntry(ExecutableBody evaluating, BoundOrigin region, ulong varying)
+    private ulong AdmittedEntry(ExecutableBody evaluating, BoundOrigin region, BorrowPattern varying)
     {
         this.OriginProofMetrics?.CarriedAdmission();
-        return region.Body == evaluating ? PatternsAbove(varying, 0) : this.CarriedIn(region, evaluating.Definition?.Declaration, out _);
+        return region.Body == evaluating ? PatternsAbove(varying, BorrowPattern.None) : this.CarriedIn(region, evaluating.Definition?.Declaration, out _);
     }
 
-    // CarriedIn's walk, into the plan's Walk (cleared first), read only once no body is being bound: each region its Closure's
+    // CarriedIn's walk, the plan's Walk, formed where the region-graph version moved since it was (WalkVersion, cleared first), read only
+    // once no body is being bound: each region its Closure's
     // own entries name (BoundClosure.Carried, the capture formation's fact) that the walk admits (AdmittedEntry), at read time, when every
     // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue), unless that value names a
     // call region still forming (FormingCallRegion); each region once, with the cases that carry it. Each borrow pattern is its own walk
-    // (SPEC 8.15.2, 8.1.2): the regions own entries name there, under their Conditions, then those that each one's candidate in that case
-    // names; a lower row's candidate is replaced above a case, so a walk's cases are no up-set. A pattern follows only what the
-    // case-free value names too (`whole`): a candidate that only some case has reaches a region through a reading cycle that is solved
-    // only with every binder a borrow, so without the test lo-cyc-i would be accepted. Temporary: removed by RegionSolution's RS-F3 c2b,
-    // which reads that cycle in each case (with it lo4-v is accepted).
-    private void CarriedRegions(BoundClosure plan, Parsing.Koto function)
+    // (SPEC 8.15.2, 8.1.2), its requests the pattern's borrows alone, as StaticOrigin's are: the regions own entries name there, under
+    // their Conditions, then those that each one's candidate in that case names and those on the path to it there (PathRegions; the
+    // owner's O-730 (A)); a lower row's candidate is replaced above a case, so a walk's cases are no up-set. Final's prologue forms each
+    // Closure's walk first (ProduceFailures), while the pass produces, so a located limit its reads reach (CeilingRead) is the pass's
+    // failure; MIR's CarriedIn reads it formed (PLAN G2191).
+    private List<(BoundOrigin Region, ulong Cases)> CarriedRegions(BoundClosure plan, Parsing.Koto function)
     {
-        var (carried, evaluating, varying) = (plan.Walk, this.symbols[function].DeclaringBody, this.VaryingBinders(function) ?? 0);
+        if (plan.WalkVersion == this.regionVersion)
+        {
+            return plan.Walk;
+        }
+
+        var (carried, evaluating, varying) = (plan.Walk, this.symbols[function].DeclaringBody, this.VaryingBinders(function) ?? BorrowPattern.None);
         carried.Clear();
         plan.WalkVarying = varying;
         var at = -1;
@@ -409,30 +465,41 @@ public sealed partial class Binding
             Carry(carried, entry.Origin, PatternsAbove(varying, entry.Condition) & this.AdmittedEntry(evaluating, entry.Origin, varying), ref at);
         }
 
-        var (borrows, pattern) = (0UL, 1UL);
+        var (borrows, pattern, path, start) = (BorrowPattern.None, 1UL, this.walkPath, this.walkPath.Count);
         do
         {
             for (at = 0; at < carried.Count; at++)
             {
                 var (region, cases) = carried[at];
-                if ((cases & pattern) == 0 || this.RegionValue(region) is not { } whole || this.FormingCallRegion(whole) ||
-                    (varying == 0 ? whole : this.RegionValue(region, varying & ~borrows).Value) is not { } value)
+                if ((cases & pattern) == 0)
                 {
                     continue;
                 }
 
-                for (var j = 0; j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
+                path.RemoveRange(start, path.Count - start);
+                this.PathRegions(region, varying.IsNone ? BorrowPattern.All : borrows, path);
+                var value = varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, CaseSet(borrows, BorrowPattern.None));
+                for (var j = 0; value is not null && !this.FormingCallRegion(value) && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
                 {
                     var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
-                    if (RegionVariable(atom) && NamesRegion(whole, atom))
+                    if (RegionVariable(atom))
                     {
                         Carry(carried, atom, pattern, ref at);
                     }
+                }
+
+                for (var i = start; i < path.Count; i++)
+                {
+                    Carry(carried, path[i], pattern, ref at);
                 }
             }
 
             pattern <<= 1;
         }
-        while ((borrows = NextPattern(borrows, varying)) != 0);
+        while (!(borrows = borrows.Next(varying)).IsNone);
+        path.RemoveRange(start, path.Count - start);
+        plan.WalkVersion = this.regionVersion;
+        this.OriginProofMetrics?.CarriedWalk();
+        return carried;
     }
 }

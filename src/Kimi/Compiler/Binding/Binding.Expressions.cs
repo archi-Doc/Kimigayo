@@ -81,10 +81,13 @@ public sealed partial class Binding
     private static bool IsUnfittedLiteral(Koto node)
     {
         node = KotoHelper.UnwrapParentheses(node);
-        return HirTables.TypeOf(node) is null &&
-            (node is NullLiteralKoto || KotoHelper.SignedNumber(node, out _) is not null ||
-            IsLiteralOnlyOperation(node) || IsLiteralOnlyFromEnd(node) || IsLiteralOnlyRange(node));
+        return HirTables.TypeOf(node) is null && IsLiteralForm(node);
     }
+
+    // SPEC 12.3, 10.5.1: a literal or literal-only expression by its form, fitted or not, whose Type is always its position's.
+    private static bool IsLiteralForm(Koto node)
+        => node is NullLiteralKoto || KotoHelper.SignedNumber(node, out _) is not null ||
+            IsLiteralOnlyOperation(node) || IsLiteralOnlyFromEnd(node) || IsLiteralOnlyRange(node);
 
     // SPEC 4.6.2, 12.3: a range whose written boundaries, at least one, are all literal-only is itself literal-only.
     private static bool IsLiteralOnlyRange(Koto node)
@@ -404,6 +407,16 @@ public sealed partial class Binding
     // reading (BindAndAdaptNode's expected and bound Types, RestOf) and a transfer's fit (ResultTypeOf) as its rested form.
     private BoundType BodyForm(BoundType type, BindingScope scope) => this.formingBody.IsBody && type.HasAbstractPart ? this.ContractType(type, scope) : type;
 
+    // SPEC 10.2, 14.4, 3.5: a group (parentheses, a label) delivers its operand, whose one operation is the group's row (AdaptationRows),
+    // which the group's consumer applies (the Adjust rule's Group row), by the rule of a Type known late (LateType): a Place's operation is at
+    // the Place, so the group is that Place and has the Type the operation delivers (a bare Reborrow's, DECISIONS BU-27); a value's reads the
+    // value at its outermost group, which keeps the value's Type, its operand's own. The consumer gets what the operand delivered.
+    private BoundType? CompleteGroup(Koto group, Koto operand, BoundType? delivered)
+    {
+        Complete(group, delivered is not null && this.adaptations.ContainsKey(operand) && !this.IsBarePlace(group) ? HirTables.TypeOf(operand) : delivered);
+        return delivered;
+    }
+
     private BoundType? BindNodeCore(Koto node, BindingScope scope, BoundType? expected)
     {
         if (this.indexedPatterns[node].Pattern)
@@ -415,6 +428,11 @@ public sealed partial class Binding
         if (node is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto } conditionalDeclaration && TryConditionalBlock(conditionalDeclaration, out var implementationBlock))
         {
             this.BindNode(implementationBlock, scope);
+            for (var i = 0; i < implementationBlock.Items.Count; i++)
+            {
+                this.BindStoredParts(implementationBlock.Items[i], scope);
+            }
+
             return Complete(node, BoundType.Unit);
         }
 
@@ -451,7 +469,9 @@ public sealed partial class Binding
             case ExpressionKoto recovered when recovered is not ErrorKoto && recovered.CodeContext.RecoveryCause(recovered) is not null:
                 // The parser's guess of a rejected form, or a form it reported as misplaced: its operands are checked on their
                 // own, its combination is not, and every check of it rests on the syntax Error (DIAGNOSTICS.md §4.3). Arm
-                // Patterns have no meaning apart from their match, so a recovered match with arms is checked by its own binder.
+                // Patterns have no meaning apart from their match, so a recovered match with arms is checked by its own binder. The
+                // recovery's result sources are still their joins' (SPEC 14.9.1): their forms reach them before any of it binds.
+                this.AddUncollectedSources(recovered, scope);
                 if (recovered is MatchKoto { Arms.Count: > 0 } recoveredMatch)
                 {
                     this.BindMatch(recoveredMatch, scope, null);
@@ -597,7 +617,7 @@ public sealed partial class Binding
 
                 return memberSymbol.EnumCase is not null ? this.BindEnumConstruction(member, member, this.PublishedTarget(member, memberSymbol, expected), null, scope, expected) : this.BindReference(member, memberSymbol, scope);
             case ParenthesizedKoto parent:
-                return Complete(node, this.BindNode(parent.Operand, scope, expected));
+                return this.CompleteGroup(node, parent.Operand, this.BindNode(parent.Operand, scope, expected));
             case AttributeKoto unread: // IndexAttribute's fall-through: the attributes no kind's row took.
                 return this.BindUnreadAttribute(unread, scope);
             case UnaryKoto unary:
@@ -650,9 +670,13 @@ public sealed partial class Binding
                 var actual = jump.Expression is { } operand ? this.BindExpected(operand, scope, resultType, (target as FunctionKoto)?.ReturnType) : BoundType.Unit;
                 if (jump is not ContinueKoto)
                 {
-                    targetResult?.Add(jump.Expression, actual);
+                    if (targetResult is not null)
+                    {
+                        this.AddSource(targetResult, jump.Expression, actual);
+                    }
+
                     if (actual is not null && resultType is not null &&
-                        !this.FitsValueAt(actual, resultType, node, jump.Expression ?? jump, out var failure))
+                        !this.FitsValueAt(actual, resultType, jump.Expression ?? jump, out var failure))
                     {
                         this.FailMismatch(jump, jump.Expression ?? jump, actual, resultType, failure); // A rested result rests the operand.
                     }
@@ -669,7 +693,7 @@ public sealed partial class Binding
             case TestVerificationKoto verification:
                 return this.BindVerification(verification, scope);
             case LabeledKoto labeled:
-                return Complete(node, this.BindNode(labeled.Target, scope, expected));
+                return this.CompleteGroup(node, labeled.Target, this.BindNode(labeled.Target, scope, expected));
             case TupleLiteralKoto tuple:
                 return this.BindTuple(tuple, scope, expected);
             case DictionaryLiteralKoto dictionary:
@@ -700,7 +724,7 @@ public sealed partial class Binding
     private BoundType? RequireType(Koto node, BindingScope scope, BoundType? expected)
     {
         var actual = this.BindNode(node, scope, expected);
-        if (expected is not null && actual is not null && !this.FitsValueAt(actual, expected, node, node, out var failure))
+        if (expected is not null && actual is not null && !this.FitsValueAt(actual, expected, node, out var failure))
         {
             this.FailMismatch(node, node, actual, expected, failure);
             return null;

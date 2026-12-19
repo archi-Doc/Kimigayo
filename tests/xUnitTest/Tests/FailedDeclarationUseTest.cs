@@ -21,12 +21,71 @@ public sealed class FailedDeclarationUseTest
     // m1's store without its clause: its twin (`==`) reports the store's append, which reads the failed clause's resting slot directly
     // in the program, so it rests there (DECISIONS Q13 rule W, PLAN G739).
     [InlineData("struct V<T> {source}\n    public let value: ref/T during source\n    public init(value: ref/T during source) => self.value = value\nfunc identity(x: V<i32>) -> V<i32>{r}\n    origin r.source = x.source\n    return x@move\nfunc user(y: V<i32>) -> i32\n    let z = identity(y@move)\n    let k: i32 = z.value@follow\n    return k\nfunc pass(y: V<i32>) -> V<i32>{q}\n    origin q.source == y.source\n    return identity(y@move)\nfunc store(y: V<i32>, sink: uniq/Array<V<i32>>) => sink@follow.append(identity(y@move))\npublic func main() => ()\n", nameof(DiagnosticCode.OriginRelationOperator_Kd))]
+    // PLAN G2166 (SPEC 23.1.2, 15.3.6): a local whose initializer failed gives each Origin its written Type omits the Unbound
+    // image of its region, resting on the initializer, so a relation over it adds no record (xV `var` slot, vL `let`, vProj a projection,
+    // vRef a borrow layer: dev added UnprovenOriginRelation_Kd at the Closure's `=> w`); with a valid initializer (vOk, vRefOk) the relation
+    // keeps its own record. Binding's readers rest on the image's cause, for a local whose declaration was begun (owB, `C{x}`) as for one
+    // whose was not (owU): the Owned judgment at the call adds no UnprovenConstraint_Kd, which owB kept while a begun declaration's image
+    // had no cause (owBOk: a valid initializer keeps it).
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc f(r: ref/i32, v: ref/i32) -> ref/i32 during r\n    var t: C{x} = nosuch()\n    let g = func [t@move] (w: ref/i32 during (x.s and r)) -> ref/i32 during r => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc f(r: ref/i32, v: ref/i32) -> ref/i32 during r\n    let t: C{x} = nosuch()\n    let g = func [t@move] (w: ref/i32 during (x.s and r)) -> ref/i32 during r => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc f(r: ref/i32, v: ref/i32) -> ref/i32 during r\n    var t: C = nosuch()\n    let g = func (w: ref/i32 during (t.s and r)) -> ref/i32 during r => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("func f(r: ref/i32, v: ref/i32) -> ref/i32 during r\n    let k: ref/i32 = nosuch()\n    let g = func (w: ref/i32 during (k and r)) -> ref/i32 during r => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc f(r: ref/i32, v: ref/i32) -> ref/i32 during r\n    var t: C{x} = C.init()\n    let g = func [t@move] (w: ref/i32 during (x.s and r)) -> ref/i32 during r => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData("func f(r: ref/i32, v: ref/i32) -> ref/i32 during r\n    let k: ref/i32 = r\n    let g = func (w: ref/i32 during (k and r)) -> ref/i32 during r => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc own<T>(x: T) -> i32\n    T is Owned\n    return 0\nfunc f() -> i32\n    var t: C{x} = nosuch()\n    return own(t@move)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc own<T>(x: T) -> i32\n    T is Owned\n    return 0\nfunc f() -> i32\n    var t: C = nosuch()\n    return own(t@move)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc own<T>(x: T) -> i32\n    T is Owned\n    return 0\nfunc f() -> i32\n    var t: C{x} = C.init()\n    return own(t@move)\npublic func main() => ()\n", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    // PLAN G2165 (SPEC 23.1.2, 15.2.1): a written Origin outside a named function's header that names a value whose Type source failed
+    // with a reported record rests on that source, as a value use does (dev added InvalidOriginBinding_Kd at the name): a local whose
+    // initializer failed (xF), through a meet (rp), a projection (ts) or a Type argument (targf), and a parameter whose written Type failed,
+    // named in a body local, an accessor's, or an accessor's header (a getter's `self`). A local whose Type is formed and has no borrow
+    // Origin keeps its own record
+    // (xI), and one whose written Type is formed selects its Origin (xFw).
+    [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r = t\n    let m: ref/i32 during r = n\n    return m@follow\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r = t\n    let m: ref/i32 during (r and p) = n\n    return m@follow\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let m: ref/i32 during t.s = n\n    return m@follow\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("func k(p: ref/i32) -> i32\n    let t = nosuch(p)\n    let r = t\n    let m: Option<ref/i32 during r> = .None\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("func k(x: Nosuch, n: ref/i32) -> i32\n    let m: ref/i32 during x = n\n    return m@follow\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("group Api\n    public var item: i64 = 0\n        get() -> i64 => storage\n        set(value: Nosuch) -> ()\n            let m: ref/i64 during value = storage@ref\n            storage = 1\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("struct S\n    var v: i64 = 0\n    public init() => ()\n    public computed item: ref/i64\n        get(self: ref/Nosuch) -> ref/i64 during self => self.v@ref\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r: ref/i32 = t\n    let m: ref/i32 during r = n\n    return m@follow\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
+    [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    let r: i32 = 3\n    let m: ref/i32 during r = n\n    return m@follow\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidOriginBinding_Kd))]
+    // PLAN G2190: an Origin naming an enclosing literal's capture whose entry failed (a capture's lookup reads nothing) rests on that entry,
+    // which the Type it is written in reads too: a literal's result (it was InternalInvariant_Kd at the literal) or parameter, nested in a
+    // Type argument, a local's annotation (an added UnresolvedBinding_Kd at the local), a projection (an added PrerequisiteUnavailable_Kd).
+    [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q] () -> i32\n        let inner = func [q] () -> uniq/i32 during q => q@move\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
+    [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q] () -> i32\n        let inner = func (x: ref/i32 during q) -> i32 => 0\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
+    [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q] () -> i32\n        let inner = func (x: Option<ref/i32 during q>) -> i32 => 0\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
+    [InlineData("func k(p: ref/i32) -> i32\n    let outer = func [q, p] () -> i32\n        let m: ref/i32 during q = p\n        let r = m\n        return r@follow\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
+    [InlineData("struct C {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc k(p: ref/i32) -> i32\n    let outer = func [q, p] () -> i32\n        let inner = func [p] () -> ref/i32 during q.s => p\n        return 0\n    return 0\npublic func main() => ()\n", nameof(DiagnosticCode.InvalidCaptureBinding_Kd))]
     public void UsesOfAFailedDeclarationRestOnIt(string source, string code)
     {
         var records = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.NotEmpty(records);
         Assert.All(records, x => Assert.Equal(code, x.Code));
     }
+
+    // PLAN G2183: a written Origin whose nearest Origin owner is a named function keeps its own record for now, with dev's records. In
+    // its header, which is bound again at the function's statement: a cycle through the header, its record at the header's first name
+    // (the owner's G230H-7 (b): cyc_init, through a further local cyc_two, through a local's annotation cyc_ann, whose `during a` rests),
+    // a parameter's Type naming itself (selfpar) or a sibling parameter whose Type failed (parf, a method's), and a nested header's
+    // clause naming a failed local (clsf). In its body outside any local: a Type argument in a `return` (bexpr). A local's annotation
+    // naming the local itself keeps its record beside the cycle's (selfloc), and a Closure parameter whose Type is inferred is selected
+    // (parinf, valid).
+    [Theory]
+    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    func pick(v: ref/i32 during r) -> ref/i32 during r => v\n    return r@follow\n", "InvalidOriginBinding_Kd@3:33 | InvalidOriginBinding_Kd@3:54")]
+    [InlineData("func f(p: ref/i32) -> i32\n    let r = pick(p)\n    let s = r\n    func pick(v: ref/i32 during s) -> ref/i32 during s => v\n    return r@follow\n", "PrerequisiteUnavailable_Kd@2:5 | PrerequisiteUnavailable_Kd@3:5 | InvalidOriginBinding_Kd@4:33 | InvalidOriginBinding_Kd@4:54")]
+    [InlineData("func f(p: ref/i32) -> i32\n    let a = pick(p)\n    let b: ref/i32 during a = p\n    func pick(v: ref/i32 during b) -> i32 => 0\n    return 0\n", "PrerequisiteUnavailable_Kd@2:5 | PrerequisiteUnavailable_Kd@3:5 | InvalidOriginBinding_Kd@4:33")]
+    [InlineData("func k(n: ref/i32 during n) -> i32 => 0\n", "CyclicBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:26")]
+    [InlineData("func k(x: Nosuch, n: ref/i32 during x) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11 | InvalidOriginBinding_Kd@1:37")]
+    [InlineData("struct S\n    var v: i64 = 0\n    public init() => ()\n    public computed item: i64\n        get(self: ref/Nosuch) -> i64 => 0\n    public func m(self: ref/Self, x: Nosuch, y: ref/i64 during x) -> i64 => 0\n", "UnresolvedBinding_Kd@5:23 | UnresolvedBinding_Kd@6:38 | InvalidOriginBinding_Kd@6:64")]
+    [InlineData("func k(p: ref/i32) -> i32\n    let t = nosuch(p)\n    func inner(x: ref/i32 during p) -> i32\n        origin p outlives t\n        return 0\n    return inner(p)\n", "UnresolvedBinding_Kd@2:13 | InvalidOriginBinding_Kd@4:27")]
+    [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    let m: ref/i32 during m = n\n    return m@follow\n", "CyclicBinding_Kd@2:12 | InvalidOriginBinding_Kd@2:27")]
+    [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        func h(v: ref/i32 during x) -> i32 => v@follow\n        return h(x)\n    return c(p)\n", "")]
+    [InlineData("func id<T>(x: T) -> T => x@move\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    origin n outlives p\n    let t = nosuch(p)\n    let r = t\n    return id<ref/i32 during r>(n)@follow\n", "UnresolvedBinding_Kd@4:13 | InvalidOriginBinding_Kd@6:30")]
+    public void AnOriginOwnedByANamedFunctionKeepsItsRecord(string declarations, string sites)
+        => Assert.Equal(sites, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations));
 
     // PLAN G206, rule W at the candidate's verdict: a parameter or result Type that failed to bind is a wildcard in every fit. A candidate
     // that would apply rests the call on that failure (it was CheckFaulted_Kd at a failed default: a function, generic or not, beside an
@@ -74,6 +133,31 @@ public sealed class FailedDeclarationUseTest
         Assert.Contains(records, x => x.Code == nameof(DiagnosticCode.TypeMismatch_Kd));
         Assert.DoesNotContain(records, x => x.Code == nameof(DiagnosticCode.InvalidConstraint_Kd));
     }
+
+    // PLAN G2200 (SPEC 8.2.3 "never again at uses", 23.1.2; DECISIONS R7-M63 "its uses rest"; G2200f unit A, twins
+    // `artifacts\units\g2200f\`, labelled from SPEC first): an occurrence whose clauses failed only on another declaration's failed premise
+    // is a use, which rests on it: `Box<i32>` over Box's contradiction (occx) or its missing Contract (occm), `Self` in Box's member (occself)
+    // or over Box's premise naming a failed Contract (rce), and `Self` in a conditional conformance beside the conditional's own meeting
+    // (encmeet: its two records stay); dev recorded each use again. A use whose own clause fails beside the failed premise keeps its record:
+    // Refuted (occind's `i32 is Marker`, unk-r's `bool is Marker`) or Unknown (unk-s, unk-d2: nothing in f proves `U is Marker`, whichever
+    // clause is first; unk-s-v without the failed clause). Where the use's own clause holds (unk-e: f's premise `U is Marker`), only the
+    // failed read is left, and the use rests. The occurrence inside the failed declaration itself keeps its record (encconf's `Self`, a
+    // self-read: PLAN G1640), beside the conformance's own (R7-M63).
+    [Theory]
+    [InlineData("occx", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@1:1")]
+    [InlineData("occm", "struct Box<T>\n    T is Nope\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@1:1 | UnresolvedBinding_Kd@2:10")]
+    [InlineData("occself", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m(self: ref/Self) -> i32 => 0\n", "InvalidConstraint_Kd@1:1")]
+    [InlineData("rce", "contract Foo\n    Self is Nope\nstruct Box<T>\n    T is Foo\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "InvalidConstraint_Kd@2:5 | UnresolvedBinding_Kd@2:13 | InvalidConstraint_Kd@3:1")]
+    [InlineData("encmeet", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    T is not Marker\n    let value: T\n    Self is Marker when T is Marker\n", "InvalidConstraint_Kd@2:1 | InvalidConstraint_Kd@7:5 | InvalidConstraint_Kd@7:5")]
+    [InlineData("occind", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    T is Marker\n    let value: T\nfunc f(b: ref/Box<i32>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnsatisfiedConstraint_Kd@7:15")]
+    [InlineData("unk-r", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f(b: ref/Box<bool>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10 | UnsatisfiedConstraint_Kd@6:15")]
+    [InlineData("unk-s", "contract Marker\nstruct Box<T, V>\n    V is Gone\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U, i32>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10 | InvalidConstraint_Kd@6:18")]
+    [InlineData("unk-s-v", "contract Marker\nstruct Box<T, V>\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U, i32>) -> i32 => 0\n", "UnprovenConstraint_Kd@5:18")]
+    [InlineData("unk-d2", "contract Marker\nstruct Box<T>\n    T is Marker\n    T is Gone\n    let value: T\nfunc f<U>(b: ref/Box<U>) -> i32 => 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@4:10 | InvalidConstraint_Kd@6:18")]
+    [InlineData("unk-e", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\nfunc f<U>(b: ref/Box<U>) -> i32\n    U is Marker\n    return 0\n", "InvalidConstraint_Kd@2:1 | UnresolvedBinding_Kd@3:10")]
+    [InlineData("encconf", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    Self is Marker\n", "InvalidConstraint_Kd@2:1 | InvalidConstraint_Kd@6:5 | InvalidConstraint_Kd@6:5")]
+    public void AUseOfAnotherDeclarationsFailedPremiseRestsUnlessItFailsOnItsOwn(string form, string declarations, string sites)
+        => Assert.Equal((form, sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations)));
 
     // DECISIONS G52-1 (G449): a container's or a Property's verdict reads no binding result of the declarations it contains, so a member or
     // accessor resting on a syntax recovery (a guessed relation operator) leaves the container's own record: the form is its valid-clause twin

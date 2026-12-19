@@ -360,6 +360,20 @@ public class ClosureReceiverClassificationTest
         Assert.Equal("UnprovenOriginRelation_Kd r; InvalidAssignment_Kd f", Records(source)); // At the initializer (R7-O1 H, D5).
     }
 
+    // SPEC 7.7.3, 3.5.3, 14.9.2 steps 2-3: a captured exclusive reference whose result Type is decided after it binds, and is a read Type, is
+    // only read, so the call is Shared: a `let` Closure is called twice, and through a shared borrow of it.
+    [Theory]
+    [InlineData("let a = g(c)\n    let b = g(c)")]
+    [InlineData("let h = g@ref\n    let a = g(c)\n    let b = h(c)")]
+    public void ACapturedExclusiveReferenceReadAtADecidedTypeLeavesTheCallShared(string calls)
+    {
+        var source = "func f(c: bool, nv: (Never, i32), um: uniq/i64) -> ()\n    let g = func [um@move, c, nv] (q: bool)\n        if q => return um\n        if c => return nv.0\n" +
+            "        return 1\n    " + calls + "\npublic func main() => ()\n";
+        Assert.Equal(string.Empty, Records(source));
+        var closure = Assert.Single(KotoTree.Walk(MinimalEmissionTest.Analyze(source).Kotonoha.RootKoto).OfType<FunctionKoto>(), static x => x.IsAnonymous);
+        Assert.Equal(SemanticsKind.Ref, closure.ClosureOf()!.Receiver);
+    }
+
     // SPEC 7.3.3 (check 1), 7.7.3, 13.5.5: an object callee supplies only its payload authority. rc, arc and objref grant shared access,
     // a let obj handle is not writable, a reference supplies no owning receiver and a payload offers no Take; a temporary callee, a
     // callee reached through a reference or an element and an Exclusive call of an unproven Sealed payload are located limits before
@@ -724,7 +738,7 @@ public class ClosureReceiverClassificationTest
     // SPEC 7.7.3, 23.1.2 (DECISIONS R7-M53; PLAN G396 (3), X3): the receiver's classification is closed: each use of a capture is taken
     // by its consumer's Adjust rule or explained, so a use no consumer takes is a broken contract, InternalInvariant_Kd at the use, never
     // R4-M145's located Unsupported_Kd. Hand-built: after Binding, `take(value)`'s plan takes its callee in place of its written argument,
-    // and the Closure is bound again over that plan.
+    // and the receiver is classified again over that plan (the literal itself binds once per pass, SPEC 10.5.4).
     [Fact]
     public void AUseNoConsumerTakesIsABrokenContract()
     {
@@ -736,8 +750,7 @@ public class ClosureReceiverClassificationTest
         var operations = (BoundArgumentOperation[])typeof(CallPlan).GetField("argumentOperations", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(CallPlan.Of(c.Binding, call))!;
         var use = operations[0].Source!;
         operations[0] = operations[0] with { Source = call.Method };
-        var bindClosure = typeof(Binding).GetMethod("BindClosure", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        bindClosure.Invoke(c.Binding, [closure, Binding.KeptScopes.Slot(closure), null, Activator.CreateInstance(bindClosure.GetParameters()[3].ParameterType)]); // No open part.
+        typeof(Binding).GetMethod("ClassifyReceiver", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [closure, BoundClosure.Of(closure)!]);
         Assert.Equal(BindingFailure.Internal, c.Semantics.FailureOf(use));
     }
 
@@ -863,7 +876,10 @@ public class ClosureReceiverClassificationTest
         // large one is what the added units cost:
         // - A function beside the Closure adds nothing (one capture use, 500 and 8,000 plain functions; the twin has no Closure, since
         //   any Closure's Classify would pay a store by the module): 0 B, bounded by 4 B a function either way. A store by the module's
-        //   syntax ids costs eight ids a function (1 B an id: 60,000 B).
+        //   syntax ids costs eight ids a function (1 B an id: 60,000 B). So does a Closure called through its exclusive receiver (a `var`
+        //   capture, `exclusive`), whose receiver Origin no step of the Bind forms (G2348: SPEC 15.5's fact forms it only where a judgment
+        //   needs it): 0 B, bounded by 2 B a function, half of the 4 B a function the module's first atom row pays for its column's
+        //   directory (30,000 B), so the row refuses that store whatever the collector's 8 KB reading.
         // - A capture use of one consumer adds its node's row, 32 B and a 4-byte bucket, which the table's doubling keeps under 96 B a use
         //   (4,000 and 8,000 elements of one literal, 303,136 B, 76 B a use; the twin's `c` is the Closure's body local).
         // The series opens with the large capturing program, unread: a process's first Bind of a size also pays what it keeps across
@@ -872,13 +888,14 @@ public class ClosureReceiverClassificationTest
         // or less. Without the concurrent collector every reading is the same in every run.
         [Theory]
         [InlineData(false, 500, 8000, -4, 4)]
+        [InlineData(false, 500, 8000, -2, 2, true)]
         [InlineData(true, 4000, 8000, 36, 96)]
-        public void AColdClassificationPaysByTheNodesItMeets(bool uses, int small, int large, int least, int most)
+        public void AColdClassificationPaysByTheNodesItMeets(bool uses, int small, int large, int least, int most, bool exclusive = false)
         {
             var compilations = new Compilation[5];
             var bytes = AllocationMeasurement.MeasureSeries(compilations.Length, i =>
             {
-                var c = compilations[i] = CompilationTestHelper.Parse(Source(uses, capture: (i & 1) == 0, i is 1 or 2 ? small : large), "Hello.kimi");
+                var c = compilations[i] = CompilationTestHelper.Parse(Source(uses, capture: (i & 1) == 0, exclusive, i is 1 or 2 ? small : large), "Hello.kimi");
                 return () => c.Bind();
             });
             Assert.All(compilations, static x => Assert.True(x.Binding.Result.IsComplete, MinimalEmissionTest.Describe(x)));
@@ -887,7 +904,7 @@ public class ClosureReceiverClassificationTest
             output.WriteLine($"cold Bind bytes {string.Join(", ", bytes)}; the store's growth {growth} B over {units} units");
             Assert.True(growth >= (least * units) - 64 && growth <= (most * units) + 64, $"cold Bind bytes {string.Join(", ", bytes)}; the store's growth {growth} B over {units} units");
 
-            static string Source(bool uses, bool capture, int size)
+            static string Source(bool uses, bool capture, bool exclusive, int size)
             {
                 if (uses)
                 {
@@ -896,7 +913,9 @@ public class ClosureReceiverClassificationTest
                 }
 
                 return string.Concat(Enumerable.Range(0, size).Select(static k => $"func f{k}(a: i32) -> i32 => a + {k} * 2\n")) +
-                    (capture ? "func g() -> i32\n    let c: i32 = 1\n    let f = func [c] () -> i32\n        return c\n    return f()\n()\n" : "func g() -> i32\n    let c: i32 = 1\n    return c\n()\n");
+                    (!capture ? "func g() -> i32\n    let c: i32 = 1\n    return c\n()\n"
+                    : exclusive ? "func g() -> i32\n    let c: i32 = 1\n    var f = func [var c] () -> i32\n        c += 1\n        return c\n    return f()\n()\n"
+                    : "func g() -> i32\n    let c: i32 = 1\n    let f = func [c] () -> i32\n        return c\n    return f()\n()\n");
             }
         }
     }

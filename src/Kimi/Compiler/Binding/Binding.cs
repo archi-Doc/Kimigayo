@@ -25,12 +25,21 @@ namespace Kimi.Compiler;
 /// <summary>Owns reusable Binding storage and updates semantic fields on the existing Koto tree.</summary>
 public sealed partial class Binding
 {
+    // BindDeclarations' header ranks (HeaderRank; PLAN G2426).
+    private const int DeclarationRank = 0;
+    private const int InferredRank = 1;
+    private const int BodyRank = 2;
+
     private readonly Compilation compilation;
     private readonly KeptScopes scopes;
 
     private readonly DeclaredSymbols symbols;
     private readonly InferenceBatches associatedInference;
     private readonly TyCtxt types;
+
+    // The headers the running BindDeclarations has left for after the formations (HeaderRank: InferredRank's and BodyRank's), in
+    // declaration order: the first header walk fills it, so the later ranks walk no other node. Emptied after its last reader.
+    private readonly List<BindingSymbol> laterHeaders = new();
 
     // The running pass's part (PassPart), which its steps write; the driver hands it over (EnterPass), Binding's own between Binds.
     private List<Koto> nodes;
@@ -250,6 +259,16 @@ public sealed partial class Binding
         this.types.ResetViews();
     }
 
+    // SPEC 15.3.2, 15.3.4, 11.6 (PLAN G2426): a header's rank in BindDeclarations: a function declared in a definition's body (a function's,
+    // a Closure's or an accessor's) after the formations and the slots; a stored Property with no written Type, whose initializer types it
+    // (the test BindHeader's inferringHeader reads), after the formations; every other header, a root function's included, before them.
+    private static int HeaderRank(BindingSymbol symbol) => symbol switch
+    {
+        { Kind: BindingSymbolKind.Function, DeclaringBody.Definition: not null } => BodyRank,
+        { Property: { IsStored: true, Declaration.TypeKoto: null } } => InferredRank,
+        _ => DeclarationRank,
+    };
+
     // Declarations, Constraints, Contracts, headers, storage and signatures, before any body is bound. False: run them again (VerifyEarlyReads).
     private bool BindDeclarations(BindingMode mode)
     {
@@ -263,6 +282,7 @@ public sealed partial class Binding
         this.PrepareContracts();
         this.BindConstraints();
         this.clausesBindable = true;
+        this.FormDeferredLayers();
         this.PublishInheritedOptOuts();
         this.VerifyEarlyObjectForms();
         this.RegisterInheritedConformances();
@@ -272,14 +292,7 @@ public sealed partial class Binding
         this.VerifyCollisions(); // ContractAgreement: SPEC 8.6.1, 8.9.1 on completed headers (8.6.3)
         this.JudgeHeldClauses(); // AssociatedTypes: SPEC 8.5.1, a held specification clause's records after completion
         this.PrepareCases();
-        for (var i = 0; i < this.nodes.Count; i++)
-        {
-            if (HirTables.Symbol(this.nodes[i]) is { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol && ReferenceEquals(symbol.Declaration, this.nodes[i]))
-            {
-                this.BindHeader(symbol);
-            }
-        }
-
+        this.BindDeclarationHeaders();
         this.PrepareBuiltinTargets();
         this.ValidateVirtualDeclarations();
         this.ValidateLayoutFragments();
@@ -289,9 +302,20 @@ public sealed partial class Binding
             return false;
         }
 
+        // SPEC 15.3.2, 15.3.3 (O-757 (A); PLAN G2426): every Type's formation exists before any body binds, by this order, so a part whose
+        // binding can enter a body binds after it: an inferred stored Property's header (its initializer, SPEC 11.6), a body's functions'
+        // Constraints and headers, and a stored Property's left bodies and accessors (with the bodies, BindStoredParts). The order is the
+        // rule; a read before the publication by no ordered step is G2427's to note (PLAN G2427).
+        this.PublishFormations();
+        this.BindLaterHeaders(InferredRank);
         this.PrepareStorage();
         // SPEC 5.7, 15.3.5: the slots' requirements exist before inline layouts substitute instances.
-        this.ComputeOriginRequirements();
+        this.ComputeSlotProperties();
+        // SPEC 15.3.4, 9.3 (DECISIONS BU-264; PLAN G2426): a body's function may name a body local in its Constraints and header, whose
+        // declaration then binds in its body, after the formations are published and the slots solved.
+        this.BindBodyFunctionConstraints();
+        this.BindLaterHeaders(BodyRank);
+        this.laterHeaders.Clear();
         this.ValidateInlineLayouts();
         this.ValidateLibraryImports(); // Reads the C-layout fact and the prepared storage (SPEC 22.6).
         this.ValidateSignatures();
@@ -306,9 +330,45 @@ public sealed partial class Binding
         this.PrepareSpecializations();
         this.RecordDuplicateGroups(); // After PrepareSpecializations, the pass's last pairwise duplicate check (Index declared every scope).
         this.CompleteImplicitConstructors();
+        this.PublishConformanceConditions(); // SPEC 8.6.1: over formed bindings and premises, before any body's use (PLAN G2242).
         this.MakeLibraryAccessorFunctions(); // The library's facts a program may demand, complete before any body (PLAN G949 S1-e).
         this.FormLibrarySignatures();
         return true;
+    }
+
+    // DeclarationRank's headers, in declaration order; a later rank's symbol goes to laterHeaders. The pass's function and Property nodes
+    // and their ranks are the Index's, so no later step adds one.
+    private void BindDeclarationHeaders()
+    {
+        this.laterHeaders.Clear(); // A run that VerifyEarlyReads or a throw ended left its own.
+        for (var i = 0; i < this.nodes.Count; i++)
+        {
+            if (HirTables.Symbol(this.nodes[i]) is not { Kind: BindingSymbolKind.Function or BindingSymbolKind.Property } symbol || !ReferenceEquals(symbol.Declaration, this.nodes[i]))
+            {
+                continue;
+            }
+
+            if (HeaderRank(symbol) == DeclarationRank)
+            {
+                this.BindHeader(symbol);
+            }
+            else
+            {
+                this.laterHeaders.Add(symbol);
+            }
+        }
+    }
+
+    // One later rank's headers, in declaration order.
+    private void BindLaterHeaders(int rank)
+    {
+        for (var i = 0; i < this.laterHeaders.Count; i++)
+        {
+            if (HeaderRank(this.laterHeaders[i]) == rank)
+            {
+                this.BindHeader(this.laterHeaders[i]);
+            }
+        }
     }
 
     // The pass's bodies: its source modules', then, when it binds the library, the library's declarations it binds
@@ -353,6 +413,7 @@ public sealed partial class Binding
             for (var i = 0; i < container.Members.Count; i++)
             {
                 this.BindNode(container.Members[i], scope);
+                this.BindStoredParts(container.Members[i], scope);
             }
 
             for (var i = 0; i < container.NestedContainers.Count; i++)
@@ -385,8 +446,8 @@ public sealed partial class Binding
         this.ValidateOriginRelations();
         this.ValidateAssociatedApplications();
         this.ValidateCopyDeclarations(mode);
-        this.ComputeOriginRequirements();
-        this.ValidateOriginRequirements();
+        this.ComputeSlotProperties();
+        this.ValidateStorageOrigins();
         this.ValidateApiAccess(mode);
         // Base constraints need capability evidence; propagate failures before certificates.
         this.ValidateBaseDeclarations(mode);

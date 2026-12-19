@@ -68,17 +68,24 @@ public class AssociatedPairFormationTest
     }
 
     // SPEC 8.1.2, 8.5, 23.1.2: pair-layer families are formed like borrows whose slot exists in the binder's borrow cases. A missing
-    // formation condition, a static slot under an admitted `uniq` and a slot that the target's Origins do not provably outlive are each
-    // one record, as for the concrete twin; a binder admitting an object Semantics stays Unsupported, beside its own unproven Object
-    // Target.
+    // formation condition and a slot that the target's Origins do not provably outlive, `static` included, are each one record, as for
+    // the concrete twin; a binder admitting an object Semantics stays Unsupported, beside its own unproven Object Target.
     [Theory]
     [InlineData(Formed + "struct H<s/T>\n    s is owner or ref\n    T is Copy\n    Self is Peek\n    associate Peek.Item(a) is s/T during a\n    var item: s/T\n    public init(item: s/T) => self.item = item@move\n    public func peek(self: ref/Self during a) -> s/T during a\n        return self.item\n", new string[0])]
     [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is Option<s/U during a>\n    var item: s/T\n    var other: U\n", new string[0])]
     [InlineData("contract Peek<s/T, U>\n    s is value or valueborrow\n    associate Item(a) is s/U during a\n", new string[0])]
     [InlineData("contract Peek<s/T, U>\n    s is value or valueborrow\n    associate Item(a) for s/U during a\n", new string[0])]
-    [InlineData("contract Peek\n    associate Item(a)\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is s/U during a\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd" })]
-    [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is owner or uniq\n    Self is Peek\n    associate Peek.Item(a) is s/U during static\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd" })]
-    [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U> {b}\n    s is owner or ref\n    Self is Peek\n    associate Peek.Item(a) is s/(ref/U during b) during a\n    var item: s/T\n    var other: ref/U during b\n", new[] { "InvalidOriginBinding_Kd" })]
+    // M's o757 ruling 33 Q2 (R4, superseding 32.1): one failure, `U outlives a` unproven, recorded twice, the specification's step
+    // (InvalidOriginBinding_Kd) and its owned-atom row (UnprovenOriginRelation_Kd, the Proof record at the specification's Type), as dev
+    // records the concrete form; the copy leaves for the whole family in its own unit (PLAN G2192).
+    [InlineData("contract Peek\n    associate Item(a)\nstruct H<s/T, U>\n    s is value or valueborrow\n    Self is Peek\n    associate Peek.Item(a) is s/U during a\n    var item: s/T\n", new[] { "InvalidOriginBinding_Kd", "UnprovenOriginRelation_Kd" })]
+    // M's o757 ruling 31 (reading F; owner question O-782), O-774 (A); SPEC 15.3.2 / 15.3.3: the uniq case's `U outlives static` names
+    // no Origin parameter of the family, so it is published as H's formation, a premise in H's frame, proven where H is formed. Valid.
+    [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is owner or uniq\n    Self is Peek\n    associate Peek.Item(a) is s/U during static\n    var item: s/T\n", new string[0])]
+    [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is owner or uniq\n    U is Owned\n    Self is Peek\n    associate Peek.Item(a) is s/U during static\n    var item: s/T\n", new string[0])]
+    // M's o757 ruling 31, O-774 (A); SPEC 15.3.2 / 15.3.3: the Field `other` publishes `U outlives b` as H's formation, a premise in H's
+    // own frame, the specification's included; the domain gives the conditions naming `a`. Valid.
+    [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U> {b}\n    s is owner or ref\n    Self is Peek\n    associate Peek.Item(a) is s/(ref/U during b) during a\n    var item: s/T\n    var other: ref/U during b\n", new string[0])]
     [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is owner or obj\n    Self is Peek\n    associate Peek.Item(a) is s/U during a\n    var item: s/T\n", new[] { "UnprovenConstraint_Kd", "Unsupported_Kd" })]
     public void PairLayerFamiliesAreFormedLikeBorrows(string source, string[] codes)
     {

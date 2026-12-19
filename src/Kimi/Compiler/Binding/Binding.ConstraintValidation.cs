@@ -43,11 +43,8 @@ public sealed partial class Binding
         // SPEC 8.1.2: no outer-Origin slot, although a borrow binding is admitted (MissingOriginBinding_Kd).
         MissingSlot = 1,
 
-        // SPEC 8.1.2: a static outer-Origin slot, although an exclusive borrow binding is admitted (InvalidOriginBinding_Kd).
-        StaticExclusive = 2,
-
         // SPEC 8.7.3: the target is not proven a value Type or an Object Target (UnprovenConstraint_Kd).
-        Role = 4,
+        Role = 2,
     }
 
     /// <summary>
@@ -191,8 +188,8 @@ public sealed partial class Binding
     // Type's declaration; one bound to a function is a reference or a callee).
     private static bool IsWrittenType(Koto node) => node is TypeKoto or OriginApplicationKoto || (node is GenericsKoto generics && HirTables.Symbol(generics) is { Kind: BindingSymbolKind.Type });
 
-    // SPEC 8.1.2: the evidence of a pair occurrence failed with a Language cause, decoded from FailTypeRole's Reason (the causes, the
-    // admitted set above bit 8); no scope is read. FailTypeRole records only where TypeRoleCauses read the occurrence's pair, so a node
+    // SPEC 8.1.2: the evidence of a pair occurrence failed with a Language cause, decoded from FailTypeRole's Reason (the admitted
+    // set); no scope is read. FailTypeRole records only where TypeRoleCauses read the occurrence's pair, so a node
     // without one is a broken contract.
     private static void ReportFormationCause(Koto node, DiagnosticCollection? store, in BindingProblem problem, long reason)
     {
@@ -202,17 +199,9 @@ public sealed partial class Binding
             return;
         }
 
-        var (causes, admitted) = ((TypeRoleCause)(byte)reason, (SemanticsMask)(reason >> 8));
         var text = new StringBuilder();
-        AppendSemantics(text, admitted & ((causes & TypeRoleCause.MissingSlot) != 0 ? SemanticsMask.Borrow : SemanticsMask.Uniq | SemanticsMask.ObjUniq), " or ");
-        if ((causes & TypeRoleCause.MissingSlot) != 0)
-        {
-            node.ReportIn(store, problem.Requirement, problem.Code, evidence: [$"{name} admits {text}, and a borrow needs an outer-Origin slot"], note: "A pair layer stores an outer Origin in its binder's borrow cases, which this occurrence does not name (SPEC 8.1.2)", condition: problem.Condition);
-        }
-        else
-        {
-            node.ReportIn(store, problem.Requirement, problem.Code, evidence: [$"{name} admits {text}, which a static Origin never admits"], note: "A static outer-Origin slot admits no exclusive borrow (SPEC 8.1.2)", condition: problem.Condition);
-        }
+        AppendSemantics(text, (SemanticsMask)reason & SemanticsMask.Borrow, " or ");
+        node.ReportIn(store, problem.Requirement, problem.Code, evidence: [$"{name} admits {text}, and a borrow needs an outer-Origin slot"], note: "A pair layer stores an outer Origin in its binder's borrow cases, which this occurrence does not name (SPEC 8.1.2)", condition: problem.Condition);
     }
 
     // The argument a selected call binds a Callable clause's slot with (CallableOriginFailure's ArgumentBinding).
@@ -290,8 +279,8 @@ public sealed partial class Binding
     }
 
     // One scope's declared premises at the validation step, Validity's check for one declaration (R7-D2 R-a; SPEC 8.2.3, 8.3.4, 23.1.2):
-    // the direction contradiction, the identity premise error in a site frame at the owner and the facts' proofs, then the enclosing
-    // scopes' premises in this view until one fails; a contradiction then fails the pair's own premises. A scope without an environment
+    // the direction contradictions, the identity premise error in a site frame at the owner and the facts' proofs, then the enclosing
+    // scopes' premises in this view until one fails; the contradictions then fail their pairs' own premises. A scope without an environment
     // is not judged. ValidateConstraintEnvironments' walk calls it in the pass's scope order. True when a judged state changed.
     private bool ValidateConstraintEnvironment(BindingScope scope, BindingMode mode)
     {
@@ -301,14 +290,15 @@ public sealed partial class Binding
         }
 
         var changed = false;
-        // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradiction, the identity premise error (once per pass, so the
-        // certificate rounds terminate; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts' proofs are independent: all are judged
-        // on the premises as the step found them, none reading a failure this step records against the owner as its failed context
-        // (validationStep). A contradiction then fails the pair's own premises alone (FailPairPremise); its report site keeps a member
-        // from reporting it again (MetInParent), so every check reading no premise of the pair is judged.
+        // SPEC 23.1.2 (F's C2 rulings 320, 324): the direction contradictions and the identity premise error (each recorded once per pass,
+        // so the certificate rounds terminate: directionRecorded, identityRecorded; SPEC 8.2.3, e2-7 R3.2: its one recorder) and the facts'
+        // proofs are independent: all are judged on the premises as the step found them, none reading a failure this step records against
+        // the owner as its failed context (validationStep). The contradictions then fail their pairs' own premises alone
+        // (FailDirectionPairs); their report site keeps a member from reporting them again (MetInParent), so every check reading no premise
+        // of a pair is judged.
         this.validationStep = scope.Owner.BindingFailure == BindingFailure.None ? scope.Owner : null;
         var state = HirTables.State(scope.Owner);
-        var contradiction = this.ValidateArithmeticDirections(scope);
+        var contradictions = this.ValidateArithmeticDirections(scope);
         changed |= state != HirTables.State(scope.Owner);
         // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the identity classes form in a site frame at the owner, the record's node, where none
         // is open, so a Type past the limit formed there is refused at it (shared with InvalidateProjectionCertificates' rounds).
@@ -328,27 +318,34 @@ public sealed partial class Binding
             }
         }
 
-        if (contradiction is { } pair)
+        if (contradictions > 0)
         {
             if (judged is { Failed: true, Rests: false })
             {
-                // The contradiction holds the owner's slot: the proof's own failure is a problem of its own beside it, as the premise
-                // error's (C-363's C1; DIAGNOSTICS 4.3).
+                // The owner has failed (the contradictions or an earlier check), so RequireConstraint's record went to its slot alone
+                // (RecordConstraint's slot rule, until R7-E5 c2-con-2b): the proof's own failure is a problem of its own beside them, as
+                // the premise error's (C-363's C1; DIAGNOSTICS 4.3).
                 this.Record(scope.Owner, BindingFailure.InvalidConstraint, []);
             }
 
-            changed |= this.FailPairPremise(pair.Row, scope) | this.FailPairPremise(pair.Other, scope);
+            changed |= this.FailDirectionPairs(contradictions, scope);
         }
 
         this.validationStep = null;
         return changed;
     }
 
-    // The judgment of `facts`' premises in `scope`'s view, in its owner's frame; the first Error is the owner's record, and a premise of
-    // the scope's own environment fails with it (FailPremise). Whether one failed, and whether its proof read a failed input (SPEC
-    // 23.1.2: its record then rests on that input's, which RequireConstraint takes).
+    // The judgment of `facts`' premises in `scope`'s view, in its owner's frame (SPEC 8.2.3, 23.1.2; G2196). An Error premise rests when
+    // its judgment names what it rests on: the missing-information part FindConformanceDiagnosticCause publishes, or a failed input its
+    // proof read (the cause channel). The owner's one record is the first Error premise resting on nothing, written when met; when every
+    // Error premise rests, the first one's, in its frame, held open while the later judgments nest in it, and only as the owner's first
+    // writer (a later proof can settle a limit there, which keeps its own inputs). Every resting premise not recorded takes its cause
+    // (ICheckCause). A premise of the scope's own environment fails with its Error (FailPremise). Whether one failed, and whether the
+    // owner's record rests.
     private (bool Failed, bool Rests) JudgeFacts(BindingScope scope, ConstraintEnvironment environment, ConstraintEnvironment facts, BindingMode mode, ref bool changed)
     {
+        var previous = HirTables.State(scope.Owner);
+        ((int Start, QuerySite Site, bool Held, Koto? Judged) Frame, ICheckCause? Read, Koto? Part)? resting = null;
         foreach (var fact in facts.Facts)
         {
             if (facts.IsFailed(fact) || this.DerivedFailure(facts, fact) is not null)
@@ -366,8 +363,6 @@ public sealed partial class Binding
                 continue;
             }
 
-            var previous = HirTables.State(scope.Owner);
-            var rests = this.failedCause is not null;
             changed |= this.FailPremise(environment, fact, scope.Owner); // R7-C3: the premise's own judgment writes its state Failed
             if (fact.Kind == ConstraintKind.Error && facts.ClauseOf(fact) is { } clause)
             {
@@ -377,14 +372,64 @@ public sealed partial class Binding
                 this.ConsultedFor(scope.Owner, clause);
             }
 
-            // Other input facts can have independent contradictions. Record a
-            // sole missing-name cause only when this is the entire environment.
-            this.RequireConstraintInFrame(scope.Owner, proof, mode, frame, facts.Facts.Count == 1 ? this.FindConformanceDiagnosticCause(scope.Owner, fact) : null);
-            changed |= previous != HirTables.State(scope.Owner);
-            return (true, rests);
+            // The independent record, or the failure this premise's own proof wrote at the owner (a limit refused at the running site,
+            // where its frame began unheld), whose frame's reads it takes by the range rule: neither is held.
+            var part = this.FindConformanceDiagnosticCause(scope.Owner, fact);
+            var independent = part is null && this.failedCause is null;
+            if (independent || (this.RecordedFailure(scope.Owner) != BindingFailure.None && !this.consultationHeld))
+            {
+                this.RequireConstraintInFrame(scope.Owner, proof, mode, frame);
+                if (resting is { } held)
+                {
+                    held.Read?.Rest();
+                    this.DropConsultation(held.Frame); // Frames unwind as a stack.
+                }
+
+                changed |= previous != HirTables.State(scope.Owner);
+                return (true, !independent);
+            }
+
+            if (!environment.IsFailed(fact) && this.failedCause is PremiseFailure)
+            {
+                // SPEC 8.2.3 (G2200f, G2202): an enclosing scope's premise whose Error rests on a failed premise's record is that premise's
+                // own failure, reported where its premises first met, whose own judgment fails it; this scope's view met nothing, so it
+                // neither records nor fails here, whichever is judged first.
+                this.TakeFailedCause();
+                this.DropConsultation(frame);
+                continue;
+            }
+
+            if (resting is null)
+            {
+                resting = (frame, this.failedCause, part);
+            }
+            else
+            {
+                this.TakeFailedCause();
+                this.DropConsultation(frame);
+            }
         }
 
-        return (false, false);
+        if (resting is not { } first)
+        {
+            return (false, false);
+        }
+
+        if (this.RecordedFailure(scope.Owner) != BindingFailure.None)
+        {
+            first.Read?.Rest();
+            this.DropConsultation(first.Frame);
+        }
+        else
+        {
+            // The channel as the premise's proof left it, which RequireConstraint reads only without a part: a named part's Error-kind
+            // premise answers Error structurally and leaves none.
+            this.failedCause = first.Read;
+            this.RequireConstraintInFrame(scope.Owner, ConstraintProof.Error, mode, first.Frame, first.Part);
+        }
+
+        changed |= previous != HirTables.State(scope.Owner);
+        return (true, true);
     }
 
     // SPEC 8.3.4 (F's C2/C3 rulings 332, 333): the owner of the environment whose premises, with its enclosing scopes', empty a pair's
@@ -717,7 +762,8 @@ public sealed partial class Binding
         var frame = this.BeginJudgment(use);
         var mark = this.BeginAnswer();
         var read = this.RegionValuesAt(type, use); // SPEC 15.3.6, 15.4.4: its Origins read at the use, a `let` region as its value.
-        var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])read.OriginArguments), scope, use);
+        Span<BoundOrigin> single = [BoundOrigin.Static];
+        var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: OccurrenceOrigins(read, single)), scope, use);
         if (this.EndAnswer(mark, result) && !this.conformancesDecided)
         {
             this.judgedOccurrences.Set(node, false);
@@ -735,6 +781,7 @@ public sealed partial class Binding
         }
         else
         {
+            this.RestUseOnFailedPremise(use, result, scope); // R7-C3, R7-M63 "its uses rest" (G2200f): a use, never a fact's own check.
             this.RequireConstraintInFrame(use, result, mode, frame);
         }
 
@@ -923,11 +970,10 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 23.1.2: an unproven Definition obligation records its Language cause, a missing slot before a static exclusive one, with
-    // the causes and the binder's admitted set as its Reason (TypeRoleCause bits, the SemanticsMask above bit 8), judged here, and
-    // keeps an unproven target role of the same occurrence as a separate record; every final check recomputes the causes. The role is
-    // a proof in the use's declaration context, so in a failed one (ReadFailedDeclaration) it rests on that declaration's record and
-    // keeps none of its own; a Language cause stays the occurrence's own.
+    // SPEC 23.1.2: an unproven Definition obligation records its Language cause, a missing slot, with the binder's admitted set as its
+    // Reason (a SemanticsMask), judged here, and keeps an unproven target role of the same occurrence as a separate record; every final
+    // check recomputes the causes. The role is a proof in the use's declaration context, so in a failed one (ReadFailedDeclaration) it
+    // rests on that declaration's record and keeps none of its own; a Language cause stays the occurrence's own.
     private void FailTypeRole(BindingObligation obligation)
     {
         var causes = this.TypeRoleCauses(obligation, out var admitted);
@@ -941,19 +987,16 @@ public sealed partial class Binding
             }
         }
 
-        var failure = (causes & TypeRoleCause.MissingSlot) != 0 ? BindingFailure.MissingOrigin
-            : (causes & TypeRoleCause.StaticExclusive) != 0 ? BindingFailure.InvalidOrigin
-            : BindingFailure.UnprovenConstraint;
-        if (failure == BindingFailure.UnprovenConstraint)
+        if ((causes & TypeRoleCause.MissingSlot) == 0)
         {
-            this.Fail(obligation.Use, failure);
+            this.Fail(obligation.Use, BindingFailure.UnprovenConstraint);
             return;
         }
 
         this.formationCauses[obligation.Use] = causes;
         if (this.RecordedFailure(obligation.Use) == BindingFailure.None)
         {
-            this.Record(obligation.Use, failure, [new(ProblemFactKind.Reason, SourceRef.Of(obligation.Use), (long)causes | ((long)admitted << 8))]);
+            this.Record(obligation.Use, BindingFailure.MissingOrigin, [new(ProblemFactKind.Reason, SourceRef.Of(obligation.Use), (long)admitted)]);
         }
         else
         {
@@ -961,7 +1004,7 @@ public sealed partial class Binding
             // record, so the formation cause is not recorded (a Record would add a record under the other code and be a Defect under
             // the same one), until RecordNumbered per failure. The guard takes every earlier failure at the use: L11's meet (the
             // occurrence's own Origin row recorded first), CheckBound's recheck (F14: the first check's record stands) and any other.
-            this.Fail(obligation.Use, failure);
+            this.Fail(obligation.Use, BindingFailure.MissingOrigin);
         }
 
         if ((causes & TypeRoleCause.Role) != 0)
@@ -1151,8 +1194,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.1.1, 8.1.2, 8.7.3: the independent causes for which a Type occurrence's role or pair formation is not proven, None when
-    // it is. A missing outer-Origin slot under an admitted borrow and a static slot under an admitted exclusive borrow are Language
-    // causes; a target that is not proven a value Type or an Object Target is a Proof cause, judged separately.
+    // it is. A missing outer-Origin slot under an admitted borrow is a Language cause; a target that is not proven a value Type or an
+    // Object Target is a Proof cause, judged separately.
     private TypeRoleCause TypeRoleCauses(BindingObligation obligation, out SemanticsMask admitted)
     {
         admitted = SemanticsMask.None;
@@ -1189,12 +1232,7 @@ public sealed partial class Binding
         if (application.OriginExpression is not null || application.OriginName is not null || (applied.Kind == BoundTypeKind.SemanticsApplication && applied.Origin is not null))
         {
             // SPEC 8.1.2: an outer-Origin slot, written or recorded for a direct input, is active only for the admitted borrow
-            // bindings and contributes nothing for the others. A static Origin admits no exclusive borrow.
-            if (applied.Origin?.Kind == OriginKind.Static && (admitted & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0)
-            {
-                causes |= TypeRoleCause.StaticExclusive;
-            }
-
+            // bindings and contributes nothing for the others.
             if (!(applied.Kind == BoundTypeKind.Parameter || (admitted & ~objectFamily) == 0 || this.HasValueRole(type, scope, obligation.Use, false)) ||
                 ((admitted & objectFamily) != 0 && !this.HasValueRole(type, scope, obligation.Use, true)))
             {

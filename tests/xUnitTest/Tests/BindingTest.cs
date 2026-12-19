@@ -695,7 +695,7 @@ public class BindingTest
 
     // PLAN G949 S1-1 (k1; s11-design 2.1, DECISIONS BU-105 as S1-1 amends it): the pass driver's counters skip the Frozen image of the
     // stamps that copy them, so no run's value reads as a frozen stamp: the run counter's uint image (BindingSymbol's query stamp copies
-    // the low 32 bits) skips uint.MaxValue, and the requirement counter (each pass's call, which a requirement work's Pass copies) skips
+    // the low 32 bits) skips uint.MaxValue, and the slot work counter (each pass's call, which a slot property work's Pass copies) skips
     // it too. The counters start two values before their images; a Bind of Hello advances each past it, and every Bind's Result is the
     // first's.
     [Fact]
@@ -705,7 +705,7 @@ public class BindingTest
         var first = c.Bind();
         Assert.True(first.IsComplete);
         var run = typeof(Binding).GetField("storageVersion", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var call = typeof(Binding).GetField("originRequirementPass", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var call = typeof(Binding).GetField("slotWorkPass", BindingFlags.Instance | BindingFlags.NonPublic)!;
         run.SetValue(c.Binding, 0x1_FFFF_FFFEUL);
         call.SetValue(c.Binding, uint.MaxValue - 1);
         for (var bind = 0; bind < 2; bind++)
@@ -913,7 +913,7 @@ public class BindingTest
     // R7-E2 E2-5b (D-850): a problem whose facts are its whole record, as each converted family's ReportProblem row reads them, at a frozen
     // library node is the program's one record, through Core's store decision (Koto.ReportIn). No library node records one, so the row
     // records it through the recorder after a Final Bind, with facts at library declarations of the kinds the row reads.
-    // ConstructorAbsence.NoConstructor is 18 and OwnedMemberKind.TypeArgument 1, private rows.
+    // ConstructorAbsence.NoConstructor is 18, OwnedMemberKind.TypeArgument 1 and OwnedMemberKind.SharedLending 4, private rows.
     [Theory]
     [InlineData("ambiguity", (byte)BindingFailure.Ambiguous, DiagnosticCode.AmbiguousBinding_Kd)] // two candidates, their instances, a count
     [InlineData("agreement", (byte)BindingFailure.InvalidAssociatedType, DiagnosticCode.InvalidAssociatedType_Kd)] // two instances, each binding the associated Type
@@ -925,6 +925,7 @@ public class BindingTest
     [InlineData("access", (byte)BindingFailure.Access, DiagnosticCode.InaccessibleBinding_Kd)] // the inaccessible declaration, the part that shows it (E2-4a)
     [InlineData("access-use", (byte)BindingFailure.Access, DiagnosticCode.InaccessibleBinding_Kd)] // the inaccessible declaration alone (E2-4a)
     [InlineData("owned", (byte)BindingFailure.UnprovenConstraint, DiagnosticCode.UnprovenConstraint_Kd)] // `S is Owned`, its 1st Type argument's member row (E4e)
+    [InlineData("lending", (byte)BindingFailure.UnprovenConstraint, DiagnosticCode.UnprovenConstraint_Kd)] // `R is Owned`, SPEC 15.5's reason row, the lending input (G2348)
     [InlineData("callable", (byte)BindingFailure.UnprovenConstraint, DiagnosticCode.UnprovenConstraint_Kd)] // the clause, its proposition, the trial's contract (E4e)
     public void ALibraryNodesFactRecordIsTheProgramsRecord(string family, byte failure, DiagnosticCode code)
     {
@@ -951,6 +952,7 @@ public class BindingTest
             "access" => [Related(contract), Related(node, 1)],
             "access-use" => [Related(contract)],
             "owned" => [new(ProblemFactKind.Constraint, SourceRef.Of(node), report.Keep(owned)), new(ProblemFactKind.Reason, SourceRef.Of(node), 1)],
+            "lending" => [new(ProblemFactKind.Constraint, SourceRef.Of(node), report.Keep(owned)), new(ProblemFactKind.Reason, SourceRef.Of(node), 4), Related(function)],
             "callable" => [Related(clause), new(ProblemFactKind.Constraint, SourceRef.Of(clause), report.Keep(owned)),
                 new(ProblemFactKind.OriginRecord, SourceRef.Of(node), report.Keep(new OriginRecord(null, new OriginContractFact(node, "the result", BoundOrigin.Static, BoundOrigin.Static, false))))],
             _ => throw new ArgumentOutOfRangeException(nameof(family)),

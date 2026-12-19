@@ -113,6 +113,11 @@ public sealed partial class Binding
     private static bool IsStoredVariable(Koto node)
         => node is VariableKoto && node is not PropertyKoto { DeclarationKind: PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement };
 
+    // SPEC 15.3.4: whether `type` is a Function Type that quantifies `binder`'s input atoms per call (BoundType.Binder), so a declared atom
+    // of that binder inside it is its own (a comparison's rigid one, BoundOrigin.IsRigid, never is). One syntax can form signatures at
+    // several levels of a Type: a walk that rewrites `binder`'s inputs at an outer level never enters such a part.
+    private static bool QuantifiesInputsOf(BoundType type, Koto binder) => type.Kind == BoundTypeKind.Function && ReferenceEquals(type.Binder, binder);
+
     private static bool TryEnumPayload(Koto node, out SyntaxFormKoto payload)
     {
         if (node is SyntaxFormKoto { Akind: KotoKind.EnumCase } form && form.Operands.Length == 2 && form.Operands[1] is SyntaxFormKoto { Akind: KotoKind.EnumCase } found)
@@ -238,8 +243,8 @@ public sealed partial class Binding
     // projection (one with an abstract part, or a binding whose evidence is not ready yet) stays a projection; one that finally names no
     // Type, whatever its subject and reason (SPEC 8.3.3 so ends an expanding or cyclic specification), makes the part null. A part
     // without an abstract part is its own result, and a projection is completed after its components, so a subject that is itself a
-    // projection is completed first. A projection is resolved in the scope of the owner's `declaration`, where PrepareStorage binds its
-    // parts. A part's result depends on the part alone in one query (its declaration fixed), so each distinct part is completed once
+    // projection is completed first. A projection is resolved in the scope of the owner's `declaration`, where its parts are
+    // bound. A part's result depends on the part alone in one query (its declaration fixed), so each distinct part is completed once
     // (DECISIONS BU-19, BU-55). PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the completion runs in a site frame at that declaration where
     // none is open, so a Type past the limit it forms outside the projections' proofs is refused there.
     private BoundType? CompleteProjections(BoundType part, Koto declaration)
@@ -482,11 +487,9 @@ public sealed partial class Binding
                         this.Fail(member, BindingFailure.InvalidTypeFormation);
                     }
 
-                    if (field.TypeKoto is not null)
-                    {
-                        this.BindType(syntax, scope);
-                    }
-                    else
+                    // SPEC 15.3.2 (DECISIONS R7-M422 L1; PLAN G2426): a written Type is its header's, formed before the formations are
+                    // published; a formation root its header failed is never formed again here, where no publication reads its rows.
+                    if (field.TypeKoto is null)
                     {
                         this.BindNode(field, scope);
                     }
@@ -655,16 +658,21 @@ public sealed partial class Binding
 
         if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
         {
-            var result = this.SubstituteStoredOrigin(origin.Operands[0], binder, arguments, images, types);
-            for (var i = 1; i < origin.Operands.Count; i++)
-            {
-                result = this.Meet(result, this.SubstituteStoredOrigin(origin.Operands[i], binder, arguments, images, types));
-            }
-
-            return result;
+            var stored = new StoredImage(this, binder, arguments, images, types);
+            return this.MeetImage(origin, ref stored, out _);
         }
 
         return origin;
+    }
+
+    private readonly ref struct StoredImage(
+        Binding binding, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, ReadOnlySpan<BoundType?> types) : IOriginImage
+    {
+        private readonly ReadOnlySpan<BoundOrigin> arguments = arguments;
+        private readonly PerCallImages images = images;
+        private readonly ReadOnlySpan<BoundType?> types = types;
+
+        public BoundOrigin Of(BoundOrigin atom) => binding.SubstituteStoredOrigin(atom, binder, this.arguments, this.images, this.types);
     }
 
     // SPEC 15.3.6, 15.6.4: an atom's image under a substitution of `binder`'s slots, null where it has none. A declared slot takes its
@@ -716,20 +724,45 @@ public sealed partial class Binding
         return null;
     }
 
-    // Whether substituting `type` (SubstituteStoredOrigins with these images) keeps a slot of `binder`, an Origin parameter or an input,
-    // for want of its SlotImage: a test of the Type before substitution, through its Origin summary, its raw layers' included, since the
-    // result cannot tell a kept slot from an image that names the binder's own slot (PLAN G458).
+    // SPEC 15.3.4 (RR-1 c2 design 2.4; PLAN G2243, G2248): whether substituting `type` (SubstituteStoredOrigins with these images) keeps
+    // an atom of `binder` at the binder's own level, an Origin parameter or an input, for want of its SlotImage, since the result cannot
+    // tell a kept slot from an image that names the binder's own slot (PLAN G458). The Type's Origin summary answers "no" and, for a raw
+    // layer's atom (the raw Origin role stays at its sites), "yes"; any other "yes" is decided by one walk of the parts as
+    // SubstituteStoredOrigins reads them, which stops at a Function Type quantifying `binder`'s inputs (QuantifiesInputsOf: a nested copy's
+    // atoms are its own). A rigid atom is passed over (BoundOrigin.IsRigid: a required side's atom of the same syntax, fixed at this level).
     private bool LacksImage(BoundType type, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images = default)
     {
         var summary = this.SummaryOf(type);
-        return Lacks(this, summary.Nodes, binder, arguments, images) || Lacks(this, summary.RawNodes, binder, arguments, images);
+        if (QuantifiesInputsOf(type, binder))
+        {
+            return false;
+        }
 
-        static bool Lacks(Binding binding, BoundOrigin[] nodes, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images)
+        var raw = Any(this, summary.RawNodes, binder, arguments, images);
+        if (raw || !Any(this, summary.Nodes, binder, arguments, images))
+        {
+            return raw;
+        }
+
+        var parts = this.PartsOf(type);
+        var lacks = Names(this, type.Origin, binder, arguments, images);
+        for (var i = 0; !lacks && i < parts.Origins.Count; i++)
+        {
+            lacks = Names(this, parts.Origins[i], binder, arguments, images);
+        }
+
+        for (var i = 0; !lacks && i < parts.Types.Count; i++)
+        {
+            lacks = this.LacksImage(parts.Types[i], binder, arguments, images);
+        }
+
+        return lacks;
+
+        static bool Any(Binding binding, BoundOrigin[] nodes, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images)
         {
             for (var i = 0; i < nodes.Length; i++)
             {
-                if (nodes[i].Kind is OriginKind.Parameter or OriginKind.Input && ReferenceEquals(nodes[i].Binder, binder) &&
-                    binding.SlotImage(nodes[i], binder, arguments, images, default) is null)
+                if (Lacked(binding, nodes[i], binder, arguments, images))
                 {
                     return true;
                 }
@@ -737,14 +770,40 @@ public sealed partial class Binding
 
             return false;
         }
+
+        // An Origin expression of the part itself, a meet's operands included.
+        static bool Names(Binding binding, BoundOrigin? origin, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images)
+        {
+            if (origin is null || Lacked(binding, origin, binder, arguments, images))
+            {
+                return origin is not null;
+            }
+
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (Names(binding, origin.Operands[i], binder, arguments, images))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        static bool Lacked(Binding binding, BoundOrigin atom, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images)
+            => atom.Kind is OriginKind.Parameter or OriginKind.Input && ReferenceEquals(atom.Binder, binder) && !atom.IsRigid &&
+                binding.SlotImage(atom, binder, arguments, images, default) is null;
     }
 
     // One call is one query of rewrittenParts, its binder, arguments, images and corresponding binder fixed: a part's result depends on the
     // part alone, so each distinct part is substituted once per call (DECISIONS BU-19, PLAN G309).
+    // A signature's own per-call Origins are bound by it (SPEC 15.3.4), so a Function Type whose Binder is `binder` is its own image, the part
+    // given included: the same syntax formed it at another level (QuantifiesInputsOf; PLAN G2243). A caller that replaces a signature's own inputs
+    // starts at its parts (SubstituteSignature).
     private BoundType SubstituteStoredOrigins(
         BoundType type, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images = default, Koto? correspondingBinder = null)
     {
-        if (arguments.IsEmpty && images.IsEmpty && correspondingBinder is null)
+        if ((arguments.IsEmpty && images.IsEmpty && correspondingBinder is null) || QuantifiesInputsOf(type, binder))
         {
             return type;
         }
@@ -760,9 +819,50 @@ public sealed partial class Binding
         }
     }
 
+    // SubstituteStoredOrigins of a call signature's own per-call atoms, entered at its parts: the result quantifies none of the inputs it
+    // images (BoundType.Binder); a signature nested in it keeps its own. What a Function Item inherits, an environment Tuple that Owned
+    // closes as the Item's signature (CallSignature, ClosedSignature), enters here too, so the parts are the Type's, never two members.
+    private BoundType SubstituteSignature(BoundType signature, Koto binder, PerCallImages images)
+    {
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.StoredOriginParts(signature, binder, [], images, null, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
+
+    // A signature that quantifies an input, its own per-call Origins restated as `owner`'s input atoms at `level` (BoundOrigin.InputSlot).
+    private BoundType RestatedSignature(BoundType signature, Koto owner, int level)
+    {
+        var count = signature.Components[0].Components.Count;
+        var inputs = this.originScratch.Rent(count);
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                inputs[i] = this.OriginAtom(owner, OriginKind.Input, BoundOrigin.InputSlot(level, i));
+            }
+
+            return this.SubstituteSignature(signature, signature.Binder!, inputs.AsSpan(0, count));
+        }
+        finally
+        {
+            this.originScratch.Return(inputs, clearArray: true);
+        }
+    }
+
     // A component's result (SubstituteStoredOrigins); a leaf is cheaper to substitute again than to record.
     private BoundType StoredOriginPart(BoundType part, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, Koto? correspondingBinder, uint query)
     {
+        if (QuantifiesInputsOf(part, binder))
+        {
+            return part;
+        }
+
         if (part.Components.Count == 0)
         {
             return this.StoredOriginParts(part, binder, arguments, images, correspondingBinder, query);

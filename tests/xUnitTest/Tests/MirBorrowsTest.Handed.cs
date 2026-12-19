@@ -1,0 +1,467 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+/// <summary>What a callable that a contract hands its body keeps (SPEC 15.6.4: "for calls that the callee's body may make through a
+/// callable the call hands it"; PLAN G2301): what a direct call of it by its instantiated signature keeps (the owner's O-840 (A)). Each
+/// row is labelled from SPEC (I invalid, V valid) before any run.</summary>
+public sealed partial class MirBorrowsTest
+{
+    // A requirement whose argument is an associated Type, and S, whose pick returns its argument's target (PLAN G2278 (c)'s held routes).
+    private const string HeldPick = """
+        contract Acc
+            associate Arg
+            func pick(self: ref/Self during q, e: Self.Arg) -> ref/i32 during q
+        contract AccOf<E>: Acc
+            Self.(Acc).Arg is E
+        struct S {c}
+            Self is AccOf<uniq/i32 during c>
+            associate Acc.Arg is uniq/i32 during c
+            public let v: ref/i32 during c
+            public init(v: ref/i32 during c) => self.v = v
+            public func pick(self: ref/Self during q, e: uniq/i32 during c) -> ref/i32 during q => e@follow@ref
+
+        """;
+
+    // H<V> stores a Closure that calls V's pick (SPEC 15.3.5, a Closure stored in a Field), and g holds H<U> under U's own premise.
+    private const string StoredPick = """
+        struct H<V> {z}
+            V is AccOf<uniq/i32 during z>
+            public let call = func [] (a: ref/V, x: (uniq/i32 during z, i32)) -> ref/i32 => a.pick(x.0@move)
+            public init() => ()
+
+        """;
+
+    private const string HeldG = """
+        func g<U>(h: ref/U, y: uniq/i32 during w) -> i32
+            U is AccOf<uniq/i32 during w>
+            let k: H<U> during w = H.init()
+
+        """;
+
+    // G with S<X>, whose give returns t, and S2, whose give returns e's target; n calls give at V.
+    private const string KnownSelfGive = """
+        contract G
+            associate E
+            associate T
+            func give(self: ref/Self, e: Self.(G).E, t: Self.(G).T) -> Self.(G).T
+        struct S<X> {c}
+            Self is G
+            associate G.E is X
+            associate G.T is ref/i32 during c
+            public let v: ref/i32 during c
+            public let o: Option<X>
+            public init(v: ref/i32 during c, o: Option<X>)
+                self.v = v
+                self.o = o@move
+            public func give(self: ref/Self, e: X, t: ref/i32 during c) -> ref/i32 during c => t
+        struct S2 {c}
+            Self is G
+            associate G.E is uniq/i32 during c
+            associate G.T is ref/i32 during c
+            public let v: ref/i32 during c
+            public init(v: ref/i32 during c) => self.v = v
+            public func give(self: ref/Self, e: uniq/i32 during c, t: ref/i32 during c) -> ref/i32 during c => e@follow@ref
+        func n<V>(a: ref/V, x: V.(G).E, t: V.(G).T) -> V.(G).T
+            V is G
+            return a.give(x@move, t@move)
+
+        """;
+
+    // A Closure that gives what it kept and keeps another value: the signature and the read of the kept one.
+    private const string StoresIn = "(e: ref/i32 during w) -> ref/V during w\n        let old = ";
+
+    // An Origin-free holder of z's Loan: Hd's `u64` Field.
+    private const string OriginFreeHolder = "struct Hd {a}\n    public let r: ref/i32 during a\n    public let n: u64\n    public init(r: ref/i32 during a, n: u64)\n        self.r = r\n        self.n = n\n";
+
+    // A Type of 34 nested Tuples, past StorageBound (32), with no Origin and no Loan anywhere (deep34-v).
+    private const string Deep34 = "(i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, i32))))))))))))))))))))))))))))))))))";
+
+    // SPEC 15.6.4, 8.2.3, 15.3.5 (PLAN G2278 (c), G2301): the callable a held callee's contract hands its body is read at the instance that
+    // holds it, in the calling definition's view (TyCtxt.InstanceScope): pick at V := U, whose U.(Acc).Arg g's premise makes uniq/i32
+    // during w, so the result may hold x's target, and r may hold y's. `y@follow = 5` while r is used after is invalid; after r's last use
+    // it is valid. The held rows (h-fldgen-i, which is m-heldgen4-i; h-fldord-i, h-nest-i, h-tup-i, h-tuph2-i, h-tfld-i and r5-g-i, whose
+    // result names no Origin of x) were accepted on T2a 2f6467057, their natives reading freed memory; the own-frame rows (c-held-i, a
+    // nested Item; h-loc-i, a local Closure; h-k-i, a requirement with no associated Type; c-clo-i, a Closure under its enclosing premises)
+    // were accepted on T1 3b97be6ce. A requirement at a known Self (design-t 13.3: SPEC 8.6.1, 8.2.3) reads the Contract's signature through
+    // the reference Self's conformance states, whose argument the premise's equals: con-req-i, get at Bag<ref/i32 during w> returning what
+    // its Self holds, so j = w and r may hold y's. The handing contract also assumes the conformance's published conditions (design-t
+    // 15.1: SPEC 8.6.1, 15.6.1): cnd2-i, put at S storing x in *o under the a outlives b that S's conformance publishes for its inferred W.
+    [Theory]
+    [InlineData(HeldPick + StoredPick + HeldG + "    let r = k.call(h, (y@follow@uniq, 0))\n", "    ")] // h-fldgen-i
+    [InlineData(HeldPick + "struct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public let call = func [] (x: (uniq/i32 during z, i32), a: ref/V) -> ref/i32 => a.pick(x.0@move)\n    public init() => ()\n" + HeldG + "    let r = k.call((y@follow@uniq, 0), h)\n", "    ")] // h-fldord-i
+    [InlineData(HeldPick + StoredPick + "struct O<U> {w}\n    U is AccOf<uniq/i32 during w>\n    public let k: H<U> during w\n    public init() => self.k = H.init()\n    public func go(self: ref/Self, h: ref/U, y: uniq/i32 during w) -> i32\n        let r = self.k.call(h, (y@follow@uniq, 0))\n", "        ")] // h-nest-i
+    [InlineData(HeldPick + StoredPick + HeldG + "    let t = (k.call, 0)\n    let r = t.0(h, (y@follow@uniq, 0))\n", "    ")] // h-tup-i
+    [InlineData(HeldPick + StoredPick + HeldG + "    let t = (k@move, 0)\n    let r = t.0.call(h, (y@follow@uniq, 0))\n", "    ")] // h-tuph2-i
+    [InlineData(HeldPick + StoredPick + "struct Bx<F>\n    public let f: F\n    public init(f: F) => self.f = f@move\n" + HeldG + "    let b = Bx.init(f: k.call)\n    let r = b.f(h, (y@follow@uniq, 0))\n", "    ")] // h-tfld-i
+    [InlineData(HeldPick + "struct One<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\nstruct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public let call = func [] (a: ref/V, x: One<uniq/i32 during z>) -> ref/i32 => a.pick(x.t@move)\n    public init() => ()\n" + HeldG + "    let r = k.call(h, One.init(t: y@follow@uniq))\n", "    ")] // r5-g-i
+    [InlineData(HeldPick + "struct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public let k: i32\n    public init() => self.k = 1\n    public func run(self: ref/Self, h: ref/V, y: uniq/i32 during z) -> i32\n        func n(a: ref/V during p, x: uniq/i32 during z) -> ref/i32 during p => a.pick(x@move)\n        let f = n\n        let r = f(h, y@follow@uniq)\n", "        ")] // c-held-i
+    [InlineData(HeldPick + "struct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public let k: i32\n    public init() => self.k = 1\n    public func run(self: ref/Self, h: ref/V during d, y: uniq/i32 during z) -> i32\n        let f = func [h] (x: (uniq/i32 during z, i32)) -> ref/i32 during d => h.pick(x.0@move)\n        let r = f((y@follow@uniq, 0))\n", "        ")] // h-loc-i
+    [InlineData("contract K<E>\n    func pick(self: ref/Self during q, e: E) -> ref/i32 during q\nstruct S {c}\n    Self is K<uniq/i32 during c>\n    public let v: ref/i32 during c\n    public init(v: ref/i32 during c) => self.v = v\n    public func pick(self: ref/Self during q, e: uniq/i32 during c) -> ref/i32 during q => e@follow@ref\nstruct H<V> {z}\n    V is K<uniq/i32 during z>\n    public let call = func [] (a: ref/V, x: (uniq/i32 during z, i32)) -> ref/i32 => a.pick(x.0@move)\n    public init() => ()\nfunc g<U>(h: ref/U, y: uniq/i32 during w) -> i32\n    U is K<uniq/i32 during w>\n    let k: H<U> during w = H.init()\n    let r = k.call(h, (y@follow@uniq, 0))\n", "    ")] // h-k-i
+    [InlineData(HeldPick + "func k<V>(h: ref/V during d, y: uniq/i32 during w) -> i32\n    V is AccOf<uniq/i32 during w>\n    let f = func [h] (e: uniq/i32 during w) -> ref/i32 during d => h.pick(e@move)\n    let r = f(y@follow@uniq)\n", "    ")] // c-clo-i
+    [InlineData("contract Src<A>\n    func get(self: ref/Self) -> A\nstruct Bag<T>\n    T is Copy\n    Self is Src<T>\n    public var v: T\n    public init(v: T) => self.v = v\n    public func get(self: ref/Self) -> T => self.v\nfunc run<V>(h: ref/V, d: ref/i32 during j) -> ref/i32 during j\n    V is Src<ref/i32 during j>\n    return h.get()\nfunc g(y: uniq/i32 during v, o: ref/i32 during w) -> i32\n    origin v outlives w\n    let e: ref/i32 during w = y@follow@ref\n    let b: Bag<ref/i32 during w> = Bag.init(e)\n    let r: ref/i32 during w = run(b@ref, o)\n", "    ")] // con-req-i
+    [InlineData("contract Tg<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\n    func put(self: ref/Self, o: uniq/B, x: A)\nstruct S {a, b}\n    Self is Tg<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func put(self: ref/Self, o: uniq/(ref/i32 during b), x: ref/i32 during a) => ()\nfunc give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\nfunc g(s: ref/S{t}, m: ref/i32 during q, y: uniq/i32 during p) -> i32\n    origin t.a == p\n    origin t.b == q\n    origin p outlives q\n    var r: ref/i32 during q = m\n    give(s, r@uniq, y@follow@ref)\n", "    ")] // cnd2-i
+    public void AHandedCallableKeepsWhatItsDirectCallKeeps(string head, string indent)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records($"{head}{indent}y@follow = 5\n{indent}return r@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records($"{head}{indent}let t9 = r@follow\n{indent}y@follow = 5\n{indent}return t9\npublic func main() => ()\n"));
+    }
+
+    // SPEC 15.6.4 (PLAN G2311): a held Closure is no Function entry of the callables a contract hands (TyCtxt.HandedFunctions reads those its
+    // environment holds in its place): a Field's Closure takes x of an abstract T, which its body cannot call, so r keeps nothing of e where
+    // the instance makes T a Function Type (hinstb).
+    [Fact]
+    public void AClosureHandsNoCallableThatOnlyItsInstanceShows()
+        => Assert.Equal(string.Empty, Records("struct H<T, U> {z}\n    T is Owned\n    U is Owned\n" +
+            "    public let call = func [] (x: T, e: ref/i32 during z, o: ref/U during z) -> ref/U during z => o\n    public init() => ()\n" +
+            "func g<V>(f: (ref/i32) -> ref/V, o: ref/V during w, y: uniq/i32 during w, p: (ref/V) -> i32) -> i32\n    V is Owned\n" +
+            "    let h: H<(ref/i32) -> ref/V, V> during w = H.init()\n    let r = h.call(f@move, y@follow@ref, o)\n    y@follow = 5\n    return p(r)\npublic func main() => ()\n"));
+
+    // SPEC 8.10 ("`owner` acquires by Copy or `@move`, borrows the value for a Shared or Exclusive body"), 7.7.3, 15.6.4 (G2401's stop 1,
+    // M's ruling): at an owner bound, a Closure with a Shared (f-own) or Exclusive (s1-ownu) body is called through a borrow of the acquired
+    // value, so its record's input 0 lies one read above the bound's parameter 0 (TyCtxt.RecordOf's lift): r, its result, keeps the captured
+    // borrow of m. `m = 5` while r is used after is invalid; after r's last use it is valid (fail-before on the receiver-as-parameter-0 WIP
+    // without the lift: each -i accepted).
+    [Theory]
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc app<F, U>(f: F) -> U\n    F is Callable<owner, () -> U>\n    return f@move()\nfunc g() -> i32\n    var m: i32 = 1\n    let k = func [m@ref] () => m\n    let r = app(k@move)\n    m = 5\n    return see(r)\n", "ComparisonLoanConflict_Kd m = 5")] // f-own-i
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc app<F, U>(f: F) -> U\n    F is Callable<owner, () -> U>\n    return f@move()\nfunc g() -> i32\n    var m: i32 = 1\n    let k = func [m@ref] () => m\n    let r = app(k@move)\n    let z9 = see(r)\n    m = 5\n    return z9\n", "")] // f-own-v
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc app<F, U>(f: F) -> U\n    F is Callable<owner, () -> U>\n    return f@move()\nfunc g() -> i32\n    var m: i32 = 1\n    var n: i32 = 2\n    let p = m@ref\n    var w = n@uniq\n    let k = func [p, w@move] ()\n        w@follow = 3\n        return p\n    let r = app(k@move)\n    m = 5\n    return see(r)\n", "ComparisonLoanConflict_Kd m = 5")] // s1-ownu-i
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc app<F, U>(f: F) -> U\n    F is Callable<owner, () -> U>\n    return f@move()\nfunc g() -> i32\n    var m: i32 = 1\n    var n: i32 = 2\n    let p = m@ref\n    var w = n@uniq\n    let k = func [p, w@move] ()\n        w@follow = 3\n        return p\n    let r = app(k@move)\n    let z9 = see(r)\n    m = 5\n    return z9\n", "")] // s1-ownu-v
+    public void AnOwnerBoundBorrowsItsValueForASharedOrExclusiveBody(string source, string expected)
+        => Assert.Equal(expected, Records(source + "public func main() => ()\n"));
+
+    // SPEC 15.8.2, 15.6.4 ("including storage reached through a Closure's captures"; BU-60; PLAN G2464): a Closure's environment bindings are
+    // Fields of its receiver with their own declared Types, so what a handed callable gives (f from a bound, m from a requirement) stays in the
+    // capture the body stores it in, as in a method's Field, and the next call reads it: a `var` capture (clo-prm-var, read by a result and by a
+    // write), a Tuple in one (clo-prm-tup), what a `uniq` capture refers to (clo-prm-unq), a requirement's result (clo-req-var), a held
+    // Closure's own capture (prm-hvar) and what its `uniq` capture refers to (prm-hunq), a Consuming body's (prm-own). The write of y before
+    // the next read is invalid, after the last one valid. Fail-before on b4641cfdf: each invalid row accepted, its native reading freed memory.
+    [Theory]
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c = func [f@ref, var s0] " + StoresIn + "s0\n        s0 = f(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-prm-var-res
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = (o, 1)\n    var c = func [f@ref, var s0] " + StoresIn + "s0.0\n        s0.0 = f(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-prm-tup-res
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c = func [f@ref, s0@uniq] " + StoresIn + "s0@follow\n        s0@follow = f(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-prm-unq-res
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var t1 = o\n    var t2 = o\n    var c = func [f@ref, var s0] (e: ref/i32 during w, out: uniq/(ref/V during w)) -> ()\n        let old = s0\n        s0 = f(e)\n        out@follow = old", "c(y@follow@ref, t1@uniq)", "c(z, t2@uniq)", "t2")] // clo-prm-var-out
+    [InlineData("F is Mk<V>", "var s0 = o\n    var c = func [f@ref, var s0] " + StoresIn + "s0\n        s0 = f.mk(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-req-var-res
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c1 = func [f@ref, var s0] " + StoresIn + "s0\n        s0 = f(e)\n        return old\n    var c = func [var c1@move] (e: ref/i32 during w) -> ref/V during w => c1(e)", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // prm-hvar
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c1 = func [f@ref, s0@uniq] " + StoresIn + "s0@follow\n        s0@follow = f(e)\n        return old\n    var c = func [var c1@move] (e: ref/i32 during w) -> ref/V during w => c1(e)", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // prm-hunq
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    let t = Tk.init()\n    let c = func [f@ref, s0@uniq, t@move] (e: ref/i32 during w) -> ()\n        s0@follow = f(e)\n        eat(t@move)", "c@move(y@follow@ref)", "let r2 = s0", "r2")] // prm-own
+    public void AClosuresEnvironmentKeepsWhatAHandedCallableGives(string premise, string body, string first, string next, string read)
+    {
+        var head = "contract Mk<V>\n    func mk(self: ref/Self, e: ref/i32 during q) -> ref/V during q\nstruct Tk\n    public init() => ()\nfunc eat(t: Tk) => ()\n" +
+            $"func g<V, F>(f: F, z: ref/i32 during w, o: ref/V during w, y: uniq/i32 during w, p: (ref/V) -> i32) -> i32\n    V is Owned\n    {premise}\n    {body}\n    {first}\n";
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records($"{head}    y@follow = 5\n    {next}\n    return p({read})\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records($"{head}    {next}\n    let s = p({read})\n    y@follow = 5\n    return s\npublic func main() => ()\n"));
+    }
+
+    // SPEC 15.6.4 ("including storage reached through a Closure's captures", "for calls that the callee's body may make through a callable
+    // the call hands it", "through its result or its writes", "These rules compose through any number of such calls"; G2401's Rule E): a
+    // handed callable's record writes, through its call receiver (parameter 0), the storage its captures reach, and Compose places those
+    // storages as it places any parameter's. 14 of the 15 routes of g2401/routes.md, F2's Closure (f2c) and the witnesses ne-hand, h-clo,
+    // h-cloo, h-own, h-uniq (a visible callee storing e in f), h-helper and f-retu: each -i refused at its write, each -v valid (n-hclo is
+    // g-clo's text; h-uniq has no V twin). Route 13 (g-aftk-i: k's
+    // write after g hands f on, whose Closure writes past its capture) and s2-fnt-i stay open (PLAN G2409, the owner's O-879 (A)): a storage
+    // an abstract part's instance holds past a reference is not yet told from the part's own, so s2-envw-v (the environment's own write),
+    // g-fld-v and g-loc-v stay valid here, and s2-twoa-v (T's root keeps nothing) and s2-aftz-v (per argument) too. Fail-before on
+    // 55269c18a: every -i but f-retu-i accepted.
+    [Theory]
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    put(f, Ca.init(y@follow[0]@ref))\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-hand1-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    put(f, Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "")] // g-hand1-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc mid<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    put(f, c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    mid(f, Ca.init(y@follow[0]@ref))\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-hand2-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc mid<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    put(f, c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    mid(f, Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "")] // g-hand2-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc app<F, A>(f: uniq/F, a: A) -> ()\n    F is Callable<uniq, (A) -> ()>\n    f@follow(a@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    app(f, Ca.init(y@follow[0]@ref))\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-handgen-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc app<F, A>(f: uniq/F, a: A) -> ()\n    F is Callable<uniq, (A) -> ()>\n    f@follow(a@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    app(f, Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "")] // g-handgen-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var c = func [f@move] (x: Ca during w) => f@follow(x@move)\n    c(Ca.init(y@follow[0]@ref))\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-clo-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var c = func [f@move] (x: Ca during w) => f@follow(x@move)\n    c(Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "")] // g-clo-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var c = func [f] (x: Ca during w) => f@follow(x@move)\n    c(Ca.init(y@follow[0]@ref))\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-clor-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var c = func [f] (x: Ca during w) => f@follow(x@move)\n    c(Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "")] // g-clor-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc cput<C>(c: uniq/C, x: Ca during w) -> ()\n    origin j.at == w\n    C is Callable<uniq, (Ca{j}) -> ()>\n    c@follow(x@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var c = func [f@move] (x: Ca during w) => f@follow(x@move)\n    cput(c@uniq, Ca.init(y@follow[0]@ref))\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-clo2-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc cput<C>(c: uniq/C, x: Ca during w) -> ()\n    origin j.at == w\n    C is Callable<uniq, (Ca{j}) -> ()>\n    c@follow(x@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var c = func [f@move] (x: Ca during w) => f@follow(x@move)\n    cput(c@uniq, Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "")] // g-clo2-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var h = f@move\n    put(h@uniq, Ca.init(y@follow[0]@ref))\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@move)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-val-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var h = f@move\n    put(h@uniq, Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@move)\n", "")] // g-val-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc puto<F>(f: F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<owner, (Ca{j}) -> ()>\n    f@move(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: F) -> ()\n    origin j.at == w\n    F is Callable<owner, (Ca{j}) -> ()>\n    puto(f@move, Ca.init(y@follow[0]@ref))\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@move)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-own-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc puto<F>(f: F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<owner, (Ca{j}) -> ()>\n    f@move(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: F) -> ()\n    origin j.at == w\n    F is Callable<owner, (Ca{j}) -> ()>\n    puto(f@move, Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@move)\n", "")] // g-own-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nstruct Bx<F>\n    public var f: F\n    public init(f: F) => self.f = f@move\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, b: uniq/Bx<F>) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    put(b@follow.f@uniq, Ca.init(y@follow[0]@ref))\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    var b = Bx.init(f@move)\n    g(y, b@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-fld-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nstruct Bx<F>\n    public var f: F\n    public init(f: F) => self.f = f@move\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, b: uniq/Bx<F>) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    put(b@follow.f@uniq, Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    var b = Bx.init(f@move)\n    g(y, b@uniq)\n", "")] // g-fld-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc putt<F>(p: (uniq/F during v, i32), c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    p.0@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    putt((f, 1), Ca.init(y@follow[0]@ref))\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-tup-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc putt<F>(p: (uniq/F during v, i32), c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    p.0@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    putt((f, 1), Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "")] // g-tup-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(f: uniq/F, y: uniq/Array<i32> during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    put(f, Ca.init(y@follow[0]@ref))\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(f@uniq, y)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-ordr-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(f: uniq/F, y: uniq/Array<i32> during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    put(f, Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(f@uniq, y)\n", "")] // g-ordr-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(f: uniq/F, y: uniq/Array<i32> during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var c = func [f@move] (x: Ca during w) => f@follow(x@move)\n    c(Ca.init(y@follow[0]@ref))\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(f@uniq, y)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-ordr-clo-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(f: uniq/F, y: uniq/Array<i32> during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var c = func [f@move] (x: Ca during w) => f@follow(x@move)\n    c(Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(f@uniq, y)\n", "")] // g-ordr-clo-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var i: i32 = 0\n    while i < 2\n        put(f, Ca.init(y@follow[0]@ref))\n        y@follow = [1, 2, 3, 4]\n        i += 1\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-loop-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    y@follow = [1, 2, 3, 4]\n    var i: i32 = 0\n    while i < 2\n        put(f, Ca.init(y@follow[0]@ref))\n        i += 1\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "")] // g-loop-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var h = f@move\n    put(h@uniq, Ca.init(y@follow[0]@ref))\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, d: ref/i32 during w) -> i32\n    var loc: ref/i32 during w = d\n    var f = func [loc@uniq] (x: Ca during w) => loc@follow = x.v\n    g(y, f@move)\n    return loc@follow\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // g-loc-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var h = f@move\n    put(h@uniq, Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, d: ref/i32 during w) -> i32\n    var loc: ref/i32 during w = d\n    var f = func [loc@uniq] (x: Ca during w) => loc@follow = x.v\n    g(y, f@move)\n    return loc@follow\n", "")] // g-loc-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc look(v: ref/i32) -> () => ()\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var c = func [f@move] (x: Ca during w, p: (ref/i32) -> ()) -> ()\n        p(x.v)\n        f@follow(x@move)\n    c(Ca.init(y@follow[0]@ref), look)\n    y@follow = [1, 2, 3, 4]\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // f2c-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc look(v: ref/i32) -> () => ()\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    var c = func [f@move] (x: Ca during w, p: (ref/i32) -> ()) -> ()\n        p(x.v)\n        f@follow(x@move)\n    c(Ca.init(y@follow[0]@ref), look)\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n", "")] // f2c-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc each<F>(e: ref/i32 during b, x: ref/i32 during p, cb: uniq/F) -> ()\n    origin b outlives p\n    origin c.at == p\n    F is Callable<uniq, (Ca{c}) -> ()>\n    cb@follow(Ca.init(e))\nfunc g<F>(y: uniq/Array<i32> during w, o: ref/i32 during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    each(y@follow[0]@ref, o, f)\n    y@follow = [1, 2, 3, 4]\nfunc k(y2: ref/i32 during w, y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, y2, f@uniq)\n", "ComparisonLoanConflict_Kd y@follow = [1, 2, 3, 4]")] // ne-hand-i
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc each<F>(e: ref/i32 during b, x: ref/i32 during p, cb: uniq/F) -> ()\n    origin b outlives p\n    origin c.at == p\n    F is Callable<uniq, (Ca{c}) -> ()>\n    cb@follow(Ca.init(e))\nfunc g<F>(o0: ref/i32 during w, y: uniq/Array<i32> during w, o: ref/i32 during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    each(o0, o, f)\n    y@follow = [1, 2, 3, 4]\nfunc k(o0: ref/i32 during w, y2: ref/i32 during w, y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(o0, y, y2, f@uniq)\n", "")] // ne-hand-v
+    [InlineData("struct Cu {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(y: uniq/i32 during w, f: uniq/F) -> i32\n    origin j.at == w\n    F is Callable<uniq, (Cu{j}) -> ()>\n    var c = func [f@move] (x: Cu during w) => f@follow(x@move)\n    c(Cu.init(y@follow@ref))\n    y@follow = 5\n    return 1\n", "ComparisonLoanConflict_Kd y@follow = 5")] // h-clo-i
+    [InlineData("struct Cu {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(y: uniq/i32 during w, f: uniq/F) -> i32\n    origin j.at == w\n    F is Callable<uniq, (Cu{j}) -> ()>\n    var c = func [f@move] (x: Cu during w) => f@follow(x@move)\n    y@follow = 5\n    c(Cu.init(y@follow@ref))\n    return 1\n", "")] // h-clo-v
+    [InlineData("struct Cu {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(y: uniq/i32 during w, f0: F) -> i32\n    origin j.at == w\n    F is Callable<owner, (Cu{j}) -> ()>\n    let c = func [f0@move] (x: Cu during w) => f0@move(x@move)\n    c@move(Cu.init(y@follow@ref))\n    y@follow = 5\n    return 1\n", "ComparisonLoanConflict_Kd y@follow = 5")] // h-cloo-i
+    [InlineData("struct Cu {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc g<F>(y: uniq/i32 during w, f0: F) -> i32\n    origin j.at == w\n    F is Callable<owner, (Cu{j}) -> ()>\n    let c = func [f0@move] (x: Cu during w) => f0@move(x@move)\n    y@follow = 5\n    c@move(Cu.init(y@follow@ref))\n    return 1\n", "")] // h-cloo-v
+    [InlineData("struct Cu {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc see<T>(t: ref/T) -> i32 => 1\nfunc each<F>(e: ref/i32 during b, x: ref/i32 during p, cb: F) -> ()\n    origin b outlives p\n    origin c.at == p\n    F is Callable<owner, (Cu{c}) -> ()>\n    cb@move(Cu.init(e))\nfunc g<F>(o: ref/i32 during w, y: uniq/i32 during w, f0: F) -> i32\n    origin j.at == w\n    F is Callable<owner, (Cu{j}) -> ()>\n    var f = f0@move\n    each(y@follow@ref, o, f@move)\n    y@follow = 5\n    return 1\n", "ComparisonLoanConflict_Kd y@follow = 5")] // h-own-i
+    [InlineData("struct Cu {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc see<T>(t: ref/T) -> i32 => 1\nfunc each<F>(e: ref/i32 during b, x: ref/i32 during p, cb: F) -> ()\n    origin b outlives p\n    origin c.at == p\n    F is Callable<owner, (Cu{c}) -> ()>\n    cb@move(Cu.init(e))\nfunc g<F>(o: ref/i32 during w, y: uniq/i32 during w, f0: F) -> i32\n    origin j.at == w\n    F is Callable<owner, (Cu{j}) -> ()>\n    var f = f0@move\n    y@follow = 5\n    each(y@follow@ref, o, f@move)\n    return 1\n", "")] // h-own-v
+    [InlineData("struct Cu {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc see<T>(t: ref/T) -> i32 => 1\nfunc each<F>(e: ref/i32 during b, x: ref/i32 during p, cb: uniq/F) -> ()\n    origin b outlives p\n    origin c.at == p\n    F is Callable<uniq, (Cu{c}) -> ()>\n    cb@follow(Cu.init(e))\nfunc g<F>(o: ref/i32 during w, y: uniq/i32 during w, f0: F) -> i32\n    origin j.at == w\n    F is Callable<uniq, (Cu{j}) -> ()>\n    var f = f0@move\n    each(y@follow@ref, o, f@uniq)\n    y@follow = 5\n    return see(f@ref)\n", "ComparisonLoanConflict_Kd y@follow = 5")] // h-uniq-i
+    [InlineData("struct Cu {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Cu during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Cu{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/i32 during w, f: uniq/F) -> i32\n    origin j.at == w\n    F is Callable<uniq, (Cu{j}) -> ()>\n    put(f, Cu.init(y@follow@ref))\n    y@follow = 5\n    return 1\n", "ComparisonLoanConflict_Kd y@follow = 5")] // h-helper-i
+    [InlineData("struct Cu {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Cu during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Cu{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/i32 during w, f: uniq/F) -> i32\n    origin j.at == w\n    F is Callable<uniq, (Cu{j}) -> ()>\n    y@follow = 5\n    put(f, Cu.init(y@follow@ref))\n    return 1\n", "")] // h-helper-v
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc mapu<F, T, U>(g: uniq/F, x: T) -> U\n    F is Callable<uniq, (T) -> U>\n    return g@follow(x@move)\nfunc g() -> i32\n    var m: i32 = 1\n    var k = func [m@ref] (z: i32) => m\n    let r = mapu(k@uniq, 0)\n    m = 5\n    return see(r)\n", "ComparisonLoanConflict_Kd m = 5")] // f-retu-i
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc mapu<F, T, U>(g: uniq/F, x: T) -> U\n    F is Callable<uniq, (T) -> U>\n    return g@follow(x@move)\nfunc g() -> i32\n    var m: i32 = 1\n    var k = func [m@ref] (z: i32) => m\n    let r = mapu(k@uniq, 0)\n    let t = see(r)\n    m = 5\n    return t\n", "")] // f-retu-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F, T>(y: uniq/Array<i32> during w, f: uniq/F, t: uniq/T) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    put(f, Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, d: ref/i32 during w, s: uniq/(ref/i32 during w)) -> ()\n    var loc: ref/i32 during w = d\n    var f = func [loc@uniq] (x: Ca during w) => loc@follow = x.v\n    g(y, f@uniq, s)\n    y@follow = [1, 2, 3, 4]\n", "")] // s2-twoa-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    put(f, Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w)) -> ()\n    var r: ref/i32 during w = s@follow\n    var f = func [var r, s@move] (x: Ca during w) => r = x.v\n    g(y, f@uniq)\n    y@follow = [1, 2, 3, 4]\n", "")] // s2-envw-v
+    [InlineData("struct Ca {at}\n    public var v: ref/i32 during at\n    public init(v: ref/i32 during at) => self.v = v\nfunc put<F>(f: uniq/F, c: Ca during w) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    f@follow(c@move)\nfunc g<F>(y: uniq/Array<i32> during w, f: uniq/F) -> ()\n    origin j.at == w\n    F is Callable<uniq, (Ca{j}) -> ()>\n    put(f, Ca.init(y@follow[0]@ref))\nfunc k(y: uniq/Array<i32> during w, s: uniq/(ref/i32 during w), z: uniq/Array<i32> during w) -> ()\n    var f = func [s@move] (x: Ca during w) => s@follow = x.v\n    g(y, f@uniq)\n    z@follow = [1, 2, 3, 4]\n", "")] // s2-aftz-v
+    public void AHandedCallablesReceiverWritesTheStorageItsCapturesReach(string source, string expected)
+        => Assert.Equal(expected, Records(source + "public func main() => ()\n"));
+
+    // SPEC 15.6.4 "through its writes" (design-t 13.1; BU-66): a writer handed `uniq/Bx<uniq/T during a>` may write its E argument into
+    // the T behind the borrow Bx holds, so f's x keeps child, and g's other with it; v@follow = 5 while its Loan is held (r6-bxa-i, a guard
+    // of the written storages each Reached entry names; its V twin r6-bxa-v is refused alike, PLAN G2301's precision gap).
+    [Fact]
+    public void AHandedWriterKeepsWhatItMayWriteThroughABorrowItsArgumentHolds()
+        => Assert.Equal("ComparisonLoanConflict_Kd v@follow = 5", Records(
+            "struct Bx<U>\n    public var item: U\n    public init(item: U) => self.item = item@move\n" +
+            "func f<T, E>(x: uniq/T during a, y: E, ka: ref/i32 during a, set: (uniq/(Bx<uniq/T during a>), E) -> ()) -> ()\n    return\n" +
+            "func g<T>(value: uniq/i32 during o, other: uniq/T during a, ka: ref/i32 during a, set: (uniq/(Bx<uniq/T during a>), uniq/i32 during o) -> ()) -> ()\n" +
+            "    var v = value@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(other@move, child@move, ka, set@move)\n    v@follow = 5\n" +
+            "public func main() => ()\n"));
+
+    // SPEC 15.6.4, 15.6.1, O-840 (A) (design-t 14.4): a requirement at a Self with no abstract part relates only what its conformance
+    // relates, never every fixed Origin of Self to every output (R4-M52's erased relations). give at `S<uniq/i32 during w> during u`
+    // relates w to nothing of u, so r holds s's Loan and not y's (t2w2-d2-opn-v on the Item Value path, d2-opnd-v by a direct call, both
+    // refused before); at S2, whose give returns e's target, r holds y's (their -i twins).
+    [Theory]
+    [InlineData("func g(h: ref/(S<uniq/i32 during w> during u), y: uniq/i32 during w, s: ref/i32 during u) -> i32\n    let f = n<S<uniq/i32 during w> during u>\n    let r = f(h, y@follow@uniq, s)\n", "")] // t2w2-d2-opn-v
+    [InlineData("func g(h: ref/(S<uniq/i32 during w> during u), y: uniq/i32 during w, s: ref/i32 during u) -> i32\n    let r = n<S<uniq/i32 during w> during u>(h, y@follow@uniq, s)\n", "")] // d2-opnd-v
+    [InlineData("func g(h: ref/(S2 during w), y: uniq/i32 during w, s: ref/i32 during w) -> i32\n    let f = n<S2 during w>\n    let r = f(h, y@follow@uniq, s)\n", "ComparisonLoanConflict_Kd y@follow = 5")] // t2w2-d2-opn-i
+    [InlineData("func g(h: ref/(S2 during w), y: uniq/i32 during w, s: ref/i32 during w) -> i32\n    let r = n<S2 during w>(h, y@follow@uniq, s)\n", "ComparisonLoanConflict_Kd y@follow = 5")] // d2-opnd-i
+    public void ARequirementAtAKnownSelfRelatesOnlyWhatItsConformanceRelates(string g, string expected)
+        => Assert.Equal(expected, Records($"{KnownSelfGive}{g}    y@follow = 5\n    return r@follow\npublic func main() => ()\n"));
+
+    // SPEC 15.6.2, 15.6.4 (design-t 14.3): a written storage keeps its argument at one level. set may write only its rc handle and the
+    // payload by value, so the T behind the payload's `uniq/T during a` keeps nothing of child (refE-v); a fresh `rc/T` that set may
+    // store holds child, so *x keeps v's Loan (rcT-i, G993).
+    [Theory]
+    [InlineData("struct Bx<U>\n    public var item: U\nfunc f<T, E>(x: uniq/T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(rc/Bx<uniq/T during a>) during u, ref/E during u) -> ()) -> ()\n    T is ObjectPayload\n    return\nfunc g<T>(value: uniq/i32 during o, other: T, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(rc/Bx<uniq/T during a>) during u, ref/(uniq/i32 during o) during u) -> ()) -> ()\n    T is ObjectPayload\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(s@uniq, child@move, ka, ku, set@move)\n", "")] // refE-v
+    [InlineData("func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/T) during u, E) -> ()) -> ()\n    T is ObjectPayload\n    return\nfunc g<T>(value: uniq/i32 during o, other: T, ku: ref/i32 during u, set: (uniq/(rc/T) during u, uniq/i32 during o) -> ()) -> ()\n    T is ObjectPayload\n    var v = value@move\n    var s = other@move\n    let child: uniq/i32 during o = v\n    f<T, uniq/i32 during o>(s@uniq, child@move, ku, set@move)\n", "ComparisonLoanConflict_Kd v@follow = 5")] // rcT-i
+    public void AWrittenStorageKeepsItsArgumentAtOneLevel(string head, string expected)
+        => Assert.Equal(expected, Records($"{head}    v@follow = 5\npublic func main() => ()\n"));
+
+    // SPEC 15.6 Holders ("A value read, Copied or Moved from a part carries every Loan the holder carries"), 15.6.4 (an argument's own
+    // value is retained by a result or storage that can hold a value of its Type), the owner's O-364 (a) (2) (T's R2.3): `h.n`, a `u64`
+    // read from h, carries z's Loan, and a handed callable whose result or written storage can hold a `u64` may keep it in `*slot` (n)
+    // where the callee's premises make the Types one (`T is U`, `E is D`, inside `B<E>`), as a direct `put` does. z = 2 while n is used
+    // after is invalid; without the premise it is valid (CallMayCarry's holder arm; fail-before on T's revision 1: each -i accepted).
+    // Past StorageBound the holder arm asks for the record, which decides: deep34-v holds no Loan anywhere and is valid (M's C1;
+    // fail-before on a8e9a16e5: OwnershipDepthLimit_Kd at f's call).
+    [Theory]
+    [InlineData(OriginFreeHolder + "func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> U) -> ()\n    T is U\n    return\nfunc mku(q: u64) -> u64 => q\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, h.n, mku)\n    z = 2\n    let k = n\n", "ComparisonLoanConflict_Kd z = 2")] // h-u64rb-i
+    [InlineData(OriginFreeHolder + "func f<T, U, E>(slot: uniq/T, y: E, mk: (E) -> U) -> ()\n    return\nfunc mku(q: u64) -> u64 => q\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, h.n, mku)\n    z = 2\n    let k = n\n", "")] // h-u64rb-v
+    [InlineData(OriginFreeHolder + "func f<T, E, D>(slot: uniq/T, y: E, set: (uniq/T, D) -> ()) -> ()\n    E is D\n    return\nfunc wru(s: uniq/u64, q: u64) => s@follow = q\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, h.n, wru)\n    z = 2\n    let k = n\n", "ComparisonLoanConflict_Kd z = 2")] // h-u64tb-i
+    [InlineData(OriginFreeHolder + "func f<T, E, D>(slot: uniq/T, y: E, set: (uniq/T, D) -> ()) -> ()\n    return\nfunc wru(s: uniq/u64, q: u64) => s@follow = q\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, h.n, wru)\n    z = 2\n    let k = n\n", "")] // h-u64tb-v
+    [InlineData("struct B<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" + OriginFreeHolder + "func f<T, E, D>(slot: uniq/T, y: B<E>, set: (uniq/T, B<D>) -> ()) -> ()\n    E is D\n    return\nfunc wrb(s: uniq/u64, b: B<u64>) => s@follow = b.item\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, B.init(h.n), wrb)\n    z = 2\n    let k = n\n", "ComparisonLoanConflict_Kd z = 2")] // h-u64s1-i
+    [InlineData("struct B<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" + OriginFreeHolder + "func f<T, E, D>(slot: uniq/T, y: B<E>, set: (uniq/T, B<D>) -> ()) -> ()\n    return\nfunc wrb(s: uniq/u64, b: B<u64>) => s@follow = b.item\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    f(n@uniq, B.init(h.n), wrb)\n    z = 2\n    let k = n\n", "")] // h-u64s1-v
+    [InlineData(OriginFreeHolder + "func put(slot: uniq/u64, y: u64) => slot@follow = y\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    put(n@uniq, h.n)\n    z = 2\n    let k = n\n", "ComparisonLoanConflict_Kd z = 2")] // h-u64dir-i
+    [InlineData(OriginFreeHolder + "func put(slot: uniq/u64, y: u64) => slot@follow = y\nfunc g(m: u64)\n    var z: i32 = 1\n    var h = Hd.init(z@ref, m)\n    var n: u64 = 0\n    put(n@uniq, h.n)\n    let k = n\n    z = 2\n", "")] // h-u64dir-v
+    [InlineData("func f<T, E>(slot: uniq/T, y: E, mk: (E) -> u64) -> ()\n    return\nfunc mkd(q: " + Deep34 + ") -> u64 => 0\nfunc g(d: " + Deep34 + ")\n    var n: u64 = 0\n    f(n@uniq, d@move, mkd)\n    let k = n\n", "")] // deep34-v
+    public void AnOriginFreeInputCarriesItsHoldersLoansIntoAHandedCallablesStorage(string source, string expected)
+        => Assert.Equal(expected, Records(source + "public func main() => ()\n"));
+
+    // SPEC 15.6.4 ("for a requirement the Contract's signature at the bound `Self`"), 8.6.1 (M's ruling (b), SF-15 as amended by T's
+    // R2.1): a premise's requirement whose entry names no bound reference is read by its Contract's own reference as the key binds it,
+    // whatever the Contract's arity: put at S stores nothing of x in *o (p and q unrelated), so r keeps no Loan of y (mr-gen-v, a generic
+    // Tg; mr-proj-v, the premise's reference naming a projection; mr-gen2-v, a second requirement whose own contract keeps x in *self;
+    // each refused on 6f50fea94).
+    [Theory]
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\ncontract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\nstruct S {a, b}\n    Self is Tg<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w\n    public func put(self: ref/Self, o: uniq/(ref/i32 during b), x: ref/i32 during a) => ()\nfunc give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\nfunc g(s: ref/S{t}, m: ref/i32 during q, y: uniq/i32 during p) -> i32\n    origin t.a == p\n    origin t.b == q\n    var r: ref/i32 during q = m\n    give(s, r@uniq, y@follow@ref)\n    y@follow = 5\n    return see(r)\n")] // mr-gen-v
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\ncontract K\n    associate A0\n    func ka(self: ref/Self) -> Self.A0\ncontract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\nstruct S {a, b}\n    Self is K\n    Self is Tg<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w\n    public func ka(self: ref/Self) -> ref/i32 during a => self.v\n    public func put(self: ref/Self, o: uniq/(ref/i32 during b), x: ref/i32 during a) => ()\nfunc give<V, Q>(h: ref/V, o: uniq/Q, x: V.(K).A0)\n    V is K\n    V is Tg<V.(K).A0, Q>\n    h.put(o@move, x@move)\nfunc g(s: ref/S{t}, m: ref/i32 during q, y: uniq/i32 during p) -> i32\n    origin t.a == p\n    origin t.b == q\n    var r: ref/i32 during q = m\n    give(s, r@uniq, y@follow@ref)\n    y@follow = 5\n    return see(r)\n")] // mr-proj-v
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\ncontract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\n    func keep(self: uniq/Self, x: A)\nstruct S {a, b}\n    Self is Tg<ref/i32 during a, ref/i32 during b>\n    public var v: ref/i32 during a\n    public let w: ref/i32 during b\n    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w\n    public func put(self: ref/Self, o: uniq/(ref/i32 during b), x: ref/i32 during a) => ()\n    public func keep(self: uniq/Self, x: ref/i32 during a) => self.v = x\nfunc give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\nfunc g(s: ref/S{t}, m: ref/i32 during q, y: uniq/i32 during p) -> i32\n    origin t.a == p\n    origin t.b == q\n    var r: ref/i32 during q = m\n    give(s, r@uniq, y@follow@ref)\n    y@follow = 5\n    return see(r)\n")] // mr-gen2-v
+    public void APremisesRequirementIsReadAtItsContractsOwnReference(string source)
+        => Assert.Equal(string.Empty, Records(source + "public func main() => ()\n"));
+
+    // SPEC 15.6.4 ("The same holds for direct calls, ... and for calls that the callee's body may make through a callable the call hands
+    // it"), design-t 5.3 (3) as M's ruling reads it: a handle place (`rc`, `arc`, `obj`) meets a composed value by its own Type only, since a
+    // body forms a view from a handle or borrow, never a handle from a view or borrow. Handing `b@uniq` (an rc handle of a plain Bx) with a
+    // callable of its Type keeps neither the borrow nor the callable in b, as the direct call keeps nothing (s5-rcbx-hr, accepted on dev;
+    // fail-before on 0e2f82038: CLC at `show(b.v)`). A writer that stores a fresh rc holding y still keeps y (s2-n22tup-i), and a view
+    // formed from an Object Target's rc or arc handle still keeps the handle's Loan (up-rc-i, up-arc-i, refused as on dev).
+    [Theory]
+    [InlineData("func show(x: ref/i32) -> i32 => x@follow\nstruct Bx<V>\n    public var v: V\n    public init(v: V) => self.v = v@move\nfunc put(s: uniq/(rc/Bx<ref/i32 during q>) during u)\n    return\nfunc f(x: uniq/(rc/Bx<ref/i32 during q>) during u, set: (uniq/(rc/Bx<ref/i32 during q>) during u) -> ()) -> ()\n    return\nfunc g() -> i32\n    let one: i32 = 1\n    var b = Bx.init(one@ref)@rc\n    f(b@uniq, put)\n    let k0 = show(b.v)\n    return k0\n", "")] // s5-rcbx-hr
+    [InlineData("func show(x: ref/i32) -> i32 => x@follow\nstruct Bx<V>\n    public var v: V\n    public init(v: V) => self.v = v@move\nfunc put(t: (uniq/(rc/Bx<ref/i32 during q>) during u, i32), e: ref/i32 during q)\n    let s = t.0\n    s@follow = Bx.init(e)@rc\nfunc f<T, E>(x: uniq/(rc/T) during u, y: E, set: ((uniq/(rc/T) during u, i32), E) -> ()) -> ()\n    T is ObjectPayload\n    set((x, 0), y@move)\nfunc g() -> i32\n    var y: Array<i32> = [7, 8, 9]\n    let one: i32 = 1\n    var b = Bx.init(one@ref)@rc\n    f(b@uniq, y[0]@ref, put)\n    y = [1, 2, 3, 4]\n    let other: Array<i32> = [91, 92, 93]\n    return show(b.v)\n", "ComparisonLoanConflict_Kd y = [1, 2, 3, 4]")] // s2-n22tup-i
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nopen struct Base<T>\n    public var t: T\n    public init(t: T) => self.t = t@move\nstruct Der<T>: Base<T>\n    public let k: i32\n    public init(t: T, k: i32) : base(t@move)\n        self.k = k\nfunc tOf(b: objref/Base<i32> during p) -> ref/i32 during p => b.t@ref\nfunc peek<T, C>(d: ref/(rc/Der<T>) during q, f: (objref/Base<T> during q) -> C) -> C\n    T is Owned\n    return f(d@follow@objref/Base<T>)\nfunc g() -> i32\n    var y = Der.init(1, 2)@rc\n    let r = peek(y@ref, tOf)\n    y = Der.init(3, 4)@rc\n    return see(r)\n", "ComparisonLoanConflict_Kd y = Der.init(3, 4)@rc")] // up-rc-i
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nopen struct Base<T>\n    public var t: T\n    public init(t: T) => self.t = t@move\nstruct Der<T>: Base<T>\n    public let k: i32\n    public init(t: T, k: i32) : base(t@move)\n        self.k = k\nfunc tOf(b: objref/Base<i32> during p) -> ref/i32 during p => b.t@ref\nfunc peek<T, C>(d: ref/(arc/Der<T>) during q, f: (objref/Base<T> during q) -> C) -> C\n    T is Owned\n    return f(d@follow@objref/Base<T>)\nfunc g() -> i32\n    var y = Der.init(1, 2)@arc\n    let r = peek(y@ref, tOf)\n    y = Der.init(3, 4)@arc\n    return see(r)\n", "ComparisonLoanConflict_Kd y = Der.init(3, 4)@arc")] // up-arc-i
+    public void AHandlePlaceMeetsAComposedValueByItsTypeOnly(string source, string expected)
+        => Assert.Equal(expected, Records(source + "public func main() => ()\n"));
+
+    // Bx and slot, which lends the referent of its input's Field (T3's routes, ret-hold/t3/r/gen.py).
+    private const string Lender = "func see<T>(t: ref/T) -> i32 => 1\nstruct Bx<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n" +
+        "func slot(s: uniq/Bx<ref/i32 during a> during u) -> uniq/(ref/i32 during a) during u => s@follow.v@uniq\n";
+
+    private const string LendG = "func g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(q@ref)\n";
+
+    // SPEC 15.6.4 ("where the result of such a callable, or a part of it, may be an exclusive borrow formed within an input's storage,
+    // that storage keeps whatever the body or a handed callable may write there", the owner's O-838 (A)), 15.3.5 (PLAN G2304, G2307; T3,
+    // design ret-hold/t3/design.md 3.1, 3.2): a handed callable whose record's result keeps an input lends that input's storage through
+    // its exclusive result layer (the lent place), whatever writes there: the body (spec-lentplace-i, SPEC's lentPlace, which is
+    // relabel-c1's lend-i2c; lend-i2 through an abstract referent), another handed callable's result (wa-f), a handed writer in either
+    // order (wa-w, wa-wr), a chain of lenders (wa-c2), an objuniq input (wa-obj), beside a shared input (wa-sh), and a requirement at a
+    // known Self with an abstract referent (lendreq, the native n-lendreq). `y = 5` while z is read after is invalid; after z's last read it
+    // is valid. Fail-before on c0 0e4a01f19: each -i accepted. Held: alias-i and l-fix-i (a bare abstract lent part B that a writer whose
+    // record sees the instance writes into: its write sits at B, which no lent place or Abstract entry carries; PLAN G2409's Place).
+    // A write into a part of the referent the lent place holds by value (T3 c1b, C-2's attacker): a Field (pr-fld, pr-obju, obj-res
+    // through an objuniq result), an Option payload (rs-opt, obj-opt, pr-optloc through a local, pr-optdir by a direct call), an Array
+    // element (rs-arr), a value built around v (rs-noncopy), an Enum payload (sw-enm) and an abstract part of a visible referent, written by
+    // the body (sw-absb) and by a handed writer (sw-absbw, G2409's R3.1 row); fail-before on 03295d8e7: each -i accepted.
+    [Theory]
+    [InlineData(Lender + "func rc<S>(at: (uniq/S during u) -> uniq/(ref/i32 during a) during u, v: ref/i32 during a, s: uniq/S during u)\n    origin a outlives u\n    let p = at(s)\n    p@follow = v\n" + LendG + "    rc(slot, y@ref, z@uniq)\n")] // spec-lentplace-i, lend-i2c / lend-v-v2c
+    [InlineData(Lender + "func rc<A, S>(at: (uniq/S during u) -> uniq/A during u, v: A, s: uniq/S during u, wit: Option<ref/A during u>)\n    let p = at(s)\n    p@follow = v@move\n" + LendG + "    rc(slot, y@ref, z@uniq, .None)\n")] // lend-i2 / lend-v-v2
+    [InlineData(Lender + "func idf(n: ref/i32 during b) -> ref/i32 during b => n\nfunc rc<S>(at: (uniq/S during u) -> uniq/(ref/i32 during a) during u, f: (ref/i32 during a) -> ref/i32 during a, v: ref/i32 during a, s: uniq/S during u)\n    origin a outlives u\n    let p = at(s)\n    p@follow = f(v)\n" + LendG + "    rc(slot, idf, y@ref, z@uniq)\n")] // wa-f
+    [InlineData(Lender + "func store(h: uniq/(ref/i32 during o) during w, v: ref/i32 during o) => h@follow = v\nfunc rc<S>(at: (uniq/S during u) -> uniq/(ref/i32 during a) during u, w: (uniq/(ref/i32 during a) during u, ref/i32 during a) -> (), v: ref/i32 during a, s: uniq/S during u)\n    origin a outlives u\n    w(at(s), v)\n" + LendG + "    rc(slot, store, y@ref, z@uniq)\n")] // wa-w
+    [InlineData(Lender + "func store2(v: ref/i32 during o, h: uniq/(ref/i32 during o) during w) => h@follow = v\nfunc rc<S>(w: (ref/i32 during a, uniq/(ref/i32 during a) during u) -> (), at: (uniq/S during u) -> uniq/(ref/i32 during a) during u, v: ref/i32 during a, s: uniq/S during u)\n    origin a outlives u\n    w(v, at(s))\n" + LendG + "    rc(store2, slot, y@ref, z@uniq)\n")] // wa-wr
+    [InlineData(Lender + "func outer(s: uniq/Bx<Bx<ref/i32 during a>> during u) -> uniq/Bx<ref/i32 during a> during u => s@follow.v@uniq\nfunc rc<S>(at1: (uniq/S during u) -> uniq/Bx<ref/i32 during a> during u, at2: (uniq/Bx<ref/i32 during a> during u) -> uniq/(ref/i32 during a) during u, v: ref/i32 during a, s: uniq/S during u)\n    origin a outlives u\n    let p = at2(at1(s))\n    p@follow = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Bx.init(q@ref))\n    rc(outer, slot, y@ref, z@uniq)\n")] // wa-c2
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nstruct Ob<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc slotO(s: objuniq/Ob<ref/i32 during a> during u) -> uniq/(ref/i32 during a) during u => s.v@uniq\nfunc rc<S>(at: (objuniq/S during u) -> uniq/(ref/i32 during a) during u, v: ref/i32 during a, s: objuniq/S during u)\n    S is ObjectPayload\n    origin a outlives u\n    let p = at(s)\n    p@follow = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Ob.init(q@ref)@obj\n    rc(slotO, y@ref, z@objuniq)\n")] // wa-obj
+    [InlineData(Lender + "func pick2(s: uniq/Bx<ref/i32 during a> during u, t: ref/Bx<ref/i32 during a> during u) -> uniq/(ref/i32 during a) during u => s@follow.v@uniq\nfunc rc<S>(at: (uniq/S during u, ref/S during u) -> uniq/(ref/i32 during a) during u, v: ref/i32 during a, s: uniq/S during u, t: ref/S during u)\n    origin a outlives u\n    let p = at(s, t)\n    p@follow = v\n" + LendG + "    let w = Bx.init(q@ref)\n    rc(pick2, y@ref, z@uniq, w@ref)\n")] // wa-sh-i
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc store(h: uniq/(ref/i32 during o), v: ref/i32 during o) => h@follow = v\ncontract Store\n    associate Item\n    func at(self: uniq/Self during s, i: i32) -> uniq/Self.Item during s\nstruct Slots {o}\n    Self is Store\n    associate Store.Item is ref/i32 during o\n    public var a: ref/i32 during o\n    public init(a: ref/i32 during o) => self.a = a\n    public func at(self: uniq/Self during s, i: i32) -> uniq/(ref/i32 during o) during s => self.a@uniq\nfunc put<V, A>(st: uniq/V, v: A, set: (uniq/V.Item, A) -> ())\n    V is Store\n    set(st.at(0), v@move)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Slots.init(q@ref)\n    put(z@uniq, y@ref, store)\n")] // lendreq
+    [InlineData(Lender + "struct Ob<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc po(s: objuniq/Ob<ref/i32 during a> during u) -> objuniq/Ob<ref/i32 during a> during u => s\nfunc rc<S>(at: (objuniq/S during u) -> objuniq/Ob<ref/i32 during a> during u, v: ref/i32 during a, s: objuniq/S during u)\n    S is ObjectPayload\n    origin a outlives u\n    let p = at(s)\n    p.v = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Ob.init(q@ref)@obj\n    rc(po, y@ref, z@objuniq)\n")] // obj-res
+    [InlineData(Lender + "struct Ob<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc slotOo(s: objuniq/Ob<Option<ref/i32 during a>> during u) -> uniq/Option<ref/i32 during a> during u => s.v@uniq\nfunc rc<S>(at: (objuniq/S during u) -> uniq/Option<ref/i32 during a> during u, v: ref/i32 during a, s: objuniq/S during u)\n    S is ObjectPayload\n    origin a outlives u\n    let p = at(s)\n    p@follow = .Some(v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Ob.init(Option<ref/i32>.Some(q@ref))@obj\n    rc(slotOo, y@ref, z@objuniq)\n")] // obj-opt
+    [InlineData(Lender + "func slotP(s: uniq/Bx<Option<ref/i32 during a>> during u) -> uniq/Option<ref/i32 during a> during u => s@follow.v@uniq\nfunc rc<S>(at: (uniq/S during u) -> uniq/Option<ref/i32 during a> during u, v: ref/i32 during a, s: uniq/S during u)\n    origin a outlives u\n    let p = at(s)\n    p@follow = .Some(v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Option<ref/i32>.Some(q@ref))\n    rc(slotP, y@ref, z@uniq)\n")] // rs-opt
+    [InlineData(Lender + "func slotB(s: uniq/Bx<Bx<ref/i32 during a>> during u) -> uniq/Bx<ref/i32 during a> during u => s@follow.v@uniq\nfunc rc<S>(at: (uniq/S during u) -> uniq/Bx<ref/i32 during a> during u, v: ref/i32 during a, s: uniq/S during u)\n    origin a outlives u\n    let p = at(s)\n    p@follow = Bx.init(v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Bx.init(q@ref))\n    rc(slotB, y@ref, z@uniq)\n")] // rs-noncopy
+    [InlineData(Lender + "func slotA(s: uniq/Bx<Array<ref/i32 during a>> during u) -> uniq/Array<ref/i32 during a> during u => s@follow.v@uniq\nfunc rc<S>(at: (uniq/S during u) -> uniq/Array<ref/i32 during a> during u, v: ref/i32 during a, s: uniq/S during u)\n    origin a outlives u\n    let p = at(s)\n    p@follow = [v]\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init([q@ref])\n    rc(slotA, y@ref, z@uniq)\n")] // rs-arr
+    [InlineData(Lender + "func o2(s: uniq/Bx<Bx<ref/i32 during a>> during u) -> uniq/Bx<ref/i32 during a> during u => s@follow.v@uniq\nfunc rc<S>(at: (uniq/S during u) -> uniq/Bx<ref/i32 during a> during u, v: ref/i32 during a, s: uniq/S during u)\n    origin a outlives u\n    let p = at(s)\n    p@follow.v = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Bx.init(q@ref))\n    rc(o2, y@ref, z@uniq)\n")] // pr-fld
+    [InlineData(Lender + "func pu(s: uniq/Bx<ref/i32 during a> during u) -> uniq/Bx<ref/i32 during a> during u => s\nfunc rc<S>(at: (uniq/S during u) -> uniq/Bx<ref/i32 during a> during u, v: ref/i32 during a, s: uniq/S during u)\n    origin a outlives u\n    let p = at(s)\n    p.v = v\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(q@ref)\n    rc(pu, y@ref, z@uniq)\n")] // pr-obju
+    [InlineData(Lender + "func slotP(s: uniq/Bx<Option<ref/i32 during a>> during u) -> uniq/Option<ref/i32 during a> during u => s@follow.v@uniq\nfunc rc<S>(at: (uniq/S during u) -> uniq/Option<ref/i32 during a> during u, v: ref/i32 during a, s: uniq/S during u)\n    origin a outlives u\n    let o: Option<ref/i32 during a> = .Some(v)\n    let p = at(s)\n    p@follow = o\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Option<ref/i32>.Some(q@ref))\n    rc(slotP, y@ref, z@uniq)\n")] // pr-optloc
+    [InlineData(Lender + "func slotP(s: uniq/Bx<Option<ref/i32 during a>> during u) -> uniq/Option<ref/i32 during a> during u => s@follow.v@uniq\nfunc putO(h: uniq/Option<ref/i32 during o> during w, v: ref/i32 during o) => h@follow = .Some(v)\nfunc rc<S>(at: (uniq/S during u) -> uniq/Option<ref/i32 during a> during u, v: ref/i32 during a, s: uniq/S during u)\n    origin a outlives u\n    putO(at(s), v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Option<ref/i32>.Some(q@ref))\n    rc(slotP, y@ref, z@uniq)\n")] // pr-optdir
+    [InlineData(Lender + "enum Pick<T>\n    Has(T)\n    Nil\nfunc lend(s: uniq/Bx<Pick<ref/i32 during a>> during u) -> uniq/Pick<ref/i32 during a> during u => s@follow.v@uniq\nfunc rc<S>(at: (uniq/S during u) -> uniq/Pick<ref/i32 during a> during u, v: ref/i32 during a, s: uniq/S during u)\n    origin a outlives u\n    let p = at(s)\n    p@follow = .Has(v)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Pick<ref/i32>.Has(q@ref))\n    rc(lend, y@ref, z@uniq)\n")] // sw-enm
+    [InlineData(Lender + "func lend(s: uniq/Bx<Bx<Option<ref/i32 during a>>> during u) -> uniq/Bx<Option<ref/i32 during a>> during u => s@follow.v@uniq\nfunc rc<B, S>(at: (uniq/S during u) -> uniq/Bx<B> during u, v: B, s: uniq/S during u, wit: Option<ref/B during u>)\n    let p = at(s)\n    p@follow.v = v@move\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Bx.init(Option<ref/i32>.Some(q@ref)))\n    let o: Option<ref/i32> = .Some(y@ref)\n    rc(lend, o, z@uniq, .None)\n")] // sw-absb
+    [InlineData(Lender + "func lend(s: uniq/Bx<Bx<Option<ref/i32 during a>>> during u) -> uniq/Bx<Option<ref/i32 during a>> during u => s@follow.v@uniq\nfunc putf(n: ref/i32 during a, s: uniq/Option<ref/i32 during a> during w) => s@follow = .Some(n)\nfunc rc<A, B, S>(at: (uniq/S during u) -> uniq/Bx<B> during u, f: (A, uniq/B during u) -> (), v: A, s: uniq/S during u, wit: Option<ref/B during u>)\n    let p = at(s)\n    f(v@move, p@follow.v@uniq)\nfunc g() -> i32\n    var y: i32 = 1\n    let q: i32 = 4\n    var z = Bx.init(Bx.init(Option<ref/i32>.Some(q@ref)))\n    rc(lend, putf, y@ref, z@uniq, .None)\n")] // sw-absbw
+    public void ALentPlaceKeepsWhatIsWrittenThere(string head)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd y = 5", Records($"{head}    y = 5\n    return see(z@ref)\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records($"{head}    let r9 = see(z@ref)\n    y = 5\n    return r9\npublic func main() => ()\n"));
+    }
+
+    // SPEC 15.6.4 (T3's guards): a shared input lends nothing, so w, read after y's write, keeps nothing of y (wa-sh-v); a lent place
+    // of i32 takes nothing of v's Loan (lendreq-num-v); SPEC's heldPlace, a direct call's lent place, stays valid (spec-heldplace-v).
+    [Theory]
+    [InlineData(Lender + "func pick2(s: uniq/Bx<ref/i32 during a> during u, t: ref/Bx<ref/i32 during a> during u) -> uniq/(ref/i32 during a) during u => s@follow.v@uniq\nfunc rc<S>(at: (uniq/S during u, ref/S during u) -> uniq/(ref/i32 during a) during u, v: ref/i32 during a, s: uniq/S during u, t: ref/S during u)\n    origin a outlives u\n    let p = at(s, t)\n    p@follow = v\n" + LendG + "    let w = Bx.init(q@ref)\n    rc(pick2, y@ref, z@uniq, w@ref)\n    y = 5\n    return see(w@ref)\n")] // wa-sh-v
+    [InlineData("func see<T>(t: ref/T) -> i32 => 1\ncontract Store\n    associate Item\n    func at(self: uniq/Self during s, i: i32) -> uniq/Self.Item during s\nstruct Nums\n    Self is Store\n    associate Store.Item is i32\n    public var a: i32\n    public init(a: i32) => self.a = a\n    public func at(self: uniq/Self during s, i: i32) -> uniq/i32 during s => self.a@uniq\nfunc put<V, A>(st: uniq/V, v: A, set: (uniq/V.Item, A) -> ())\n    V is Store\n    set(st.at(0), v@move)\nfunc add(h: uniq/i32, v: ref/i32) => h@follow = h@follow + v@follow\nfunc g() -> i32\n    var y: i32 = 1\n    var r = Nums.init(1)\n    put(r@uniq, y@ref, add)\n    y = 5\n    return see(r@ref)\n")] // lendreq-num-v
+    [InlineData("struct Table\n    public var slots: [4 of i32]\n    public init() => self.slots = [0, 0, 0, 0]\n    public func place(self: uniq/Self, index: ref/i32) -> uniq/i32 => self.slots[index@follow]@uniq\nfunc heldPlace()\n    var table = Table.init()\n    var index: i32 = 1\n    let place = table.place(index@ref)\n    index = 2\n    place@follow = 7\n")] // spec-heldplace-v
+    public void ASharedInputOrAnOriginFreePlaceLendsNothing(string source)
+        => Assert.Equal(string.Empty, Records(source + "public func main() => ()\n"));
+
+    // The lent-place family's declarations: Hr's borrow forms no ref/i32 in a body; At lends *s as a ref/G place (Ao in an Option, Ou through
+    // an output), Mk as what a P hides, through which Pu writes.
+    private const string Lenders = "struct Hr\n    internal var q: raw/i32\n    public init(q: raw/i32) => self.q = q\n" +
+        "contract At<G>\n    G is Owned\n    func at(self: ref/Self, s: uniq/(ref/i32 during a) during q) -> uniq/(ref/G during a) during q\n" +
+        "contract Id<G>\n    G is Owned\n    func id(self: ref/Self, s: uniq/(ref/G during a) during q) -> uniq/(ref/G during a) during q\n" +
+        "contract Ao<G>\n    G is Owned\n    func at(self: ref/Self, s: uniq/(ref/i32 during a) during q) -> Option<uniq/(ref/G during a) during q>\n" +
+        "contract Ou<G>\n    G is Owned\n    func at(self: ref/Self, s: uniq/(ref/i32 during a) during q, t: uniq/(Option<uniq/(ref/G during a) during q>)) -> ()\n" +
+        "contract Mk<X, P>\n    func mk(self: ref/Self, s: X) -> P\ncontract Pu<P, E>\n    func put(self: ref/Self, p: P, e: E) -> ()\n";
+
+    private const string LentS = "uniq/(ref/i32 during w) during u";
+
+    // The family's rows: type parameters, premises, callables by parameter name, and a body that writes what e refers to through what one lends of *s.
+    public static TheoryData<string, string, string, string> LentPlaceBodies => new()
+    {
+        { "G, F, M", "F is Callable<(ref/Hr) -> ref/G>\n    M is At<G>", "f:F m:M", "m.at(s@move)@follow = f(e)" }, // ln-*-dir
+        { "G, F, M", "F is Callable<(ref/Hr) -> ref/G>\n    M is Ao<G>", "f:F m:M", "match m.at(s@move)\n        .Some(let x) => x@follow = f(e)\n        .None => ()" }, // ln-*-opt
+        { "G, F, M", "F is Callable<(ref/Hr) -> ref/G>\n    M is Ou<G>", "f:F m:M", "var t: Option<uniq/(ref/G during w)> = .None\n    m.at(s@move, t@uniq)\n    match t@move\n        .Some(let x) => x@follow = f(e)\n        .None => ()" }, // ln-*-out
+        { "G, F, M, B", "F is Callable<(ref/Hr) -> ref/G>\n    M is At<G>\n    B is Id<G>", "f:F m:M b:B", "b.id(m.at(s@move))@follow = f(e)" }, // ln-*-chn
+        { "G, P, M, R", $"M is Mk<{LentS}, P>\n    R is Pu<P, ref/Hr during w>", "m:M r:R n:(P)->()", "r.put(m.mk(s@move), e)" }, // lb-*-own
+        { "G, F, P, M, B", $"F is Callable<(ref/Hr) -> ref/G>\n    M is Mk<{LentS}, P>\n    B is Mk<P, uniq/(ref/G during w) during u>", "f:F m:M b:B n:(P)->()", "b.mk(m.mk(s@move))@follow = f(e)" }, // lb-*-mid
+        { "G, M, R", "M is Ou<G>\n    R is Pu<uniq/(ref/G during w) during u, ref/Hr during w>", "m:M r:R", "var t: Option<uniq/(ref/G during w)> = .None\n    m.at(s@move, t@uniq)\n    match t@move\n        .Some(let x) => r.put(x, e)\n        .None => ()" }, // sl-*-wrt
+    };
+
+    // SPEC 15.6.4 (the lent place: "whatever the callee's body, or a callable it is handed, may write there, that argument's storage may hold";
+    // "These rules compose through any number of such calls"; the owner's O-838 (A)), 15.5 (PLAN G2484): what stands in the lent place stands in *s, whatever Type the lender gives it there (ref/G for *s's ref/i32):
+    // lent by the result, by value in it, through an output, through two callables, and as what an abstract result hides, so y's write while
+    // *s is live is invalid. With z's value in place of y's the program is valid. Fail-before on 209a83e99: each invalid row accepted
+    // (cells ln-fun-dir, -opt, -out, -chn, lb-fun-own, -mid; natives of all but -chn read freed memory).
+    [Theory]
+    [MemberData(nameof(LentPlaceBodies))]
+    public void ALentPlaceStandsInTheStorageLentWhateverItsType(string types, string premises, string callables, string body)
+    {
+        var pairs = callables.Split(' ').Select(static x => (Name: x[..x.IndexOf(':')], Type: x[(x.IndexOf(':') + 1)..].Replace("->", " -> "))).ToArray();
+        var hop = $"func hop<{types}>(s: {LentS}, e: ref/Hr during w, {string.Join(", ", pairs.Select(static x => $"{x.Name}: {(x.Type[0] == '(' ? string.Empty : "ref/")}{x.Type}"))}, g: (ref/G) -> ()) -> ()\n    G is Owned\n    {premises}\n    {body}\n";
+        var given = string.Join(", ", pairs.Select(static x => x.Name + (x.Type[0] == '(' ? "@move" : "@ref")));
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = h@move", Records(LentProgram(types, premises, pairs, hop, $"hop(s@move, y@follow@ref, {given}, g@move)")));
+        Assert.Equal(string.Empty, Records(LentProgram(types, premises, pairs, hop, $"hop(s@move, z, {given}, g@move)")));
+    }
+
+    // SPEC 15.6.4 (PLAN G2484): st puts z's borrow, which E hides from f, in a slot that f gives it, and f may then write x, or what a handed
+    // callable makes of x, through it into z's storage: n's write while z is read after is invalid. "Where it can hold, their Origins set
+    // aside, a value that such a read gives, a part that value holds by value or a borrow formed through it": z's storage holds no borrow of
+    // z, so z is free again when f returns (each row's second line; the `h` rows beside an input whose storage holds the same Type). "From
+    // which the callee's body may form that input": f builds an Option slot (`.None`) and forms a borrow slot from another input (g);
+    // without one no body calls st and z keeps nothing.
+    // Fail-before on 209a83e99: the invalid rows accepted; on 342db25a4: the valid ones refused.
+    [Theory]
+    [InlineData("Option<BORROW>", "", "", "n = 3\n    let r = z@follow", "ComparisonLoanConflict_Kd n = 3")] // sl-typ-opt-val
+    [InlineData("Option<BORROW>", "", "", "let r = z@follow\n    n = 3", "")]
+    [InlineData("Option<BORROW>", ", v: (TYPE) -> TYPE", ", gv", "n = 3\n    let r = z@follow", "ComparisonLoanConflict_Kd n = 3")] // st-opt-abs-gv
+    [InlineData("Option<BORROW>", ", v: (TYPE) -> TYPE", ", gv", "let r = z@follow\n    n = 3", "")]
+    [InlineData("Option<BORROW>", ", h: uniq/((TYPE, i32)) during a", ", t0@uniq", "n = 3\n    let r = z@follow", "ComparisonLoanConflict_Kd n = 3")] // sl-set-tue
+    [InlineData("Option<BORROW>", ", h: uniq/((TYPE, i32)) during a", ", t0@uniq", "let r = z@follow\n    n = 3", "")]
+    [InlineData("BORROW", ", g: BORROW", ", g0@uniq", "n = 3\n    let r = z@follow", "ComparisonLoanConflict_Kd n = 3")] // sl-typ-giv-val
+    [InlineData("BORROW", ", g: BORROW", ", g0@uniq", "let r = z@follow\n    n = 3", "")]
+    [InlineData("BORROW", "", "", "n = 3\n    let r = z@follow", "")] // sl-typ-bor-val
+    public void WhatACallablePutsInASlotLendsItsStorage(string slot, string callables, string arguments, string use, string expected)
+        => Assert.Equal(expected, Records(($"func st(p: uniq/(SLOT) during u, e: BORROW) -> ()\n    origin a outlives u\n    origin b outlives a\n    p@follow = {(slot == "BORROW" ? "e@move" : ".Some(e@move)")}\n" +
+            "func gv(v: TYPE) -> TYPE => v\n" +
+            $"func f<E>(x: TYPE, y: E, k: ref/i32 during a, set: (uniq/(SLOT), E) -> (){callables}) -> ()\n    origin b outlives a\n    _ = k\n" +
+            "public func main()\n    var n: i32 = 1\n    let w: i32 = 2\n    var z: ref/i32 = w@ref\n    var g0: ref/i32 = w@ref\n    var t0: (ref/i32, i32) = (w@ref, 1)\n" +
+            $"    f(n@ref, z@uniq, w@ref, st{arguments})\n    {use}\n").Replace("SLOT", slot).Replace("BORROW", "uniq/(TYPE) during a").Replace("TYPE", "ref/i32 during b")));
+
+    // SPEC 15.6.4 ("These rules compose through any number of such calls"; PLAN G2484): what is read through an argument stays where its own
+    // value cannot stand: r keeps y's borrow, which g copies from two reads below b beside an i32 (the first), and which rd returns from
+    // behind the T that hides it, where set put it (the second). Pins: each row has these records on 209a83e99 too.
+    [Theory]
+    [InlineData("func g<C>(b: uniq/((uniq/(ref/i32 during w) during u, i32)) during v, f: (ref/i32 during w) -> C) -> C => f(b@follow.0@follow)\nfunc id(x: ref/i32 during p) -> ref/i32 during p => x\n", "var a: ref/i32 = y@ref\n    var b = (a@uniq, 1)\n    let r = g(b@uniq, id)")]
+    [InlineData("func g<T, C>(e: ref/i32 during w, b: uniq/T, set: (uniq/T, ref/i32 during w) -> (), rd: (uniq/T) -> C) -> C\n    set(b, e)\n    return rd(b)\nfunc wr(h: uniq/(uniq/(ref/i32 during p) during o), v: ref/i32 during p) -> () => h@follow@follow = v\nfunc rd(h: uniq/(uniq/(ref/i32 during p) during o)) -> ref/i32 during p => h@follow@follow\n", "let o: i32 = 2\n    var a: ref/i32 = o@ref\n    var b = a@uniq\n    let r = g(y@ref, b@uniq, wr, rd)")]
+    public void AReadThroughAnArgumentKeepsWhatStandsDeeper(string declarations, string call)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd y = 3", Records($"{declarations}public func main()\n    var y: i32 = 1\n    {call}\n    y = 3\n    let s = r@follow\n"));
+        Assert.Equal(string.Empty, Records($"{declarations}public func main()\n    var y: i32 = 1\n    {call}\n    let s = r@follow\n    y = 3\n"));
+    }
+
+    // The same rows with the body in a Closure that captures the callables and s (SPEC 15.8.2; PLAN G2464): its bindings are read by their own
+    // Types, so only the lent place carries the write to *s. Refused on 209a83e99 too (a binding without a Type takes every lent place);
+    // accepted with the bindings' Types alone.
+    [Theory]
+    [MemberData(nameof(LentPlaceBodies))]
+    public void ALentPlaceStandsInTheStorageAClosureLends(string types, string premises, string callables, string body)
+    {
+        var pairs = callables.Split(' ').Select(static x => (Name: x[..x.IndexOf(':')], Type: x[(x.IndexOf(':') + 1)..].Replace("->", " -> "))).ToArray();
+        var closure = $"let c = func [{string.Concat(pairs.Where(static x => x.Type[0] != '(').Select(static x => x.Name + "@move, "))}s@move] (e: ref/Hr during w) -> ()\n        {body.Replace("\n", "\n    ")}\n    c@move";
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = h@move", Records(LentProgram(types, premises, pairs, string.Empty, $"{closure}(y@follow@ref)")));
+        Assert.Equal(string.Empty, Records(LentProgram(types, premises, pairs, string.Empty, $"{closure}(z)")));
+    }
+
+    private static string LentProgram(string types, string premises, (string Name, string Type)[] callables, string declarations, string use)
+        => $"{Lenders}{declarations}func k<{types}>(s: {LentS}, z: ref/Hr during w, y: uniq/Hr during w, h: Hr, {string.Join(", ", callables.Select(static x => $"{x.Name}: {x.Type}"))}, g: (ref/G) -> ()) -> ()\n    G is Owned\n    {premises}\n    {use}\n    y@follow = h@move\npublic func main() => ()\n";
+
+    // k moves its pair-layer input d to g's s2/U, handing a Closure that owns a D<s2/U>{c} (G2423's twins).
+    private const string SlotK = "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during e)) -> i32\n    s is owner or uniq\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, p, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n";
+
+    // SPEC 8.1.1, 15.6.4 "through its writes" (PLAN G2423): the Closure may write through the `uniq` layer D's pair slot (`slot`, its binder
+    // admitting `cases`) takes in k's uniq case, and that storage is sited at the declared pair layer read in the case the instance selects
+    // (an exclusive layer; v-owncase: the owner case, U itself). One Origin e (v-base; a Tuple around the slot, v-tup; an exclusive layer
+    // above D, v-uniqd; {uniq, raw}, v-raw; a nested pair slot, v-nest) is valid; r4-i's d of Origin o gives put's write no o outlives e.
+    // v-ref, a shared layer above D, is the guard. Fail-before on 996d4394e: every row but v-ref CheckFaulted_Kd (InternalInvariant).
+    [Theory]
+    [InlineData("ref or uniq", "t/X during r", "D<s2/U>{c}", SlotK, "")] // v-base
+    [InlineData("ref or uniq", "(t/X during r, i32)", "D<s2/U>{c}", SlotK, "")] // v-tup
+    [InlineData("ref or uniq", "t/X during r", "uniq/D<s2/U>{c}", SlotK, "")] // v-uniqd
+    [InlineData("ref or uniq", "t/X during r", "ref/D<s2/U>{c}", SlotK, "")] // v-ref
+    [InlineData("uniq or raw", "t/X during r", "D<s2/U>{c}", "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during e)) -> i32\n    s is uniq or raw\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, p, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n", "")] // v-raw
+    [InlineData("owner or uniq", "t/X during r", "D<s2/U>{c}", "func k<s/T>(p: ref/i32 during e, d: s/(uniq/(ref/i32 during e) during e, i32)) -> i32\n    s is owner or uniq\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, p, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n", "")] // v-owncase
+    [InlineData("ref or uniq", "t/(t/X during r) during r", "D<s2/U>{c}", SlotK, "")] // v-nest
+    [InlineData("ref or uniq", "t/X during r", "D<s2/U>{c}", "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during o), oo: ref/i32 during o) -> i32\n    s is owner or uniq\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, oo, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n", "UnprovenOriginRelation_Kd vv")] // r4-i
+    public void APairSlotsWrittenStorageIsSitedInTheInstancesCase(string cases, string slot, string input, string k, string expected)
+        => Assert.Equal(expected, Records(
+            $"struct D<t/X> {{r}}\n    t is {cases}\n    public var y: Option<{slot}>\n    public init() => self.y = .None\n" +
+            "func put(h: uniq/(ref/i32 during a), v: ref/i32 during a) -> i32 => 0\n" +
+            $"func g<s2/U, V, W, F>(x: uniq/(ref/i32 during w), d: s2/U, v: V, h: W, f: F) -> i32\n    origin c.r == w\n    s2 is {cases}\n" +
+            $"    F is Callable<owner, ({input}, V, W) -> i32>\n    return 0\n{k}public func main() => ()\n"));
+}

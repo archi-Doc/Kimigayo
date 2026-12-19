@@ -222,7 +222,8 @@ public sealed partial class Binding
     // SPEC 7.3.3, 15.1.5, 15.6.1, 23.1.2 (R7-M95 E4a-4): the selected destination defers its acquisition, on a channel of its own, so an
     // enclosing trial's (a closure body bound per candidate) is left as it was found. A refused one whose structure fits fails the Place,
     // which delivers no Type (null), as its written twin does: its lent Type is read for structure only, and its operation, never formed,
-    // has no row and no limit. The node's readers rest on it by the prerequisite rule.
+    // has no row and no limit. So does an input its located limits fail (JudgeSelectedInput: a Borrow of a static root), its relations
+    // never formed. The node's readers rest on it by the prerequisite rule.
     private BoundType? ExpectedAdaptation(Koto node, BoundType actual, BoundType expected, bool recordPair = true)
     {
         var enclosing = this.acquisitionFailure;
@@ -240,9 +241,9 @@ public sealed partial class Binding
                 return this.FailAcquisition(node, refused.Kind, refused.Place, refused.Object); // Null: the Place fails.
             }
 
-            if (recordPair)
+            if (recordPair && this.JudgeSelectedInput(node, operation, adapted.Semantics, actual, adapted))
             {
-                _ = this.JudgeSelectedInput(node, operation, adapted.Semantics, actual, adapted); // The selected destination's limits; a probe adapts a call result.
+                return null; // The selected destination's limits failed the input; a probe adapts a call result.
             }
 
             ExpectedAdaptationKind? formed = operation switch
@@ -683,7 +684,7 @@ public sealed partial class Binding
             kind = ArgumentOperationKind.Reborrow;
             quality = exclusive ? ArgumentAdaptation.SameSemanticsReborrow : ArgumentAdaptation.CrossSemanticsBorrow;
         }
-        else if (actual.HandleMode is { } mode && (!exclusive || mode.PayloadAuthority == LoanRequirement.Uniq) &&
+        else if (actual.HandleMode is { } mode && (!exclusive || mode.ExclusivePayload) &&
             this.OwnedLending(source, scope, exclusive, explicitOwner, receiver, fixedExpectation) is { } lending)
         {
             // SPEC 13.5.5, 13.5.6: a handle lends its object from a Place or a Temporary Value (OwnedLending); an owned handle is lent

@@ -6,6 +6,9 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    // The Function Type pairs a matching walk is inside (MatchInputOrigins, MatchResultOrigins); empty between walks, which never nest.
+    private readonly PairQuantifiers matchedPairs = new(new());
+
     // SPEC 8.4.2, 8.6.3: the bound Schemas' generic slot kinds, position by position, of two declarations whose generic counts
     // (FnSig.GenericCount) the caller found equal.
     private static bool SameGenericShape(FunctionKoto requirement, FunctionKoto implementation)
@@ -865,9 +868,9 @@ public sealed partial class Binding
             // comparison rests on that identity, whose verdict is the conformance's own (TypeHole, as CandidateHole's reads a candidate).
             var demanded = new FnSig(requirement);
             var compared = this.WrittenSignaturePart(demanded, demanded.InputCount) is { } result && this.TypeHole(conformance, this.ContractType(result, premises, self)) is not null
-                ? ConstraintProof.Unknown
-                : this.CompareCallableContracts(demanded, new(implementation), premises, conformance.Use, self, selection.DeclaringType, arguments, origins, inputs, selection.Path);
-            proof = CombineProof(proof, compared, true);
+                ? OwedContract.Rests
+                : this.CompareCallableContracts(demanded, new(implementation), premises, conformance, self, selection.DeclaringType, arguments, origins, inputs, selection.Path);
+            proof = CombineProof(proof, compared.Proof, true);
             var substitution = SubstitutionOf(implementation, selection.DeclaringType, arguments.AsSpan(0, requirement.GenericArguments.Count), default, origins, inputs);
             for (var i = 0; i < implementation.TypeConstraints.Count; i++)
             {
@@ -946,15 +949,18 @@ public sealed partial class Binding
             Match(pattern.OriginArguments[i], expected.OriginArguments[i], origins, inputs);
         }
 
+        var enclosing = this.matchedPairs.Enter(pattern, expected);
         for (var i = 0; i < Math.Min(pattern.Components.Count, expected.Components.Count); i++)
         {
             this.MatchResultOrigins(pattern.Components[i], expected.Components[i], binder, origins, inputs);
         }
 
+        this.matchedPairs.Leave(enclosing);
+
         // The spans are parameters: a local function cannot capture a span.
         void Match(BoundOrigin parameter, BoundOrigin value, Span<BoundOrigin> origins, Span<BoundOrigin> inputs)
         {
-            if (ReferenceEquals(parameter.Binder, binder) && parameter.Kind is OriginKind.Parameter or OriginKind.Input)
+            if (ReferenceEquals(parameter.Binder, binder) && parameter.Kind is OriginKind.Parameter or OriginKind.Input && !this.matchedPairs.Quantifies(value))
             {
                 var target = parameter.Kind == OriginKind.Parameter ? origins : inputs;
                 if ((uint)parameter.Slot < (uint)target.Length && target[parameter.Slot] is null)
@@ -966,7 +972,8 @@ public sealed partial class Binding
     }
 
     // `known` is the binder of an argument's known call signature (SPEC 10.8): the Origins it quantifies, such as per-call inputs,
-    // lie beyond the call and are no evidence for the callee's own Origins.
+    // lie beyond the call and are no evidence for the callee's own Origins. Nor are those that a Function Type pair at any depth
+    // quantifies per call (PairQuantifiers); `known` adds the Origins that the signature's declaration names, an Item's or a Closure's.
     private void MatchInputOrigins(BoundType pattern, BoundType actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
     {
         if (!pattern.CarriesOrigin || !actual.CarriesOrigin)
@@ -1003,15 +1010,18 @@ public sealed partial class Binding
             this.MatchInputOrigin(pattern.OriginArguments[i], actual.OriginArguments[i], binder, origins, inputs, known);
         }
 
+        var enclosing = this.matchedPairs.Enter(pattern, actual);
         for (var i = 0; i < Math.Min(pattern.Components.Count, actual.Components.Count); i++)
         {
             this.MatchInputOrigins(pattern.Components[i], actual.Components[i], binder, origins, inputs, known);
         }
+
+        this.matchedPairs.Leave(enclosing);
     }
 
     private void MatchInputOrigin(BoundOrigin pattern, BoundOrigin actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
     {
-        if (known is not null && QuantifiedBy(actual, known))
+        if ((known is not null && QuantifiedBy(actual, known)) || this.matchedPairs.Quantifies(actual))
         {
             return;
         }

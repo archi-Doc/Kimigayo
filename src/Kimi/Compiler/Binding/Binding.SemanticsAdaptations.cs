@@ -27,6 +27,11 @@ public sealed partial class Binding
     // DECISIONS BU-240: the formations so far that formed no Type (Unformed); a check compares it with its mark (UnformedSince).
     private int unformedWrites;
 
+    // DECISIONS BU-240: the refusals of evidence matches so far: the places that refused their part in every case (AtPlace), and the source
+    // comparisons that refused it only through the split (IsSource); a match compares them with its start (EvidenceMark).
+    private int refusedPlaces;
+    private int splitRefusals;
+
     // DECISIONS BU-240: whether a check is being judged in a combination of split cases (RestsOnSplitCases); the runs so far, and those of
     // the outermost search with every search inside its runs (the bound is per check); the read stamps: the last, the run's and the
     // current part's start; the write marks of the run's and the part's start; the bindings earlier parts hand the current one.
@@ -249,8 +254,8 @@ public sealed partial class Binding
     // SPEC 8.1.2, 8.2.3, 8.7.3: whether a pair slot's binding is abstract, its outer Semantics not yet known: a pair's original or
     // occurrence, an application (Semantics Parameter), or an abstract Type (a Type parameter, a pair target alone, an unresolved
     // projection: its Semantics field is the constructor default, never an outer Semantics) unless its premises (PremiseScope) prove it
-    // owner (ResultSemantics; the owner's O-311 (a)), when it binds as an owner Type. ApplySemantics, the substitution of a family and
-    // HasOuterSlot read it.
+    // owner (ResultSemantics; the owner's O-311 (a)), when it binds as an owner Type. ApplySemantics, the substitution of a family,
+    // HasOuterSlot and the premise walk's owner binding (WellFormedPremises.PatternPart) read it.
     private bool IsAbstractBinding(BoundType binding) => binding.IsAbstractType
         ? this.ResultSemantics(binding, this.PremiseScope(binding), QuerySite.Nested) != SemanticsMask.Owner
         : HasOwnSelector(binding);
@@ -590,6 +595,28 @@ public sealed partial class Binding
     // failed since then failed through the split: an Unknown, not a failure of its own.
     private bool UnformedSince(int mark) => this.unformedWrites != mark;
 
+    // What a match or one of its places compares with its end (AtPlace, RestsSince): the formations that formed no Type and the refusals.
+    private (int Writes, int Refused, int OnSplit) EvidenceMark => (this.unformedWrites, this.refusedPlaces, this.splitRefusals);
+
+    // SPEC 10.8, DECISIONS BU-240 with rule W: ends one place of an evidence match, `fits` its verdict and `start` the mark at its start,
+    // taken before the first of the two Types it compares is formed.
+    // A misfit at a place that formed its Types, with no refusal of its own places or sources, holds in every case of every split: it
+    // refuses the part, whatever the part's other places match or leave unformed and in whatever order. The match publishes it
+    // (refusedPlaces).
+    private bool AtPlace((int Writes, int Refused, int OnSplit) start, bool fits)
+    {
+        if (!fits && start == this.EvidenceMark)
+        {
+            this.refusedPlaces++;
+        }
+
+        return fits;
+    }
+
+    // Whether a match that failed since `start` rests on a place that formed no Type: nothing refused it.
+    private bool RestsSince((int Writes, int Refused, int OnSplit) start)
+        => this.UnformedSince(start.Writes) && this.refusedPlaces == start.Refused && this.splitRefusals == start.OnSplit;
+
     // DECISIONS BU-240 with rule W (G812 rulings 141, 156): whether a check over `types` read a position a split binding decides: a formation
     // since `mark` that formed none (UnformedSince), or one of the Types holding the open formed Type's mark (HoldsMark), so that a check
     // that failed there failed through the split: an Unknown.
@@ -767,7 +794,8 @@ public sealed partial class Binding
 
     // SPEC 8.1.2: a pair's `s/U` for an abstract binding: the pair's own target gives its original, with the occurrence's slot where it
     // is not the pair's `o` (AnnotatedOriginal); any other target an application, a plain type parameter's binding (no whole) included.
-    // ApplySemantics and FamilyApplication read it.
+    // The one maker of an application: a written Type (BindTypeStructure), a substitution (ApplySemantics), a family
+    // (FamilyApplication) and `x@s` (BindSemanticsAdaptation) read it; `x@s` with a borrow case makes its own.
     private BoundType PairApplication(BindingSymbol pair, BoundType target, BoundOrigin? origin)
         => pair.WholeType is { } original && ReferenceEquals(target, pair.Type)
             ? this.AnnotatedOriginal(original, ReferenceEquals(origin, this.PairOuterOrigin(pair)) ? null : origin)

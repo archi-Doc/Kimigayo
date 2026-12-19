@@ -28,28 +28,6 @@ public sealed partial class Binding
             _ => null,
         };
 
-    // Whether `type` is the stored Type or one of the Type arguments stored in it, through nested value layers.
-    private static bool StoresTypeArgument(BoundType stored, BoundType type)
-    {
-        // SPEC 8.1.1: a stored pair original `s/T` keeps every dependency of its whole Type, which includes those of its
-        // target `T`.
-        if (ReferenceEquals(stored, type) ||
-            (type.Kind == BoundTypeKind.TargetProjection && type.Symbol?.WholeType is { } whole && ReferenceEquals(stored, whole)))
-        {
-            return true;
-        }
-
-        for (var i = 0; i < stored.Components.Count; i++)
-        {
-            if (StoresTypeArgument(stored.Components[i], type))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private BindingScope AssociatedFormationScope(BoundConformancePath path, BoundRequirement? identity, BindingScope scope)
     {
         if (identity is not { Symbol: { Kind: BindingSymbolKind.AssociatedType } associated } selected || this.AssociatedParameters(associated.Declaration).Length == 0 ||
@@ -91,73 +69,64 @@ public sealed partial class Binding
     }
 
     // SPEC 8.5.4, 15.6.1: an associated formation is judged at its use, its Type's own relations included (CheckTypeOriginRelations), so
-    // a computed or requirement Property's header has its getter's premises there (HeaderGetter).
-    private bool CheckAssociatedFormation(BoundType type, Koto use)
+    // a computed or requirement Property's header has its getter's premises there (HeaderGetter). What `body`, the one that forms the use,
+    // has as rows (FormApplicationRows) is left to them.
+    private OriginEntailment CheckAssociatedFormation(BoundType type, Koto use, ExecutableBody body)
     {
         var at = new UseScope(use);
-        if (this.CheckTypeOriginRelations(type, use) != ConstraintProof.Proven)
-        {
-            return false;
-        }
+        var least = this.CheckTypeOriginRelations(type, use, body);
 
         // SPEC 8.1.2: a pair layer's active slot is a conditional borrow layer whose target's Origins outlive it in its binder's borrow
-        // cases; a static slot under an admitted exclusive borrow is the occurrence's own formation failure (TypeRoleCauses). Formation
-        // is judged at its use, in no comparison (default).
-        if (this.WellFormedLayer(type, ref at, default) is { } layer &&
-            ((layer.Outer.Kind == OriginKind.Static && IsExclusive(type.Semantics)) ||
-            !this.AssociatedOriginsOutlive(layer.Target, layer.Outer, use, RequiredCondition(layer.Condition))))
+        // cases. Formation is judged at its use, in no comparison (default).
+        if (least != OriginEntailment.Unproven && this.WellFormedLayer(type, ref at, default) is { } layer)
         {
-            return false;
+            least = Least(least, this.AssociatedOriginsOutlive(layer.Target, layer.Outer, use, body, RequiredCondition(layer.Condition)));
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < type.Components.Count && least != OriginEntailment.Unproven; i++)
         {
-            if (!this.CheckAssociatedFormation(type.Components[i], use))
-            {
-                return false;
-            }
+            least = Least(least, this.CheckAssociatedFormation(type.Components[i], use, body));
         }
 
-        return true;
+        return least;
     }
 
-    // `condition` is the Semantics case in which `outer` stores `type`: the borrow cases of a pair slot (SPEC 15.6.5).
-    private bool AssociatedOriginsOutlive(BoundType type, BoundOrigin outer, Koto use, ulong condition = 0)
+    // `condition` is the Semantics case in which `outer` stores `type`: the borrow cases of a pair slot (SPEC 15.6.5). In a body each stored
+    // Origin's relation is a row (RetainLayerOutlives), an abstract part's owned atom included; outside one the premises prove each stored
+    // Origin, the atom as a written one (PLAN G2134: one rule for concrete and abstract parts).
+    private OriginEntailment AssociatedOriginsOutlive(BoundType type, BoundOrigin outer, Koto use, ExecutableBody body, BorrowPattern condition)
     {
-        if (type.IsAbstractType)
+        var least = OriginEntailment.Proven;
+        if (body.IsBody)
         {
-            return this.ProveOwned(type, use) == ConstraintProof.Proven || this.ProvesAssociatedTypeLifetime(type, outer, use, condition);
+            return least;
         }
 
         // Formation's own relation, at its use and in no comparison (default).
         var at = new UseScope(use);
-        if (this.StoredSlot(type, ref at, out var slot, default) is { } origin && !this.ProvesOriginOutlives(origin, outer, use, this.formingBody, condition | RequiredCondition(slot)))
+        if (this.StoredSlot(type, ref at, out var slot, default) is { } origin)
         {
-            return false;
+            least = Answer(origin, condition | RequiredCondition(slot));
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        if (least != OriginEntailment.Unproven && this.OwnedOrigin(type) is { } owned)
         {
-            if (!this.ProvesOriginOutlives(type.OriginArguments[i], outer, use, this.formingBody, condition))
-            {
-                return false;
-            }
+            least = Least(least, Answer(owned, condition));
         }
 
-        if (TryPairLayer(type, out _, out var target))
+        for (var i = 0; i < type.OriginArguments.Count && least != OriginEntailment.Unproven; i++)
         {
-            return this.AssociatedOriginsOutlive(target, outer, use, condition);
+            least = Least(least, Answer(type.OriginArguments[i], condition));
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < PartCount(type) && least != OriginEntailment.Unproven; i++)
         {
-            if (!this.AssociatedOriginsOutlive(type.Components[i], outer, use, condition))
-            {
-                return false;
-            }
+            least = Least(least, this.AssociatedOriginsOutlive(Part(type, i), outer, use, body, condition));
         }
 
-        return true;
+        return least;
+
+        OriginEntailment Answer(BoundOrigin longer, BorrowPattern cases) => this.AnswerOriginOutlives(longer, outer, use, body, default, cases, default);
     }
 
     private BoundType? InheritedAssociatedFormation(Koto node)
@@ -179,59 +148,10 @@ public sealed partial class Binding
                     formation = this.SubstituteContractReference(formation, identity.Contract, out _);
                 }
 
-                return this.ContractType(formation, scope, this.SelfType(self));
+                return this.ContractType(formation, scope, this.DeclarationSelf(self)); // A Contract's refinement: its Self parameter (8.5.3).
             }
         }
 
         return formation;
-    }
-
-    private bool ProvesAssociatedTypeLifetime(BoundType type, BoundOrigin outer, Koto use, ulong condition = 0)
-    {
-        for (var node = use; node is not null; node = node.Parent)
-        {
-            var formation = IsAssociatedRequirement(node) ? AssociatedFormationType(node) : this.InheritedAssociatedFormation(node);
-            if (formation is not null && this.ProvesBorrowedTypeLifetime(formation, type, outer, use, condition))
-            {
-                return true;
-            }
-
-            if (node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto)
-            {
-                for (var i = 0; i < InputCount(node); i++)
-                {
-                    if (this.BoundInputType(node, i) is { } input && this.ProvesBorrowedTypeLifetime(input, type, outer, use, condition))
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        return false;
-    }
-
-    // SPEC 8.1.2, 15.3.1: a well-formed borrow `s/X during o` needs every dependency of X to outlive o, so it proves that X and
-    // each Type argument stored in X outlive `outer` when o does (an input `uniq/W<I> during step` proves I during step). A pair
-    // layer's slot is such a borrow only in its binder's borrow cases, so it proves a relation required within them (SPEC 15.6.5).
-    private bool ProvesBorrowedTypeLifetime(BoundType premise, BoundType type, BoundOrigin outer, Koto use, ulong condition = 0)
-    {
-        // A premise of formation at its use, in no comparison (default).
-        var at = new UseScope(use);
-        if (this.WellFormedLayer(premise, ref at, default) is { Condition: not ulong.MaxValue } layer && (condition & layer.Condition) == layer.Condition &&
-            StoresTypeArgument(layer.Target, type) && this.ProvesOriginOutlives(layer.Outer, outer, use, this.formingBody, condition))
-        {
-            return true;
-        }
-
-        for (var i = 0; i < premise.Components.Count; i++)
-        {
-            if (this.ProvesBorrowedTypeLifetime(premise.Components[i], type, outer, use, condition))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

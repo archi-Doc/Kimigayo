@@ -25,7 +25,8 @@ public sealed partial class Binding
 
     // SPEC 15.8.1: erasing a payload behind a view needs its complete data Type Owned. An Owned proof that read a region with no answer yet
     // (ValueIn's deferral fact, while a body is bound) is the erasure's obligation (BindingObligationKind.Owned), judged once the body is
-    // bound (JudgeErasedOwned, the one deferral path; the owner's O-481 (b), R7-O2 A1+A2's D2): the view's evidence stands until then.
+    // bound (JudgeErasedOwned, the one deferral path; the owner's O-481 (b), R7-O2 A1+A2's D2): the view's evidence stands until then. So is
+    // one proven over a payload that names an Origin, whose bounds may grow until then (ErasesToFunction; PLAN G2297).
     private bool RequireObjectErasure(Koto use, Koto operand, BoundType source, BoundType target)
     {
         if (this.SameStructuralPart(source, target))
@@ -43,7 +44,7 @@ public sealed partial class Binding
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
         var proof = inherited ? ConstraintProof.Proven : this.ProveOwned(source, use);
-        var deferred = proof == ConstraintProof.Unknown && this.readsUnboundedRegion && this.formingBody.IsBody;
+        var deferred = this.formingBody.IsBody && (proof == ConstraintProof.Unknown ? this.readsUnboundedRegion : !inherited && source.CarriesAnyOrigin);
         this.readsUnboundedRegion = held;
         if (proof == ConstraintProof.Proven || deferred)
         {

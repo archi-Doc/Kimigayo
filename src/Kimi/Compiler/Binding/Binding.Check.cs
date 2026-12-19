@@ -6,8 +6,9 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // The end of a Binding pass (Check; DECISIONS BU-81, refining R2b-D2).
-// - Responsibility: the pass's failure producers (the definition obligations, the needed conformance paths and capability sites, the
-//   call and runtime-test Constraint checks, the part prerequisites, Unvisited to Unresolved); in a Final pass, then, the HIR of the
+// - Responsibility: the pass's failure producers (the definition obligations, the Closures' carried walks at Final, the needed
+//   conformance paths and capability sites, the call and runtime-test Constraint checks, the part prerequisites, Unvisited to
+//   Unresolved); in a Final pass, then, the HIR of the
 //   pass's modules (PublishPass: the library pass's the library module, the program pass's the source modules) and H1's TransferRequired judgment over it
 //   (CheckTransfers, DECISIONS BU-84), with one republication when it failed a node; then the counting of the node states and the
 //   collection of the issues, which ends the pass's failure production (producing: a refusal after it fails no node, Binding.RefuseProof).
@@ -66,17 +67,36 @@ public sealed partial class Binding
         }
     }
 
-    // Every failure the pass decides at its end, in the order the nodes were bound. At Final the erasures' Owned obligations are judged in
-    // the prologue (JudgeObligations' Owned kind, JudgeErasedOwned), which reads every region's candidate as complete: a region bound
-    // recorded after it is a broken contract (R7-O2 A1+A2, the Front's D4).
+    // Every failure the pass decides at its end, in the order the nodes were bound. At Final the captures that a Closure's creation Copied
+    // are judged again (JudgeCopiedCaptures), then the Owned obligations, in the prologue (JudgeObligations' Owned kind, JudgeErasedOwned):
+    // both read every region's candidate as complete, so a region bound recorded after them is a broken contract (R7-O2 A1+A2, the
+    // Front's D4). Then each Closure's carried walk is formed (CarriedRegions, which MIR's CarriedIn reads as formed): a located limit
+    // its reads reach (CeilingRead) is the pass's failure, recorded here.
     private void ProduceFailures(BindingMode mode)
     {
         var judged = -1;
         if (mode == BindingMode.Final)
         {
             this.formationCauses.Empty();
+            for (var i = 0; i < this.nodes.Count; i++)
+            {
+                if (ClosurePlan(this.nodes[i]) is { Published: true } plan)
+                {
+                    this.JudgeCopiedCaptures((FunctionKoto)this.nodes[i], plan); // Before the erasures, which rest on a failed creation.
+                }
+            }
+
             this.JudgeObligations();
+            this.JudgeSharedLending(); // SPEC 15.5: an Owned obligation of each contract, once every rejection of the pass is recorded.
             judged = this.regionVersion;
+
+            for (var i = 0; i < this.nodes.Count; i++)
+            {
+                if (ClosurePlan(this.nodes[i]) is { } plan)
+                {
+                    this.CarriedRegions(plan, this.nodes[i]);
+                }
+            }
 
             this.SettleSpecificationLinks();
             this.PublishNeededLimits();
@@ -107,6 +127,10 @@ public sealed partial class Binding
                 {
                     this.CompleteDependent(node, consumer);
                 }
+            }
+            else if (node is InvocationKoto value && this.ValueCallOf(value) is { } itemCall && CallableCore(itemCall.CalleeType) is { Kind: BoundTypeKind.FunctionItem, Symbol: { } item })
+            {
+                this.RequireCallTypes(node, itemCall, mode, item); // SPEC 7.7.4, 15.6.4 step 3 (PLAN G2226): its result Type, as a named call's.
             }
             else if (node is IsKoto test && HirTables.RuntimeTest(test) is { } runtimeTest)
             {
@@ -159,8 +183,17 @@ public sealed partial class Binding
         var use = this.VerdictUse(node);
         var target = this.Library.PresentedTarget(call.Target);
         this.RequireClauses(use, this.CheckCallObligation(node, call, this.ConstraintScope(node), use), mode, target);
+        this.RequireCallTypes(node, call, mode, call.Target);
+    }
+
+    // The second verdict, a call's own Types at its use, which a value call of a Function Item has too: its callee's result clauses between
+    // two fixed Origins are no rows of the call (RequireClause) and are judged here. A Closure's or a Function Type's result is judged where
+    // it is written (DECISIONS R4-M162). `target`, the function called, is named in the record as the library presents it.
+    private void RequireCallTypes(Koto node, CallPlan call, BindingMode mode, BindingSymbol target)
+    {
+        var use = this.VerdictUse(node);
         var frame = this.BeginJudgment(use);
-        this.RequireClauses(use, this.CheckCallTypes(call, this.ConstraintScope(node), use), mode, target);
+        this.RequireClauses(use, this.CheckCallTypes(call, this.ConstraintScope(node), use), mode, this.Library.PresentedTarget(target));
         this.EndConsultation(use, frame);
     }
 

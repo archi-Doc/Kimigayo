@@ -1415,7 +1415,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (SignatureEquals(actual, expected, comparison.ActualBinder!, comparison.ExpectedBinder!))
+        if (SignatureEquals(actual, expected, null!, comparison.ExpectedBinder!))
         {
             return; // A comparison without binders compares slots by identity (SignatureSlotEquals).
         }

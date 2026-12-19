@@ -17,6 +17,16 @@ public sealed partial class Binding
     //   entry a demand completed for a declaration that did not bind outlives no pass.
     private readonly List<(VariableKoto Local, Koto Site)> localLayerSites = new();
 
+    // The layers whose rows wait for clause binding to end (SPEC 15.6.1, 15.6.5; DECISIONS R7-M348).
+    // - Contract: RetainLayerOutlives, while clausesBindable is false, appends its layer here in place of forming the rows (no Condition is
+    //   formed from an admitted set whose clauses are not all bound, PairSlotCondition), with the body it is formed in (formingBody);
+    //   FormDeferredLayers forms them, in order, each in its body, right after BindDeclarations sets clausesBindable: the same formation
+    //   moved in time, never in site (its body is carried).
+    // - Invariants: a selection query's rollback truncates it beside its obligations (EndSelectionQuery); ResetPass clears it.
+    // - Removal: at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger, R7-N2d's): a clause bound on demand forms its rows at once
+    //   or at its own end.
+    private readonly List<(BoundType Type, Koto Use, OriginDischarge Discharge, ExecutableBody Body)> deferredLayers = new();
+
     private uint borrowStep; // RetainsBorrow's composite visits in its query, from 1.
 
     internal BoundType SelfType(BindingSymbol symbol)
@@ -77,24 +87,6 @@ public sealed partial class Binding
         return false;
     }
 
-    private static Koto OriginFormationSite(Koto node, BoundType type)
-    {
-        var declaration = node is VariableKoto ? node : HirTables.Symbol(node)?.Declaration;
-        Koto? annotation = declaration switch
-        {
-            VariableKoto variable => variable.TypeKoto,
-            FunctionKoto function => function.ReturnType,
-            _ => null,
-        };
-        var site = annotation is not null && ReferenceEquals(HirTables.TypeOf(annotation), type) ? annotation : node;
-        while (site.Parent is TypeKoto parent && ReferenceEquals(HirTables.TypeOf(parent), type))
-        {
-            site = parent;
-        }
-
-        return site;
-    }
-
     // SPEC 3.3.2, 15.3.1, 8.5.1: whether a slot binding has a target in the denoted Type: an unbound Slice, or an owner Type whose schema has
     // one Origin, not yet bound. No other Type (a borrow, raw, pair or object layer, a Type parameter, a Tuple, a Function) has one.
     private static bool HasOpenSlot(BoundType type) => type.Kind == BoundTypeKind.Slice ? type.Origin is null
@@ -103,6 +95,31 @@ public sealed partial class Binding
     // SPEC 15.3.1, 15.6.1: whether `type` is a layer whose outer Origin is its own: a borrow, a Slice or a SemanticsApplication. The one
     // kind test of the Origin branch (CompleteOrigins) and of a layer's rows (RetainLayerOutlives).
     private static bool IsOriginLayer(BoundType type) => IsBorrow(type.Semantics) || type.Kind is BoundTypeKind.Slice or BoundTypeKind.SemanticsApplication;
+
+    // Whether a written Origin atom is the spelling `static`, parentheses aside (SPEC 15.2.3), never a name whose Origin is `static`.
+    private static bool SpellsStatic(TypeSemanticsKoto annotation)
+        => (annotation.OriginExpression is { } expression ? (KotoHelper.UnwrapParentheses(expression) as IdentifierNameKoto)?.IdentifierName : annotation.OriginName) == "static";
+
+    // Whether the written Type `use`, through its parentheses, qualifies a longer path.
+    private static bool QualifiesPath(Koto use)
+    {
+        while (use.Parent is ParenthesizedTypeKoto outer)
+        {
+            use = outer;
+        }
+
+        return use.Parent is MemberAccessKoto path && ReferenceEquals(path.Left, use);
+    }
+
+    // The local whose annotation, not its initializer, holds the written Type `use`.
+    private static VariableKoto? AnnotatedLocal(in TypeBindingContext context, Koto use)
+        => context is { Position: TypePosition.Local, Owner: VariableKoto { TypeKoto: { } annotation } local } && IsWithin(use, annotation) ? local : null;
+
+    // SPEC 15.3.5, Phantom Origins' last sentence (PLAN G2278): a virtual slot is no storage and does not by itself remove a Phantom slot's
+    // invariance, so a join at Virtual into a Phantom slot (OriginParameter.Phantom, GenericSlot.Phantom) is none, its variance and its
+    // occurrence alike. The Fields' walk alone writes what Phantom reads, before the virtuals in each visit, so a slot that storage reaches
+    // later is joined at that later visit (monotone).
+    private static bool JoinsAt(StoragePosition position, bool phantom) => position != StoragePosition.Virtual || !phantom;
 
     private BoundType WithOrigins(BoundType type, BoundOrigin? origin, ReadOnlySpan<BoundOrigin> arguments)
         => type.Kind == BoundTypeKind.SemanticsAdaptation ? this.TransformFamily(type, FamilyTransform.Origin, origin)!
@@ -158,7 +175,7 @@ public sealed partial class Binding
                 var condition = type.Kind == BoundTypeKind.SemanticsApplication ? type.Symbol : null;
                 var mayBeExclusive = IsExclusive(type.Semantics) || (condition?.WholeType is { } whole &&
                     !this.HasSemanticsRole(whole, SemanticsMask.Owner | SemanticsMask.Ref | SemanticsMask.ObjRef | SemanticsMask.Obj | SemanticsMask.Rc | SemanticsMask.Arc | SemanticsMask.Raw, scope));
-                origin = this.OmittedOrigin(use, scope, type.Kind == BoundTypeKind.Slice ? context with { Direct = false } : context, mayBeExclusive ? LoanRequirement.Uniq : LoanRequirement.Ref, type.Kind == BoundTypeKind.Slice ? 0 : -1, condition);
+                origin = this.OmittedOrigin(use, scope, type.Kind == BoundTypeKind.Slice ? context with { Direct = false } : context, mayBeExclusive, type.Kind == BoundTypeKind.Slice ? 0 : -1, condition);
                 if (type.Kind == BoundTypeKind.SemanticsApplication && origin?.Kind == OriginKind.Input && context.Direct)
                 {
                     origin.BorrowCondition = type.Symbol;
@@ -170,7 +187,10 @@ public sealed partial class Binding
                 return null;
             }
 
-            if (origin?.Kind == OriginKind.Static && IsExclusive(type.Semantics))
+            // SPEC 15.2.3: the one check on an Origin `static` in a Type: an exclusive layer whose own annotation spells `during static`, at
+            // its own node. A pair layer, and a layer whose Origin is `static` by a name, a rule or a substitution, is valid: no value of
+            // it exists.
+            if (written && IsExclusive(type.Semantics) && SpellsStatic(annotation!))
             {
                 return this.Record(use, BindingFailure.InvalidOrigin, []);
             }
@@ -195,13 +215,11 @@ public sealed partial class Binding
             {
                 // SPEC 8.1.2, 15.6.4: a direct borrowed input of a struct, or a pair layer whose outer slot is active only for a borrow
                 // binding, guarantees its own stored Origins outlive the borrow: each call judges them as the instantiated input's
-                // well-formedness (RequireInputPremises), whether its argument is a Borrow formed there or an existing reference. A layer
-                // of a definition's assumed result Type walks as AssumedResult (a held Function Type below it forms HeldResult rows).
+                // well-formedness (RequireInputPremises), whether its argument is a Borrow formed there or an existing reference.
                 var discharge = context is { Position: TypePosition.Parameter, Direct: true, Owner: FunctionKoto function } &&
                     origin is { Kind: OriginKind.Input } && ReferenceEquals(origin.Binder, function) && origin.Slot == context.Slot &&
-                    (AdtDef.IsStruct(type.SafeReferent) || TryPairLayer(type, out _, out _)) ? OriginDischarge.CallBorrows
-                    : context.Position == TypePosition.Result && AssumesResult(context.Owner) ? OriginDischarge.AssumedResult : OriginDischarge.Judgment;
-                if (context is { Position: TypePosition.Local, Owner: VariableKoto { TypeKoto: { } local } variable } && IsWithin(use, local))
+                    (AdtDef.IsStruct(type.SafeReferent) || TryPairLayer(type, out _, out _)) ? OriginDischarge.CallBorrows : OriginDischarge.Judgment;
+                if (AnnotatedLocal(context, use) is { } variable)
                 {
                     this.localLayerSites.Add((variable, use)); // A Local layer's rows are Judgment rows (RetainLocalWellFormedness).
                 }
@@ -243,7 +261,8 @@ public sealed partial class Binding
                 return this.Record(use, BindingFailure.InvalidOrigin, []);
             }
 
-            if (count != 0 && (written || (!context.SuppressOuter && (target.OriginArguments.Count != count || target.OriginArguments.Contains(null!)))))
+            var completes = count != 0 && (written || (!context.SuppressOuter && (target.OriginArguments.Count != count || target.OriginArguments.Contains(null!))));
+            if (completes)
             {
                 var arguments = this.originScratch.Rent(count);
                 Array.Clear(arguments, 0, count);
@@ -272,8 +291,7 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        var requirement = this.RequirementAt(schema!.Origins[i], target, scope, use).Strongest;
-                        var bound = this.OmittedOrigin(use, scope, context with { Direct = false }, requirement, i);
+                        var bound = this.OmittedOrigin(use, scope, context with { Direct = false }, exclusive: false, i);
                         if (bound is null)
                         {
                             return null;
@@ -290,6 +308,18 @@ public sealed partial class Binding
                     this.originScratch.Return(arguments, clearArray: true);
                 }
             }
+
+            // SPEC 6.1.3, 15.3.3, 15.6.1: a written Type in a body's expression (a Type argument, a conversion's or a test's target) is
+            // formed here, once: by the node that binds its Origins, else, where a qualifier gave them, by the path's node, not by its
+            // transparent wrapper or object layer. A path's qualifier is a part of what the path forms, which its use states (a path's
+            // Type, above; a construction, FormCallClauses; a member's, TypeSideMember; a projection's subject). A local's annotation
+            // and a nested signature's result are formed whole by their own entries (AddTypeClauseObligations), and a signature's input
+            // is its premise.
+            if ((completes || (!objectLayer && TypeKoto.TransparentInner(use) is null)) && !QualifiesPath(use) &&
+                context.Position is not (TypePosition.Parameter or TypePosition.Result) && AnnotatedLocal(context, use) is null)
+            {
+                this.FormWrittenClauses(target, use);
+            }
         }
 
         // Transparent syntax must expose the same completed type as its normalized owner.
@@ -305,9 +335,15 @@ public sealed partial class Binding
     // Origin and a component, its outer slot active (InactiveOuterOrigin): each Origin its component stores outlives that Origin
     // (RetainInnerOutlives), in the cases its pair slot exists (PairSlotCondition), discharged as the caller's position takes it. The one
     // formation of a layer's rows: at the layer's binding (CompleteOrigins), or for a local's annotation at its declaration
-    // (RetainLocalWellFormedness).
+    // (RetainLocalWellFormedness); a layer completed before clause binding ends, right after it (FormDeferredLayers).
     private void RetainLayerOutlives(BoundType type, Koto use, OriginDischarge discharge)
     {
+        if (!this.clausesBindable)
+        {
+            this.deferredLayers.Add((type, use, discharge, this.formingBody)); // Removed at R7-D2 d3 with clausesBindable (deferredLayers).
+            return;
+        }
+
         if (IsOriginLayer(type) && type.Origin is { } origin &&
             type.Components.Count != 0 && !this.InactiveOuterOrigin(type, this, use, use, default))
         {
@@ -315,6 +351,27 @@ public sealed partial class Binding
             var formation = new UseScope(use);
             this.RetainInnerOutlives(type.Components[0], origin, ref formation, discharge, RequiredCondition(this.PairSlotCondition(type, ref formation, default)));
         }
+    }
+
+    // The rows of the layers completed before clause binding ended (deferredLayers), formed once clausesBindable is set, each in the body
+    // it was completed in.
+    private void FormDeferredLayers()
+    {
+        for (var i = 0; i < this.deferredLayers.Count; i++)
+        {
+            var (type, use, discharge, body) = this.deferredLayers[i];
+            var saved = this.EnterBody(body);
+            try
+            {
+                this.RetainLayerOutlives(type, use, discharge);
+            }
+            finally
+            {
+                this.formingBody = saved;
+            }
+        }
+
+        this.deferredLayers.Clear();
     }
 
     // SPEC 15.6.1, 15.4.4 (R7-O2 A4-L): `local`'s annotation's layer rows, formed by its declaration (BindVariableCore, after
@@ -343,64 +400,132 @@ public sealed partial class Binding
 
     // The one binding of a written Origin atom: its expression, or the name it was written as. Null when the atom failed (its own record).
     private BoundOrigin? WrittenOrigin(TypeSemanticsKoto annotation, Koto use, BindingScope scope)
-        => annotation.OriginExpression is { } expression ? this.BindOrigin(expression, scope) : this.BindOriginName(annotation.OriginName!, use, scope);
+        => annotation.OriginExpression is { } expression ? this.BindOrigin(expression, scope) : this.BindOriginName(annotation.OriginName!, use, scope, out _);
 
     // SPEC 15.6.1: each relation is the well-formedness of the Type occurrence `use` (WellFormed), never a fit of a value: every Origin
-    // of OwnedOrigins(inner) (SPEC 15.2.3) outlives `outer`. A held Function Type's part is its call signature with its own per-call
-    // Origins closed (DECISIONS BU-73, StoredSignature): its fixed Origins relate, its per-call Origins never do, as they cannot escape
-    // their binder (SPEC 15.3.4). `discharge` applies to the Origins stored directly in `inner`; those of its components are judged,
-    // except below a definition's assumed result layer (AssumedResult, the walk's state, whose own rows are Judgment rows): there a held
-    // Function Type's Origins form HeldResult rows (DECISIONS BU-73's amendment, F's ruling O3-24). `condition` is the Semantics case in
-    // which `outer` stores `inner`; a pair layer's own slot, the implicit `o` of an original `s/T` included, is stored only in its binder's
-    // borrow cases (SPEC 15.6.5). The layers below one written layer share its use's scope.
-    private void RetainInnerOutlives(BoundType inner, BoundOrigin outer, ref UseScope use, OriginDischarge discharge = OriginDischarge.Judgment, ulong condition = 0)
+    // of OwnedOrigins(inner) (SPEC 15.2.3; StoredOrigins, a held Function Type's fixed Origins included) outlives `outer`, its own
+    // stored Type the row's Type. `discharge` applies to the Origins stored directly in `inner`; those of its parts are judged, an abstract
+    // Type's owned atom among them (PLAN G2134); CollectDeclarationRows consumes its row in a held declaration site. `condition` is the
+    // Semantics case in which `outer` stores `inner`; a stored slot is stored only in its binder's borrow cases (RequiredCondition of its
+    // item's Case, SPEC 15.6.5). The layers below one written layer share its use's scope; a written Type's retention is in no comparison
+    // (default). A revisit would form the same rows, which the obligation list keeps once (DECISIONS BU-19). An unresolved projection is
+    // one Origin here (its owned atom), whose row RetainRow takes.
+    private void RetainInnerOutlives(BoundType inner, BoundOrigin outer, ref UseScope use, OriginDischarge discharge = OriginDischarge.Judgment, BorrowPattern condition = default)
     {
-        if (!inner.StoresOrigin)
+        foreach (var stored in new StoredOrigins(this, inner, ref use, default))
+        {
+            var row = stored.Direct ? discharge : OriginDischarge.Judgment;
+            if (stored.Origin is { } longer)
+            {
+                this.RetainRow(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, stored.Type, longer, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(stored.Case)));
+            }
+        }
+    }
+
+    // One row of a written layer, `row`, unless it holds by itself. A row over a projection's atom (OwnedOrigin) whose ends are fixed
+    // (FixedRelation) waits whole for the published premises (RelateProjections); any other gives its parts' rows at once, as a region
+    // takes its bounds from its declaration's rows and the region graph reads no atom.
+    // Temporary until O-757's 2c (PLAN G2264): the atom's row is then a row like any other.
+    private void RetainRow(in BindingObligation row)
+    {
+        var (longer, outer) = (row.Longer!, row.Shorter!);
+        if (HeldAlone(longer, outer))
         {
             return;
         }
 
-        var below = discharge is OriginDischarge.AssumedResult or OriginDischarge.HeldResult
-            ? inner.Kind == BoundTypeKind.Function ? OriginDischarge.HeldResult : discharge
-            : OriginDischarge.Judgment;
-        var row = discharge == OriginDischarge.AssumedResult ? below == OriginDischarge.HeldResult ? below : OriginDischarge.Judgment : discharge;
-        inner = this.StoredSignature(inner);
-
-        // A written Type's retention at its use, in no comparison (default).
-        if (this.StoredSlot(inner, ref use, out var slot, default) is { } origin && !OriginOutlives(origin, outer))
+        if (longer.Projection is { } projection && !this.FixedRelation(projection, outer, default))
         {
-            this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, inner, origin, outer, WellFormed: true, Discharge: row, Condition: condition | RequiredCondition(slot)));
+            this.RetainParts(row, projection);
+            return;
         }
 
-        for (var i = 0; i < inner.OriginArguments.Count; i++)
+        this.AddObligation(row);
+    }
+
+    // SPEC 15.2.3, 15.3.7 (PLAN G2264): whether the relation of the atom of `projection` (OwnedOrigin) to `outer` has only ends fixed in
+    // the forming body (FixedIn), `outer` and the projection's nodes (FixedNodes), none of them one that `comparison` quantifies
+    // (CallableInstance.Quantifies; none outside a comparison). Only then do the body's premises state the atom's relation in the terms
+    // of its ends: a written layer's row waits for them whole (RetainRow), and a comparison asks them (WellFormedPremises.StatedWhole).
+    // Temporary, as both.
+    private bool FixedRelation(BoundType projection, BoundOrigin outer, in CallableInstance comparison)
+        => FixedIn(outer, this.formingBody) && !comparison.Quantifies(outer) && this.FixedNodes(projection, comparison);
+
+    // SPEC 15.2.3, 15.3.7 (PLAN G2264): whether every Origin that `projection` names is fixed in the forming body (FixedIn) and none is
+    // one that `comparison` quantifies. Only then is the projection's atom one end of a bound, which the instance images whole
+    // (Instantiate and AtCall image Origins at ends, never inside an atom); otherwise its relation is asked by its parts (RetainParts,
+    // WellFormedPremises.NextStored). Temporary, as FixedRelation.
+    private bool FixedNodes(BoundType projection, in CallableInstance comparison)
+    {
+        foreach (var origin in this.SummaryOf(projection).Nodes)
         {
-            var argument = inner.OriginArguments[i];
-            if (!OriginOutlives(argument, outer))
+            if (!FixedIn(origin, this.formingBody) || comparison.Quantifies(origin))
             {
-                this.AddObligation(new(BindingObligationKind.OriginOutlives, use.Use, BindingDeadline.BodyOrigins, inner, argument, outer, WellFormed: true, Discharge: row, Condition: condition));
+                return false;
             }
         }
 
-        for (var i = 0; i < inner.Components.Count; i++)
+        return true;
+    }
+
+    // SPEC 15.2.3's forward implication (PLAN G2264): the rows that imply `row`, over the atom of `projection`: each of its parts (AtomParts)
+    // outlives the row's other end, in its own Semantics cases. A projection among those is one atom again (RetainRow). A part is
+    // discharged as its row is, but for a direct input's: a call judges the Origins stored directly there alone (RetainInnerOutlives), the
+    // projection's Origin arguments. A relation that is not fixed (FixedRelation over the end's published value, RegionValueAtUse, which a
+    // call's region has (PLAN G2422): a region end with none, which RetainRow splits at once) takes the parts the walk gave before O-757 C1
+    // (B's B2, as G2264's contract: a Type parameter's own Origins are PLAN G2134's): no owned atom of a Type parameter or a pair target,
+    // which the region graph does not read. A fixed relation's parts, split after the published premises
+    // (RelateProjections), keep it: the declaration judge proves it from them. Temporary, as RetainRow's branch.
+    private void RetainParts(in BindingObligation row, BoundType projection)
+    {
+        var regionEnd = !this.FixedRelation(projection, this.CompletedOrigin(this.RegionValueAtUse(row.Shorter!, row.Use, row.Condition)), default);
+        var use = new UseScope(row.Use);
+        var discharge = row.Discharge == OriginDischarge.CallBorrows ? OriginDischarge.Judgment : row.Discharge;
+        foreach (var part in new AtomParts(this, projection, ref use, default))
         {
-            this.RetainInnerOutlives(inner.Components[i], outer, ref use, below, condition);
+            if (part.Direct)
+            {
+                this.RetainRow(row with { Type = projection, Longer = part.Origin });
+            }
+            else if (part.Origin is { } longer && !(regionEnd && part.IsOwnedAtom && part.Type.Kind != BoundTypeKind.AssociatedProjection))
+            {
+                this.RetainRow(row with { Type = part.Type, Longer = longer, Discharge = discharge, Condition = row.Condition | RequiredCondition(part.Case) });
+            }
         }
     }
 
-    // One query of the requirement fixed point's visit of a declared Type: each distinct part once per polarity and position (visitedParts'
+    // SPEC 15.2.3's forward implication (PLAN G2264; owner O-877 3 (A); G2421): whether the atom of `projection` outlives `shorter` at `use`
+    // under `comparison` by its parts (AtomParts), the parts the body's rows take for the atom's row (RetainParts): each part outlives
+    // `shorter` by the reader's leaf (the proof's, ProofLeaf, from AnswerOriginOutlives; a formation's, FormationLeaf), which takes a
+    // projection part through this walk again. Never in reverse: a part's relation does not follow from the atom's.
+    private bool PartsOutlive<TLeaf>(BoundType projection, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, TLeaf leaf)
+        where TLeaf : struct, IOriginConjunct
+    {
+        var at = new UseScope(use);
+        foreach (var part in new AtomParts(this, projection, ref at, comparison))
+        {
+            if (part.Origin is { } origin && !leaf.Holds(origin, shorter, condition | RequiredCondition(part.Case)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // One query of the slot fixed point's visit of a declared Type: each distinct part once per polarity and position (visitedParts'
     // state, one bit per polarity and StoragePosition). A part met again in a state repeats its joins, duplicates only; a join
     // a revisit would have made after this visit changed a slot the part reads is made when the declaration is visited again (its
-    // self-edge, CollectRequirementEdges, queues it as its own dependent), so the least fixed point is the same (DECISIONS BU-19, PLAN G309).
-    // The walk's one entry, a Type at Stored into any schema whose slots it joins (a declaration's, or a kept scratch schema whose one Origin
-    // parameter a reader reads, G1466 part 2): whether a join changed the schema.
-    private bool AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity)
+    // self-edge, CollectSlotEdges, queues it as its own dependent), so the least fixed point is the same (DECISIONS BU-19, PLAN G309).
+    // `position` is where the declaration holds the Type. Whether a join changed the schema.
+    private bool AccumulateSlots(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position)
     {
         var changed = false;
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            this.RequirementLayer(type, schema, polarity, StoragePosition.Stored, StoragePosition.Stored, ref changed);
-            this.RequirementPart(type, schema, polarity, StoragePosition.Stored, ref changed, query);
+            this.SlotLayer(type, schema, polarity, position, position, ref changed);
+            this.SlotPropertyPart(type, schema, polarity, position, ref changed, query);
         }
         finally
         {
@@ -413,7 +538,7 @@ public sealed partial class Binding
     // A part's own layer, reached by one edge of the walk: its occurrence of a slot and its Origin (G1466b). Each edge walks it, revisits
     // included, so the layer's positions need no bit of visitedParts' state: the joins are idempotent. `outer` is where the edge stores
     // the layer's outer Origin (SPEC 8.1.1), never above `position`.
-    private void RequirementLayer(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, StoragePosition outer, ref bool changed)
+    private void SlotLayer(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, StoragePosition outer, ref bool changed)
     {
         // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
         if (!type.CarriesOriginOrSlot)
@@ -428,12 +553,12 @@ public sealed partial class Binding
             for (var i = 0; i < schema.GenericSlots.Count; i++)
             {
                 var slot = schema.GenericSlots[i];
-                if (!ReferenceEquals(slot.Symbol, type.Symbol))
+                if (!ReferenceEquals(slot.Symbol, type.Symbol) || !JoinsAt(position, slot.Phantom))
                 {
                     continue;
                 }
 
-                var variance = polarity == 0 ? OriginVariance.Invariant : polarity > 0 ? OriginVariance.Covariant : OriginVariance.Contravariant;
+                var variance = PolarityVariance(polarity);
                 var combined = slot.OriginVariance == OriginVariance.Unused ? variance : slot.OriginVariance == variance ? variance : OriginVariance.Invariant;
                 if (combined != slot.OriginVariance)
                 {
@@ -463,14 +588,12 @@ public sealed partial class Binding
             // toward variance. Only stored content is a use; an outer Origin is stored where the edge stores it (G1466b), another
             // layer's Origin (a Slice's) where its part is.
             var at = HasOuterOrigin(type) ? outer : position;
-            var conditional = TryPairLayer(type, out var whole, out _);
-            var loan = IsExclusive(type.Semantics) ? LoanRequirement.Uniq : LoanRequirement.Ref;
-            var occurrence = conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default, default);
+            var occurrence = TryPairLayer(type, out var whole, out _) ? this.ConditionalUse(schema, whole) : new SlotCases(true, default);
             this.AccumulateOrigin(origin, schema, polarity, at != StoragePosition.Stored ? default : occurrence, occurrence, at, ref changed);
         }
     }
 
-    private void RequirementPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
+    private void SlotPropertyPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
     {
         // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
         if (!type.CarriesOriginOrSlot)
@@ -498,21 +621,22 @@ public sealed partial class Binding
             var sign = source.Variance == OriginVariance.Invariant ? 0 : source.Variance == OriginVariance.Contravariant ? -polarity : polarity;
             // NestedUse's binders live in binderScratch until the next NestedUse, so the use and the occurrence are joined one by one.
             var at = source.InStoredSignature ? inSignature : position;
-            var use = position != StoragePosition.Stored ? default : this.NestedUse(source.Requirement, type, schema);
+            var use = position != StoragePosition.Stored ? default : this.NestedUse(source.Stored, type, schema);
             this.AccumulateOrigin(type.OriginArguments[i], schema, sign, use, default, at, ref changed);
             this.AccumulateOrigin(type.OriginArguments[i], schema, sign, default, this.NestedUse(source.Occurrence, type, schema), at, ref changed);
         }
 
         // SPEC 15:393, 03:102 (R7-P7b-3): a held part (PartsOf's entries past the own ones) that its definition's signature never names
         // (HeldSlotOccurrence, Unused) is an invariant position and no use, an occurrence in every case (Occurrence, DECISIONS R7-M265; no
-        // pair layer's slot); one it names is read through that signature (below).
+        // pair layer's slot); one it names is read through that signature (below). So is an Origin argument of a projection that the
+        // declaration's scope leaves one (StoredForm): no declaration states its variance (SPEC 15.3.5, 8.5.4; PLAN G2270).
         var parts = this.PartsOf(type);
         var heldOrigins = parts.Origins.Count - type.OriginArguments.Count;
-        for (var i = type.OriginArguments.Count; i < parts.Origins.Count; i++)
+        for (var i = type.Kind == BoundTypeKind.AssociatedProjection ? 0 : type.OriginArguments.Count; i < parts.Origins.Count; i++)
         {
-            if (this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
+            if (i < type.OriginArguments.Count || this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
             {
-                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, new SlotRequirement(LoanRequirement.Ref, default, default), inSignature, ref changed);
+                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, new SlotCases(true, default), inSignature, ref changed);
             }
         }
 
@@ -563,34 +687,35 @@ public sealed partial class Binding
             // SPEC 8.1.1, 8.1.2 (G1466b): a Constructed argument's outer Origin is reached where its declaration stores the pair
             // (OuterPosition, never above Position); every other part's layer at `at`.
             var outer = argument is { } slot && slot.OuterPosition < at ? slot.OuterPosition : at;
-            this.RequirementLayer(parts.Types[i], schema, sign, at, outer, ref changed);
+            this.SlotLayer(parts.Types[i], schema, sign, at, outer, ref changed);
             if (this.FirstVisit(parts.Types[i], query, VisitState(sign, at)))
             {
-                this.RequirementPart(parts.Types[i], schema, sign, at, ref changed, query);
+                this.SlotPropertyPart(parts.Types[i], schema, sign, at, ref changed, query);
             }
         }
 
         // SPEC 15:393 (R7-P7b-3): a stored Closure's call signature as its value reads it is a stored Function Type's signature. Its
         // Origin arguments are atoms that signature names (ClosureType), so they are read here; a Closure has no schema.
-        if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature)
+        if (this.StoredClosureSignature(type) is { } signature)
         {
-            this.RequirementLayer(signature, schema, polarity, inSignature, inSignature, ref changed);
+            this.SlotLayer(signature, schema, polarity, inSignature, inSignature, ref changed);
             if (this.FirstVisit(signature, query, VisitState(polarity, inSignature)))
             {
-                this.RequirementPart(signature, schema, polarity, inSignature, ref changed, query);
+                this.SlotPropertyPart(signature, schema, polarity, inSignature, ref changed, query);
             }
         }
 
         // visitedParts' state of a part met at `sign` and `at`: one bit per polarity and position; an Unstored part is met at sign 0
-        // only (StoragePosition.Unstored), so its one state is bit 0.
+        // only (StoragePosition.Unstored), so its one state is bit 0. A Virtual part takes Stored's bits: a virtual's walk is a query of
+        // its own (VisitSlotTypes' AccumulateSlots at Virtual) whose positions never rise above Virtual, so it shares no query with them.
         static byte VisitState(int sign, StoragePosition at)
             => (byte)(at == StoragePosition.Unstored ? 1 : 2 << (sign + 1 + (at == StoragePosition.Signature ? 3 : 0)));
     }
 
-    // Joins an Origin's occurrence into each slot it names: its variance, a stored signature's reach, its stored use (Requirement) and the
+    // Joins an Origin's occurrence into each slot it names: its variance, a stored signature's reach, its stored use (Stored) and the
     // occurrence itself (Occurrence, every position; DECISIONS R7-M265).
     private void AccumulateOrigin(
-        BoundOrigin origin, DeclarationSchema schema, int polarity, SlotRequirement use, SlotRequirement occurrence, StoragePosition position, ref bool changed)
+        BoundOrigin origin, DeclarationSchema schema, int polarity, SlotCases use, SlotCases occurrence, StoragePosition position, ref bool changed)
     {
         if (origin.Kind == OriginKind.Intersection)
         {
@@ -605,12 +730,12 @@ public sealed partial class Binding
         for (var i = 0; i < schema.Origins.Count; i++)
         {
             var parameter = schema.Origins[i];
-            if (!ReferenceEquals(parameter.Origin, origin))
+            if (!ReferenceEquals(parameter.Origin, origin) || !JoinsAt(position, parameter.Phantom))
             {
                 continue;
             }
 
-            var variance = polarity == 0 ? OriginVariance.Invariant : polarity > 0 ? OriginVariance.Covariant : OriginVariance.Contravariant;
+            var variance = PolarityVariance(polarity);
             var combined = parameter.Variance == OriginVariance.Unused ? variance : parameter.Variance == variance ? variance : OriginVariance.Invariant;
             if (combined != parameter.Variance)
             {
@@ -624,12 +749,12 @@ public sealed partial class Binding
                 changed = true;
             }
 
-            changed |= parameter.Absorb(use);
+            changed |= parameter.AbsorbStored(use);
             changed |= parameter.AbsorbOccurrence(occurrence);
         }
     }
 
-    private void ValidateOriginRequirements()
+    private void ValidateStorageOrigins()
     {
         for (var n = 0; n < this.nodes.Count; n++)
         {
@@ -644,39 +769,6 @@ public sealed partial class Binding
             if (node is TypeSemanticsKoto { OriginExpression: { } expression } semantics && HirTables.TypeOf(semantics) is { Origin.Kind: OriginKind.ConstraintSet } && StorageType(node) is not null)
             {
                 this.Record(expression, BindingFailure.InvalidOrigin, []);
-            }
-
-            var invalid = false;
-            if (type.Symbol?.Schema is { } schema)
-            {
-                for (var i = 0; i < type.OriginArguments.Count && i < schema.Origins.Count; i++)
-                {
-                    // The judging scope: the scope that names the Type (G1466 part 2's readers).
-                    if (type.OriginArguments[i].Kind == OriginKind.Static &&
-                        this.RequirementAt(schema.Origins[i], type, this.ConstraintScope(node), node) is { Strongest: LoanRequirement.Uniq } range)
-                    {
-                        // A late storage summary may establish uniq after this Type was completed. The written
-                        // annotation owns formation; its declaration and names only repeat the already invalid Type.
-                        // SPEC 15.3.5: uniq in some case the Type selects, the record naming those cases (DECISIONS BU-44).
-                        var site = OriginFormationSite(node, type);
-                        this.RecordFailingCase(site, schema.Origins[i], type, range);
-                        if (!ReferenceEquals(site, node))
-                        {
-                            this.CompleteDependent(node, site);
-                        }
-
-                        // Transitional, R7-E5 (E4c, N1; PLAN's second independent failure at an occupied Origin key): a site's first
-                        // failing uniq slot only. A further slot reads the same Type at the same site, not a failed input, but its
-                        // record would be a second InvalidOrigin under the site's key (a Defect), until RecordNumbered per failure.
-                        invalid = true;
-                        break;
-                    }
-                }
-            }
-
-            if (invalid)
-            {
-                continue;
             }
 
             if (node is PropertyKoto property && IsStoredVariable(property) && this.symbols[property].Scope.Owner is GroupKoto)
@@ -806,5 +898,68 @@ public sealed partial class Binding
 
         this.borrowParts.Set(type, query, deepest < 0 ? (0, 0u) : (deepest, this.borrowPath[deepest].Entry));
         return false;
+    }
+
+    // SPEC 15.2.3's forward implication (PLAN G2264): the parts of the atom of `projection` (OwnedOrigin) whose relations to an Origin imply
+    // its own: each Origin argument of the projection (Direct: stored in the projection itself), then each item of the Origins its subject
+    // and its Contract reference store (StoredOrigins, in `comparison`'s scope, none Direct; a projection among them is one atom again, a
+    // Type slot an item with no Origin). The one list of the implication: the body's rows (RetainParts), the proof and a formation's set
+    // (PartsOutlive) read it.
+    // Temporary, as RetainRow's branch.
+    private ref struct AtomParts
+    {
+        private readonly Binding binding;
+        private readonly BoundType projection;
+        private readonly ref UseScope use;
+        private readonly CallableInstance comparison;
+        private StoredOrigins parts;
+        private int next;
+        private bool open;
+
+        internal AtomParts(Binding binding, BoundType projection, ref UseScope use, scoped in CallableInstance comparison)
+        {
+            this.binding = binding;
+            this.projection = projection;
+            this.use = ref use;
+            this.comparison = comparison;
+        }
+
+        public StoredOrigin Current { readonly get; private set; }
+
+        public readonly AtomParts GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            var arguments = this.projection.OriginArguments.Count;
+            if (this.next < arguments)
+            {
+                this.Current = new(this.projection, this.projection.OriginArguments[this.next++], BorrowPattern.None, Held: false, Direct: true, IsOwnedAtom: false);
+                return true;
+            }
+
+            while (!this.open || !this.parts.MoveNext())
+            {
+                this.Dispose();
+                if (this.next - arguments == this.projection.Components.Count)
+                {
+                    return false;
+                }
+
+                this.parts = new(this.binding, this.projection.Components[this.next++ - arguments], ref this.use, this.comparison);
+                this.open = true;
+            }
+
+            this.Current = this.parts.Current with { Direct = false };
+            return true;
+        }
+
+        public void Dispose()
+        {
+            if (this.open)
+            {
+                this.parts.Dispose();
+                this.open = false;
+            }
+        }
     }
 }

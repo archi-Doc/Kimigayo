@@ -283,7 +283,8 @@ public sealed partial class Binding
     // region of that body or one it carries, under the Condition of the slot it stands at (SPEC 8.15.2: each case has its own complete
     // Type), numbered by the pair binders of `literal`, those of every Closure of its definition; each distinct part of the Type once
     // (DECISIONS BU-19), as a pair layer's target is in every case. The case Types of an adaptation family's binding (SemanticsAdaptation)
-    // are read in every case: no program is known where one of them alone names a region.
+    // are read in every case: no program is known where one of them alone names a region. Then each carried region's back-relation, a
+    // relation of its own body where the Closure body reads its value otherwise (RecordCarriedWithin; SPEC 15.6.5; PLAN G2167).
     private void CarryRegions(BoundClosure plan, BoundType type, FunctionKoto literal)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
@@ -296,13 +297,18 @@ public sealed partial class Binding
         {
             this.visitedParts.End(query);
         }
+
+        foreach (var entry in plan.Carried)
+        {
+            this.RecordCarriedWithin(entry.Origin, literal);
+        }
     }
 
-    // A Type's own Origin under its slot's Condition (StoredSlot: 0 but for a pair layer's outer slot; none where the slot never exists), and
+    // A Type's own Origin under its slot's Condition (StoredSlot: None but for a pair layer's outer slot; none where the slot never exists), and
     // each Origin argument in every case, a declared Type's slot being a position in every case (SPEC 15.3.5). A Closure Type names its
     // signature's fixed Origins (15.2.3), so its signature (ClosureSignature) is one more part; its own Origin arguments are atoms the
-    // signature names, read there at their slots. A binder beyond the 64th has no bit (PairSlotCondition's ulong.MaxValue, the case with every
-    // binder a borrow): its definition is a located limit (CheckCaseBound).
+    // signature names, read there at their slots. A binder with no number (PairBinder.Bit All, the case with every binder a borrow): its
+    // definition is a located limit (CheckCaseBound).
     private void CarryPart(BoundClosure plan, BoundType type, ref UseScope use, uint query)
     {
         if (!type.CarriesAnyOrigin)
@@ -314,7 +320,7 @@ public sealed partial class Binding
         var (parts, signature) = (this.PartsOf(type), type.Kind == BoundTypeKind.Closure ? this.ClosureSignature(type) : null);
         for (var i = signature is null ? 0 : type.OriginArguments.Count; i < parts.Origins.Count; i++)
         {
-            this.CarryOrigin(plan, parts.Origins[i], 0);
+            this.CarryOrigin(plan, parts.Origins[i], BorrowPattern.None);
         }
 
         if (signature is not null && this.FirstVisit(signature, query))
@@ -334,7 +340,7 @@ public sealed partial class Binding
     // Each region slot `origin` names under `condition`, kept minimal (MergeEntry): the Closure's own entries' regions alone, with no test of
     // whether one is carried; the walk admits them, and reads what is carried in turn through their values, once no body is being bound
     // (CarriedRegions; R7-O2 A1+A2: the capture formation reads no candidate).
-    private void CarryOrigin(BoundClosure plan, BoundOrigin? origin, ulong condition)
+    private void CarryOrigin(BoundClosure plan, BoundOrigin? origin, BorrowPattern condition)
     {
         if (origin is null)
         {
@@ -349,6 +355,54 @@ public sealed partial class Binding
         for (var i = 0; i < origin.Operands.Count; i++)
         {
             this.CarryOrigin(plan, origin.Operands[i], condition);
+        }
+    }
+
+    // SPEC 7.7.2, 8.14: whether the written entry `i` of `function` acquires `held` (CaptureEntry); a failure is its record, a bare entry's
+    // with its Type and the cases its bare acquisition moves in, judged here for its Note.
+    private bool JudgeEntry(FunctionKoto function, int i, BindingSymbol held, BindingSymbol environment)
+    {
+        var capture = function.Captures![i];
+        if (this.CaptureEntry(function, capture, held, environment) is not { } failure)
+        {
+            return true;
+        }
+
+        var facts = this.CaptureFacts(capture, CaptureProblem.Entry, capture.Span, i, held);
+        facts.Add(new(ProblemFactKind.Actual, SourceRef.Of(capture), this.report.Keep(held.Type!)));
+        if (this.BareAcquisition(held.Type!, function, out _) is not SemanticsMask.None and var moving)
+        {
+            facts.Add(new(ProblemFactKind.Reason, SourceRef.Of(capture), (long)moving));
+        }
+
+        this.RecordCapture(capture, failure);
+        return false;
+    }
+
+    // SPEC 7.7.2, 3.5.2, 8.3.3, 15.3.6 (PLAN G2297): each capture that the creation of `function`, judged once (`plan` is published), Copies is
+    // judged again once every body is bound (ProduceFailures), where its Type names an Origin: a conditional Copy may rest on Owned over a
+    // region that a later line bounds. Its record is the creation's own: the literal's, or the entry's, of which the
+    // literal's failure is derived (FailDerived); its readers are bound, so either keeps its Type (JudgeEntry, JudgeOmittedCaptures).
+    private void JudgeCopiedCaptures(FunctionKoto function, BoundClosure plan)
+    {
+        for (var i = 0; function.BindingFailure == BindingFailure.None && i < plan.Storage.Count; i++)
+        {
+            var (source, environment) = plan.Storage[i];
+            if (environment.CaptureAcquisition is not (CaptureAcquisition.Copy or CaptureAcquisition.Bare) || source.Type is not { CarriesAnyOrigin: true })
+            {
+                continue;
+            }
+
+            if (function.Captures is null)
+            {
+                _ = this.JudgeOmittedCaptures(function, plan); // Each of them.
+                return;
+            }
+
+            if (CaptureEntryIndex(function, environment.Name) is { } entry && !this.JudgeEntry(function, entry, source, environment))
+            {
+                this.FailDerived(function, function.Captures[entry]);
+            }
         }
     }
 

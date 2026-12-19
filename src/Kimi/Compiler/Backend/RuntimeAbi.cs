@@ -3,8 +3,9 @@
 // Owns the runtime ABI of the executable target profiles (SPEC 21.3.1, 22.1-22.7; DECISIONS R5-M15): the representations of Unit,
 // string values and string handles, the string release kinds, the zero-sized buffer address, and the FunctionAbi of each
 // runtime routine that generated code defines or calls, the platform layer's routines (PlatformRoutines, which the common runtime and
-// the allocator call and every layer template defines; the Tatara plan's decision 22) and a layer's own (PlatformStart, Clock; B7b2a,
-// N6; PlatformIdle, PlatformEnter and PlatformLeave, x86_64-unknown-none's), the adapters of a program-supplied platform
+// the allocator call and every layer template defines; the Tatara
+// plan's decision 22) and a layer's own (PlatformStart, Clock; B7b2a, N6; PlatformIdle, PlatformEnter and PlatformLeave,
+// x86_64-unknown-none's), the adapters of a program-supplied platform
 // (PlatformMember*, one per Platform requirement, which x86_64-unknown-none's layer calls and ModuleCodegen's frame defines; decision
 // 30), one RuntimeLayer record per platform layer (windows-x64's over kernel32, linux-x64's over system calls, x86_64-unknown-none's
 // over the program's platform: its template's resource name, which a target row's Layer column
@@ -13,7 +14,8 @@
 // layer's routines the allocator calls before it reads its state for a block; the test runtime its test builds link, if any), and
 // the text of its constants' markers in a runtime template, which LlvmModuleText's one scan writes: the target-free ones (the
 // zero-sized buffer address at `{{zero_sized_buffer}}`, Abort's os_error without an OS error at `{{no_os_error}}`, the release kinds at
-// `{{static_release_kind}}` and `{{heap_release_kind}}`) and a row's (RowConstants: the row's unmapped bound at `{{unmapped_bound}}`,
+// `{{static_release_kind}}` and `{{heap_release_kind}}`, the allocator's tables, which follow from HeapWidths, at `{{class_of}}`,
+// `{{width}}`, `{{capacity}}` and `{{batch}}`) and a row's (RowConstants: the row's unmapped bound at `{{unmapped_bound}}`,
 // its layer's OS-error prefix at `{{os_prefix}}` with its length at `{{os_prefix_length}}`, and its layer's allocation calls at
 // `{{allocation_calls}}`), which only the row's runtime expansion is given; and the one writer of a layer's call lines (Calls), each
 // routine of a list called in turn, which a row's frame builds once.
@@ -156,13 +158,22 @@ internal static class RuntimeAbi
 
     internal static readonly FunctionAbi ReleasePages = new("__kimi_release_pages", "i64", [new("ptr", "pages"), new("i64", "bytes")]);
 
+    // The calling thread's identity (the owner, 12-17; DECISIONS T-M71): two threads that exist at once have different values, a
+    // thread's value is fixed while it runs, a value returns for a later thread only after the earlier one's end happens before the later
+    // one's start, and the values are finitely many, bounded by the peak of concurrent threads; no failure, OS call, allocation or lock,
+    // and O2 inlines it (one load or a constant). windows-x64: the TEB's address; linux-x64 and x86_64-unknown-none: 0 while only the
+    // program's one thread reaches the allocator. Its caller is the allocator (HeapRuntime.ll.in), which keys its thread records by it.
+    internal static readonly FunctionAbi ThreadId = new("__kimi_thread_id", "i64", []);
+
     // Kimi's allocator (IMPL 21.4.3; the Tatara plan's decision 23; HeapRuntime.ll.in, common to every target) over the layer's pages: a
     // 16-aligned block of a byte size at most isize's maximum, null without pages; a block's release, -1 when released, else the OS error.
     // The allocation is the one path of every heap block (__kimi_alloc, __kimi_raw_allocate through it, __kimi_try_allocate and the test
     // runtime call it), and it first calls its layer's allocation calls (RuntimeLayer.AllocationCalls), before it reads its state.
     internal static readonly FunctionAbi HeapAllocate = new("__kimi_heap_allocate", "ptr", [new("i64", "bytes")]);
 
-    internal static readonly FunctionAbi HeapRelease = new("__kimi_heap_release", "i64", [new("ptr", "block")]);
+    // The release stays out of line, which keeps __kimi_free, its one caller, small enough for O2 to inline at every site: a block's release
+    // is one call, and a drop of no block none. Folded into __kimi_free, it would make each __kimi_free a call (DECISIONS T-M72).
+    internal static readonly FunctionAbi HeapRelease = new("__kimi_heap_release", "i64", [new("ptr", "block")]) { Flags = Abi.Flags.OutOfLine };
 
     // Routines of a row's own layer, outside PlatformRoutines (the Tatara plan's B7b2a, N6): the process's setup before the program's
     // start (linux-x64: SIGPIPE ignored, so a write to a closed pipe fails with its errno; x86_64-unknown-none: the loader's answers
@@ -209,7 +220,7 @@ internal static class RuntimeAbi
     /// <summary>Gets the platform layer's routines, which the common runtime and the allocator call and only the layer template defines;
     /// every kernel32 call of the runtime in a program module lies in their definitions, each routine's own calls pinned by
     /// NativeAllocationAudit.AssertOsCallsInLayer (the test runtime's calls and a program's own imports are outside the layer).</summary>
-    internal static readonly FunctionAbi[] PlatformRoutines = [Exit, Write, Pages, ReleasePages];
+    internal static readonly FunctionAbi[] PlatformRoutines = [Exit, Write, Pages, ReleasePages, ThreadId];
 
     // The test runtime's routines (Kimi.Testing's TestRuntime.ll, SPEC 17.6): a verification's observation, which numbers a failure's issue
     // from its condition and the site's number in the test catalog and sends the values held for it; the issue's message, a borrowed string;
@@ -239,11 +250,20 @@ internal static class RuntimeAbi
     // The routines every layer's runtime defines after the layer's own: the allocator's, then the common part's compiler-facing ones.
     private static readonly FunctionAbi[] CommonDefinitions = [HeapAllocate, HeapRelease, DestroyString, Abort, AbortMessage];
 
+    // The allocator's small classes (KimiAlloc's widths, its docs/MT_COMMON.md section 2 and Build.ps1), from which each of its tables
+    // follows: a size's class at (size + 15) / 16 (sizes 0 to 1,008), a class's width, its slots in a page after the 32-byte Slab header,
+    // and its batch, at most 4 KiB and 32 blocks.
+    private static readonly int[] HeapWidths = [16, 32, 48, 64, 80, 96, 112, 128, 144, 160, 192, 224, 256, 288, 336, 400, 448, 496, 576, 672, 800, 1008];
+
     // The target-free constants a runtime template spells through a marker, by the marker's name (Expand), each as its text.
     private static readonly (string Name, string Text)[] Constants =
     [
         ("zero_sized_buffer", Number(ZeroSizedBuffer)), ("no_os_error", Number(NoOsError)), ("static_release_kind", Number(StaticReleaseKind)),
         ("heap_release_kind", Number(HeapReleaseKind)),
+        ("class_of", HeapTable("i8", 64, static i => Array.FindAll(HeapWidths, x => x < 16 * i).Length)),
+        ("width", HeapTable("i16", HeapWidths.Length, static i => HeapWidths[i])),
+        ("capacity", HeapTable("i8", HeapWidths.Length, static i => 4064 / HeapWidths[i])),
+        ("batch", HeapTable("i8", HeapWidths.Length, static i => Math.Min(32, 4096 / HeapWidths[i]))),
     ];
 
     /// <summary>Gets the platform layers' records, one per layer template, which the target rows' Layer columns name (the Tatara plan's
@@ -357,6 +377,18 @@ internal static class RuntimeAbi
     }
 
     private static string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
+
+    // An allocator table as KimiAlloc's Build.ps1 spells it: `[n x type] [type v0, type v1, ...]`.
+    private static string HeapTable(string type, int count, Func<int, int> value)
+    {
+        var text = new StringBuilder("[").Append(Number(count)).Append(" x ").Append(type).Append("] [");
+        for (var i = 0; i < count; i++)
+        {
+            text.Append(i == 0 ? string.Empty : ", ").Append(type).Append(' ').Append(Number(value(i)));
+        }
+
+        return text.Append(']').ToString();
+    }
 }
 
 /// <summary>A platform layer's runtime record (the Tatara plan's B7b2a): the layer a target row's Layer column names.</summary>

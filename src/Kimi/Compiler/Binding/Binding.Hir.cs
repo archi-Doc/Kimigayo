@@ -189,6 +189,11 @@ public sealed partial class Binding
 
             (this.parent, this.parentOp, this.position) = (node, parts, parts == op ? position : HirPosition.None);
             node.VisitChildren(this);
+            if (node is StructKoto structure && node.SyntaxOwner is { } owner && HirTables.In(owner).Ops is { } written && node.SyntaxId < written.Length)
+            {
+                written[node.SyntaxId] = LayerOp(structure); // It reads its members' Ops, written now (DECISIONS R7-M364).
+            }
+
             if (node is ForKoto loop && HirTables.Iteration(loop) is { } iteration && op == HirOp.For)
             {
                 this.Visit(iteration.Receiver); // The step's receiver, the iterator local the loop declares (SPEC 14.6.2).

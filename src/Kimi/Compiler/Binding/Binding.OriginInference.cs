@@ -4,13 +4,18 @@
 // - Responsibility: the solve's bounds and variables (OriginInference: CollectOriginInference, CollectDeclaredRelations), their
 //   candidates in a fixpoint by the solve's reading of SPEC 15.3.6's table (RowCandidate, with its two departures until PLAN G1208)
 //   with the strongest lower bound (StrongestLowerBound, which a local region's candidate shares), the representatives of variables
-//   without a principal solution, J2's waited variables, a call's case-limited variables (CollectCaseLimits, R7-M256), and, outside a
-//   selection, the judgment of each bound.
+//   without a principal solution, J2's waited variables, a call's case-limited variables (CollectCaseLimits, R7-M256), the variables
+//   that the callee's relations and its declared Types' clauses make `static` (SPEC 15.3.6, the owner's O-835 (A): CloseStatics, which a
+//   construction and a local declaration share), and, outside a selection, the judgment of each bound. Hold reads a bound that is
+//   another variable at its candidate, in turn (Edges, Reads, Takes; PLAN G2342), solves an every-case outlives cycle as one (Cycle), and
+//   holds a skeleton slot variable that reaches no candidate at a local region of its own, one per cycle (OwnRegion).
 // - Inputs: the callee's or the required signature, the actual Types, the use's premises (ProvesOriginOutlives at the use).
-// - Outputs: the solution (`origins`, `inputs`), the solve's failure (OriginInference.Failure), at a call's opening its
+// - Outputs: the solution (`origins`, `inputs`, a call's slot values, where one held at its own region is the slot variable itself:
+//   SlotValue's fallback), the solve's failure (OriginInference.Failure), at a call's opening its
 //   case-limited variables (OriginInference.CaseLimited, which the opening rule reads through CollectPositionNames), and the
 //   variables whose value is no Semantics case's own, the fold's or the departure's (OriginInference.Folded, which step five's
-//   per-case read reads).
+//   per-case read reads), and the variables made `static` with the clause that fixed each (OriginInference.Statics, which
+//   RecordOpenings publishes as LocalRegion.StaticClause).
 // - Invariants: a candidate depends neither on the order of the bounds nor on that of the variables, except through RowCandidate's
 //   departure (PLAN G1208), which a reading takes before a variable read later has a value, and so Folded's departure entries, whose
 //   readings G944's mark records (tw-g944-dep-order-i and -dep-order2-i, tw-g944-fold-order-v and -fold-order2-v); a selection
@@ -30,12 +35,69 @@ public sealed partial class Binding
     private readonly Stack<OriginInference> inferencePool = new();
     private readonly ScratchBuffers<OriginInference?> inferenceScratch = new();
 
-    // SPEC 15.3.6: `value` is a covariant input bound of the callee's Origin `parameter` (CollectOriginInference's covariant row), in
-    // the cases `condition` names (OriginInference.Bounds).
-    private static void AddInputBound(OriginInference inference, BoundOrigin parameter, BoundOrigin value, ulong condition = 0)
+    // CloseStatics' clauses of a construction (JoinOwnerBounds) or a local declaration (SubstituteOriginEqualities), a nested one's above
+    // them, and the ends they make `static` (as OriginInference.StaticClauses and Statics are a call's), read at once.
+    private readonly List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> staticClauses = new();
+    private readonly Dictionary<BoundOrigin, Koto?> statics = new(ReferenceEqualityComparer.Instance);
+
+    // SPEC 15.3.6 ("Equalities of a local declaration or call"), 15.2.3 (the owner's O-835 (A)): `statics` becomes `static` and the ends
+    // that `clauses` (`Longer outlives Shorter`: the relations of one local declaration, call or construction and the clauses that its
+    // declared Types publish, from `start` on) put above it, directly or through one another, a meet once each operand is: each is equal to
+    // `static`, as by a written equality. Never a borrow layer's relation nor an argument's bound; the clauses stay obligations. Each end
+    // keeps the clause that put it there, which a fit to it relates (LocalRegion.StaticClause; SPEC 23.1).
+    private static void CloseStatics(Dictionary<BoundOrigin, Koto?> statics, List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, int start)
     {
-        inference.Discover(parameter, 1);
-        inference.Add(value, parameter, false, true, condition);
+        statics.Clear();
+        for (var grown = statics.TryAdd(BoundOrigin.Static, null) && clauses.Count > start; grown;)
+        {
+            grown = false;
+            for (var i = start; i < clauses.Count; i++)
+            {
+                grown |= Holds(clauses[i].Shorter) && statics.TryAdd(clauses[i].Longer, clauses[i].Clause);
+            }
+        }
+
+        bool Holds(BoundOrigin end)
+        {
+            for (var i = 0; end.Kind == OriginKind.Intersection && i < end.Operands.Count; i++)
+            {
+                if (!statics.ContainsKey(end.Operands[i]))
+                {
+                    return false;
+                }
+            }
+
+            return end.Kind == OriginKind.Intersection || statics.ContainsKey(end);
+        }
+    }
+
+    // A relation for CloseStatics, `longer outlives shorter` stated by `clause`, both ways for an equality; a meet at the longer end is
+    // its operands, each of which outlives the shorter end exactly when the meet does (SPEC 15.3.6).
+    private static void AddStaticClause(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto? clause)
+    {
+        Add(clauses, longer, shorter, clause);
+        if (equality)
+        {
+            Add(clauses, shorter, longer, clause);
+        }
+
+        static void Add(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, BoundOrigin longer, BoundOrigin shorter, Koto? clause)
+        {
+            for (var i = 0; i < (longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1); i++)
+            {
+                clauses.Add((longer.Kind == OriginKind.Intersection ? longer.Operands[i] : longer, shorter, clause));
+            }
+        }
+    }
+
+    // SPEC 15.3.6 (the owner's O-835 (A)): the clause of a premise that a declared Type publishes at a call, `bound` (CallBound), in every
+    // case, for the solve's CloseStatics (OriginInference.StaticClauses); an own end is none but `static` or a slot variable.
+    private static void AddPremiseClause(OriginInference inference, in WellFormedPremise premise, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound)
+    {
+        if (premise.Clause is not null && premise.Condition.IsNone && (!bound.LongerOwn || inference.NamesSlotVariable(bound.Longer)) && (!bound.ShorterOwn || bound.Shorter.Kind == OriginKind.Static))
+        {
+            AddStaticClause(inference.StaticClauses, bound.Longer, bound.Shorter, premise.Equality, premise.Clause);
+        }
     }
 
     // The failure of a solve's bound under its source (OriginInference.Bounds): a declared clause, else a member's position, else a result
@@ -59,6 +121,62 @@ public sealed partial class Binding
     // A solve variable's row (SPEC 15.3.6): its polarity's bits (OriginInference.Variables: 1 a position giving an upper bound, 2 one giving
     // a lower bound) are OriginVariance's values, both Invariant, neither Unused.
     private static OriginVariance SolveRow(int polarity) => (OriginVariance)polarity;
+
+    // Whether an Origin is or holds an abstract Type's owned atom (SPEC 15.2.3; OwnedOrigin), itself or a meet's operand: a fixed Origin of
+    // the use (BoundOrigins, the solve's Conditional, CallBound).
+    private static bool HoldsOwnedAtom(BoundOrigin origin)
+    {
+        if (origin.IsOwned)
+        {
+            return true;
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (HoldsOwnedAtom(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // SolveOriginInferenceInSession's value of a variable: a call's slot variable is the solve's third kind of variable, valued in the
+    // per-solve span (R1.3 (e) 4: one index space).
+    private static BoundOrigin? SolvedValue(BoundOrigin origin, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+    {
+        if (IsSlotVariable(origin))
+        {
+            return slotValues[SlotVariableIndex(origin, slotValues)];
+        }
+
+        var values = origin.Kind == OriginKind.Parameter ? origins : inputs;
+        return (uint)origin.Slot < (uint)values.Length ? values[origin.Slot] : null;
+    }
+
+    // SPEC 15.3.6: `value` is a covariant input bound of the callee's Origin `parameter` (CollectOriginInference's covariant row), in
+    // the cases `condition` names (OriginInference.Bounds).
+    // A value that is one of the call's slot variables (an evidence Function Type's per-call Origin, PLAN G2342) is bounded as a variable.
+    private void AddInputBound(OriginInference inference, BoundOrigin parameter, BoundOrigin value, BorrowPattern condition = default)
+    {
+        inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : 1);
+        var variable = inference.SolvesSlotVariable(value);
+        if (variable)
+        {
+            inference.Discover(value, 0); // SPEC 15.3.6: a lower bound that a per-call signature's result gives makes no variable contravariant.
+        }
+
+        inference.Add(value, parameter, variable, true, condition);
+    }
+
+    // PLAN G2342 (SPEC 10.8 sentence 2, 15.3.6; PLAN G942's per-case reading): whether a bound of `parameter` whose other end is `value`
+    // gives `parameter` no polarity: `value` is an evidence variable (a known signature's per-call Origin as the call instantiates it) and
+    // `parameter` no slot variable, so the bound relates two variables, as a clause does, and its direction is read through the evidence
+    // variable's own bounds in the solve; the opening's shape test (Openable, CollectCaseLimits) then reads `parameter` as before the
+    // instantiation. The one test of both bound sites: CollectOriginInference's Add and AddInputBound.
+    private bool GivesNoPolarity(OriginInference inference, BoundOrigin parameter, BoundOrigin value)
+        => inference.SolvesSlotVariable(value) && !inference.SolvesSlotVariable(parameter) && this.EvidenceOf(value) is not null;
 
     // A clean solve state for `binder`'s solve at `use` (OriginInference.Use, Binder), from the pool or new.
     private OriginInference RentInference(Koto use, Koto binder)
@@ -104,13 +222,14 @@ public sealed partial class Binding
         inference.PremiseSolved.Clear();
         inference.OpensRegion.Clear();
         inference.CaseLimited.Clear();
-        inference.Quantifiers.Clear();
+        inference.Quantifiers.Leave(0);
         inference.Comparison = default;
         inference.Conditional = false;
         inference.Source = default;
         inference.Marked.Clear();
         inference.Folded.Clear();
         inference.SlotVariableCount = 0;
+        inference.StaticClauses.Clear();
         return inference;
     }
 
@@ -168,55 +287,57 @@ public sealed partial class Binding
         for (var i = 0; i < Math.Min(patternParts.Origins.Count, actualParts.Origins.Count); i++)
         {
             var variance = this.OriginArgumentVariance(pattern, i, this);
-            Add(patternParts.Origins[i], actualParts.Origins[i], ComposePolarity(polarity, variance), 0);
+            Add(patternParts.Origins[i], actualParts.Origins[i], ComposePolarity(polarity, variance), BorrowPattern.None);
         }
 
-        // SPEC 15.3.4, 10.7: inside a Function Type pair, each side's own per-call Origins (an Input Origin of its BoundType.Binder) are
-        // that Type's quantification, which the Type relation corresponds position by position; they are never bounds of this call's
-        // Origins, at any slot or depth.
-        var enclosing = inference.Quantifiers.Count;
-        if (pattern.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Function)
-        {
-            inference.Enter(pattern.Binder);
-            inference.Enter(actual.Binder);
-        }
-
+        var enclosing = inference.Quantifiers.Enter(pattern, actual);
         for (var i = 0; i < Math.Min(patternParts.Types.Count, actualParts.Types.Count); i++)
         {
             this.CollectOriginInference(patternParts.Types[i], actualParts.Types[i], inference, site, this.ComponentPolarity(pattern, i, polarity, inference.Comparison), result, known);
         }
 
-        inference.Quantifiers.RemoveRange(enclosing, inference.Quantifiers.Count - enclosing);
+        inference.Quantifiers.Leave(enclosing);
 
-        void Add(BoundOrigin parameter, BoundOrigin value, int sign, ulong condition)
+        void Add(BoundOrigin parameter, BoundOrigin value, int sign, BorrowPattern condition)
         {
             if (known is not null && QuantifiedBy(value, known))
             {
                 return; // SPEC 10.8: a known call signature's own Origin is no bound for the callee's Origins.
             }
 
-            if (inference.Quantifies(parameter) || inference.Quantifies(value))
+            if (inference.Quantifiers.Quantifies(parameter) || inference.Quantifiers.Quantifies(value))
             {
                 return;
             }
 
             if (sign > 0 && !result)
             {
-                AddInputBound(inference, parameter, value, condition); // The covariant input row, one copy (a borrowed temporary's too).
+                this.AddInputBound(inference, parameter, value, condition); // The covariant input row, one copy (a borrowed temporary's too).
                 return;
             }
 
             // SPEC 15.3.6 (PLAN G1862): a position's polarity is the direction of the bound it gives; a result reverses the bound, so its
             // contravariant positions are covariant (1), and the lower bound its covariant positions give makes no variable contravariant (0).
-            inference.Discover(parameter, sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
+            // A binding's Origin that the solve values (PLAN G2342: an evidence Function Type's per-call Origin) is a variable at the
+            // reverse of each bound; a callee variable bounded by an evidence variable takes no polarity from that bound (GivesNoPolarity).
+            var variable = inference.SolvesSlotVariable(value);
+            inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
             if ((sign >= 0) != result || sign == 0)
             {
-                inference.Add(value, parameter, false, true, condition);
+                inference.Add(value, parameter, variable, true, condition);
+                if (variable)
+                {
+                    inference.Discover(value, 2);
+                }
             }
 
             if ((sign <= 0) != result || sign == 0)
             {
-                inference.Add(parameter, value, true, false, condition);
+                inference.Add(parameter, value, true, variable, condition);
+                if (variable)
+                {
+                    inference.Discover(value, 1);
+                }
             }
         }
     }
@@ -224,8 +345,9 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.4 step 3: the declared relations of the solve's binder (a callee's clauses, an enum's, an implementation's) as
     // bounds of its solve (OriginInference.Bounds), each with its clause as its source, a constructor's owner Type's stored Origins
     // projected onto `declaringType`. The one reader of the declarations for a solve; each producer collects them after its other bounds
-    // and before its solve, a call before its opening too, which reads them (SlotSolution.OpenWaited: CollectCaseLimits). A run's bounds
-    // are cleared at its begin (BeginOriginInference), so a run collects them once; a second collection in a run adds nothing (Add).
+    // but a call's result premises (AddResultBounds) and before its solve, a call before its opening too, which reads them
+    // (SlotSolution.OpenWaited: CollectCaseLimits). A run's bounds are cleared at its begin (BeginOriginInference), so a run collects them
+    // once; a second collection in a run adds no bound (Add), and its clauses close the same (StaticClauses, CloseStatics).
     private void CollectDeclaredRelations(OriginInference inference, BoundType? declaringType)
     {
         if (!this.originDeclarations.TryGetValue(inference.Binder, out var declaration))
@@ -241,6 +363,7 @@ public sealed partial class Binding
             inference.Discover(longer, 0);
             inference.Discover(shorter, 0);
             inference.Add(longer, shorter);
+            AddStaticClause(inference.StaticClauses, longer, shorter, relation.Equality, relation.Syntax);
             if (relation.Equality)
             {
                 inference.Add(shorter, longer);
@@ -250,7 +373,7 @@ public sealed partial class Binding
         inference.Source = default;
 
         BoundOrigin Project(BoundOrigin origin) => declaringType?.Symbol is { } owner ?
-            this.SubstituteStoredOrigin(origin, owner.Declaration, (BoundOrigin[])declaringType.OriginArguments) : origin;
+            this.SubstituteStoredOrigin(origin, owner.Declaration, OccurrenceOrigins(declaringType, [BoundOrigin.Static])) : origin;
     }
 
     // With `select`, candidate applicability: the bounds are not judged, since the Origin relations of a fit never change a selection
@@ -280,6 +403,7 @@ public sealed partial class Binding
     {
         var use = inference.Use;
         inference.Failure = default;
+        CloseStatics(inference.Statics, inference.StaticClauses, InComparison(inference.Comparison) ? inference.StaticClauses.Count : 0); // A call's alone (SPEC 15.3.6).
 
         // Preliminary Type inference may have proposed values. Recompute every mentioned
         // Origin from its bounds, keeping contextual inputs that have no Origin equation.
@@ -315,11 +439,14 @@ public sealed partial class Binding
             }
 
             // G944 (the owner's O-712 (a), O-713 (a')): Folded's second writer, the departure. Only a solve with a case limit opens a case
-            // region, whose candidate's trial reads Folded.
+            // region, whose candidate's trial reads Folded. An opened variable without E, whose value is its region alone, is marked as if it
+            // held the lower bound: an every-case upper bound through a variable this solve left without a value is missing from its region's
+            // bounds too (f4-dep-cmp-v).
             for (var v = 0; inference.Conditional && v < count; v++)
             {
                 var variable = inference.Variables[v].Origin;
-                if (departed[v] is { } lower && Get(variable, origins, inputs, slotValues) is { } value && Holds(value, lower) && !inference.Folded.Contains(variable))
+                if (departed[v] is { } lower && SolvedValue(variable, origins, inputs, slotValues) is { } value && !inference.Folded.Contains(variable) &&
+                    Holds(inference.OpensRegion.Contains(variable) && IsCallRegion(value) ? lower : value, lower))
                 {
                     inference.Folded.Add(variable);
                 }
@@ -350,17 +477,16 @@ public sealed partial class Binding
             }
         }
 
-        // R7-M256 (amended): each case limit of a variable opened for its case limits (CaseOpened) is its region's, which the call's fit at
-        // that limit's source bounds under its Condition, published beside E (WriteOpenings), so the region is fixed at its call
-        // (RecordOpening) and is the variable's value in each case (SPEC 8.15.2; PLAN G1801 (13)).
+        // R7-M256 (amended): each case limit of a variable opened for its case limits (CaseOpened), an argument's or an input premise's
+        // (CaseLimit), is its region's under its Condition, published beside E (WriteOpenings), so the region is fixed at its call
+        // (RecordOpening, FixCallRegions) and is the variable's value in each case (SPEC 8.15.2; PLAN G1801 (13)).
         foreach (var variable in inference.Variables)
         {
-            for (var i = 0; CaseOpened(variable.Origin) && i < inference.Bounds.Count; i++)
+            for (var i = 0; CaseOpened(variable.Origin) && i < inference.LimitCount; i++)
             {
-                if (inference.Bounds[i] is { Condition: not 0, ShorterVariable: true } bound && ReferenceEquals(bound.Shorter, variable.Origin) &&
-                    Resolve(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit)
+                if (inference.CaseLimit(i, variable.Origin) is (var longer, var substitute, var condition) && this.SolvedOrigin(inference, longer, substitute, origins, inputs, slotValues) is { } limit)
                 {
-                    inference.Limit(this.CallRegion(use, RegionKey(variable.Origin)), limit, bound.Condition);
+                    inference.Limit(this, this.CallRegion(use, variable.Origin), limit, condition);
                 }
             }
         }
@@ -372,18 +498,18 @@ public sealed partial class Binding
 
         foreach (var bound in inference.Bounds)
         {
-            var longer = Resolve(bound.Longer, bound.LongerVariable, origins, inputs, slotValues);
-            var shorter = Resolve(bound.Shorter, bound.ShorterVariable, origins, inputs, slotValues);
-            if (bound.Condition != 0 && bound.ShorterVariable && CaseOpened(bound.Shorter))
+            var longer = this.SolvedOrigin(inference, bound.Longer, bound.LongerVariable, origins, inputs, slotValues);
+            var shorter = this.SolvedOrigin(inference, bound.Shorter, bound.ShorterVariable, origins, inputs, slotValues);
+            if (!bound.Condition.IsNone && bound.ShorterVariable && inference.OpensRegion.Contains(bound.Shorter))
             {
-                continue; // A case limit of a variable opened for it: the call's fit row there, which A5 judges per case (DECISIONS BU-104).
+                continue; // A case limit of an opened variable: the call's fit row there, which A5 judges per case (DECISIONS BU-104).
             }
 
             // In a comparison the solve judges no bound, only that it is solved: each bound is a member position, a clause or a
             // well-formedness premise that the comparison's owning check judges after the solve, once (ContractFits,
             // CompareCallableContracts). Outside a comparison (a call) the solve's check is the judge.
             if (longer is null || shorter is null || (!InComparison(inference.Comparison) && !this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, inference.Comparison, bound.Condition) &&
-                !this.HoldsResting(longer, shorter, bound.Condition, new ProofLeaf(this, use, inference.Comparison))))
+                !this.HoldsResting(longer, shorter, bound.Condition, new ProofLeaf(this, use, this.formingBody, inference.Comparison))))
             {
                 // An end left open holds a variable without a representative, itself or as an operand of a meet: no upper bound, and
                 // lower bounds none of which outlives the others, whose first such pair fails here; or no bound that reached a fixed
@@ -404,6 +530,11 @@ public sealed partial class Binding
         // outlives the other. `shortens`: an input's well-formedness may shorten the meet (not for an invariant variable).
         (BoundOrigin? Upper, BoundOrigin? Lower, ComparisonFailure Conflict) Limits(BoundOrigin variable, bool shortens, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
         {
+            if (inference.Statics.ContainsKey(variable))
+            {
+                return (BoundOrigin.Static, BoundOrigin.Static, default); // SPEC 15.3.6: fixed as by a written equality; every bound is judged at it.
+            }
+
             BoundOrigin? upper = null;
             var floors = this.originScratch.Rent(inference.Bounds.Count);
             try
@@ -412,9 +543,9 @@ public sealed partial class Binding
                 for (var i = 0; i < inference.Bounds.Count; i++)
                 {
                     var bound = inference.Bounds[i];
-                    if (bound.Condition == 0 && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit)
+                    if (bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit)
                     {
-                        upper = upper is null ? limit : this.Meet(upper, limit);
+                        upper = upper is null ? limit : this.CandidateMeet(upper, limit, use);
                     }
 
                     if (Floor(i, variable, origins, inputs, slotValues) is { } floor)
@@ -423,7 +554,7 @@ public sealed partial class Binding
                     }
                 }
 
-                var lower = this.StrongestLowerBound(floors.AsSpan(0, count), use, inference.Comparison, 0, out var pair);
+                var lower = this.StrongestLowerBound(floors.AsSpan(0, count), use, inference.Comparison, BorrowPattern.None, out var pair);
                 ComparisonFailure conflict = default;
                 for (var (i, k) = (0, 0); pair.Floor >= 0 && i < inference.Bounds.Count; i++)
                 {
@@ -458,34 +589,42 @@ public sealed partial class Binding
             // contract comparison (SPEC 15.3.7) this is SPEC 15.3.6's rule, the owner's O-233 (C). For a call in a generic body,
             // where SPEC 8.15.2 judges each case, this one solve for every case accepts only what that accepts, not all of it: the
             // open issue "a call in a generic body is solved once for all Semantics cases", whose reading of this variable is published as
-            // Folded (Fold). A variable the call opens for its case limits (CaseOpened) folds none: they are its region's (J2 below).
+            // Folded (Fold). A variable the call opens (OpensRegion) joins none that is fixed in the body: its case limits are its region's,
+            // which the call's fits bound under their Conditions (WriteOpenings), so E is read from its every-case bounds alone. One that is
+            // not fixed (a `var`'s region) keeps the fold, as it opens no variable (CollectCaseLimits; PLAN G1948). Its value is still no
+            // case's own and is published so, except one opened for its case limits (CaseOpened), whose region's value step five reads per case.
             var (unconditional, folds) = (upper, false);
             for (var i = 0; inference.Conditional && !CaseOpened(variable) && i < inference.Bounds.Count; i++)
             {
                 var bound = inference.Bounds[i];
-                if (bound.Condition != 0 && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit &&
-                    (unconditional is null || !this.ProvesOriginOutlives(limit, unconditional, use, this.formingBody, inference.Comparison, bound.Condition)))
+                if (!bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit &&
+                    (unconditional is null || HasAnchor(this.OriginAtUse(limit, use, bound.Condition)) || !this.ProvesOriginOutlives(limit, unconditional, use, this.formingBody, inference.Comparison, bound.Condition)))
                 {
-                    (upper, folds) = (upper is null ? limit : this.Meet(upper, limit), true);
+                    (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : upper is null ? limit : this.CandidateMeet(upper, limit, use), true);
+                }
+            }
+
+            // An input's well-formedness only shortens the meet of a covariant variable that other bounds already limit, where they do
+            // not prove it: an Origin that no argument bounds, such as a receiver Borrow formed later, stays open, and a redundant
+            // operand would make the solution name an Origin it does not depend on. An anchor, also a `let` region's value, joins
+            // whatever they prove, as in Meet: they bound nothing of what is put above it; and any joins beside limits without a candidate,
+            // which may take no part (SPEC 15.3.6's exclusion, CandidateMeet), so the proof over them decides nothing (PLAN G2267). An Origin that only positions without evidence
+            // name (PremiseSolved; SPEC 15.3.6, DECISIONS BU-99) takes the meet of its premises' longer ends as its upper bound, which
+            // its other bounds are then checked against. A premise only some cases require is a case limit, as a bound's above. An owned
+            // atom (SPEC 15.2.3, 15.6.4 step 3; DECISIONS R7-M422) is a fixed Origin of the use, an input end: its premise only shortens an
+            // existing bound and is never the variable's value (its premise in some cases is never written: BoundOrigins).
+            for (var i = 0; (upper is not null || inference.PremiseSolved.Contains(variable)) && shortens && i < inference.WellFormed.Count; i++)
+            {
+                var (longer, shorter, substitute, condition) = inference.WellFormed[i];
+                if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored && (!HoldsOwnedAtom(stored) || upper is not null) &&
+                    (upper is null || this.Candidateless(upper, this.formingBody) || HasAnchor(this.OriginAtUse(stored, use, condition)) || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison, condition)))
+                {
+                    folds |= !condition.IsNone && !CaseOpened(variable);
+                    upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.CandidateMeet(upper, stored, use);
                 }
             }
 
             inference.Fold(variable, folds);
-
-            // An input's well-formedness only shortens the meet of a covariant variable that other bounds already limit, where they do
-            // not prove it: an Origin that no argument bounds, such as a receiver Borrow formed later, stays open, and a redundant
-            // operand would make the solution name an Origin it does not depend on. An Origin that only positions without evidence
-            // name (PremiseSolved; SPEC 15.3.6, DECISIONS BU-99) takes the meet of its premises' longer ends as its upper bound, which
-            // its other bounds are then checked against.
-            for (var i = 0; (upper is not null || inference.PremiseSolved.Contains(variable)) && shortens && i < inference.WellFormed.Count; i++)
-            {
-                if (ReferenceEquals(inference.WellFormed[i].Shorter, variable) && Bounding(inference.WellFormed[i].Longer, true, origins, inputs, slotValues) is { } stored &&
-                    (upper is null || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison)))
-                {
-                    upper = upper is null ? stored : this.Meet(upper, stored);
-                }
-            }
-
             return upper;
         }
 
@@ -505,7 +644,7 @@ public sealed partial class Binding
                     }
 
                     var candidate = Candidate(v, origins, inputs, slotValues);
-                    if (!ReferenceEquals(Get(variable.Origin, origins, inputs, slotValues), candidate))
+                    if (!ReferenceEquals(SolvedValue(variable.Origin, origins, inputs, slotValues), candidate))
                     {
                         Set(variable.Origin, candidate, origins, inputs, slotValues);
                         changed = true;
@@ -521,13 +660,14 @@ public sealed partial class Binding
             return false;
         }
 
-        // Variable `v`'s candidate from the solution reached (Limits, RowCandidate): the one reading of the fixed point (Converge) and of
-        // an opened variable's E (WriteOpenings). Where its covariant row takes a lower bound with no upper bound (RowCandidate's
-        // departure, PLAN G1208), the reading marks it with that lower bound (`departed`; G944), which an outlives cycle may keep after a
-        // later reading has an upper bound (tw-g944-dep-order-i). The mark's scope is a covariant row; an Unused row (a result-only
-        // variable, PLAN G1862) that takes its lower bound before its upper bound is valued is not marked (G1208). Representative (Hold)
-        // reads the covariant row too, but only for a variable a fixed point left without a value, where a covariant one has neither
-        // bound; only a selection's unconverged fixed point (Rounds goes on in a selection) can give it a lower bound there, unmarked.
+        // Variable `v`'s candidate from the solution reached (Limits, RowCandidate): the one reading of the fixed point (Converge); an
+        // opened variable's E is its upper meet alone (WriteOpenings, which marks as this does). Where its covariant row takes a lower
+        // bound with no upper bound (RowCandidate's departure, PLAN G1208), the reading marks it with that lower bound (`departed`; G944),
+        // which an outlives cycle may keep after a later reading has an upper bound (tw-g944-dep-order-i). The mark's scope is a covariant
+        // row; an Unused row (a result-only variable, PLAN G1862) that takes its lower bound before its upper bound is valued is not
+        // marked (G1208). Representative (Hold) reads the covariant row too, but only for a variable a fixed point left without a value,
+        // where a covariant one has neither bound; only a selection's unconverged fixed point (Rounds goes on in a selection) can give it
+        // a lower bound there, unmarked.
         BoundOrigin? Candidate(int v, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
         {
             var variable = inference.Variables[v];
@@ -590,15 +730,16 @@ public sealed partial class Binding
 
         // J2 (SPEC 15.3.6, 10.5.1; the owner's O-362 (a)): a waited variable's solution is the covariant candidate written out, the meet
         // of its evidence candidate E and the call's region (CallRegion), which stands for the bounds the waiting part gives after
-        // selection; without an evidence candidate the region alone. E is the variable's candidate without its own waiting part: read
+        // selection and for its case limits (SPEC 8.15.2); without an evidence candidate the region alone. E is the meet of the
+        // variable's every-case upper bounds without its own waiting part (SPEC 15.3.6: a lower bound gives no covariant candidate): read
         // from the state reached (Limits), where every other variable is read in turn at its solution, an opened one at its
         // `(E and region)` (SPEC 15.3.6: a bound that is another variable stays that variable, whose candidate is read in turn; PLAN
         // G1801 (13)); in the first stage E alone, as the first rounds solve every variable without the waiting parts. E is kept beside
-        // the region (OriginInference.Open): where the candidate holds the variable's own region, reading in turn came back to the
-        // variable (a reading cycle, one variable by SPEC 15.3.6) or a later run's completed waiting part entered it, and the region is
-        // read there at the kept E, so an Origin that reached the variable in the same stage as its region joins E, and every later run
-        // writes the first run's spelling (SPEC 10.5.4). A variable opened for its case limits (CaseOpened) is written so too: its case
-        // limits are its region's, not E's (Conditional). Every solution is read from the one state before any is written, so no order
+        // the region (OriginInference.Open): where the first solve's candidate holds the variable's own region, reading in turn came back
+        // to the variable (a reading cycle, one variable by SPEC 15.3.6), and the region is read there at the kept E, so an Origin that
+        // reached the variable in the same stage as its region joins E. A later run writes the first solve's spelling again (SPEC
+        // 10.5.4): what its completed waiting part gives bounds the region, recorded on that spelling, never E (PLAN G2043; DECISIONS
+        // R7-M327). Every solution is read from the one state before any is written, so no order
         // of the variables decides one (as Hold's representatives). Each waited variable is held at its solution and every other
         // variable released, so the rounds that follow read the solutions in turn (a clause, an input's premise, a result premise). True
         // when a written value changed; false when the solve opens none.
@@ -610,21 +751,23 @@ public sealed partial class Binding
             {
                 for (var v = 0; v < count; v++)
                 {
-                    var variable = inference.Variables[v];
-                    if (!Waited(variable))
+                    var variable = inference.Variables[v].Origin;
+                    if (!inference.OpensRegion.Contains(variable))
                     {
                         solutions[v] = null!;
                         continue;
                     }
 
-                    var region = this.CallRegion(use, RegionKey(variable.Origin));
-                    solutions[v] = Candidate(v, origins, inputs, slotValues) is { } candidate ? this.Meet(inference.Open(this, region, candidate), region) : region;
+                    var region = this.CallRegion(use, variable);
+                    var (upper, lower, _) = Limits(variable, true, origins, inputs, slotValues);
+                    departed[v] = upper is null && lower is not null ? lower : departed[v];
+                    solutions[v] = inference.Statics.ContainsKey(variable) ? BoundOrigin.Static : upper is not null ? this.Meet(inference.Open(this, region, upper), region) : region;
                 }
 
                 for (var v = 0; v < count; v++)
                 {
                     isHeld[v] = solutions[v] is not null;
-                    if (isHeld[v] && !ReferenceEquals(Get(inference.Variables[v].Origin, origins, inputs, slotValues), solutions[v]))
+                    if (isHeld[v] && !ReferenceEquals(SolvedValue(inference.Variables[v].Origin, origins, inputs, slotValues), solutions[v]))
                     {
                         Set(inference.Variables[v].Origin, solutions[v], origins, inputs, slotValues);
                         changed = true;
@@ -639,17 +782,52 @@ public sealed partial class Binding
             return changed;
         }
 
-        // The representatives of the variables still without a solution, taken at once from the solution reached and held; in the
-        // first round an invariant one whose own equality fails is marked (OriginInference.Marked). False when none is taken.
+        // The representatives of the variables still without a solution, taken from the solution reached and held; in the first round
+        // an invariant one whose own equality fails is marked (OriginInference.Marked). False when none is taken. SPEC 15.3.6 reads a
+        // bound that is another variable at its candidate, in turn (Reads): a variable whose representative reads one of the call's
+        // slot variables without a value, itself or through a variable not held (whose value the fixed point formed from part of its
+        // row is no candidate yet), waits while some variable reads none. Where every one reads one, a reading cycle is taken at once:
+        // each variable that every slot variable it reads reads back (PLAN G2342: an evidence variable between two slot variables,
+        // rc2-wv-v). A variable outside that cycle waits for the cycle's candidates, so a partial value never feeds a held one (rev3:
+        // t2 reads EVq only once EVq's premise p is held).
         bool Hold(bool[] isHeld, bool first, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
         {
             var taken = false;
             var representatives = this.originScratch.Rent(count);
+            var edges = this.flagScratch.Rent(count * count);
+            var reads = this.flagScratch.Rent(count * count);
             try
             {
+                Array.Clear(edges, 0, count * count);
+                Array.Clear(reads, 0, count * count);
                 for (var i = 0; i < count; i++)
                 {
-                    representatives[i] = (Get(inference.Variables[i].Origin, origins, inputs, slotValues) is null ? Representative(inference.Variables[i], origins, inputs, slotValues) : null)!;
+                    if (!isHeld[i])
+                    {
+                        Edges(i, isHeld, edges);
+                    }
+                }
+
+                var ready = false;
+                for (var i = 0; i < count; i++)
+                {
+                    if (SolvedValue(inference.Variables[i].Origin, origins, inputs, slotValues) is null)
+                    {
+                        Reads(i, i, edges, reads);
+                        for (var j = 0; j < count; j++)
+                        {
+                            var slot = inference.Variables[j].Origin;
+                            reads[(i * count) + j] &= inference.SolvesSlotVariable(slot) && SolvedValue(slot, origins, inputs, slotValues) is null;
+                        }
+
+                        ready |= Array.IndexOf(reads, true, i * count, count) < 0;
+                    }
+                }
+
+                for (var i = 0; i < count; i++)
+                {
+                    representatives[i] = (SolvedValue(inference.Variables[i].Origin, origins, inputs, slotValues) is null && Takes(i, ready, reads)
+                        ? Representative(i, origins, inputs, slotValues) : null)!;
                     if (first && representatives[i] is not null && inference.Variables[i].Polarity == 3 && EqualityFails(inference.Variables[i].Origin))
                     {
                         inference.Marked.Add(inference.Variables[i].Origin);
@@ -664,13 +842,156 @@ public sealed partial class Binding
                         isHeld[i] = taken = true;
                     }
                 }
+
+                // PLAN G2342 (SPEC 15.3.6, 10.8, 10.7): once no representative is taken, a skeleton's slot variable that reached no
+                // candidate is a local region, its own, and is held at it; every variable bounded through it (an occurrence's evidence
+                // variable, instantiated at the slot) reads that one region in the rounds that follow. So the occurrences that bind a
+                // slot share one value, and no binding's order decides which. A local region is an executable body's alone (15.3.6:
+                // elsewhere an annotation is needed); a call is an expression, formed in one (FormationFrame.Body: a body's or an
+                // initializer's), and only a call's solve has slot variables (SolvesSlotVariable: the variable's Binder is its Use).
+                // Variables on a cycle of every-case outlives bounds are equal and solved as one (15.3.6, as Representative reads them),
+                // so the skeleton's slot variables on one cycle are held at one region: the first one's (cyc-val-v).
+                var own = !taken;
+                for (var i = 0; own && i < count; i++)
+                {
+                    var slot = inference.Variables[i].Origin;
+                    if (SolvedValue(slot, origins, inputs, slotValues) is null && inference.SolvesSlotVariable(slot) && this.EvidenceOf(slot) is null)
+                    {
+                        Set(slot, OwnRegion(i, slot, origins, inputs, slotValues), origins, inputs, slotValues);
+                        isHeld[i] = taken = true;
+                    }
+                }
             }
             finally
             {
+                this.flagScratch.Return(reads);
+                this.flagScratch.Return(edges);
                 this.originScratch.Return(representatives, clearArray: true);
             }
 
             return taken;
+        }
+
+        // The local region Hold's own-region step holds skeleton slot variable `i` at: that of an earlier one on its every-case outlives
+        // cycle (Cycle) that the step already held, else its own.
+        BoundOrigin OwnRegion(int i, BoundOrigin slot, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        {
+            var cycle = this.flagScratch.Rent(2 * count);
+            try
+            {
+                Array.Clear(cycle, 0, 2 * count);
+                Cycle(i, cycle, 0);
+                Cycle(i, cycle, count);
+                for (var u = 0; u < i; u++)
+                {
+                    var member = inference.Variables[u].Origin;
+                    if (cycle[u] && cycle[count + u] && inference.SolvesSlotVariable(member) && this.EvidenceOf(member) is null &&
+                        SolvedValue(member, origins, inputs, slotValues) is { } held && IsSlotVariable(held))
+                    {
+                        return held;
+                    }
+                }
+
+                return slot;
+            }
+            finally
+            {
+                this.flagScratch.Return(cycle);
+            }
+        }
+
+        // Whether Hold takes variable `i`'s representative in this round: it reads no slot variable without a value (Reads), or, where
+        // every variable reads one (not `ready`), every one it reads reads it back: a reading cycle, whose members read each other as
+        // skipped (SPEC 15.3.6: "a bound that is another of them stays that variable, its candidate not read in turn").
+        bool Takes(int i, bool ready, bool[] reads)
+        {
+            for (var j = 0; j < count; j++)
+            {
+                if (reads[(i * count) + j] && (ready || !reads[(j * count) + i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // The variables that variable `v`'s representative reads (Representative, Limits), each not held: an invariant one's fixed
+        // equality partner reads none; else the ends of its upper bounds, those Limits reads (a limit only some Semantics cases require
+        // where the solve folds it, Conditional), else of its lower bounds; and, outside an invariant row, its inputs' premises. A slot
+        // variable that takes such a limit never waits on its lower bound (PLAN G2342; SPEC 10.8, 15.3.6 per case).
+        void Edges(int v, bool[] isHeld, bool[] edges)
+        {
+            var (variable, polarity) = inference.Variables[v];
+            var (upper, folds) = (false, inference.Conditional && !CaseOpened(variable));
+            foreach (var bound in inference.Bounds)
+            {
+                if (polarity == 3 && bound.LongerVariable && !bound.ShorterVariable && ReferenceEquals(bound.Longer, variable) &&
+                    inference.IndexOf((Longer: bound.Shorter, Shorter: variable, LongerVariable: false, ShorterVariable: true)) >= 0)
+                {
+                    return;
+                }
+
+                upper |= bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && (bound.Condition.IsNone || folds);
+            }
+
+            foreach (var bound in inference.Bounds)
+            {
+                if (upper ? bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && (bound.Condition.IsNone || folds) && bound.LongerVariable
+                    : bound.LongerVariable && ReferenceEquals(bound.Longer, variable) && bound.ShorterVariable)
+                {
+                    Edge(v, upper ? bound.Longer : bound.Shorter, isHeld, edges);
+                }
+            }
+
+            foreach (var premise in inference.WellFormed)
+            {
+                if (polarity != 3 && premise.LongerVariable && ReferenceEquals(premise.Shorter, variable))
+                {
+                    Edge(v, premise.Longer, isHeld, edges);
+                }
+            }
+        }
+
+        void Edge(int v, BoundOrigin end, bool[] isHeld, bool[] edges)
+        {
+            for (var j = 0; j < count; j++)
+            {
+                edges[(v * count) + j] |= !isHeld[j] && Names(end, inference.Variables[j].Origin);
+            }
+        }
+
+        // The variables that variable `from`'s representative reads in turn (SPEC 15.3.6): every variable not held that it reaches
+        // (Edges), a value the fixed point formed from part of a row being no candidate. Hold keeps, of those, the slot variables
+        // without a value, once the walk is done (a walk that comes back to `from` marks it and goes on).
+        void Reads(int from, int v, bool[] edges, bool[] reads)
+        {
+            for (var j = 0; j < count; j++)
+            {
+                if (edges[(v * count) + j] && !reads[(from * count) + j])
+                {
+                    reads[(from * count) + j] = true;
+                    Reads(from, j, edges, reads);
+                }
+            }
+        }
+
+        static bool Names(BoundOrigin origin, BoundOrigin variable)
+        {
+            if (ReferenceEquals(origin, variable))
+            {
+                return true;
+            }
+
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (Names(origin.Operands[i], variable))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // Whether an invariant variable's own equality fails: two of its fixed equality partners (the pairs of bounds Representative
@@ -742,7 +1063,43 @@ public sealed partial class Binding
 
         // The representative of a variable without a principal solution (above): an invariant one's fixed equality partner, an Origin
         // that bounds it from both sides; else the meet of its upper bounds, else its strongest lower bound.
-        BoundOrigin? Representative((BoundOrigin Origin, int Polarity) variable, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        BoundOrigin? Representative(int v, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        {
+            var variable = inference.Variables[v];
+            if (Partner(variable) is { } partner)
+            {
+                return partner;
+            }
+
+            // SPEC 15.3.6: variables connected by a cycle of outlives relations are equal and solved as one, so the representative of
+            // one reads, for every other variable on its cycle (Cycle) still without a value, that one's fixed equality partner or upper
+            // bounds too (one with a value is read through the bound itself); one on it without a value stays that variable.
+            var (upper, lower, _) = Limits(variable.Origin, variable.Polarity != 3, origins, inputs, slotValues);
+            var cycle = this.flagScratch.Rent(2 * count);
+            try
+            {
+                Array.Clear(cycle, 0, 2 * count);
+                Cycle(v, cycle, 0);
+                Cycle(v, cycle, count);
+                for (var u = 0; u < count; u++)
+                {
+                    if (u != v && cycle[u] && cycle[count + u] && SolvedValue(inference.Variables[u].Origin, origins, inputs, slotValues) is null &&
+                        (Partner(inference.Variables[u]) ?? Limits(inference.Variables[u].Origin, inference.Variables[u].Polarity != 3, origins, inputs, slotValues).Upper) is { } more)
+                    {
+                        upper = upper is null ? more : this.CandidateMeet(upper, more, use);
+                    }
+                }
+            }
+            finally
+            {
+                this.flagScratch.Return(cycle);
+            }
+
+            return this.RowCandidate(OriginVariance.Covariant, upper, lower, use, inference.Comparison);
+        }
+
+        // An invariant variable's fixed equality partner: an Origin that bounds it from both sides.
+        BoundOrigin? Partner((BoundOrigin Origin, int Polarity) variable)
         {
             for (var i = 0; variable.Polarity == 3 && i < inference.Bounds.Count; i++)
             {
@@ -754,51 +1111,48 @@ public sealed partial class Binding
                 }
             }
 
-            var (upper, lower, _) = Limits(variable.Origin, variable.Polarity != 3, origins, inputs, slotValues);
-            return this.RowCandidate(OriginVariance.Covariant, upper, lower, use, inference.Comparison);
+            return null;
         }
 
-        // J2 (SPEC 15.3.6; the owner's O-362 (a)): a covariant variable the call opens as its region (OpensRegion, the opening rule's
-        // output, WaitedNames.Opens), a variable some bound of which the solve does not hold in every case: its solution is its
-        // evidence candidate met with the region of the call, judged after selection by each fit at its source.
-        bool Waited((BoundOrigin Origin, int Polarity) variable)
-            => inference.Openable(variable) && inference.OpensRegion.Contains(RegionKey(variable.Origin));
+        // The variables that variable `v` reaches through every-case bounds between two variables: its shorter ends (`offset` 0) or its
+        // longer ends (`offset` count), marked in `cycle` from `offset`.
+        void Cycle(int v, bool[] cycle, int offset)
+        {
+            foreach (var bound in inference.Bounds)
+            {
+                if (bound is { Condition.IsNone: true, LongerVariable: true, ShorterVariable: true } &&
+                    ReferenceEquals(offset == 0 ? bound.Longer : bound.Shorter, inference.Variables[v].Origin))
+                {
+                    var end = offset == 0 ? bound.Shorter : bound.Longer;
+                    for (var w = 0; w < count; w++)
+                    {
+                        if (!cycle[offset + w] && ReferenceEquals(inference.Variables[w].Origin, end))
+                        {
+                            cycle[offset + w] = true;
+                            Cycle(w, cycle, offset);
+                        }
+                    }
+                }
+            }
+        }
 
-        // G1801 (13): a variable the call opens (OpensRegion) for limits only some cases require (CaseLimited): the fold and the judge
-        // leave those limits to its region. Both facts are written before the solve, so no pass decides it. CaseLimited holds only
-        // Openable variables (its writer's one test), so a case-opened variable is Waited: WriteOpenings writes it `(E and region)`.
+        // G1801 (13): a variable the call opens (OpensRegion) for limits only some cases require (CaseLimited): the solve publishes those
+        // limits beside E (OriginInference.Limit) and Folded leaves it out. Both facts are written before the solve, so no pass decides it.
         bool CaseOpened(BoundOrigin variable)
-            => inference.CaseLimited.Contains(variable) && inference.OpensRegion.Contains(RegionKey(variable));
-
-        // A waited variable's CallRegion index (OpensRegion's key): an Origin parameter k at k, a per-call input i at -1 - i. By design it
-        // is BU-104's key for the call's unsolved Origins (OpenUnsolvedOrigins), so the call has one region per (call, Origin): an input
-        // that J2 opens and the solve leaves unsolved (a Never argument's) is that one region.
-        static int RegionKey(BoundOrigin origin) => origin.Kind == OriginKind.Input ? -1 - origin.Slot : origin.Slot;
+            => inference.CaseLimited.Contains(variable) && inference.OpensRegion.Contains(variable);
 
         // The first variable without a solution that leaves `expression` unresolved: the expression itself or an operand of its meet.
         BoundOrigin Open(BoundOrigin expression, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
         {
             for (var i = 0; i < expression.Operands.Count; i++)
             {
-                if (Resolve(expression.Operands[i], true, origins, inputs, slotValues) is null)
+                if (this.SolvedOrigin(inference, expression.Operands[i], substitute: true, origins, inputs, slotValues) is null)
                 {
                     return Open(expression.Operands[i], origins, inputs, slotValues);
                 }
             }
 
             return expression;
-        }
-
-        // A call's slot variable is the solve's third kind of variable, valued in the per-solve span (R1.3 (e) 4: one index space).
-        BoundOrigin? Get(BoundOrigin origin, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
-        {
-            if (IsSlotVariable(origin))
-            {
-                return slotValues[SlotVariableIndex(origin, slotValues)];
-            }
-
-            var values = origin.Kind == OriginKind.Parameter ? origins : inputs;
-            return (uint)origin.Slot < (uint)values.Length ? values[origin.Slot] : null;
         }
 
         void Set(BoundOrigin origin, BoundOrigin? value, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
@@ -820,38 +1174,48 @@ public sealed partial class Binding
         // marked variable's held value is a stand-in that no check reads, so it bounds no other variable either (rule W inside the
         // solve), and a variable bounded through it takes its candidate from its other bounds.
         BoundOrigin? Bounding(BoundOrigin end, bool substitute, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
-            => inference.ReadsMarked(end) ? null : Resolve(end, substitute, origins, inputs, slotValues);
+            => inference.ReadsMarked(end) ? null : this.SolvedOrigin(inference, end, substitute, origins, inputs, slotValues);
+    }
 
-        BoundOrigin? Resolve(BoundOrigin expression, bool substitute, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+    // SolveOriginInferenceInSession's reading of an end: a variable as its value, a meet operand by operand (none where an operand has
+    // none), any other Origin itself; unread where `substitute` is false.
+    private BoundOrigin? SolvedOrigin(
+        OriginInference inference, BoundOrigin expression, bool substitute, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+    {
+        if (!substitute)
         {
-            if (!substitute)
-            {
-                return expression;
-            }
-
-            if (inference.IsVariable(expression))
-            {
-                return Get(expression, origins, inputs, slotValues);
-            }
-
-            if (expression.Kind != OriginKind.Intersection)
-            {
-                return expression;
-            }
-
-            var meet = BoundOrigin.Static;
-            for (var i = 0; i < expression.Operands.Count; i++)
-            {
-                if (Resolve(expression.Operands[i], true, origins, inputs, slotValues) is not { } operand)
-                {
-                    return null;
-                }
-
-                meet = this.Meet(meet, operand);
-            }
-
-            return meet;
+            return expression;
         }
+
+        if (inference.IsVariable(expression))
+        {
+            return SolvedValue(expression, origins, inputs, slotValues);
+        }
+
+        if (expression.Kind != OriginKind.Intersection)
+        {
+            return expression;
+        }
+
+        var image = new SolvedImage(this, inference, origins, inputs, slotValues);
+        var meet = this.MeetImage(expression, ref image, out var none);
+        return none ? null : meet;
+    }
+
+    private readonly ref struct SolvedImage(
+        Binding binding, OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues) : IOriginImage
+    {
+        private readonly Span<BoundOrigin> origins = origins;
+        private readonly Span<BoundOrigin> inputs = inputs;
+        private readonly Span<BoundOrigin> slotValues = slotValues;
+
+        public BoundOrigin? Of(BoundOrigin atom) => binding.SolvedOrigin(inference, atom, substitute: true, this.origins, this.inputs, this.slotValues);
+    }
+
+    // OriginInference.Limit's image of an operand: the variable's region read as `static` (Meet drops it), any other atom itself.
+    private readonly struct StaticRegionImage(BoundOrigin region) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? BoundOrigin.Static : atom;
     }
 
     // The call solve's reading of SPEC 15.3.6's table (DECISIONS BU-221; R7-O2 A1), read by the solve's fixpoint and the representative:
@@ -875,8 +1239,8 @@ public sealed partial class Binding
     // SPEC 15.3.6 (DECISIONS BU-221): of `lowers` in their order, the lower bound proven to outlive every other: each one proven to outlive
     // the one held so far replaces it; once a pair is incomparable (`conflict`: the one held and the first lower bound that neither outlives
     // nor is outlived by it, as indices; (-1, -1) with none), the first one proven to outlive every lower bound, whatever the order, none
-    // when none is. Proofs at `use` in `comparison`, in the case `condition` (SPEC 15.6.5; 0: every case).
-    private BoundOrigin? StrongestLowerBound(ReadOnlySpan<BoundOrigin> lowers, Koto use, in CallableInstance comparison, ulong condition, out (int Lower, int Floor) conflict)
+    // when none is. Proofs at `use` in `comparison`, in the case `condition` (SPEC 15.6.5; None: every case).
+    private BoundOrigin? StrongestLowerBound(ReadOnlySpan<BoundOrigin> lowers, Koto use, in CallableInstance comparison, BorrowPattern condition, out (int Lower, int Floor) conflict)
     {
         conflict = (-1, -1);
         var held = -1;
@@ -915,10 +1279,12 @@ public sealed partial class Binding
     }
 
     // G1801 (13) (SPEC 8.15.2, 15.6.5; PLAN G834): at a call's opening (SlotSolution.OpenWaited), from the bounds its run collected
-    // so far (the arguments', the inputs' premises and the callee's declared relations, CollectDeclaredRelations), each variable the call
-    // may open (OriginInference.Openable) whose fold (Conditional) would make one value of limits that differ by case: it has a limit in
-    // every case, and a limit only some cases require that is not proven there to outlive the meet of its every-case limits that name
-    // no variable (a case limit's longer end is the argument's Origin as collected, CollectOriginInference; an every-case limit whose
+    // so far (the arguments', the inputs' premises, the callee's declared relations and its result premises: CollectDeclaredRelations,
+    // AddResultBounds), each variable the call may open (OriginInference.Openable) whose fold (Conditional) would make one value of limits
+    // that differ by case: it has a limit in
+    // every case, and a limit only some cases require (CaseLimit) that is not proven there to outlive the meet of its every-case limits
+    // that name no variable (a case limit's longer end is the argument's Origin as collected, CollectOriginInference, or, an input
+    // premise's, a variable, read through its own limits: Outlives; an every-case limit whose
     // end is a variable expression (LongerVariable; an argument's Origin never is, the callee's own in a recursive call included) and
     // names a variable is read in the fixpoint, outside this meet, so the test may only open more, where the region's value is that
     // limit's meet in every case). A variable another variable of the solve is bounded through (a clause, an input's premise, a result
@@ -931,8 +1297,10 @@ public sealed partial class Binding
     // Constraint in each Semantics case at the region's value there (CheckCaseConstraints), never at the spelling `(E and region)`, so
     // O-368 (a)'s reason (a premise names no call region) does not hold for it. The region of an opened
     // variable is fixed at its call (RecordOpening; R7-M256 as amended), a fixed Origin equal to its value in each case, so a variable
-    // opens only where each limit it reads here is fixed in the body: a fixed Origin, or a region fixed at its call (FixedAtCall); a
-    // finite Origin or a free region keeps the fold (tw-m-fin-v). An every-case limit that names a variable is read in the fixpoint, so
+    // opens only where each limit it reads here is fixed in the body: a fixed Origin, or a region fixed at its call (FixedAtCall). A case
+    // limit's longer end is tested as collected: a callee Origin (a result premise's, AddResultBounds) is fixed by its Kind, while an
+    // argument's or an own end's finite Origin, or a free region, keeps the fold (tw-m-fin-v; PLAN G834's oe-fin-call-i). An every-case
+    // limit that names a variable is read in the fixpoint, so
     // E may be that variable's value, which this test does not see (tw-m-fin2-i: one more record, counted under Q13; closing it here
     // would fold tw-r5-r13z, valid).
     private void CollectCaseLimits(OriginInference inference)
@@ -945,7 +1313,7 @@ public sealed partial class Binding
 
         foreach (var variable in inference.Variables)
         {
-            if (!inference.Openable(variable))
+            if (variable.Polarity != 1 || !inference.Openable(variable))
             {
                 continue;
             }
@@ -954,17 +1322,16 @@ public sealed partial class Binding
             var bounded = false;
             foreach (var bound in inference.Bounds)
             {
-                if (bound is { Condition: 0, ShorterVariable: true } && ReferenceEquals(bound.Shorter, variable.Origin))
+                if (bound is { Condition.IsNone: true, ShorterVariable: true } && ReferenceEquals(bound.Shorter, variable.Origin))
                 {
                     bounded = true;
                     every = bound.LongerVariable && inference.NamesVariable(bound.Longer) ? every : every is null ? bound.Longer : this.Meet(every, bound.Longer);
                 }
             }
 
-            foreach (var bound in inference.Bounds)
+            for (var i = 0; bounded && i < inference.LimitCount; i++)
             {
-                if (bounded && bound is { Condition: not 0, ShorterVariable: true } && ReferenceEquals(bound.Shorter, variable.Origin) &&
-                    (every is null || !this.ProvesOriginOutlives(bound.Longer, every, inference.Use, this.formingBody, inference.Comparison, bound.Condition)))
+                if (inference.CaseLimit(i, variable.Origin) is (var longer, var substitute, var condition) && (every is null || !Outlives(longer, substitute, every, condition)))
                 {
                     if ((every is null || this.FixedLimit(every)) && FixedLimits(variable.Origin))
                     {
@@ -976,12 +1343,33 @@ public sealed partial class Binding
             }
         }
 
+        // Whether a case limit's longer end as collected (OriginInference.CaseLimit) is proven to outlive `every` in the cases `condition`: a
+        // premise's that is a variable through each limit that variable has here, since its value is their meet (none without one).
+        bool Outlives(BoundOrigin longer, bool substitute, BoundOrigin every, BorrowPattern condition)
+        {
+            if (!substitute || !inference.IsVariable(longer))
+            {
+                return this.ProvesOriginOutlives(longer, every, inference.Use, this.formingBody, inference.Comparison, condition);
+            }
+
+            foreach (var bound in inference.Bounds)
+            {
+                if (bound.ShorterVariable && ReferenceEquals(bound.Shorter, longer) &&
+                    !this.ProvesOriginOutlives(bound.Longer, every, inference.Use, this.formingBody, inference.Comparison, condition))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         // Whether each case limit of `variable` is fixed in the body (FixedLimit).
         bool FixedLimits(BoundOrigin variable)
         {
             foreach (var bound in inference.Bounds)
             {
-                if (bound is { Condition: not 0, ShorterVariable: true } && ReferenceEquals(bound.Shorter, variable) && !this.FixedLimit(bound.Longer))
+                if (bound is { Condition.IsNone: false, ShorterVariable: true } && ReferenceEquals(bound.Shorter, variable) && !this.FixedLimit(bound.Longer))
                 {
                     return false;
                 }
@@ -1011,6 +1399,58 @@ public sealed partial class Binding
         return FixedIn(limit, this.formingBody) || this.FixedAtCall(limit);
     }
 
+    // SPEC 15.3.4, 10.7, 10.8 (DECISIONS BU-221): the Function Type pairs that a walk over a callee's Type and an actual one is inside, as the
+    // per-call binders (BoundType.Binder) of both sides. Each side's own per-call Origins there (an Input Origin of its binder) are that
+    // Type's quantification, which the Type relation corresponds position by position: at any slot or depth they are no bound of the
+    // call's Origins (CollectOriginInference) and no proposal for one (MatchInputOrigins, MatchResultOrigins). A rigid Origin
+    // (BoundOrigin.IsRigid) is none of them, whatever syntax it names: the pair's comparison quantifies it, around the pairs of its parts.
+    // Enter before a pair's parts and Leave with what it returned after them.
+    private readonly struct PairQuantifiers(List<Koto> binders)
+    {
+        internal int Enter(BoundType pattern, BoundType actual)
+        {
+            var enclosing = binders.Count;
+            if (pattern.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Function)
+            {
+                if (pattern.Binder is { } own)
+                {
+                    binders.Add(own);
+                }
+
+                if (actual.Binder is { } other)
+                {
+                    binders.Add(other);
+                }
+            }
+
+            return enclosing;
+        }
+
+        internal void Leave(int enclosing) => binders.RemoveRange(enclosing, binders.Count - enclosing);
+
+        // An Origin that, or an operand of which, one of the pairs quantifies per call.
+        internal bool Quantifies(BoundOrigin origin)
+        {
+            for (var i = 0; origin.Kind == OriginKind.Input && !origin.IsRigid && i < binders.Count; i++)
+            {
+                if (ReferenceEquals(origin.Binder, binders[i]))
+                {
+                    return true;
+                }
+            }
+
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (this.Quantifies(origin.Operands[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     private sealed class OriginInference
     {
         // The use whose premises and pair binders the solve's proofs read, its one source of the use, and the function or enum whose
@@ -1021,15 +1461,27 @@ public sealed partial class Binding
 
         // Each bound with its source (SPEC 15.6.1): the comparison's member whose position collected it (a parameter n + 1, the result
         // ComparisonFailure.ResultStep), else the declared clause; neither, a result premise or a call's bound. Its Condition is the pair
-        // binders that are borrows in every case of the entry (SPEC 15.6.5, PairSlotCondition), 0 for every case. A bound's cases are
-        // the union of its entries' (Add), so it exists in every case exactly when one entry has Condition 0.
+        // binders that are borrows in every case of the entry (SPEC 15.6.5, PairSlotCondition), None for every case. A bound's cases are
+        // the union of its entries' (Add), so it exists in every case exactly when one entry has Condition None.
         internal List<(BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable,
-            byte Member, Koto? Clause, bool Equality, ulong Condition)> Bounds { get; } = new();
+            byte Member, Koto? Clause, bool Equality, BorrowPattern Condition)> Bounds { get; } = new();
 
         internal List<(BoundOrigin Origin, int Polarity)> Variables { get; } = new();
 
-        // SPEC 15.6.4 step 3: the relations of the call's inputs' well-formedness, each an upper limit of its shorter end only.
-        internal List<(BoundOrigin Longer, BoundOrigin Shorter)> WellFormed { get; } = new();
+        // SPEC 15.6.4 step 3: the relations of the call's inputs' well-formedness, each an upper limit of its shorter end only, in the cases
+        // its Condition names (a bound's, above), its longer end read at its value where LongerVariable (a bound's flag: an own end of
+        // Binding.CallBound only where it names a slot variable, R7-M354, PLAN G2105). Its readers: the limits (Bounding), CaseLimit,
+        // ReadsBound (a marked fact, which an own fixed end never is) and CarriesInput.
+        internal List<(BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, BorrowPattern Condition)> WellFormed { get; } = new();
+
+        // Whether an input premise `longer outlives shorter` is carried in exactly the cases `condition`, its flag aside (SettleSlotVariables
+        // resolves a value to itself and keeps the flag). Binding.BoundOrigins adds it once and no result bound for it, so RemoveResultBounds
+        // removes none for it.
+        internal bool CarriesInput(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
+            => this.WellFormed.Contains((longer, shorter, true, condition)) || this.WellFormed.Contains((longer, shorter, false, condition));
+
+        // The indices CaseLimit reads: each bound's, then each input premise's.
+        internal int LimitCount => this.Bounds.Count + this.WellFormed.Count;
 
         // SPEC 15.3.6 (R2', DECISIONS BU-99): the callee's own Origins that a position without evidence (a Signature leaf row, a used
         // default) names and that no evidence position's pattern names, an Evidence root row's or the receiver's (EvidenceNames; an
@@ -1037,6 +1489,14 @@ public sealed partial class Binding
         // premises solve (DiscoverPremiseOrigins, the one writer); empty for a solve without such positions. The first published "which
         // position fixes this Origin" fact: U4's Decided column takes it over (its removal condition).
         internal List<BoundOrigin> PremiseSolved { get; } = new();
+
+        // SPEC 15.3.6 (the owner's O-835 (A)): the callee's declared relations (CollectDeclaredRelations) and the clauses that the declared
+        // Types in its instantiated inputs and result publish (Binding.AddPremiseClause), `Longer outlives Shorter` (AddStaticClause), and the variables they make
+        // `static`, closed once at each solve's start (CloseStatics): each has that value (Limits, WriteOpenings), every bound judged at it,
+        // and keeps the clause that fixed it, which RecordOpenings publishes for a fit to it to relate (LocalRegion.StaticClause).
+        internal List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> StaticClauses { get; } = new();
+
+        internal Dictionary<BoundOrigin, Koto?> Statics { get; } = new(ReferenceEqualityComparer.Instance);
 
         // G1128 R1.3 (i) (G147 rulings 23, 26, 29): the solve's published fact, written by each solve: the invariant variables whose own
         // equality failed (two fixed equality partners not proven equal; its record is the partners' `==`, formed by the fits) and every
@@ -1052,22 +1512,24 @@ public sealed partial class Binding
         // gave a value that is no case's own, and every variable whose bounds or premises read one, as Marked grows. Its two writers:
         // Fold (called by Conditional), each variable whose candidate, at the solve's last reading of it (Converge's last pass,
         // WriteOpenings' last stage, or Hold), the fold joined a limit only some cases require, the value of the case where every limit
-        // is present; and the solve, where it decides the departure, each variable whose covariant row took a lower bound with no upper
-        // bound at a reading of the solve (Candidate; RowCandidate's departure, PLAN G1208) and whose final value still holds an operand
-        // of the lower bound its latest such reading took, other than the call's own regions (a solve with a case limit only). Step
-        // five's per-case read (CheckCaseConstraints, the reader, through Folds) leaves a column of a folded variable spelled. An upper
+        // is present, or left one to the region of a variable opened for a waiting part, the value of no case; and the solve, where it
+        // decides the departure, each variable whose covariant row took a lower bound with no upper bound at a reading of the solve
+        // (Candidate, WriteOpenings; RowCandidate's departure, PLAN G1208) and whose final value still holds an operand of the lower bound
+        // its latest such reading took, or is its region alone, where that lower bound holds one (an opened variable without E); other than
+        // the call's own regions (a solve with a case limit only). Step five's per-case read (CheckCaseConstraints, the reader, through
+        // Folds) leaves a column of a folded variable spelled. An upper
         // bound a contravariant row does not take, a lower bound the closure follows, keeps the variable in it: a per-case verdict
         // becomes the limit (tw-g944-fold-low-v), a narrowing. "Still holds" also keeps an operand the variable's upper bounds give as
         // well (tw-g944-dep-same-v), a narrowing. Removed with the fold (PLAN G834's per-case call solve) and the departure (PLAN G1208),
         // each writer with its own.
         internal List<BoundOrigin> Folded { get; } = new();
 
-        // J2 (SPEC 15.3.6, 15.3.4; the owner's O-362 (a); PLAN G936, G1801 (13)): the callee's own Origin parameters and per-call inputs,
-        // by their CallRegion index (RegionKey), that the call opens as its region: the opening rule's output (WaitedNames.Opens, written
-        // by SlotSolution.OpenWaited, the one writer, a candidate's late solve and a value call only). The solve writes a covariant one as
+        // J2 (SPEC 15.3.6, 15.3.4; the owner's O-362 (a); PLAN G936, G1801 (13)): the variables (Openable) the call opens as its region,
+        // each a variable some bound of which the solve does not hold in every case: the opening rule's output (WaitedNames.Opens,
+        // written by SlotSolution.OpenWaited, the one writer, a candidate's late solve and a value call only). The solve writes each one as
         // its evidence candidate met with the call's region (CallRegion), which the waiting part's check and each case limit's fit bound
-        // as the evidence's fit does; empty for any other solve.
-        internal HashSet<int> OpensRegion { get; } = new();
+        // as the evidence's fit does, each judged after selection at its source; empty for any other solve.
+        internal HashSet<BoundOrigin> OpensRegion { get; } = new();
 
         // G1801 (13) (SPEC 8.15.2, 15.6.5): the callee's variables whose limits only some Semantics cases require the fold would make one
         // value for every case (Binding.CollectCaseLimits, the one writer, once per run at the opening, before the opening rule reads it;
@@ -1082,11 +1544,14 @@ public sealed partial class Binding
         // candidate's stays empty, as its state is rented clean (ReturnInference). The selected candidate's are the region graph's
         // records (RecordOpenings). E is never read back from a meet. An entry with a Condition is a case limit of a variable opened for its case limits (the solve's
         // CaseOpened; Limit): such a region's value is known at its call in each case, E with the limits present there (R7-M256).
-        internal List<(BoundOrigin Region, BoundOrigin Bound, ulong Condition)> Opened { get; } = new();
+        internal List<(BoundOrigin Region, BoundOrigin Bound, BorrowPattern Condition)> Opened { get; } = new();
 
-        // SPEC 15.3.4: the per-call binders (BoundType.Binder) of the Function Types the collection is inside, on either side
-        // (CollectOriginInference, the one writer); empty between collections.
-        internal List<Koto> Quantifiers { get; } = new();
+        // Whether this run follows the candidate's first solve in its evaluation, so Opened holds each region's E (Open); written with
+        // the openings' reset (OpenWaited, the one writer).
+        internal bool Reopens { get; set; }
+
+        // The Function Type pairs the collection is inside (CollectOriginInference, the one writer); empty between collections.
+        internal PairQuantifiers Quantifiers { get; } = new(new());
 
         // The Callable comparison whose implementation the solve instantiates (ContractFits), whose premises its proofs assume; default
         // for a call's solve.
@@ -1100,7 +1565,7 @@ public sealed partial class Binding
         // when no bound failed.
         internal ComparisonFailure Failure { get; set; }
 
-        // Whether a bound was added with a condition, so a solve folds conditional limits (SolveOriginInference).
+        // Whether a bound or an input's premise was added with a condition, so a solve folds conditional limits (SolveOriginInference).
         internal bool Conditional { get; set; }
 
         // Whether `origin` or an operand of its meet is a variable of `facts` (Marked, Folded): the variable itself or a pattern's
@@ -1147,28 +1612,40 @@ public sealed partial class Binding
             return false;
         }
 
-        // The evidence candidate of `region`'s variable from `solved`, its candidate, kept beside the region. Where `solved` holds the
-        // region, reading in turn came back to the variable (a reading cycle, one variable by SPEC 15.3.6: the solve's Openings) or a
-        // later run's completed waiting part entered it; there the region is read at the kept candidate, the variable without its own
-        // waiting part, so E is the kept one met with the other operands of `solved` (a meet, which Meet keeps flat; `binding` forms
-        // it). An Origin that reached the variable in the same stage as its region thus joins E (PLAN G1801 (13): through a variable
-        // not opened, nothing else reads it), and a later run, whose other operands its first run's E already holds, writes that E
-        // again (SPEC 10.5.4). E never holds the region and is never read back from the variable's solution. Where such a value has no
-        // kept candidate, the variable had none at its opening (the first run wrote the region alone), so there is no E to read the
-        // region at: `solved` is that run's own solve over the region and is returned as it is.
+        // The evidence candidate E of `region`'s variable from `solved`, its candidate, kept beside the region; the region itself where the
+        // variable has none. The solution `(E and region)` has one spelling in the candidate's evaluation, its first solve's (SPEC 10.5.4):
+        // a later run (Reopens) writes it again. What its candidate holds beyond that E is what the completed waiting part gave (its fit,
+        // the well-formedness of an inner slot), which is the region's (SPEC 15.3.6): each is recorded on that spelling's row, which
+        // RecordOpening reads; an E that took one would name another row and lose the bounds recorded on the first (PLAN G2043). A later
+        // run may open a variable the first solve did not: no E is kept, so the region alone is written, and the call's fits and clauses
+        // bound it directly.
+        // Within the first solve, where `solved` holds the region, reading in turn came back to the variable (a reading cycle, one
+        // variable by SPEC 15.3.6: the solve's Openings); there the region is read at the kept candidate, so E is the kept one met with the
+        // other operands of `solved` (a meet, which Meet keeps flat; `binding` forms it). An Origin that reached the variable in the same
+        // stage as its region thus joins E (PLAN G1801 (13): through a variable not opened, nothing else reads it). Without a kept one the
+        // solution is the region alone, as in a later run (DECISIONS R7-M327 Rule 1, one spelling), in every first solve: a value call's
+        // one solve, and a direct call's opening run, at whose spelling its waiting part completes (PLAN G2059). The other operands are
+        // read through the call's relations (a clause, a fit, a premise), which bound the region where they are formed; a meet spelling
+        // would hold no opening, so nothing recorded on its row would reach the region.
+        // E never holds the region and is never read back from the variable's solution.
         internal BoundOrigin Open(Binding binding, BoundOrigin region, BoundOrigin solved)
         {
             var kept = this.Opened.Count - 1;
-            while (kept >= 0 && !(ReferenceEquals(this.Opened[kept].Region, region) && this.Opened[kept].Condition == 0))
+            while (kept >= 0 && !(ReferenceEquals(this.Opened[kept].Region, region) && this.Opened[kept].Condition.IsNone))
             {
                 kept--;
+            }
+
+            if (this.Reopens)
+            {
+                return kept < 0 ? region : this.Opened[kept].Bound;
             }
 
             if (HoldsOrigin(solved, region))
             {
                 if (kept < 0)
                 {
-                    return solved;
+                    return region;
                 }
 
                 var read = this.Opened[kept].Bound;
@@ -1182,11 +1659,11 @@ public sealed partial class Binding
 
             if (kept < 0)
             {
-                this.Opened.Add((region, solved, 0));
+                this.Opened.Add((region, solved, BorrowPattern.None));
             }
             else
             {
-                this.Opened[kept] = (region, solved, 0);
+                this.Opened[kept] = (region, solved, BorrowPattern.None);
             }
 
             return solved;
@@ -1207,16 +1684,38 @@ public sealed partial class Binding
             }
         }
 
-        // A case limit `limit` of the variable `region` stands for, in the cases `condition` names (the solve's CaseOpened), once.
-        internal void Limit(BoundOrigin region, BoundOrigin limit, ulong condition)
+        // The limit of `variable` that only some Semantics cases (`Condition`) require at `index` (LimitCount), a bound's or an input
+        // premise's, its longer end as collected, read at its value where `Substitute`; null where the index holds none.
+        internal (BoundOrigin Longer, bool Substitute, BorrowPattern Condition)? CaseLimit(int index, BoundOrigin variable)
         {
+            if (index < this.Bounds.Count)
+            {
+                return this.Bounds[index] is { Condition.IsNone: false, ShorterVariable: true } bound && ReferenceEquals(bound.Shorter, variable)
+                    ? (bound.Longer, bound.LongerVariable, bound.Condition) : null;
+            }
+
+            var (longer, shorter, substitute, condition) = this.WellFormed[index - this.Bounds.Count];
+            return !condition.IsNone && ReferenceEquals(shorter, variable) ? (longer, substitute, condition) : null;
+        }
+
+        // A case limit `limit` of the variable `region` stands for, in the cases `condition` names (the solve's CaseOpened), once. One that
+        // holds the region itself (a premise's longer end that reads the variable in turn: one variable there, SPEC 15.3.6) limits it by
+        // its other operands, `static` without one.
+        internal void Limit(Binding binding, BoundOrigin region, BoundOrigin limit, BorrowPattern condition)
+        {
+            if (HoldsOrigin(limit, region))
+            {
+                var image = new StaticRegionImage(region);
+                limit = binding.MeetImage(limit, ref image, out _);
+            }
+
             if (!this.Opened.Contains((region, limit, condition)))
             {
                 this.Opened.Add((region, limit, condition));
             }
         }
 
-        internal void Add(BoundOrigin longer, BoundOrigin shorter, bool longerVariable = true, bool shorterVariable = true, ulong condition = 0)
+        internal void Add(BoundOrigin longer, BoundOrigin shorter, bool longerVariable = true, bool shorterVariable = true, BorrowPattern condition = default)
         {
             if (ReferenceEquals(longer, shorter) && longerVariable == shorterVariable)
             {
@@ -1235,12 +1734,12 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if ((known.Condition & ~condition) == 0)
+                if (known.Condition.PresentIn(condition))
                 {
                     return;
                 }
 
-                if ((condition & ~known.Condition) == 0)
+                if (condition.PresentIn(known.Condition))
                 {
                     known.Condition = condition;
                     this.Bounds[i] = known;
@@ -1249,43 +1748,13 @@ public sealed partial class Binding
             }
 
             this.Bounds.Add((longer, shorter, longerVariable, shorterVariable, this.Source.Member, this.Source.Clause, this.Source.Equality, condition));
-            this.Conditional |= condition != 0;
+            this.Conditional |= !condition.IsNone;
         }
 
-        internal void Enter(Koto? binder)
+        // The index of the first bound from `start` with these ends (its source and Condition aside), or -1.
+        internal int IndexOf((BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable) ends, int start = 0)
         {
-            if (binder is not null)
-            {
-                this.Quantifiers.Add(binder);
-            }
-        }
-
-        // An Origin that, or an operand of which, a Function Type the collection is inside quantifies per call (Quantifiers).
-        internal bool Quantifies(BoundOrigin origin)
-        {
-            for (var i = 0; origin.Kind == OriginKind.Input && i < this.Quantifiers.Count; i++)
-            {
-                if (ReferenceEquals(origin.Binder, this.Quantifiers[i]))
-                {
-                    return true;
-                }
-            }
-
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (this.Quantifies(origin.Operands[i]))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        // The index of the bound with these ends (its source aside), or -1.
-        internal int IndexOf((BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable) ends)
-        {
-            for (var i = 0; i < this.Bounds.Count; i++)
+            for (var i = start; i < this.Bounds.Count; i++)
             {
                 var bound = this.Bounds[i];
                 if (ReferenceEquals(bound.Longer, ends.Longer) && ReferenceEquals(bound.Shorter, ends.Shorter) &&
@@ -1311,15 +1780,37 @@ public sealed partial class Binding
         internal bool SolvesSlotVariable(BoundOrigin origin)
             => IsSlotVariable(origin) && ReferenceEquals(origin.Binder, this.Use) && SlotVariableIndex(origin) < this.SlotVariableCount;
 
-        // J2 (SPEC 15.3.6; PLAN G936, G1801 (13)): whether `variable` is one the call may open as its region: a covariant Origin parameter
-        // or per-call input of the binder (the solve's Waited, CollectCaseLimits): the one shape test of an opening.
+        // Whether `origin` or an operand of its meet is one of the call's slot variables (SolvesSlotVariable): the one variable an own end
+        // of a call's bound may name (Binding.CallBound, R7-M354).
+        internal bool NamesSlotVariable(BoundOrigin origin)
+        {
+            if (this.SolvesSlotVariable(origin))
+            {
+                return true;
+            }
+
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (this.NamesSlotVariable(origin.Operands[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // J2 (SPEC 15.3.6; PLAN G936, G1801 (13), G441): whether `variable` is one the call may open as its region: an Origin parameter or
+        // per-call input of the binder that no argument's evidence fixes or bounds from below (polarity 0, named by a premise, a clause or
+        // the expected result alone, or 1; SlotSolution.OpenWaited, CollectCaseLimits): the one shape test of an opening.
         internal bool Openable((BoundOrigin Origin, int Polarity) variable)
-            => variable is { Polarity: 1, Origin.Kind: OriginKind.Parameter or OriginKind.Input } && ReferenceEquals(variable.Origin.Binder, this.Binder);
+            => variable is { Polarity: 0 or 1, Origin.Kind: OriginKind.Parameter or OriginKind.Input } && ReferenceEquals(variable.Origin.Binder, this.Binder);
 
         // Whether `origin` is a variable of this solve: the binder's Origin parameter or per-call input, or a call's slot variable it
-        // values (SolvesSlotVariable): the one test of Discover, the solver's Resolve and NamesVariable.
+        // values (SolvesSlotVariable): the one test of Discover, the solver's Resolve and NamesVariable. A rigid atom of the binder is a
+        // fixed Origin of the solve (a required side opened with the binder's own syntax, RR-1 c2 design 3.2).
         internal bool IsVariable(BoundOrigin origin)
-            => (ReferenceEquals(origin.Binder, this.Binder) && origin.Kind is OriginKind.Parameter or OriginKind.Input) || this.SolvesSlotVariable(origin);
+            => (!origin.IsRigid && ReferenceEquals(origin.Binder, this.Binder) && origin.Kind is OriginKind.Parameter or OriginKind.Input) || this.SolvesSlotVariable(origin);
 
         // Whether `origin` or an operand of its meet is a variable of this solve (IsVariable; CollectCaseLimits).
         internal bool NamesVariable(BoundOrigin origin)

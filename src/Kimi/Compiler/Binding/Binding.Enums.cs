@@ -571,7 +571,7 @@ public sealed partial class Binding
                     return this.FailMismatch(use, use, result, expected, decided);
                 }
 
-                if (!this.FitsValueAt(result, expected, use, use, out var failure))
+                if (!this.FitsValueAt(result, expected, use, out var failure))
                 {
                     return this.FailMismatch(use, use, result, expected, failure);
                 }
@@ -594,8 +594,14 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, operations[done].ParameterType!, adapted[done], rows[done].Contribution, solution.OriginInference);
+                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, solution.Pairs, operations[done].ParameterType!, adapted[done], this.OwnContribution(source), solution.OriginInference);
                 }
+            }
+
+            if (forms)
+            {
+                this.RequireSlotSolutions(solution, use); // SPEC 15.6.4 step 3 (PLAN G2225).
+                this.FormOwnClauses(result, use); // SPEC 15.6.4 step 3: the Enum's own clauses, as a constructor's owner's (FormCallClauses).
             }
 
             // A construction that holds its own record (a payload's Type mismatch or acquisition) has no second one: R7-E1's one record
@@ -738,7 +744,6 @@ public sealed partial class Binding
             for (var i = 0; i < payload.Length && unsolved.IsEmpty; i++)
             {
                 var taken = this.TakeWaiting(PartAt(solution.Call, i), HirTables.TypeOf(payload[i])!, solution.SlotOwner, solution);
-                this.PublishAwaiting(PartAt(solution.Call, i)); // The take bound parts of the payload's tree (DECISIONS R7-M189).
                 if (!taken)
                 {
                     Complete(use, null); // The callable's own failure, on which the construction rests.
@@ -884,7 +889,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            var fits = adapts && (this.JudgeSelectedInput(source, kind, type.Semantics, actual, adaptedType) || this.FitsValueAt(adaptedType, type, source, source, out failure));
+            var fits = adapts && (this.JudgeSelectedInput(source, kind, type.Semantics, actual, adaptedType) || this.FitsValueAt(adaptedType, type, source, out failure));
             var acquisition = this.acquisitionFailure is { } deferred && (fits || this.FitsStructuralPartAt(adaptedType, type, source))
                 ? deferred : default(AcquisitionFailure?);
             if (acquisition is { } failed)

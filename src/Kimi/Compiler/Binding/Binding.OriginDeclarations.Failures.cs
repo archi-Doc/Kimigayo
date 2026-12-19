@@ -7,8 +7,8 @@ namespace Kimi.Compiler;
 // The failure scope of an Origin declaration (SPEC 15.3.3, 23.1.2; DECISIONS BU-62, BU-68, R4-M118; H11b-0 B1): a failed clause fails
 // itself, not its owner, and the part each dependent rests on.
 // - Responsibility: a clause that does not bind (FailOriginClause: a guessed operator or an unavailable operand) and each one's bound
-//   Origins (FailedClauses); the slots its bound Origins name (RestsOnFailedClause); `PendingFailure`'s
-//   one writer (RestPendingOn: path a here, path c at the Type, alias target and Case payload sites) and its reader (UnboundCause); the
+//   Origins (FailedClauses); the slots its bound Origins name (RestsOnFailedClause); `PendingFailure`'s one writer (RestPendingOn:
+//   path a here, path c at the Type, alias target and Case payload sites and a local's initializer) and its reader (UnboundCause); the
 //   part an end rests on (RestingPart, and Rests: whether there is one; a `let` region through its published value) and rule W's one
 //   per-conjunct split (HoldsResting; DECISIONS Q13, PLAN G739). A fixed-fixed relation only a failed clause's repair could prove is a
 //   body row A5 judges (R7-O1 H; BU-159's counted dependent until H11b-0 U3).
@@ -27,15 +27,17 @@ public sealed partial class Binding
     // One conjunct's ordinary answer, the leaf HoldsResting fits each operand that does not rest with.
     private interface IOriginConjunct
     {
-        bool Holds(BoundOrigin longer, BoundOrigin shorter, ulong condition);
+        bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition);
     }
 
     // SPEC 23.1.2 (DECISIONS BU-62): the one writer of PendingFailure. A declaration that ends without completing its pending Origins leaves them
     // unbound, resting on the part that failed: its failed clause (FailOriginDeclaration), or, when completion is skipped, its Type,
-    // alias target or payload operand (path c). No State change: a later bind in State 1 keeps the same pending atom.
+    // alias target or payload operand (path c), or a local's initializer that failed or rests (the local's completions, after its
+    // declaration's: PLAN G2166). Any State: every other writer runs in State 1, right after its Begin. No State change: a later bind in
+    // State 1 keeps the same pending atom.
     private static void RestPendingOn(OriginDeclaration? declaration, Koto part)
     {
-        if (declaration is { Forming.State: 1 })
+        if (declaration is not null)
         {
             declaration.Forming.PendingFailure ??= part;
         }
@@ -59,7 +61,10 @@ public sealed partial class Binding
     // SPEC 23.1.2 (DECISIONS Q13 rule W; PLAN G739): the part an end rests on: that of its first Unbound atom that rests on a failed part
     // (UnboundCause), or none. A `let` region rests as its published value does (PLAN G492-a (ii)): the value is the one input its
     // declaration fixes for the slot, so a check on the region reads that input directly; the relation still reads the region itself
-    // (the owner's O-363 (a)).
+    // (the owner's O-363 (a)). It rests where its value rests in every case: an entry present in every case (Condition None) that rests,
+    // which each case's value, the meet of the entries present there, then names (an upper row; RS-7f adds a lower row's form, each entry
+    // resting). This holds the region whole, which is sound where it is the shorter end (exact up to the weakest-case form, RS-7f); as
+    // the longer end (OperandsHold) the region is one leaf, so a value's other conjuncts are not split there (PLAN G2139).
     private Koto? RestingPart(BoundOrigin origin)
     {
         if (origin.Kind == OriginKind.Unbound)
@@ -67,9 +72,17 @@ public sealed partial class Binding
             return this.UnboundCause(origin);
         }
 
-        if (origin.Kind == OriginKind.Inference && this.Region(origin) is { Value: { } value })
+        if (origin.Kind == OriginKind.Inference && this.Region(origin) is { Published.IsEmpty: false } row)
         {
-            return this.RestingPart(value);
+            foreach (var entry in row.Published)
+            {
+                if (entry.Condition.IsNone && this.RestingPart(entry.Origin) is { } part)
+                {
+                    return part;
+                }
+            }
+
+            return null;
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -89,11 +102,11 @@ public sealed partial class Binding
     // The one split of its readers, each with its own leaf: the fit (FitOrigin) and the contract
     // comparison's decisions, an implementation's claims (ClaimHolds), the Origin inference's bounds (SolveOriginInference) and the
     // Owned judgment's Origin (StaticOrigin's StaticLeaf).
-    private bool HoldsResting<T>(BoundOrigin longer, BoundOrigin shorter, ulong condition, in T leaf)
+    private bool HoldsResting<T>(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition, in T leaf)
         where T : struct, IOriginConjunct
         => this.Rests(shorter) || (this.Rests(longer) && this.OperandsHold(longer, shorter, condition, leaf));
 
-    private bool OperandsHold<T>(BoundOrigin longer, BoundOrigin shorter, ulong condition, in T leaf)
+    private bool OperandsHold<T>(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition, in T leaf)
         where T : struct, IOriginConjunct
     {
         if (longer.Kind != OriginKind.Intersection)

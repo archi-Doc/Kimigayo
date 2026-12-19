@@ -32,13 +32,15 @@ public sealed partial class Binding
 
     // SPEC 15.2.3, 7.7.4: the kind of the member an Owned record names, its Reason fact's row, with the member's ordinal above its byte: a
     // Closure's capture, an Item's bound Type argument (its component), or a nested definition's inherited Type argument or inherited
-    // Origin (its CapabilityParts ordinal).
+    // Origin (its CapabilityParts ordinal); and SPEC 15.5's reason, exclusive lending through shared access, with the lending input's
+    // ordinal (Binding.Origins.SharedLending.cs; the owner's O-846 (R)).
     private enum OwnedMemberKind : byte
     {
         Capture,
         TypeArgument,
         InheritedTypeArgument,
         InheritedOrigin,
+        SharedLending,
     }
 
     // SPEC 15.2.3, 7.7.4: the erasure decided which part failed and which member explains it (ErasesToFunction), which records an Owned
@@ -86,7 +88,7 @@ public sealed partial class Binding
         var (part, partOrigin, index) = CapabilityParts.At(implementation, this.InheritedArguments(implementation) ?? BoundType.Unit, i);
         var (kind, kept) = index != implementation.Components.Count ? (BoundClosure.Of(implementation) is not null ? OwnedMemberKind.Capture : OwnedMemberKind.TypeArgument, -1L)
             : part is null ? (OwnedMemberKind.InheritedOrigin, this.report.Keep(partOrigin!)) : (OwnedMemberKind.InheritedTypeArgument, this.report.Keep(part));
-        this.RecordOwned(at, use, implementation, (kind, kind == OwnedMemberKind.TypeArgument ? index : i, kept), origin, owned.Refuted);
+        this.RecordOwned(at, use, implementation, (kind, kind == OwnedMemberKind.TypeArgument ? index : i, kept), origin, owned.Refuted, null);
         return true;
     }
 
@@ -97,8 +99,9 @@ public sealed partial class Binding
     // another member; F's ruling 50); when the member names an Origin, the relation the erasure judged, `Origin outlives static` with
     // the Origin read at the use as both its longer end and its supplier, refuted where RefutedStatic refuted it, else the engine's
     // Unknown it kept (OriginRecord; F's ruling 47 C2); and a captured binding initialized by a Borrow of that Origin, that Borrow
-    // (Related, role 3, "origin"; SPEC 15.6.5). The capture entry is syntax the adapter reads (CaptureEntryOf), never a fact.
-    private void RecordOwned(Koto at, Koto use, BoundType subject, (OwnedMemberKind Kind, int Ordinal, long Kept) member, BoundOrigin? origin, bool refuted)
+    // (Related, role 3, "origin"; SPEC 15.6.5); for SPEC 15.5's reason row, the lending input (`lender`; Related, role 0, "input"). The
+    // capture entry is syntax the adapter reads (CaptureEntryOf), never a fact.
+    private void RecordOwned(Koto at, Koto use, BoundType subject, (OwnedMemberKind Kind, int Ordinal, long Kept) member, BoundOrigin? origin, bool refuted, Koto? lender)
     {
         var site = this.FactSite(at);
         var proposition = this.InternConstraint(new(ConstraintKind.Contract, subject, contract: this.Library.Owned));
@@ -111,7 +114,7 @@ public sealed partial class Binding
 
         if (origin is not null)
         {
-            facts[count++] = new(ProblemFactKind.OriginRecord, site, this.report.Keep(new OriginRecord(new OriginRelationFact(at, origin, origin, BoundOrigin.Static, false, null, refuted), null)));
+            facts[count++] = new(ProblemFactKind.OriginRecord, site, this.report.Keep(new OriginRecord(new OriginRelationFact(at, origin, origin, BoundOrigin.Static, false, null, refuted, LongerNode: this.StandInNode(origin)), null)));
         }
 
         var captures = member.Kind == OwnedMemberKind.Capture ? BoundClosure.Of(subject)!.Captures : null;
@@ -120,6 +123,11 @@ public sealed partial class Binding
         if (captured is ConversionKoto borrow && HirTables.Conversion(borrow) == ConversionBinding.Borrow && ReferenceEquals(HirTables.TypeOf(borrow)?.Origin, origin))
         {
             facts[count++] = new(ProblemFactKind.Related, this.FactSite(borrow), 3);
+        }
+
+        if (lender is not null)
+        {
+            facts[count++] = new(ProblemFactKind.Related, this.FactSite(lender), 0); // SPEC 15.5's reason row: the lending input, "input".
         }
 
         _ = this.RecordErasure(use, ConstraintFailureOf(refuted ? ConstraintProof.Refuted : ConstraintProof.Unknown), facts[..count]);
@@ -157,7 +165,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                this.RecordOwned(use, use, required, (OwnedMemberKind.TypeArgument, i, -1), null, unproven == ConstraintProof.Refuted);
+                this.RecordOwned(use, use, required, (OwnedMemberKind.TypeArgument, i, -1), null, unproven == ConstraintProof.Refuted, null);
                 return;
             }
         }
@@ -175,7 +183,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.RecordOwned(argument, argument, required, (OwnedMemberKind.TypeArgument, i, -1), null, proof == ConstraintProof.Refuted);
+            this.RecordOwned(argument, argument, required, (OwnedMemberKind.TypeArgument, i, -1), null, proof == ConstraintProof.Refuted, null);
             return;
         }
     }
@@ -219,6 +227,13 @@ public sealed partial class Binding
                 this.RequireConstraint(node, unowned, this.capabilityMode, proposition: this.InternConstraint(new(ConstraintKind.Contract, actual, contract: this.Library.Owned)));
             }
 
+            return;
+        }
+
+        if (actual.Symbol is { Kind: BindingSymbolKind.Function, Declaration: FunctionKoto { IsRequirement: false, IsAnonymous: false } } item && ReferenceEquals(HirTables.Symbol(node), item) &&
+            this.ProveItemArguments(actual, node) is not ConstraintProof.Proven and var unproven)
+        {
+            this.RequireConstraint(node, unproven, this.capabilityMode);
             return;
         }
 
@@ -484,7 +499,7 @@ public sealed partial class Binding
         for (var p = 0; parts is not null && p < parts.Count; p++)
         {
             var (member, written, type, slot) = parts[p];
-            var origin = written is null ? null : this.SuppliedAtUse(written, use);
+            var origin = written is null ? null : this.SuppliedAtUse(written, use, BorrowPattern.None);
             var leaf = this.RefutedLeaf(type, slot, origin, rest.Scope, use, body, ref final);
             if (first.Member < 0 || member < first.Member)
             {
@@ -504,7 +519,7 @@ public sealed partial class Binding
     // work, at any depth; a Type without a work (a leaf the engine decided, or a limit) and a limit part keep the engine's verdict.
     // `final` collects a leaf decided only once the body is bound. `origin` arrives read at the use; a nested work's part is read here, as
     // OwnedMember reads a subject's part.
-    private BoundOrigin? RefutedLeaf(BoundType? type, ulong slot, BoundOrigin? origin, BindingScope scope, Koto use, ExecutableBody body, ref bool final)
+    private BoundOrigin? RefutedLeaf(BoundType? type, BorrowPattern slot, BoundOrigin? origin, BindingScope scope, Koto use, ExecutableBody body, ref bool final)
     {
         if (type is null)
         {
@@ -518,7 +533,7 @@ public sealed partial class Binding
 
         for (var i = 0; work.Parts is { } parts && i < parts.Count; i++)
         {
-            var supplied = parts[i].Origin is { } written ? this.SuppliedAtUse(written, use) : null;
+            var supplied = parts[i].Origin is { } written ? this.SuppliedAtUse(written, use, BorrowPattern.None) : null;
             if (this.RefutedLeaf(parts[i].Type, parts[i].Slot, supplied, scope, use, body, ref final) is { } leaf)
             {
                 return leaf;
@@ -541,7 +556,7 @@ public sealed partial class Binding
             return true;
         }
 
-        final |= this.formingBody.IsBody && this.RegionLeaf(this.OriginAtUse(origin, use), this.formingBody);
+        final |= this.formingBody.IsBody && this.RegionLeaf(this.OriginAtUse(origin, use, BorrowPattern.None), this.formingBody);
         return false;
     }
 

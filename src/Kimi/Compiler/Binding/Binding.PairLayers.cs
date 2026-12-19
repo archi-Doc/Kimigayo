@@ -52,6 +52,13 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 8.1.1, 13.5.5, 15.2.3 (PLAN G2134): the parts a well-formedness walk reads below a Type: a pair layer's one target in either
+    // representation (TryPairLayer: an original's projection, an application's component), none of an abstract Type, whose owned atom
+    // stands for its Origins (OwnedOrigin: a projection's subject is no part of its value), every other Type's components.
+    internal static int PartCount(BoundType type) => TryPairLayer(type, out _, out _) ? 1 : type.IsAbstractType ? 0 : type.Components.Count;
+
+    internal static BoundType Part(BoundType type, int i) => TryPairLayer(type, out _, out var target) ? target : type.Components[i];
+
     /// <summary>Gets the admitted set of the pair layer a <c>@follow</c> node follows, or None for any other node.</summary>
     /// <param name="node">A <c>@follow</c> conversion.</param>
     /// <returns>The admitted Semantics, a subset of owner, ref and uniq; a node of the frozen library is refused (EnsurePassNode).</returns>

@@ -37,8 +37,7 @@ namespace Kimi.Compiler;
 //   completed or slot-free Type, stated at the call), so the build names every reader of the adaptation entry. A candidate's part
 //   adapts, and its Function signature is read, at one pattern (SlotSolution.AdaptationPattern): Of over FittedPattern's, each
 //   structured application among its outer layers formed under the binder its sources fixed and an exact source unformed (the owner's
-//   O-283 (a)), every pair layer formed for a Literal, which is no evidence (O-294 (b)); the call-shape collection
-//   (CheckCallShapeContracts) adapts at Of alone, since no source has fixed a binder there and it enters no application.
+//   O-283 (a)), every pair layer formed for a Literal, which is no evidence (O-294 (b)).
 //   Completeness under the fixed bindings is read from the solution's frame before any evidence, where an open slot is unbound (a
 //   Case's settled payloads): substituting FixedSlots leaves an open slot's own parameter, which looks complete.
 // - Prohibitions: no Origin relation is judged and no applicability decided here (SPEC 15.6.1): the callers judge the solution; no
@@ -454,7 +453,12 @@ public sealed partial class Binding
         var formsUnder = this.FormsUnder(evidence) && this.FormsUnder(actual);
         var agrees = (formsUnder || this.splitOpen) &&
             this.ApplySemantics(evidence, target, null) is { } formed && ReferenceEquals(formed, this.ApplySemantics(actual, target, null));
-        this.refusedOnSplit |= !formsUnder && !this.splitOpen;
+        if (!formsUnder && !this.splitOpen)
+        {
+            this.refusedOnSplit = true;
+            this.splitRefusals++;
+        }
+
         this.premiseUse = saved;
         return agrees;
     }
@@ -536,7 +540,8 @@ public sealed partial class Binding
     // With `evidence`, the actual is a known call signature (SPEC 10.5, 10.8): an argument's, or the parts an anonymous header writes.
     // Its structure and Semantics are evidence, and its Origins are not compared: applicability judges no Origin part (SPEC 15.6.1),
     // and the argument fits the substituted parameter after selection. An Origin the signature itself quantifies, such as a per-call
-    // input, lies beyond the call and never solves an Origin in a slot: it becomes an open region that other evidence fills.
+    // input, is never itself the solution of an Origin inside a slot (SPEC 10.8, O-854 (I)): it is instantiated as the call's evidence
+    // variable (OpenKnownOrigins), whose bounds from this comparison contribute to the solve under 15.3.6.
     // With `relateLater`, the actual is a value's Type whose Origin relations to the solution are judged after selection (SPEC 15.6.1),
     // so Origin evidence never fails a structurally equal slot binding; `polarity` is the position's (ComponentPolarity), 0 below an
     // exclusive layer or an invariant schema slot. `binder` is the solve's binder (SolveBinder): its Declaration's Constraints decide a
@@ -659,15 +664,14 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (evidence is { Binder: { } signatureBinder } known)
-            {
-                actual = this.OpenKnownOrigins(actual, signatureBinder, known.Source);
-            }
-
             // G1128 R1.3 (h): S's position at a function reference (structural, neither a value's Type nor a known signature) is a
             // binding too: its first and every later one that differs in its Origins (the met branch below), so the reference's limit
             // reads its distinct bindings (VariableReferenceSlot). A later one of the same normalized Type is that binding (SPEC 10.8).
             var reference = structural && !relateLater && evidence is null;
+
+            // SPEC 10.8, 15.3.4 (PLAN G2342): a call's evidence opens the per-call Origins it would lend a slot (OpenKnownOrigins). S's at a
+            // function reference, at any level, are the reference's own rule's (PerCallReferenceSlot, DECISIONS R7-M387; DIAGNOSTICS).
+            actual = reference ? actual : this.OpenKnownOrigins(actual, evidence?.Binder, evidence?.Source, frame.Node);
             if (arguments[slot] is { } previous)
             {
                 // R7-C2c2 c2-4b (design R4.12c, J4): a slot's bindings agree (SPEC 10.8 Solving: an explicit Type argument is kept; the
@@ -675,16 +679,9 @@ public sealed partial class Binding
                 // class's form in the solve's view (SlotFrame.View), once, before every comparison below; the Completion unthreaded
                 // (ClassForm's contract). The evidence is formed at Infer's head (R7-C3), so a first binding and a decomposition read it formed.
                 previous = this.ClassForm(previous, frame.View, out _); // the evidence is formed at Infer's head
-                if (!ReferenceEquals(previous, actual) && (this.HasOpenOrigin(previous) || this.HasOpenOrigin(actual)))
-                {
-                    // SPEC 10.8: no argument fixes a slot first by traversal order. Another argument's Origin at an open position
-                    // solves it, whichever comes first; two open positions keep the earlier region.
-                    previous = this.FillOpenOrigins(previous, actual, false);
-                    actual = this.FillOpenOrigins(actual, previous, true);
-                }
 
                 var held = false;
-                if (((relateLater && !structural) || evidence is not null) && (ReferenceEquals(previous, actual) ||
+                if ((relateLater || evidence is not null) && (ReferenceEquals(previous, actual) ||
                     (this.FitsStructuralPart(actual, previous, out held) && this.FitsStructuralPart(previous, actual))))
                 {
                     // SPEC 10.8 (as revised; O-450 (a), O-451 (a)), 15.3.6: Origin evidence for a slot never makes the candidate
@@ -710,7 +707,7 @@ public sealed partial class Binding
                 {
                     var kept = this.FillOpenSlots(previous, actual);
                     var met = this.FillOpenSlots(actual, previous);
-                    if (!ReferenceEquals(kept, met) && (!this.FitsStructuralPart(met, kept, out var apart) || apart || !this.IsSubtype(met, kept)))
+                    if (!ReferenceEquals(kept, met) && (!this.FitsStructuralPart(met, kept, out var apart) || apart))
                     {
                         return false;
                     }
@@ -720,8 +717,10 @@ public sealed partial class Binding
                 }
 
                 // SPEC 10.8: structural matching compares normalized Types, so two spellings of one Function Type, whose per-call
-                // inputs have distinct binders, are one binding.
-                if (ReferenceEquals(previous, actual) || (!structural && inferOrigins && this.IsSubtype(actual, previous)) ||
+                // inputs have distinct binders, are one binding. The expected result's match agrees with the slot's binding in structure
+                // alone, here and with an atom above: an Origin relation never ends it, so the slots after this one are filled, and the
+                // relation is judged at the destination (SPEC 10.1 step 4, 10.3, 15.6.1; PLAN G2349).
+                if (ReferenceEquals(previous, actual) || (!structural && inferOrigins && this.FitsStructuralPart(actual, previous)) ||
                     (structural && previous.Kind == BoundTypeKind.Function && actual.Kind == BoundTypeKind.Function &&
                     this.IsSubtype(actual, previous) && this.IsSubtype(previous, actual)))
                 {
@@ -751,7 +750,7 @@ public sealed partial class Binding
             }
 
             frame.SetType(slot, actual);
-            if ((relateLater && !structural) || evidence is not null || reference)
+            if (relateLater || evidence is not null || reference)
             {
                 frame.AddBinding(slot, actual, polarity);
             }
@@ -788,22 +787,28 @@ public sealed partial class Binding
         // An interned leaf that passes these tests differs from the pattern in its Origin alone, which is evidence or a later relation
         // where Origins are not compared here: a pair layer's outer slot is such an Origin (SPEC 8.1.2, 15.3.6; PLAN G758). A held row's
         // parts are parts (PartsOf), so a Type with one is no leaf.
+        // SPEC 10.8: under another Kind, Symbol, Semantics or part count no part of the actual stands on a pattern part's path, so nothing
+        // after the misfit binds a slot and the match ends here.
         var (patternParts, actualParts) = (this.PartsOf(pattern), this.PartsOf(actual));
         if (pattern.Kind != actual.Kind || pattern.Symbol != actual.Symbol || pattern.Semantics != actual.Semantics ||
-            !(lengths && pattern.Kind == BoundTypeKind.FixedArray ? actual.Length < 0 || InferLengthSlot(this.LengthOf(pattern), this.LengthOf(actual)) : pattern.Length == actual.Length && ReferenceEquals(pattern.LengthExpression, actual.LengthExpression)) ||
             (!inferOrigins && evidence is null && !ReferenceEquals(pattern.Origin, actual.Origin)) || pattern.OriginArguments.Count != actual.OriginArguments.Count || pattern.Components.Count != actual.Components.Count || pattern.LengthArguments.Length != actual.LengthArguments.Length || (patternParts.Types.Count == 0 && pattern.LengthArguments.Length == 0 && patternParts.Origins.Count == 0 && (ReferenceEquals(pattern.Origin, actual.Origin) || !this.types.SameContext(pattern, actual))))
         {
             return false;
         }
 
+        // SPEC 7.4.4: a length or a part that misfits fails the match, and the parts after it still bind their slots (TryCandidate). Each is
+        // a place (AtPlace).
+        var (start, place) = (this.refusedPlaces, this.EvidenceMark);
+        var matches = lengths && pattern.Kind == BoundTypeKind.FixedArray ? actual.Length < 0 || InferLengthSlot(this.LengthOf(pattern), this.LengthOf(actual))
+            : pattern.Length == actual.Length && ReferenceEquals(pattern.LengthExpression, actual.LengthExpression);
+        _ = this.AtPlace(place, matches);
         for (var i = 0; i < pattern.LengthArguments.Length; i++)
         {
             var required = pattern.LengthArguments[i];
             var supplied = actual.LengthArguments[i];
-            if (!ReferenceEquals(required, supplied) && (required is null || supplied is null || !lengths || !InferLengthSlot(required, supplied)))
-            {
-                return false;
-            }
+            place = this.EvidenceMark;
+            var same = ReferenceEquals(required, supplied) || (required is not null && supplied is not null && lengths && InferLengthSlot(required, supplied));
+            matches &= this.AtPlace(place, same);
         }
 
         for (var i = 0; i < patternParts.Origins.Count; i++)
@@ -814,26 +819,36 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < patternParts.Types.Count; i++)
+        // PLAN G2342: a Function Type pair's parts are read across its per-call quantifier (inferPairs, read by OpenKnownOrigins).
+        var enclosing = this.EnterInferPair(pattern, actual, polarity);
+        try
         {
-            if (!this.Infer(
-                patternParts.Types[i],
-                actualParts.Types[i],
-                binder,
-                frame,
-                inferOrigins,
-                lengths,
-                commonOrigins,
-                structural,
-                evidence,
-                relateLater,
-                this.ComponentPolarity(pattern, i, polarity, default)))
+            for (var i = 0; i < patternParts.Types.Count; i++)
             {
-                return false;
+                matches &= this.AtPlace(this.EvidenceMark, this.Infer(
+                    patternParts.Types[i],
+                    actualParts.Types[i],
+                    binder,
+                    frame,
+                    inferOrigins,
+                    lengths,
+                    commonOrigins,
+                    structural,
+                    evidence,
+                    relateLater,
+                    this.ComponentPolarity(pattern, i, polarity, default)));
+                if (this.splitOpen && this.refusedPlaces != start)
+                {
+                    break; // A run of a split search: refused, and blamed on what this part read (RestsOnSplitCases); no later part is read.
+                }
             }
         }
+        finally
+        {
+            this.LeaveInferPair(enclosing);
+        }
 
-        return true;
+        return matches;
 
         // A local annotation's length hole (a negative Length, above) supplies no evidence for a callee's length slot. SPEC 10.8 Solving,
         // Binding.OpenSlots (ArgFlow rulings 166, 167): a length slot's bindings agree by the Type slot's rule above: the first is kept and an
@@ -853,7 +868,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (ReferenceEquals(previous, supplied) || (((relateLater && !structural) || evidence is not null) && previous.ContainsOpenSlot != supplied.ContainsOpenSlot))
+            if (ReferenceEquals(previous, supplied) || ((relateLater || evidence is not null) && previous.ContainsOpenSlot != supplied.ContainsOpenSlot))
             {
                 return true;
             }

@@ -61,7 +61,7 @@ public sealed partial class Binding
         => kind != PartKind.Call && (kind is PartKind.Literal or PartKind.Aggregate || this.IsAggregatePart(node) || this.AwaitsCall(node)) &&
             IsOpenAtom(this.Materialization(node.Node!, type, scope) ?? (kind == PartKind.Case ? this.ExpectedTypeOf(type) : type));
 
-    // SPEC 10.8 Solving (the contract above; FillOpenOrigins is its Origin precedent): `type` with each atom replaced by the part `other`
+    // SPEC 10.8 Solving (the contract above): `type` with each atom replaced by the part `other`
     // has at the same place, unless that part is another atom (two distinct atoms agree in no structure), and a fixed array's length atom
     // by `other`'s length (SPEC 4.4.2: a normalized length). Unequal shapes are left to the caller's comparison.
     private BoundType FillOpenSlots(BoundType type, BoundType other)

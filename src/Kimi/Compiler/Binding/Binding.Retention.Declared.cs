@@ -8,7 +8,9 @@ namespace Kimi.Compiler;
 // (the storage walk, Binding.Retention.Storage.cs), RetentionAtom.Signature (the atom walk, Binding.Retention.Atoms.cs) and the key
 // walk's (OwnParts, Binding.Retention.PlaceKeys.cs).
 // Responsibility: the declared counterpart one step below a position: a component where the constructors agree (DeclaredComponent,
-// Same), what an entry reaches (SignaturePast), the declared Type's parts in a run's order (DeclaredRun, DeclaredPart), and inside the
+// Same), what an entry reaches (SignaturePast), the declared Type's parts in a run's order (DeclaredRun, DeclaredPart), a declared pair
+// layer read in the case its instance selects (Selected, SPEC 8.1.1; its four readers: DeclaredComponent, SignaturePast, DeclaredRun and
+// Sites, Binding.Retention.Handed.cs), and inside the
 // binding of an abstract Type of the walked function's own declaration that abstract Type itself, kept below (OwnAbstract, Hides,
 // Below; SPEC 15.6.4) as far as the Place is storage of that Type: its parts by value. Past a safe reference the binding holds the
 // counterpart ends: "a safe reference the binding holds is no such layer, and the routes above apply to it" (15.6.4), so its referent
@@ -19,10 +21,10 @@ namespace Kimi.Compiler;
 // The declared counterpart is read in the declaring function's view (View; SPEC 8.2.3; PLAN G935 c3-2): an abstract Type of the
 // function's own declaration that its identity class gives a constructed form, or identifies with a Type the function does not own,
 // is that form, shown, and is no kept Type. Each carrier's Signature is formed in the view: the retention walks take the declared
-// inputs, the result and the handed signatures viewed at every depth (Viewed; DeclareSignature, RetentionPremises), so every
+// inputs, the result and the handed signatures viewed at every depth (Viewed; DeclareSignature, DeclaredParts), so every
 // counterpart paired below them is in the view; the key walk views each step (OwnParts). Two own abstract Types an
 // identity premise identifies (`T is V`) both stay kept: View chooses no member between them, and the fit of one to the other is
-// Identical's (Binding.Retention.Rows.cs: Binding.TypeIdentity's judge), which HiddenKind, the write test and Occurs read.
+// Identical's (Binding.Retention.Rows.cs: Binding.TypeIdentity's judge), which Parts' readers (Hidden, Meets) and the write test read.
 // Inputs: the declared and the instantiated Types, Holdings' entries, the declaring function's identity classes (Binding.TypeIdentity).
 // Outputs: the declared counterpart, or null where the declaration writes none there.
 // Invariants: a function of its inputs and the declaring function's premises; a kept abstract Type gets every reader's null answer (no
@@ -32,11 +34,6 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly List<BoundType> viewMembers = new(); // View's scratch: an identity class's members, emptied before View returns.
-
-    // The declared counterpart of a Type's component `index` (StorageAt.Signature, RetentionAtom.Signature): that component of the declared
-    // Type where it has the same constructor; null below any other declared Type (inside a hidden binding, Below keeps the abstract Type).
-    private static BoundType? DeclaredComponent(BoundType? declared, BoundType type, int index)
-        => Same(declared, type) && (uint)index < (uint)declared!.Components.Count ? declared.Components[index] : null;
 
     // Whether a declared Type has the constructor of an instantiated one: its kind, Semantics, symbol and arity.
     private static bool Same(BoundType? declared, BoundType type)
@@ -166,6 +163,12 @@ public sealed partial class Binding
         return viewed;
     }
 
+    // The declared counterpart of a Type's component `index` (StorageAt.Signature, RetentionAtom.Signature): that component of the declared
+    // Type, read in the instance's case (Selected), where it has the same constructor; null below any other declared Type (inside a hidden
+    // binding, Below keeps the abstract Type).
+    private BoundType? DeclaredComponent(BoundType? declared, BoundType type, int index)
+        => declared is null ? null : this.Selected(declared, type) is var selected && Same(selected, type) && (uint)index < (uint)selected.Components.Count ? selected.Components[index] : null;
+
     // The declared counterpart of what a value's entry other than a part by value reaches (Below of Reach's arms; DECISIONS BU-113): a pair
     // layer's target (whatever the entry), a borrow's referent, a raw layer's pointee or a read-only own step's payload where the
     // constructors agree. Inside a kept binding the kept Type itself, except past a safe reference or a raw layer the binding holds,
@@ -178,6 +181,7 @@ public sealed partial class Binding
             return null;
         }
 
+        declared = this.Selected(declared, type);
         var reference = entry.IsReference;
         if (Hides(declared))
         {
@@ -189,7 +193,7 @@ public sealed partial class Binding
             return TryPairLayer(declared, out _, out var target) ? target : null;
         }
 
-        return reference ? this.BorrowReferent(declared, out _, out _) : DeclaredComponent(declared, type, 0);
+        return reference ? this.BorrowReferent(declared, out _, out _) : this.DeclaredComponent(declared, type, 0);
     }
 
     // SPEC 15.6.4, 5.7 Calls' last sentence (PLAN G964): whether an entry is a raw layer the binding of an abstract Type of the walked
@@ -201,18 +205,42 @@ public sealed partial class Binding
 
     // The declared counterparts of a run's parts by value, the one pairing (Parts, OwnParts; DECISIONS BU-113): the declared Type's entries
     // (Holdings) on retentionHeld after the run, in the run's order, where the declared Type has the instantiated one's constructor (Same)
-    // and as many entries; none for a Closure's environment or any other declared Type. It reads the producer only (HeldRun, in `cases`:
+    // and as many entries; none for any other declared Type. It reads the producer only (HeldRun, over BodySees as the run's, in `cases`:
     // the declared reading's view, Kept's inside a computation, [] on A5's key path) and sets no storage-walk state (retentionLimit).
     private HeldRange DeclaredRun(BoundType? declared, BoundType type, HeldRange run, ReadOnlySpan<PairCase> cases)
     {
         var start = this.retentionHeld.Count;
-        if (type.Kind != BoundTypeKind.Closure && Same(declared, type) &&
-            (this.HeldRun(declared!, null, null, cases, out var complete) is var held && (!complete || held.End - held.Start != run.End - run.Start)))
+        declared = declared is null ? null : this.Selected(declared, type);
+        if (Same(declared, type) &&
+            (this.HeldRun(this.BodySees(declared!) ?? declared!, null, null, cases, out var complete) is var held && (!complete || held.End - held.Start != run.End - run.Start)))
         {
             this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
         }
 
         return new(start, this.retentionHeld.Count);
+    }
+
+    // SPEC 8.1.1 (PLAN G2423): a declared pair layer read in the case its instance selects (an instance read in a view that selects its
+    // case is no pair layer): the admitted case whose layer has the instance's constructor (Same), else the owner case, whose Form is the
+    // target itself; the declared Type itself where it is no pair layer or the instance is one. The one rule of its four readers
+    // (DeclaredComponent, SignaturePast, DeclaredRun, Sites).
+    private BoundType Selected(BoundType declared, BoundType instance)
+    {
+        if (!TryPairLayer(declared, out _, out var target) || TryPairLayer(instance, out _, out _))
+        {
+            return declared;
+        }
+
+        var admitted = this.LayerAdmitted(declared);
+        foreach (var semantics in PairCases)
+        {
+            if (semantics != SemanticsKind.Owner && (admitted & semantics.ToMask()) != 0 && this.Form(semantics, target, null) is var form && Same(form, instance))
+            {
+                return form;
+            }
+        }
+
+        return (admitted & SemanticsMask.Owner) != 0 ? target : declared;
     }
 
     // A part's declared counterpart (DeclaredRun's entry for run entry `i`), kept inside a hidden binding (Below).

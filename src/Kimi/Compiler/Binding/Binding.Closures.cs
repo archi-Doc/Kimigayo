@@ -18,7 +18,7 @@
 //   Storage and Carried are Binding.Captures'; the symbol's DeclaringBody the index walk's); the Environment query (FormEnvironment);
 //   a ClosureReceiverRefutation; the located InternalInvariant_Kd of each use no consumer takes.
 // - Invariants: BindClosure clears the published Signature, Published, Classified and the result context (DECISIONS BU-275) before a
-//   binding; the environment (Storage, Carried) is formed once in the pass (FormEnvironment, from the index
+//   binding of an unbound body (BodyBound); the environment (Storage, Carried) is formed once in the pass (FormEnvironment, from the index
 //   walk's reset, BoundClosure.ResetPass) and kept by every later binding, and is not ready before the literal's header binds an
 //   omitted parameter Type or an entry's source binds (abandoned, no record); FormClosure resets the receiver facts (Shared, no
 //   exclusive cause), which ClassifyReceiver classifies right after the body is bound (a relation naming a pending atom is a row, DECISIONS
@@ -26,7 +26,8 @@
 //   result's slot failed (BoundClosure's Access paragraph), and, in a Property header's frame, for a literal its header types before
 //   any body (TypedByHeader), whose body the Property's variable binding binds with its parts (BindLeftBodies); a header probe binds no
 //   parameter, visits no body and restores the enclosing probe on exit (its header scope records the literal's written entries'
-//   regions, as the binding's does, and forms no capture).
+//   regions, as the binding's does, and forms no capture). A literal's body binds once per pass: a literal whose body the pass bound
+//   is never bound again (BodyBound), and a later binding reads that binding's Type, or none.
 // - Prohibitions: no receiver classification, capture formation or capture record here (Binding.ClosureReceivers.cs,
 //   Binding.Captures.cs, Binding.CaptureDiagnostics.cs).
 
@@ -57,6 +58,11 @@ public sealed partial class Binding
 
         return false;
     }
+
+    // SPEC 10.5.4, 7.7.1, 14.9.2: whether the literal's body was bound in this pass. A body is never retried: its transfers added their
+    // result sources to that binding's result context only, and a later walk of its bound nodes adds none.
+    private static bool BodyBound(FunctionKoto literal)
+        => (literal.Body ?? literal.ExpressionBody) is { } body && HirTables.State(body) != BindingState.Unvisited;
 
     private BoundType? ClosureResultType(FunctionKoto function, BoundType inputs, BindingScope scope)
     {
@@ -143,27 +149,12 @@ public sealed partial class Binding
     // and results written over a fixed Origin of the enclosing body stay as written.
     private BoundType ClosureExpectation(FunctionKoto function, BoundType expected)
     {
-        if (expected.Kind != BoundTypeKind.Function || !expected.CarriesAnyOrigin || expected.Binder is not { } binder ||
-            ReferenceEquals(binder, function))
+        if (expected.Kind != BoundTypeKind.Function || !expected.CarriesAnyOrigin || expected.Binder is null || ReferenceEquals(expected.Binder, function))
         {
             return expected;
         }
 
-        var count = expected.Components[0].Components.Count;
-        var inputs = this.originScratch.Rent(count);
-        try
-        {
-            for (var i = 0; i < count; i++)
-            {
-                inputs[i] = this.OriginAtom(function, OriginKind.Input, i);
-            }
-
-            return this.SubstituteStoredOrigins(expected, binder, default, inputs.AsSpan(0, count));
-        }
-        finally
-        {
-            this.originScratch.Return(inputs, clearArray: true);
-        }
+        return this.RestatedSignature(expected, function, 0);
     }
 
     // The anonymous function's header as written, with omitted parts taken from the fixed signature, is the found Type of a structural
@@ -270,9 +261,9 @@ public sealed partial class Binding
 
     private BoundType? BindClosure(FunctionKoto function, BindingScope scope, BoundType? expected, OpenParts open = default)
     {
-        if (this.resultContexts.TryGetValue(function, out var decided) && decided.Outcome == JoinOutcome.Conflict)
+        if (BodyBound(function))
         {
-            return null; // SPEC 10.5.4, 23.1.2: a body is never retried; a second binding has not the sources its transfers added.
+            return HirTables.TypeOf(function); // SPEC 10.5.4, 23.1.2: bound once per pass; a later binding reads that binding's outcome.
         }
 
         if (expected is { ContainsOpen: true })
@@ -463,7 +454,7 @@ public sealed partial class Binding
                 parameter.Type = HirTables.State(written) == BindingState.Unvisited ? this.BindType(written, scope) : HirTables.TypeOf(written);
                 if (parameter.Type is { } type)
                 {
-                    this.LocalInputRows(type, OriginVariance.Contravariant); // SPEC 15.3.4, 15.3.5: the evaluating body's, every pass.
+                    this.LocalInputRows(type, literal); // SPEC 15.3.4, 15.3.5: the evaluating body's, every pass.
                 }
             }
 
@@ -588,17 +579,8 @@ public sealed partial class Binding
             // its source's Type, Capture's `source.Type is { } type`), so the test above has left that case and `held.Type` is set.
             var held = HirTables.ClosureStorage(function)!.Storage[environment.Slot].Source;
             environment.MutableCapture = capture.IsMutable;
-            if (this.CaptureEntry(function, capture, held, environment) is { } failure)
+            if (!this.JudgeEntry(function, i, held, environment))
             {
-                // SPEC 7.7.2, 8.14: a bare entry's Type and the cases its bare acquisition moves in, judged here for its Note.
-                var facts = this.CaptureFacts(capture, CaptureProblem.Entry, capture.Span, i, held);
-                facts.Add(new(ProblemFactKind.Actual, SourceRef.Of(capture), this.report.Keep(held.Type!)));
-                if (this.BareAcquisition(held.Type!, function, out _) is not SemanticsMask.None and var moving)
-                {
-                    facts.Add(new(ProblemFactKind.Reason, SourceRef.Of(capture), (long)moving));
-                }
-
-                this.RecordCapture(capture, failure);
                 failed ??= capture;
                 continue;
             }
@@ -703,15 +685,16 @@ public sealed partial class Binding
     // - Invariants: nothing the call's next try reads is written at the literal (its Type, state, failure or prerequisite range, its
     //   part record): the check runs in a site frame at the literal, which keeps no reads (BeginSite), and a literal's FinishResult,
     //   which decides its result, is the selected binding's alone (BindClosureBody). It starts from the pass's reset (BoundClosure.ResetPass)
-    //   and FormClosure's receiver reset; it leaves the literal Classified with an undecided result context, both of which BindClosure
-    //   clears before any later binding. A literal of a Property's initializer whose header is running or failed (InitializerHeader,
-    //   TypedByHeader's Property condition) and a literal with written entries (they record at the literal) are skipped.
+    //   and FormClosure's receiver reset; it leaves the literal Classified with an undecided result context, which no later binding in the
+    //   pass replaces (BodyBound) and the next pass's reset clears (BoundClosure.ResetPass; the result contexts are per pass). A literal
+    //   of a Property's initializer whose header is running or failed (InitializerHeader, TypedByHeader's Property condition) and a literal
+    //   with written entries (they record at the literal) are skipped.
     // - Prohibitions: no expectation, result decision, Signature or publication (FinishResult, TypedByHeader, PublishClosure, Complete).
     //   The one exception: under an omitted list, a use whose capture Binding.Captures' interim rows refuse fails the literal (PLAN R1e (6)).
     private void CheckUnselectedClosure(FunctionKoto closure, InvocationKoto call, BindingScope scope)
     {
         var body = closure.Body ?? closure.ExpressionBody;
-        if (body is not null && HirTables.State(body) != BindingState.Unvisited)
+        if (BodyBound(closure))
         {
             return; // SPEC 10.5.4: a body is never retried; this pass checked it.
         }
@@ -777,11 +760,11 @@ public sealed partial class Binding
             return null;
         }
 
-        // SPEC 14.9: the function owns its result context; nested functions and defer bodies keep their own boundaries. Survey
-        // independent evidence before binding, then join the return operands with the single-item body's value, which takes the
-        // surveyed Type as an if branch does, or with the indented body's structural end Unit.
+        // SPEC 14.9, 14.9.2: the function owns its result context; nested functions and defer bodies keep their own boundaries. It joins
+        // the return operands with the single-item body's value, which waits for the join's Type as an if branch does, or with the
+        // indented body's structural end Unit.
         var context = this.BeginResult(function, scope, null);
-        this.BindNode(body, scope, function.Body is null ? context.Target : null);
+        this.BindNode(body, scope);
         return context;
     }
 
@@ -868,9 +851,11 @@ public sealed partial class Binding
             this.FitResultSources(function, closureBody, symbol.Type!); // A returned value over the call's own storage is Refuted where it returns.
         }
 
-        this.JudgeOmittedCaptures(function, plan);
-        // SPEC 23.1.2 (R7-M150): a literal whose environment failed (the Environment query's answer) stays resting on its cause.
-        return Complete(function, failed || this.FormEnvironment(function) == DeclState.Error ? null : plan.EnvironmentType);
+        this.RelateCarriedAnchors(plan, function);
+        var refused = this.JudgeOmittedCaptures(function, plan);
+        // SPEC 7.7.2, 23.1.2 (R7-M150): a literal whose creation failed has no Type, so its readers rest on it: a failed slot, an entry of its
+        // written list (the Environment query's answer; it rests on that cause) or a capture its omitted list cannot Copy (its own record).
+        return Complete(function, failed || refused || this.FormEnvironment(function) == DeclState.Error ? null : plan.EnvironmentType);
     }
 
     // SPEC 10.5, 10.8, 23.1.2: the parts of an anonymous function's fixed expected signature that guide nothing: the result, inferred

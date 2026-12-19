@@ -42,6 +42,7 @@ public sealed partial class Binding
     private void ResetPass(BindingMode mode)
     {
         this.clausesBindable = false;
+        this.semanticsBound = false;
         this.verifiedClause = null;
         this.earlyObjectForms?.Clear();
         this.earlyProjections.Clear();
@@ -55,12 +56,12 @@ public sealed partial class Binding
         this.importDeclarations.Clear();
         this.libraryImports.Clear();
         this.environmentsJudged = -1;
+        this.directionRecorded.Clear();
         this.ResetPrerequisites();
         this.ResetMatches();
         this.kindRecords.Clear();
         this.dependentChecks.Clear();
         this.argumentProbe = null;
-        this.resultLocalEvidence.Clear();
         this.resultCursor = 0;
         this.ResetStartup();
         this.ResetSpecializations();
@@ -73,6 +74,7 @@ public sealed partial class Binding
 
         FormedTypeRows.Empty(this.pass);
         this.localLayerSites.Clear();
+        this.deferredLayers.Clear();
         this.nodes.Clear();
         this.aliases.Clear();
         this.ResetAliases();

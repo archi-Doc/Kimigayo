@@ -60,7 +60,7 @@ public sealed partial class Binding
 
     // SPEC 10.1, 10.3, 10.4 step 2, 15.6.1: the one entry of every pre-selection fit (a candidate's result, argument, receiver, its
     // acquisition and adaptation): the structural part alone, every Origin binding equal inside Function Types too, so no Origin relation
-    // and no implementation well-formedness (FailedSignatureWellFormedness) drops a candidate for another to win; the selected candidate's
+    // and no implementation well-formedness (OweSignature) drops a candidate for another to win; the selected candidate's
     // own fit judges them (DECISIONS R4-M155, landing review B1). SPEC 4.3.1, 12.3.1: also a contextual array literal's element against the
     // expected element Type (BindContextualArrayLiteral), whose Origin part, a Function's contract included, the element's use-site fit to
     // the place's Type judges (PLAN G1379); its failure is the element's Type mismatch.
@@ -94,13 +94,14 @@ public sealed partial class Binding
     // SPEC 3.8: an expression of Type Never fits any expected value Type, at the root of a value position only.
     private static bool NeverFits(BoundType actual) => ReferenceEquals(actual, BoundType.Never);
 
-    // SPEC 10.2, 15.4.4, 15.6.1: a value at a value position: the fit at the use, or else the use-site fit at `value`, whose Origin
-    // positions are rows A5 judges (R7-O1). A fit that holds by a resting position, or with an inner node of the body's chains at an end
-    // (fitLeavesRows), leaves its positions as rows too, as its failing path does (SPEC 23.1.2, PLAN G739; 15.6.5, PLAN G1997). Where a
-    // local region takes part at `value` (RegionalAt) the use-site fit decides alone: a body chain is the row whatever the premises answer
-    // (FormBodyRelation's rule (3); PLAN G1526 P2a). `failure` is the use-site fit's, which a caller that records it passes on.
-    private bool FitsValueAt(BoundType actual, BoundType expected, Koto use, Koto value, out ComparisonFailure failure)
-        => (!this.RegionalAt(actual, expected, value) && this.FitsTypeAt(actual, expected, use, out failure) && !this.fitLeavesRows) ||
+    // SPEC 10.2, 15.4.4, 15.6.1: a value at a value position: the fit at `value`, or else the use-site fit there, whose Origin positions
+    // are rows A5 judges (R7-O1). Both read and record at `value`, so a relation that both meet is one row (PLAN G2269). A fit that holds
+    // by a resting position, or with an inner node of the body's chains at an end (fitLeavesRows), leaves its positions as rows too, as
+    // its failing path does (SPEC 23.1.2, PLAN G739; 15.6.5, PLAN G1997). Where a local region takes part at `value` (RegionalAt) the
+    // use-site fit decides alone: a body chain is the row whatever the premises answer (FormBodyRelation's rule (3); PLAN G1526 P2a).
+    // `failure` is the use-site fit's, which a caller that records it passes on.
+    private bool FitsValueAt(BoundType actual, BoundType expected, Koto value, out ComparisonFailure failure)
+        => (!this.RegionalAt(actual, expected, value) && this.FitsTypeAt(actual, expected, value, out failure) && !this.fitLeavesRows) ||
             this.CheckTypeUse(actual, expected, value, OriginVariance.Covariant, out failure);
 
     // SPEC 15.6.1, 15.6.5 (R7-O1): a fit whose structure holds leaves each differing Origin position the premises do not prove as a row

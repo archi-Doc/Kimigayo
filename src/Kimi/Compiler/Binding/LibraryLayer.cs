@@ -40,6 +40,10 @@ internal sealed class LibraryLayer
     /// id at most this; Binding's freeze writes it.</summary>
     internal int TypeCount { get; set; }
 
+    /// <summary>Gets or sets the region values the library pass published (Binding.LocalRegions.cs: regionValues), from which every later
+    /// pass's count starts; Binding's freeze writes it.</summary>
+    internal int RegionValues { get; set; }
+
     // The interners' frozen levels (PLAN G949 Stage 2 U4; design §4): TyCtxt's Types and substitutions, Binding's Origin intersections,
     // lengths and constraints, each keyed as its interner keys it. Each interner's one find reads its level here first, then the
     // compilation's own; an insert goes here until the library's table freezes (the seal, Binding.FreezeLibrary) and to the compilation's

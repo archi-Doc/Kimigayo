@@ -8,7 +8,10 @@ namespace Kimi.Compiler;
 /// <summary>Semantics cases of pair binders (SPEC 8.15): the outer Origin <c>o</c> of a pair's whole Type (SPEC 8.1.1; a raw
 /// argument's binding states none, <c>TyCtxt.PairBinding</c>), the complete Type every pair layer takes in one admitted case, the
 /// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body, the one enumeration of a node's case assignments
-/// (<c>Cases</c>, <c>ResolvedCases</c>) and the one renumbering of a Condition to a body's binders (<c>BodyCaseMask</c>).</summary>
+/// (<c>Cases</c>, <c>ResolvedCases</c>), the cases a pair layer's slot exists in (<c>PairSlotCases</c>, read by <c>PairSlotCondition</c>
+/// and a result default), a binder's number as a <see cref="BorrowPattern"/> (<see cref="PairBinder.Bit"/>, written by
+/// <c>PairBinders</c> alone and read by <c>PairSlotCondition</c> and <c>EveryBorrow</c>) and a Condition's contract test in a body
+/// (<c>InBody</c>).</summary>
 public sealed partial class Binding
 {
     /// <summary>The Semantics in <see cref="SemanticsMask"/> bit order, the enumeration order of Semantics cases (SPEC 8.15).</summary>
@@ -18,10 +21,24 @@ public sealed partial class Binding
     ];
 
     // PairBinders' lists, nested scratch: a collection admits sets (AdmittedSemantics), which may reach another PairSlotCondition or
-    // BodyCaseMask, so each caller rents its own list and returns it in reverse renting order (ScratchBuffers' contract). The lists
+    // InBody, so each caller rents its own list and returns it in reverse renting order (ScratchBuffers' contract). The lists
     // are retained, so a warm query allocates nothing.
     private readonly List<List<PairBinder>> binderLists = new();
     private int binderDepth;
+
+    // PairSlotCases' moment before clausesBindable: set when BindConstraints has bound every Semantics premise (BindSemanticsPremises),
+    // cleared by ResetPass, read by PairSlotCases alone, and removed with its Unsettled answer (PairSlotCases' contract).
+    private bool semanticsBound;
+
+    /// <summary>The admitted cases of its binder a pair layer's outer-Origin slot exists in (<see cref="PairSlotCases"/>); Unsettled while
+    /// clause binding may still narrow the set (PairSlotCases' contract).</summary>
+    internal enum SlotPresence : byte
+    {
+        Never,
+        Every,
+        Some,
+        Unsettled,
+    }
 
     /// <summary>Appends the Semantics of a mask in bit order, separated.</summary>
     /// <param name="text">The text to append to.</param>
@@ -158,6 +175,102 @@ public sealed partial class Binding
         return origin;
     }
 
+    /// <summary>Gets the owned atom of an abstract Type <c>A</c> (SPEC 15.2.3, 15.6.1, 8.15.1; PLAN G2134): one fixed Origin of A's
+    /// declaring scope standing for the meet of OwnedOrigins(A) under every binding (15.3.6: <c>(a and b) outlives c</c> exactly when both
+    /// do; <c>static</c> when empty), which every walk of the Origins a Type stores relates as a written stored Origin. A use binding A to
+    /// W walks W, never this atom. Keyed by A's root (o757 C1 fix-design 1.2, 8.4.6; <see cref="BoundType.AtomRoot"/>): the first Type
+    /// parameter, pair target or Contract <c>Self</c> met through A's subject chain and then its Components depth-first (<c>T.Item</c>,
+    /// <c>D12&lt;T&gt;.Item</c>, <c>Box&lt;T.Y&gt;.X</c>), its declaration node (a Type parameter's or a pair's GenericParameterKoto, a
+    /// Contract's node for its <c>Self</c>) as Binder and Occurrence; a closed projection, which names none (<c>i32.Up</c>,
+    /// <c>Src.Item</c>), by the Contract that declares its associated Type, the key space Self-rooted projections use, where a Contract
+    /// declares no Origin slot (SPEC 15.3). The slot is 0 for the root itself and else the projection's Type id, never 0 (DECISIONS
+    /// BU-220); never a negative slot (the pair's <c>o</c>, <see cref="PairOuterOrigin"/>). An edit that interns A anew replaces the atom,
+    /// as OriginAtom's edit rule does.</summary>
+    /// <param name="type">A Type.</param>
+    /// <returns>The interned atom, with <see cref="BoundOrigin.OwnedType"/>; null for a Type that is no abstract Type.</returns>
+    internal BoundOrigin? OwnedOrigin(BoundType type)
+    {
+        if (!type.IsAbstractType)
+        {
+            return null;
+        }
+
+        var root = type.AtomRoot;
+        var binder = root is null ? type.Symbol?.Scope.Owner as ContractKoto : root.Symbol?.Declaration;
+        if (binder is null or FunctionKoto or FunctionTypeKoto)
+        {
+            throw new InvalidOperationException($"The abstract Type `{type}` has no root for its owned atom (InternalInvariant; PLAN G2134).");
+        }
+
+        var key = (binder, OriginKind.Parameter, ReferenceEquals(root, type) ? 0 : type.Id, binder, false);
+        if (!this.originAtoms.TryGetValue(key, out var origin) || !ReferenceEquals(origin.OwnedType, type))
+        {
+            this.originAtoms[key] = origin = new(OriginKind.Parameter, binder, key.Item3, $"OwnedOrigins({type})")
+            {
+                Occurrence = binder, OwnedType = type, Declaration = binder is GenericParameterKoto ? root!.Symbol!.Scope.Owner : binder, // A Contract's Self and a closed projection: its Contract.
+            };
+        }
+
+        return origin;
+    }
+
+    /// <summary>Gets an end of a formation row at an occurrence of its Type in every Semantics case (SPEC 15.2.3, 15.3.6, 15.6.1; O-757 (A),
+    /// G2134's stop 1): <see cref="OwnedImage"/>'s end with each pair slot it states apart met back, since a meet holds only where each
+    /// operand does. The meet of no Origin is <c>static</c>, its identity: its readers (a shorter end, an equality's ends, a join) read a
+    /// meet, never a set.</summary>
+    /// <param name="origin">The end, already substituted through the occurrence's Origin and pair arguments.</param>
+    /// <param name="type">The occurrence.</param>
+    /// <param name="use">The use, whose binders give a pair slot's case.</param>
+    /// <returns>The end at the occurrence.</returns>
+    internal BoundOrigin OwnedMeet(BoundOrigin origin, BoundType type, Koto use)
+    {
+        var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
+        var meet = this.OwnedImage(origin, type, use, ref slots);
+        for (var i = 0; i < (slots?.Count ?? 0); i++)
+        {
+            meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
+        }
+
+        return meet ?? BoundOrigin.Static;
+    }
+
+    /// <summary>Gets an end of a formation row at an occurrence of its Type, per Semantics case (SPEC 15.2.3, 15.6.1, 8.1.1, 8.1.2; O-757
+    /// (A); DECISIONS R7-M&lt;m&gt; S6): an owned atom of a Type parameter of the occurrence's declaration stands for OwnedOrigins of that
+    /// parameter's Type argument there, the Origins the argument stores (<see cref="StoredMeet"/>), each pair slot that only its binder's
+    /// borrow cases hold stated apart with those cases, at any depth, the rest met; an identity occurrence (the Type's own
+    /// <c>SelfType</c>) and every other Origin keep the end; a meet is rebuilt operand by operand. An empty owned image is no Origin, never
+    /// <c>static</c> (SPEC 15.6.1, 15.3.6; o757 ruling 39.3): an operand with none is left out of the meet, and an end with none is null.</summary>
+    /// <param name="origin">The end, already substituted through the occurrence's Origin and pair arguments.</param>
+    /// <param name="type">The occurrence.</param>
+    /// <param name="use">The use, whose binders give a pair slot's case.</param>
+    /// <param name="slots">Receives each pair slot stated apart, with its binder's borrow cases; made at the first.</param>
+    /// <returns>The end at the occurrence, in every case of its row; null where it holds no Origin.</returns>
+    internal BoundOrigin? OwnedImage(BoundOrigin origin, BoundType type, Koto use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
+    {
+        if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
+        {
+            var result = (BoundOrigin?)null;
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (this.OwnedImage(origin.Operands[i], type, use, ref slots) is { } operand)
+                {
+                    result = result is null ? operand : this.Meet(result, operand);
+                }
+            }
+
+            return result;
+        }
+
+        if (origin.OwnedType is not { } owned || type.Symbol?.Declaration is not { } declaration ||
+            this.SubstituteType(owned, declaration, (BoundType[])type.Components, origins: (BoundOrigin[])type.OriginArguments) is not { } substituted ||
+            ReferenceEquals(substituted, owned) || this.CompleteProjections(substituted, declaration) is not { } image)
+        {
+            return origin; // A projection the completion leaves with no Type rests on that failure's record.
+        }
+
+        return this.StoredMeetAt(image, use, ref slots);
+    }
+
     /// <summary>Gets the outer-Origin slot of a pair occurrence (SPEC 8.1.2): its annotation, the own slot of an application
     /// <c>s/U</c> (which never copies <c>W</c>'s outer Origin and may have none), or, for the original <c>s/T</c>, <c>W</c>'s own
     /// outer Origin <c>o</c>.</summary>
@@ -167,49 +280,52 @@ public sealed partial class Binding
         => occurrence.Origin ?? (occurrence.Kind == BoundTypeKind.Parameter && occurrence.Symbol is { Kind: BindingSymbolKind.SemanticsTarget } target ? this.PairOuterOrigin(target) : null);
 
     /// <summary>Gets the Semantics-case condition under which a pair layer's outer-Origin slot exists at a use (SPEC 8.1.2, 15.6.5):
-    /// no condition when every admitted case of its binder is a borrow, the binder's bit in the order of
-    /// <see cref="PairBinders(BindingScope, List{PairBinder})"/> in the use's scope when its admitted set mixes borrows with other
-    /// Semantics, and null when no admitted case is a borrow, so the slot never exists. A binder that is not in scope, or beyond the 64th
-    /// (the located limit of a definition with parts, <see cref="CheckCaseBound"/>), is <see cref="ulong.MaxValue"/>: a premise under it
-    /// is never usable, and a relation required under it is judged unconditionally.</summary>
+    /// no condition when every admitted case of its binder is a borrow, the binder's number (<see cref="PairBinder.Bit"/>) when its
+    /// admitted set mixes borrows with other Semantics, and null when no admitted case is a borrow, so the slot never exists. A binder that
+    /// is not in scope, or has no number (the located limit of a definition with parts, <see cref="CheckCaseBound"/>), is
+    /// <see cref="BorrowPattern.All"/>: a premise under it is never usable, and a relation required under it is judged unconditionally. No
+    /// Condition is formed before clause binding ends (<c>clausesBindable</c>; RetainLayerOutlives defers its rows): a call before is a broken
+    /// contract.</summary>
     /// <param name="layer">A Type; only a pair layer has a condition.</param>
     /// <param name="use">The use whose binders give the bits; only a pair layer finds its scope.</param>
     /// <param name="comparison">The comparison the relation belongs to, whose scope gives the admitted set
     /// (<see cref="RelationScope(ref UseScope, in CallableInstance)"/>);
     /// every caller states it, <c>default</c> for a relation outside any comparison.</param>
     /// <returns>The condition, or null when the slot never exists.</returns>
-    internal ulong? PairSlotCondition(BoundType layer, ref UseScope use, in CallableInstance comparison)
+    internal BorrowPattern? PairSlotCondition(BoundType layer, ref UseScope use, in CallableInstance comparison)
     {
         if (!TryPairLayer(layer, out var whole, out _))
         {
-            return 0;
+            return BorrowPattern.None;
         }
 
-        // The relation's scope gives the admitted set; the use's scope the bits.
-        var admitted = this.AdmittedSemantics(whole, AdmittedScope(whole.Symbol!, this.RelationScope(ref use, comparison)));
-        if ((admitted & SemanticsMask.Borrow) == 0)
+        // Removed at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger, R7-N2d's): a clause bound on demand forms its rows at
+        // once or at its own end.
+        if (!this.clausesBindable)
         {
-            return null;
+            throw new InvalidOperationException($"A Condition was formed at `{use.Use}` before clause binding ended (InternalInvariant; DECISIONS R7-M348).");
         }
 
-        if (!PairBinder.MixesBorrow(admitted))
+        // The relation's scope gives the admitted set (PairSlotCases); the use's list the binder's number.
+        var cases = this.PairSlotCases(layer, ref use, comparison);
+        if (cases != SlotPresence.Some)
         {
-            return 0;
+            return cases == SlotPresence.Every ? BorrowPattern.None : null;
         }
 
         var binders = this.RentBinders();
         try
         {
             this.PairBinders(use.Scope(this), binders);
-            for (var i = 0; i < binders.Count && i < 64; i++)
+            for (var i = 0; i < binders.Count; i++)
             {
                 if (ReferenceEquals(binders[i].Target.WholeType, whole))
                 {
-                    return 1UL << i;
+                    return binders[i].Bit;
                 }
             }
 
-            return ulong.MaxValue;
+            return BorrowPattern.All;
         }
         finally
         {
@@ -217,17 +333,48 @@ public sealed partial class Binding
         }
     }
 
+    /// <summary>Gets the admitted cases of its binder a pair layer's outer-Origin slot exists in at a use (SPEC 8.1.2, 15.6.5), from the
+    /// admitted set at the relation's scope (<see cref="RelationScope(ref UseScope, in CallableInstance)"/>): none when no admitted case is
+    /// a borrow, every one when each is (the slot of a Type that is no pair layer is the same in every case), and some when the binder
+    /// mixes a borrow with another Semantics. It is <see cref="PairSlotCondition"/>'s admitted-set half and needs no number, so a result
+    /// default formed during clause binding reads it (SPEC 15.4.3). The answer is settled from <c>clausesBindable</c> on. Before, it is
+    /// settled once every Semantics premise is bound (<c>semanticsBound</c>) where no premise bound later can change it: none and every
+    /// whatever comes later (a later supply only intersects the set, and an emptied set is SPEC 8.3.4's Error), some only where no such
+    /// supply can reach the set (<c>NoSupplyReaches</c>, W); any other answer is Unsettled (removed at R7-D2 d3 with
+    /// <c>clausesBindable</c>).</summary>
+    /// <param name="layer">A Type.</param>
+    /// <param name="use">The use the relation is judged at.</param>
+    /// <param name="comparison">The comparison the relation belongs to, as <see cref="PairSlotCondition"/> takes it.</param>
+    /// <returns>The cases the slot exists in.</returns>
+    internal SlotPresence PairSlotCases(BoundType layer, ref UseScope use, in CallableInstance comparison)
+    {
+        if (!TryPairLayer(layer, out var whole, out _))
+        {
+            return SlotPresence.Every;
+        }
+
+        if (!this.clausesBindable && !this.semanticsBound)
+        {
+            return SlotPresence.Unsettled;
+        }
+
+        var scope = AdmittedScope(whole.Symbol!, this.RelationScope(ref use, comparison));
+        var admitted = this.AdmittedSemantics(whole, scope);
+        return (admitted & SemanticsMask.Borrow) == 0 ? SlotPresence.Never : !PairBinder.MixesBorrow(admitted) ? SlotPresence.Every
+            : this.clausesBindable || this.NoSupplyReaches(scope) ? SlotPresence.Some : SlotPresence.Unsettled;
+    }
+
     /// <summary>Gets the outer Origin a Type stores at a use and the Semantics case it is stored in (SPEC 8.1.2, 15.6.5): a pair layer's
     /// slot, the implicit <c>o</c> of an original <c>s/T</c> included, in its binder's borrow cases (<see cref="PairSlotCondition"/>), and
     /// any other Type's written Origin in every case.</summary>
     /// <param name="type">A Type, such as a pattern's layer or its substitution at a use.</param>
     /// <param name="use">The use whose binders give the condition's bits.</param>
-    /// <param name="condition">The Semantics case of the storage, 0 for every case.</param>
+    /// <param name="condition">The Semantics case of the storage, None for every case.</param>
     /// <param name="comparison">The comparison the relation belongs to, as <see cref="PairSlotCondition"/> takes it; every caller states it.</param>
     /// <returns>The stored outer Origin, or null when no case stores one.</returns>
-    internal BoundOrigin? StoredSlot(BoundType type, ref UseScope use, out ulong condition, in CallableInstance comparison)
+    internal BoundOrigin? StoredSlot(BoundType type, ref UseScope use, out BorrowPattern condition, in CallableInstance comparison)
     {
-        condition = 0;
+        condition = BorrowPattern.None;
         if (!type.ContainsPairLayer)
         {
             return type.Origin;
@@ -245,12 +392,12 @@ public sealed partial class Binding
     /// <summary>Gets the layer a Type forms for well-formedness at a use (SPEC 15.6.1, 8.1.2, 15.6.5), whose target's stored Origins
     /// outlive its outer Origin: a safe borrow or a Slice in every case, and a pair layer within its stored slot (<see cref="StoredSlot"/>)
     /// in its binder's borrow cases. The condition is the raw <see cref="PairSlotCondition"/>: each consumer applies its own contract to
-    /// <see cref="ulong.MaxValue"/>.</summary>
+    /// <see cref="BorrowPattern.All"/>.</summary>
     /// <param name="type">A Type.</param>
     /// <param name="use">The use whose binders give the condition's bits.</param>
     /// <param name="comparison">The comparison the relation belongs to, as <see cref="StoredSlot"/> takes it; every caller states it.</param>
     /// <returns>The layer's target, its outer Origin and the Semantics case it exists in, or null when no case forms a layer.</returns>
-    internal (BoundType Target, BoundOrigin Outer, ulong Condition)? WellFormedLayer(BoundType type, ref UseScope use, in CallableInstance comparison)
+    internal (BoundType Target, BoundOrigin Outer, BorrowPattern Condition)? WellFormedLayer(BoundType type, ref UseScope use, in CallableInstance comparison)
     {
         BoundType target;
         if (IsBorrow(type.Semantics) || type.Kind == BoundTypeKind.Slice)
@@ -350,7 +497,9 @@ public sealed partial class Binding
     // PairBinder.Collect.
     internal void PairBinders(Koto entry, List<PairBinder> binders) => this.PairBinders(this.ConstraintScope(entry), binders);
 
-    // The pair binders in scope of a constraint scope, outer to inner in slot order, each with its admitted set (PairBinder.Collect).
+    // The pair binders in scope of a constraint scope, outer to inner in slot order, each with its admitted set and its number
+    // (PairBinder.Collect). The count is the numbering's one owner and the one caller of BorrowPattern.Of(int): the n-th binder whose set in
+    // its own declaring scope mixes (PairBinder.MixesBorrow) is Of(n) below 64 and All from the 65th on (no number), one that does not mix None.
     internal void PairBinders(BindingScope scope, List<PairBinder> binders)
     {
         binders.Clear();
@@ -376,21 +525,38 @@ public sealed partial class Binding
                     at++;
                 }
 
-                binders.Insert(at, new(symbol, this.AdmittedSemantics(whole, scope)));
+                binders.Insert(at, new(symbol, this.AdmittedSemantics(whole, scope), BorrowPattern.None));
                 count++;
             }
         }
+
+        var number = 0;
+        for (var i = 0; i < binders.Count; i++)
+        {
+            var (target, admitted) = (binders[i].Target, binders[i].Admitted);
+            var declared = ReferenceEquals(target.Scope, scope) ? admitted : this.AdmittedSemantics(target.WholeType!, target.Scope);
+            binders[i] = binders[i] with
+            {
+                Bit = !PairBinder.MixesBorrow(declared) ? BorrowPattern.None : number < 64 ? BorrowPattern.Of(number++) : BorrowPattern.All,
+            };
+        }
     }
 
-    // The case with every pair binder in scope of `entry` a borrow, one bit per binder in PairBinders' order (every bit from 64 on): a
-    // Condition of `entry`'s numbering is within it, and its complement in it is a case's borrows.
-    internal ulong PairBinderMask(Koto entry)
+    // The case with every pair binder in scope of `entry` a borrow, the join of their numbers (PairBinder.Bit; All with a binder that has
+    // none): a Condition at `entry` is within it, and a case of its binders is too (a request is clipped to it once where it enters).
+    internal BorrowPattern EveryBorrow(Koto entry)
     {
         var binders = this.RentBinders();
         try
         {
             this.PairBinders(entry, binders);
-            return binders.Count >= 64 ? ulong.MaxValue : (1UL << binders.Count) - 1;
+            var every = BorrowPattern.None;
+            for (var i = 0; i < binders.Count; i++)
+            {
+                every |= binders[i].Bit;
+            }
+
+            return every;
         }
         finally
         {
@@ -399,59 +565,164 @@ public sealed partial class Binding
     }
 
     // The condition of a relation required where a slot exists: a binder without a bit is judged in every case.
-    private static ulong RequiredCondition(ulong? condition) => condition is { } value && value != ulong.MaxValue ? value : 0;
+    private static BorrowPattern RequiredCondition(BorrowPattern? condition) => condition is { } value && value != BorrowPattern.All ? value : BorrowPattern.None;
 
-    private static int BodyBinder(List<PairBinder> binders, BindingSymbol target)
+    // A Condition or a case (the pair binders in scope of `use`) in `body`'s binders, MirBody.Binders' order: one numbering in every scope
+    // (PairBinder.Bit), so it is returned as is after its contract test, within the case with every binder of the body's root a borrow (a
+    // prefix of the use's list, outer scopes first). A row with no body root (a header's, or one stamped Declarations: a body's per-call row,
+    // or the declaration judge's own re-formed row) is tested against its use's binders. A binder outside the body is a broken contract.
+    private BorrowPattern InBody(BorrowPattern condition, Koto use, ExecutableBody body)
     {
-        for (var i = 0; i < binders.Count; i++)
+        if (condition.IsNone)
         {
-            if (ReferenceEquals(binders[i].Target, target))
-            {
-                return i;
-            }
+            return condition;
         }
 
-        return -1;
+        if (!condition.Less(this.EveryBorrow(this.BodyRoot(body) ?? use)).IsNone)
+        {
+            this.BrokenContract(use);
+        }
+
+        return condition;
     }
 
-    // A Condition (bits of the pair binders in scope of `use`, PairBinders' order) renumbered to `body`'s binders, MirBody.Binders'
-    // order: its root's, a prefix of the use's list (outer scopes first). A row with no body root (a header's, or one stamped
-    // Declarations: a body's per-call row, or the declaration judge's own re-formed row) is numbered by its use's binders, as the
-    // declaration judge and the region rows it writes read it. A binder outside the body is a broken contract.
-    private ulong BodyCaseMask(ulong condition, Koto use, ExecutableBody body)
+    // The Origins a Type stores at a use (OwnedOrigins, SPEC 15.2.3, 8.1.2), by StoredMeet's one walk under its own query: the meet of
+    // those every Semantics case holds (null where none), each pair slot that only its binder's borrow cases hold going to `slots` with
+    // those cases. Its readers: OwnedImage, and an identity premise's forward edges per case (AddConstraintPremises).
+    private BoundOrigin? StoredMeetAt(BoundType type, Koto use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
     {
-        if (condition == 0)
-        {
-            return 0;
-        }
-
-        var useBinders = this.RentBinders();
-        var bodyBinders = this.RentBinders();
+        var at = new UseScope(use);
+        var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            this.PairBinders(use, useBinders);
-            this.PairBinders(this.BodyRoot(body) ?? use, bodyBinders);
-            var mask = 0UL;
-            for (var bits = condition; bits != 0; bits &= bits - 1)
-            {
-                var bit = System.Numerics.BitOperations.TrailingZeroCount(bits);
-                var at = bit < useBinders.Count ? BodyBinder(bodyBinders, useBinders[bit].Target) : -1;
-                if (at < 0)
-                {
-                    this.BrokenContract(use);
-                    continue;
-                }
-
-                mask |= 1UL << at;
-            }
-
-            return mask;
+            return this.StoredMeet(type, ref at, ref slots, query);
         }
         finally
         {
-            this.ReturnBinders(bodyBinders);
-            this.ReturnBinders(useBinders);
+            this.visitedParts.End(query);
         }
+    }
+
+    // The Origins a Type stores (OwnedOrigins, SPEC 15.2.3), by the steps every stored walk reads: its stored slot, its owned atom, its
+    // Origin arguments and its parts. A pair slot that only its binder's borrow cases hold (RequiredCondition: neither every case nor a
+    // binder the use does not number) goes to `slots` with those cases, made at the first (SPEC 8.1.1, 8.1.2, 15.6.1: `o` is absent in
+    // the others); the rest are met, null when none. Its one caller is StoredMeetAt. Each distinct part is met once per `query`
+    // (DECISIONS BU-19): a revisit meets the same Origins again, and states the same slots twice.
+    private BoundOrigin? StoredMeet(BoundType type, ref UseScope use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots, uint query)
+    {
+        var meet = this.StoredSlot(type, ref use, out var slot, default);
+        if (meet is not null && RequiredCondition(slot) is { IsNone: false } cases)
+        {
+            (slots ??= new(1)).Add((meet, cases));
+            meet = null;
+        }
+
+        if (this.OwnedOrigin(type) is { } owned)
+        {
+            meet = meet is null ? owned : this.Meet(meet, owned);
+        }
+
+        for (var i = 0; i < type.OriginArguments.Count; i++)
+        {
+            meet = meet is null ? type.OriginArguments[i] : this.Meet(meet, type.OriginArguments[i]);
+        }
+
+        for (var i = 0; i < PartCount(type); i++)
+        {
+            if (Part(type, i) is var next && this.FirstVisit(next, query) && this.StoredMeet(next, ref use, ref slots, query) is { } part)
+            {
+                meet = meet is null ? part : this.Meet(meet, part);
+            }
+        }
+
+        return meet;
+    }
+
+    // SPEC 15.6.5, 8.15.2 (O-757 (A)): a formation row's Semantics cases at an occurrence of its Type, in the use's binders. Its Condition
+    // names pair binders of its declaration (their Bits at its own layer, `row.Syntax`); the Type argument each binder has at the
+    // occurrence (Selecting) selects them: a pair layer that binder's Bit at `use` (PairSlotCondition: All for one the use does not
+    // number, which a premise never uses and a bound never reads), and any other Type every case where it takes a borrow (TakesBorrow). A
+    // binder the Type's schema does not list keeps no bit. Null where an argument selects no borrow case, so the row never applies. A
+    // declared clause holds in every case (None).
+    private BorrowPattern? FormationCase(BoundType type, in OriginRelation row, Koto use)
+    {
+        if (row.Condition.IsNone)
+        {
+            return BorrowPattern.None;
+        }
+
+        var schema = type.Symbol!.Schema!;
+        var binders = this.RentBinders();
+        try
+        {
+            this.PairBinders(row.Syntax, binders);
+            var condition = BorrowPattern.None;
+            for (var i = 0; i < binders.Count; i++)
+            {
+                var ordinal = binders[i].Bit.IsNone || !binders[i].Bit.PresentIn(row.Condition) ? -1 : PairOrdinal(schema, binders[i].Target.WholeType!);
+                if (ordinal < 0)
+                {
+                    continue;
+                }
+
+                var argument = Selecting(schema, ordinal, type);
+                var at = new UseScope(use);
+                BorrowPattern? slot = TryPairLayer(argument, out _, out _) ? this.PairSlotCondition(argument, ref at, default) : this.TakesBorrow(argument) ? BorrowPattern.None : null;
+                if (slot is not { } bit || bit == BorrowPattern.All)
+                {
+                    return slot; // No borrow case, or a binder the use does not number (PairSlotCondition's contract).
+                }
+
+                condition |= bit;
+            }
+
+            return condition;
+        }
+        finally
+        {
+            this.ReturnBinders(binders);
+        }
+    }
+
+    // W (PairSlotCases; DECISIONS R7-M372, removed at R7-D2 d3 with clausesBindable): a mixing admitted set read during clause binding
+    // is final only where no premise bound after the Semantics premises can narrow it, a whitelist over the scopes AdmittedSemantics reads
+    // from `scope`: none is a Contract's (its inherited Constraints, SPEC 8.4.3), and no clause of their lists (a function's, a
+    // Container's, a conditional conformance's premises) names a non-intrinsic Contract (a Contract premise's supply, SPEC 8.3.2, O-784
+    // (A)), read in the clause order's NamesContract row whatever the clause's binding state. A missing row reads as naming no Contract,
+    // the whitelist's permissive side, and no clause that can supply lacks one: the sweep decides every clause of these lists before
+    // semanticsBound is set, except a recovery clause (BindConstraintClause binds it as an Error fact, which supplies nothing) and a
+    // premise that is no IsKoto (invalid; it supplies nothing).
+    private bool NoSupplyReaches(BindingScope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current.Owner is ContractKoto)
+            {
+                return false;
+            }
+
+            foreach (var premise in ConditionalPremises(current.Owner) is { } premises ? premises.Operands : [])
+            {
+                if (NamesRow(premise))
+                {
+                    return false;
+                }
+            }
+
+            var clauses = ClauseList(current.Owner);
+            for (var i = 0; i < clauses.Count; i++)
+            {
+                if (NamesRow(clauses[i]))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+
+        bool NamesRow(Koto clause)
+            => clause is IsKoto written && this.deferredConstraints.TryGetValue(written, out var order) && (order & ClauseOrder.NamesContract) != 0;
     }
 
     private List<PairBinder> RentBinders()
@@ -502,7 +773,7 @@ public sealed partial class Binding
 
     /// <summary>Binds the outer Origin <c>o</c> of a pair through its Type argument in the column the one pass picks for its slot
     /// (SPEC 8.1.1, 8.1.2, 15.6.4; <c>CallSubstitution.Slot</c>, R7-M153): the outer Origin of a borrow binding, nothing for a value
-    /// binding (static, the identity of a meet, which no exclusive slot accepts), and the outer-Origin slot of an abstract binding.</summary>
+    /// binding (static, the identity of a meet), and the outer-Origin slot of an abstract binding.</summary>
     /// <param name="origin">An Origin atom.</param>
     /// <param name="substitution">The substitution.</param>
     /// <returns>The image, or null when <paramref name="origin"/> is no <c>o</c> of the binder owning that column or the column does not
@@ -614,24 +885,9 @@ public sealed partial class Binding
 
         public readonly ReadOnlySpan<PairCase> Current => this.assignment.AsSpan(0, this.resolved);
 
-        // The binders that are borrows in the current case, by their bits in PairBinders' numbering, a Condition's (PairSlotCondition), so
-        // an entry of Condition c is present in the case where RegionEntry.PresentIn(c, Borrows) holds (G944; CheckCaseConstraints).
-        internal readonly ulong Borrows
-        {
-            get
-            {
-                var borrows = 0UL;
-                for (int b = 0, j = 0; b < this.binders.Count && j < this.resolved; b++)
-                {
-                    if (this.binders[b].Resolved)
-                    {
-                        borrows |= IsBorrow(this.assignment[j++].Semantics) && b < 64 ? 1UL << b : 0;
-                    }
-                }
-
-                return borrows;
-            }
-        }
+        // The binders that are borrows in the current case (PairBinder.Borrows), so an entry of Condition c is present in the case where
+        // c.PresentIn(Borrows) holds (G944; CheckCaseConstraints).
+        internal readonly BorrowPattern Borrows => PairBinder.Borrows(this.binders, this.Current);
 
         public readonly ResolvedCases GetEnumerator() => this;
 

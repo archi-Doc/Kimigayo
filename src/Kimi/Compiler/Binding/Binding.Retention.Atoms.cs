@@ -17,17 +17,6 @@ public sealed partial class Binding
     // there (DECISIONS BU-66, A2): Value (a Tuple element, a Field, a Type argument), the input's sources joined; reused.
     private readonly List<(int Input, RetentionKind? Kind)> retentionRawSources = new();
 
-    // Where an atom lies below its input's layers (RetentionAtom.Place, RetentionWalk): past a shared layer (Shared); in a Closure's
-    // environment, whose bindings' Types its body's captures wrote, not the walked signature (Captured, DECISIONS BU-108: no signature
-    // cap judges a layer there).
-    [Flags]
-    private enum RetentionPlace : byte
-    {
-        None = 0,
-        Shared = 1,
-        Captured = 2,
-    }
-
     // SPEC 15.8.2, 7.7.3 (DECISIONS R4-M148, Z4-M): a Closure contract's input 0, its call receiver: `R/Env during ρ`, R the `receiver`
     // the callee's Type admits (its one reader, TyCtxt.Retains, passes TyCtxt.ClosureReceiverIn of it: a view's case Type its case's),
     // Env the callee's Closure Type, whose environment the walk reads as the body sees it (TyCtxt.ClosureEnvironment), and ρ its receiver
@@ -52,11 +41,16 @@ public sealed partial class Binding
         => outer is { Kind: OriginKind.Projection, Slot: ClosureValueSlot, Binder: FunctionKoto receiver } &&
             ReferenceEquals(closure?.Symbol?.Declaration, receiver) ? receiver : null;
 
+    // SPEC 15.6.4 (O-838 (A)), 15.3.5 (T3, design 3.2): whether a position of an erased signature's result lies below an exclusive layer
+    // (`below`: one crossed at or above it) reached through no shared layer and outside a callable (the result walk's HiddenWritable,
+    // which AddErasedSignature starts true): what stands there may be the lending input's storage (RetentionAtom.Lent, LendRelations).
+    private static bool Lends(in RetentionAtom at, bool below) => below && at.HiddenWritable && at.Input == CallRetention.ResultOutput;
+
     // BU-225's one predicate at a layer (PLAN G963): whether a walk that meets `type` through no shared layer and outside a callable meets
     // what lies past it so: past a pair layer only where its binder admits an exclusive Semantics (IsInvariantLayer, BU-3); past no
     // callable Type, shared layer (SharedLayer) or raw layer whose step at its position (`step`) is Shared. The atom walk narrows
     // RetentionAtom.HiddenWritable by it (RetentionWalk, RetentionParts), and a handed callable's write test descends by it
-    // (WrittenThrough: Filled's Fill.Writes, Handed), so the storage a writer reaches is decided by one rule.
+    // (WriteWalk: HandedTypes), so the storage a writer reaches is decided by one rule.
     private bool HiddenWritableBelow(BoundType type, HoldStep step)
         => TryPairLayer(type, out _, out _) ? IsInvariantLayer(type, this, null, default)
             : !IsCallable(type) && !SharedLayer(type) && step != HoldStep.Shared;
@@ -66,7 +60,7 @@ public sealed partial class Binding
     // a new payload; an object's; a collection's elements) and a raw layer's pointee where FreshPast passes the layer (a fresh pointer
     // stating no Origin or `self` may address storage the call allocates); never past a borrow, whose referent is no storage
     // the call makes (none is valid during the borrow's Origin), a raw layer stating a borrow's Origin, a callable, or an erased or
-    // abstract part. WrittenThrough reads it for "writes a value of T"; HiddenWritableBelow is "writes what T hides".
+    // abstract part. WriteWalk reads it for "writes a value of T"; HiddenWritableBelow is "writes what T hides".
     private bool FreshBelow(BoundType type, in Hold entry)
         => this.FreshPast(type, entry.Step) && (this.ByValue(type, entry) || entry.Step == HoldStep.Own || (entry.Flags & HoldFlags.Raw) != 0);
 
@@ -126,11 +120,10 @@ public sealed partial class Binding
         var sources = this.retentionRawSources.Count;
         if (this.BorrowReferent(input, out var outer, out var exclusive) is { } referent)
         {
-            this.AddRetentionAtom(new(index, RetentionKind.Value, Writable: false, outer, null, null), callable: false);
-            var place = exclusive ? RetentionPlace.None : RetentionPlace.Shared;
+            this.AddRetentionAtom(new(index, RetentionKind.Value, Writable: false, outer, null, null, Signature: declared), callable: false);
             var written = Below(declared, declared is null ? null : this.BorrowReferent(declared, out _, out _));
-            var content = new RetentionAtom(index, RetentionKind.Content, exclusive, null, null, outer, place, written, HiddenWritable: exclusive);
-            var captured = content with { Place = place | RetentionPlace.Captured, Signature = Below(written, null) };
+            var content = new RetentionAtom(index, RetentionKind.Content, exclusive, null, null, outer, Shared: !exclusive, written, HiddenWritable: exclusive);
+            var captured = content with { Signature = Below(written, null) };
             var variance = exclusive ? OriginVariance.Invariant : OriginVariance.Covariant;
             if (ReceiverClosure(outer, referent) is { } receiver)
             {
@@ -207,13 +200,14 @@ public sealed partial class Binding
                 Writable = (here.Writable && this.FreshPast(type, default)) || (at.Writable && exclusive), Layer = slot ?? at.Layer, Signature = written,
                 HiddenWritable = at.HiddenWritable && this.HiddenWritableBelow(type, default),
             };
+            below = below with { Lent = Lends(below, at.Lent || exclusive) };
             this.RetentionWalk(target, below, inner, callable);
             return;
         }
 
         if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
-            this.retentionAtoms.Add(here with { Carrier = type, Signature = null });
+            this.retentionAtoms.Add(here with { Carrier = type, Signature = null, Own = Hides(here.Signature) });
         }
 
         this.AddRetentionAtom(here with { Origin = type.Origin }, callable);
@@ -235,10 +229,11 @@ public sealed partial class Binding
     // of its value (StoredRawSources).
     private void RetentionParts(BoundType type, RetentionAtom at, OriginVariance variance, bool callable)
     {
-        at = type.Kind == BoundTypeKind.Closure ? at with { Place = at.Place | RetentionPlace.Captured, Signature = Below(at.Signature, null) } : at;
+        at = type.Kind == BoundTypeKind.Closure ? at with { Signature = Below(at.Signature, null) } : at;
         type = type.Kind == BoundTypeKind.Closure ? this.ClosureEnvironment(type) : type;
         var writable = at.Writable && variance == OriginVariance.Invariant;
-        var layer = this.BorrowReferent(type, out var outer, out _) is not null ? outer ?? at.Layer : at.Layer;
+        var borrow = this.BorrowReferent(type, out var outer, out var exclusive) is not null;
+        var layer = borrow ? outer ?? at.Layer : at.Layer;
         var inside = callable || IsCallable(type);
         var shared = SharedLayer(type);
         if (type is { IsPointer: true } && !inside)
@@ -254,12 +249,13 @@ public sealed partial class Binding
         var past = at.Shared || shared;
         var below = at with
         {
-            Layer = layer, Writable = !inside && ((at.Writable && !shared) || (writable && this.FreshPast(type, default))), Place = past ? at.Place | RetentionPlace.Shared : at.Place,
+            Layer = layer, Writable = !inside && ((at.Writable && !shared) || (writable && this.FreshPast(type, default))), Shared = past,
             HiddenWritable = at.HiddenWritable && !callable && !at.Shared && this.HiddenWritableBelow(type, default),
         };
+        below = below with { Lent = Lends(below, at.Lent || (borrow && exclusive)) };
         for (var i = 0; i < type.Components.Count; i++)
         {
-            var component = below with { Signature = Below(at.Signature, DeclaredComponent(at.Signature, type, i)) };
+            var component = below with { Signature = Below(at.Signature, this.DeclaredComponent(at.Signature, type, i)) };
             this.RetentionWalk(this.RetentionType(type.Components[i]), component, ComposeVariance(variance, ComponentVariance(type, i, this, null, default)), inside);
         }
 
@@ -339,24 +335,21 @@ public sealed partial class Binding
     {
         if (atom.Origin is { } origin && !(callable && origin is { Kind: OriginKind.Input, Binder: FunctionTypeKoto }))
         {
-            this.retentionAtoms.Add(atom with { Signature = null }); // A position's declared counterpart is no part of its atom.
+            this.retentionAtoms.Add(atom with { Signature = null, Own = Hides(atom.Signature) }); // A position's declared counterpart is no part of its atom.
         }
     }
 
     // An Origin atom or a carrier of an input or of the result (CallRetention.ResultOutput): the kind it gives the input (none for a raw input's own
     // layer's Origin, RetentionInput), whether it is writable storage of the input (RetentionWalk), the Origin of the nearest borrow,
-    // Slice or pair layer above it, which a carrier's hidden Origins outlive (SPEC 15.6.1), and where it lies (RetentionPlace); while the
-    // walk carries it, the walked signature's declared Type at its position (Signature, as StorageAt's; DECISIONS BU-113; no atom keeps it),
+    // Slice or pair layer above it, which a carrier's hidden Origins outlive (SPEC 15.6.1), and whether it lies past a shared layer (Shared);
+    // while the walk carries it, the walked signature's declared Type at its position (Signature, as StorageAt's; DECISIONS BU-113; no atom keeps it),
     // and whether the walk met it through no shared layer and outside a callable (HiddenWritable, PLAN G963, BU-225: narrowed at each
     // layer by HiddenWritableBelow, false past a shared borrow or handle, a raw layer stepping Shared or a pair layer admitting no
     // exclusive case, and inside a callable Type; the condition on which the storage walk enters a state, StorageAt.HiddenWritable), which
-    // says for a carrier that what its instances hide is written.
+    // says for a carrier that what its instances hide is written (for an erased signature's result: lent). `Own`: it lies in the binding of
+    // an abstract Type of the callee's own declaration (Hides), set on a kept atom; JoinLent's test, for an erased callee with a declaration.
+    // `Lent`: an erased signature's result atom below an exclusive layer reached through no shared layer (Lends; LendRelations).
     private readonly record struct RetentionAtom(
-        int Input, RetentionKind? Kind, bool Writable, BoundOrigin? Origin, BoundType? Carrier, BoundOrigin? Layer, RetentionPlace Place = RetentionPlace.None,
-        BoundType? Signature = null, bool HiddenWritable = false)
-    {
-        public bool Shared => (this.Place & RetentionPlace.Shared) != 0;
-
-        public bool Captured => (this.Place & RetentionPlace.Captured) != 0;
-    }
+        int Input, RetentionKind? Kind, bool Writable, BoundOrigin? Origin, BoundType? Carrier, BoundOrigin? Layer, bool Shared = false,
+        BoundType? Signature = null, bool HiddenWritable = false, bool Own = false, bool Lent = false);
 }

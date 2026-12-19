@@ -9,9 +9,11 @@
 // receiving Type's Origins are Fixed, an Inferred one where every class of the run's views makes it equal to a Fixed one
 // (MirOrigins.Causes.cs, R4-M132; PLAN G824).
 // - Inputs: a validated body and the views A1 and A2 completed (MirDropTable.ViewsOf); MirCases (a view's borrow binders and case Types);
-//   MirSteps (a Ref's classed steps); the C1-F4 view (TyCtxt.OriginRows, OriginAtom, MeetAtom, MeetOperand, an atom's part, whether
-//   it is an enclosing body's call region, and an enclosing body's local region's solved value, OriginAtomEntry.Value: Binding's
-//   RegionValue, BU-127 and the owner's O-422 (a)), keyed by MirDefKey.Body, its
+//   MirSteps (a Ref's classed steps); the C1-F4 view (TyCtxt.OriginRows, OriginAtom, MeetAtom, ReadMeet, MeetOperand, the operands of a
+//   held Origin, a value in a class, HeldOperands and HeldOperand, interned by HeldAtom, an atom's part,
+//   whether it is an enclosing body's call region, and an atom's kind and value in a class, TyCtxt.ClassKind, for an atom read by value:
+//   Binding's Table.At over the class's case set, BU-127, the owner's O-422 (a), RS-6b rule 7; the binders those values and
+//   the body's premises depend on, TyCtxt.ValueBinders, RS-6b rule 1), keyed by MirDefKey.Body, its
 //   fixed-fixed oracles (TyCtxt.UniversalRelations: the body's, and its layer's for the layer's part; a layer body's is its layer's,
 //   DECISIONS R7-M115); the view throws at a broken contract (DECISIONS BU-102); after Judge,
 //   its queries (Outlives, Fixed) re-form a class's edges from these (IndexClass).
@@ -21,22 +23,29 @@
 //   canonical atoms and the facts Relation (the edge's row, -1 for a containment edge) and Anchor (the first Ref whose Origin is the
 //   source); UnprovenOriginRelation_Kd (Ownership.UnprovenOrigin) where the oracle does not derive a chain or edge between fixed Origins,
 //   at its last edge's site with Reason (fixed source, fixed target, false), or (Longer, Shorter, true) for an Equality row failing both
-//   ways, and the fact Relation, where a failed fixed source with a solved value (off Direct's Equality row) is recorded as each failing
-//   operand of its value in the class's case (UniversalRelations.SplitValue), each read once per judgement, or as itself where that case
-//   has none (the nested-body limit reached through such an operand too; PLAN G492-a (ii), G1667);
+//   ways, and the fact Relation, where a failed fixed source with a value in the class (TyCtxt.ClassKind; off Direct's Equality row) is
+//   recorded as each failing operand of that value (UniversalRelations.SplitValue, TyCtxt.HeldOperand), each read once per judgement, or
+//   as itself where the class's case set has none (the nested-body limit reached through such an operand too; PLAN G492-a (ii), G1667);
 //   Unsupported_Kd (Ownership.Unsupported) in place of either record above at a failing chain with an end the view marks an enclosing
-//   body's call region (the nested-body limit), and at a limited region's binder where the oracle derives a source only by its limited
-//   case, unless a Binding failure there records it (UniversalRelations.Limits, Derives; RS-F1b), while a Dependent node, an end a Binding failure left Unbound, an unclassified Closure's
+//   body's call region (the nested-body limit), while a Dependent node, an end a Binding failure left Unbound, an unclassified Closure's
 //   pending atom (R4-M126 §2.5 (c)), an atom no row classes in an incomplete compilation (BU-102's placeholder) or an enclosing body's
 //   region with such a value, is never a source or a
 //   judged target, so only a chain through it is judged, between its ends (SPEC 23.1.2, R4-M118); OwnershipStorageLimit_Kd once at a
 //   body whose arena MirDataflow.Within refuses, through MirDataflow.StorageLimit with its arguments (G213), which the stratum then
 //   skips (D20).
 // - Invariants: no liveness, CFG order, Loan set or syntax is read; every Origin comes through the view, a row's ends by index and a Ref's
-//   or a dereferenced layer's through OriginAtom at the Ref's site, a meet's operands and a solved value's as the view holds them
-//   (MeetOperand); a chain's
-//   verdict does not depend on reachability; views whose active rows and containment edges are equal form one class, judged once, under
-//   the borrow binders all its views share (SPEC 15.6.5); a Ref's own Finite atom is Inferred in a class, for its judgment and queries,
+//   or a dereferenced layer's through OriginAtom at the Ref's site, a meet's operands as the view holds them (MeetOperand) and a value's
+//   by Binding's read of a held Origin (HeldOperand); a chain's
+//   verdict does not depend on reachability; views whose active rows, containment edges and borrows on the body's ValueBinders are equal
+//   form one class with the case set (B, F): the cases above B, the borrow binders all its views share, that agree with B on
+//   F = ValueBinders, as every view does (SPEC 15.6.5; RS-6b rules 1 and 2). A class reads its values over (B, F) (TyCtxt.ClassKind), and
+//   its oracle Closes follow the value edges read over, and stamped with, the class's own case set (B, F) (no edge is followed outside its
+//   set, rule 4), the premises in its cases and the absence of entries outside them (RS-6b c2a, M's rs-6b ruling 24), where it is the
+//   first class at its B in the oracle's Open or, for a region equated later, the class that equated it (Binding's walk is keyed by B: a
+//   later class at that B follows only the stamps it lies within, which can lose a V, never accept an I); a cover of the binders the
+//   values and premises depend on splits views that read the same ones,
+//   and each class stays exact, but for the one exception that a
+//   split class can gain a premise, so a record moves only toward SPEC; a Ref's own Finite atom is Inferred in a class, for its judgment and queries,
 //   exactly when each Ref whose own atom it is has a containment edge in the class and lacks one in some class of the body (a class whose
 //   views do not reach the Ref's statement has none), SPEC 15.6.5's Borrow reached through a borrow where the case decides the layer
 //   (Z19's rule (A), staged until PLAN's open issue for design (B)); an edge of the layer's part is judged with the layer's oracle
@@ -59,7 +68,7 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
     private readonly List<Pending> pending = []; // The problems Judge found, in order, with their class's views.
     private readonly List<ProblemFact> pendingFacts = [];
     private readonly MirReach reach = new(); // In a body with a case branch, the blocks the view being classified reaches.
-    private readonly ulong[] viewBorrows = new ulong[PairBinder.CaseBound]; // Per view: its borrow binders (Classify).
+    private readonly BorrowPattern[] viewBorrows = new BorrowPattern[PairBinder.CaseBound]; // Per view: its borrow binders (Classify).
     private MirStep[] walk = [];
     private Ref[] refs = []; // The body's Refs with an Origin outside every Inlined scope, in body order.
     private int[] blockOf = []; // In a body with a case branch, each statement's block.
@@ -76,11 +85,11 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
     private int rowWords;
     private long work; // The stratum's own work; the chains' is TyCtxt.OriginChains.Work.
     private ulong allViews;
+    private BorrowPattern valueBinders; // The body's ValueBinders: the class key beside rows and edges, and every class's F (Classify).
     private Binding.UniversalRelations? ownOracle; // The body's oracle and its layer's, opened on first use and disposed after Judge.
     private Binding.UniversalRelations? layerOracle;
     private bool layerFirst; // Whether the layer's oracle was opened first; premise environments are returned in reverse order.
     private MirBody body = null!;
-    private MirReport report = null!; // Judge's, which a query after it records into (Report; RS-F1b's retention limit).
     private ExecutableBody key;
     private Binding.OriginRowSet slice = null!;
 
@@ -102,7 +111,7 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
     /// <param name="report">The program's problems.</param>
     internal void Judge(MirBody body, long views, MirReport report)
     {
-        (this.body, this.report, this.classCount, this.containedCount, this.work, this.refCount, this.causeCount) = (body, report, 0, 0, 0, 0, 0);
+        (this.body, this.classCount, this.containedCount, this.work, this.refCount, this.causeCount) = (body, 0, 0, 0, 0, 0);
         this.chains.Work = 0;
         (this.edgesClass, this.pinnedClasses, this.pinnedNodes) = (-1, 0, 0);
         this.pending.Clear();
@@ -112,8 +121,38 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
             return;
         }
 
+        try
+        {
+            this.FormClasses(views);
+            for (var c = 0; c < this.classCount; c++)
+            {
+                if (!this.JudgeClass(c, report))
+                {
+                    break; // D20: the stratum skips a body over the limit.
+                }
+            }
+        }
+        finally
+        {
+            var (first, second) = this.layerFirst ? (this.layerOracle, this.ownOracle) : (this.ownOracle, this.layerOracle);
+            second?.Dispose();
+            first?.Dispose();
+            (this.ownOracle, this.layerOracle, this.layerFirst) = (null, null, false);
+        }
+
+        this.recorded.Clear();
+        this.Report(report);
+        this.IndexCauses();
+    }
+
+    // Forms the classes of the body's views. A body with more than one opens its oracle here, whose premises are half of the class key
+    // (ValueBinders); Judge's end disposes it.
+    private void FormClasses(long views)
+    {
+        var body = this.body;
         (this.key, this.allViews) = (body.Key.Body, MirCases.Every(body));
         this.slice = types.OriginRows(this.key);
+        this.valueBinders = types.ValueBinders(this.key, this.allViews > 1 ? this.Oracle(layer: false) : null);
         this.CollectRefs();
         this.rowWords = (this.slice.Rows.Count + 63) >> 6;
         if (body.CaseSwitches > 0)
@@ -138,37 +177,16 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
         }
 
         this.Reaching();
-        try
-        {
-            for (var c = 0; c < this.classCount; c++)
-            {
-                if (!this.JudgeClass(c, report))
-                {
-                    break; // D20: the stratum skips a body over the limit.
-                }
-            }
-        }
-        finally
-        {
-            var (first, second) = this.layerFirst ? (this.layerOracle, this.ownOracle) : (this.ownOracle, this.layerOracle);
-            second?.Dispose();
-            first?.Dispose();
-            (this.ownOracle, this.layerOracle, this.layerFirst) = (null, null, false);
-        }
-
-        this.recorded.Clear();
-        this.Report(0);
-        this.IndexCauses();
     }
 
-    // Adds the pending problems from `start` on to Judge's report with their facts, each one's index there in `recorded`.
-    private void Report(int start)
+    // Adds the pending problems to `report` with their facts, each one's index there in `recorded`.
+    private void Report(MirReport report)
     {
         var facts = CollectionsMarshal.AsSpan(this.pendingFacts);
-        foreach (var found in CollectionsMarshal.AsSpan(this.pending)[start..])
+        foreach (var found in CollectionsMarshal.AsSpan(this.pending))
         {
             var problem = new MirProblem(found.Code, found.Requirement, found.Subject, this.body.Ordinal, found.Views, found.Reason);
-            this.recorded.Add(this.report.Add(problem, facts.Slice(found.FactStart, found.FactCount)));
+            this.recorded.Add(report.Add(problem, facts.Slice(found.FactStart, found.FactCount)));
         }
     }
 
@@ -219,9 +237,12 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
         }
     }
 
-    // A view's class (2a0-D §6.2): its active rows (a row's case mask within the view's borrow binders) and its Refs' containment edges; a
-    // view equal to an earlier one joins that class, whose condition keeps the borrow binders every view of it has (SPEC 15.6.5).
-    private void Classify(long view, ulong borrows)
+    // A view's class (2a0-D §6.2): its active rows (a row's case mask within the view's borrow binders), its Refs' containment edges and its
+    // borrows on the body's ValueBinders (RS-6b rule 1); a view equal to an earlier one joins that class, whose condition keeps the borrow
+    // binders every view of it has (SPEC 15.6.5), so it agrees with each of them on ValueBinders (the class's F), the binders the values and
+    // the premises its view reads depend on. A premise that needs a borrow loses nothing there, since the view without the borrow proves the
+    // row too; one that needs a binder to be no borrow is followed only where every view of the class has that case (M's o757 ruling 47).
+    private void Classify(long view, BorrowPattern borrows)
     {
         this.viewBorrows[view] = borrows;
         var words = this.rowWords;
@@ -232,7 +253,7 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
         var rows = this.slice.Rows;
         for (var r = 0; r < rows.Count; r++)
         {
-            if ((rows[r].CaseMask & ~borrows) == 0)
+            if (rows[r].Condition.PresentIn(borrows))
             {
                 bits[r >> 6] |= 1UL << r;
             }
@@ -249,10 +270,12 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
         }
 
         var edges = this.contained.AsSpan(start, this.containedCount - start);
+        var valued = borrows & this.valueBinders;
         for (var c = 0; c < this.classCount; c++)
         {
             ref var known = ref this.classes[c];
-            if (this.rowBits.AsSpan(c * words, words).SequenceEqual(bits) && this.contained.AsSpan(known.Start, known.Count).SequenceEqual(edges))
+            if ((known.Borrows & this.valueBinders) == valued && this.rowBits.AsSpan(c * words, words).SequenceEqual(bits) &&
+                this.contained.AsSpan(known.Start, known.Count).SequenceEqual(edges))
             {
                 (known.Views, known.Borrows) = (known.Views | (1UL << (int)view), known.Borrows & borrows);
                 this.containedCount = start;
@@ -317,5 +340,5 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
     private readonly record struct ClassEdge(int Tail, int Head, SourceRef Site, int Row);
 
     // A class of views: their bits, the borrow binders they all share and its containment edges in `contained`.
-    private record struct Class(ulong Views, ulong Borrows, int Start, int Count);
+    private record struct Class(ulong Views, BorrowPattern Borrows, int Start, int Count);
 }

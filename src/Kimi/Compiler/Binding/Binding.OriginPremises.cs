@@ -16,6 +16,10 @@ public sealed partial class Binding
 
     // PLAN G778: the premise session, open while a judge that makes many requests runs (OpenPremiseSession).
     private readonly OriginPremiseSession premiseSession = new();
+
+    // PremisesProveStatic's published fact per signature (SourceRef.Written) and BindDeclarations run: the signature's entry with
+    // `static` marks it formed, each other entry is a declaration Origin its premises prove `static`.
+    private readonly HashSet<(SourceRef Signature, BoundOrigin Origin)> staticPremises = new();
     private int originPremiseDepth;
 
     // The retained premise storage between requests (PLAN G74 U5): the environments, a premise session's included, their largest node
@@ -38,21 +42,20 @@ public sealed partial class Binding
                     edges = Math.Max(edges, capacity.Edges);
                     retains |= environment.Closure.RetainsOrigins || environment.Resolved.Count != 0 || environment.Types.Count != 0 ||
                         environment.Results.Count != 0 || environment.Resolvers.Count != 0 || environment.Use is not null ||
-                        environment.Comparison.Expected is not null || environment.Shorter is not null;
+                        environment.Comparison.Expected is not null || environment.Shorter is not null || environment.Instance is not null;
                 }
             }
         }
     }
 
-    // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases
-    // `condition` (0: every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
+    // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases `cases`
+    // (CaseSet: a premise's Condition c as CaseSet(c, None), None every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
     // region bound's is its entry's, LocalRegionBound), but retention's edges (Binding.Retention.cs: its carrier, layer and
-    // erased-callable relations and AddRegionMeet's region values and meets), one case-free family until PLAN G1801's fix, whose 0 is no
-    // contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose `condition` is the
-    // binder that is no borrow in the edge's case) and retention's relations all write through it; the closure's own I3 edges, an anchor's
-    // and its stated Origin's in a body that carries the anchor, are its interning's (OriginPremiseClosure.Node).
-    private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, ulong condition)
-        => environment.Closure.AddEdge(longer, shorter, rule, condition);
+    // erased-callable relations, one case-free family until PLAN G1801's fix, and AddRegionMeet's, each pattern of the view in one graph
+    // until its removal condition), whose 0 is no contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose cases are CaseSet(None, j),
+    // those where its binder j is no borrow) and retention's relations all write through it.
+    private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, (BorrowPattern Fixed, BorrowPattern Free) cases)
+        => environment.Closure.AddEdge(longer, shorter, rule, cases);
 
     // SPEC 11.4, 11.5, 15.6.1: the getter whose result a computed or requirement Property's header is, reached from that header; a use
     // in the header has the getter's premises as its body does: its inputs' (R2) and its result's (R3, AssumedResult; PLAN G214).
@@ -81,27 +84,40 @@ public sealed partial class Binding
     // Whether a request is made in a Callable comparison, whose required signatures' premises it assumes (ExtractOriginPremises).
     private static bool InComparison(in CallableInstance comparison) => comparison.Expected is not null || comparison.Outer is not null;
 
+    // R5's region for `origin` at a request whose use is `use` (the one test of the premise graph's nodes).
+    private static BoundOrigin? LocalRegionOf(BoundOrigin? origin, Koto use, Koto? body)
+        => origin is { Kind: OriginKind.Inference, Binder: { } owner } region && DeclaringPart(owner) is { } declared &&
+            IsLocalRegion(region) && !IsWithin(use, declared) && ReferenceEquals(PremiseSignature(owner), body) ? region : null;
+
+    // SPEC 15.6.1, 15.3.3, 15.3.7, 8.15.1 (owner O-789 (P)): the Type a direct fact of a declaration's own where clause names, whose
+    // well-formedness is part of the declaration's public well-formedness: a Contract fact's reference Type, whose components are its
+    // arguments, or a Type identity's required Type; null for any other fact. A fact under `or` or `not` is none (8.2.3). Its readers: a
+    // function's premises (AddWherePremises) and each use's proof of them under its substitution (RequireWhereTypes).
+    private static BoundType? WhereType(BoundConstraint fact)
+        => fact is { Kind: ConstraintKind.Contract, Contract.Type: { } reference } ? reference : fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: { } required } ? required : null;
+
     // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.
-    // The structural instances of reflexivity, `static`, shared anchors and meets (I1-I4) answer first, an anchor only where `longer`'s
-    // anchors are top in `body` (AnchorsTopIn); in a body that carries it, and for an exclusive borrow's, the closure decides. Otherwise one
+    // The structural instances of reflexivity, `static` and meets (I1, I2, I4) answer first; an anchor's top reading in its own body (I3,
+    // AnchorsTopIn) is the closure's alone (OriginPremiseRule.Anchor), which a request excludes where it records no row. Otherwise one
     // environment collects the catalog's premises (OriginPremiseRule) as the edges of a finite graph over the Origin expressions they name,
-    // and a single closure from `shorter` decides the relation; its work is linear in the graph (OriginPremiseClosure). The closure
-    // follows no edge of the rule `excluded` (Target, which no edge carries, excludes none). `body` is the body the request is made in.
-    private bool EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, ulong condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
+    // and the closure from `shorter` decides the relation in each case that has `condition`'s borrows (OriginPremiseClosure.Entails); its
+    // work is linear in the graph. The closure reaches no node by a rule of `excluded`, as an edge or as a top seed (the empty set excludes
+    // none). `body` is the body the request is made in.
+    private OriginEntailment EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRules excluded = default)
     {
         if (AnchorsTopIn(longer, body) && OriginOutlives(longer, shorter))
         {
-            return true;
+            return OriginEntailment.Proven;
         }
 
         var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
         var environment = this.BeginRequest(use, body, comparison, shorter, longer) ??
             throw new InvalidOperationException($"The premise environment of `{longer} outlives {shorter}` is not ready: its construction depends on itself (PLAN G74).");
-        bool entailed;
+        OriginEntailment entailed;
         try
         {
             var closure = environment.Closure;
-            entailed = closure.Entails(closure.Node(longer, out _), closure.Node(shorter, out _), condition, excluded);
+            entailed = closure.Entails(closure.Node(longer, out _), closure.Node(shorter, out _), CaseSet(condition, BorrowPattern.None), excluded);
             this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
         }
         finally
@@ -109,36 +125,87 @@ public sealed partial class Binding
             this.EndRequest(environment);
         }
 
-        // SPEC 15.3.6, 15.6.1: in a comparison R5 depends on the request's shorter end (ExtractOriginPremises), so a meet there is judged
+        // SPEC 15.3.6, 15.6.1: in a comparison R5 depends on the request's shorter end (AddPlacePremises), so a meet there is judged
         // operand by operand: `(a and b) outlives c` needs `a outlives c` and `b outlives c`, and `x outlives a` proves
         // `x outlives (a and b)`.
-        if (entailed || !InComparison(comparison))
+        if (entailed == OriginEntailment.Proven || !InComparison(comparison))
         {
             return entailed;
         }
 
         if (longer.Kind == OriginKind.Intersection)
         {
-            for (var i = 0; i < longer.Operands.Count; i++)
+            entailed = OriginEntailment.Proven;
+            for (var i = 0; i < longer.Operands.Count && entailed != OriginEntailment.Unproven; i++)
             {
-                if (!this.EntailsOrigin(longer.Operands[i], shorter, use, body, comparison, condition, excluded))
+                entailed = Least(entailed, this.EntailsOrigin(longer.Operands[i], shorter, use, body, comparison, condition, excluded));
+            }
+
+            return entailed;
+        }
+
+        for (var i = 0; i < shorter.Operands.Count && entailed != OriginEntailment.Proven; i++)
+        {
+            var operand = this.EntailsOrigin(longer, shorter.Operands[i], use, body, comparison, condition, excluded);
+            entailed = operand > entailed ? operand : entailed;
+        }
+
+        return entailed;
+    }
+
+    // SPEC 15.2.2, 15.2.3 (PLAN G2080; DECISIONS R7-M312): whether the premises of the signature `use` is in prove the declaration Origin
+    // `origin` `static` in every Semantics case (`origin t outlives static`, and what their closure derives). A fact of those premises,
+    // published once per signature and BindDeclarations run where they are formed: one environment rented at the signature, the premises
+    // a request there has (its frames outward, ExtractOriginPremises; the result premise never set aside), closed once from `static`, each
+    // declaration Origin it reaches kept; where no premise of every case ends at `static` (OriginPremiseClosure.Bounded), none can be
+    // proven `static`, and the fact is empty without a closure. A read makes no proof request (DECISIONS R7-M120 F-1) and a signature's
+    // every read costs at most its one closure. The environment's body is the declaration frame (`default`), where every anchor is top
+    // (AnchorsTopIn), as in a declaration's own requests; a body's request reads an enclosing body's anchor as fixed instead (BU-303), and
+    // a signature's premises name such an anchor only in a Closure's carried binding (AddReceiverPremises; DECISIONS R7-M310). A signature
+    // whose header is being bound (its Origin declaration not completed, a Closure's header) has no fact yet; a read inside the fact's own
+    // formation finds the signature formed and none of its Origins yet. A read at a literal is its evaluating body's (EvaluatedAt).
+    private bool PremisesProveStatic(BoundOrigin origin, Koto use)
+    {
+        var signature = PremiseSignature(EvaluatedAt(use));
+        var key = SourceRef.Written(signature);
+        if (key == default || ReferenceEquals(signature, this.closureHeader) || this.originDeclarations.GetValueOrDefault(signature!) is { Completed: false })
+        {
+            return false;
+        }
+
+        if (!this.staticPremises.Contains((key, BoundOrigin.Static)) && this.RentPremises(signature!, default) is { } environment)
+        {
+            var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
+            this.staticPremises.Add((key, BoundOrigin.Static));
+            try
+            {
+                var closure = environment.Closure;
+                this.CollectOriginResolvers(environment);
+                this.ExtractOriginPremises(environment, signature);
+                this.OriginProofMetrics?.Construction(closure.EdgeCount, true);
+                if (!closure.TryNode(BoundOrigin.Static, out var target) || !closure.Bounded(target))
                 {
                     return false;
                 }
+
+                closure.Close(target, -1, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
+                this.OriginProofMetrics?.StaticPremise(closure);
+                for (var i = 0; i < closure.LastWork.Insertions; i++)
+                {
+                    if (closure.Origin(closure.ReachedNode(i)) is { Kind: OriginKind.Parameter or OriginKind.Input } reached)
+                    {
+                        this.staticPremises.Add((key, reached));
+                    }
+                }
             }
-
-            return true;
-        }
-
-        for (var i = 0; i < shorter.Operands.Count; i++)
-        {
-            if (this.EntailsOrigin(longer, shorter.Operands[i], use, body, comparison, condition, excluded))
+            finally
             {
-                return true;
+                this.ReturnPremises(environment);
             }
         }
 
-        return false;
+        return this.staticPremises.Contains((key, origin));
     }
 
     // PLAN G778: the anchor of a request at `use`, below which its environment reads nothing: the child on the use's path of the
@@ -180,9 +247,9 @@ public sealed partial class Binding
     // (PremiseAnchor), or in a Callable comparison of its use and comparison, built on first use and rebuilt in place after a change of
     // Origin state; reused at an unchanged one, it finds the region graph unchanged (RegionVersion), else InternalInvariant without
     // recovery (DECISIONS R7-M120 F-1). Any other request rents the next nesting level's environment (null beyond
-    // MaxOriginPremiseDepth). An environment is built as its base, the premises at its use (ExtractOriginPremises, with no request's
-    // shorter end), then takes the request's endpoints and R5 over what they add (AddPlacePremises), its construction nested at depth 1
-    // either way. EndRequest ends the request; in a comparison it restores the base, since R5 there starts from each request's own
+    // MaxOriginPremiseDepth). An environment is built as its base, the premises at its use (ExtractOriginPremises) with R5 over them and no
+    // request's shorter end, then takes the request's endpoints and R5 over what they add (AddPlacePremises), its construction nested at
+    // depth 1 either way. EndRequest ends the request; in a comparison it restores the base, since R5 there starts from each request's own
     // shorter end (PLAN G491's (b)). The graph records `body`, the body the request is made in, and a session environment built for
     // another body is rebuilt.
     private OriginPremiseEnvironment? BeginRequest(Koto use, ExecutableBody body, in CallableInstance comparison, BoundOrigin shorter, BoundOrigin? longer)
@@ -192,7 +259,7 @@ public sealed partial class Binding
         if (this.premiseSession.Open && this.originPremiseDepth == 0)
         {
             var at = InComparison(comparison) ? use : this.PremiseAnchor(use);
-            environment = this.premiseSession.Environment(at, this.resultPremiseExcluded, comparison);
+            environment = this.premiseSession.Environment(at, comparison);
             this.originPremiseDepth++;
             built = environment.Use is null || environment.Version != this.originStateVersion || environment.Closure.Body != body;
             if (built)
@@ -222,6 +289,7 @@ public sealed partial class Binding
             environment.Comparison = comparison;
             this.CollectOriginResolvers(environment);
             this.ExtractOriginPremises(environment, environment.Use);
+            this.AddPlacePremises(environment, 0);
             environment.Base = closure.Mark;
         }
 
@@ -252,6 +320,7 @@ public sealed partial class Binding
         {
             environment.Closure.Truncate(environment.Base, environment.Places);
             environment.Places.Clear();
+            environment.Projections = environment.Base.Nodes;
         }
 
         environment.Shorter = null;
@@ -261,6 +330,23 @@ public sealed partial class Binding
     // Whether a request can rent the next nesting level's environment now (RentPremises' condition), asked before a request by a reader
     // that answers Provisional instead of failing where the construction would depend on itself (Binding.TypeIdentity's Origin attribute).
     private bool OriginPremisesAvailable => this.originPremiseDepth < MaxOriginPremiseDepth;
+
+    // SPEC 15.6.5 (RS-6b's Binders column, M's rs-6b ruling 11): the binders a request's answer at `use` in `body` may vary by, those the
+    // premises visible there (ExtractOriginPremises, BeginRequest's base) hold in some cases only (OriginPremiseClosure.Cases); a request's
+    // own endpoints add R5's place premises, which hold in every case. All where no environment can be rented now.
+    private BorrowPattern PremiseCases(Koto use, ExecutableBody body)
+    {
+        if (this.RentPremises(use, body) is not { } environment)
+        {
+            return BorrowPattern.All;
+        }
+
+        this.CollectOriginResolvers(environment);
+        this.ExtractOriginPremises(environment, use);
+        var cases = environment.Closure.Cases;
+        this.ReturnPremises(environment);
+        return cases;
+    }
 
     // The environment of the next nesting level for a request at `use` in `body`, returned with ReturnPremises; null beyond
     // MaxOriginPremiseDepth, where the request's construction depends on itself and the requester fails. A session request's
@@ -310,9 +396,18 @@ public sealed partial class Binding
     // Whether CollectOriginResolvers may read a declaration at `node`.
     private bool ResolvesAt(Koto node) => this.originDeclarations.ContainsKey(node) || this.initializerOrigins.ContainsKey(node);
 
-    // A premise endpoint's node: the endpoint resolved at the use (I5 resolves `==` substitutions before proof), once per endpoint.
+    // A premise endpoint's node: the endpoint resolved at the use (I5 resolves `==` substitutions before proof), once per endpoint; in a
+    // walk read under a held instance (ExtractHeldPremises), the endpoint's image under that instance first, a projection's atom
+    // (OwnedOrigin) that of its Type's image, or `static`, a premise without content, where the Type has none; in a Callable comparison as
+    // its ends are read (EqualValue), so a premise and a request that name one slot name one node.
     private int PremiseNode(OriginPremiseEnvironment environment, BoundOrigin origin)
     {
+        if (environment.Instance is { Symbol: { } held } instance)
+        {
+            origin = origin.Projection is { } owned ? this.StoredType(owned, instance) is { } image ? this.ProjectionAtom(image) : BoundOrigin.Static
+                : this.SubstituteStoredOrigin(origin, held.Declaration, (BoundOrigin[])instance.OriginArguments);
+        }
+
         if (!environment.Resolved.TryGetValue(origin, out var resolved))
         {
             resolved = origin;
@@ -321,35 +416,221 @@ public sealed partial class Binding
                 resolved = this.ResolveOrigin(resolved, environment.Resolvers[i]);
             }
 
+            resolved = InComparison(environment.Comparison) ? this.EqualValue(resolved, environment.Use, BorrowPattern.None) : resolved;
             environment.Resolved.Add(origin, resolved);
         }
 
         return environment.Closure.Node(resolved, out _);
     }
 
-    private void AddPremise(OriginPremiseEnvironment environment, BoundOrigin longer, BoundOrigin shorter, bool equality, OriginPremiseRule rule)
+    // SPEC 15.2.3, 8.3.2, 8.2.3 (PLAN G2134; DECISIONS R7-M422; o757 ruling 38, O-789 (P)): the Origin premises the Constraints in scope
+    // supply, the one producer of their edges, each a premise of A's declaring scope (R1). `A is K` whose Contract is Owned or implies it
+    // (BoundContract.ImpliesOwned): every Origin of OwnedOrigins(A) is `static`, so A's owned atom outlives `static`. `A is K` whose Contract
+    // declares or inherits an associated Type (15.2.3's second implication; owner O-830 (A); PLAN G2452): each Origin the bound reference
+    // stores, its Type arguments' and its own Origin arguments, enclosing declarations' included, outlives A's atom. A Type identity
+    // `A is Y` (A abstract; o757 ruling 40, design-2b-cs 1.2): OwnedOrigins(A) is OwnedOrigins(Y), so A's atom outlives the meet of what Y
+    // stores, exactly per Semantics case (IdentityPremises), and each Origin Y stores outlives A's atom in its cases (AddStoredPremises);
+    // both sides of a fact are read, so neither member a request names decides.
+    // Each edge comes from a fact the scope supplies, never from a proof: a positive, top-level fact among the facts of each Constraint
+    // scope from `from` outward, stated or supplied by ExpandScopeContractPremises and AddContractPremises (a Contract premise's own
+    // premises and ancestors, an associated requirement, a Contract scope's own `Self is Owned`). Nothing here asks the judge: a requirement
+    // is not evidence for its own satisfaction (the owner's O-792, O-793), and a fact under `or`, `not` or a Semantics case is no premise. A
+    // failed fact is read too: it has its own record (FailPremise). Every closure built from the environment (a request's, a body's oracle)
+    // holds the edges, and an atom's node exists because a premise names it. A walk under a held instance adds none: its frames' Types are
+    // the instance's arguments, whose facts are the use's own (ExtractHeldPremises).
+    // SPEC 15.6.4 (o757 2c-R; PLAN G2278): `types` is the call's substitution where a retention reads a callee's own scopes (Retains,
+    // RetainsErased), null where the scopes are read as written: each fact's Types are instantiated as the callee's inputs are (TyCtxt.Apply,
+    // its own Origins kept), and an abstract side's atom by what its image stores (OwnedAtomNode), so the edges are the ones its body assumes.
+    private void AddConstraintPremises(OriginPremiseEnvironment environment, Koto? from, Subst? types)
     {
-        var a = this.PremiseNode(environment, longer);
-        var b = this.PremiseNode(environment, shorter);
-        AddPremiseEdge(environment, a, b, rule, 0);
-        if (equality)
+        if (from is null || environment.Instance is not null)
         {
-            AddPremiseEdge(environment, b, a, rule, 0);
+            return;
+        }
+
+        for (var scope = this.ConstraintScope(from); scope is not null; scope = scope.Parent)
+        {
+            if (scope.Constraints is not { } constraints)
+            {
+                continue;
+            }
+
+            foreach (var fact in constraints.Facts)
+            {
+                if (fact is not { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } || HirTables.Symbol(contract.Declaration)?.Contract is not { } shape)
+                {
+                    continue;
+                }
+
+                var bounds = shape.AssociatedTypes.Count != 0 && IsBoundContractReference(contract);
+                if (!(shape.ImpliesOwned || bounds) || this.OwnedAtomNode(environment, subject, from, types) is not (>= 0 and var owned))
+                {
+                    continue;
+                }
+
+                if (shape.ImpliesOwned)
+                {
+                    AddPremiseEdge(environment, owned, environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.Declaration, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                }
+
+                if (bounds && this.Instantiated(contract.Type!, types) is { } reference)
+                {
+                    this.AddStoredPremises(environment, reference, owned, OriginPremiseRule.Associated);
+                }
+            }
+
+            foreach (var fact in constraints.IdentityFacts)
+            {
+                this.IdentityPremises(environment, fact.Subject!, fact.RequiredType!, from, types);
+                this.IdentityPremises(environment, fact.RequiredType!, fact.Subject!, from, types);
+            }
         }
     }
 
-    // The catalog's context-dependent premises from `from` outward (for a request, its use): associated formation and requirements
-    // (R4), the inputs (R2, a Closure's call receiver among them) and result (R3) of each enclosing signature, a computed or
-    // requirement Property's header being its getter's result (SPEC 11.4), and the clauses of each established enclosing declaration (R1).
-    // Then the premises of the comparisons the request is made in, and every borrowed complete local Place of the use's own body among
-    // the graph's expressions adds its stored Origins (R5), including Places that those Origins introduce, so the closure applies R5 at
-    // every expression it reaches.
+    // SPEC 15.6.1, 15.3.7, 8.15.1 (owner O-789 (P); PLAN G2479): the Types the where clause of `signature` itself names (WhereType) are well
+    // formed wherever its body is judged, beside its signature's Types: the one producer of those premises, for the body as written
+    // (ExtractOriginPremises, each enclosing signature's too, Input) and for a reading of its contract (AddClausePremises), where `types`
+    // instantiates them as the contract's inputs are and `rule` is Associated: such a Type relates Origins, but no value of it is an input,
+    // so it ties nothing (TieLeavesOut). Each use proves them substituted (RequireWhereTypes). A container's where Types are its formation
+    // (PublishFormations).
+    private void AddWherePremises(OriginPremiseEnvironment environment, Koto signature, Subst? types, OriginPremiseRule rule)
+    {
+        if (this.scopes.GetValueOrDefault(signature)?.Constraints is not { } clauses)
+        {
+            return;
+        }
+
+        foreach (var fact in clauses.DirectFacts)
+        {
+            if (WhereType(fact) is { } named && this.Instantiated(named, types) is { } type)
+            {
+                this.AddTypePremises(environment, type, rule);
+            }
+        }
+    }
+
+    // The node of an abstract Type's owned atom as `types` instantiates it (AddConstraintPremises), OwnedOrigins of its image (SPEC 15.2.3):
+    // an abstract image's own atom (the Type's where the substitution keeps it), else what the image stores met in every case, as a clause's
+    // owned atom at an occurrence (OwnedMeet); -1 where the Type is no abstract Type, its image does not form, or the image stores nothing
+    // (an empty owned image forms no row; o757 ruling 39.3).
+    private int OwnedAtomNode(OriginPremiseEnvironment environment, BoundType type, Koto from, Subst? types)
+    {
+        if (!type.IsAbstractType || this.Instantiated(type, types) is not { } image)
+        {
+            return -1;
+        }
+
+        if (this.OwnedOrigin(image) is { } owned)
+        {
+            return this.PremiseNode(environment, owned);
+        }
+
+        var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
+        var meet = this.StoredMeetAt(image, from, ref slots);
+        for (var i = 0; i < (slots?.Count ?? 0); i++)
+        {
+            meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
+        }
+
+        return meet is null ? -1 : this.PremiseNode(environment, meet);
+    }
+
+    // A fact's Type as the call's substitution instantiates it (TyCtxt.Apply; null `types`: as written), null where it does not form.
+    private BoundType? Instantiated(BoundType type, Subst? types) => types is null ? type : this.types.Apply(type, types).Type;
+
+    // A Type identity's premises from its side `side`, when abstract, to the other side `other` (AddConstraintPremises; SPEC 8.2.3, 15.2.3,
+    // 8.1.2). Forward: OwnedOrigins(other) is S, what it stores in every case, plus each pair slot where its binder is a borrow; for each
+    // borrow pattern B over the binders j the slots name, `atom(side) outlives` the meet of S and the slots present in B, under CaseSet(B, j
+    // less B): exact in each case, so a request in every case is proven case by case (OriginPremiseClosure.Entails, A5's classes). The slots'
+    // binders mix in the constraint scope of `from` (StoredMeetAt), so a layer, a Field and a function's own node need no rule of their own.
+    // Where j has more patterns than PairBinder.CaseBound, one every-case edge meets every slot in, which only shortens the right end. Back:
+    // each Origin `other` stores outlives `atom(side)`, a pair slot only in its binder's borrow cases. The edges are of rule Identity, which
+    // identity's own Origin judgment (a class's compared attributes, a path head's `origin` relation; OriginOutlivesAt) excludes, "never
+    // through that identity or what depends on it" (SPEC 8.2.3; the owner's O-792, O-793); every other judgment follows them.
+    // Under a call's substitution (`types`) both sides are instantiated (OwnedAtomNode, Instantiated).
+    private void IdentityPremises(OriginPremiseEnvironment environment, BoundType side, BoundType other, Koto from, Subst? types)
+    {
+        if (this.OwnedAtomNode(environment, side, from, types) is >= 0 and var atom && this.Instantiated(other, types) is { } instance)
+        {
+            this.AddMeetPremises(environment, atom, instance, [], OriginPremiseRule.Identity, from);
+            this.AddStoredPremises(environment, instance, atom, OriginPremiseRule.Identity);
+        }
+    }
+
+    // SPEC 15.2.3's first implication as a premise (PLAN G2452): each node that is an unresolved projection's atom outlives the meet of what the
+    // projection's subject stores and its Origin arguments, a law of the Type that rests on no fact, so a contract has it too. It takes each
+    // node of the graph once, from the first one it was not applied to, the nodes it adds included, so a subject's own projection is read in
+    // turn and a chain of n adds n edges. Its callers: the extraction, and R5's walks over the nodes that a request adds.
+    private void AddProjectionPremises(OriginPremiseEnvironment environment)
+    {
+        for (var closure = environment.Closure; environment.Projections < closure.NodeCount; environment.Projections++)
+        {
+            if (closure.Origin(environment.Projections)?.Projection is { } projection)
+            {
+                this.AddMeetPremises(environment, environment.Projections, projection.Components[0], projection.OriginArguments, OriginPremiseRule.Associated, environment.Use);
+            }
+        }
+    }
+
+    // `longer outlives` the meet of what `within` stores and `arguments`, exact per Semantics case: IdentityPremises' forward edges.
+    private void AddMeetPremises(OriginPremiseEnvironment environment, int longer, BoundType within, IReadOnlyList<BoundOrigin> arguments, OriginPremiseRule rule, Koto from)
+    {
+        var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
+        var stored = this.StoredMeetAt(within, from, ref slots);
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            stored = stored is null ? arguments[i] : this.Meet(stored, arguments[i]);
+        }
+
+        var named = BorrowPattern.None;
+        for (var i = 0; i < (slots?.Count ?? 0); i++)
+        {
+            named |= slots![i].Case;
+        }
+
+        var (pattern, varying) = (BorrowPattern.None, named.WithinCaseBound ? named : BorrowPattern.None);
+        do
+        {
+            var meet = stored;
+            for (var i = 0; i < (slots?.Count ?? 0); i++)
+            {
+                if (varying.IsNone || slots![i].Case.PresentIn(pattern))
+                {
+                    meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
+                }
+            }
+
+            AddPremiseEdge(environment, longer, this.PremiseNode(environment, meet ?? BoundOrigin.Static), rule, CaseSet(pattern, varying.Less(pattern)));
+        }
+        while (!(pattern = pattern.Next(varying)).IsNone);
+    }
+
+    // A premise in the Semantics cases `condition` (None: every case; a formation row's, SPEC 15.6.5).
+    private void AddPremise(OriginPremiseEnvironment environment, BoundOrigin longer, BoundOrigin shorter, bool equality, OriginPremiseRule rule, BorrowPattern condition)
+    {
+        var a = this.PremiseNode(environment, longer);
+        var b = this.PremiseNode(environment, shorter);
+        AddPremiseEdge(environment, a, b, rule, CaseSet(condition, BorrowPattern.None));
+        if (equality)
+        {
+            AddPremiseEdge(environment, b, a, rule, CaseSet(condition, BorrowPattern.None));
+        }
+    }
+
+    // The catalog's context-dependent premises from `from` outward (for a request, its use), but the contract the requests judge (the
+    // literal of the comparison, CallableInstance.Literal; a definition's set-aside excludes the rule Result, DefinitionProves):
+    // associated formation and requirements (R4), the inputs (R2, a Closure's call receiver among them), the Types its where clause names
+    // (R2, WhereType) and result (R3) of each enclosing signature, a computed or requirement Property's header being its getter's result
+    // (SPEC 11.4), and the clauses of each established enclosing declaration (R1). Then the premises of the comparisons the request is
+    // made in (ContractRelations' Assume) and the law of a projection. What it gives is a contract's: no fact of a body (R5) is among it, as
+    // a call's retention reads it for a callee that may be the calling body itself (SPEC 15.6.4; PLAN G2477); a request adds R5.
     private void ExtractOriginPremises(OriginPremiseEnvironment environment, Koto? from)
     {
         Koto? previous = null;
+        var own = true; // Whether the next container frame is the use's own Type.
         for (var node = from; node is not null; previous = node, node = node.Parent)
         {
-            if (!PremiseFrame(node, previous))
+            if (!PremiseFrame(node, previous) || ReferenceEquals(node, environment.Comparison.Literal))
             {
                 continue;
             }
@@ -374,6 +655,7 @@ public sealed partial class Binding
                     }
                 }
 
+                this.AddWherePremises(environment, signature, null, OriginPremiseRule.Input);
                 if (signature is FunctionKoto { IsAnonymous: true } literal && HirTables.ClosureStorage(literal) is { } plan)
                 {
                     this.AddReceiverPremises(environment, literal, plan);
@@ -381,38 +663,43 @@ public sealed partial class Binding
 
                 // SPEC 15.3.7, 15.6.1: the result Type's well-formedness, its Types' own clauses included, is a premise of the definition
                 // (Binding.ResultPremises.cs).
-                if (!ReferenceEquals(signature, this.resultPremiseExcluded) && AssumedResult(signature) is { } result)
+                if (AssumedResult(signature) is { } result)
                 {
                     this.AddDefinitionResultPremises(environment, result);
                 }
             }
 
-            // Only declaration contracts are assumptions. A field or local relation being checked must never prove itself.
+            // Only declaration contracts are assumptions: the use's own struct or enum D adds its formation once published, in every frame of
+            // D (SPEC 15.3.2, 15.3.3, 15.6.1; O-774 (A); DECISIONS R7-M422 rule W): the remaining conditions are computed from the public
+            // premises before publication, and later judgments read the formation. An outer container adds its clauses alone. A local
+            // relation being checked must never prove itself, and a Field's or payload's rows are its Type's formation, never an obligation
+            // (PublishFormations).
             if ((node is FunctionKoto or PropertyAccessorKoto or DeclarationContainerKoto || requirement) &&
                 this.originDeclarations.TryGetValue(node, out var declaration) && declaration.Completed)
             {
                 this.AddDeclarationPremises(environment, declaration.Relations);
+                if (node is DeclarationContainerKoto && own && declaration.FormationPublished)
+                {
+                    this.AddDeclarationPremises(environment, declaration.FormationRows);
+                }
             }
+
+            own &= node is not DeclarationContainerKoto;
         }
 
-        // SPEC 15.3.7, the owner's (a): a request made in a Callable comparison assumes the own well-formedness of the comparison's
-        // required signature and of each enclosing comparison's; no other request sees them.
-        this.AddRequiredPremises(environment, environment.Comparison.Expected);
-        for (var outer = environment.Comparison.Outer; outer is not null; outer = outer.Outer)
-        {
-            this.AddRequiredPremises(environment, outer.Required);
-        }
-
-        // R5, SPEC 15.6.1, 15.6.5: the well-formedness of a borrow of a complete local Place, the body's obligation, which its finite
-        // Origin proves without premises. So it serves only a request of the body that declares the local, never its own declaration;
-        // a nested body or signature (a nested or anonymous function's, a Function Type's) has only its own premises, the local's
-        // Origins being fixed there (SPEC 15.2.2, 15.3.4). A comparison is judged from premises alone, except that a relation requiring
-        // an Origin to outlive a Borrow of a local of the body also follows from every Origin stored in that local (SPEC 15.3.7, 15.6.1;
-        // PLAN G491; the owner's 「(b)にする」 and 「(a)」): so there R5 starts only from the request's shorter end, through the Places its
-        // stored Origins introduce, and EntailsOrigin judges a meet operand by operand.
-        this.AddPlacePremises(environment, 0);
+        this.AddConstraintPremises(environment, from, null);
+        this.Assume(environment, environment.Comparison);
+        this.AddProjectionPremises(environment);
     }
 
+    // R5, SPEC 15.6.1, 15.6.5, a request's alone (BeginRequest): the well-formedness of a borrow of a complete local Place, the body's
+    // obligation, which its finite Origin proves without premises: every such Place of the use's own body among the graph's expressions adds its
+    // stored Origins, including Places that those Origins introduce, so the closure applies R5 at every expression it reaches. So it serves
+    // only a request of the body that declares the local, never its own declaration; a nested body or signature (a nested or anonymous
+    // function's, a Function Type's) has only its own premises, the local's Origins being fixed there (SPEC 15.2.2, 15.3.4). A comparison is
+    // judged from premises alone, except that a relation requiring an Origin to outlive a Borrow of a local of the body also follows from
+    // every Origin stored in that local (SPEC 15.3.7, 15.6.1; PLAN G491; the owner's 「(b)にする」 and 「(a)」): so there R5 starts only from
+    // the request's shorter end, through the Places its stored Origins introduce, and EntailsOrigin judges a meet operand by operand.
     // The one choice of R5's form (PLAN G1082), over the nodes from `from`: outside a comparison at every node it was not applied to
     // (AddLocalPlacePremises); in one from the request's shorter end, then J1 over the nodes from `from` (AddComparisonPlaces).
     private void AddPlacePremises(OriginPremiseEnvironment environment, int from)
@@ -426,8 +713,25 @@ public sealed partial class Binding
         this.AddLocalPlacePremises(environment);
     }
 
-    // R5 in a comparison from the request's shorter end (none while an environment's base is built, BeginRequest), then J1 over the
-    // nodes from `from`: the base's own at its build, the request's own after it.
+    // SPEC 15.4.4, 15.6.5 (PLAN G492): a region of a local of the body is bounded by each Origin the body recorded as outliving it, a
+    // stored value's or another region's, in turn, in the Semantics cases the bound exists in (its Condition; SPEC 8.15.2, 15.6.5); a
+    // later store only adds bounds. The rows of `region` at `node`, a place's or a named region's (AddComparisonPlaces).
+    private void AddRegionBounds(OriginPremiseEnvironment environment, BoundOrigin region, int node)
+    {
+        for (var bound = 0; this.LocalRegionBound(region, bound) is { } entry; bound++)
+        {
+            AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), node, OriginPremiseRule.LocalPlace, CaseSet(entry.Condition, BorrowPattern.None));
+        }
+    }
+
+    // R5 in a comparison from the request's shorter end (none while an environment's base is built, BeginRequest), after what the
+    // comparison owes on a region of a call, then J1 over the nodes from `from`: the base's own at its build, the request's own after it.
+    // Each edge of a chain through a call's region is a judged row of the body, or a premise of the contract that the comparison is made
+    // under. An edge into the region is such a premise (AddRequiredPremises), which each caller of the function value proves for the same
+    // Origins, such a row, or the law of the meet; an edge out of it is owed, and judged by the body. The comparison's answer is
+    // conditional on that contract, and nothing else reads it. A call that owes such a premise and is not judged yet is that call's open
+    // issue, with or without a region: a layer over an abstract Type in the result (PLAN G2134), and a Type slot that a nested signature
+    // binds (G2225).
     private void AddComparisonPlaces(OriginPremiseEnvironment environment, int from)
     {
         var body = PremiseSignature(environment.Use);
@@ -438,6 +742,7 @@ public sealed partial class Binding
             closure.AddPlace(start, places);
         }
 
+        this.AssumeOwed(environment); // What the comparison owes on a region of a call (ContractRelations).
         for (var i = 0; i < places.Count; i++)
         {
             if (this.LocalPlaceType(environment, places[i], body) is { } stored)
@@ -447,14 +752,7 @@ public sealed partial class Binding
             }
             else if (this.LocalRegionOf(environment, places[i], body) is { } region)
             {
-                // SPEC 15.4.4, 15.6.5 (PLAN G492): a region of a local of the body is bounded by each Origin the body recorded as
-                // outliving it, a stored value's or another region's, in turn, in the Semantics cases the bound exists in (its
-                // Condition; SPEC 8.15.2, 15.6.5); a later store only adds bounds.
-                for (var bound = 0; this.LocalRegionBound(region, bound) is { } entry; bound++)
-                {
-                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), places[i], OriginPremiseRule.LocalPlace, entry.Condition);
-                }
-
+                this.AddRegionBounds(environment, region, places[i]);
                 closure.AddLongerEnds(places[i], OriginPremiseRule.LocalPlace, places);
             }
         }
@@ -465,12 +763,10 @@ public sealed partial class Binding
         // stored premises).
         for (var node = from; node < closure.NodeCount; node++)
         {
+            this.AddProjectionPremises(environment);
             if (!closure.IsPlace(node) && this.LocalRegionOf(environment, node, body) is { } named)
             {
-                for (var bound = 0; this.LocalRegionBound(named, bound) is { } entry; bound++)
-                {
-                    AddPremiseEdge(environment, this.PremiseNode(environment, entry.Origin), node, OriginPremiseRule.LocalPlace, entry.Condition);
-                }
+                this.AddRegionBounds(environment, named, node);
             }
         }
     }
@@ -481,6 +777,7 @@ public sealed partial class Binding
         var body = PremiseSignature(environment.Use);
         for (var closure = environment.Closure; environment.LocalPlaces < closure.NodeCount; environment.LocalPlaces++)
         {
+            this.AddProjectionPremises(environment);
             if (this.LocalPlaceType(environment, environment.LocalPlaces, body) is { } stored)
             {
                 this.AddStoredPremises(environment, stored, environment.LocalPlaces, OriginPremiseRule.LocalPlace);
@@ -499,31 +796,14 @@ public sealed partial class Binding
     // one being declared (the use is not within its DeclaringPart); otherwise null. A nested body or signature has no such premise: there
     // the region is a fixed Origin (SPEC 15.3.4, 15.6.5).
     private BoundOrigin? LocalRegionOf(OriginPremiseEnvironment environment, int node, Koto? body)
-        => environment.Closure.Origin(node) is { Kind: OriginKind.Inference, Binder: { } owner } region && DeclaringPart(owner) is { } declared &&
-            IsLocalRegion(region) && !IsWithin(environment.Use, declared) && ReferenceEquals(PremiseSignature(owner), body) ? region : null;
-
-    // A required signature's own well-formedness: its inputs' and its result's.
-    private void AddRequiredPremises(OriginPremiseEnvironment environment, BoundType? required)
-    {
-        if (required is not { Components: [var inputs, var result] })
-        {
-            return;
-        }
-
-        for (var i = 0; i < inputs.Components.Count; i++)
-        {
-            this.AddTypePremises(environment, inputs.Components[i], OriginPremiseRule.Input);
-        }
-
-        this.AddResultPremises(environment, result);
-    }
+        => LocalRegionOf(environment.Closure.Origin(node), environment.Use, body);
 
     // R1: an established enclosing declaration's clauses.
     private void AddDeclarationPremises(OriginPremiseEnvironment environment, ReadOnlySpan<OriginRelation> relations)
     {
         foreach (var relation in relations)
         {
-            this.AddPremise(environment, relation.Longer, relation.Shorter, relation.Equality, OriginPremiseRule.Declaration);
+            this.AddPremise(environment, relation.Longer, relation.Shorter, relation.Equality, OriginPremiseRule.Declaration, relation.Condition);
         }
     }
 
@@ -552,7 +832,7 @@ public sealed partial class Binding
         {
             var a = this.SubstituteStoredOrigin(relation.Longer, associated.Declaration, arguments);
             var b = this.SubstituteStoredOrigin(relation.Shorter, associated.Declaration, arguments);
-            this.AddPremise(environment, a, b, relation.Equality, OriginPremiseRule.Associated);
+            this.AddPremise(environment, a, b, relation.Equality, OriginPremiseRule.Associated, BorrowPattern.None);
         }
     }
 
@@ -589,72 +869,64 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.4, 15.3.7, 8.1.1: a well-formed input Type's own clauses substituted with its Origin arguments, and the Origins stored
-    // below each well-formedness layer (WellFormedLayer) outliving that layer's Origin. In the admitted borrow cases a pair layer is a
-    // borrow of its target within its outer-Origin slot, whose well-formedness makes the target's Origins outlive that slot; in the value
-    // cases no Type denotes the slot, so those edges hold only in the borrow cases (SPEC 15.6.5, PairSlotCondition). The stored Origins include
-    // the implicit `o` of an original pair layer below a borrow layer (StoresOrigin). Each Type is visited once per environment. A nested
-    // Function Type adds none. Its inputs' well-formedness is that signature's premise, proven at each call (RequireInputPremises;
-    // DECISIONS R4-M137). Its result is judged where it is written, under the enclosing premises and its own inputs (SPEC 15.3.4, 15.6.1;
-    // DECISIONS R4-M162). Neither is a premise of the body whose input holds the Function Type.
+    // SPEC 15.3.4, 15.3.7, 8.1.1, 15.6.5: a well-formed input Type's premises (InputPremises: its Types' own clauses, and the Origins
+    // stored below each well-formedness layer outliving that layer's Origin, a pair layer's in its binder's borrow cases) as edges under
+    // `rule`, each Type entered once per environment and instance; a Type slot's item names no Origin the graph holds. A nested Function
+    // Type adds none: its inputs' well-formedness is that signature's premise, proven at each call (RequireInputPremises; DECISIONS
+    // R4-M137), and its result is judged where it is written (SPEC 15.3.4, 15.6.1; DECISIONS R4-M162).
     private void AddTypePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
     {
-        if (type.Kind == BoundTypeKind.Function || !environment.Types.Add(type))
+        foreach (var premise in new InputPremises(this, type, environment.Types, environment.Instance, ref environment.At, environment.Comparison))
         {
-            return;
-        }
-
-        this.AddTypeClausePremises(environment, type, rule);
-        if (this.WellFormedLayer(type, ref environment.At, environment.Comparison) is { Target.StoresOrigin: true } layer)
-        {
-            this.AddStoredPremises(environment, layer.Target, this.PremiseNode(environment, layer.Outer), rule, layer.Condition);
-        }
-
-        if (TryPairLayer(type, out _, out var target))
-        {
-            this.AddTypePremises(environment, target, rule);
-            return;
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            this.AddTypePremises(environment, type.Components[i], rule);
+            if (premise.Longer is { } longer)
+            {
+                var (a, b) = (this.PremiseNode(environment, longer), this.PremiseNode(environment, premise.Shorter));
+                AddPremiseEdge(environment, a, b, rule, CaseSet(premise.Condition, BorrowPattern.None));
+                if (premise.Equality)
+                {
+                    AddPremiseEdge(environment, b, a, rule, CaseSet(premise.Condition, BorrowPattern.None));
+                }
+            }
         }
     }
 
     // SPEC 15.4.3, 8.1.1: an input's unnamed pair Origin, the pair's own `o` or an application's input atom (BorrowCondition), is `static` in
-    // each case where its binder is no borrow, as its call reads it (PairOuterImage, CallType): an edge under the binder's bit, none where
-    // the binder admits borrows alone, for AtStatic's closure.
+    // each case where its binder is no borrow, as its call reads it (PairOuterImage, CallType): an edge that fixes the binder so, which a
+    // closure follows only where its every case does (OriginPremiseClosure.Entails' parts, A5's classes, AtStatic); none where the binder
+    // admits borrows alone.
     private void AddOwnerCase(OriginPremiseEnvironment environment, BoundType input)
     {
-        if (this.StoredSlot(input, ref environment.At, out var slot, environment.Comparison) is { } outer && RequiredCondition(slot) is not 0 and var binder &&
+        if (this.StoredSlot(input, ref environment.At, out var slot, environment.Comparison) is { } outer && RequiredCondition(slot) is { IsNone: false } binder &&
             (outer is { Kind: OriginKind.Parameter, Slot: < 0 } || outer.BorrowCondition is not null))
         {
-            AddPremiseEdge(environment, this.PremiseNode(environment, outer), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.OwnerCase, binder);
+            AddPremiseEdge(environment, this.PremiseNode(environment, outer), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.OwnerCase, CaseSet(BorrowPattern.None, binder));
         }
     }
 
-    // SPEC 15.3.3: a well-formed Type's own clauses, substituted with its Origin arguments, are premises under `rule` (an input's, R2; a
-    // result's, R3).
+    // SPEC 15.3.3: a well-formed result Type's clauses (NextClause) are premises under `rule` (R3), and a conforming Type's (R1,
+    // AddConformingPremises), its declaration's formation part only once published (rule W, AwaitsPublication); an input's are
+    // InputPremises' (R2).
     private void AddTypeClausePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
     {
-        if (type.Symbol is not { } symbol || !this.originDeclarations.TryGetValue(symbol.Declaration, out var declaration) || !declaration.Completed)
+        var cursor = ClausesOf(type);
+        while (this.NextClause(type, ref cursor, environment.Use, out var clause))
         {
-            return;
-        }
-
-        foreach (var relation in declaration.Relations)
-        {
-            var a = this.SubstituteStoredOrigin(relation.Longer, symbol.Declaration, (BoundOrigin[])type.OriginArguments);
-            var b = this.SubstituteStoredOrigin(relation.Shorter, symbol.Declaration, (BoundOrigin[])type.OriginArguments);
-            this.AddPremise(environment, a, b, relation.Equality, rule);
+            if (!this.AwaitsPublication(cursor))
+            {
+                this.AddPremise(environment, clause.Longer, clause.Shorter, clause.Equality, rule, clause.Condition);
+            }
         }
     }
 
+    // Rule W (O-774 (A); DECISIONS R7-M422): a declaration's formation part (its rows after its Relations) is a premise once published;
+    // whether the clause NextClause last gave at `cursor` is such a row (FormationOf) still unpublished. Its readers: AddTypeClausePremises
+    // and InputPremises, the premise readers of a Type's clauses.
+    private bool AwaitsPublication(in (Koto? Declaration, int Next, int Slot) cursor) => this.FormationOf(cursor) is { FormationPublished: false };
+
     // SPEC 15.6.1, 15.3.3 (PLAN G962 C1): a named function's definition assumes its result Type well formed (R3): every Origin stored
-    // below a borrow layer outlives that layer's Origin (AddResultPremises), and each of its Types' own clauses holds; each call proves
-    // them for its substituted result (RequireResultPremises). Only a definition assumes its own result: a Callable comparison's required
-    // signature is an obligation being compared, so AddRequiredPremises reads the borrow layers alone.
+    // below a well-formedness layer outlives that layer's Origin (AddResultPremises), and each of its Types' own clauses holds; each call
+    // proves them for its substituted result (RequireResultPremises). A comparison's required definition publishes the same of its own
+    // result in its own terms (AddRequiredResultClauses); a Function Type's required signature gives its layers alone (AddRequiredPremises).
     private void AddDefinitionResultPremises(OriginPremiseEnvironment environment, BoundType result)
     {
         this.AddResultPremises(environment, result);
@@ -688,74 +960,47 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.1 well-formedness as a premise: every Origin stored below a borrow layer of the result outlives that layer's Origin, a
-    // held Function Type's fixed Origins included (AddStoredPremises; R3's held part, OriginPremiseRule.HeldResult). A nested Function
-    // Type's own layers add none: its inputs' well-formedness is that signature's premise and its result is judged where it occurs (SPEC
-    // 15.3.4, 15.6.1), so the well-formedness inside it stays an obligation of the definition.
+    // SPEC 15.6.1 well-formedness as a premise: every Origin stored below a well-formedness layer of the result (WellFormedLayer, as an
+    // input's: a pair layer in its binder's borrow cases, SPEC 15.6.5, 8.15.2; PLAN G1945) outlives that layer's Origin, a held Function
+    // Type's fixed Origins included (AddStoredPremises), which each use proves. A nested Function Type's own layers
+    // add none: its inputs' well-formedness is that signature's premise and its result is judged where it occurs (SPEC 15.3.4, 15.6.1), so
+    // the well-formedness inside it stays an obligation of the definition.
     private void AddResultPremises(OriginPremiseEnvironment environment, BoundType type)
     {
-        if (!type.StoresOrigin || type.Kind == BoundTypeKind.Function || !environment.Results.Add(type))
+        if (!type.StoresOrigin || type.Kind == BoundTypeKind.Function || !environment.Results.Add((type, environment.Instance)))
         {
+            return;
+        }
+
+        if (this.WellFormedLayer(type, ref environment.At, environment.Comparison) is { Target.StoresOrigin: true } layer)
+        {
+            this.AddStoredPremises(environment, layer.Target, this.PremiseNode(environment, layer.Outer), OriginPremiseRule.Result, layer.Condition);
+        }
+
+        if (TryPairLayer(type, out _, out var target))
+        {
+            this.AddResultPremises(environment, target);
             return;
         }
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            var inner = type.Components[i];
-            if ((IsBorrow(type.Semantics) || type.Kind == BoundTypeKind.Slice) && type.Origin is { } outer)
-            {
-                this.AddStoredPremises(environment, inner, this.PremiseNode(environment, outer), OriginPremiseRule.Result);
-            }
-
-            this.AddResultPremises(environment, inner);
+            this.AddResultPremises(environment, type.Components[i]);
         }
     }
 
-    // Every Origin stored in `type` (OwnedOrigins, SPEC 15.2.3) outlives the node `shorter`. A held Function Type's part is its call
-    // signature with its own per-call Origins closed (DECISIONS BU-73, StoredSignature): its fixed Origins are stored, its per-call
-    // Origins never are (SPEC 15.2.3, 15.3.4); on a result's walk its edges are R3's held part (OriginPremiseRule.HeldResult, F's ruling
-    // O3-27), passed down as the walk's rule. `condition` is the Semantics case of the storage itself;
-    // a pair layer's own slot, the implicit `o` of an original `s/T` included (SPEC 8.1.1), is stored only in its binder's borrow cases,
-    // while its target is stored in every case (SPEC 15.6.5).
-    // Each distinct part is visited once per call and rule (DECISIONS BU-19, PLAN G309): a revisit adds the same edges, which the closure
-    // reaches anyway; a part met inside and outside a held Function Type forms the edges of both rules.
-    private void AddStoredPremises(OriginPremiseEnvironment environment, BoundType type, int shorter, OriginPremiseRule rule, ulong condition = 0)
+    // Every Origin stored in `type` (OwnedOrigins, SPEC 15.2.3; StoredOrigins, a held Function Type's fixed Origins included) outlives the
+    // node `shorter`, under `rule`: a result's, a local Place's and a Closure environment's walk (an input's is InputPremises').
+    // `condition` is the Semantics case of the storage itself; a stored slot holds only in its binder's borrow cases (its item's Case),
+    // while every other stored Origin holds in every case (SPEC 15.6.5). A revisit would add the same edges, which the closure reaches
+    // anyway (DECISIONS BU-19, PLAN G309).
+    private void AddStoredPremises(OriginPremiseEnvironment environment, BoundType type, int shorter, OriginPremiseRule rule, BorrowPattern condition = default)
     {
-        var query = this.visitedParts.Begin(this.storageVersion);
-        try
+        foreach (var stored in new StoredOrigins(this, type, ref environment.At, environment.Comparison))
         {
-            this.StoredPremisePart(environment, type, shorter, rule, condition, query);
-        }
-        finally
-        {
-            this.visitedParts.End(query);
-        }
-    }
-
-    private void StoredPremisePart(OriginPremiseEnvironment environment, BoundType type, int shorter, OriginPremiseRule rule, ulong condition, uint query)
-    {
-        rule = rule == OriginPremiseRule.Result && type.Kind == BoundTypeKind.Function ? OriginPremiseRule.HeldResult : rule;
-        type = this.StoredSignature(type);
-        if (!type.StoresOrigin)
-        {
-            return;
-        }
-
-        if (this.StoredSlot(type, ref environment.At, out var slot, environment.Comparison) is { } origin)
-        {
-            AddPremiseEdge(environment, this.PremiseNode(environment, origin), shorter, rule, condition | slot);
-        }
-
-        for (var i = 0; i < type.OriginArguments.Count; i++)
-        {
-            AddPremiseEdge(environment, this.PremiseNode(environment, type.OriginArguments[i]), shorter, rule, condition);
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            if (this.FirstVisit(type.Components[i], query, rule == OriginPremiseRule.HeldResult ? (byte)2 : (byte)1))
+            if (stored.Origin is { } longer)
             {
-                this.StoredPremisePart(environment, type.Components[i], shorter, rule, condition, query);
+                AddPremiseEdge(environment, this.PremiseNode(environment, longer), shorter, rule, CaseSet(condition | stored.Case, BorrowPattern.None));
             }
         }
     }
@@ -773,9 +1018,14 @@ public sealed partial class Binding
         // Each premise endpoint resolved at the use (PremiseNode), which a truncation keeps (PLAN G1082).
         internal Dictionary<BoundOrigin, BoundOrigin> Resolved { get; } = new(ReferenceEqualityComparer.Instance);
 
-        internal HashSet<BoundType> Types { get; } = new(ReferenceEqualityComparer.Instance);
+        // The Types whose premises are entered, and the results, each once per instance the walk is read under (Instance).
+        internal HashSet<(BoundType Type, BoundType? Instance)> Types { get; } = new();
 
-        internal HashSet<BoundType> Results { get; } = new(ReferenceEqualityComparer.Instance);
+        internal HashSet<(BoundType Type, BoundType? Instance)> Results { get; } = new();
+
+        // The Type instance a walk of a held definition's enclosing declarations is read under (ExtractHeldPremises), whose declaration's
+        // Origin slots stand for its Origin arguments at every premise endpoint (PremiseNode); null outside such a walk.
+        internal BoundType? Instance { get; set; }
 
         internal List<OriginDeclaration> Resolvers { get; } = new();
 
@@ -796,6 +1046,9 @@ public sealed partial class Binding
         // Outside a comparison, the nodes R5 was applied to, in order (AddLocalPlacePremises).
         internal int LocalPlaces { get; set; }
 
+        // The nodes the law of a projection was applied to, in order (AddProjectionPremises).
+        internal int Projections { get; set; }
+
         // A session environment's Origin state (originStateVersion) when it was built.
         internal int Version { get; set; }
 
@@ -815,11 +1068,12 @@ public sealed partial class Binding
             this.Types.Clear();
             this.Results.Clear();
             this.Resolvers.Clear();
+            this.Instance = null;
             this.Use = null!;
             this.Comparison = default;
             this.Shorter = null;
             this.Places.Clear();
-            this.LocalPlaces = 0;
+            (this.LocalPlaces, this.Projections) = (0, 0);
             this.Base = default;
         }
     }
@@ -830,14 +1084,14 @@ public sealed partial class Binding
     // rebuilt when the Origin state changed; a reuse checks the region graph (BeginRequest), which a Closure's classification moves
     // (Binding.Closures.cs). No opener's request writes the other premise inputs (scopes, bound input Types, a re-binding's reset of a
     // Closure's classification, which moves nothing). The environments are the session's own scratch (PLAN G949 S1-e's call-scratch
-    // rule; F's ruling 187): each found by its key, the anchor (a comparison request's use), the excluded result premise and the
-    // comparison's required signature, enclosing comparisons' required signatures and scope (identity keys, the enclosing ones level by
-    // level, scanned from the latest), taken from Pool in order and emptied at Close, which ends the session; Pool holds at most the
-    // distinct keys one session met. No Binding table holds them, in a program's module or the library's.
+    // rule; F's ruling 187): each found by its key, the anchor (a comparison request's use) and the comparison's required signature and
+    // its binder, enclosing comparisons' required signatures, scope, conformance and literal (identity keys, the enclosing
+    // ones level by level, scanned from the latest), taken from Pool in order and emptied at Close, which ends the session; Pool holds at
+    // most the distinct keys one session met. No Binding table holds them, in a program's module or the library's.
     private sealed class OriginPremiseSession
     {
         // The key of each environment the session took from Pool, in Pool's order.
-        private readonly List<(Koto Anchor, Koto? Excluded, BoundType? Expected, ComparisonPremises? Outer, BindingScope? Scope)> keys = new();
+        private readonly List<(Koto Anchor, BoundType? Expected, Koto? ExpectedBinder, ComparisonPremises? Outer, BindingScope? Scope, BoundConformancePath? Conforming, FunctionKoto? Literal)> keys = new();
 
         internal List<OriginPremiseEnvironment> Pool { get; } = new();
 
@@ -846,15 +1100,15 @@ public sealed partial class Binding
         // Whether the session holds an environment (OriginPremiseStorage's Retains: only while it is open).
         internal bool Holds => this.keys.Count != 0;
 
-        // The environment at `anchor` under the excluded result premise `excluded` in `comparison`, taken from Pool at its first request in
-        // the session.
-        internal OriginPremiseEnvironment Environment(Koto anchor, Koto? excluded, in CallableInstance comparison)
+        // The environment at `anchor` in `comparison`, taken from Pool at its first request in the session.
+        internal OriginPremiseEnvironment Environment(Koto anchor, in CallableInstance comparison)
         {
             for (var i = this.keys.Count - 1; i >= 0; i--)
             {
-                if (ReferenceEquals(this.keys[i].Anchor, anchor) && ReferenceEquals(this.keys[i].Excluded, excluded) &&
-                    ReferenceEquals(this.keys[i].Expected, comparison.Expected) && SameRequired(this.keys[i].Outer, comparison.Outer) &&
-                    ReferenceEquals(this.keys[i].Scope, comparison.Scope))
+                if (ReferenceEquals(this.keys[i].Anchor, anchor) &&
+                    ReferenceEquals(this.keys[i].Expected, comparison.Expected) && ReferenceEquals(this.keys[i].ExpectedBinder, comparison.ExpectedBinder) && SameRequired(this.keys[i].Outer, comparison.Outer) &&
+                    ReferenceEquals(this.keys[i].Scope, comparison.Scope) && ReferenceEquals(this.keys[i].Conforming, comparison.Conforming) &&
+                    ReferenceEquals(this.keys[i].Literal, comparison.Literal))
                 {
                     return this.Pool[i];
                 }
@@ -865,7 +1119,7 @@ public sealed partial class Binding
                 this.Pool.Add(new(shared: true));
             }
 
-            this.keys.Add((anchor, excluded, comparison.Expected, comparison.Outer, comparison.Scope));
+            this.keys.Add((anchor, comparison.Expected, comparison.ExpectedBinder, comparison.Outer, comparison.Scope, comparison.Conforming, comparison.Literal));
             return this.Pool[this.keys.Count - 1];
 
             // Two enclosing chains are one key when their required signatures are, level by level: ExtractOriginPremises reads a chain

@@ -16,15 +16,18 @@ namespace Kimi.Compiler;
 /// <summary>What the MIR builder does with a syntax node: the Op column of <see cref="HirTables"/>. The vocabulary is closed; a
 /// form no member describes keeps <see cref="Unset"/>, and the builder reports the located Unsupported. An Op is published only with
 /// the facts it guarantees (<see cref="Binding.HasFacts"/>), which the builder trusts. The operations (<see cref="Binding.Operation"/>:
-/// <see cref="Literal"/>, <see cref="Field"/>, <see cref="Deref"/>, <see cref="Index"/>, <see cref="PrimitiveOp"/>, <see cref="Logical"/>,
-/// <see cref="Borrow"/>, <see cref="Convert"/> and <see cref="RuntimeTypeTest"/>) form their value or Place from Binding's selection for
-/// the node, so their Type is one of their facts; a new member states there whether it is one.</summary>
+/// <see cref="Literal"/>, <see cref="Field"/>, <see cref="Deref"/>, <see cref="Index"/>, <see cref="Range"/>, <see cref="PrimitiveOp"/>,
+/// <see cref="Logical"/>, <see cref="Borrow"/>, <see cref="Convert"/> and <see cref="RuntimeTypeTest"/>) form their value or Place
+/// from Binding's selection for the node, so their Type is one of their facts; a new member states there whether it is one.</summary>
 /// <remarks><see cref="Syntax"/>: not evaluated (a declaration without a buildable body, a Type, a qualifier, the callee of a selected
 /// call or construction, a member name, a binder, a Pattern, which its match plan describes, the text a <c>$tryWrite</c> writes, an
 /// attribute, or the inside of an Error).
-/// <see cref="Body"/>: a function, accessor or Property whose body or initializer Binding bound, to be built. <see cref="Error"/>: the
+/// <see cref="Body"/>: a declaration whose body or initializers Binding publishes for lowering: a function, accessor or Property whose
+/// body or initializer Binding bound, and a struct whose Field initializers are a layer body of their own (DECISIONS R7-M364), to be
+/// built. <see cref="Error"/>: the
 /// lexer, the parser or Binding rejected the expression, or it lacks its Op's facts (an operation Binding left unresolved lacks its Type,
-/// a name of a binding its Type, a match its settled plan, a try its plan; a form no member describes that Binding left unresolved has none); its value is
+/// a name of a binding its Type, a match its current plan, a try its plan;
+/// a form no member describes that Binding left unresolved has none); its value is
 /// derived, after the parts the HIR keeps, those its form evaluates on every path through it (Binding's Keeps; DECISIONS Z16, which
 /// R4-M88 and R5-M63 are cases of). The contract of derived values (DECISIONS Z16): an Error, a failed acquisition
 /// (<see cref="HirAcquire.Failed"/>, at the acquired node), a write holding its undecided placement (<c>HirTables.UndecidedPlacement</c>)

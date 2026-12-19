@@ -1,0 +1,8 @@
+# The failures of the generator's programs that PLAN owns (tests/Soundness; DECISIONS R7-M394). A run ends with a finding for a failure that no line
+# covers, and for a line that covers none alone any more: the commit that closes a family removes its line.
+# PLAN row	family	closes with
+# A family is conditions as the exclusions', joined by a space, or single:name,name, of invalid programs that the compiler accepts; after "error " of
+# programs that end in an internal error, and after "excluded " of invalid programs among SPEC's exclusions (FrameP.Invalid) that it accepts.
+G2134, G2145	source:abstractT,abstractPair,abstractPairLayer caller:abstract	O-757 C1
+G2158	single:copy-case	G2158's unit
+G2258	error use:conformanceGeneric caller:nested	G2258 and G2085's unit

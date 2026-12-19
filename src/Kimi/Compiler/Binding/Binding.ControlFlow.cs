@@ -59,7 +59,11 @@ public sealed partial class Binding
             types[i] = this.ClassForm(types[i], scope, out _); // SPEC 8.2.3, 14.9.2 step 2: the sources meet in their classes' form in the join's view ((ii); PLAN G1226)
         }
 
-        for (var i = 0; i < types.Count; i++)
+        // SPEC 14.9.2 step 2, 15.3.6, 15.8.2 (PLAN G2267): where a source names an Origin without a candidate, which fits every Origin and is
+        // fitted by none, the common Type's Origins are their candidates over every source (PlaceCommonType), so the first Type that all fit
+        // stands only where that fold forms none (a contravariant difference); an anonymous function's result alike (the function is the part).
+        var (accepted, folds) = ((BoundType?)null, types.Count > 1 && this.NamesCandidateless(types));
+        for (var i = 0; i < types.Count && accepted is null; i++)
         {
             var candidate = types[i];
             var fitsAll = true;
@@ -68,15 +72,17 @@ public sealed partial class Binding
                 fitsAll = this.IsSubtype(types[j], candidate);
             }
 
-            if (fitsAll)
+            if (fitsAll && !folds)
             {
                 return candidate;
             }
+
+            accepted = fitsAll ? candidate : null;
         }
 
         // SPEC 3.5.3, 14.9.2: sources that differ only in safe reference layers over one read Type unify to that Type,
         // and each reference source is value-read. Sources with the same layers keep the borrow rule below.
-        if (this.ReadTypeUnification(types, scope, site) is { } scalar)
+        if (accepted is null && this.ReadTypeUnification(types, scope, site) is { } scalar)
         {
             return scalar;
         }
@@ -121,6 +127,7 @@ public sealed partial class Binding
         }
 
         // No common base is searched; unrelated sources require an annotation.
+        (failure, common) = failure != ComparisonFailureKind.None && accepted is not null ? (ComparisonFailureKind.None, accepted) : (failure, common);
         return failure == ComparisonFailureKind.None ? common : null;
     }
 
@@ -170,14 +177,14 @@ public sealed partial class Binding
     }
 
     // SPEC 14.5.2, 14.9.2 step 1, 17.3: the Type a transfer's operand is checked against when it binds: a function's fixed result, an
-    // accessor's, Unit at an iteration or a deferred block, else its target's result context's Target (null while an anonymous
-    // function's result is inferred and its survey found none). The JumpKoto binding and a try's failure return (Binding.Try) read it, as
+    // accessor's, Unit at an iteration or a deferred block, else its target's result context's Target; null while an anonymous function's
+    // or a join's result is inferred. The JumpKoto binding and a try's failure return (Binding.Try) read it, as
     // the body's view forms it (BodyForm, SPEC 8.2.3): a published result keeps its projection as written.
     private BoundType? ResultTypeOf(Koto? target, ResultContext? context, BindingScope scope)
     {
         var result = target switch
         {
-            FunctionKoto f => this.symbols.GetValueOrDefault(f)?.Type ?? context?.Target,
+            FunctionKoto f => this.symbols.GetValueOrDefault(f)?.Type,
             PropertyAccessorKoto a => Accessor(a).Result,
             ForKoto or WhileKoto or DeferredBlockKoto => BoundType.Unit,
             _ => context?.Target,
@@ -198,8 +205,8 @@ public sealed partial class Binding
     // target decides later (DecidesLater: its call, or an enclosing join that collects without a Target Result Type), which reads its
     // typed parts. A collecting literal's root is such a decider: it reads its parts (FormPlaces, SPEC 4.3.1).
     private bool WaitsForItsCall(Koto node, ResultContext context, bool awaiting)
-        => context.HasTyped && context.Cause is not null ? (this.ClassifiedByCall(node, null) || (this.UnderArgumentProbe(node) && this.DecidedLater(node)))
-            : awaiting && this.HoldsPartAwaitingCall(node) && (this.ClassifiedByCall(node, null) || this.DecidedLater(node));
+        => context.HasTyped && context.Cause is not null ? (this.ClassifiedByCall(node, context) || (this.UnderArgumentProbe(node) && this.DecidedLater(node)))
+            : awaiting && this.HoldsPartAwaitingCall(node) && (this.ClassifiedByCall(node, context) || this.DecidedLater(node));
 
     // SPEC 14.9.2: result sources whose reference layers over one read Type differ in number or kind unify to that Type;
     // sources with the same layers keep the ordinary common-borrow rule.
@@ -233,8 +240,7 @@ public sealed partial class Binding
 
     // SPEC 3.5.3, 14.9.2 step 2: beside literal sources, the typed sources' common Type `common` ending in a read Type through safe
     // reference layers gives that read Type: the literals are literals of it and the reference sources supply it by a value read. Every
-    // formation with literal sources reads it: a join's own sources, before they bind (InferResultExpected) and at step 2 (DecideResult),
-    // and a position's parts (PositionType).
+    // formation with literal sources reads it: a join's own sources at step 2 (DecideResult) and a position's parts (PositionType).
     private BoundType? BesideLiterals(BoundType? common, BindingScope scope, QuerySite site)
         => common is not null && this.ReadTypeReferent(common, scope, site) is { } terminal ? terminal : common;
 
@@ -247,7 +253,7 @@ public sealed partial class Binding
         this.resultContexts[target] = context;
         if (expected is null && !deferEvidence)
         {
-            this.InferResultExpected(target, scope, context);
+            this.BeginSources(target, scope, context);
         }
 
         return context;
@@ -258,13 +264,12 @@ public sealed partial class Binding
         var item = body is CodeBlockKoto { IsExpressionBody: true } block ? block.Items[0] : body;
         if (KotoHelper.IsBodyExpression(item) && IsValueContext(item))
         {
-            // SPEC 3.5.3, 10.2: an adapted source supplies the Type of its one adaptation.
-            context.Add(body, this.adaptations.TryGetValue(item, out var adaptation) ? adaptation.Type : HirTables.ErasedType(item) ?? HirTables.TypeOf(item));
+            this.AddSource(context, body, this.SuppliedType(item));
         }
         else if (structural.CanComplete(body))
         {
             // DIAGNOSTICS §4.4: the completion of a body the parser supplied is a guess, which decides no inferred Target Result Type.
-            context.Add(null, context.Target is null && IsRecovery(body, out _) ? null : BoundType.Unit);
+            this.AddSource(context, null, context.Target is null && IsRecovery(body, out _) ? null : BoundType.Unit);
         }
     }
 
@@ -280,8 +285,7 @@ public sealed partial class Binding
         }
     }
 
-    // The one structural completion of result, body and conversion checks, cleared for a new query. Its Never evidence is the
-    // bound Type, or during a conversion probe the operand's signature (ResultNeverEvidence), whichever check asks first.
+    // The one structural completion of result and body checks, cleared for a new query. Its Never evidence is the bound Type.
     private StructuralCompletion ResultStructure()
     {
         var structural = this.resultStructure ??= new(this, null, static (ref NodeColumns columns) => ref columns.ResultCompletions);
@@ -294,9 +298,18 @@ public sealed partial class Binding
         if (context.ArrayFailure is { } failedEvidence)
         {
             // The bodies have still been checked for independent errors. Their join needs the shape evidence that failed.
-            return this.Withheld(node, context) ? null : this.CompleteDependent(node, failedEvidence);
+            context.RestOn(failedEvidence);
+            return this.PublishVerdict(node, context, null);
         }
 
+        this.CollectResults(node, context);
+        return this.DecideResult(node, context);
+    }
+
+    // SPEC 14.9.1: ends a result target's collection with the sources its transfers did not add: each body's value, and the Unit of a
+    // structural end.
+    private void CollectResults(Koto node, ResultContext context)
+    {
         var structural = this.ResultStructure();
         switch (node)
         {
@@ -331,11 +344,10 @@ public sealed partial class Binding
             (node is WhileKoto loop && structural.CanComplete(loop.Condition)) ||
             (node is ForKoto iteration && structural.CanComplete(iteration.Iterable)))
         {
-            context.Add(null, BoundType.Unit);
+            this.AddSource(context, null, BoundType.Unit);
         }
 
         context.Collecting = false;
-        return this.DecideResult(node, context);
     }
 
     // SPEC 14.9.2: the Target Result Type of the collected sources, each source checked against it, and the Expression Type.
@@ -381,7 +393,7 @@ public sealed partial class Binding
             {
                 ComparisonFailure fit;
                 var value = values[i] ?? node;
-                if (!this.FitsValueAt(types[i], common, node, value, out fit))
+                if (!this.FitsValueAt(types[i], common, value, out fit))
                 {
                     context.Conflict(fit.Kind);
                     if (failed is null)
@@ -398,8 +410,10 @@ public sealed partial class Binding
         // at the selected candidate's Type, and a nested one waits for a result target that decides later (DecidesLater).
         if (conflict != ComparisonFailureKind.None ? this.ConflictWaits(node) : this.WaitsForItsCall(node, context, awaiting))
         {
-            context.Wait(this.SourcesAwait(context));
-            return Complete(node, null);
+            context.Wait();
+
+            // SPEC 23.1.2: until its call decides it, a join that holds a failed source rests on that source's cause, a typed nested one's too.
+            return context.Cause is { } cause ? this.CompleteDependent(node, cause) : Complete(node, null);
         }
 
         if (conflict != ComparisonFailureKind.None)
@@ -418,53 +432,49 @@ public sealed partial class Binding
 
         types.Clear();
         values.Clear();
-        if (this.Withheld(node, context))
+        if (failed is not null && common is not null)
         {
-            return null;
-        }
-
-        if (context.Outcome == JoinOutcome.Conflict)
-        {
-            return failed is not null && common is not null ? this.FailMismatch(node, node, failed, common, failure)
-                : this.FailJoin(node, context.ConflictKind);
+            return this.FailMismatch(node, node, failed, common, failure); // A Conflict by a source's misfit, which explains it.
         }
 
         context.DecideRest();
+        BoundType? type = null; // None while a source waits for its call (Pending).
         if (context.Outcome == JoinOutcome.Dependent)
         {
             // SPEC 14.9.2, 23.1.2 (DECISIONS BU-79): a Dependent join keeps its Outcome and has no record; where a source supplied a
             // candidate and none pends, it completes with its formed Type, which its consumers check, unless that Type holds an open mark
             // (BU-240) or would make it a Never value (IsNeverValue: the Expression Type is Never only when every source is, which its
             // failed part is not known to be); otherwise it rests on its cause.
-            return suppliedValue && common is { ContainsOpen: false } && !this.IsNeverValue(node, common) && !context.Pending ? Complete(node, common)
-                : this.CompleteDependent(node, context.Cause!);
+            type = suppliedValue && common is { ContainsOpen: false } && !this.IsNeverValue(node, common) && !context.Pending ? common : null;
         }
-
-        if (context.Pending)
+        else if (context.Outcome != JoinOutcome.Conflict && !context.Pending)
         {
-            return Complete(node, null); // Its source waits for its call.
+            context.Outcome = JoinOutcome.Decided;
+            var completion = node is FunctionKoto function ? (function.Body ?? function.ExpressionBody)! : node;
+            type = !suppliedValue && !this.ResultStructure().CanComplete(completion) ? BoundType.Never : common;
         }
 
-        context.Outcome = JoinOutcome.Decided;
-
-        var completion = node is FunctionKoto function ? (function.Body ?? function.ExpressionBody)! : node;
-        return Complete(node, !suppliedValue && !this.ResultStructure().CanComplete(completion) ? BoundType.Never : common);
+        return this.PublishVerdict(node, context, type);
     }
 
-    // SPEC 14.8.4, 14.9.2, 23.1.2: a match that is not exhaustive judges its result sources as any join does, then publishes no Type, an
-    // enclosing join reading it as a source with none yet (Pending), and no rest: a join that rests has its sources bound again at its
-    // position's Type (DecideWaiting), and these were judged at the Type of their own join. Its join's own conflict is not withheld: the
-    // coverage reads the Patterns and the join the sources, two independent failures at one node.
-    private bool Withheld(Koto node, ResultContext context)
+    // SPEC 14.9.2, 23.1.2: publishes a join's verdict at its node: its own conflict's record, else the Type it formed (`type`), else its rest
+    // on its cause (RestOn), or no Type while it has none (Pending). SPEC 14.8.4: a match that is not exhaustive has judged its result
+    // sources as any join does and publishes no Type, an enclosing join reading it as a source with none yet (Pending), and no rest: a join
+    // that rests has its sources bound again at its position's Type (DecideWaiting), and these were judged at the Type of their own join.
+    // Its own conflict is not withheld: the coverage reads the Patterns and the join the sources, two independent failures at one node.
+    private BoundType? PublishVerdict(Koto node, ResultContext context, BoundType? type)
     {
-        if (context.Outcome == JoinOutcome.Conflict || node is not MatchKoto match ||
-            BoundMatch.Of(this, match) is not { Coverage.State: MatchCoverageState.NonExhaustive })
+        if (context.Outcome == JoinOutcome.Conflict)
         {
-            return false;
+            return this.FailJoin(node, context.ConflictKind);
         }
 
-        context.Withhold();
-        Complete(node, null);
-        return true;
+        if (node is MatchKoto match && BoundMatch.Of(this, match) is { Coverage.State: MatchCoverageState.NonExhaustive })
+        {
+            context.Withhold();
+            return Complete(node, null);
+        }
+
+        return type is null && context.Cause is { } cause ? this.CompleteDependent(node, cause) : Complete(node, type);
     }
 }

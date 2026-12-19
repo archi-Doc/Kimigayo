@@ -66,6 +66,11 @@ internal partial struct HirTables
     // A node the latest publish did not reach, such as one synthesized after it, reads as unpublished.
     internal static HirOp Op(Koto node) => node.SyntaxOwner is { } table && In(table).Ops is { } ops && node.SyntaxId < ops.Length ? ops[node.SyntaxId] : default;
 
+    // Whether the latest publish published a definition (an Op written; a synthesized executing function, which shares its accessor's
+    // body, has none) and evaluates its value node (its body, expression body or initializer, not Syntax): the MIR walk's test of a
+    // definition it builds.
+    internal static bool Evaluates(Koto definition, Koto? value) => value is not null && Op(definition) != HirOp.Unset && Op(value) != HirOp.Syntax;
+
     // What a node's selected symbol names, derived from the symbol, so no column repeats it; a parameter read in the default of a later
     // parameter of its function names the prepared slot (SPEC 7.2.3).
     internal static HirRes ResOf(Koto node) => Symbol(node) is not { } symbol ? HirRes.None : symbol.Kind switch
@@ -336,17 +341,18 @@ internal struct NodeColumns
     internal StampedColumn<Binding.ObjectErasureEvidence, Binding.PassCounter> ObjectErasures; // Pass: an operation's or immutable alias's erased-view evidence (Binding.ObjectViews.cs).
     internal StampedColumn<Binding.DeferredDefault?, Binding.PassCounter> DeferredDefaults; // Pass: a result slot's deferred default, its atom and inputs (Binding.Origins.Annotations.cs).
     internal StampedColumn<BoundType?, Binding.PassCounter> InheritedOriginTypes; // Pass: the inherited contract's Type an omitted Origin takes (Binding.OriginInheritance.cs).
-    internal StampedColumn<bool?, Binding.PassCounter> DeferredConstraints; // Pass: whether a clause waits for the conformances (Binding.Constraints.cs).
+    internal StampedColumn<Binding.ClauseOrder?, Binding.PassCounter> DeferredConstraints; // Pass: a clause's pre-binding decisions, its binding order and whether it names a non-intrinsic Contract (Binding.Constraints.cs).
     internal StampedColumn<BoundMatch?, Binding.PassCounter> Matches; // Pass: the plan of a match the pass indexed (Binding.Patterns.cs).
     internal StampedColumn<BoundAdaptation, Binding.PassCounter> Adaptations; // Pass: the implicit adaptation selected for an expression (Binding.ArgumentOperations.cs).
     internal StampedColumn<int, Binding.PassCounter> ShapeContractHeads; // Pass: a function's first shape contract as the later of an overload pair, its index + 1 (Binding.ShapeContracts.cs).
     internal PagedColumn<Binding.OriginDeclaration?> OriginDeclarations; // Kept: an owner's declared Origins (Binding.OriginDeclarations.cs).
     internal PagedColumn<List<string>?> DiscoveredOrigins; // Kept: a binder's discovered Origin names (Binding.OriginDeclarations.cs).
-    internal PagedColumn<Binding.OriginRequirementWork?> OriginRequirementNodes; // Kept: a declaration's Origin requirement work (Binding.OriginRequirements.cs).
+    internal PagedColumn<Binding.SlotPropertyWork?> SlotPropertyNodes; // Kept: a declaration's slot property work (Binding.SlotProperties.cs).
     internal PagedColumn<Binding.OriginDeclaration?> InitializerOrigins; // Kept: the Origins a local's initializer omits (Binding.LocalOrigins.cs).
     internal PagedColumn<InvocationKoto?[]?> PropertyCalls; // Kept: a property access's synthesized accessor calls (Binding.PropertyCalls.cs).
     internal PagedColumn<MemberAccessKoto?> StorageProjections; // Kept: an accessor body's synthesized `self` storage projection (Binding.PropertyCalls.cs).
     internal StampedColumn<BoundType?, Binding.PassCounter> PropertyUpdateInputs; // Work: a property update's destination Type, the running pass's working state, released at the freeze (Binding.PropertyCalls.cs).
+    internal StampedColumn<int, Binding.PassCounter> EvidenceVariables; // Work: a call's evidence variables, its row of Binding's pooled lists + 1, the running pass's working state, released at the freeze (Binding.OpenOrigins.cs).
     internal PagedColumn<InvocationKoto?[]?> IndexerCalls; // Kept: an index expression's synthesized `index` and `indexUniq` calls (Binding.Indexers.cs).
     internal PagedColumn<InvocationKoto?> ViewRangeCalls; // Kept: a view's range selection's synthesized `slice` call (Binding.Views.cs).
     internal PagedColumn<InvocationKoto?> RangeCalls; // Kept: a range or position key's synthesized PositionSyntax call (Binding.Ranges.cs).
@@ -418,11 +424,12 @@ internal struct NodeColumns
         this.DeferredDefaults.Grow(length);
         this.OriginDeclarations.Grow(length);
         this.DiscoveredOrigins.Grow(length);
-        this.OriginRequirementNodes.Grow(length);
+        this.SlotPropertyNodes.Grow(length);
         this.InitializerOrigins.Grow(length);
         this.PropertyCalls.Grow(length);
         this.StorageProjections.Grow(length);
         this.PropertyUpdateInputs.Grow(length);
+        this.EvidenceVariables.Grow(length);
         this.IndexerCalls.Grow(length);
         this.ViewRangeCalls.Grow(length);
         this.RangeCalls.Grow(length);
@@ -493,6 +500,7 @@ internal struct NodeColumns
         this.EffectBoundRejections.Freeze(binding);
         this.ReceiverOperations.Release();
         this.PropertyUpdateInputs.Release();
+        this.EvidenceVariables.Release();
         this.InferredArrayLengths.Freeze(binding);
         this.ArrayInferenceShapes.Freeze(binding);
         this.ResultContexts.Release();
@@ -549,11 +557,12 @@ internal struct NodeColumns
             DeferredDefaults = this.DeferredDefaults.Renumbered(length),
             OriginDeclarations = this.OriginDeclarations.Renumbered(length),
             DiscoveredOrigins = this.DiscoveredOrigins.Renumbered(length),
-            OriginRequirementNodes = this.OriginRequirementNodes.Renumbered(length),
+            SlotPropertyNodes = this.SlotPropertyNodes.Renumbered(length),
             InitializerOrigins = this.InitializerOrigins.Renumbered(length),
             PropertyCalls = this.PropertyCalls.Renumbered(length),
             StorageProjections = this.StorageProjections.Renumbered(length),
             PropertyUpdateInputs = this.PropertyUpdateInputs.Renumbered(length),
+            EvidenceVariables = this.EvidenceVariables.Renumbered(length),
             IndexerCalls = this.IndexerCalls.Renumbered(length),
             ViewRangeCalls = this.ViewRangeCalls.Renumbered(length),
             RangeCalls = this.RangeCalls.Renumbered(length),
@@ -618,7 +627,7 @@ internal struct NodeColumns
         this.OpenOrigins.Retire();
         this.OriginDeclarations.Retire();
         this.DiscoveredOrigins.Retire();
-        this.OriginRequirementNodes.Retire();
+        this.SlotPropertyNodes.Retire();
         this.InitializerOrigins.Retire();
         this.PropertyCalls.Retire();
         this.StorageProjections.Retire();
@@ -654,7 +663,7 @@ internal struct NodeColumns
         this.OpenOrigins.MoveTo(ref target.OpenOrigins, from, to);
         this.OriginDeclarations.MoveTo(ref target.OriginDeclarations, from, to);
         this.DiscoveredOrigins.MoveTo(ref target.DiscoveredOrigins, from, to);
-        this.OriginRequirementNodes.MoveTo(ref target.OriginRequirementNodes, from, to);
+        this.SlotPropertyNodes.MoveTo(ref target.SlotPropertyNodes, from, to);
         this.InitializerOrigins.MoveTo(ref target.InitializerOrigins, from, to);
         this.PropertyCalls.MoveTo(ref target.PropertyCalls, from, to);
         this.StorageProjections.MoveTo(ref target.StorageProjections, from, to);

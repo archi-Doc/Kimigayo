@@ -55,7 +55,7 @@ public sealed partial class Binding
         {
             if (!ReferenceEquals(from[i], to[i]))
             {
-                return this.SubstituteStoredOrigins(signature, definition.Symbol!.Declaration!, [], new PerCallImages([], null, null, from, to));
+                return this.SubstituteSignature(signature, definition.Symbol!.Declaration!, new PerCallImages([], null, null, from, to));
             }
         }
 
@@ -82,7 +82,9 @@ public sealed partial class Binding
             return new(OriginVariance.Invariant, new(true, null)); // a failed slot (BoundClosure.Of): judged in every case
         }
 
-        var position = this.OccurrenceOf(signature, definition.OriginArguments[index], null, binding);
+        // SPEC 15.3.5, Input premises: the premises the signature's inputs supply join the argument's occurrences (the premise scan).
+        var atom = definition.OriginArguments[index];
+        var position = this.OccurrenceOf(signature, atom, null, binding).Join(this.PremisePosition(signature, atom, null, definition.Symbol!.Declaration!));
         if (position.Every.At == OriginVariance.Unused)
         {
             return new(OriginVariance.Invariant, default);
@@ -224,10 +226,10 @@ public sealed partial class Binding
         static bool Binds(BoundOrigin origin, Koto subject)
             => AnonymousBinder(origin) is { IsAnonymous: true } binder && !ReferenceEquals(binder, subject) && IsWithin(subject, binder);
 
-        // The function an Origin belongs to: a signature atom's binder, or the body of a local region, which a Closure leaving that body
+        // The function an Origin belongs to: a signature atom's Declaration, or the body of a local region, which a Closure leaving that body
         // reads through its Origin arguments like any other atom of it (DECISIONS: G570).
         static FunctionKoto? AnonymousBinder(BoundOrigin origin)
-            => (origin.Kind is OriginKind.Projection or OriginKind.Input or OriginKind.Parameter ? origin.Binder
+            => (origin.Kind is OriginKind.Projection or OriginKind.Input or OriginKind.Parameter ? origin.Declaration
                 : IsLocalRegion(origin) ? origin.Body.Definition?.Declaration : null) as FunctionKoto;
     }
 

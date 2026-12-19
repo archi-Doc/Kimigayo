@@ -2149,3 +2149,14 @@ folders live in `docs/archive`. No proposal changed status, and no frozen file o
 - B2 (the owner's answer 「b」, 2026-12-07): DECISIONS's completed stages moved, unchanged but for their link targets
   (D1), to `docs/dev/decisions/` (`R2b-R3.md`, `R4.md`, `R5-R6.md`); DECISIONS.md's "Where an entry lives" table maps
   each ID prefix to its file.
+
+## 2026-12-14 — G2179 design closed to Obsolete
+
+The owner's instruction (K's dialog, 2026-12-14, verbatim): 「G2179について。ゴメン、やっぱり得られるものよりコストが大きいから、中止にしましょう。Freeze処理との兼ね合いもあるし。設計案だけ作成して、docs\archive\Obsoleteに保存しておいてください。」
+
+- `Obsolete/2026-12-14 Kimi Library Sources as a Project.md`: the design for opening the Kimi library's own sources in the
+  editor with the same experience as any project (a `Library.kimiproj` declaring the Kimi project, and two alternatives),
+  written for the owner's choice and cancelled before it. It was never a proposal in `docs/proposals`, never taken into SPEC
+  or IMPL, never implemented and never a PLAN row; it is added here as 完了 for a later restart. The editor's behavior for
+  library sources is unchanged. G2181 (the two internal errors a library file meets when checked as a user program) is a
+  compiler defect of its own and stays a PLAN row.

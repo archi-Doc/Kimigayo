@@ -33,13 +33,30 @@ public sealed partial class Binding
     // An ordinal's English text ("1st", "22nd", "13th"), for the members the adapter names.
     private static string Ordinal(int n) => n + (n % 100 is >= 11 and <= 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
 
-    // SPEC 10.7, 15.6.1, 23.1: the one record of a whole-contract comparison that failed in a condition, from the failure its walk found:
-    // the member from the nearest comparison ("the 1st parameter's 1st parameter's well-formedness"), with both ends instantiated under
-    // the comparison.
+    // An instantiated end as a comparison's record names it: a meet without its Unbound operands, the implementation's own or a required
+    // input's: a deferred slot's atom, which Final judges (JudgeDeferredDefault), or one that rests on a failed part (UnboundCause);
+    // neither is a part of another operand's failure (SPEC 23.1.2).
+    private BoundOrigin ContractEnd(BoundOrigin origin)
+    {
+        var image = default(ContractEndImage);
+        return this.MeetImage(origin, ref image, out _) is { Kind: not OriginKind.Static } end ? end : origin;
+    }
+
+    // ContractEnd's image of an operand: `static` where it is Unbound (Meet drops it), else itself.
+    private readonly struct ContractEndImage : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => atom.Kind == OriginKind.Unbound ? BoundOrigin.Static : atom;
+    }
+
     // A failed erasure's outcome for its two Types (ErasesToFunction), if one was published in this pass.
     private ErasureOutcome? ErasureOf(BoundType actual, BoundType expected)
         => this.erasureOutcomes is { } outcomes && outcomes.TryGetValue((actual, expected), out var outcome) ? outcome : null;
 
+    // SPEC 10.7, 15.6.1, 23.1: the one record of a whole-contract comparison that failed in a condition, from the failure its walk found:
+    // the member from the nearest comparison ("the 1st parameter's 1st parameter's well-formedness"), with both ends as the compared image
+    // names them, for every kind without an Unbound operand (ContractEnd), which no record can show. A clause's or a result premise's meet
+    // is named by its first operand that does not outlive the other end (SPEC 15.3.6), and naming it leaves the body no row; a member's and
+    // a well-formedness' is named whole, as the compared Types write it.
     private OriginContractFact ContractFact(Koto at, in ComparisonFailure failure, Koto use)
     {
         var member = string.Empty;
@@ -49,25 +66,32 @@ public sealed partial class Binding
             member += (member.Length == 0 ? "the " : "'s ") + (step == ComparisonFailure.ResultStep ? "result" : $"{Ordinal(step)} parameter");
         }
 
-        var instance = failure.Instance;
-        if (failure.Kind == ComparisonFailureKind.Clause)
+        member = failure.Kind switch
         {
-            return this.ConditionFact(at, $"the clause '{failure.Clause}'", failure.Longer!, failure.Shorter!, failure.Equality, instance, use);
+            ComparisonFailureKind.Clause => $"the clause '{failure.Clause}'",
+            ComparisonFailureKind.ResultPremise => "the result's well-formedness",
+            ComparisonFailureKind.WellFormedness => (member.Length == 0 ? "the " : member + "'s ") + (failure.Part < 0 ? "result" : $"{Ordinal(failure.Part + 1)} parameter") + "'s well-formedness",
+            _ => member,
+        };
+
+        var (longer, shorter, instance) = (failure.Longer!, failure.Shorter!, failure.Instance);
+        if (!failure.Equality && failure.Kind is (ComparisonFailureKind.Clause or ComparisonFailureKind.ResultPremise))
+        {
+            var rows = this.comparisonRows.Count;
+            for (var i = 0; i < longer.Operands.Count; i++)
+            {
+                if (!this.ComparedFit(longer.Operands[i], shorter, use, instance, default, null))
+                {
+                    longer = longer.Operands[i];
+                    break;
+                }
+            }
+
+            this.DropComparisonRows(rows);
         }
 
-        if (failure.Kind == ComparisonFailureKind.ResultPremise)
-        {
-            return this.ConditionFact(at, "the result's well-formedness", failure.Longer!, failure.Shorter!, false, instance, use);
-        }
-
-        if (failure.Kind == ComparisonFailureKind.WellFormedness)
-        {
-            var part = failure.Part < 0 ? "result's well-formedness" : $"{Ordinal(failure.Part + 1)} parameter's well-formedness";
-            var name = (member.Length == 0 ? "the " : member + "'s ") + part;
-            return new(at, name, this.Instantiated(failure.Longer!, instance), this.Instantiated(failure.Shorter!, instance), false);
-        }
-
-        return new(at, member, instance.Instantiate(failure.Longer!), instance.Instantiate(failure.Shorter!), failure.Equality);
+        var (longerEnd, shorterEnd) = (this.ContractEnd(longer), this.ContractEnd(shorter));
+        return new(at, member, longerEnd, shorterEnd, failure.Equality, LongerNode: this.StandInNode(longerEnd), ShorterNode: this.StandInNode(shorterEnd));
     }
 
     // SPEC 10.7, 15.6.1: the record of an erasure that failed only its signature's fit (ErasesToFunction's Condition part, whose
@@ -101,7 +125,32 @@ public sealed partial class Binding
         var at = this.compilation.SyntaxOf(facts[0].Site);
         var subjectType = this.report.Constraint(facts[0]).Subject!;
         var (kind, n) = ((OwnedMemberKind)(byte)facts[1].Value, (int)(facts[1].Value >> 8));
-        var failing = this.FactOf(index, ProblemFactKind.OriginRecord) is { } record ? this.report.Origin(record).Relation?.Longer : null;
+        var relation = this.FactOf(index, ProblemFactKind.OriginRecord) is { } record ? this.report.Origin(record).Relation : null;
+        if (kind == OwnedMemberKind.SharedLending)
+        {
+            // SPEC 15.5 (Binding.Origins.SharedLending.cs): the exclusive layer at `at`, its referent the subject, the Origin through which
+            // the referent is not Owned where the proof's work names one, the lending input related.
+            var lender = this.FactOf(index, ProblemFactKind.Related) is { } input ? this.compilation.SyntaxOf(input.Site) : at;
+            var nonStatic = relation?.Longer;
+            var shown = nonStatic is null ? (DiagnosticOrigin?)null : OriginDisplay(nonStatic, null, node: relation?.LongerNode);
+            var referent = shown is { } entering ? DiagnosticTypeName(subjectType, nonStatic, entering.Text) : DiagnosticTypeName(subjectType);
+            var lending = "Exclusive lending through shared access requires an Owned referent (SPEC 15.5, 15.2.3); " +
+                $"input {n + 1} may lend this exclusive layer only past a shared layer, and {referent} " +
+                (shown is { } enters ? $"names the Origin {enters.Text}, which is not static" : "is not proven Owned");
+            object[] reason = shown is { } shownOrigin ? [referent, "exclusive lending through shared access", shownOrigin] : [referent, "exclusive lending through shared access", "Owned"];
+            node.ReportIn(
+                store,
+                problem.Requirement,
+                problem.Code,
+                note: lending,
+                evidence: reason,
+                related: [("input", lender, null)],
+                at: at,
+                condition: problem.Condition);
+            return;
+        }
+
+        var failing = relation?.Longer;
         var borrow = this.FactOf(index, ProblemFactKind.Related) is { } source ? this.compilation.SyntaxOf(source.Site) : null;
         var closure = kind is OwnedMemberKind.Capture or OwnedMemberKind.TypeArgument && subjectType is { Kind: BoundTypeKind.Closure, Symbol.Declaration: FunctionKoto declaration } ? declaration : null;
         var inherited = this.FactOf(index, ProblemFactKind.Actual);
@@ -117,7 +166,7 @@ public sealed partial class Binding
         var subject = DiagnosticTypeName(subjectType);
         var entry = named is { Operation: not null and not Constants.MoveOperation } borrowEntry ? borrowEntry : (CaptureKoto?)null;
         var origin = failing is null ? (DiagnosticOrigin?)null
-            : entry is { } written ? new DiagnosticOrigin("borrow", written.Name + "@" + written.Operation) : OriginDisplay(failing, borrow);
+            : entry is { } written ? new DiagnosticOrigin("borrow", written.Name + "@" + written.Operation) : OriginDisplay(failing, borrow, node: relation?.LongerNode);
 
         // SPEC 23.1: a borrow end is related at its syntax: a capture entry that borrows, or the Borrow a captured binding was
         // initialized by; otherwise at the capture entry or the converted value. An omitted end is related at its Type occurrence.

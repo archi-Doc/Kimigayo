@@ -21,9 +21,10 @@ namespace Kimi.Compiler;
 //   record per error group at its last own premise clause and a supplied group at its supplier (R7-C3 C3d), by one recorder, the
 //   validation step over its own reading (RecordIdentityPremiseError, e2-7 R3.2);
 //   the identity proposition's Proven (IdentityProven; two complete Types by SameCompleteType, Binding.TypeIdentity.Complete, R7-C3
-//   C3c), and in a head scope with no premise gate (HeadIdentityProven) with its identity atoms' reading (HeadIdentityReading), both
-//   over the head's one table read (HeadClasses; O-639 (e) A1a); the class domain, where a view's requests key by its classes (HasClassDomain: an identity premise or a projection fact in
-//   the chain, R7-M248); the class key the premise supply compares by (ClassKey, R7-C2c2 c2-1); and the
+//   C3c); whether some body of the view can make two Types one, read over its whole premises with every Origin set aside
+//   (OneButForOrigins, retention's question, which proves nothing; DECISIONS R7-M306); Proven in a head scope with no premise gate (HeadIdentityProven) with its identity atoms' reading
+//   (HeadIdentityReading), both over the head's one table read (HeadClasses; O-639 (e) A1a); the class domain, where a
+//   view's requests key by its classes (HasClassDomain: an identity premise or a projection fact in the chain, R7-M248); the class key the premise supply compares by (ClassKey, R7-C2c2 c2-1); and the
 //   one form every Type of a class takes in a view (ClassForm, R7-C2c2 c2-4b: its own contract in Binding.TypeIdentity.Keys, its
 //   readers closed to the intakes of the judgments over identical Types); the binding grounds per (node, instance) and, in an
 //   inference's view, RS (the resting projection nodes, RestingPass), with the internal readers 8.9.1's unifier and the gate's Rests
@@ -48,9 +49,7 @@ namespace Kimi.Compiler;
 //   IdentityRefuted reads; whether two Types are known to differ at a corresponding position (IdentityRefuted: the classes'
 //   Refuted, SPEC 8.2.3's Refuted read by the one table their premise meets read, Meet; an abstract Type by proper parts, up to
 //   structure; a conformance's instance in the conforming Type's terms, the required side in the scope's), which the Contract
-//   judge's paths and the Callable judge's signature read before they refute (PLAN G866); whether a projection is identical with a
-//   Type in which an Origin does not occur (ClassOmits, SPEC 15.3.5's second case: class membership with the family's formal Origins
-//   replaced, never ClassForm's representative; a final class not One answers its state), which OriginRequirements' evaluation reads (from I2; until then its tests).
+//   judge's paths and the Callable judge's signature read before they refute (PLAN G866).
 // - Invariants: the classes are a function of the premise set and the seeds and, in an inference's view, RS and the held agreements
 //   read under the request's hold (union by the smaller index, states from the round that
 //   joins nothing; a node a binding ground adds records its least derivation, Derive, so the closure limit reads no premise or round
@@ -103,16 +102,20 @@ public sealed partial class Binding
     private readonly List<int> identityAsked = new(); // ClassesOf's A(X) closures while it reads, a stack of ranges
     private readonly List<BoundType> identityParts = new(); // CloseAsked's parts of X, a stack of ranges
     private readonly List<BoundType?> identitySides = new(); // OwnClasses' X, the own premises' sides, a stack of ranges
-    private readonly List<BoundType> omitMembers = new(); // ClassOmits' members, a stack of ranges
+    private readonly List<BoundConstraint> suppliedPremises = new(); // AddSuppliedPremises' worklist, the Contract premises in the order met (call scratch emptied before it returns: PLAN G949 S1-e)
+    private readonly HashSet<BoundConstraint> suppliedMet = new(ReferenceEqualityComparer.Instance); // the same, each once
     private IdentityClasses? identityExtended; // R7-C2c2 c2-2: ExtendedClassesOf's one request-local table
 
     // The scaling rows' measures: the nodes the identity classes added in this compilation, ClassKey's steps, the class members
-    // its Representative scanned and the pairs Same compared, and the kept readings ReadingOf's key scan compared.
+    // its Representative scanned and the pairs Same compared, the kept readings ReadingOf's key scan compared, and the supplied
+    // premises AddSuppliedPremises read.
     internal int IdentityClassWork { get; private set; }
 
     internal long IdentityKeyWork { get; private set; }
 
     internal long IdentityReadingWork { get; private set; }
+
+    internal long IdentitySupplyWork { get; private set; }
 
     // A row of an identity table (ClassesOver; SPEC 8.2.3's grounds): the identity premise `Fact` and its Source, which its availability
     // is read by. A fact of a view's chain names its environment (Environment: read there, as every premise is, AvailableConstraintFact);
@@ -131,45 +134,6 @@ public sealed partial class Binding
     // wrote (W6: its tables' builds and walks, its key's closure joined), its key's when it wrote none, which each read joins
     // (CloseAsked), as the asker that closed it did.
     private readonly record struct IdentityClosure(BoundType Key, int Pair, int Start, int Count, int Spent, bool Limited, int Serial, ICheckCause? Limit);
-
-    // SPEC 15.3.5's second case (G1466 part 2; DECISIONS draft D2): whether an associated projection, its Origin arguments as given, is
-    // identical in the view with a Type in which `origin` does not occur (its parts' Origins, Origin arguments and raw layers' Origins, a
-    // meet's operands included): itself or a member of its final One class (IdentityClasses.Members), each with the family's formal
-    // Origins replaced by the projection's arguments (Applied's substitution), read by membership, never by ClassForm's representative,
-    // which declaration order picks. `state` is a final class's state: one not One answers it and false (its premise error has its
-    // record); with no identity premise, or a class being built or provisional, the projection is identical with itself alone. Its one
-    // reader is OriginRequirements' evaluation (I2; until then its tests, N-5).
-    internal bool ClassOmits(BoundType projection, BoundOrigin origin, BindingScope scope, out byte state)
-    {
-        var classes = HasTypeIdentity(scope) ? this.ClassesOf(scope, [projection], out _) : null;
-        state = classes?.FinalState(projection) ?? IdentityClasses.One;
-        if (state != IdentityClasses.One)
-        {
-            return false;
-        }
-
-        var start = this.omitMembers.Count;
-        try
-        {
-            this.omitMembers.Add(projection);
-            classes?.Members(projection, this.omitMembers);
-            for (var i = start; i < this.omitMembers.Count; i++)
-            {
-                var member = this.SubstituteStoredOrigins(this.omitMembers[i], projection.Symbol!.Declaration, (BoundOrigin[])projection.OriginArguments);
-                var summary = this.SummaryOf(member);
-                if (Array.IndexOf(summary.Nodes, origin) < 0 && Array.IndexOf(summary.RawNodes, origin) < 0)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-        finally
-        {
-            this.omitMembers.RemoveRange(start, this.omitMembers.Count - start);
-        }
-    }
 
     // SPEC 8.2.3: whether a Type-identity premise of any subject is available in `scope` or an enclosing scope (HasTypeIdentity).
     private static bool HasTypeIdentity(BindingScope scope)
@@ -857,6 +821,154 @@ public sealed partial class Binding
         return this.SameCompleteType(a, b) || (HasTypeIdentity(scope) && this.ClassesOf(scope, [a, b], out _) is { } classes && this.ClassesProven(a, b, scope, classes, out read));
     }
 
+    // SPEC 15.6.4 ("Storage of an abstract Type can hold such a value only where the premises make it one"; DECISIONS R7-M306): whether
+    // some body of the view's declaration can make `a` and `b` one Type, their Origins set aside: one class of the view's whole premises
+    // (IdentityClasses.OriginsAside). A body may go through any spelling of its scope, so no reading chosen by the two Types answers no. A
+    // view whose table is being built answers true ("an unproven absence of retention never permits access"); a Limited table's true is
+    // never read (PremiseClassesOf). It proves nothing and records nothing. Its readers are Identical and InForm (Binding.Retention.Rows.cs).
+    private bool OneButForOrigins(BoundType a, BoundType b, BindingScope scope)
+        => HasTypeIdentity(scope) && (this.PremiseClassesOf(a, b, scope) is not { } classes || classes.Same(this.types.Erase(a), this.types.Erase(b)));
+
+    // The constructed forms, Origins erased, that a body of the view can give a value of a declared Type in the same classes, appended to
+    // `into`; none where the classes answer every pair (OneButForOrigins). Its one reader is FormRun (Binding.Retention.Storage.cs).
+    private void PremiseForms(BoundType type, BindingScope scope, List<BoundType> into)
+    {
+        if (type.IsAbstractType && HasTypeIdentity(scope) && this.PremiseClassesOf(type, type, scope) is { } classes)
+        {
+            var root = classes.ClassOf(this.types.Erase(type));
+            for (var m = root < 0 ? -1 : classes.ConstructedMember(root, -1); m >= 0; m = classes.ConstructedMember(root, m))
+            {
+                into.Add(classes.TypeOf(m));
+            }
+        }
+    }
+
+    // The view's whole premises, Origins set aside (IdentityClasses.OriginsAside over the base reading, which asks no closure), holding
+    // `a` and `b`; none while a table of the view is being built. A limit never decides retention (F's ruling 10; AGENTS Diagnostics): a
+    // Limited table (past OriginsAsideBudget, or a binding ground cut) gives none and makes the retention computation reading it
+    // Unsupported (retentionUnsupported: a located Unsupported_Kd at its call, CallRetention.Unsupported), the one reader of Limited.
+    private IdentityClasses? PremiseClassesOf(BoundType a, BoundType b, BindingScope scope)
+    {
+        if (this.ClassesOf(scope, [], out _) is not { } view || !this.identityBuilding.Add(scope))
+        {
+            return null;
+        }
+
+        try
+        {
+            var classes = view.OriginsAside(this.types.Erase(a), this.types.Erase(b));
+            this.retentionUnsupported |= classes.Limited;
+            return classes.Limited ? null : classes;
+        }
+        finally
+        {
+            this.identityBuilding.Remove(scope);
+        }
+    }
+
+    // An implementation limit (F's ruling 10; DECISIONS R7-M306): the size of OriginsAside's table, its nodes and the supplied premises
+    // read, past which AddSuppliedPremises stops and the table is Limited; fixed, so one reading's cost has one bound whatever the supply's
+    // shape: a reading cut at it costs no more than about one read whole below it (TypeDagScalingTest.ASupplyPastTheBudgetIsReadToItOnce).
+    // Sized so a finite supply that fans out is read whole to eight levels, 2^8 premises from eight Contracts (fan6-v and fan7-v with a
+    // level to spare; nine levels are past it: artifacts/units/g1985/c10/fan<d>), the review's chains and wide supplies far below it; a
+    // clause refused at its Contract's declaration (an expanding supply) is not read.
+    internal const int OriginsAsideBudget = 1 << 12;
+
+    // SPEC 8.3.2: each identity that a Contract premise of the view's chain supplies, directly or through the Contract premises so
+    // supplied, as a premise of `into`: a worklist over ContractSupply, each Contract premise once. A supplied holder whose associate
+    // already stands on its own chain (a recursive supply: `T.(C).Next.(C).Next`) is joined with that earlier projection and read as it:
+    // what the Contract supplies at one it supplies at the other, so the worklist ends and the classes hold every deeper identity (and
+    // join the levels past the first, the price). A clause its Contract's declaration refuses (an expanding supply, SPEC 8.3.3: the
+    // premise forming the growing set, FailPremise) supplies nothing, a dependent failure whose record is the Contract's. False past
+    // OriginsAsideBudget. Each supply's Completion is the table's.
+    private bool AddSuppliedPremises(BindingScope scope, IdentityClasses into)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current.Constraints is not { } environment)
+            {
+                continue;
+            }
+
+            foreach (var fact in environment.Facts)
+            {
+                if (fact.Kind == ConstraintKind.Contract && this.AvailableConstraintFact(environment, fact, out _) && this.suppliedMet.Add(fact))
+                {
+                    this.suppliedPremises.Add(fact);
+                }
+            }
+        }
+
+        var i = 0;
+        for (; i < this.suppliedPremises.Count && into.Nodes + i <= OriginsAsideBudget; i++)
+        {
+            if (this.suppliedPremises[i] is not { Subject: { } holder, Contract: { Contract: { } shape } contract })
+            {
+                continue;
+            }
+
+            var available = this.AvailableContractPremise(contract, out var read);
+            into.Read(read);
+            var supply = new ContractSupply(this, shape, holder, scope);
+            while (supply.MoveNext())
+            {
+                var (_, _, premise, clause) = supply.Current;
+                if (!available || premise is not { } item || (clause is not null && HirTables.Constraint(clause) is { } origin && this.FailedClauseRead(clause, origin) is not null))
+                {
+                    continue; // A clause refused in its Contract's view (FailedClauseRead) supplies nothing: its record is the Contract's.
+                }
+
+                var first = this.conjuncts.Count;
+                AddConjuncts(this.conjuncts, item);
+                for (var c = first; c < this.conjuncts.Count; c++)
+                {
+                    var conjunct = this.conjuncts[c];
+                    if (conjunct is { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required })
+                    {
+                        into.Premise(this.types.Erase(subject), this.types.Erase(required), read);
+                    }
+                    else if (conjunct is { Kind: ConstraintKind.Contract, Subject: { } supplied })
+                    {
+                        if (EarlierOnChain(supplied) is { } earlier)
+                        {
+                            into.Premise(this.types.Erase(supplied), this.types.Erase(earlier), read);
+                            conjunct = this.InternConstraint(new(ConstraintKind.Contract, earlier, contract: conjunct.Contract));
+                        }
+
+                        if (this.suppliedMet.Add(conjunct))
+                        {
+                            this.suppliedPremises.Add(conjunct);
+                        }
+                    }
+                }
+
+                this.conjuncts.RemoveRange(first, this.conjuncts.Count - first);
+            }
+
+            into.Read(supply.Completion);
+        }
+
+        var whole = i == this.suppliedPremises.Count;
+        this.IdentitySupplyWork += i;
+        this.suppliedPremises.Clear();
+        this.suppliedMet.Clear();
+        return whole;
+
+        // The nearest projection of `type`'s associated Type on its own subject's chain, else none.
+        static BoundType? EarlierOnChain(BoundType type)
+        {
+            for (var link = type; link.Kind == BoundTypeKind.AssociatedProjection; link = link.Components[0])
+            {
+                if (!ReferenceEquals(link, type) && ReferenceEquals(link.Symbol, type.Symbol))
+                {
+                    return link;
+                }
+            }
+
+            return null;
+        }
+    }
+
     // The verdict of `classes`, its caller's table over `a` and `b` in `scope` (ClassesOf), on `a is b`: Same (a class in state One);
     // where they leave it unproven, the premise error's read and the reading for the limit (IdentityRead). Each caller answers a
     // re-entered build itself (IdentityProven: nothing; HeadIdentityProven: InternalInvariant, HeadClasses).
@@ -1323,8 +1435,11 @@ public sealed partial class Binding
 
     // One way of OriginsAgree (O-639 (e) A2; an `origin longer outlives shorter` relation is this half alone): OriginDeclaration's `==` (one
     // Origin substituted by the other), then the outlives judgment (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's
-    // premises) at `owner`. A "no" is final once the declarations it read are complete and the premise environment can be rented; a
-    // "yes" only grows with the premises.
+    // premises) at `owner`. It records no relation (SPEC 8.2.3: decomposition creates none), so it never rests on a raw anchor's top
+    // reading (OriginPremiseRule.Anchor), a relation of the anchor's body that only a fit's row holds and no solver rule of 15.3.6 gives
+    // (15.6.5; 15.2.3's example): two distinct raw Borrows never agree by being anchors (PLAN G2377); nor on any identity's own Origin
+    // image (OriginPremiseRule.Identity: SPEC 8.2.3 "never through that identity or what depends on it"; IdentityPremises). A "no" is
+    // final once the declarations it read are complete and the premise environment can be rented; a "yes" only grows with the premises.
     private bool OriginOutlivesAt(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
     {
         if (ReferenceEquals(longer, shorter))
@@ -1363,7 +1478,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, 0);
+        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRules.Of(OriginPremiseRule.Anchor).With(OriginPremiseRule.Identity)) == OriginEntailment.Proven;
         provisional |= !holds && incomplete;
         return holds;
     }

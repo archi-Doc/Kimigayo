@@ -159,6 +159,24 @@ public sealed partial class HirFormsTest
         Assert.All(functions, static x => Assert.Equal(HirOp.Body, HirTables.Op(x)));
     }
 
+    // SPEC 6.3.3, 6.3.6, 14.2.1 (DECISIONS R7-M115 as R7-M364 amends it): a struct is published Body exactly where its Field initializers
+    // are a layer body: an initializer published and no constructor, declared or synthesized, published with its body; MIR builds that
+    // Layer body exactly there.
+    [Theory]
+    [InlineData("struct S\n    public let p: i32\n    public var n: i32 = 1\n", true)] // No constructor: p has no initializer.
+    [InlineData("struct S\n    public var n: i32 = 1\n", false)] // The synthesized constructor places n.
+    [InlineData("struct S\n    public var n: i32 = 1\n    public init() => ()\n", false)] // A declared one does.
+    [InlineData("struct S\n    public var n: i32 = 1\n    public init()\n", true)] // Its Body is missing.
+    [InlineData("struct S\n    public let p: i32\n", false)] // No initializer.
+    [InlineData("struct Box<s/T, q/U>\n    var n: i32 = 1\n", false)] // Beyond the case bound: n's initializer is unpublished, and so is the synthesized constructor.
+    public void AStructIsPublishedBodyWhereItsFieldInitializersAreALayer(string source, bool layer)
+    {
+        var c = MinimalEmissionTest.Analyze(source + "let zz = 1\n");
+        var program = c.BuildMir();
+        Assert.Equal(layer ? HirOp.Body : HirOp.Syntax, HirTables.Op(Reachable(c.Kotonoha).OfType<StructKoto>().Single()));
+        Assert.Equal(layer, program.Bodies.ToArray().Any(static x => x.Key.Kind == MirBodyKind.Layer));
+    }
+
     // SPEC 14.10: a return, an exit, a call of a Never function and a loop no exit leaves diverge, and so does an if or a match
     // whose every arm diverges; a loop an exit leaves completes.
     [Fact]
@@ -313,6 +331,24 @@ public sealed partial class HirFormsTest
         Assert.Empty(Problems(c, c.Kotonoha));
         var group = HirTables.AdjustOf(Reachable(c.Kotonoha).OfType<ParenthesizedKoto>().Single());
         Assert.Equal(adjust, $"{group.Acquire}/{group.Adaptation}");
+    }
+
+    // SPEC 3.4.1, 10.2 (PLAN G2109): parentheses keep a Place at any nesting, so a stored `uniq` read at `ref/i64` takes the
+    // shared-reference row in place, `(u)` and `((u))` as `u`: the recorded Reborrow's mode is the group's operand's, not that of the Type
+    // a bare-Place group delivers (ChildAdjust).
+    [Fact]
+    public void AParenthesizedUniqPlaceIsReadInItsOwnMode()
+    {
+        const string Source = "func f(u: uniq/i64) -> i64\n    let r: ref/i64 = (u)\n    let s: ref/i64 = ((u))\n    let t: ref/i64 = u\n" +
+            "    let z: i64 = r + s + t\n    return z\n";
+        var c = MinimalEmissionTest.Analyze(Source);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        HirTables.Publish(c);
+        Assert.Empty(Problems(c, c.Kotonoha));
+        var adjusts = new[] { "(u)", "((u))", "u" }.Select(x => Source.IndexOf("= " + x + "\n", StringComparison.Ordinal) + 2)
+            .Select(start => Reachable(c.Kotonoha).Where(x => x.Span.Start == start).MaxBy(x => x.Span.Length)!)
+            .Select(x => $"{Source.Substring(x.Span.Start, x.Span.Length)} {HirTables.AdjustOf(x).Acquire}/{HirTables.AdjustOf(x).Adaptation}");
+        Assert.Equal(["(u) None/ReferenceRead", "((u)) None/ReferenceRead", "u None/ReferenceRead"], adjusts);
     }
 
     // The generated code of AGroupReadsTheAdaptationRecordedForItsOperand's consumer forms: each reads its operand's referent.
@@ -1178,9 +1214,9 @@ public sealed partial class HirFormsTest
     // (no Closure Type), and a callee that supplies no Exclusive call (`ref/F`: rl3, hm4; a `let` Closure: Binding's InvalidAssignment_Kd)
     // publishes no call. The labels are SPEC's (C-487's labels.md): every row but cw1f, rl2, po2, cc2 and the Callable-bound `F` is invalid
     // in its uniq cases only, which the MIR's per-case analysis decides. The last three rows (a result naming ρ, inferred, through an
-    // owned, a reference and a payload callee; the Z4-F review's x4-x6) are valid by SPEC 15.8.2 but get UnprovenOriginRelation_Kd at the
-    // Closure's result on dev too, a SPEC 8.1 reading filed for K (the Z4-F review's N2): their flag states that record, not a label; the
-    // by-case call still publishes, its Shared acquisition at the Exclusive one's Origin, which the result's receiver image rests on.
+    // owned, a reference and a payload callee; the Z4-F review's x4-x6) are valid by SPEC 15.8.2 (PLAN G1319: no Type of a source exists
+    // before it binds, so none fixes the result at the binder's Origin); the by-case call publishes its Shared acquisition at the Exclusive
+    // one's Origin, which the result's receiver image rests on.
     [Theory]
     [InlineData(ByCaseOwnerOrUniq + "    let x = w\n    _ = x\n    var h = func [value@move] () -> ()\n" + ByCaseBody + ByCaseLive, true, "h owned SharedBorrow,False/ExclusiveBorrow,False")]
     [InlineData(ByCaseOwnerOrUniq + "    let x = w\n    _ = x\n    var h = func [value@move] () -> ()\n        var inner = func [value] () -> ()\n            let local = value\n            _ = local\n        inner()\n" + ByCaseLive, true, "inner owned SharedBorrow,False/ExclusiveBorrow,False | h owned SharedBorrow,False/ExclusiveBorrow,False")]
@@ -1195,9 +1231,9 @@ public sealed partial class HirFormsTest
     [InlineData(ByCaseOwnerOrUniq + "    let h = func [value@move] () -> ()\n" + ByCaseBody + "    h()\n", true, "")]
     [InlineData(ByCaseOwnerOrUniq + "    var h = func [value@move] () -> ()\n" + ByCaseBody + "    let r = h@ref\n    r()\n", true, "")]
     [InlineData("func cb<F>(action: F) -> ()\n    F is Callable<() -> ()>\n    action()\n", false, "action -")]
-    [InlineData(ByCaseOwnerOrUniq + ByCaseResult + "    let y = h()\n    _ = y\n", true, "h owned SharedBorrow,False/ExclusiveBorrow,False")]
-    [InlineData(ByCaseOwnerOrUniq + ByCaseResult + "    let u = h@uniq\n    let y = u()\n    _ = y\n", true, "u Reborrow Ref ReferenceRead,False/None,True")]
-    [InlineData(ByCaseOwnerOrUniq + ByCaseResult + "    var o = Kimi.Intrinsics.makeObj(h@move)\n    let y = o()\n    _ = y\n", true, "o PayloadProjection Ref PayloadProjection,False/PayloadProjection,True")]
+    [InlineData(ByCaseOwnerOrUniq + ByCaseResult + "    let y = h()\n    _ = y\n", false, "h owned SharedBorrow,False/ExclusiveBorrow,False")]
+    [InlineData(ByCaseOwnerOrUniq + ByCaseResult + "    let u = h@uniq\n    let y = u()\n    _ = y\n", false, "u Reborrow Ref ReferenceRead,False/None,True")]
+    [InlineData(ByCaseOwnerOrUniq + ByCaseResult + "    var o = Kimi.Intrinsics.makeObj(h@move)\n    let y = o()\n    _ = y\n", false, "o PayloadProjection Ref PayloadProjection,False/PayloadProjection,True")]
     public void AByCaseClosureCallPublishesItsSharedReceiver(string program, bool invalid, string expected)
     {
         var source = "func inspect<T>(value: ref/T) => ()\n" + program + "()\n";
