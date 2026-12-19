@@ -26,7 +26,7 @@ public sealed partial class Binding
     // among them (G2401's Rule E: SPEC 15.6.4, "including storage reached through a Closure's captures") (Own, each Reached entry), then
     // the storages these lend (LentPlaces, T3), each with its declared Type (null: the Abstract entry, which no part shows) and the row
     // that gives what it keeps in itself (none for a lent place, whose argument's links do).
-    private readonly List<(BoundType? Declared, int Callable, StorageRetention? Row, BoundType? Stored)> retentionValues = new(); // Stored: the instance's Type that the row gives (null: the Abstract entry, or no row).
+    private readonly List<ComposedValue> retentionValues = new();
     private readonly List<bool[]?> retentionBars = new(); // Per value with a row and argument of its callable: whether the value's Type can hold no own value that stands one read through the argument (Bar).
     private readonly List<RetentionKind[]> retentionKeeps = new(); // Per value: what it keeps in itself, one read below and deeper (In, Below, Deep; each per input).
     private readonly List<(int Argument, int Value, int Reads, int Depth)> retentionLinks = new(); // A value at `Reads` reads is a part of an argument's Type at `Depth` (Meets).
@@ -146,13 +146,13 @@ public sealed partial class Binding
         {
             var keep = new RetentionKind[Levels * inputs];
             (keep[i], keep[inputs + i], keep[(2 * inputs) + i]) = (RetentionKind.Value, RetentionKind.Content, RetentionKind.Chain);
-            this.AddValue(this.SignatureInput(i), -1, null, keep);
+            this.AddValue(new(this.SignatureInput(i), -1, null, null), keep);
         }
 
         foreach (var (k, _) in this.retentionComposed)
         {
             var (declared, record) = (handed[k].Declared!, handed[k].Record!);
-            this.AddValue(declared.Components[1], k, record.Result, new RetentionKind[Levels * inputs], handed[k].Signature.Components[1]);
+            this.AddValue(new(declared.Components[1], k, record.Result, handed[k].Signature.Components[1]), new RetentionKind[Levels * inputs]);
             foreach (var written in record.Writes)
             {
                 this.WrittenValues(k, TyCtxt.Inputs(declared)[written.Output], TyCtxt.Inputs(handed[k].Signature)[written.Output], written, inputs);
@@ -198,7 +198,7 @@ public sealed partial class Binding
             {
                 var (keep, place) = (new RetentionKind[inputs], this.retentionValues.Count);
                 this.retentionArgs.Add((k, lent, hidden, 0, keep));
-                this.AddValue(null, k, null, keep);
+                this.AddValue(new(null, k, null, null), keep);
                 var parameters = TyCtxt.Inputs(this.retentionHanded[k].Declared!);
                 for (var a = 0; a < parameters.Length; a++)
                 {
@@ -210,7 +210,7 @@ public sealed partial class Binding
                         }
                         else
                         {
-                            this.AddValue(storage, k, null, keep);
+                            this.AddValue(new(storage, k, null, null), keep);
                         }
                     }
                 }
@@ -242,21 +242,17 @@ public sealed partial class Binding
             var held = false;
             for (var i = 0; !held && i < inputs; i++)
             {
-                held = this.SignatureInput(i) is not { } input || Shows(input);
+                held = this.SignatureInput(i) is not { } input || Shows(input, -1);
             }
 
             for (var h = 0; !held && h < this.retentionHanded.Count; h++)
             {
-                held = h != k && this.retentionHanded[h].Declared is { Kind: BoundTypeKind.Function } other && (Shows(other.Components[1]) || TyCtxt.Inputs(other).Any(Shows));
+                held = h != k && this.retentionHanded[h].Declared is { Kind: BoundTypeKind.Function } other && (Shows(other.Components[1], h) || TyCtxt.Inputs(other).Any(input => Shows(input, h)));
             }
 
             return held;
 
-            bool Shows(BoundType type)
-            {
-                var (from, count, _) = this.Parts(type);
-                return this.retentionPartList.FindIndex(from, count, p => this.Meets(p.Part, layer)) >= 0;
-            }
+            bool Shows(BoundType type, int callable) => this.Standing(new(type, callable, null, null), layer) != 0;
         }
     }
 
@@ -294,9 +290,9 @@ public sealed partial class Binding
         this.retentionSites.Clear();
     }
 
-    private void AddValue(BoundType? declared, int callable, StorageRetention? row, RetentionKind[] keep, BoundType? stored = null)
+    private void AddValue(ComposedValue value, RetentionKind[] keep)
     {
-        this.retentionValues.Add((declared, callable, row, stored));
+        this.retentionValues.Add(value);
         this.retentionKeeps.Add(keep);
     }
 
@@ -346,14 +342,24 @@ public sealed partial class Binding
         for (var p = from; !given && p < from + count; p++)
         {
             var (held, reads, _, _, lends) = this.retentionPartList[p];
-            var run = this.BodyRun(held, null, null, this.retentionViews.Instantiated, out _);
-            var layer = this.Referent(run, out var exclusive);
-            this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
-            given = (reads == 0 && layer is null && (held.Kind is BoundTypeKind.Function or BoundTypeKind.Closure || NamedByOwnOrigins(held))) ||
-                this.CanHold(into, new(-1, 0, reads == 0 ? held : null, lends && (reads == 0 || exclusive) ? layer : null, null, default, Shared: !exclusive));
+            var taken = this.Taken(this.retentionPartList[p]);
+            given = (reads == 0 && taken.Through is null && (held.Kind is BoundTypeKind.Function or BoundTypeKind.Closure || NamedByOwnOrigins(held))) ||
+                this.CanHold(into, taken with { Own = reads == 0 ? taken.Own : null, Through = lends && (reads == 0 || !taken.Shared) ? taken.Through : null });
         }
 
         return given;
+    }
+
+    // A part of a value, in the instance's Types, as the source that reading it gives (CanHold's): the part itself and, where it is a borrow
+    // layer, what is formed through it. Past a shared layer (SPEC 15.6.2, 15.6.3) an exclusive borrow is no value to take, and what is formed
+    // through it is shared.
+    private RetentionSource Taken(in StatedPart part)
+    {
+        var run = this.BodyRun(part.Part, null, null, this.retentionViews.Instantiated, out _);
+        var layer = this.Referent(run, out var exclusive);
+        this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
+        var shared = !exclusive || !part.Lends;
+        return new(-1, 0, exclusive && shared && part.Reads > 0 && layer is not null ? null : part.Part, layer, null, default, shared);
     }
 
     // SPEC 15.6.4, "through its writes" (design-t 13.1): the storages a handed callable's record says it may write through its parameter
@@ -378,7 +384,7 @@ public sealed partial class Binding
                     }
                 }
 
-                this.AddValue(null, k, row, new RetentionKind[inputs]);
+                this.AddValue(new(null, k, row, null), new RetentionKind[inputs]);
                 continue;
             }
 
@@ -393,7 +399,7 @@ public sealed partial class Binding
             sites.AddRange(abstracts);
             foreach (var site in sites.ToArray())
             {
-                this.AddValue(site, k, row, new RetentionKind[inputs], stored);
+                this.AddValue(new(site, k, row, stored), new RetentionKind[inputs]);
             }
         }
     }
@@ -464,33 +470,48 @@ public sealed partial class Binding
                 }
             }
 
-            for (var x = 0; !hidden && x < this.retentionValues.Count; x++)
+            var (from, count, _) = hidden ? default : this.Parts(declared);
+            for (var q = from; q < from + count; q++)
             {
-                if (this.retentionValues[x].Declared is not { } value)
+                var (place, above, _, _, _) = this.retentionPartList[q];
+                for (var x = 0; (above + lift == 0 || taken.Length > inputs) && x < this.retentionValues.Count; x++)
                 {
-                    continue;
-                }
-
-                var (from, count, _) = this.Parts(value);
-                var (to, places, _) = this.Parts(declared);
-                for (var p = from; p < from + count; p++)
-                {
-                    if (x >= inputs && HoldsNoLoan(this.retentionPartList[p].Part))
-                    {
-                        continue; // A composed value's address part holds nothing of the composition (14.2).
-                    }
-
-                    for (var q = to; q < to + places; q++)
-                    {
-                        var depth = this.retentionPartList[q].Reads + lift;
-                        if ((depth == 0 || taken.Length > inputs) && this.Meets(this.retentionPartList[p].Part, this.retentionPartList[q].Part))
-                        {
-                            this.retentionLinks.Add((a, x, this.retentionPartList[p].Reads, depth));
-                        }
-                    }
+                    this.Link(a, x, this.Standing(this.retentionValues[x], place), above + lift);
                 }
             }
         }
+    }
+
+    // The links of one value into one argument at `depth`, one per read of `reads` (Standing).
+    private void Link(int argument, int value, int reads, int depth)
+    {
+        for (var read = 0; read < Levels; read++)
+        {
+            if ((reads >> read & 1) != 0)
+            {
+                this.retentionLinks.Add((argument, value, read, depth));
+            }
+        }
+    }
+
+    // The reads, a bit for each that Parts counts (0 to 2, Levels), at which a value has a part that may stand at a place, by their
+    // declared Types (Meets): the one question of an argument (Links), of a position (Bring) and of whether the body can form an argument
+    // (CanCall). A composed value's part in which no Loan of the composition stands gives none (HoldsNoLoan, 14.2), nor does the Abstract
+    // entry, which shows no part; an input's own part is its own value.
+    private int Standing(in ComposedValue value, BoundType place)
+    {
+        var (from, count, _) = value.Declared is { } declared ? this.Parts(declared) : default;
+        var reads = 0;
+        for (var p = from; p < from + count; p++)
+        {
+            var part = this.retentionPartList[p];
+            if ((reads >> part.Reads & 1) == 0 && !(value.Callable >= 0 && HoldsNoLoan(part.Part)) && this.Meets(part.Part, place))
+            {
+                reads |= 1 << part.Reads;
+            }
+        }
+
+        return reads;
     }
 
     // One round (design-t 5.4): each argument from its links, then each callable's result and the arguments it writes from its record's
@@ -772,15 +793,12 @@ public sealed partial class Binding
                 continue;
             }
 
-            var (from, count, _) = this.Parts(declared);
-            for (var p = from; p < from + count; p++)
+            var reads = this.Standing(this.retentionValues[x], place);
+            for (var read = 0; read < Levels; read++)
             {
-                if (!HoldsNoLoan(this.retentionPartList[p].Part) && this.Meets(this.retentionPartList[p].Part, place))
+                for (var i = 0; (reads >> read & 1) != 0 && i < inputs; i++)
                 {
-                    for (var i = 0; i < inputs; i++)
-                    {
-                        brought[i] |= Read(keep, inputs, 0, i, this.retentionPartList[p].Reads);
-                    }
+                    brought[i] |= Read(keep, inputs, 0, i, read);
                 }
             }
         }
@@ -797,4 +815,9 @@ public sealed partial class Binding
 
         return brought.AsSpan(0, inputs);
     }
+
+    // One of Compose's values: an input (Callable -1), or what callable Callable gives or lends. Declared: its declared Type (null: the Abstract
+    // entry, which no part shows); Row: what gives what it keeps in itself (null: an input, or a lent place, whose argument's links do);
+    // Stored: the instance's Type that the row gives (null: the Abstract entry, or no row).
+    private readonly record struct ComposedValue(BoundType? Declared, int Callable, StorageRetention? Row, BoundType? Stored);
 }
