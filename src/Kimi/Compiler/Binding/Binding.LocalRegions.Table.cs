@@ -23,8 +23,8 @@ namespace Kimi.Compiler;
 // and its members' bound Conditions, a fellow's that its floor keeps as itself included; for a row that may read its lower bounds, those of
 // every input of its comparisons in any case (M's rs-6b ruling 11): its own bits (ChainBits), the binders the graph of its comparisons holds
 // in some cases only (PremiseCases), and the Binders of each end its walk gathers, kept or not, and of each region it reads in turn (the
-// closure, RS-6a c3-1c); for a row of the call-fixed column (SourcesAreValue), the lower row's form (C-a, rs-6g ruling 03:0x item 4): its
-// sources' Conditions, PremiseCases of the graph its floor proof compares them in, and the Binders of the regions that proof reads in turn;
+// closure, RS-6a c3-1c); for a row of the call-fixed column (SourcesAreValue), its sources' Conditions and, where a source has one, so that its floor
+// is proven, the lower row's form (C-a, rs-6g ruling 03:0x item 4): PremiseCases of the graph that compares them, and what it reads in turn;
 // none for any other row, a raw anchor's, a meet's and a Borrow's Origin's included, with no row or with no answer yet: the Conditions
 // that computing At(region, ·) tests for presence, closed over what it reads in turn; a case-free read and a read whose cases Binders
 // does not key add none; each kind's part is one reader's read-set, changed in that reader's commit, and BindersCover checks it; PLAN
@@ -403,9 +403,9 @@ public sealed partial class Binding
     // review B1), none without pair binders; any other such row, as a row that may read its lower bounds, since a meet's reader may read its
     // chains in its place (OwnEnds: on that reader's cycle, or without a candidate in some case), its own bits (ChainBits, the Split included)
     // and the binders its comparisons' graph holds in some cases only (PremiseCases), every end its walk gathers in any case and what it reads
-    // in turn appended to `into` (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow), and for a row
-    // of the call-fixed column also PremiseCases of its sources' atoms, appended to `into`: its floor proof compares them and reads the regions
-    // among them in turn (C-a, rs-6g ruling 03:0x item 4); none for any
+    // in turn appended to `into` (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow), and, where a
+    // source of the call-fixed column has one, PremiseCases of its sources' atoms, appended to `into`: its floor proof (OneValueAbove, of a source
+    // absent in some case alone) compares them and reads the regions among them in turn (C-a, rs-6g ruling 03:0x item 4); none for any
     // other row (whose At is none in every case: F's re-check R3; a meet, read as its operands in turn, and a Borrow's Origin, read as
     // itself: M's rs-6b ruling 7), with no row or with no answer yet. A frozen row of the library layer reads as any row of its kind.
     private BorrowPattern RowBinders(BoundOrigin origin, List<BoundOrigin> into)
@@ -454,7 +454,7 @@ public sealed partial class Binding
             }
         }
 
-        return column ? binders | (this.PremiseCases(origin, into, first) & this.PairMask(origin)) : binders;
+        return column && !binders.IsNone ? binders | (this.PremiseCases(origin, into, first) & this.PairMask(origin)) : binders;
     }
 
     // The column's rows read by their sources (M's rs-6b ruling 7, one whitelist for RegionBinders and BindersCover): a call's region,

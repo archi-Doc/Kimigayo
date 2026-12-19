@@ -90,16 +90,18 @@ public partial class OriginProofScalingTest
             { "adapt-poke-v", "slot@", string.Empty },
             { "let-pub-v", "x1", string.Empty },
             // D-1's pair (rs-6g/build-prep/labels.md §1): la-v with a second binder t and the anchor's third source u3 under t. A raw anchor
-            // is no row read by its sources (SourcesRow = SourcesAreValue; rs-7 ruling 44.3, DECISIONS R7-M376), so its Binders and h's are
-            // none, as la-v's.
+            // is no row read by its sources (SourcesRow = SourcesAreValue; rs-7 ruling 44.3, DECISIONS R7-M376), so its Binders are none, as
+            // la-v's; h's name s and t, under which the body orders the anchor (as la-v's h).
             { "la2-v", "Anchor0", string.Empty },
-            { "la2-v", "h", string.Empty },
-            // C-a (rs-6g ruling 03:0x item 4; rs-6g/impl/refresh-595.md §2): a row of the call-fixed column with no published value is read by
-            // a floor proof that reads premises in each case, so its Binders take the lower row's form: g6's call region has one source v, in
-            // every case, through the `var` local c, whose bounds its body still gives, so its call publishes no value (DECISIONS R7-M395),
-            // and the premise at its use (hv's `v outlives w`) holds where s is ref only, so its Binders name s. ca-pub-v passes v itself:
-            // the call publishes its value v, whose entry has no Condition, so its Binders are none.
-            { "ca-pre-v", "call", "0" },
+            { "la2-v", "h", "0.1" },
+            // C-a (rs-6g ruling 03:0x item 4): a row of the call-fixed column with no published value is read by a floor proof where a source has a
+            // Condition. ca-two-v's call region has the source p in every case and lv where s is ref, read in turn as m, and the premise
+            // `m outlives p` at its use holds where t is ref alone, so its value over the owner case's up-set needs both binders. ca-pre-v's has one
+            // source v, in every case, through the `var` local c, whose bounds its body still gives, so its call publishes no value (DECISIONS
+            // R7-M395) and no floor is proven: none, though hv's `v outlives w` holds where s is ref only. ca-pub-v passes v itself: the call
+            // publishes its value v, whose entry has no Condition.
+            { "ca-two-v", "call", "0.1" },
+            { "ca-pre-v", "call", string.Empty },
             { "ca-pub-v", "call", string.Empty },
         };
 
@@ -111,7 +113,7 @@ public partial class OriginProofScalingTest
         public static TheoryData<string> AllPrograms => new()
         {
             "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v", "lower-partner-v", "let-pub-v",
-            "p2a-none-t-i", "lr-inv-v", "lr-up-v", "lr-leak2-i", "la-v", "pv-v", "ta5-i", "cr-src-v", "cnf-v", "la2-v", "ca-pre-v", "ca-pub-v",
+            "p2a-none-t-i", "lr-inv-v", "lr-up-v", "lr-leak2-i", "la-v", "pv-v", "ta5-i", "cr-src-v", "cnf-v", "la2-v", "ca-two-v", "ca-pre-v", "ca-pub-v",
         };
 
         [Theory]
@@ -406,6 +408,9 @@ public partial class OriginProofScalingTest
                     "func k<s/T>(p: ref/i32, z: s/i32 during m, x0: s/T during static, t0: ref/i32) -> i32\n    s is owner or ref\n    origin p outlives t0\n" +
                     "    origin m outlives t0\n    let f = func [p, z@move] (x2: s/T during static)\n        var lv: s/i32 = z@move\n" +
                     "        let t = g5<s/i32>(.Some(p), lv@move)\n        return t\n    let g = f@move(x0@move)\n    let h: ref/i32 during t0 = g\n    return 0\n",
+                "ca-two-v" => "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+                    "func k<s/T, t/V>(p: ref/i32, z: s/i32 during m, hm: Option<t/(ref/i32 during m) during p>) -> i32\n    s is owner or ref\n    t is owner or ref\n" +
+                    "    var lv: s/i32 = z@move\n    let r = g5<s/i32>(.Some(p), lv@move)\n    return 0\n",
                 "ca-pre-v" or "ca-pub-v" => "func g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\n" +
                     "func f<s/T>(v: ref/i32, w: ref/i32, hv: Option<s/(ref/i32 during v) during w>) -> i32\n    s is owner or ref\n" +
                     (program == "ca-pub-v" ? "    let t = g6(.Some(v))\n" : "    var c = v\n    let t = g6(.Some(c))\n") + "    return 0\n",
