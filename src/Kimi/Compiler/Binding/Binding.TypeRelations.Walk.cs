@@ -71,6 +71,9 @@ public sealed partial class Binding
         // A named function's result premise, proven for its substituted result.
         ResultPremise,
 
+        // The well-formedness of a Type that an implementation's where clause names.
+        WhereType,
+
         // A member's Origin position whose relation only an inferred or body-local region decides (the judge proves it through the
         // region's sources, or finds it Unrepresentable; SPEC 15.6.5): the located limit until region-inference edges exist, recorded as
         // the plain position's search records it (design-r2 Amendment 1, A1); in a whole-contract comparison (OriginPart.Contract) only
@@ -108,7 +111,7 @@ public sealed partial class Binding
 
         // Whether it fails a condition of a whole-contract comparison (SPEC 15.6.1): Proof class, one UnprovenOriginContract_Kd at the value.
         internal bool IsCondition => this.Kind is ComparisonFailureKind.Origin or ComparisonFailureKind.WellFormedness or ComparisonFailureKind.Clause or
-            ComparisonFailureKind.ResultPremise;
+            ComparisonFailureKind.ResultPremise or ComparisonFailureKind.WhereType;
 
         // Whether `other` is this failure: the same condition at the same position with the same ends (without the record's boxing Equals).
         internal bool Same(in ComparisonFailure other) => this.Kind == other.Kind && ReferenceEquals(this.Longer, other.Longer) &&

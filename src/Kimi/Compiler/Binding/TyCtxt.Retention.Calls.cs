@@ -63,7 +63,7 @@ internal sealed partial class TyCtxt
     internal static BoundType[] Inputs(BoundType signature)
         => ReferenceEquals(signature.Components[0], BoundType.Unit) ? [] : (BoundType[])signature.Components[0].Components;
 
-    // Whether an instance brings an abstract part of the scope that wrote it (InstanceScope; Binding.AddStatedPremises reads it too).
+    // Whether an instance brings an abstract part of the scope that wrote it (InstanceScope; Binding.AddInstancePremises reads it too).
     internal static bool HasAbstractPart(Subst types)
     {
         var found = types.Self?.HasAbstractPart == true || types.Declaring?.HasAbstractPart == true;
@@ -708,7 +708,7 @@ internal sealed partial class TyCtxt
         }
 
         this.InstanceParts(inputs, signature.Components[1], null, held);
-        return binding.Retains(owner, inputs, signature.Components[1], null, HeldType(core), this.Records(core.Symbol!, scope, held), new(scope, held));
+        return binding.Retains(owner, inputs, signature.Components[1], null, key.Types, HeldType(core), this.Records(core.Symbol!, scope, held), new(scope, held));
     }
 
     // SPEC 15.6.4, O-840 (A) (PLAN G2301): the list of what the contract of `definition` hands its body (retentionBounds, complete:
@@ -763,7 +763,7 @@ internal sealed partial class TyCtxt
         }
 
         this.InstanceParts(inputs, result, types?.Declaring, held);
-        return binding.Retains(declaration, inputs, result, types, null, this.Records(callee, scope, held), new(scope, held));
+        return binding.Retains(declaration, inputs, result, types, types, null, this.Records(callee, scope, held), new(scope, held));
     }
 
     // SPEC 8.2.3, 8.15.1 (PLAN G986, G2278, G2606): a premise of a scope is asked only of a Type written in that scope's terms: a declared

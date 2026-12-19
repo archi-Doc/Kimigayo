@@ -158,12 +158,13 @@ public sealed partial class Binding
 
     // Whether the formation holds a row equal to `longer outlives shorter` (`==` when `equality`) under `condition` or in every case, or,
     // for `outlives`, a row whose longer end is a meet with `longer` as an operand (a meet outlives `shorter` only where each operand does).
-    private static bool HoldsEqual(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition)
+    // A domain row holds a relation only as a domain (`domain`; OriginPremiseRule.Domain), so the order of the Fields never decides a rule.
+    private static bool HoldsEqual(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, bool equality, BorrowPattern condition, bool domain = true)
     {
         foreach (var held in rows)
         {
             if ((ReferenceEquals(held.Longer, longer) || (!equality && held.Longer.Kind == OriginKind.Intersection && held.Longer.Operands.Contains(longer))) &&
-                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone))
+                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone) && (domain || !held.Domain))
             {
                 return true;
             }
@@ -178,7 +179,7 @@ public sealed partial class Binding
     // publication's repetition ends once a pass adds no new relation: a projection that grows through an occurrence of the Type in its own
     // storage (`S<T.(N).Next>`, `S<T.(N).Next(a)>`) adds no row its subject's row implies.
     private bool Holds(List<OriginRelation> rows, BoundOrigin longer, BoundOrigin shorter, in BindingObligation row)
-        => HoldsEqual(rows, longer, shorter, row.Equality, row.Condition) || (!row.Equality &&
+        => HoldsEqual(rows, longer, shorter, row.Equality, row.Condition, row.Domain) || (!row.Equality &&
             (longer.Kind == OriginKind.Intersection || longer.Projection is not null) && new FormationLeaf(this, rows, row.Use).Holds(longer, shorter, row.Condition));
 
     // A root of the declaration judge's walk, a written Type formed in a declaration frame (SPEC 15.3.3, 15.6.1): a Function Type's written
@@ -326,7 +327,7 @@ public sealed partial class Binding
                 this.obligationSet.Remove(new(row));
                 if (!this.PublishedPremise(row, longer, shorter) && this.FormationDeclaration(owner).Forming.FormationRows is var rows && !this.Holds(rows, longer, shorter, row))
                 {
-                    rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition));
+                    rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition, row.Domain));
                     this.originStateVersion++; // A premise environment is versioned by the declarations' state.
                     grew = true;
                 }
@@ -533,10 +534,14 @@ public sealed partial class Binding
         }
     }
 
-    // Whether the published premises at the row's use entail its relation, both ways for an equality.
+    // Whether the published premises at the row's use entail its relation, both ways for an equality. A row at a written Function Type or
+    // a literal is its inputs' (ClauseObligationPart), judged where it stands, outside the premises that its own inputs give (SPEC 15.6.1).
     private bool PublishedPremise(BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
-        => this.ProvesOriginOutlives(longer, shorter, row.Use, this.formingBody, default(CallableInstance), row.Condition) &&
-            (!row.Equality || this.ProvesOriginOutlives(shorter, longer, row.Use, this.formingBody, default(CallableInstance), row.Condition));
+    {
+        var use = row.Use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? row.Use.Parent! : row.Use;
+        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, default(CallableInstance), row.Condition) &&
+            (!row.Equality || this.ProvesOriginOutlives(shorter, longer, use, this.formingBody, default(CallableInstance), row.Condition));
+    }
 
     // The clauses of one completed declaration that proof alone does not establish, taken by their owner's part.
     private void ValidateOriginRelations(OriginDeclaration declaration)
