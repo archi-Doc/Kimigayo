@@ -731,6 +731,45 @@ internal static class Singles
                      return outer(one@ref)
                 """,
         },
+        new("case-left-below", "as case-left, the bound left out only by the walk below a region that reads its lower bounds, v.s, under t.s, whose other bound a1 is no end of v.s (15.3.6's \"instead\", the owner's O-962 (B); PLAN G2199)")
+        {
+            Text = """
+                 struct C {s}
+                     public let call: (ref/i32 during s) -> i32
+                     public init(call: (ref/i32 during s) -> i32) => self.call = call@move
+                 struct D {s}
+                     public let v: ref/i32 during s
+                     public init(v: ref/i32 during s) => self.v = v
+                 func carry(z: ref/i32, x: ref/i32, a1: ref/i32) -> ref/i32 during z
+                +    origin x outlives z
+                     var a = z
+                     let e: Option<D{u}> = .None
+                     let e0: Option<D{u0}> = .None
+                     var m: Option<C{v}> = .None
+                     var n: Option<D{t}> = .None
+                     let g1: Option<ref/(ref/i32 during v.s) during t.s> = .None
+                     let g2: Option<ref/(ref/i32 during a1) during t.s> = .None
+                     var b = z
+                     let y0: ref/i32 during u0.s = x
+                     let y1: ref/i32 during v.s = y0
+                     let y2: ref/i32 during u.s = y1
+                     a = b
+                     b = a
+                     b = y2
+                     let d = func [b] () -> ref/i32 during z => b
+                     return d()
+                 func outer(z: ref/i32) -> i32
+                     var n: Array<i32> = [7, 8, 9]
+                     let r = carry(z, n[0]@ref, z)
+                +    let s = r@follow
+                     n = [1, 2, 3, 4]
+                -    return r@follow
+                +    return s
+                 public func run() -> i32
+                     let one: i32 = 1
+                     return outer(one@ref)
+                """,
+        },
         new("letless-maker", "a maker's returned Closure over a `let` region of the maker's body with no candidate, outlived by its one source there (15.3.6, 15.6.5, 15.8.2; PLAN G2538): no Route returns a maker's Closure. The use and its write stand in carry, since the frame's Errors say nothing of the use")
         {
             Text = """

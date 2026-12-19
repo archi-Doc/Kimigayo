@@ -269,6 +269,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps);
     }
 
+    // PLAN G2199 U4 (SPEC 15.3.6: "at each variable reached, only the bounds of the variable's own row"): x.s over u.s and z, u0.s over t1.s over ..
+    // over tn.s over u.s and a1, each t_i.s an invariant `var` region: from u.s each is read by its upper bounds, as its cycle has one that
+    // names none of it (Bounded), up to u0.s, which reaches nothing. Bounded reads the regions above each t_i.s, once per cycle and case, so
+    // the steps are at most n^2 / 2 (design section 3's named bound). Each size is valid (x.s = z); the time is printed.
+    [Fact]
+    public void AnInvariantChainIsReadUpwardOncePerRegion()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(static n => Measured(InvariantChain(n))).ToArray();
+        output.WriteLine($"invariant chain, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 4.1, static x => x.CandidateSteps);
+    }
+
     // PLAN G2199 U3 (SPEC 15.3.6: "the body's Proven relations ... also prove the one they lead from to outlive the other"): x.s over u.s and
     // y, u.s over q0.s over ... over q(n-1).s over z, each q_i.s a `var` region (an inner node), `z outlives y`; a comparison reads the way down
     // from its longer end once per request (AddBodyRelations), each inner node once: the steps and the requests are linear in n. Each size is
@@ -2323,6 +2336,18 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             string.Concat(each[1..].Select(static i => $"    let p{i - 1}: Option<ref/(ref/i32 during va{i - 1}.s) during va{i}.s> = .None\n")) +
             "    let g0: Option<ref/(ref/i32 during x.s) during z> = .None\n    let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n";
     }
+
+    // AnInvariantChainIsReadUpwardOncePerRegion's chain of n invariant regions between u0.s and u.s, a1 below the last.
+    private static string InvariantChain(int n)
+        => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nstruct V {s}\n    public let both: (ref/i32 during s) -> ref/i32 during s\n" +
+            "    public init(both: (ref/i32 during s) -> ref/i32 during s) => self.both = both@move\nfunc f(z: ref/i32, a1: ref/i32) -> i32\n" +
+            "    var h: Option<C{x}> = .None\n    let b0: Option<D{t0}> = .None\n    let b: Option<D{u}> = .None\n" +
+            string.Concat(Enumerable.Range(1, n).Select(static i => $"    var m{i}: Option<V{{t{i}}}> = .None\n")) +
+            string.Concat(Enumerable.Range(1, n).Select(static i => $"    let g{i}: Option<ref/(ref/i32 during t{i - 1}.s) during t{i}.s> = .None\n")) +
+            $"    let gu: Option<ref/(ref/i32 during t{n}.s) during u.s> = .None\n    let ga: Option<ref/(ref/i32 during t{n}.s) during a1> = .None\n" +
+            "    let e1: Option<ref/(ref/i32 during x.s) during u.s> = .None\n    let ez: Option<ref/(ref/i32 during x.s) during z> = .None\n" +
+            "    let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n";
 
     // AMeetRingIsReadThroughOnePartitionPerCase's ring of n regions joined by meet ends.
     private static string MeetRing(int n, bool reverse)
