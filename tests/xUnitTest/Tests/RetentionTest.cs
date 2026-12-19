@@ -119,6 +119,19 @@ public sealed partial class RetentionTest
         "    public func put(self: uniq/Self, value: ref/T during source) => self.data = value\n" +
         "    public func item(self: uniq/Self) -> ref/T during self.source => self.data\n";
 
+    // AnOwningLayersContentIsHeldAtEveryPosition's holders (PLAN G2555's `min-t-i` and the sweep's `CT-min-i`): a struct H whose Field p
+    // holds a `during self` layer, its Type and value completed by a row, which its constructor fills with x; an enum H whose Case Full
+    // holds one in a Tuple, which `slot` fills, and the match of `mk` reading it.
+    private const string OwningStruct = "struct H {a}\n    internal let p: ";
+
+    private const string OwningInit = "\n    public init(x: ref/i32 during a)\n        unsafe\n            let q = Raw.allocate<ref/i32 during a>(1)\n" +
+        "            Raw.initialize(q, x)\n            self.p = ";
+
+    private const string OwningEnum = "enum H {a}\n    Empty\n    Full((raw/(ref/i32 during a) during self, i32))\nfunc slot(x: ref/i32 during a) -> H during a\n" +
+        "    unsafe\n        let q = Raw.allocate<ref/i32 during a>(1)\n        Raw.initialize(q, x)\n        return .Full((q, 0))\n";
+
+    private const string OwningMatch = "    match s@move\n        .Full(let t) => unsafe => return *(t.0)\n        .Empty => return w\n";
+
     // A struct whose Field a Type argument supplies (SPEC 5.7 Calls' `Wrap`).
     private const string Wrap = "struct Wrap<E>\n    internal var value: E\n";
 
@@ -490,6 +503,66 @@ public sealed partial class RetentionTest
         Assert.Equal(expected, Declared(c, "make"));
     }
 
+    // SPEC 15.6.4 ("a part it holds by value"), 5.7, 15.3.5 (PLAN G2555): an owning raw layer's content is stored content of the value
+    // holding the layer wherever the layer sits, a Field, a Tuple or fixed-array element there or a Tuple Case payload, so `mk`, whose
+    // result can hold that content's borrow, keeps a by-value `s` by Value, and growing the array the borrow points into conflicts while the
+    // result lives; the valid twin uses the result first. The Field is the guard. Fail-before on 4bb46f279: each other position kept `s`
+    // only as a read (`0 Content`) and its invalid form was accepted (natively it printed 77 for 5).
+    [Theory]
+    [InlineData(OwningStruct + "raw/(ref/i32 during a) during self" + OwningInit + "q\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p)\n", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData(OwningStruct + "raw/(ref/i32 during a) during self" + OwningInit + "q\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p)\n", "let k = r@follow\n    arr.append(7)", "")]
+    [InlineData(OwningStruct + "(raw/(ref/i32 during a) during self, i32)" + OwningInit + "(q, 0)\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p.0)\n", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData(OwningStruct + "(raw/(ref/i32 during a) during self, i32)" + OwningInit + "(q, 0)\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p.0)\n", "let k = r@follow\n    arr.append(7)", "")]
+    [InlineData(OwningStruct + "[1 of raw/(ref/i32 during a) during self]" + OwningInit + "[q]\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p[0])\n", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData(OwningStruct + "[1 of raw/(ref/i32 during a) during self]" + OwningInit + "[q]\n", "H.init(x: arr[0]@ref)", "    unsafe => return *(s.p[0])\n", "let k = r@follow\n    arr.append(7)", "")]
+    [InlineData(OwningEnum, "slot(arr[0]@ref)", OwningMatch, "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData(OwningEnum, "slot(arr[0]@ref)", OwningMatch, "let k = r@follow\n    arr.append(7)", "")]
+    public void AnOwningLayersContentIsHeldAtEveryPosition(string holder, string value, string read, string use, string records)
+    {
+        var declarations = holder + "func mk(s: H during a, w: ref/i32 during a) -> ref/i32 during a\n" + read;
+        Assert.Equal("result {0 Value, 1 Value}, store 0: own {}, reached {0 Value, 1 Value}", Declared(Bind(declarations), "mk"));
+        Assert.Equal(records, MirBorrowsTest.Records(declarations + $"func g()\n    var j: i32 = 9\n    var arr: Array<i32> = [5, 6]\n    let r = mk({value}, j@ref)\n    {use}\npublic func main() => ()\n"));
+    }
+
+    // The same rule per holding instance (SPEC 5.2.1 Calls, row 13; PLAN G2555, its review's B1): a `during self` layer admits its holder's
+    // Type arguments, Cg's U besides its pointee, so a by-value `s` holding Bg's and Cg's layers, one Type at Bg<X> and Cg<X, Y>, keeps
+    // what Cg's admits in either order, as Cg alone does: the walk's state names the holder where its Type holds such a layer (HoldsHolder).
+    // `mk` returns `w`. Fail-before on 8aac78f31: the `Bg Cg` rows, Field and Tuple, kept `s` only as a read (`0 Content`; natively 77 for 5,
+    // the review's `dd-n-two-F-i`); on 4bb46f279 every Tuple row did.
+    [Theory]
+    [InlineData("raw/T during self", "Q", "Bg Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData("raw/T during self", "Q", "Bg Cg", "let k = r@follow\n    arr.append(7)", "")]
+    [InlineData("raw/T during self", "Q", "Cg Bg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData("raw/T during self", "Q", "Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData("(raw/T during self, i32)", "(Q, 0)", "Bg Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData("(raw/T during self, i32)", "(Q, 0)", "Bg Cg", "let k = r@follow\n    arr.append(7)", "")]
+    [InlineData("(raw/T during self, i32)", "(Q, 0)", "Cg Bg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    [InlineData("(raw/T during self, i32)", "(Q, 0)", "Cg", "arr.append(7)\n    let k = r@follow", "CallActivationConflict_Kd arr.append(7)")]
+    public void WhatAnOwningLayerAdmitsIsItsHoldersInEveryOrder(string field, string value, string order, string use, string records)
+    {
+        var holders = new Dictionary<string, (string Type, string Value)>
+        {
+            ["Bg"] = ("Bg<ref/i32 during a>", "Bg<ref/i32>.init(x: j@ref)"), ["Cg"] = ("Cg<ref/i32 during a, ref/i32 during b>", "Cg<ref/i32, ref/i32>.init(x: j@ref, y: arr[0]@ref)"),
+        };
+        var names = order.Split(' ');
+        var (input, argument) = names.Length == 1 ? holders[names[0]] : ($"({string.Join(", ", names.Select(x => holders[x].Type))})", $"({string.Join(", ", names.Select(x => holders[x].Value))})");
+        var declarations = $"struct Bg<T>\n    internal let p: {field}\n    public init(x: T)\n        unsafe\n            let q = Raw.allocate<T>(1)\n" +
+            $"            Raw.initialize(q, x@move)\n            self.p = {value.Replace("Q", "q", StringComparison.Ordinal)}\nstruct Cg<T, U>\n    internal let p: {field}\n" +
+            "    public init(x: T, y: U)\n        unsafe\n            let q = Raw.allocate<U>(1)\n            Raw.initialize(q, y@move)\n" +
+            $"            self.p = {value.Replace("Q", "q@raw/T", StringComparison.Ordinal)}\nfunc mk(s: {input}, w: ref/i32 during b) -> ref/i32 during b => w\n";
+        Assert.Equal("result {0 Value, 1 Value}", Declared(Bind(declarations), "mk"));
+        Assert.Equal(records, MirBorrowsTest.Records(declarations + $"func g()\n    var j: i32 = 9\n    var arr: Array<i32> = [5, 6]\n    let r = mk({argument}, j@ref)\n    {use}\npublic func main() => ()\n"));
+    }
+
+    // The bound at an owning layer's content (PLAN G2555, its review's C1): the content is a part the holder holds by value beside the layer
+    // (SPEC 5.7), so it counts no entry of its own (TheBoundCountsEntries): a holder 31 Tuple levels down keeps the conflict, as the Field's
+    // content read did on 4bb46f279, and one 32 levels down is past the bound. Fail-before on 8aac78f31: the 31-level row was the limit.
+    [Theory]
+    [InlineData(31, "ComparisonLoanConflict_Kd x = 3")]
+    [InlineData(32, "OwnershipDepthLimit_Kd f(slot@uniq, d@move)")]
+    public void AnOwningLayersContentCountsNoEntryOfItsOwn(int levels, string records)
+        => Assert.Equal(records, NestRecords(OwningStruct + "raw/(ref/i32 during a) during self" + OwningInit + "q\n", string.Concat(Enumerable.Repeat("(i32, ", levels)) + "H during q" + new string(')', levels)));
+
     // SPEC 15.6, 15.6.4, 15.3.5: an input written through an exclusive or raw layer, also one an owned aggregate holds (an invariant slot),
     // is an output; another input whose Origin outlives the written positions is stored there, the target's own content too. An exclusive
     // input with no Origin below its layer stores nothing. What lies behind a shared layer reached before a writable slot is only read
@@ -546,7 +619,7 @@ public sealed partial class RetentionTest
     [InlineData("(i32, ", ")", 32, "ComparisonLoanConflict_Kd x = 3")]
     [InlineData("(i32, ", ")", 33, "OwnershipDepthLimit_Kd f(slot@uniq, d@move)")]
     public void TheBoundCountsEntries(string open, string close, int levels, string records)
-        => Assert.Equal(records, NestRecords(string.Concat(Enumerable.Repeat(open, levels)) + "ref/i32 during q" + string.Concat(Enumerable.Repeat(close, levels))));
+        => Assert.Equal(records, NestRecords(string.Empty, string.Concat(Enumerable.Repeat(open, levels)) + "ref/i32 during q" + string.Concat(Enumerable.Repeat(close, levels))));
 
     // PLAN G571 (SPEC 15.6.4): what lies below a part does not depend on the route that meets it first: the input fold, which stops at the
     // bound, enters a part at the shallowest depth it is met at (Enters; `Store`, StoreUse), and the hold fit, which has none (G408B-9 R1),
@@ -605,7 +678,7 @@ public sealed partial class RetentionTest
     public void AMixedNestPastTheBoundIsTheRecordedLimit(int dictionaries, int tuples, string records)
     {
         var leaf = string.Concat(Enumerable.Repeat("(i32, ", tuples)) + "ref/i32 during q" + new string(')', tuples);
-        Assert.Equal(records, NestRecords(string.Concat(Enumerable.Repeat("Dictionary<i32, ", dictionaries)) + leaf + new string('>', dictionaries)));
+        Assert.Equal(records, NestRecords(string.Empty, string.Concat(Enumerable.Repeat("Dictionary<i32, ", dictionaries)) + leaf + new string('>', dictionaries)));
     }
 
     // SPEC 15.6.4 (G408B-6, G408B-17): `ref/P during q` can hold neither x nor a borrow formed through it, so slot never carries x's Loan
@@ -3156,10 +3229,11 @@ public sealed partial class RetentionTest
     private static string LentRows(Compilation c)
         => string.Join(", ", c.Types.SharedLending(Function(c, "slot").SymbolOf()!).Rows.Select(static x => $"{(x.Output < 0 ? "result" : x.Output)}: {x.Input} {TyCtxt.Name(x.Referent)}"));
 
-    // The records of a call that may store what a `nest` value holds by value, then a write under the stored borrow (SPEC 15.6.4).
-    private static string NestRecords(string nest)
+    // The records of a call that may store what a `nest` value holds by value, then a write under the stored borrow (SPEC 15.6.4), after
+    // the declarations `shapes`.
+    private static string NestRecords(string shapes, string nest)
         => MirBorrowsTest.Records(
-            $"func make(x: ref/i32 during q) -> {nest} => $abort(\"x\")\nfunc f(dst: uniq/(ref/i32 during q), d: {nest}) => ()\n" +
+            shapes + $"func make(x: ref/i32 during q) -> {nest} => $abort(\"x\")\nfunc f(dst: uniq/(ref/i32 during q), d: {nest}) => ()\n" +
             "func g()\n    var x = 1\n    var y = 2\n    var slot = y@ref\n    var d = make(x@ref)\n    f(slot@uniq, d@move)\n    x = 3\n    let k = slot@follow\n" +
             "public func main() => ()\n");
 
