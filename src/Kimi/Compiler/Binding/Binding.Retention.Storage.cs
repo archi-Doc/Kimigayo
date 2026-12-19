@@ -89,10 +89,71 @@ public sealed partial class Binding
     {
         if (view.Premises is { } premises && type.HasAbstractPart)
         {
-            type = !view.Kept ? this.CallableContractType(type, premises) : HasTypeIdentity(premises) ? this.Viewed(type, out _)! : type;
+            type = !view.Kept ? this.StatedForm(this.CallableContractType(type, premises), view) : HasTypeIdentity(premises) ? this.Viewed(type, out _)! : type;
         }
 
         return this.CaseType(type, view.Cases);
+    }
+
+    // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521): the forms that the identities of `callee`'s own scopes give the abstract Types of its instance
+    // `types`: each side of such an identity is read in the callee's scope, where it is written, and the two images in `premises`. The call
+    // proves them, so they hold of the instance whatever Origins its solve fixes: the caller's `W.(Fam).View(c)` is another application
+    // than the instance's `W.(Fam).View(o1)`, and no premise of the caller names o1. The images are one Type, so they are one at each same place
+    // below a common constructor too: an abstract part is bound to what stands there (State), and StatedForm follows the bindings. Null where
+    // the callee states none that is left abstract.
+    internal Dictionary<BoundType, BoundType>? StatedForms(Koto callee, Subst? types, BindingScope premises)
+    {
+        if (types is null)
+        {
+            return null;
+        }
+
+        var (stated, met) = ((Dictionary<BoundType, BoundType>?)null, (HashSet<(BoundType, BoundType)>?)null);
+        var own = this.ConstraintScope(callee);
+        for (var scope = own; scope is not null; scope = scope.Parent)
+        {
+            for (var i = 0; scope.Constraints is { } constraints && i < constraints.IdentityFacts.Count; i++)
+            {
+                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.IdentityFacts[i].RequiredType!);
+                State(Image(subject), Image(this.CallableContractType(subject, own)));
+                State(Image(required), Image(this.CallableContractType(required, own)));
+            }
+        }
+
+        return stated;
+
+        void State(BoundType? image, BoundType? form)
+        {
+            (image, form) = (Bound(image), Bound(form));
+            if (image is null || form is null || ReferenceEquals(image, form) || !(image.HasAbstractPart || form.HasAbstractPart))
+            {
+                return;
+            }
+
+            if (image.IsAbstractType || form.IsAbstractType)
+            {
+                (stated ??= new(ReferenceEqualityComparer.Instance)).Add(image.IsAbstractType ? image : form, image.IsAbstractType ? form : image);
+            }
+            else if (Same(image, form) && (met ??= new()).Add((image, form)))
+            {
+                for (var i = 0; i < image.Components.Count; i++)
+                {
+                    State(image.Components[i], form.Components[i]);
+                }
+            }
+        }
+
+        BoundType? Bound(BoundType? type)
+        {
+            while (type is not null && stated is not null && stated.TryGetValue(type, out var form))
+            {
+                type = form;
+            }
+
+            return type;
+        }
+
+        BoundType? Image(BoundType type) => this.Instantiated(type, types) is { } image ? this.CallableContractType(image, premises) : null;
     }
 
     // An abstract part a carrier stands for: a Type parameter that is no pair layer, or a pair's target (RetentionWalk's carriers).
@@ -987,6 +1048,48 @@ public sealed partial class Binding
         var complete = this.Readable(type, this.PrepareTypeStorage(type));
         this.ViewEntries(start, view);
         return complete;
+    }
+
+    // A Type with each part that the view's premises leave abstract in its stated form (StatedForms, whose map keeps each answer, so a part that
+    // a Type holds many times is formed once); a projection whose subject takes one is asked of the premises again.
+    private BoundType StatedForm(BoundType type, RetentionView view)
+    {
+        if (view.Stated is not { } stated || !type.HasAbstractPart)
+        {
+            return type;
+        }
+
+        var bound = stated.TryGetValue(type, out var form);
+        if (ReferenceEquals(form, type) || (!bound && type.Components.Count == 0))
+        {
+            return type; // Formed already, or a Type parameter, which no interning shares (TyCtxt.Parameter).
+        }
+
+        stated[type] = type; // A statement that reaches itself ends here.
+        if (!bound)
+        {
+            var parts = new StatedRewrite(this, view);
+            form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
+            if (!ReferenceEquals(form, type))
+            {
+                this.PrepareTypeStorage(form);
+                form = type.IsAbstractType ? this.StatedForm(this.CallableContractType(form, view.Premises!), view) : form;
+            }
+        }
+        else
+        {
+            form = this.StatedForm(form!, view);
+        }
+
+        return stated[type] = form;
+    }
+
+    // StatedForm's rewrite of each part; an Origin stays as it is.
+    private readonly struct StatedRewrite(Binding binding, RetentionView view) : IPartRewrite
+    {
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance) => origin;
+
+        public BoundType Part(BoundType part, OriginVariance variance) => binding.StatedForm(part, view);
     }
 
     // A run's entries from `start` in `view` (HeldRun, StoredRun): each part as the view forms it (InView). An abstract entry's Part is the Type

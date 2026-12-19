@@ -1516,12 +1516,16 @@ public sealed partial class Binding
     {
         private readonly PairCase[]? cases;
 
-        internal RetentionView(BindingScope? premises, PairCase[] cases, bool kept = false) => (this.Premises, this.cases, this.Kept) = (premises, cases, kept);
+        internal RetentionView(BindingScope? premises, PairCase[] cases, bool kept = false, Dictionary<BoundType, BoundType>? stated = null)
+            => (this.Premises, this.cases, this.Kept, this.Stated) = (premises, cases, kept, stated);
 
         internal BindingScope? Premises { get; }
 
         /// <summary>Gets a value indicating whether it is the kept reading, whose Types are the callee's declared ones (Binding.InView).</summary>
         internal bool Kept { get; }
+
+        /// <summary>Gets the forms that the callee's own identities give the instance's abstract Types (Binding.StatedForms), null for none; no part of a key.</summary>
+        internal Dictionary<BoundType, BoundType>? Stated { get; }
 
         internal PairCase[] Cases => this.cases ?? throw new InvalidOperationException("A retention walk read the view's cases outside a computation (InternalInvariant).");
     }

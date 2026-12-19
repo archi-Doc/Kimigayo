@@ -695,7 +695,8 @@ internal sealed partial class TyCtxt
     {
         var owner = (FunctionKoto)core.Symbol!.Declaration!;
         var signature = key.Signature!;
-        var (read, held) = (key.View, key.View.Cases);
+        var held = key.View.Cases;
+        var read = new Binding.RetentionView(key.View.Premises, held, stated: binding.StatedForms(owner, key.Types, key.View.Premises!));
         var inputs = this.InputsInView(key.Receiver is { } kind ? [binding.ClosureReceiver(owner, kind, core), .. Inputs(signature)] : Inputs(signature), read);
         var result = binding.InView(signature.Components[1], read);
         ReadOnlySpan<BoundType> view = core.Kind == BoundTypeKind.FunctionItem ? this.Declared(core.Symbol!) : [.. signature.Components];
@@ -737,11 +738,11 @@ internal sealed partial class TyCtxt
     // null where one of them is past Binding's storage limits or does not substitute (CallRetention.Limit; Instance). A `drop` declares no parameter (Signature
     // numbers none): its input 0 is its destruction receiver over the layer the Types instantiate. Each instantiated Type it hands the
     // contract (the result, every input, a bound's signature) is formed in its one view (Binding.InView: in the owner case a pair layer's
-    // input is its target by value, SPEC 8.14); Binding.Retains keeps the case-free `types` (its target, Origins and declaring Type's clauses).
+    // input is its target by value, SPEC 8.14), with the forms that the callee's own identities state (Binding.StatedForms); Binding.Retains keeps the case-free `types` (its target, Origins and declaring Type's clauses).
     // `held`: the key's cases (Retains), the computation's view; `host`: the key's Host (ContractRetains).
     private CallRetention? InstanceRetention(BindingSymbol callee, Subst? types, BindingScope scope, PairCase[] held, BindingSymbol? host)
     {
-        var view = new Binding.RetentionView(scope, held);
+        var view = new Binding.RetentionView(scope, held, stated: binding.StatedForms(callee.Declaration, types, scope));
         if (this.Instances(callee, types, view, out var inputs) is not { } result)
         {
             return null;
