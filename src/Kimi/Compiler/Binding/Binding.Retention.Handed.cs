@@ -231,7 +231,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 ("from which the callee's body may form that input"): whether the body can form each argument of callable `k`, without
-    // which it never calls it: a borrow layer of a fixed Origin (one neither `static` nor `k`'s own per-call Origin, which a local has) only
+    // which it never calls it: a borrow layer of a fixed Origin (one neither top, IsTop, nor `k`'s own per-call Origin, which a local has) only
     // from a part of an input, or of an argument or result of another callable, that may be one (Standing, StandingBound); any other value it
     // may build.
     private bool CanCall(OriginPremiseEnvironment environment, int k, int inputs)
@@ -242,7 +242,7 @@ public sealed partial class Binding
             for (var (type, bound) = (declared[j], (BoundType?)signature[j]); this.BorrowReferent(type, out var origin, out _) is { } referent;
                 (type, bound) = (referent, bound is null ? null : this.BorrowReferent(bound, out _, out _)))
             {
-                if (origin is { Kind: not OriginKind.Static } && !NamesPerCall(origin, binder) && !Held(type, bound))
+                if (origin is not null && !IsTop(origin) && !NamesPerCall(origin, binder) && !Held(type, bound))
                 {
                     return false;
                 }

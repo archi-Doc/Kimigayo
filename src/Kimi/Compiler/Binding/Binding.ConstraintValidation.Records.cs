@@ -66,7 +66,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (proof == ConstraintProof.Unknown && this.failedUnknown is { Failure.IsCondition: true } fact &&
+        if (proof == ConstraintProof.Unknown && this.failedUnknown is { Failure: { IsCondition: true } or { Kind: ComparisonFailureKind.Limit } } fact &&
             ReferenceEquals(fact.Clause, clause.Clause))
         {
             this.FailUnprovenConstraint(use, this.TakeUnknownFact(), BindingState.Invalid);

@@ -33,7 +33,7 @@ public sealed partial class Binding
     // result, a plain name's and a projection's alike) is or meets a region that a `let` local's opening merged (LocalRegion.Merged),
     // outside that local's body, through a binding the name's Closure does not carry (CarriesBinding), reads the region's path region
     // where the selection has a root (PathRegion), else is the located Unsupported_Kd at the name, with no Origin; any other selection
-    // is `origin`. The name's body (BodyOwner) is found only at a merged region. Removed with U3, once every such name has a root.
+    // is `origin`. The name's body (ReadingBody) is found only at a merged region. Removed with U3, once every such name has a root.
     private BoundOrigin? UnmergedSelection(BoundOrigin origin, Koto use, BindingSymbol? symbol)
     {
         Koto? body = null;
@@ -57,7 +57,7 @@ public sealed partial class Binding
         return null;
 
         bool MergedElsewhere(BoundOrigin region)
-            => SlotRegion(region) && this.Region(region) is { Merged: true } row && !ReferenceEquals(row.Body, body ??= BodyOwner(use));
+            => SlotRegion(region) && this.Region(region) is { Merged: true } row && !ReferenceEquals(row.Body, body ??= ReadingBody(use));
     }
 
     // SPEC 14.8.3, 15.1.6, 15.3.4, 15.6.5: the region `region` (R) read at the slot path of the part `use` selects, π·σ: π the binding's
@@ -71,7 +71,7 @@ public sealed partial class Binding
             return null;
         }
 
-        for (var current = body; !ReferenceEquals(current, row.Body); current = BodyOwner(current))
+        for (var current = body; !ReferenceEquals(current, row.Body); current = ReadingBody(current))
         {
             if (current is null or FunctionKoto { IsAnonymous: true })
             {

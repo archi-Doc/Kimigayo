@@ -147,8 +147,8 @@ public sealed partial class Binding
             => entry.Instance is not { } value || !this.Identical(value, entry.Signature, this.retentionViews.Instantiated) || this.Has(entry.Declared!, false);
 
         // Whether the body has what it needs to form an argument: every open part and every borrow that the argument holds by value. A borrow is given at
-        // its own Origin, for a per-call one at `at`; one at `static` the body may form, and one at no Origin, a bound's receiver, is of a value that it
-        // has. What is neither, a scalar, an address, a callable, a holder of given parts, it makes.
+        // its own Origin, for a per-call one at `at`; one at a top Origin (IsTop) the body may form, and one at no Origin, a bound's receiver, is of a
+        // value that it has. What is neither, a scalar, an address, a callable, a holder of given parts, it makes.
         bool Given(BoundType parameter, Koto? binder, BoundOrigin? at)
         {
             var (from, count, _) = this.Parts(parameter);
@@ -156,7 +156,7 @@ public sealed partial class Binding
             {
                 var (part, reads, _, _, _) = this.retentionPartList[p];
                 var given = reads > 0 || (this.BorrowReferent(part, out var origin, out var exclusive) is { } referent
-                    ? origin is { Kind: OriginKind.Static } || (origin is null ? this.Has(referent, exclusive) : this.Filled(environment, part, NamesPerCall(origin, binder) ? at : origin))
+                    ? (origin is null ? this.Has(referent, exclusive) : IsTop(origin) || this.Filled(environment, part, NamesPerCall(origin, binder) ? at : origin))
                     : !part.IsAbstract || this.Filled(environment, part, null));
                 if (!given)
                 {
