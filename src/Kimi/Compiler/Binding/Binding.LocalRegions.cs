@@ -145,6 +145,7 @@ public sealed partial class Binding
     // query, so a region's OccurrenceOf walk and its case passes run once per root and position. positionReads is kept until RS-4b (the
     // owner's O-752 (A)): removed once a nested body's table holds during its enclosing body's binding.
     private readonly Dictionary<BoundOrigin, RegionPosition> regionPositions = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<BoundOrigin> argumentRegions = new(ReferenceEqualityComparer.Instance);
     private BoundType? publishedType;
     private readonly Dictionary<(BoundOrigin, OriginVariance, BorrowPattern, bool), (BoundOrigin? Value, bool Exact, bool Differs)> positionReads = new();
 
@@ -1149,6 +1150,58 @@ public sealed partial class Binding
         }
     }
 
+    // whether the published Type takes an argument at `region`
+    private bool TakesArgument(BoundOrigin region, ExecutableBody body)
+    {
+        if (this.publishedType is { } root)
+        {
+            this.publishedType = null;
+            this.argumentRegions.Clear();
+            var query = this.visitedParts.Begin(this.storageVersion);
+            try
+            {
+                Collect(root, OriginVariance.Covariant);
+            }
+            finally
+            {
+                this.visitedParts.End(query);
+            }
+
+            void Collect(BoundType type, OriginVariance polarity)
+            {
+                var parts = this.PartsOf(type);
+                Add(type.Origin, polarity);
+                for (var i = 0; i < parts.Origins.Count; i++)
+                {
+                    Add(parts.Origins[i], ComposeVariance(polarity, this.OriginArgumentOccurrence(type, i, this).Every.At));
+                }
+
+                for (var i = 0; i < parts.Types.Count; i++)
+                {
+                    var at = ComposeVariance(polarity, this.PartVariance(type, i, this, null, default));
+                    if (parts.Types[i].CarriesAnyOrigin && this.FirstVisit(parts.Types[i], query, (byte)(1 << (int)at)))
+                    {
+                        Collect(parts.Types[i], at);
+                    }
+                }
+            }
+
+            void Add(BoundOrigin? origin, OriginVariance at)
+            {
+                for (var i = 0; origin is not null && at is OriginVariance.Contravariant or OriginVariance.Invariant && i < Math.Max(origin!.Operands.Count, 1); i++)
+                {
+                    var atom = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
+                    if (RegionIn(atom, body) && this.argumentRegions.Add(atom))
+                    {
+                        Add(this.Table.Request(atom, CaseSet(BorrowPattern.All, BorrowPattern.None)).At, at); // an equal region
+                    }
+                }
+            }
+        }
+
+        return this.argumentRegions.Contains(region);
+    }
+
     // what stands above
     private void StandingAbove(BoundOrigin region, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
@@ -1170,7 +1223,7 @@ public sealed partial class Binding
                         into.Add(new(entry.Origin.Operands[k], entry.Condition));
                     }
                 }
-                else if (RegionIn(entry.Origin, body))
+                else if (FollowedIn(entry.Origin, body))
                 {
                     into[i] = default;
                     if (!read.Add(entry))
@@ -1192,7 +1245,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    if (this.PositionOf(this.publishedType!, entry.Origin).Every.At is OriginVariance.Contravariant or OriginVariance.Invariant
+                    if (this.TakesArgument(entry.Origin, body)
                         && this.ValueAt(entry.Origin, cases, OriginVariance.Contravariant, body) is { } taken)
                     {
                         into.Add(new(taken, BorrowPattern.None));

@@ -203,7 +203,7 @@ public sealed partial class Binding
     {
         if (origin.Kind != OriginKind.Intersection)
         {
-            return origin.Kind == OriginKind.Anchor && FormedIn(origin, body) && this.SourcesValue(origin, BorrowPattern.All) is { } sources ? sources : origin;
+            return origin.Kind == OriginKind.Anchor && FormedIn(origin, body) && this.LetSources(origin, BorrowPattern.All, body) is { } sources ? sources : origin;
         }
 
         var image = new AnchorSourcesImage(this, body);
