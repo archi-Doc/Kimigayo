@@ -204,16 +204,13 @@ public class WrappingIntegerTest
     [Fact]
     public void WrappingArithmeticEmitsPlainInstructions()
     {
-        var ir = ScalarEmissionTest.EmitFixture("WrappingInstructions", "var a: Wrapping<i32> = 2147483647\nvar b: Wrapping<i32> = 2\nlet s = a + b\nlet p = a * b\nlet n = -a\nlet q = a / b\nlet r = a % b\nif s == -2147483647 and p == -2 and n == -2147483647 and q == 1073741823 and r == 1 => Console.writeLine(\"ok\")", "ok\n");
-        Assert.Contains(" = add i32 ", ir);
-        Assert.Contains(" = mul i32 ", ir);
-        Assert.Contains(" = sub i32 0, ", ir);
-        Assert.Contains(" = sdiv i32 ", ir);
-        Assert.Contains(" = srem i32 ", ir);
-        Assert.Contains("%safe", ir);
-        Assert.Contains("%neg", ir);
-        Assert.DoesNotContain("call { i32, i1 } @llvm.", ir); // The prelude declares the intrinsics; no body calls one.
-        GeneratedIr.Parse(ir).AssertNoArithmeticClaim();
+        var text = ScalarEmissionTest.EmitFixture("WrappingInstructions", "var a: Wrapping<i32> = 2147483647\nvar b: Wrapping<i32> = 2\nlet s = a + b\nlet p = a * b\nlet n = -a\nlet q = a / b\nlet r = a % b\nif s == -2147483647 and p == -2 and n == -2147483647 and q == 1073741823 and r == 1 => Console.writeLine(\"ok\")", "ok\n");
+        var ir = GeneratedIr.Parse(text);
+        Assert.All(["add i32 ", "mul i32 ", "sub i32 0, ", "sdiv i32 ", "srem i32 "], x => Assert.Contains(ir.Instructions, y => y.Shape.StartsWith(x, StringComparison.Ordinal)));
+        Assert.Contains("%safe", text);
+        Assert.Contains("%neg", text);
+        Assert.DoesNotContain(ir.Instructions, static x => x.Shape.StartsWith("call { i32, i1 } @", StringComparison.Ordinal)); // The prelude declares the intrinsics; no body calls one.
+        ir.AssertNoArithmeticClaim();
     }
 
     [Fact]

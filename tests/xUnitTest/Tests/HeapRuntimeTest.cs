@@ -114,7 +114,8 @@ public class HeapRuntimeTest
     // DECISIONS T-M44 as kept by T-M72: every path that leaves the thread's cache is unlikely. At O2 each inlined allocation and the
     // release still test the template's `%is_small` (a Slab's slot, not a medium block or a large run), the allocation its `%found` (a
     // block in the thread's active list; the medium allocation's own `%found` is weighted too but is not that test) and the release its
-    // `%has_room` (room in it), and each such branch weights the cached path's edge over the edge toward the refill, spill or other routine, which has weight 1.
+    // `%has_room` (room in it), and each such branch weights the cached path's edge over the edge toward the refill, spill or other
+    // routine, which has weight 1.
     // The edge is read from the condition, since jump threading renames the blocks: the cached path is the true edge, or the false edge
     // when instcombine inverted the compare (`.not`) and swapped the weights. A loop allocates and releases blocks of 4^0 to 4^10 bytes,
     // so no site's size is constant.

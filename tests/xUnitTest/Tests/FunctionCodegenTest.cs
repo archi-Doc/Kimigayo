@@ -780,7 +780,7 @@ public sealed partial class FunctionCodegenTest
     [InlineData("func f(a: f32, b: f32) -> bool => a >= b", "internal i1 (float, float)", "fcmp oge float %, %")]
     public void UncheckedOperatorsAreOneInstruction(string source, string signature, string shape)
     {
-        var (ir, text) = Parse(source);
+        var ir = Parse(source).Ir;
         var f = ir.Single(signature);
         var operation = Assert.Single(f.Instructions, x => x.Shape == shape);
         Assert.DoesNotContain(f.Instructions, x => x.Callee == ir.Function("__kimi_abort"));
@@ -1152,7 +1152,7 @@ public sealed partial class FunctionCodegenTest
         "store i32 %, ptr %, align 4")]
     public void ACallPassesEachArgumentByItsParameter(string source, string callee, string call, string? result)
     {
-        var (ir, text) = Parse(source);
+        var ir = Parse(source).Ir;
         var definition = Assert.Single(
             ir.Program,
             x => x.Signature == callee && !x.Instructions.Any(y => y.Opcode == "call" && y.Callee is { } c && c.Signature == callee));
