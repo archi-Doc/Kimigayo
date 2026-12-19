@@ -518,7 +518,7 @@ public class ForeignEmissionTest
             """;
         var ir = ScalarEmissionTest.EmitFixture("ForeignPointerArithmetic", source, "arithmetic ok\n");
         Assert.Contains(GeneratedIr.Parse(ir).Startup.Instructions, static x => x.Shape == "getelementptr i8, ptr %, i64 %");
-        Assert.DoesNotContain("getelementptr inbounds i8", ir);
+        GeneratedIr.Parse(ir).AssertNoArithmeticClaim();
     }
 
     [Theory]
@@ -832,7 +832,7 @@ public class ForeignEmissionTest
             """;
         // SPEC 13.7.2: simple and compound assignments run their right-hand side before locating the target.
         var ir = ScalarEmissionTest.EmitFixture("ForeignPointerIndex", source, "amount\ntarget\nindex\namount\ntarget\nindex\namount\nindex ok\n");
-        Assert.DoesNotContain("getelementptr inbounds i8", ir);
+        GeneratedIr.Parse(ir).AssertNoArithmeticClaim();
         Assert.DoesNotContain("call void @__kimi_abort(i32 " + AbortReasons.IndexBounds, ir);
     }
 

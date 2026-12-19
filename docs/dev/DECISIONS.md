@@ -1,3 +1,53 @@
+- **T-M72 Kimi's allocator is KimiAlloc's ThreadCacheA2** (Back, 2026-12-19; Q-1360, D-1995, W-605; Major; the owner's order of 12-18 21:5x,
+  `artifacts/units/k-owner/owner-instruction-20261218-allocator.md`, O-952 (A), `artifacts/units/k-owner/owner-answer-o952.md`, and the
+  acceptance of 12-19 below; design `artifacts/units/kimialloc-a2/design.md`, diagnosis `diagnosis.md`, review `review.md` there).
+  Amends IMPL 21.4.3. Supersedes T-M27's Algorithm and T-M44's run routines; keeps T-M44's rule of one
+  spare run and of unlikely, out-of-line paths to the layer, T-M61's allocation calls and T-M71's identity, whose caller it is.
+  - **An owner-approved exception to the native O2 run-time constraint** (AGENTS, Implementation Design). The owner, 12-19 09:1x, after
+    T-404 (`artifacts/units/k-owner/owner-decision-kimialloc-adopt-20261219.md`), verbatim:
+    「KimiAlloc（ThreadCacheA2）はマルチスレッド対応で、現在の単純なアロケーターより複雑な動作のため、パフォーマンス低下は許容します。採用して、差し替えてください。引継ぎ文書に記載してください。」
+    It covers the cost below and nothing else; a shorter hot path is a later improvement (PLAN G2596), not a gate.
+  - **Measured** (slot T-404, O2, the prototype with this release form 241a122c6 against dev 4bb46f279;
+    `artifacts/benchmarks/rp8w-kimialloc-f1-241a122c6-o2-20261219-082115`):
+
+    | Kernel | B/A | aligned B/A (A=A) | Reading |
+    | --- | --- | --- | --- |
+    | ArrayLiteral | 1.188 | 1.196 (0.988-1.011) | slower |
+    | SharedHandles | 1.084 | 1.107 (0.977-1.007) | slower |
+    | Strings | 1.009 | 1.012 (to 1.010) | slower, small |
+    | Array | 0.932 | 0.931 | faster |
+    | the other nine | 0.93-1.08 | within | within, or code placement |
+
+    Bind is within. Every kernel's hot loop keeps the call shape it had (`shape.md`) but for one call at each real release, so the cost is the allocator's
+    own allocate and release path. The prototype's O2 executables (before this release form) gain 3.4 to 4.2 KB of `.text` for a program that allocates small blocks and about
+    34 KiB of `.bss` (design section 3); the runtime text is about 7x T-M44's in bytes.
+  - **The text:** `HeapRuntime.ll.in` is KimiAlloc's `Candidates/ThreadCacheA2.ll.in` at 3750cdbf8, with ` #0` on each of its 28
+    definitions (the row's profile attributes, IMPL 21.3.1, 21.6.1; approved in O-952) and a three-line header; nothing else differs. A
+    later upstream revision is copied the same way.
+  - **Its tables:** `RuntimeAbi.HeapWidths` (MT_COMMON section 2's 22 widths) and four rows of `RuntimeAbi.Constants` at `{{class_of}}`,
+    `{{width}}`, `{{capacity}}` and `{{batch}}`, derived as KimiAlloc's Build.ps1 derives them.
+  - **The release stays out of line** (`RuntimeAbi.HeapRelease`: `Abi.Flags.OutOfLine`), so `__kimi_free` inlines at every site at O2, as
+    before: a real release is one call to the release, and a drop of no block none. A2's release, folded into its one caller, made
+    `__kimi_free` exceed O2's inline cost (260 against 225), so every site called it (T-401: SharedHandles 1.17).
+  - **Its readers:** the checking build's poison routine reads the kind in byte 0 of the block's page and `@__kimi_heap_width`
+    (`LlvmModuleText.Poison`); `GeneratedIr` accepts an unlabeled entry block in a runtime-text definition only.
+  - **Declarations:** the allocator declares `llvm.umin.i64`, `llvm.expect.i1`, `llvm.ctlz.i64`, `llvm.ptrmask.p0.i64`,
+    `llvm.memset.inline.p0.i64` and `llvm.x86.sse2.pause`, so no program part may declare them (T-M27's audit); the poison routine uses
+    its `ptrmask`.
+  - **Failures:** a small block's release can report `KIMI_E_FREE` when it hands an empty region to the layer, beside T-M44's runs. A
+    thread's first small block needs pages for its record too (64 KiB for 16 records, never returned) and reports `KIMI_E_ALLOC` without
+    them.
+  - **Premises:** x64 only (`llvm.x86.sse2.pause`): a non-x64 row needs the owner's spin wait. A2 holds its locks across
+    `__kimi_pages`, never across `__kimi_release_pages`: on x86_64-unknown-none a member run the runtime makes holds no heap block (T-M61),
+    and handlers never allocate or release (IMPL 21.6.9 rule 1). What this excludes: a platform's `mapPages`, called by the allocator, whose
+    unsafe code releases a small block handed over through a raw address can wait forever for a lock its own caller holds; safe code cannot
+    (a member reaches no static storage and cannot allocate). One thread reaches it on linux-x64 and x86_64-unknown-none (T-M71, PLAN G2390).
+  - **Rejected:** the release path `alwaysinline` (F2: `__kimi_heap_release`, `__kimi_free` and `__kimi_destroy_string`): the glue that
+    holds it no longer inlined, 8 of 13 kernels lost their call shape, T-402 read SharedHandles 1.32 and ArrayLiteral 1.20; a higher
+    inline threshold (it would change every function of every program); the tables in `RowConstants` (they are target-free); Build.ps1's
+    literal tables pasted into the template (an edit of A2 and a second copy); `#0` added by the expansion (a special case of the one
+    scan); labelling A2's entry blocks (an edit of A2 where the reader is ours); Tatara's emit applying every profile attribute (a
+    toolchain change, which optimize's inlining would not see); DG instead of A2 (the order links A2).
 - **T-M71 The platform layer's thread identity, `__kimi_thread_id`** (Back, 2026-12-17; PLAN G2387; Major, a Small diff; the owner's
   request, K's OWNER line of 12-17 00:35, `artifacts/units/thread-id/owner-request.md`, which approves the routine ahead of its caller;
   design `artifacts/units/thread-id/design.md`). Amends T-M30's routine set and T-M27's audit rows.
@@ -40,7 +90,7 @@
       - a new caller of `__kimi_thread_id` that an interrupt handler can reach (a handler may Abort).
     - The replacement value is linux-x64's thread pointer, which that unit's start sets (the libc-free start sets no FS, so `fs:0` is
       never read before it), or x86_64-unknown-none's per-CPU data address.
-  - **No caller yet:** the allocator that replaces `HeapRuntime.ll.in` (KimiAlloc) is the first caller. If that unit is withdrawn, the
+  - **No caller yet** (T-M72's allocator is the caller): the allocator that replaces `HeapRuntime.ll.in` (KimiAlloc) is the first caller. If that unit is withdrawn, the
     routine goes with it.
   - **Products:**
     - O2 code is unchanged, because default<O2> deletes the unreferenced internal definition. Measured (`thread-id/o2-compare.txt`): the O2 IR of
@@ -34972,6 +35022,70 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Open:** a nested function reads the where clauses of its enclosing signatures still as `Input`, as on dev, so there they tie a result
     (`g2479/review/p/tn-w-i`; PLAN G2495). A conformance does not prove the where Types of its implementation (`ContractRelations.Owe`; PLAN G2485, `g2479/owe.md`), a leak of its own. `ag-fval-li` and `ag-hand-li`, the
     same Item as a Function value or handed on, stay accepted with `ag-item-li`.
+- **R7-M438 What is written into a lent storage stands in that storage, whatever Type the lender gives it** (Back; PLAN G2464, G2484;
+  class 1, native use after free on dev; an acceptance mover, invalid accepted to rejected, with named valid ones; Q-1338, D-1993, W-605; 9461dc919 and
+  7ca9ee175 on `claude/b-g2464r`; the re-scope read `g2464/rescope.md` (SPLIT); the owner's O-955 (A) and O-960 (A) (the price)) SPEC 15.6.4 ("whatever the
+  callee's body, or a callable it is handed, may write there, that argument's storage may hold"; "These rules compose through any number of
+  such calls"; the owner's O-838 (A)), 15.5 ("a result or written storage"), 15.6.3.
+  - **Rule.** A lent place is an argument of the composition like any other (`LentPlaces`): it takes its values by the same links in the same
+    rounds, and what it keeps stands in each storage that an input kept by the lender's row lends, by that storage's own declared Type.
+    What a Type lends (`LentStorages`) is the referent of each exclusive borrow in it past no shared layer, and what each abstract part
+    there hides, named by the abstract Type.
+  - **What a Type can hold.** A record's row gives a composed value an input's own value that stands one read through an argument only where
+    what the parameter's Type shows there can be, or lend, a part of the value's Type (`Bar`, `Gives`; 15.6.4: what a read through the
+    argument carries stands "where it can hold, their Origins set aside, a value that such a read gives, a part that value holds by value or a
+    borrow formed through it"), and what a read through it carries elsewhere: the question that the rows of the contract's own positions ask
+    (`CanHold`), at the same read, compared as the callable's record is. So a borrow that a callable puts in its output slot is no content of
+    the storage it refers to. It bars borrows alone, and only where the declared parameter hides nothing down to that read. A callable that the
+    body cannot call lends nothing (`CanCall`; 15.6.4 "from which the callee's body may form that input").
+  - **Removed.** `LentPlaces`' pass after the fixpoint and `StandsIn`: `Links` does both.
+  - **Cost (commit 3; no verdict moved).** Lent places as arguments give `Compose`'s fixpoint about three times the links and one more round,
+    and dev's `Give` scanned every link for each callable and joined each link one element at a time over every input kind: cubic
+    (`lend800` 43.9 s against dev's 16.3 s). A round now makes one pass over the links and joins each link a row at a time (`Vector<byte>`
+    OR). Every step is a monotone join, so the least fixpoint is the same; the fixpoint's N³ term is divided by the vector width, and
+    `Links`, quadratic as on dev, dominates (`lend800` 10.41 s against dev's 19.58 s; `g2464/cpu.md`).
+  - **Supersedes in part** T3's "a bare abstract result part has none (the body cannot write into what it hides), only the relation": a
+    handed writer can. The Abstract entry and the lent relation (`LendRelations`) stay.
+  - **Rejected.**
+    - An output slot's place that takes no storage a record writes (repair 1): the false value is still made, so a handed giver carries it
+      round the cut (valid programs refused) and a handed writer's true value is lost.
+    - The entry at any typed place (it refuses the valid `f-two-v`); at a typed place that an exclusive input of the lender admits, read in
+      `Bring` (M's p2: it misses a lender through an output and a storage read back in the same call, and refuses six valid programs: a place
+      that another input lends, or an exclusive layer past a shared one).
+    - A third cut of `Bar` at a deeper read (repair 3): the record's kinds cannot say "two reads and not one" (Chain covers Content), so the
+      false value stays two reads down, and a heuristic cut twice is not refined (Q13). Asking at each read is a change of the record format,
+      by its producer and the composition alike: PLAN G2559.
+    - Indexing the links by callable alone: the join of each link over every input kind stays cubic (32 s of 43.8 s at `lend800`).
+  - **Open.** G2484's rest, accepted as on dev: an abstract result at a call where its Type is known (`l-fix-i`, `alias-i`), an associated Type
+    with Origins (`c-assoc2-i`, `m-assoc2-i`). The can-hold question past the first read: PLAN G2559.
+  - **Price (the owner's O-955 (A) and O-960 (A)).** 55 valid programs that dev accepts are refused: O-955's 38 and the 17 that W-603's open-units sweep added (O-960 (A)): the 16 `g2464/review/r3/p/wo-rp-*-cal-hid-typ-tup-v`, of the first shape below, and `g2311/build/tie/p/cl-tup-v`. Each spells a Type argument where its shown twin writes the
+    Type, and dev already refuses the shown twin with the same record: **the hidden spelling takes the shown spelling's verdict** (the
+    owner's principle 「同じ型には、同じ契約を。同じ契約には、同じ判定を。」; O-906 (A): the instantiated signature decides).
+    - 32 of one shape: a setter beside an input of the place's Type with a shorter Origin, whose source ends before the storage is read
+      (`g2464/rp2/p/pr-ref-v` and the 31 `rp-*-cal-hid-typ-*-v`; shown twin `pr-shn-v`). Types link values, Origins are the gate's (PLAN
+      G2484). Way out: hand the parameter instead of a local (16 of the 32, `g2464/review/r3/cells/wo.tsv`).
+    - 6 with the slot two borrow layers down (`g2464/review/r3/p/e2-nok-v`, `e4-nox-v`, `e1-g0rep-v`, `a3-nsb-{dir,wr,gv}-abs-v`; shown twins
+      `g2464/rescope/p/*-typ-v`, `g2464/review/r3/p/a3-nsb-*-typ-v`): a record's rows ask 15.6.4's can-hold question at the first read only
+      (PLAN G2559). Way out: the slot one layer down (`e3-one-v`).
+    - One record added on the refused `e1-g0rep-typ-v` (`ComparisonLoanConflict_Kd` 24:26; Q13, counted).
+    - Gained beside it: valid programs that dev refuses at one read, the shown spelling among them (141 in B's lists, 21 in r3's `a1`, `a2`).
+- **R7-M439 A Closure's environment is read by its declared Types in the storage walk** (Back; PLAN G2464; class 1, native use after
+  free on dev; an acceptance mover, invalid accepted to rejected; Q-1338, D-1993, W-605; e13535d09 on `claude/b-g2464r`) SPEC 15.8.2 (environment
+  bindings are Fields of the receiver's referent), 15.6.4 ("including storage reached through a Closure's captures"); BU-60 (a Closure's own
+  Types are its declared Types).
+  - **Rule.** The walk of an input's storage gives each environment binding its own Type as the declared Type at its position
+    (`ReceiverWalk`), and each part below it, a held Closure's environment and a Consuming receiver's included, its declared counterpart
+    (`DeclaredRun`), as a struct receiver's Fields have. So a value that a handed callable gives stays in the binding that may store it
+    (`Bring`), and a Closure and a method with one body get one verdict.
+  - **Removed.** `StorageAt.Captured` (member, visit key, the two arms), and `RetentionPlace`, whose `Captured` nothing read:
+    `RetentionAtom.Shared` is its one remaining fact.
+  - **Supersedes in part** BU-108 (its Route's marks `RetentionPlace.Captured` and `StorageAt.Captured`, and "whose Type the body's captures
+    wrote") and BU-113 (the null declared Type in a Closure's environment, for the storage walk): the raw cap that asked for both is no
+    longer in the code (a raw layer steps by Address, `StepOf`), and the one remaining reader of the mark cut the pairing.
+  - **Rejected.** A held Closure as an opaque part with a hider: it refuses two valid programs (`hunq-v`, `hunqu-v`) and names one storage twice.
+    Commit 2 alone (without R7-M438): 35 invalid programs that dev refuses are accepted (`g2464/repair-2.md` section 5).
+  - **Open.** A Closure's own and held Function values have no record before G2311's c4, so the same store through them stays accepted
+    (62 of the unit's programs close with it); `hand-i` closes when the later of G2442 and G2311 lands.
 - **R7-M440 The callables that a contract hands a body are listed and read one way (PLAN G2311 c1 to c3)** (Back, 2026-12-18; Q-1347, D-1985; class 3)
   - Provenance: Back, 2026-12-18; `artifacts/units/g2311/design.md` R4.3, R5.2; M's `m-ruling-p3p4.md`, `m-ruling-r5.md`; review `read-c3.md`. SPEC 15.6.4, 15.8.2, 8.10.
   - **Rule (c1).** BU-225's write rule is one walk, `WrittenParts`, read by `Writes`.
@@ -35187,6 +35301,38 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     fallback (the located limit and its throw, PLAN G2191) out of the tagged member into an image. **Removal condition:** it joins the owner when RS-6a c3-3 removes that fallback.
   - **Rejected:** a second owner for the partial readers (a second copy of the shortcut); a nullable result (`!` at every total reader); a delegate image (a closure per call at most sites, whose mappers take three or four
     arguments); a second probe pass (each image asked twice: SubstituteSlotOrigin's AtomImage, ResolveOrigin's recursion); keeping the unconditional rebuilds (G2055's k Meets per read of a k-operand meet).
+- **R7-M448 A specialization's body gives only what its original's contract, read with every slot abstract, lets each part keep; one question, `Binding.Keeps` (PLAN G2356 C2 closes; G2451 closes for its safe programs)** (Back, 2026-12-19; Q-1359, D-1994, W-605; class 1, native use after free in safe code on dev; Major, an acceptance mover in both directions, with a price; the owner's O-947 (A), O-956 (A) and O-961 (A) (12-19 07:3x: the open-units sweep on a13c3c090 stops 112 valid programs dev accepts at a located `Unsupported_Kd`, O-947's 85 and 27 more, `g2356/c2a/owner-q-addendum-ja.md`, `b-w603/c2-v114-vs-o947.tsv`; 0 invalid opened, 0 Language errors on a valid program); F's reviews `g2356/c2a/review/review.md`, `review2/review.md`, `review2/review-rev3.md`; B's `ruling-rev2.md`, `ruling-rev2b.md`, `ruling-e1.md`; `claude/b-g2356a`@f5028a797, commits 3f628b281, 0876248df, aca3a57d4, 2e8c5fe2c, f5028a797; with G2464 on `claude/b-g2356a-m2464`, c1058ab64 (the case read, over dev 566f2013d); `artifacts/units/g2356/c2a/`) SPEC 8.13.2, 8.13.3, 8.2.3, 8.3.3, 15.6.4, 15.3.5. **Supersedes** the form R1.6 of the 12-17 request (withdrawn, never landed) and, in part, the reason of O-926 (K) that "every caller reads one record": at a partly open key a caller reads the original's record while the specialization runs, so one record does not serve both. R7-M386's arm (an erased callee whose open key may select a specialization) **stays**.
+  - **Defect.** A caller of a generic function reads the original's contract (SPEC 8.13.3), but a specialization's body may give more than that contract lets a part keep: `put<i32> => p.0` or `pick<i32>(e, o) => e` with the original giving `o`. The caller keeps no Loan of the argument the body gives, so a write is accepted while the result lives and the read is of freed storage (91 for 5 at O0 and O2 on dev, `k-lenx-i`, `z-tup-i`, `z-box-i`, `z-arr-i`, `pb-wr-i` 111).
+  - **Rule, with its owners.**
+    - `Binding.Keeps` (`Binding.Specializations.Bound.cs`) is the one question: may a stated part keep a value stated as another at every key under which the specialization may run. An open part takes its own slot alone; a written part takes a value of open Type only where the value's stated Type names one Type slot whose key argument has no argument and no length (`NamesAtom`) and the value converts. Answers `StatedFit`: `Permitted`, `Refused`, `Undecided`. `Refused` is the Language error (`IncompatibleContractImplementation_Kd`, requirement `Ownership.SpecializationBound`) only where the value is certainly this argument's; `Undecided`, and every limit flag read through `Decided`, is the located `Unsupported_Kd`. A limit never becomes the Language error and never gives leave.
+    - `Binding.StatedSignature(function, slot)` is the one reading of the original's Types: `Binding.Viewed` in the function's constraint scope (SPEC 8.2.3), the reading `DeclareSignature` already gives the original's record, memoized with the retentions in `TyCtxt`. It returns null past `Viewed`'s depth and where the identity reading is Limited (SPEC 8.3.3): no position is named, so at most the limit. `Keeps`, `NamesAtom` and `Converts(original, ..)` receive only viewed Types; A5 has no premise reading of its own (F's rev 3 re-read: one mechanism, no second copy).
+    - **Both statements are read in the Semantics case that A5 checks** (SPEC 8.15.2; `MirBorrows.StatedView`, `TyCtxt.CaseType`, `StatedParts` and `Converts` with the view's cases, the memo keyed by `TyCtxt.CasesOf`): an owned `s/T` is a T with no layer to store through, a borrowed one the same layer on both sides. Read with no case, `s/T` was an open part, its layers undecided, so a destroyed or stored mode-slot input made the limit in a body identical to its original's (W-604's joint: `MirEffectsTest.AMethodSpecializationIsEnteredInItsContainersCase`, three rows). A body that no view decides is checked once for every view and keeps the reading with no case.
+    - A5 (`MirBorrows.Inputs.cs`, contract at its head): each argument whose Type can carry a Loan gets its own value (ι) and what a read through it carries (θ); a value read from a part, an aggregate, a call's result and a partial write are loose. Where a value reaches the result's holders, a marked argument's storage or a call's or destruction's delivery, each candidate part is asked of `Keeps`. A call gives from an argument only where the callee's contract, its slots abstract, keeps it there (`Handed`); storage an argument reaches holds no marks, each store there is judged (`Landed`).
+  - **What it removes.** A5's own `Allows` and `Explained` (the record used as a second reading of the same question); the premise reading A5 would have needed; no side table.
+  - **Why this form (O-947).** The owner chose (A), the smaller rule: a value is followed per variable and judged by its Type, and what it cannot tell apart is a located `Unsupported_Kd`; (B), the part-exact analysis, was declined. Widening `NamesAtom` to a per-structure reading is (B)'s direction and is not done (`ruling-e1.md`). Priced by the owner on 226 valid programs: 141 accepted, the rest located limits (O-947 (A)); rev 3 adds the rows below (O-956 (A), verbatim 「O-956 A」, `k-owner/owner-answers-o955-o956.md`, 12-19 02:14: rev 3 lands with `e1` named as a located limit beside O-947 (A)).
+  - **Price (named rows; every one a located `Unsupported_Kd`, never a Language error; accepted on dev).** A local that holds two arguments (`let s = (e, o)`, `return s.1`); a call that takes two arguments in one value or one with two parts of the Type (`snd((e, o))`, `values[key]@ref`); a struct built by `init` as the result (`Entry.init(name, value)`); a Closure that captures both; a handed callable whose parameter and result have one Type (`=> f(e)`); an argument of open Type given to a written part whose key argument is not one name (`o[0]@ref` at `[2 of i32]`); a pointer that may name two arguments; a virtual call the original also makes; a value rebuilt inside one slot; a Type past the depth limit or more than 63 borrowed inputs; a part that no premise makes the original's Type and whose Type is a Phantom slot (`Tag<U>`, SPEC 15.3.5: `HoldsNoLoan` does not read Phantom storage, so the record decides nothing). **Added by rev 3 (O-956 (A)): `SpecializationBindingTest` `e1`** (`specialize func r<Wrap<Box>>`, `x.inner.value`: `Wrap<Box>` has an argument of its own, so `NamesAtom` is Undecided) **and `g2451/p/pb-wr-v`** (V by 8.13.2's last sentence; dev accepts, `LIM 21:12`; its I twin `pb-wr-i` is closed by the same limit).
+  - **Moves (Q13), against dev 4bb46f279.** Cells 2,496 programs, 0 missing (`rev3-i.tsv`, `rev3-j.tsv`): 0 I opened, 0 accepted that dev refuses; every I on the axis refused at the specialization (24 Language error, 6 limit). Gates on f5028a797 (`artifacts/gates/b-g2356a/f5028a797/summary.txt`): generator, grid (0 of 100), heavy (0 of 16,723) PASS; light gates on 2e8c5fe2c PASS (framel 0 of 11,094, shapes 0 of 1,592, light 0 of 724, call_sets V lost 0 and I opened 0 of 25,215, eqspell 0 new pairs). Open-units sweep of 110,668 programs: 0 I opened, 114 V refused all at a located `Unsupported_Kd` and all in G2356's own measured sets, 0 V with a Language error. Records added on programs the base already rejects (counted, not blocking): `e2` +1 `Unsupported_Kd` at `x.inner.value`, `s2` +1 at `x.tryGet(0)`, `c2` +1 at `.Some(Box.init(x))`, `b2` +1 `IncompatibleContractImplementation_Kd` at `y`; each independent of the twin's `UnprovenOriginRelation_Kd` (SPEC 23.1.2).
+  - **The case read (c1058ab64; `c2a/vc-head.tsv`, 2,290 programs against aef1a68fd).** 0 I opened, 0 V refused that was accepted, no priced program moves; 20 V come back from the limit, every one a mode-slot input (`jf/t0-row-v`, `t4-decl-v`, `t5-keep-v`; `jf2/pick-ou-o-v`, `pick-or-o-v`, `put-{ou,o,u}-v`, `store-ou-o-v`; `jf6/give-ou-o-v`; `jf7/{wrap,tup}-{ou,o,u,or,ru}-v`). Its invalid twins (`jf6/give-*-v-i`, `prem-u-v-i`, `jf2/pick-*-e-i`, `store-*-e-i`) stay refused.
+  - **Closed routes past a forwarder** (F's O-968 Q1 read, `o968-q1/nat-fw.tsv`: safe code, dev 566f2013d accepts all five and prints 91): a named callee with an explicit specialization, reached through a forwarder over an abstract K whose caller reads the original alone: `fw-res-i` (a generic function), `fw-loc-i` (a local function), `fw-clo-i` (a Closure), `fw-ex-i` (an exclusive borrow), `fw-wr-i` (written storage, the row `fwr`). Each is `IncompatibleContractImplementation_Kd` at the specialization, whose declaration is checked whatever its callers are.
+  - **Natives.** Of the 33 programs that leak natively on dev (`g2451/labels.tsv`, `c2a/review2/nat-head.tsv`), the 21 safe ones are refused or at the limit; the 12 unsafe ones stay accepted by design (SPEC 5.2.1: the unsafe author's undefined behavior; O-360 (a), O-917 (A), O-932 (a)).
+  - **Also in the price, PLAN G2592 (F's review `c2a/review2/review-viewcase.md`; located `Unsupported_Kd`, valid, accepted by dev, present before and after the case read):** where the pair is reached only through an identity premise (`W is s/T`, an admitted set with owner and a borrow), (1) the destruction of `v: W` (`idw-ou-drop-v`, `idw-ou-own-v`, `idw-or-drop-v`, `idw-or-own-v`), and (2) `self.slot = .Some(v@move)` into a slot of the identical Type (`idw-o-slot-v`, `idw-r-slot-v`, `idw-u-slot-v`, `idw-ou-slot-v`, `idw-or-slot-v`, and without a pair `idc-slot-v`; programs in `c2a/review2/vc/`): `CasesOf(W, T)` names no binder, and `Keeps` asks the instance's identity with no premises.
+  - **Removal condition of the limit.** The located limits of (A)'s structured-key class (`e1`, `pb-wr-v` included) are removed when part-exact precision lands on the common walk over contracts (the direction of O-947 (B)); that unit supersedes this entry in part and names which rows move to accepted. Not before.
+  - **Found, left open (PLAN rows).** G2547 (R7-M386's arm refuses 31 valid programs), G2556 (a nested Type in a specialization's header gets `PrerequisiteUnavailable_Kd`), G2565 (a Limited premise table read by the shared `View`).
+- **R7-M449 Retention reads an owning raw layer's content at the layer, at every position and per holder (PLAN G2555)** (Middle, 2026-12-18; Q-1361, D-1996; class 1) SPEC 15.6.4 ("a part it holds by value"), 5.7, 5.2.1 Calls (row 13), 15.3.5.
+  - **Rule.** `RawReach` reads a raw layer by the step `Holdings` publishes for its entry (`StepOf`), wherever the walk meets it (SPEC 5.7's positions: a Field, a Tuple or fixed-array element there, a Case payload, a Tuple or array in one), in both folds. Past an `Own` (`during self`) layer the input fold walks each Type the layer states, in the holder's state (`OwnContent`: row 13's entries, Signature null), and the output fold what it admits (`Admitted`, unchanged). Past an `Address` layer neither fold walks anything (SPEC 15.6.4: "a raw argument retains nothing, however many raw layers it has").
+  - **Rule (the state).** A storage walk's state names the holding instance where its Type holds a `during self` layer in its inline storage (`HoldsHolder`: the layer, or a Tuple or fixed array holding one), because what the layer admits is that instance's (`SelfAdmitted`, row 13). Elsewhere the holder changes no entry's reach and stays out of the key. This supersedes, for those Types only, G571's reason for keeping Written and Holder out of the key ("they only steer steps"). Without it, a second holder whose layer has the same Type was not entered, and component order decided the verdict (the review's `dd-n-two-F-i`).
+  - **Rule (the depth).** The content is a part the holder holds by value beside the layer (SPEC 5.7), so it is read at the layer's own depth, the depth SelfContent used for a Field. The bound is unchanged for what dev read.
+  - **Removes:** `SelfContent` and the trailing clause of `Parts` that spelled the position (a Field or payload whose declared Type is the layer: `ReferenceEquals(owner, type)`, `Written is { IsPointer: true }`). Also the input fold's dead `Through(pointee, layer)` in `RawReach` (a raw layer has no Referent, so `layer` was always -1) with its `layer` parameter, and the ratchet row `Binding.Retention.Storage.cs:Parts=1 key`.
+  - **Moves (Q13):** invalid programs accepted on dev, now refused:
+    - the 33 by-value readers (`val`, `min`, `wr`) at 11 element positions of the 186-program family sweep (`owning-elem/design/sweep/`);
+    - G2472's `min-t-i`, `min-a-i`, `ra-val-i`, `rt-val-i` and `rt-k-i`;
+    - the review's `dd-w-two-T-i` and `dp31-T-i`.
+
+    They now get CallActivationConflict or ComparisonLoanConflict. Added records on programs dev already rejected: the review's `dd-two-T-i` and `dd-q-two-T-i` gain the conflict beside their UnprovenOriginRelation. No valid program moved (the sweep, 16 "keeps less" programs, the review's 150; gate and B's sweep: see the Ready post).
+  - **Rejected:**
+    - a clause in `Parts` per further position (a Tuple, an array, a payload): one more case of an open family, when `Holdings` already publishes the position;
+    - reading each holder's content outside the layer's visit: a Tuple between the holder and the layer is keyed without the holder too, so the second holder's Tuple would still not be entered.
+  - **Open:** G2472's 5.7 question ("of any Type") is not this unit's.
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
@@ -35996,7 +36142,7 @@ edges; the call-region reading (FixedAtCall) stays.
     like its test build (R5-M137). With it, two writes make storage that ended hold a fixed wrong value:
     - `FunctionCodegen.EndStorage`, at a local's `StorageDead`: 0xDD over its home, an alloca's or a pointer-passed argument's (the callee owns it, R5-M89). Nothing for a
       zero-sized local, or for a receiver (`MirLocalRole.Receiver`: storage another body makes and ends).
-    - `__kimi_heap_release` (`LlvmModuleText.Poison`, one insertion at its head and one routine): 0xCD over the payload; a class block (at most 256 KiB) then stays off its
+    - `__kimi_heap_release` (`LlvmModuleText.Poison`, one insertion at its head and one routine): 0xCD over the payload; a class block (T-M72: a slot or a medium block) (at most 256 KiB) then stays off its
       list for good. A larger run takes its ordinary path after the fill, which bounds what a loop of large blocks keeps, so a later run may reuse its pages.
   - **Amends R7-M175:** `StorageDead` generates nothing in every other build, whose text is byte-identical.
   - **Purpose:** A5 ends every Loan of a local at the same `StorageDead`, so a Borrow the checker lets outlive its storage reads -572662307 (a local) or -842150451 (the heap), or
@@ -36965,7 +37111,7 @@ current plan's prefix (R7-M* during R7).
     `__kimi_pages` `ptr (i64 bytes)`, null or a page-aligned readable and writable run of at least `bytes` at or above
     `UnmappedBound`; `__kimi_release_pages` `i64 (ptr, i64 bytes)`, -1 or the OS error; windows-x64 over `VirtualAlloc(null, bytes,
     MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)` and `VirtualFree(p, 0, MEM_RELEASE)` with `GetLastError`).
-  - **Algorithm:** single-threaded; three internal globals (14 list heads, the current region's next and end); a 16-byte header (word
+  - **Algorithm** (superseded by T-M72): single-threaded; three internal globals (14 list heads, the current region's next and end); a 16-byte header (word
     0 the class k or a large run's byte length, word 1 the free-list link) before the payload; `size = n + 16`; size ≤ 262,144: blocks
     of 2^k bytes, k = max(5, 64 − ctlz(size − 1)), 5..18 (32 B .. 256 KiB), popped LIFO from the class's list, else carved by bump
     from the current 1 MiB region, a new region mapped when the rest is too small (the rest abandoned); release pushes on the class's
@@ -37494,12 +37640,12 @@ current plan's prefix (R7-M* during R7).
     to the layer. A large block whose run has the spare's length takes it without the layer. A run above 1 MiB goes to the layer at its
     release, as before. Retained after release: at most one run of at most 1 MiB. A refused release reports at the release that hands a
     run to the layer (the run itself above 1 MiB, or the spare it replaces).
-  - **The run path out of line:** two template-internal `noinline` routines (`__kimi_heap_take_run`, `__kimi_heap_return_run`), so the
+  - **The run path out of line** (superseded by T-M72: A2's own noinline routines and the release): two template-internal `noinline` routines (`__kimi_heap_take_run`, `__kimi_heap_return_run`), so the
     inlined allocation and release sites keep the small path only. Each routine has one call site, so the inliner would fold it into
     every site (+4-5% on the small path, measured). `__kimi_heap_take_run` takes the run's page length and replaces only the layer's
     request; the large allocation keeps its own header store and its join `done`, so the class-list (pop) path's code is the code
     before G1311 (ruling 42).
-  - **Every path into the layer is unlikely:** the three branches that lead to the layer (`%small` in `__kimi_heap_allocate` and
+  - **Every path into the layer is unlikely** (kept by T-M72 with A2's branches): the three branches that lead to the layer (`%small` in `__kimi_heap_allocate` and
     `__kimi_heap_release`, `%fits` before the region refill) test `@llvm.expect.i1(<cond>, true)`; none inside the two routines. Without
     the hints the branches carry no weights, block placement put the run path between hot blocks at every inlined site, and G1311
     moved the hot blocks behind them: W-353 (O2 STOP) read Interpolation 1.038 and ArrayLiteral 1.016 aligned, 16 of 16 pairs above

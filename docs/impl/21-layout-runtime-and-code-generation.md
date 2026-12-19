@@ -196,7 +196,7 @@ let n = Counter.next(2147483647)
 
 ### 21.4.3. Memory
 
-Allocation uses the runtime's allocator over memory pages that the platform maps (`VirtualAlloc` and `VirtualFree` on windows-x64). A block of up to 256 KiB, its 16-byte header included, is taken from 1 MiB regions in power-of-two sizes and kept for reuse after it is released. A larger block is mapped alone; when released, one of at most 1 MiB is kept in place of any block kept before, which is unmapped; one above 1 MiB is unmapped. A later block of the kept block's number of pages takes it instead of being mapped. Every heap allocation, including every `Raw.allocate` result of nonzero size, is aligned to 16 bytes. The largest alignment `Raw.allocate` supports is 16 ([§5.6](../spec/05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations)). The maximum object size is 2^63 − 1 bytes. A zero-byte `Raw.allocate` does not allocate. Allocation, release and size failures Abort with the codes of [§22.5.2](../spec/22-core-execution-and-foreign-functions.md#2252-abort-codes).
+Allocation uses the runtime's allocator over memory pages that the platform maps (`VirtualAlloc` and `VirtualFree` on windows-x64). A block of up to 1,008 bytes is a slot of one of 22 size classes in a 4 KiB page of a 1 MiB region. A released slot is kept for reuse, by the releasing thread or in a kept batch; a page returns to its region once all its slots have come back to it, and a region whose pages have all returned is unmapped when its group, one of 16, already keeps four such regions. A block above 1,008 bytes that fits in 256 KiB with its 16-byte header takes a power-of-two size from a 1 MiB area and is kept for reuse after it is released; its pages are never unmapped. A larger block is mapped alone; when released, one of at most 1 MiB is kept in place of any block kept before, which is unmapped; one above 1 MiB is unmapped. A later block of the kept block's number of pages takes it instead of being mapped. Every heap allocation, including every `Raw.allocate` result of nonzero size, is aligned to 16 bytes. The largest alignment `Raw.allocate` supports is 16 ([§5.6](../spec/05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations)). The maximum object size is 2^63 − 1 bytes. A zero-byte `Raw.allocate` does not allocate. Allocation, release and size failures Abort with the codes of [§22.5.2](../spec/22-core-execution-and-foreign-functions.md#2252-abort-codes).
 
 ```kimi
 let p = Raw.allocate<u64>(4)    // 32 bytes, 16-byte aligned on windows-x64.
@@ -293,7 +293,8 @@ The runtime calls the program's platform members with these meanings:
 
 While a member runs, an allocation, the runtime's call of a member for `Console` output or a clock read, and an Abort halt the
 processor with interrupts disabled, without a report; a release (whose run may reach `releasePages`) and a member's own call of
-another member are ordinary.
+another member are ordinary, except that `mapPages` releases no heap block while the allocator calls it: the allocator may hold
+what that release needs, which could then wait forever.
 
 The runtime keeps the platform value that `start` returns, called once before the startup body with the loader's `Boot`
 ([§21.6.2](#2162-entry-and-boot)), in storage of the platform struct's layout, which is not a static slot and is never destroyed
