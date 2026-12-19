@@ -58,7 +58,7 @@ public sealed partial class Binding
         {
             this.retentionDeclared.Clear();
             this.retentionPast.Clear();
-            this.retentionViews = (new(null, []), new(null, []));
+            this.retentionViews = (new(null, [], own: true), new(null, [], own: true));
             this.ResetRetention(null);
             environment = this.RentRetention(use);
             return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Types, null, null, null));
@@ -80,7 +80,7 @@ public sealed partial class Binding
         OriginPremiseEnvironment? environment = null;
         try
         {
-            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, null, view.Cases)), view);
+            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, null, view.Cases), own: true), new(view.Premises, view.Cases, own: true));
             this.DeclareSignature(DeclaredTarget(callee, null), inputs, result);
             this.ResetRetention(callee);
             environment = this.RentRetention(use);

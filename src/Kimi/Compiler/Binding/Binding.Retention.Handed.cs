@@ -421,7 +421,7 @@ public sealed partial class Binding
             var (from, count, _) = this.Parts(signature, this.retentionViews.Instantiated);
             for (var p = from; p < from + count; p++)
             {
-                if (this.Fits(stored, this.retentionPartList[p].Part))
+                if (this.Fits(stored, this.retentionPartList[p].Part, this.retentionViews.Kept))
                 {
                     abstracts.Add(declared);
                     break;
@@ -447,7 +447,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (layer && this.Fits(stored, instance))
+            if (layer && this.Fits(stored, instance, this.retentionViews.Kept))
             {
                 this.retentionSites.Add(part);
             }

@@ -562,7 +562,8 @@ internal sealed partial class TyCtxt
     // SPEC 15.6.4: a callee's own contract under a Subst, memoized (Record, since the records of what it hands may ask it): every Type the
     // instance hands its contract is read in the case after the call's substitution, never through a cased substitution (InstanceRetention;
     // DECISIONS R4-M246), so its key holds the case-free substitution and the view's cases of the binders it reads (CasesOf), the cases its
-    // computation reads. `premises`: those an instance with an abstract part is read under (InstanceScope). `host`: the callee that hands its body the
+    // computation reads. `premises`: those an instance with an abstract part is read under (InstanceScope). `definition` null with no Subst: the
+    // declaration's own reading (RetentionView.Own; SpecializationBound), no call's. `host`: the callee that hands its body the
     // call (RecordOf), which chooses the Origins an erased callee's implementation may relate (ErasedCallee.Host; the key's Host, null where
     // it relates none, so such a call shares the direct call's record); null for a direct call, which chooses its own.
     private CallRetention ContractRetains(BindingSymbol callee, Subst? subst, BindingSymbol? definition, BindingScope premises, ReadOnlySpan<PairCase> cases, BindingSymbol? host)
@@ -576,7 +577,7 @@ internal sealed partial class TyCtxt
         var scope = this.InstanceScope(types, callee.Declaration, premises);
         var held = types is null ? [] : this.CasesOf(types, cases);
         var chooses = host is not null && this.ErasedCallee(callee, types) is { Relates: true } ? host : null;
-        return this.Record(this.ContractKey(callee, null, types, new(scope, held), host: chooses), null, definition);
+        return this.Record(this.ContractKey(callee, null, types, new(scope, held, own: types is null && definition is null), host: chooses), null, definition);
     }
 
     // SPEC 15.6.4 ("These rules compose through any number of such calls"; PLAN G2301): a record that a record may ask, the memoized contract
@@ -679,7 +680,7 @@ internal sealed partial class TyCtxt
     {
         var frame = this.recordStack[index];
         return frame.Key.Callee is { } callee
-            ? this.InstanceRetention(callee, frame.Key.Types, frame.Key.View.Premises!, frame.Definition, frame.Key.View.Cases, frame.Key.View.Cases, frame.Key.Host) ?? CallRetention.Limit
+            ? this.InstanceRetention(callee, frame.Key.Types, frame.Key.View, frame.Definition, frame.Key.Host) ?? CallRetention.Limit
             : this.ValueRetention(frame.Core!, frame.Key);
     }
 
@@ -702,7 +703,7 @@ internal sealed partial class TyCtxt
         }
 
         this.InstanceParts(inputs, signature.Components[1], null, held);
-        return binding.Retains(owner, inputs, signature.Components[1], null, HeldType(core), this.Records(core.Symbol!, scope, held), new(scope, held));
+        return binding.Retains(owner, inputs, signature.Components[1], null, HeldType(core), this.Records(core.Symbol!, scope, held), key.View);
     }
 
     // SPEC 15.6.4, O-840 (A) (PLAN G2301): the list of what the contract of `definition` hands its body (retentionBounds, complete:
@@ -733,12 +734,13 @@ internal sealed partial class TyCtxt
     // call) as the Types instantiate them, or of an erased callee's own signature and clauses (ErasedCallee) in `definition`; null where one
     // of them is past Binding's storage limits or does not substitute (CallRetention.Limit; Instance). A `drop` declares no parameter (Signature
     // numbers none): its input 0 is its destruction receiver over the layer the Types instantiate. Each instantiated Type it hands the
-    // contract (the result, every input, a bound's signature) is then read in `cases` (CaseType: in the owner case a pair layer's input is
-    // its target by value, SPEC 8.14); Binding.Retains keeps the case-free `types` (its target, Origins and declaring Type's clauses).
-    // `held`: the key's cases (Retains), the computation's view; `host`: the key's Host (ContractRetains).
-    private CallRetention? InstanceRetention(BindingSymbol callee, Subst? types, BindingScope scope, BindingSymbol? definition, ReadOnlySpan<PairCase> cases, PairCase[] held, BindingSymbol? host)
+    // contract (the result, every input, a bound's signature) is then read in the view's cases (CaseType: in the owner case a pair layer's
+    // input is its target by value, SPEC 8.14); Binding.Retains keeps the case-free `types` (its target, Origins and declaring Type's clauses).
+    // `view`: the key's, the computation's; `host`: the key's Host (ContractRetains).
+    private CallRetention? InstanceRetention(BindingSymbol callee, Subst? types, Binding.RetentionView view, BindingSymbol? definition, BindingSymbol? host)
     {
-        if (this.Instances(callee, types, scope, cases, out var inputs) is not { } result)
+        var (scope, held) = (view.Premises!, view.Cases);
+        if (this.Instances(callee, types, scope, held, out var inputs) is not { } result)
         {
             return null;
         }
@@ -751,13 +753,13 @@ internal sealed partial class TyCtxt
 
         var bounds = this.retentionBounds;
         if (!binding.HandedSignatures(declaration, this.Declared(callee), bounds, this.retentionSubjects, Binding.KeptCases(declaration, types, held)) ||
-            !this.HandedInstances(types, scope, cases))
+            !this.HandedInstances(types, scope, held))
         {
             return null;
         }
 
         this.InstanceParts(inputs, result, types?.Declaring, held);
-        return binding.Retains(declaration, inputs, result, types, null, this.Records(callee, scope, held), new(scope, held));
+        return binding.Retains(declaration, inputs, result, types, null, this.Records(callee, scope, held), view);
     }
 
     // SPEC 8.2.3 (PLAN G986, G2278): the premise scope a callee's instance is read under, one rule for its four sources (a call's Subst, an

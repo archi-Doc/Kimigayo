@@ -645,7 +645,7 @@ public sealed partial class Binding
         {
             for (var i = 0; !holds && i < inputs; i++)
             {
-                holds = Abstract(parts[h]) || this.Fits(parts[h], parts[i]);
+                holds = Abstract(parts[h]) || this.Fits(parts[h], parts[i], default);
             }
         }
 
@@ -749,7 +749,7 @@ public sealed partial class Binding
     // is decided by Fits alone (OneButForOrigins' own guard). A `hidden` that a body can give a form holding the Type by value counts as
     // the Type (InForm): its storage holds the value as that part.
     private bool Identical(BoundType declared, BoundType hidden, RetentionView view)
-        => this.Fits(declared, hidden) || (view.Premises is { } premises &&
+        => this.Fits(declared, hidden, view) || (view.Premises is { } premises &&
             (this.OneButForOrigins(declared, hidden, premises) || (hidden.IsAbstractType && this.CanCarryLoan(declared) && this.InForm(declared, hidden, premises, view))));
 
     // Whether a form of `whole` (FormRun) holds a value of `part`'s Type by value (HeldByValue, an rc or arc payload's included: SPEC
@@ -774,7 +774,7 @@ public sealed partial class Binding
             for (var i = run.Start; !found && i < run.End; i++)
             {
                 found = this.retentionHeld[i] is { Part: { } held } entry && this.HeldByValue(type, entry) &&
-                    (this.Fits(part, held) || this.OneButForOrigins(part, held, premises) || Walk(held));
+                    (this.Fits(part, held, view) || this.OneButForOrigins(part, held, premises) || Walk(held));
             }
 
             this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
@@ -892,7 +892,7 @@ public sealed partial class Binding
         foreach (var source in this.retentionSources)
         {
             if (source.Node < 0 && source.Input != excluded && (kinds[source.Input] & RetentionKind.Value) == 0 && type is not null &&
-                this.MayRetain(kinds, storage, source.Input) && this.Admits(signature, source.Input) && this.Fits(type, source.Own!))
+                this.MayRetain(kinds, storage, source.Input) && this.Admits(signature, source.Input) && this.Fits(type, source.Own!, this.retentionViews.Instantiated))
             {
                 kinds[source.Input] |= RetentionKind.Value;
             }

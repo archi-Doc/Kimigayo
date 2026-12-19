@@ -64,7 +64,7 @@ public sealed partial class Binding
     internal StatedFit Converts(BindingSymbol? function, BoundType value, bool lent, BoundType place, PairCase[] cases)
     {
         this.ResetRetention(null);
-        var view = new RetentionView(function is null ? null : this.ConstraintScope(function.Declaration), cases);
+        var view = new RetentionView(function is null ? null : this.ConstraintScope(function.Declaration), cases, own: true);
         this.retentionViews = (view, view);
         bool fits;
         try
@@ -104,12 +104,12 @@ public sealed partial class Binding
 
     internal StatedPart[] StatedParts(BindingSymbol function, BoundType type, BindingSymbol others, BoundType other, PairCase[] cases)
     {
-        var view = new RetentionView(this.ConstraintScope(function.Declaration), cases);
+        var view = new RetentionView(this.ConstraintScope(function.Declaration), cases, own: true);
         this.retentionViews = (view, view);
         try
         {
             this.EndCompose();
-            var (start, count, cut) = this.Parts(type, view, other, new(this.ConstraintScope(others.Declaration), cases));
+            var (start, count, cut) = this.Parts(type, view, other, new(this.ConstraintScope(others.Declaration), cases, own: true));
             return [.. CollectionsMarshal.AsSpan(this.retentionPartList).Slice(start, count), .. cut ? [new StatedPart(type, 0, null, StatedPlace.None, Lends: true)] : (StatedPart[])[]];
         }
         finally
@@ -175,7 +175,7 @@ public sealed partial class Binding
     private bool Keeps(BindingSymbol? function, BoundType value, bool lent, BoundType place)
     {
         this.ResetRetention(null);
-        var view = new RetentionView(function is null ? null : this.ConstraintScope(function.Declaration), []);
+        var view = new RetentionView(function is null ? null : this.ConstraintScope(function.Declaration), [], own: true);
         this.retentionViews = (view, view);
         try
         {

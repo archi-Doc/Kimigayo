@@ -157,7 +157,7 @@ public sealed partial class Binding
         try
         {
             this.retentionPast.AddRange(this.types.HandedSubjects);
-            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases)), view);
+            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases), own: true), view);
             this.DeclareSignature(target, inputs, result);
             environment = this.BeginRetention(use, callee, inputs, result);
             this.retentionParts.Clear();
@@ -1403,14 +1403,18 @@ public sealed partial class Binding
     // the view's cases (SPEC 8.15.2) restricted by TyCtxt.CasesOf (the pair binders the call reads; for a callee or Type containing a
     // nested definition, the whole view), an interned array, so equality compares it by reference. The cases are read only through
     // Cases, which is unset in default(RetentionView), the state outside a computation: a read there is a broken contract
-    // (InternalInvariant), distinct from the empty view [].
+    // (InternalInvariant), distinct from the empty view []. Own: whether its abstract Types are the reading declaration's own, whose body is
+    // checked once for every binding (SPEC 8.15.1: a callee's kept reading, SPEC 15.5's check, a specialization's bound), not a caller's or
+    // an erased callee's, each standing for one admitted binding that the code behind the call may know.
     internal readonly record struct RetentionView
     {
         private readonly PairCase[]? cases;
 
-        internal RetentionView(BindingScope? premises, PairCase[] cases) => (this.Premises, this.cases) = (premises, cases);
+        internal RetentionView(BindingScope? premises, PairCase[] cases, bool own = false) => (this.Premises, this.cases, this.Own) = (premises, cases, own);
 
         internal BindingScope? Premises { get; }
+
+        internal bool Own { get; }
 
         internal PairCase[] Cases => this.cases ?? throw new InvalidOperationException("A retention walk read the view's cases outside a computation (InternalInvariant).");
     }

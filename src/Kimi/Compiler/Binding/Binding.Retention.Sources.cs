@@ -40,8 +40,8 @@ public sealed partial class Binding
     private readonly List<int> retentionPath = new();
     private readonly Dictionary<(int Path, int Layer), int> retentionPathIds = new(); // The paths walked, each by its prefix and last layer.
     private readonly Dictionary<BoundType, int> retentionParts = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(BoundType Type, Hold Asked, PairCase[] Cases, BindingScope? Premises), bool> retentionHoldAnswers = new(); // Holds' answers within one output's fits (HoldsFrom), per view, reused.
-    private readonly Dictionary<(BoundType Type, BoundType? Written, BoundType? Holder, BoundType? Referent, bool Shared, PairCase[] Cases, BindingScope? Premises), bool> retentionBorrowAnswers = new(); // Borrows', alike.
+    private readonly Dictionary<(BoundType Type, Hold Asked, RetentionView View), bool> retentionHoldAnswers = new(); // Holds' answers within one output's fits (HoldsFrom), per view, reused.
+    private readonly Dictionary<(BoundType Type, BoundType? Written, BoundType? Holder, BoundType? Referent, bool Shared, RetentionView View), bool> retentionBorrowAnswers = new(); // Borrows', alike.
     private readonly Dictionary<(BoundType Type, BoundType? Written, BoundType? Holder), int> retentionWalked = new(); // Borrows' states, once each, reused.
     private readonly Dictionary<(BoundType Type, HoldStep Reach), int> retentionReaches = new(); // WriteWalk's (Type, reach) depths, reused.
     private readonly List<WrittenPart> retentionWritten = new(); // WrittenParts' answer, reused.
@@ -270,7 +270,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (this.retentionBorrowAnswers.TryGetValue((position, written, holder, referent, shared, view.Cases, view.Premises), out var known))
+        if (this.retentionBorrowAnswers.TryGetValue((position, written, holder, referent, shared, view), out var known))
         {
             return known;
         }
@@ -303,7 +303,7 @@ public sealed partial class Binding
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         if (borrows)
         {
-            this.retentionBorrowAnswers[(position, written, holder, referent, shared, view.Cases, view.Premises)] = true; // A route to a borrow: a yes at every state on it.
+            this.retentionBorrowAnswers[(position, written, holder, referent, shared, view)] = true; // A route to a borrow: a yes at every state on it.
         }
 
         return borrows;
@@ -637,7 +637,7 @@ public sealed partial class Binding
 
         foreach (var (met, written, holder) in this.retentionWalked.Keys)
         {
-            this.retentionBorrowAnswers[(met, written, holder, referent, shared, view.Cases, view.Premises)] = false;
+            this.retentionBorrowAnswers[(met, written, holder, referent, shared, view)] = false;
         }
 
         return false;
@@ -659,7 +659,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (this.retentionHoldAnswers.TryGetValue((storage, asked, view.Cases, view.Premises), out var known))
+        if (this.retentionHoldAnswers.TryGetValue((storage, asked, view), out var known))
         {
             return known;
         }
@@ -670,7 +670,7 @@ public sealed partial class Binding
         }
 
         this.termWalks++;
-        var holds = asked.Part is { } shown && this.Fits(storage, shown);
+        var holds = asked.Part is { } shown && this.Fits(storage, shown, view);
         var run = holds ? default : this.BodyRun(storage, null, null, view.Cases, out _);
         for (var i = run.Start; !holds && i < run.End; i++)
         {
@@ -682,7 +682,7 @@ public sealed partial class Binding
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         if (holds)
         {
-            this.retentionHoldAnswers[(storage, asked, view.Cases, view.Premises)] = true; // A route to a fit: a yes at every route.
+            this.retentionHoldAnswers[(storage, asked, view)] = true; // A route to a fit: a yes at every route.
         }
 
         return holds;
@@ -701,7 +701,7 @@ public sealed partial class Binding
 
         foreach (var met in this.retentionParts.Keys)
         {
-            this.retentionHoldAnswers[(met, asked, view.Cases, view.Premises)] = false;
+            this.retentionHoldAnswers[(met, asked, view)] = false;
         }
 
         return false;
@@ -712,7 +712,7 @@ public sealed partial class Binding
     private bool PartHolds(in Hold part, in Hold asked, RetentionView view)
         => (part.Flags & HoldFlags.Empty) == 0 || asked.Step == HoldStep.Inline
             ? this.Holds(part.Part, asked, view)
-            : (asked.Flags & HoldFlags.Repeated) != 0 && part.Part is { } element && asked.Part is { } shown && this.Fits(element, shown);
+            : (asked.Flags & HoldFlags.Repeated) != 0 && part.Part is { } element && asked.Part is { } shown && this.Fits(element, shown, view);
 
     // Whether a position's Type and a value's are one, Origins erased (TyCtxt.Erase), a pair layer by one of its admitted cases; at an
     // erased callee (retentionErased) also where an instance may make them one (MayUnify, asked where either varies by instance): its
@@ -721,7 +721,7 @@ public sealed partial class Binding
     // read, as every erased callee's Types are premised in the calling definition's view (`E is Node`: Node never meets an i32); no other
     // Constraint is: a `U is Copy` still meets a `string`. Retention's one Origins-erased Type test, Sites' too (a written storage's
     // parts, Binding.Retention.Handed.cs), and MayHold's (CallMayCarry's filter, outside a computation, so without the MayUnify arm).
-    private bool Fits(BoundType position, BoundType value)
+    private bool Fits(BoundType position, BoundType value, RetentionView view)
         => ReferenceEquals(this.types.Erase(position), this.types.Erase(value)) || this.CaseFits(position, value) || this.CaseFits(value, position) ||
             (this.retentionErased && (position.VariesByInstance || value.VariesByInstance) && this.MayUnify(position, value));
 
