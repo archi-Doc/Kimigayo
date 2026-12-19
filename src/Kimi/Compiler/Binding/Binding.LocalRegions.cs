@@ -3875,7 +3875,8 @@ public sealed partial class Binding
         if (candidate.Value is null)
         {
             return every.IsNone || this.VarCandidate(member, variable, body, CaseSet(every, BorrowPattern.None)).Value is null ? null
-                : this.CaseStrongest(member, variable, body, this.CaseSet(member, variable, body, BorrowPattern.None)) is null ? this.ValuedInSomeCase(member) : this.RegionLimit(member);
+                : this.VarEqual(this.CaseSet(member, variable, body, every), body) is null ||
+                    this.CaseStrongest(member, variable, body, this.CaseSet(member, variable, body, BorrowPattern.None)) is null ? this.ValuedInSomeCase(member) : this.RegionLimit(member);
         }
 
         return ReferenceEquals(candidate.Value, candidate.Every) ? candidate.Value : this.RegionLimit(member);
