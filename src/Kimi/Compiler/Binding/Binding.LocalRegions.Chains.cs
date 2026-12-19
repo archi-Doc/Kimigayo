@@ -313,7 +313,8 @@ public sealed partial class Binding
     // left out: a meet with a `var` region without a candidate among its operands gives no choice (Choices), in that case or a larger one, but a later
     // bound of that operand gives it one, and the fit of a published Type is later than its reading. So the candidate of each region read in turn for the
     // value, and of each that an end of such a region names, is compared here with the open meets among that region's own ends: those candidates then meet
-    // every lower bound, whatever the operands without one become.
+    // every lower bound, whatever the operands without one become. It asks which lower bounds a published input must outlive; which Origins a published result
+    // must be outlived by is SourcesAbove's question (PLAN G2722).
     private bool OutlivesOpenMeets(BoundOrigin origin, BorrowPattern borrows, ExecutableBody body)
     {
         var scratch = this.RentRegionScratch();
