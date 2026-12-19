@@ -309,28 +309,48 @@ public sealed partial class Binding
     }
 
     // SPEC 15.8.2 ("proving that an argument's Origin outlives each of those lower bounds does not establish that it outlives the region itself"),
-    // 15.3.6 (PLAN G2601): whether the candidate that its lower bounds give `region`, or the region of `body` that is its whole value in turn, in the
-    // case whose borrows are `borrows`, outlives each end there that is a meet with a `var` region without a candidate among its operands. Such a meet
-    // gives the candidate no choice (Choices), but a later bound of that operand, the fit of the Closure's result among them, gives it one: the region
-    // then outlives an Origin that nobody asked of the published candidate.
-    private bool OutlivesOpenMeets(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
+    // 15.3.6 (PLAN G2267): whether the value of `origin`, a region of `body`, in the case whose borrows are `borrows` outlives each bound that its reading
+    // left out: a meet with a `var` region without a candidate among its operands gives no choice (Choices), in that case or a larger one, but a later
+    // bound of that operand gives it one, and the fit of a published Type is later than its reading. So the candidate of each region read in turn for the
+    // value, and of each that an end of such a region names, is compared here with the open meets among that region's own ends: those candidates then meet
+    // every lower bound, whatever the operands without one become.
+    private bool OutlivesOpenMeets(BoundOrigin origin, BorrowPattern borrows, ExecutableBody body)
     {
-        if (this.LastInTurn(region, borrows, body) is not ({ } last, { } candidate) || !this.ReadsLowers(last, borrows))
-        {
-            return true;
-        }
-
-        var (owner, scratch) = (this.RegionBody(last), this.RentRegionScratch());
-        borrows &= this.EveryBorrow(last.Binder!);
+        var scratch = this.RentRegionScratch();
         try
         {
-            this.GatheredEnds(this.ChainsOf(last, last, owner, borrows), borrows, scratch.Work);
-            foreach (var end in CollectionsMarshal.AsSpan(scratch.Work))
+            var (work, read) = (scratch.Work, scratch.Reads);
+            work.Add(origin);
+            for (var i = 0; i < work.Count; i++)
             {
-                if (IsOpen(end) && !this.LeadsUp(end, last, owner, borrows) &&
-                    !this.ProvesOriginOutlives(candidate, this.LongerRead(end, last, owner, borrows), last.Binder!, this.formingBody, borrows))
+                if (work[i].Kind == OriginKind.Intersection)
                 {
-                    return false;
+                    work.AddRange(work[i].Operands);
+                    continue;
+                }
+
+                if (this.RegionInTurn(work[i], body) is not { } region || !read.Add(new(region, BorrowPattern.None)) ||
+                    this.Table.At(region, CaseSet(borrows, BorrowPattern.None)) is not { } candidate)
+                {
+                    continue;
+                }
+
+                work.Add(candidate);
+                if (!this.ReadsLowers(region, borrows))
+                {
+                    continue;
+                }
+
+                var (start, owner, every) = (work.Count, this.RegionBody(region), this.EveryBorrow(region.Binder!));
+                var (at, held) = (borrows & every, this.ReadEnd(candidate, region, owner, borrows & every));
+                this.GatheredEnds(this.ChainsOf(region, region, owner, every), every, work);
+                for (var k = start; k < work.Count; k++)
+                {
+                    if (IsOpen(work[k], at, every) && !this.LeadsUp(work[k], region, owner, at) &&
+                        !this.EndOutlives(held, this.ReadEnd(work[k], region, owner, at), region, at))
+                    {
+                        return false;
+                    }
                 }
             }
 
@@ -341,11 +361,12 @@ public sealed partial class Binding
             this.ReturnRegionScratch(scratch);
         }
 
-        bool IsOpen(BoundOrigin end)
+        bool IsOpen(BoundOrigin end, BorrowPattern at, BorrowPattern every)
         {
             for (var i = 0; i < end.Operands.Count; i++)
             {
-                if (RegionIn(end.Operands[i], body) && !this.Stands(end.Operands[i], body) && this.OperandAt(end.Operands[i], borrows) is null)
+                if (RegionIn(end.Operands[i], body) && !this.Stands(end.Operands[i], body) &&
+                    (this.OperandAt(end.Operands[i], at) is null || this.OperandAt(end.Operands[i], every) is null))
                 {
                     return true;
                 }
@@ -356,7 +377,7 @@ public sealed partial class Binding
     }
 
     // Every end that `set`, a walk with `borrows`, gathers, kept or not (ChainSet.Gathered), and those of each set it reaches, appended to
-    // `into`: the one reading of a walk's chains (ChainEnds, Choices). A set the walk reaches is read once, through the link its reacher
+    // `into`: the one reading of a walk's chains (ChainEnds, OutlivesOpenMeets, Choices). A set the walk reaches is read once, through the link its reacher
     // stores (Length 0), so the work is linear in the walk's sets and ends.
     private void GatheredEnds(ChainSet set, BorrowPattern borrows, List<BoundOrigin> into)
     {

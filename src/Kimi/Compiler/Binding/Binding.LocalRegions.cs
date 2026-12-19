@@ -543,7 +543,8 @@ public sealed partial class Binding
     // A meet's value is its operands' meet, none where one has none. A value may name a region of `body` that has no candidate, as the bound was
     // recorded (15.3.6); OperandAt reads that region at the same position in turn. A covariant position of a region publishes an Origin
     // that the region outlives in every case (PublishedEnd; the owner's O-726 (A)), a meet its operands'. An invariant position is a covariant one
-    // too, so every source above a part outlives the value there (SourcesOutlive), else it Differs. An unused position, one with no occurrence in any case and a region with no answer yet read the same case-free value; a
+    // too, so every source above a part outlives the value there (SourcesOutlive), else it Differs,
+    // and so it does where the value does not outlive a lower bound that its reading left out (OutlivesOpenMeets). An unused position, one with no occurrence in any case and a region with no answer yet read the same case-free value; a
     // value that rests on a failed input decides the position (SPEC 23.1.2).
     // Memoized per root, variance and weakest cases (positionReads), since a region read in turn takes the position it is read at; NoAnswer checks
     // each region part before the memo, so n reads of a meet of n regions cost O(n^2) there (no counter). k weakest cases cost k reads, each
@@ -620,7 +621,7 @@ public sealed partial class Binding
                         return (null, false, count == 1 && position.At == OriginVariance.Invariant && this.LowerWithoutCandidate(origin, reads[k].Case, body));
                     }
 
-                    if (value is null || this.limitedRead is not null || !OneAbove(reads[k].Case, value))
+                    if (value is null || this.limitedRead is not null || !OneAbove(reads[k].Case, value) || !this.OutlivesOpenMeets(origin, reads[k].Case, body))
                     {
                         return (null, false, true);
                     }
@@ -694,12 +695,12 @@ public sealed partial class Binding
         }
 
         // Whether `value`, the value in the case whose borrows are `borrows`, is the value in every case containing that one: each region
-        // part's entries absent there outlive it (OneValueAbove), and no lower bound of a part is still open (OutlivesOpenMeets).
+        // part's entries absent there outlive it (OneValueAbove).
         bool OneAbove(BorrowPattern borrows, BoundOrigin value)
         {
             for (var i = 0; i < count; i++)
             {
-                if (RegionIn(Part(i), body) && (this.OneValueAbove(Part(i), borrows, value, body) is not true || !this.OutlivesOpenMeets(Part(i), borrows, body) ||
+                if (RegionIn(Part(i), body) && (this.OneValueAbove(Part(i), borrows, value, body) is not true ||
                     (position.At == OriginVariance.Invariant && !this.SourcesOutlive(Part(i), borrows, value, body))))
                 {
                     return false;
