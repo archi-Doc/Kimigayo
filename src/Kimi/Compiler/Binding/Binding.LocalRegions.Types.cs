@@ -444,9 +444,18 @@ public sealed partial class Binding
         // DECISIONS R7-M251, R7-M276).
         BoundOrigin At(BoundType part, int? argument, BoundOrigin named)
         {
-            var resolved = reading.Resolve(named);
-            if (this.Rests(resolved) || FirstRegion(named) is not { } region
-                || OriginPosition.Find(this.PositionOf(root, region).Positions, part, argument) is not { } place)
+            if (FirstRegion(named) is not { } region)
+            {
+                return named;
+            }
+
+            var position = this.PositionOf(root, region);
+            if (OriginPosition.Find(position.Positions, part, argument) is not { } place)
+            {
+                return ReferenceEquals(named, region) ? reading.OperandAt(region, position) : reading.Resolve(named);
+            }
+
+            if (reading.Resolve(named) is var resolved && this.Rests(resolved))
             {
                 return resolved;
             }
@@ -606,19 +615,21 @@ public sealed partial class Binding
             }
 
             var position = binding.PositionOf(root, origin);
-            var operand = position.At == OriginVariance.Unused && position.Meets is not null;
+            var (operand, covariant) = (false, false);
             for (var meet = position.Meets; meet is not null; meet = meet.Next)
             {
                 var (_, exact, differs) = binding.PositionValue(meet.Meet, meet.Position, body);
-                if (differs && binding.PositionValue(origin, meet.Position, body).Differs)
+                var ends = meet.Position.At == OriginVariance.Covariant;
+                if ((differs || ends) && binding.PositionValue(origin, meet.Position, body).Differs)
                 {
                     return binding.RegionLimit(origin);
                 }
 
-                operand |= !exact;
+                operand |= !exact && !ends;
+                covariant |= ends;
             }
 
-            return this.OperandAt(origin, operand ? position.Every : position);
+            return this.OperandAt(origin, operand || (covariant && binding.PositionValue(origin, position.Every, body).Exact) ? position.Every : covariant ? default : position);
         }
 
         // `origin`, an operand of a meet (a region Resolve reads as one, MeetAt's limits aside, or a region's value), read for a region at
