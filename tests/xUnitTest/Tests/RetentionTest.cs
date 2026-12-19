@@ -497,8 +497,10 @@ public sealed partial class RetentionTest
     // SPEC 15.3.5, 15.6.4 (PLAN G2594): a Loan Field stands for storage whose Places no Type shows, so a borrow of any Type given out during
     // the borrow of its holder, wherever the holder is stored, may be one formed through that borrow: it keeps the holder's borrow (Value), in
     // that borrow's mode, whatever the Loan's mode; so does an owning raw layer, also behind a safe reference or a handle (a lock's guard).
-    // Given the holder's own slot Origin it does not (SPEC 5.2.2: the author's). Fail-before on 5c6d58142: no row
-    // kept `0 Value`.
+    // Given the holder's own slot Origin it does not (SPEC 5.2.2: the author's). At the Origin of a borrow of the holder that a read through
+    // the argument gives whole, an exclusive one (an exchange, an iterator's item) or a shared one (a Copy, also past shared layers), the
+    // result keeps what that read gives (Content). Fail-before on 5c6d58142: no row kept `0 Value`; on affdaff2e none `0 Content`; on
+    // revision 2 none past a shared borrow.
     [Theory]
     [InlineData("w: uniq/(Wl during a) during u) -> uniq/Bx during u", "result {0 Value}")] // the giver: a Bx is no i64
     [InlineData("w: uniq/(Wl during a) during u) -> ref/Bx during u", "result {0 Value}")]
@@ -516,6 +518,16 @@ public sealed partial class RetentionTest
     [InlineData("w: uniq/(Vl during a) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {0 Value, 1 Value}")] // a Loan of either mode
     [InlineData("w: uniq/(Wl during a) during u, y: uniq/Bx during a) -> uniq/Bx during a", "result {1 Value}")] // the holder's slot Origin ties nothing to the holder
     [InlineData("w: Wl during a, y: uniq/Bx during a) -> uniq/Bx during a", "result {1 Value}")] // nor from a holder by value
+    [InlineData("it: uniq/(ArrayUniqIterator<Wl during a> during t) during u) -> uniq/Bx during t", "result {0 Content}")] // the holder's borrow, taken whole: what a read gives
+    [InlineData("o: uniq/Option<uniq/(Wl during a) during t> during u, y: uniq/Bx during t) -> uniq/Bx during t", "result {0 Content, 1 Value}")] // its price
+    [InlineData("h: ref/(uniq/(Wl during a) during t) during u, y: uniq/Bx during t) -> uniq/Bx during t", "result {1 Value}")] // past a shared layer nothing exclusive is taken
+    [InlineData("h: ref/(ref/(Wl during a) during t) during u) -> uniq/Bx during t", "result {0 Content}")] // a shared borrow of the holder is Copied out of any layer
+    [InlineData("h: uniq/(ref/(Wl during a) during t) during u) -> uniq/Bx during t", "result {0 Content}")]
+    [InlineData("h: ref/(ref/(ref/(Wl during a) during t) during v) during u) -> uniq/Bx during t", "result {0 Content}")] // past several shared layers
+    [InlineData("it: uniq/(ArrayIterator<Wl during a> during t) during u) -> uniq/Bx during t", "result {0 Content}")]
+    [InlineData("h: ref/(ref/(Wl during a) during t) during u, y: uniq/Bx during t) -> uniq/Bx during t", "result {0 Content, 1 Value}")] // its price
+    [InlineData("h: ref/(ref/(Wl during a) during t) during u, y: uniq/Bx during s) -> uniq/Bx during s", "result {1 Value}")] // its way out
+    [InlineData("h: ref/(ref/(Wl during a) during t) during u, y: uniq/Bx during a) -> uniq/Bx during a", "result {1 Value}")] // the holder's slot Origin, through a borrow held
     [InlineData("w: uniq/(Gl during a) during u) -> uniq/Bx during u", "result {0 Value}")] // an owning raw layer behind a reference: a guard
     [InlineData("w: uniq/(Gl during a) during u) -> ref/Bx during u", "result {0 Value}")]
     [InlineData("w: uniq/(rc/(Gl during a)) during u) -> uniq/Bx during u", "result {0 Value}")] // and behind a handle

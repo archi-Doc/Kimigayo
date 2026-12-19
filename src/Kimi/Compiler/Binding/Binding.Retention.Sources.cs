@@ -319,18 +319,21 @@ public sealed partial class Binding
     // (A): what an argument's access path cannot lend, a result does not keep): a position other than an exclusive borrow or a part holding
     // parts by value whatever a read gives; an exclusive borrow (`position`, its Type) only where a read through the input may give a borrow
     // of its referent (Lends); a part holding parts by value none of its own.
-    private bool KeepsRead(PositionReads reads, BoundType? position, int input)
-        => reads == PositionReads.Any || (reads == PositionReads.Exclusive && this.Lends(input, position!));
+    private bool KeepsRead(OriginPremiseEnvironment environment, PositionReads reads, BoundType? position, int input)
+        => reads == PositionReads.Any || (reads == PositionReads.Exclusive && this.Lends(environment, input, position!));
 
     // Whether a read through input `input` may give a borrow of an exclusive position's referent (KeepsRead; SPEC 15.6.2, 15.6.3, 15.6.4,
     // 5.2, 5.2.1 condition 3; PLAN G2375): a Place the read reaches with write authority, through no shared layer, that the referent can be,
     // a part an exclusive layer met there holds by value (LayerHolds) or a punned Place, or, past any layer, what lends by an authority of
-    // its own to any position (Lent). The walk starts at the input's own run (LentRun). Each input is walked once and each (input, position
+    // its own to any position (Lent); or what a holder behind a borrow that the read gives whole (Lender.Whole) lends through it, from storage
+    // whose Places no Type shows (Holds' ask of no Part: a Loan Field's), where that borrow lasts the position's Origin (Lasts, by the Whole
+    // closure: a callable that the contract hands may be what lends), so never at the holder's own slot Origin (SPEC 5.2.2; PLAN G2594).
+    // The walk starts at the input's own run (LentRun). Each input is walked once and each (input, position
     // Type) answered once per computation, in its one instantiated view (the key's cases). It runs at the rows' sites alone, never inside a
     // walk: LayerHolds' HoldsFrom clears Holds' visits, so no run may be open on retentionHeld. The punned Place is read as the referent
     // being punnable (TyCtxt.Punnable: over the bytes of a Place the layer reaches; its size is not tested, which only keeps more). The
     // Punnable clause is temporary (P2, DECISIONS R7-M412): removal when PLAN G562 puts the punned Place into Holds (the one fit).
-    private bool Lends(int input, BoundType position)
+    private bool Lends(OriginPremiseEnvironment environment, int input, BoundType position)
     {
         Debug.Assert(this.retentionHeld.Count == 0, "Lends runs inside a retention walk.");
         _ = this.Resume(input); // A may-fact: every Past lender, at once (R7-M412), past the input's own run (LentRun).
@@ -344,11 +347,15 @@ public sealed partial class Binding
         if (!this.retentionLendAnswers.TryGetValue((input, position, cases), out var lends))
         {
             var target = this.PositionReferent(position);
-            for (var i = lent.Start; !lends && i < lent.End; i++)
+            var (marks, stamp) = (Reused(ref this.retentionWholeMarks, environment.Closure.NodeCount + 1), (int?)null);
+            Debug.Assert(lent.End == lent.PastStart, "Lends alone walks an input here, so its two runs are one.");
+            for (var i = lent.Start; !lends && i < lent.PastEnd; i++)
             {
                 // A referent Binding did not bind holds any (DECISIONS BU-36).
-                lends = this.retentionLentLayers[i] is { Kind: LenderKind.Exclusive } lender &&
-                    (target is not { } referent || this.LayerHolds(referent, lender.Layer) || this.types.Punnable(referent.Part!) != Punning.No);
+                var lender = this.retentionLentLayers[i];
+                lends = (lender.Kind == LenderKind.Exclusive && (target is not { } referent || this.LayerHolds(referent, lender.Layer) || this.types.Punnable(referent.Part!) != Punning.No)) ||
+                    (target is { } hidden && lender.Whole is { } whole && this.HoldsFrom(lender.Layer.Part, hidden with { Part = null }, this.retentionViews.Instantiated) &&
+                        this.OwnNodes(environment, position) is [var (own, _), ..] && this.Lasts(environment, lender with { Life = whole }, marks, stamp ??= this.Mark(environment, own, default, marks)));
             }
 
             this.retentionLendAnswers.Add((input, position, cases), lends);
@@ -601,7 +608,7 @@ public sealed partial class Binding
             var borrow = Dereference(entry);
             if (written && entry.Step == HoldStep.Exclusive && borrow)
             {
-                this.retentionLentLayers.Add(new(LenderKind.Exclusive, entry, life ?? type, loan, raw));
+                this.retentionLentLayers.Add(new(LenderKind.Exclusive, entry, life ?? type, loan, raw, type));
             }
 
             // A raw layer met here (a pair's raw case, stepped as no crossing) bounds its pointee by the pointee's own Origins, as Address does
@@ -610,7 +617,7 @@ public sealed partial class Binding
             var (bound, argument) = ((entry.Flags & HoldFlags.Raw) != 0 ? part : !borrow ? life : step == HoldStep.Shared ? type : life ?? type, loan || entry.Step == HoldStep.Loan);
             if (!StepWrites(step))
             {
-                this.retentionLentLayers.Add(new(LenderKind.Past, entry, bound, argument, raw));
+                this.retentionLentLayers.Add(new(LenderKind.Past, entry, bound, argument, raw, borrow ? type : null));
                 continue;
             }
 
@@ -766,8 +773,10 @@ public sealed partial class Binding
     // Origins bound a borrow formed on its path (Life; null: no layer, and a null Life read with write authority, Authority, is storage the
     // body owns; Exclusive and Own never have a null Life), whether it lies past a Type argument (Loan) and whether past a raw layer stating
     // no Origin (Raw: SPEC 15.6.4's raw-layer rules cut retention there; O-874's 15.6.4 sentence: they do not limit 15.5's examination). A
-    // step's Life, Loan and Raw are those of what lies past it.
-    private readonly record struct Lender(LenderKind Kind, Hold Layer, BoundType? Life, bool Loan, bool Raw);
+    // step's Life, Loan and Raw are those of what lies past it. Whole: the Type of a borrow layer that a read gives
+    // whole, an exclusive one met with write authority (an exchange, an iterator's item) or a shared one past the input's own (a Copy), whose
+    // own Origin bounds what is lent through it then; null for any other lender. 15.6.4's Lends alone reads it.
+    private readonly record struct Lender(LenderKind Kind, Hold Layer, BoundType? Life, bool Loan, bool Raw, BoundType? Whole = null);
 
     // A value that a handed callable's call writes or is given (WrittenParts), by its Type; undecided where its entries met Binding's Limit
     // (not Complete) or a Limited premise table (Unsupported: PremiseClassesOf).

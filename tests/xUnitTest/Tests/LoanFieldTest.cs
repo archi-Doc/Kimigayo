@@ -16,6 +16,19 @@ public class LoanFieldTest
 
     private const string Phantom = "struct View {source}\n    Self is Copy\n    let length: isize\n    public init(target: ref/i32 during source) => self.length = 0\n";
 
+    // A holder of a raw pointer into what its Loan Field names, which lends a Type that no Type of the holder shows (PLAN G2594).
+    private const string Window = "func inspect<T>(value: ref/T) => ()\nfunc consume<T>(value: T) => ()\nstruct Key\n    internal let p: raw/(Array<i64>)\n    public init() => self.p = null\n" +
+        "struct Window {a}\n    internal let at: raw/(Array<i64>)\n    internal let loan: Loan<uniq/Key during a>\n" +
+        "    public init(x: uniq/Key during a)\n        self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
+        "    public func items(self: uniq/Self) -> uniq/Array<i64> during self\n        unsafe => return (*self.at)@uniq\n" +
+        "    public func take(self: ref/Self) -> uniq/Array<i64> during self\n        unsafe => return (*self.at)@uniq\n" +
+        "    public func takeOwn(self: ref/Self) -> uniq/Array<i64> during self.a\n        unsafe => return (*self.at)@uniq\n";
+
+    private const string NextItems = " -> uniq/Array<i64> during t\n    match it.next()\n        .Some(let x) => return x";
+
+    private const string TakeOut = "func takeOut(o: uniq/Option<uniq/(Window during a) during t> during u) -> uniq/Array<i64> during t\n" +
+        "    match Kimi.Intrinsics.exchange(o, with: .None)\n        .Some(let x) => return x@move.items()\n        .None => $abort(\"x\")\n";
+
     private const string UniqSlotSharedK = PairAnnotationBindingTest.HolderOwnerUniq + "func make(r: uniq/i32, k: ref/i32) -> Holder<uniq/i32 during r> during k => $abort(\"x\")\nfunc use(h: ref/Holder<uniq/i32 during q>) => ()\n";
 
     [Theory]
@@ -100,14 +113,55 @@ public class LoanFieldTest
     public void ABorrowGivenOutThroughTheHolderKeepsWhatTheHolderHolds(string use, string? code)
     {
         var diagnostics = DiagnosticCorpus.Check(
-            "func inspect<T>(value: ref/T) => ()\nfunc consume<T>(value: T) => ()\nstruct Key\n    internal let p: raw/(Array<i64>)\n    public init() => self.p = null\n" +
-            "struct Window {a}\n    internal let at: raw/(Array<i64>)\n    internal let loan: Loan<uniq/Key during a>\n" +
-            "    public init(x: uniq/Key during a)\n        self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
-            "    public func items(self: uniq/Self) -> uniq/Array<i64> during self\n        unsafe => return (*self.at)@uniq\n" +
-            "func rearm(w: uniq/(Window during a) during u, y: uniq/Key during a) -> uniq/Array<i64> during u\n    w@follow = Window.init(y)\n    return w.items()\n" +
+            Window + "func rearm(w: uniq/(Window during a) during u, y: uniq/Key during a) -> uniq/Array<i64> during u\n    w@follow = Window.init(y)\n    return w.items()\n" +
             "public func main()\n    var k1 = Key.init()\n    var k2 = Key.init()\n    var w = Window.init(k1@uniq)\n    let r = rearm(w@uniq, k2@uniq)\n" + use).Diagnostics;
         Assert.Equal(code, diagnostics.Length == 0 ? null : Assert.Single(diagnostics).Code);
     }
+
+    // SPEC 15.6.4 (PLAN G2594, the review's R1): the argument holds the borrow of the holder, and a safe body takes that borrow whole (a library
+    // iterator's `next`, an `exchange`; a shared one by a Copy) and gives out what the holder lends through it, at its Origin `t`: the result or
+    // written storage keeps what a read through the argument carries, so neither the storage of the holder ends nor lends it again while the
+    // result lives. Each row: the safe adapter, its use, and the later operation, invalid before the result's last use and valid after it.
+    // Fail-before on affdaff2e: every invalid half was accepted; on revision 2, every one of a shared borrow (`take`).
+    [Theory]
+    [InlineData("func next(it: uniq/(ArrayUniqIterator<Window during a> during t) during u)" + NextItems + ".items()\n        .None => $abort(\"x\")\n", "var ws: Array<Window> = [w@move]\n    var it = ws.iterateUniq()\n    let r = next(it@uniq)", "consume(ws@move)")]
+    [InlineData("func next(it: uniq/(ArrayUniqIterator<Window during a> during t) during u)" + NextItems + ".items()\n        .None => $abort(\"x\")\n", "var ws: Array<Window> = [w@move]\n    var it = ws.iterateUniq()\n    let r = next(it@uniq)", "ws[0].items()@follow = []")] // two exclusive lends
+    [InlineData("func next(it: uniq/(DictionaryUniqIterator<i64, Window during a> during t) during u)" + NextItems + ".1.items()\n        .None => $abort(\"x\")\n", "var ws: Dictionary<i64, Window> = [:]\n    _ = ws.insertOrReplace(1, w@move)\n    var it = ws.iterateUniq()\n    let r = next(it@uniq)", "consume(ws@move)")]
+    [InlineData(TakeOut, "var o: Option<uniq/Window> = .Some(w@uniq)\n    let r = takeOut(o@uniq)", "consume(key@move)")]
+    [InlineData(TakeOut, "var o: Option<uniq/Window> = .Some(w@uniq)\n    var g = func [var o@move] () => takeOut(o@uniq)\n    let r = g()", "consume(key@move)")] // a Closure's environment
+    [InlineData("struct Slot {a, t}\n    internal var h: Option<uniq/(Window during a) during t>\n    public init(h: uniq/(Window during a) during t) => self.h = .Some(h@move)\n    public func leave(self: uniq/Self) -> uniq/Array<i64> during self.t\n        match Kimi.Intrinsics.exchange(self.h@uniq, with: .None)\n            .Some(let x) => return x@move.items()\n            .None => $abort(\"x\")\n", "var s = Slot.init(w@uniq)\n    let r = s.leave()", "consume(key@move)")] // a Field
+    [InlineData("func fill(o: uniq/Option<uniq/(Window during a) during t> during u, out: uniq/Option<uniq/Array<i64> during t> during v)\n    match Kimi.Intrinsics.exchange(o, with: .None)\n        .Some(let x) => out@follow = .Some(x@move.items())\n        .None => ()\n", "var o: Option<uniq/Window> = .Some(w@uniq)\n    var r: Option<uniq/Array<i64>> = .None\n    fill(o@uniq, r@uniq)", "consume(key@move)")] // written storage
+    [InlineData("func lend(h: ref/(ref/(Window during a) during t) during u) -> uniq/Array<i64> during t => h@follow.take()\n", "let i = w@ref\n    let r = lend(i@ref)", "consume(key@move)")]
+    [InlineData("func next(it: uniq/(ArrayIterator<Window during a> during t) during u)" + NextItems + ".take()\n        .None => $abort(\"x\")\n", "let ws: Array<Window> = [w@move]\n    var it = ws.iterate()\n    let r = next(it@uniq)", "consume(ws@move)")]
+    [InlineData("struct Slot {a, t}\n    internal let h: ref/(Window during a) during t\n    public init(h: ref/(Window during a) during t) => self.h = h\n    public func leave(self: ref/Self) -> uniq/Array<i64> during self.t => self.h.take()\n", "let s = Slot.init(w@ref)\n    let r = s.leave()", "consume(key@move)")] // a Field
+    [InlineData("", "let i = w@ref\n    let g = func [i] () => i.take()\n    let r = g()", "consume(key@move)")] // a Closure's environment
+    [InlineData("func mapNext<X, Y>(it: uniq/(ArrayIterator<X> during t) during u, f: (ref/X during t) -> Y) -> Y\n    match it.next()\n        .Some(let x) => return f(x)\n        .None => $abort(\"x\")\nfunc give(w: ref/(Window during a) during t) -> uniq/Array<i64> during t => w.take()\n", "let ws: Array<Window> = [w@move]\n    var it = ws.iterate()\n    let r = mapNext(it@uniq, give)", "consume(ws@move)")] // a generic result, given by a handed function
+    public void ABorrowLentThroughABorrowTakenWholeKeepsWhatAReadGives(string adapter, string use, string later)
+    {
+        var source = Window + adapter + "public func main()\n    var key = Key.init()\n    var w = Window.init(key@uniq)\n    " + use + "\n    ";
+        Assert.Equal(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Assert.Single(DiagnosticCorpus.Check(source + later + "\n    inspect(r)\n").Diagnostics).Code);
+        Assert.Empty(DiagnosticCorpus.Check(source + "inspect(r)\n    " + later + "\n").Diagnostics);
+    }
+
+    // SPEC 5.2.2, 15.6.4 (PLAN G2594): given out at the holder's own slot Origin, a borrow is not tied to the holder, so an iterator's items live
+    // together, whatever the Loan's mode.
+    [Theory]
+    [InlineData("uniq")]
+    [InlineData("ref")]
+    public void ABorrowAtTheHoldersSlotOriginIsNotTiedToTheHolder(string mode)
+        => Assert.Empty(DiagnosticCorpus.Check(
+            $"func inspect<T>(value: ref/T) => ()\nstruct Key\n    internal let p: raw/(Array<i64>)\n    public init() => self.p = null\nstruct Rows {{a}}\n    internal let at: raw/(Array<i64>)\n    internal let loan: Loan<{mode}/Key during a>\n" +
+            $"    public init(x: {mode}/Key during a)\n        self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
+            $"    public func next(self: uniq/Self) -> Option<{mode}/Array<i64> during self.a>\n        unsafe => return .Some((*self.at)@{mode})\n" +
+            $"public func main()\n    var key = Key.init()\n    var rows = Rows.init(key@{mode})\n    let x = rows.next()\n    let y = rows.next()\n    inspect(x)\n    inspect(y)\n").Diagnostics);
+
+    // The same through a borrow of the holder that the argument holds (SPEC 5.2.2, 15.6.4): the borrow's Origin does not last the slot's, so the
+    // holder moves while the lend lives.
+    [Theory]
+    [InlineData("func lend(h: ref/(ref/(Window during a) during t) during u) -> uniq/Array<i64> during a => h@follow.takeOwn()\n", "let i = w@ref\n    let r = lend(i@ref)\n    consume(w@move)")]
+    [InlineData("func lend(it: uniq/(ArrayIterator<Window during a> during t) during u) -> uniq/Array<i64> during a\n    match it.next()\n        .Some(let x) => return x.takeOwn()\n        .None => $abort(\"x\")\n", "let ws: Array<Window> = [w@move]\n    var it = ws.iterate()\n    let r = lend(it@uniq)\n    consume(ws@move)")]
+    public void ABorrowAtTheHoldersSlotOriginIsNotTiedToABorrowHeld(string adapter, string use)
+        => Assert.Empty(DiagnosticCorpus.Check(Window + adapter + "public func main()\n    var key = Key.init()\n    var w = Window.init(key@uniq)\n    " + use + "\n    inspect(r)\n").Diagnostics);
 
     // SPEC 15.6.4 ("also behind a borrow or handle", PLAN G2594): a guard holds its lock's storage only behind a shared layer, a reference or a
     // Loan Field, and lends it through `uniq/Self`: the tie is the borrow of the guard, in its mode, so two lends never live together. Accepted on

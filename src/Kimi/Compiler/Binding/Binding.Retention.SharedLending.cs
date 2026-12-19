@@ -156,16 +156,8 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var stamp = ++this.retentionStamp;
                 var marks = Reused(ref this.retentionMarks, environment.Closure.NodeCount + 1);
-                foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed)))
-                {
-                    if (reached < marks.Length)
-                    {
-                        marks[reached] = stamp;
-                    }
-                }
-
+                var stamp = this.Mark(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed), marks);
                 this.PositionRows(environment, callee, output, type!, signature, marks, stamp, retained);
             }
         }

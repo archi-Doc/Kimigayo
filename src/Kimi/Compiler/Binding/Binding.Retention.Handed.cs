@@ -634,11 +634,11 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 (design-t 5.3): whether a value of Type `value` may stand at a place of Type `place`, by the declared Types alone: one
-    // Type (Identical); a Borrow formed through the value's borrow layer (BorrowsFrom: an exclusive place never through a shared layer); raw
-    // to raw; or (C1) an object view place (`objref`, `objuniq`) formed from any value that names an Origin, conservatively. A handle place
-    // (`obj`, `rc`, `arc`) meets by case 1 only: a body forms a view from a handle or borrow, never a handle from a view or borrow (design-t
-    // 5.3 (3), M's ruling; attack's s5-rcbx-hr). An abstract part, and a borrow of one, meets only by the first: the body cannot turn an
-    // opaque value into another Type.
+    // Type (Identical); a Borrow formed through the value's borrow layer (BorrowsFrom: past a shared layer an exclusive place only of
+    // storage whose Places no Type shows); raw to raw; or (C1) an object view place (`objref`, `objuniq`) formed from any value that names
+    // an Origin, conservatively. A handle place (`obj`, `rc`, `arc`) meets by case 1 only: a body forms a view from a handle or borrow,
+    // never a handle from a view or borrow (design-t 5.3 (3), M's ruling; attack's s5-rcbx-hr). An abstract part, and a borrow of one, meets
+    // only by the first: the body cannot turn an opaque value into another Type.
     private bool Meets(BoundType value, BoundType place)
     {
         if (this.Identical(value, place, this.retentionViews.Kept))
