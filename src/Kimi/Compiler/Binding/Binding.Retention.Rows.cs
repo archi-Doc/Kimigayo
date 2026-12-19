@@ -535,7 +535,7 @@ public sealed partial class Binding
         var kinds = this.retentionKinds[storage];
         var known = this.Hidden(hidden, kinds.Length);
         var reads = this.CanCarryLoan(bound) ? RetentionKind.Value | RetentionKind.Content | RetentionKind.Chain : RetentionKind.Value;
-        var run = this.HeldRun(bound, null, null, this.retentionViews.Instantiated.Cases, out _);
+        var run = this.HeldRun(bound, null, null, this.retentionViews.Instantiated, out _);
         var root = this.LayerReads(run); // The binding's root as a position of `bound` (KeepsRead): an exclusive borrow keeps a read only where it lends.
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         var brought = this.Bring(storage, hidden, this.Excluded(storage, excluded)); // What the handed callables give the binding's root, under the same bound.
@@ -669,7 +669,7 @@ public sealed partial class Binding
             this.retentionHoldParts.Add(type);
         }
 
-        var run = this.HeldRun(type, null, null, cases, out var whole);
+        var run = this.HeldRun(type, null, null, new(null, cases), out var whole);
         complete &= whole;
         whole &= this.retentionHoldSeen.Count <= StorageBound;
         for (var i = run.Start; whole && i < run.End; i++)
@@ -705,7 +705,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var run = this.HeldRun(type, null, null, cases, out var whole);
+        var run = this.HeldRun(type, null, null, new(null, cases), out var whole);
         complete &= whole;
         var carries = !whole;
         for (var i = run.Start; !carries && i < run.End; i++)
@@ -1170,9 +1170,10 @@ public sealed partial class Binding
         return members;
     }
 
-    // What the untie test leaves out (Reaches; SPEC 15.6 Holders, 15.6.4): the relations that a Type's well-formedness gives. They say what a
+    // What the untie test leaves out (Reaches; SPEC 15.6 Holders, 15.6.4): the relations that a Type's well-formedness gives, a domain's
+    // (OriginPremiseRule.Domain) among them, and the equal Origins of one Type read by its identity (Associated; PLAN G2515). They say what a
     // position may keep (the other closures follow them), never that its value is an argument's, which alone ties it.
-    private static OriginPremiseRules TieLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Associated);
+    private static OriginPremiseRules TieLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Associated).With(OriginPremiseRule.Domain);
 
     // The nodes the premise closure from a node reaches without the edges of `excluded`, once per computation and rule (OriginPremiseClosure.Close's
     // work, OriginProofMetrics measured; SPEC 15.6.4, PLAN G2301): the Own closure leaves out OriginPremiseRule.Handed, the relations of the
@@ -1282,7 +1283,7 @@ public sealed partial class Binding
             return Holding.None;
         }
 
-        var run = this.HeldRun(type, written, holder, this.retentionViews.Instantiated.Cases, out var complete);
+        var run = this.HeldRun(type, written, holder, this.retentionViews.Instantiated, out var complete);
         if (!complete)
         {
             this.retentionLimit = true;
@@ -1318,7 +1319,7 @@ public sealed partial class Binding
         var below = held == HeldIn.Storage && output == CallRetention.ResultOutput && refers ? HeldIn.Lent : held;
         if (type.Symbol?.LibraryDeclaration == KimiDeclarationId.UniqSlice)
         {
-            this.retentionLimit |= !this.StoredRun(type, holder, this.retentionViews.Instantiated.Cases); // Its raw Field, until U3b reads entries.
+            this.retentionLimit |= !this.StoredRun(type, holder, this.retentionViews.Instantiated); // Its raw Field, until U3b reads entries.
             run.End = this.retentionHeld.Count;
         }
 

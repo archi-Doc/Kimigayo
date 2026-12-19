@@ -50,7 +50,7 @@ public sealed partial class Binding
 
     // SPEC 15.5's fact of an erased signature's own contract (an accessor requirement's, TyCtxt.SharedLending): RetainsErased's entry,
     // then the rows under its own premises (its clauses at its Binder under the Type or Contract reference that declares it). Its unknown
-    // implementation adds no may-fit (RetentionView.Own): a fit that hides a row reads the shown fit alone (C1's must side).
+    // implementation adds no may-fit (ShownTypes.Own): a fit that hides a row reads the shown fit alone (C1's must side).
     internal SharedLendingFact SharedLendingErased(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result, in ErasedCallee callee)
     {
         OriginPremiseEnvironment? environment = null;
@@ -58,7 +58,7 @@ public sealed partial class Binding
         {
             this.retentionDeclared.Clear();
             this.retentionPast.Clear();
-            this.retentionViews = (new(null, [], own: true), new(null, [], own: true));
+            this.retentionViews = (new(null, [], ShownTypes.Own), new(null, [], ShownTypes.Own));
             this.ResetRetention(null);
             environment = this.RentRetention(use);
             return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Types, null, null, null));
@@ -68,6 +68,13 @@ public sealed partial class Binding
             this.EndRetention(environment);
         }
     }
+
+    // What SPEC 15.5's closures leave out: the relations of the callables a contract hands its body (as the Own closure does), and the domains
+    // (OriginPremiseRule.Domain): a relation that an exclusive lender lasts by excuses a position even where the lender's storage holds no
+    // Place of the layer's Type (PLAN G2490), so a domain reaches the fact only by a Type that applies it outside every nested signature, as
+    // before it was a relation (PLAN G2498, G2485). Temporary: Domain leaves this set when G2431 lands (its lender fit reads the Origins, so a
+    // written clause excuses no such lender, `ms-lk-x`), and a domain is then read here as a clause is (g2485 `lv-dom-v`, refused until then).
+    private static OriginPremiseRules LendingLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Handed).With(OriginPremiseRule.Domain);
 
     // SPEC 15.5's lending position (the census's one predicate): an exclusive layer (reads Exclusive) that the output gives write access to
     // (StorageAt.NoAccess false), naming an Origin.
@@ -80,7 +87,7 @@ public sealed partial class Binding
         OriginPremiseEnvironment? environment = null;
         try
         {
-            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, null, view.Cases), own: true), new(view.Premises, view.Cases, own: true));
+            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, null, view.Cases), ShownTypes.Kept), new(view.Premises, view.Cases, ShownTypes.Own));
             this.DeclareSignature(DeclaredTarget(callee, null), inputs, result);
             this.ResetRetention(callee);
             environment = this.RentRetention(use);
@@ -138,7 +145,7 @@ public sealed partial class Binding
             Array.Clear(retained, 0, inputs.Length);
             foreach (var (_, node, _, _, _) in this.storageTargets)
             {
-                foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed)))
+                foreach (var reached in this.Closure(environment, node, LendingLeavesOut))
                 {
                     for (var occurrence = reached < first.Length ? first[reached] : -1; occurrence >= 0; occurrence = next[occurrence])
                     {
@@ -158,7 +165,7 @@ public sealed partial class Binding
 
                 var stamp = ++this.retentionStamp;
                 var marks = Reused(ref this.retentionMarks, environment.Closure.NodeCount + 1);
-                foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed)))
+                foreach (var reached in this.Closure(environment, node, LendingLeavesOut))
                 {
                     if (reached < marks.Length)
                     {

@@ -3,7 +3,7 @@
 namespace Kimi.Compiler;
 
 // Whether a binding that the premises admit makes two Types one (SPEC 15.6.4, 8.15.1; the owner's O-968 Q1 (a), O-981 (1); PLAN G2615).
-// Responsibility: Fits' question in a view whose abstract Types are no declaration's own (RetentionView.Own): each stands for one binding, which the
+// Responsibility: Fits' question in a view whose abstract Types are no declaration's own (ShownTypes.Instance): each stands for one binding, which the
 //   code behind the call may know (an explicit specialization, an override, a callable that either makes).
 // Inputs: two Types as the view reads them, so an identity premise stands in them already; the closed Contract proven of an abstract Type in the
 //   view's premises (a member's or a conformance block's beside its Type's), or in its declaration's where the view has none.
