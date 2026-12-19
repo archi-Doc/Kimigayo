@@ -383,9 +383,9 @@ internal sealed partial class TyCtxt
     internal ReadOnlySpan<(BoundType? Type, PairCase[] Cases)> HandedSubjects => CollectionsMarshal.AsSpan(this.retentionSubjects);
 
     // Whether every Type of a callee's signature formed (Signature). A contract read over one that did not, its own or a handed
-    // requirement's, rests on that failure (SPEC 23.1.2): Instances (a call's contract, SPEC 15.5's fact) and FunctionSignature read this
-    // first and give no retention (CallRetention.Limit) and no fact (SharedLendingFact.None: the declaration check judges nothing, with no
-    // record); no call selects such a callee.
+    // requirement's, rests on that failure (SPEC 23.1.2): Instances (a call's contract, SPEC 15.5's fact), ValueRetention (a Value callee's)
+    // and FunctionSignature read this first and give no retention (CallRetention.Limit) and no fact (SharedLendingFact.None: the
+    // declaration check judges nothing, with no record); no call selects such a callee.
     internal bool SignatureFormed(BindingSymbol callee)
     {
         var formed = this.Signature(callee, null, -1, out var count) is not null;
@@ -508,7 +508,7 @@ internal sealed partial class TyCtxt
         };
     }
 
-    // A callee's declared parameter and result Types, in its own terms: a function's, or a Closure's definition's.
+    // A callee's declared parameter and result Types, in its own terms: a function's, or a Closure's definition's (each formed: SignatureFormed).
     private BoundType[] Declared(BindingSymbol callee)
     {
         var result = this.Signature(callee, null, -1, out var count)!;
@@ -701,7 +701,8 @@ internal sealed partial class TyCtxt
         var (scope, held) = (key.View.Premises!, key.View.Cases);
         BoundType[] inputs = key.Receiver is { } kind ? [binding.ClosureReceiver(owner, kind, core), .. Inputs(signature)] : Inputs(signature);
         var kept = Binding.KeptCases(owner, key.Types, held);
-        if (!binding.HandedSignatures(owner, this.Declared(core.Symbol!), this.retentionBounds, this.retentionSubjects, kept) ||
+        if (!this.SignatureFormed(core.Symbol!) ||
+            !binding.HandedSignatures(owner, this.Declared(core.Symbol!), this.retentionBounds, this.retentionSubjects, kept) ||
             !this.HandedInstances(key.Types, scope, held))
         {
             return CallRetention.Limit;
