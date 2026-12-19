@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -79,11 +80,35 @@ public sealed partial class Binding
         }
     }
 
+    // PLAN G2582 (SPEC 15.6.5, 15.3.4, 8.2.3): the node at which a Constraint judgment in `scope` opened at `site` reads each clause it
+    // judges, once substituted (RegionValuesAt: CheckConstraints, a formation's clause lists included; ProveConditionalPremises), as every
+    // judgment at a use reads its Types: the site's node where it lies in the body the scope judges (BodyOwner of JudgedAt). None
+    // at a site without a node (Nested, AfterPass: the enclosing judgment's clause is read), and none at a function's own check (a
+    // specialization's included), whose node lies in the enclosing body while its premises may name that body's regions (15.3.4), or in
+    // the signature of a function without a body. Access's check of a signature projection, at the function, is such a check: a
+    // signature names a region itself (15.3.4). A bodied function's signature nodes pass the test and still read nothing, since no
+    // region of its body can be named in its signature.
+    private Koto? JudgedUse(BindingScope scope, QuerySite site)
+    {
+        if (this.regionValues == 0 || site.Node is not { } node)
+        {
+            return null;
+        }
+
+        var inBody = ReferenceEquals(BodyOwner(node), BodyOwner(JudgedAt(scope)));
+        Debug.Assert(
+            inBody || (scope.Owner is FunctionKoto function && (ReferenceEquals(node, function) || ReferenceEquals(BodyOwner(node), function))),
+            "A judgment outside its scope's body is a function's own check: at the function (a specialization's included) or in the signature of one without a body (PLAN G2582).");
+        return inBody ? node : null;
+    }
+
     // With `skipUnresolved`, a clause whose judgment needs an unbound slot, and that is not otherwise refuted, is not judged (SPEC 10.8):
-    // it contributes Proven, so only the clauses that can be judged decide.
+    // it contributes Proven, so only the clauses that can be judged decide. Each substituted clause is read at the site's node
+    // (JudgedUse), the use whose judgment needs the answer; the clause fact keeps the clause as written (SPEC 8.2.3).
     private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, BoundType? self = null, bool incomplete = false, bool skipUnresolved = false)
     {
         var binder = substitution.Binder;
+        var use = clauses.Count == 0 ? null : this.JudgedUse(scope, site);
         this.BeginProof(site); // A clause list is one conjunction (DECISIONS BU-22).
         var result = ConstraintProof.Proven;
         ClauseFact? best = null;
@@ -122,16 +147,17 @@ public sealed partial class Binding
             }
 
             var substituted = this.SubstituteConstraint(bound, substitution, incomplete);
+            var atUse = use is null ? substituted : this.RegionValuesAt(substituted, use);
 
             // Associated identities also need normalization for calls without a receiver.
-            substituted = this.ContractConstraint(substituted, scope, self);
+            var judged = this.ContractConstraint(atUse, scope, self);
             var unknown = this.ScopeReads.Unknown;
             var limit = this.ScopeReads.Limit;
             this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
-            var proof = this.FailedClauseRead(constraint, bound) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConstraint(substituted, scope, QuerySite.Nested);
+            var proof = this.FailedClauseRead(constraint, bound) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConstraint(judged, scope, QuerySite.Nested);
             var conformance = this.ScopeReads.Conformance;
             this.ScopeReads.Conformance = null;
-            if (skipUnresolved && proof == ConstraintProof.Unknown && substituted.HasUnresolved && !bound.HasUnresolved)
+            if (skipUnresolved && proof == ConstraintProof.Unknown && judged.HasUnresolved && !bound.HasUnresolved)
             {
                 proof = ConstraintProof.Proven;
                 this.ScopeReads.Unknown = unknown; // A clause that is not judged contributes no U fact.
@@ -145,7 +171,16 @@ public sealed partial class Binding
             if (outcome != ConstraintProof.Proven)
             {
                 var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
-                best = FirstAtVerdict(best, new(constraint, substituted, outcome, onLimit) { Conformance = conformance, Order = i });
+                var written = judged;
+                if (!ReferenceEquals(atUse, substituted))
+                {
+                    // The fact's clause as written (SPEC 8.2.3), normalized for a failed clause only: no part of the judgment.
+                    var reads = this.ScopeReads;
+                    written = this.ContractConstraint(substituted, scope, self);
+                    this.ScopeReads = reads;
+                }
+
+                best = FirstAtVerdict(best, new(constraint, written, outcome, onLimit) { Conformance = conformance, Order = i });
             }
 
             result = CombineProof(result, outcome, true);
@@ -157,9 +192,10 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5, 8.3: whether a clause that no unbound slot leaves unresolved is Unknown. Such a proof waits on no argument, so it proves
-    // neither applicability nor negation even while a waiting argument is still open.
+    // neither applicability nor negation even while a waiting argument is still open. Each clause is read as CheckConstraints reads it.
     private bool ResolvedClauseUnknown(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, BoundType? self, QuerySite site)
     {
+        var use = this.JudgedUse(scope, site);
         for (var i = 0; i < clauses.Count; i++)
         {
             if (clauses[i] is not IsKoto clause || HirTables.Constraint(clause) is not { HasUnresolved: false } bound)
@@ -168,7 +204,7 @@ public sealed partial class Binding
             }
 
             var substituted = this.SubstituteConstraint(bound, substitution, true);
-
+            substituted = use is null ? substituted : this.RegionValuesAt(substituted, use);
             if (!substituted.HasUnresolved && this.ProveConstraint(this.ContractConstraint(substituted, scope, self), scope, site) == ConstraintProof.Unknown)
             {
                 return true;

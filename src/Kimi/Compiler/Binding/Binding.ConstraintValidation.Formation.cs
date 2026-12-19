@@ -62,7 +62,9 @@ public sealed partial class Binding
     // has decided, so a nested instance is not formed again per enclosing level. It runs inside a clause's proof, at a deeper obligation
     // than the walk's, so it reads only a part decided on settled verdicts (an assumption or a re-entry read holds only at the depth it
     // was read at), and it stores nothing in that walk's query: what it computes there may rest on provisional verdicts and is decided in
-    // a query of its own, which ends with it.
+    // a query of its own, which ends with it. Every part is judged at the walk's site, one node per walk, so its clauses are read there
+    // (CheckConstraints, JudgedUse; PLAN G2582) and a part's answer holds for the walk: the Type itself is never read, since a contract
+    // part of it keeps its own Origins (RegionValuesAt) and its clauses would compare one Origin read two ways.
     private ConstraintProof CheckTypeConstraints(BoundType type, BindingScope scope, QuerySite site)
     {
         if (ReferenceEquals(this.openFormation.Scope, scope) && this.formedParts.TryGet(type, this.openFormation.Query, out var decided) && decided.Settled)
@@ -96,11 +98,11 @@ public sealed partial class Binding
         // (RequireInputPremises), and whose result is formed where it is written (FormNestedResult, R4-M162); no use forms either.
         for (var i = 0; type.Kind != BoundTypeKind.Function && i < type.Components.Count; i++)
         {
-            proof = CombineProof(proof, this.FormedPart(type.Components[i], scope, query), true);
+            proof = CombineProof(proof, this.FormedPart(type.Components[i], scope, query, site), true);
         }
 
         // G354 (2): a Type's formation is one judgment, which hands its clause lists' fact at its verdict on to its enclosing scope.
-        proof = this.EndTypeFormation(type, scope, proof);
+        proof = this.EndTypeFormation(type, scope, proof, site);
         var clause = this.ProofClause(proof);
         var verdict = this.EndProof(proof);
         this.LeaveClause(clause, proof);
@@ -136,7 +138,7 @@ public sealed partial class Binding
         }
 
         // It hands no clause fact on while PLAN G375's sigref1 stays open (G354 (2)): a failed signature is computed again at each use.
-        return this.EndProof(this.EndTypeFormation(type, scope, proof));
+        return this.EndProof(this.EndTypeFormation(type, scope, proof, QuerySite.Nested));
     }
 
     // The step's opening: a part whose declaration context failed is Error with no component entered (null); otherwise its proof scope
@@ -175,15 +177,16 @@ public sealed partial class Binding
     }
 
     // The step's closing judgment, after the walk's components: a constructed part's clauses and every enclosing container's under its
-    // arguments; the walk then closes the part's proof scope.
-    private ConstraintProof EndTypeFormation(BoundType type, BindingScope scope, ConstraintProof proof)
+    // arguments, each list judged at `site` (a per-use walk's, whose clauses are read at its node; Nested reads nothing); the walk then
+    // closes the part's proof scope.
+    private ConstraintProof EndTypeFormation(BoundType type, BindingScope scope, ConstraintProof proof, QuerySite site)
     {
         if (type is { Kind: BoundTypeKind.Constructed or BoundTypeKind.Dictionary, Symbol.Declaration: DeclarationContainerKoto container } &&
             (type.Kind != BoundTypeKind.Dictionary || type.Components.Count != 0))
         {
             for (var parent = container; parent is not null && !parent.IsRoot; parent = parent.Parent as DeclarationContainerKoto)
             {
-                proof = CombineProof(proof, this.CheckConstraints(parent.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])type.OriginArguments), scope, QuerySite.Nested), true);
+                proof = CombineProof(proof, this.CheckConstraints(parent.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])type.OriginArguments), scope, site), true);
             }
         }
 
@@ -193,18 +196,18 @@ public sealed partial class Binding
     // A component's formation (CheckTypeConstraints), each distinct one with components proven once per query: its proof and the cause it
     // rests on are read again into its own proof scope (ReadVerdict) where it recurs, as EndProof reads a recomputation; a leaf is cheaper
     // to prove again than to record.
-    private ConstraintProof FormedPart(BoundType part, BindingScope scope, uint query)
+    private ConstraintProof FormedPart(BoundType part, BindingScope scope, uint query, QuerySite site)
     {
         if (part.Components.Count == 0)
         {
-            return this.CheckTypeConstraints(part, scope, query, QuerySite.Nested);
+            return this.CheckTypeConstraints(part, scope, query, site);
         }
 
         this.BeginProof(QuerySite.Nested);
         if (!this.formedParts.TryGet(part, query, out var known))
         {
             var (mark, reads) = (this.BeginAnswer(), this.ProvisionalReads + this.unsettledReads);
-            var proof = this.CheckTypeConstraints(part, scope, query, QuerySite.Nested);
+            var proof = this.CheckTypeConstraints(part, scope, query, site);
             var settled = !this.EndAnswer(mark, proof) && this.ProvisionalReads + this.unsettledReads == reads;
             known = (proof, this.ProofCause(proof), this.ProofFact(proof), this.ProofClause(proof), settled);
             this.formedParts.Set(part, query, known);
@@ -361,7 +364,7 @@ public sealed partial class Binding
             {
                 var written = i < function.Parameters.Count ? this.ParameterOf(new FnSig(function), i) : HirTables.Symbol(function)?.Type;
                 if (written is not null && this.BeginTypeFormation(written, scope, QuerySite.Nested) is { } open &&
-                    this.EndProof(this.EndTypeFormation(written, scope, open)) == ConstraintProof.Refuted)
+                    this.EndProof(this.EndTypeFormation(written, scope, open, QuerySite.Nested)) == ConstraintProof.Refuted)
                 {
                     parts |= 1UL << i;
                 }

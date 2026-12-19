@@ -23,6 +23,8 @@ namespace Kimi.Compiler;
 //   (G944, CaseValue; at the trial CaseValues, a temporary structure until RS-4/RS-6, PLAN G1904; a column of a variable the call
 //   solve folded stays spelled at the trial, until PLAN G834's per-case call solve and PLAN G1208); InfersOwner holds only while a
 //   constructor's trial infers its owner's slots (10.8.1); the declared signature stays the trial's part until C2 (b) (PLAN G375).
+// - Every verdict is judged at its call (PLAN G2582): CandidateBindings.Use (the trial's call, the obligation's node) or CheckCallTypes'
+//   site is the site of each judgment it makes, at which its clauses are read (JudgedUse).
 // - Prohibitions: no record and no failure is written here; no second copy of the conjunction (the Final check as its own copy, BU-136);
 //   CandidateBindings holds no verdict, and no judgment but step 5's conjunction reads it.
 public sealed partial class Binding
@@ -53,7 +55,8 @@ public sealed partial class Binding
                 call.DeclaringType,
                 call.DeclaringType,
                 default,
-                infersOwner: false)
+                infersOwner: false,
+                node)
             {
                 Call = node,
             };
@@ -61,8 +64,8 @@ public sealed partial class Binding
         }
         else
         {
-            proof = call.DeclaringType is { } declaringType ? this.CheckTypeConstraints(declaringType, scope, QuerySite.Nested) : ConstraintProof.Proven;
-            proof = CombineProof(proof, this.ProveMemberConditions(target, call.DeclaringType, scope, QuerySite.Nested), true);
+            proof = call.DeclaringType is { } declaringType ? this.CheckTypeConstraints(declaringType, scope, node) : ConstraintProof.Proven;
+            proof = CombineProof(proof, this.ProveMemberConditions(target, call.DeclaringType, scope, node), true);
         }
 
         // The slots past the callee's own (a constructor's owner slots) keep the Final check's formation read.
@@ -71,7 +74,7 @@ public sealed partial class Binding
         {
             if (call.TypeArguments[i] is { } argument)
             {
-                proof = CombineProof(proof, this.CheckTypeConstraints(argument, scope, QuerySite.Nested), true);
+                proof = CombineProof(proof, this.CheckTypeConstraints(argument, scope, node), true);
             }
         }
 
@@ -89,10 +92,10 @@ public sealed partial class Binding
     private ConstraintProof CheckCallTypes(CallPlan call, BindingScope scope, QuerySite site)
     {
         this.BeginProof(site);
-        var proof = this.CheckTypeConstraints(call.ReturnType, scope, QuerySite.Nested);
+        var proof = this.CheckTypeConstraints(call.ReturnType, scope, site);
         if (call.ConformingType is { } conformingType)
         {
-            proof = CombineProof(proof, this.CheckTypeConstraints(conformingType, scope, QuerySite.Nested), true);
+            proof = CombineProof(proof, this.CheckTypeConstraints(conformingType, scope, site), true);
         }
 
         return this.EndCallProof(proof);
@@ -122,7 +125,7 @@ public sealed partial class Binding
         var proof = this.CheckCaseConstraints(CandidateClauses(function, slotOwner, 0)!, bindings, scope, incomplete || open, open);
         if (bindings.Owner is { } owner)
         {
-            proof = CombineProof(proof, this.CheckTypeConstraints(owner, scope, QuerySite.Nested), true);
+            proof = CombineProof(proof, this.CheckTypeConstraints(owner, scope, bindings.Use), true);
         }
         else if (bindings.InfersOwner && bindings.DeclaringType is not null && slotOwner is StructKoto openOwner)
         {
@@ -130,7 +133,7 @@ public sealed partial class Binding
             proof = CombineProof(
                 proof,
                 this.CheckConstraints(
-                    CandidateClauses(function, slotOwner, 1)!, new CallSubstitution(openOwner, bindings.Slots), scope, QuerySite.Nested, incomplete: true, skipUnresolved: !bindings.Unbound.IsEmpty),
+                    CandidateClauses(function, slotOwner, 1)!, new CallSubstitution(openOwner, bindings.Slots), scope, bindings.Use, incomplete: true, skipUnresolved: !bindings.Unbound.IsEmpty),
                 true);
         }
 
@@ -139,12 +142,12 @@ public sealed partial class Binding
         for (var i = 0; i < own.Count && i < bindings.Slots.Length; i++)
         {
             var slot = own[i] is LengthParameterKoto ? ((i < lengths.Length && lengths[i] is not null) || bindings.Unbound.Contains(i) ? ConstraintProof.Proven : ConstraintProof.Unknown)
-                : bindings.Slots[i] is { } argument ? this.CheckTypeConstraints(argument, scope, QuerySite.Nested)
+                : bindings.Slots[i] is { } argument ? this.CheckTypeConstraints(argument, scope, bindings.Use)
                 : bindings.Unbound.Contains(i) ? ConstraintProof.Proven : ConstraintProof.Unknown;
             proof = CombineProof(proof, slot, true);
         }
 
-        return CombineProof(proof, this.ProveMemberConditions(bindings.Target, bindings.DeclaringType, scope, QuerySite.Nested), true);
+        return CombineProof(proof, this.ProveMemberConditions(bindings.Target, bindings.DeclaringType, scope, bindings.Use), true);
     }
 
     // G944 (SPEC 8.15.2, 8.3.2, 10.1 step 5, 23.1.2; the owner's O-670 (a), O-674 (A)): the callee's Constraints where the candidate holds
@@ -169,7 +172,7 @@ public sealed partial class Binding
         var substitution = bindings.Substitution;
         if (!this.HoldsCaseRegion(bindings))
         {
-            return this.CheckConstraints(clauses, substitution, scope, QuerySite.Nested, bindings.Self, incomplete, skipUnresolved);
+            return this.CheckConstraints(clauses, substitution, scope, bindings.Use, bindings.Self, incomplete, skipUnresolved);
         }
 
         var (origins, inputs) = (substitution.Origins.Length, substitution.Images.Inputs.Length);
@@ -215,7 +218,7 @@ public sealed partial class Binding
                     var atCase = SubstitutionOf(
                         substitution.Binder, substitution.Declaring, substitution.Types, substitution.Lengths, columns.AsSpan(0, origins), columns.AsSpan(origins, inputs));
                     this.ScopeReads.Clause = null;
-                    var verdict = this.CheckConstraints(clauses, atCase, scope, QuerySite.Nested, bindings.Self, incomplete, skipUnresolved);
+                    var verdict = this.CheckConstraints(clauses, atCase, scope, bindings.Use, bindings.Self, incomplete, skipUnresolved);
                     if (verdict == ConstraintProof.Unknown && this.ScopeReads.Clause is { Limit: false } unknown &&
                         (spelled || this.HoldsCasePremise(scope.Owner, columns.AsSpan(0, origins + inputs), borrows)))
                     {
@@ -566,7 +569,8 @@ public sealed partial class Binding
     //   member is found in (a requirement candidate's: its Contract reference's Type, SPEC 8.6.4), whose slots the Substitution's
     //   Declaring binds; Owner the Type step 5 forms as its owner, null while its slots are open and none for a requirement candidate
     //   (Function.IsRequirement): SPEC 10.1 step 5, 7.5, 8.4.2, 9.7.1; 8.1.3, a Contract is not a Type argument; InfersOwner holds while
-    //   a constructor's trial infers its owner's slots (10.8.1), never in a plan. G944: Call is the call node whose regions it may hold
+    //   a constructor's trial infers its owner's slots (10.8.1), never in a plan. Use is the node its conjunction is judged and read at
+    //   (PLAN G2582): the trial's call, the obligation's node. G944: Call is the call node whose regions it may hold
     //   (none for a non-call judgment and for a trial that opened nothing, SlotSolution.Kept); Opened its trial's openings
     //   (OriginInference.Opened), null in a plan, whose regions' values are their records (SolveOriginInference writes the trial's
     //   entries, RecordOpening records them, and the selected call's relations may bound them further); Folded its solve's folded variables
@@ -582,7 +586,8 @@ public sealed partial class Binding
             BoundType? declaringType,
             BoundType? owner,
             SlotSet unbound,
-            bool infersOwner)
+            bool infersOwner,
+            Koto use)
         {
             this.Function = function;
             this.Target = target;
@@ -592,6 +597,7 @@ public sealed partial class Binding
             this.Owner = function.IsRequirement ? null : owner;
             this.Unbound = unbound;
             this.InfersOwner = infersOwner;
+            this.Use = use;
         }
 
         internal FunctionKoto Function { get; }
@@ -614,6 +620,8 @@ public sealed partial class Binding
         internal SlotSet Unbound { get; }
 
         internal bool InfersOwner { get; }
+
+        internal Koto Use { get; }
 
         internal Koto? Call { get; init; }
 

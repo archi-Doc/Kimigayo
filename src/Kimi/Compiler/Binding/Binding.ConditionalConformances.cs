@@ -437,7 +437,7 @@ public sealed partial class Binding
         }
 
         this.BeginProof(site);
-        return this.EndProof(this.EndTypeFormation(type, scope, UnresolvedTypeDeclarationContext(declaration) ? ConstraintProof.Unknown : ConstraintProof.Proven));
+        return this.EndProof(this.EndTypeFormation(type, scope, UnresolvedTypeDeclarationContext(declaration) ? ConstraintProof.Unknown : ConstraintProof.Proven, QuerySite.Nested));
     }
 
     // SPEC 8.3.2's closed world before ResolveConformance refutes: a conformance to the required reference's Contract declaration is a
@@ -508,18 +508,26 @@ public sealed partial class Binding
             return ConstraintProof.Error;
         }
 
+        var use = this.JudgedUse(scope, site);
         this.BeginProof(site);
         var result = ConstraintProof.Proven;
         ClauseFact? conditions = null;
         for (var i = 0; i < premises.Operands.Length; i++)
         {
             var condition = (IsKoto)premises.Operands[i];
-            var bound = this.SubstitutedPremise(condition, type, scope);
+            var bound = this.SubstitutedPremise(condition, type, scope, use);
             var limit = this.ScopeReads.Limit;
             var proof = bound is null ? ConstraintProof.Unknown : this.ProveConstraint(bound, scope, QuerySite.Nested);
             if (proof != ConstraintProof.Proven)
             {
                 var onLimit = proof == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
+                if (use is not null)
+                {
+                    var reads = this.ScopeReads; // The fact's condition as written, as CheckConstraints': no part of the judgment.
+                    bound = this.SubstitutedPremise(condition, type, scope);
+                    this.ScopeReads = reads;
+                }
+
                 conditions = FirstAtVerdict(conditions, new(condition, bound, proof, onLimit));
             }
 
@@ -532,7 +540,15 @@ public sealed partial class Binding
     }
 
     // SPEC 8.8.2 "a proof of P for the substituted arguments": a condition at `type`'s arguments in `scope`, as ProveConditionalPremises
-    // proves it and an inferred header's walk follows it (DemandPremiseHeaders).
-    private BoundConstraint? SubstitutedPremise(IsKoto condition, BoundType type, BindingScope scope)
-        => HirTables.Constraint(condition) is { } written ? this.ContractConstraint(this.StoredConstraint(written, type), scope, type) : null;
+    // proves it, read at its judgment's `use` (JudgedUse; PLAN G2582), and an inferred header's walk follows it (DemandPremiseHeaders).
+    private BoundConstraint? SubstitutedPremise(IsKoto condition, BoundType type, BindingScope scope, Koto? use = null)
+    {
+        if (HirTables.Constraint(condition) is not { } written)
+        {
+            return null;
+        }
+
+        var stored = this.StoredConstraint(written, type);
+        return this.ContractConstraint(use is null ? stored : this.RegionValuesAt(stored, use), scope, type);
+    }
 }
