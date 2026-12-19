@@ -81,17 +81,49 @@ public partial class ClosureResultOriginTest
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + RelatedSlots + program + "public func main() => ()\n", records);
 
     // Temporary (M's g1982 rulings 22, 24, 25; removal: PLAN G1982, once PLAN G2433 and PLAN G2664 have landed): valid programs that keep the
-    // record they had. By SPEC 15.8.2 each call solves a region at a covariant or an invariant position, so x takes the result at x (SPEC's
-    // emptySink) and the argument a fits at t.a (arg); with a fixed lower end n an invariant one is n (end; 15.3.6).
+    // record they had, or lose Owned (inv-if). By SPEC 15.8.2 each call solves a region at an invariant position too, so x takes the result at x
+    // (SPEC's emptySink) and the local's region has `static` alone (inv-if); with a fixed lower end n it is n (end; 15.3.6). A Closure that is
+    // handed on is called at the Type that its reader has, which names the fixed Origin (else: by or_make).
     // What both units close is refused by this Origin alone until then: a Closure that such a result gives, through which a callee stores a borrow
     // of a, and then a write to a (keep; keep-end, with a lower end).
     [Theory]
     [InlineData("x-v", "func g(x: ref/i32) -> Inv during x\n    let f = func [] () => Inv.init()\n    return f()\n", "UnprovenOriginRelation_Kd: return f()")]
-    [InlineData("arg-v", "func g(a: ref/i32, x: ref/i32) -> ref/i32 during x\n    origin a outlives x\n    let mk = func [x] ()\n        let n: Option<ref/i32> = .None\n        return D.init(p: n, q: .Some(x))\n    let t = mk()\n    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z\n    return k(a)\n", "UnprovenOriginRelation_Kd: return k(a)")]
     [InlineData("end-v", "func g(n: ref/i32) -> Option<Inv during n>\n    let f = func [n] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during n> = .None\n        return u@move\n    return f()\n", "UnprovenOriginRelation_Kd: return f()")]
+    [InlineData("inv-if-v", "func g(s: Inv during static, t: bool)\n    let mk = func [] () => Inv.init()\n    let v: Inv{m} = if t => s@move else => mk()\n    hold(v@move)\n", "UnprovenConstraint_Kd: hold(v@move)")]
+    [InlineData("else-v", "func or_make<T>(o: Option<T>, f: () -> T) -> T => match o@move\n    .Some(let v) => v@move\n    .None => f()\nfunc g(o: Option<V during static>)\n    let mk = func [] () => V.init()\n    let v = or_make(o@move, mk)\n    hold(v@move)\n", "UnprovenConstraint_Kd: hold(v@move)")]
     [InlineData("keep-i", "func feed<F, A>(c: uniq/F, x: A)\n    F is Callable<uniq, (A) -> Option<A>>\n    _ = c(x@move)\nfunc g(n: ref/i32 during static)\n    let mk = func [] ()\n        var t = mv()\n        var last: Option<ref/i32 during t.s> = .None\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    var a: Array<i32> = [7, 8]\n    feed(c@uniq, a[0]@ref)\n    a = [1, 2, 3, 4]\n    _ = c(n)\n", "UnsatisfiedOriginRelation_Kd: var c = mk()")]
     [InlineData("keep-end-i", "func feed<F, A>(c: uniq/F, x: A)\n    F is Callable<uniq, (A) -> Option<A>>\n    _ = c(x@move)\nfunc g(n: ref/i32 during static)\n    let l: i32 = 9\n    let m = l@ref\n    let mk = func [m] ()\n        var t = mv()\n        let e: Option<ref/(ref/i32 during t.s) during m> = .None\n        var last: Option<ref/i32 during t.s> = .None\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    var a: Array<i32> = [7, 8]\n    feed(c@uniq, a[0]@ref)\n    a = [1, 2, 3, 4]\n    _ = c(n)\n", "UnsatisfiedOriginRelation_Kd: var c = mk()")]
     public void ARegionOfAResultIsNoPerCallOriginYet(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
+
+    // SPEC 15.8.2, 15.6.4 step 1, 15.3.5, 15.3.6 (M's g1982 ruling 27): a call of the Closure solves a region that its result names at covariant
+    // positions alone, as a named callee's. So it is no candidate of a local that also takes `static` data, in a join (if, match, var-if), by a
+    // later store (set, first), behind a generic call (gen) or in a job's environment (job), and an argument bounds it (arg). With no such data
+    // (only, call) there is no candidate at all, so nothing is Owned. A `var` local whose Type is not written names that region itself, for which an
+    // inner body has no answer yet, as for a named callee's: a located limit (inner-lim; PLAN G1982), and none with the Type written (inner).
+    [Theory]
+    [InlineData("if-v", "func g(s: V during static, t: bool)\n    let mk = func [] () => V.init()\n    let v: V{m} = if t => s@move else => mk()\n    hold(v@move)\n", "")]
+    [InlineData("match-v", "func g(s: Option<V during static>)\n    let mk = func [] () => V.init()\n    let v: V{m} = match s@move\n        .Some(let w) => w@move\n        .None => mk()\n    hold(v@move)\n", "")]
+    [InlineData("var-if-v", "func g(s: V during static, t: bool)\n    let mk = func [] () => V.init()\n    var v: V{m} = if t => s@move else => mk()\n    hold(v@move)\n", "")]
+    [InlineData("set-v", "func g(s: V during static)\n    let mk = func [] () => V.init()\n    var v: V{m} = mk()\n    v = s@move\n    hold(v@move)\n", "")]
+    [InlineData("first-v", "func g(s: V during static)\n    let mk = func [] () => V.init()\n    var v: V{m} = s@move\n    v = mk()\n    hold(v@move)\n", "")]
+    [InlineData("gen-v", "func pickv<T>(t: bool, x: T, y: T) -> T => if t => x@move else => y@move\nfunc g(s: V during static)\n    let mk = func [] () => V.init()\n    let v = pickv(true, s@move, mk())\n    hold(v@move)\n", "")]
+    [InlineData("job-v", "func g(s: Option<Array<ref/i32 during static>>) -> () -> isize\n    let empty = func [] ()\n        let xs: Array<ref/i32> = []\n        return xs@move\n    let xs: Array<ref/i32> = match s@move\n        .Some(let v) => v@move\n        .None => empty()\n    let job: () -> isize = func [xs@move] () -> isize => xs.length\n    return job@move\n", "")]
+    [InlineData("arg-v", "func g(a: ref/i32, x: ref/i32) -> ref/i32 during x\n    origin a outlives x\n    let mk = func [x] ()\n        let n: Option<ref/i32> = .None\n        return D.init(p: n, q: .Some(x))\n    let t = mk()\n    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z\n    return k(a)\n", "")]
+    [InlineData("inner-v", "func g(x: ref/i32 during a) -> ref/i32 during a\n    let mk = func [] ()\n        let e: Array<ref/i32> = []\n        return e@move\n    var r: Array<ref/i32> = mk()\n    let ks: Array<i32> = [1, 2]\n    for i in ks => r.append(x)\n    let k = func [r@move] (i: isize) -> ref/i32 during a => r[i]\n    return k(1)\n", "")]
+    [InlineData("inner-lim", "func g(x: ref/i32 during a) -> ref/i32 during a\n    let mk = func [] ()\n        let e: Array<ref/i32> = []\n        return e@move\n    var r = mk()\n    let ks: Array<i32> = [1, 2]\n    for i in ks => r.append(x)\n    let k = func [r@move] (i: isize) -> ref/i32 during a => r[i]\n    return k(1)\n", "Unsupported_Kd: let k = func [r@move] (i: isize) -> ref/i32 during a => r[i]")]
+    [InlineData("only-i", "func g()\n    let mk = func [] () => V.init()\n    var v: V{m} = mk()\n    hold(v@move)\n", "UnprovenConstraint_Kd: hold(v@move)")]
+    [InlineData("call-i", "func g()\n    let mk = func [] () => V.init()\n    hold(mk())\n", "UnprovenConstraint_Kd: hold(mk())")]
+    public void ACallSolvesTheRegionOfACovariantResult(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
+
+    // SPEC 15.6.4, 15.8.2 (M's g1982 ruling 27): no Loan is held at the fixed Origin, so what a callee gives back over a callback's empty result
+    // keeps none of the callback's input (opt, tup); a callback that gives its input back does (src).
+    [Theory]
+    [InlineData("opt-v", "func app<T, R>(x: ref/T during q, f: (ref/T during q) -> R) -> R => f(x)\nfunc g()\n    var n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let o: Option<ref/i32> = .None\n        return o\n    let y = app(n@ref, f)\n    n = 2\n    _ = peek(y@ref)\n", "")]
+    [InlineData("tup-v", "func app<T, R>(x: ref/T during q, f: (ref/T during q) -> R) -> R => f(x)\nfunc g()\n    var n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let o: Option<ref/i32> = .None\n        return (1, o)\n    let y = app(n@ref, f)\n    n = 2\n    _ = peek(y@ref)\n", "")]
+    [InlineData("src-i", "func app<T, R>(x: ref/T during q, f: (ref/T during q) -> R) -> R => f(x)\nfunc g()\n    var n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let o: Option<ref/i32> = .Some(x)\n        return o\n    let y = app(n@ref, f)\n    n = 2\n    _ = peek(y@ref)\n", "ComparisonLoanConflict_Kd: n = 2")]
+    public void NoLoanIsHeldAtTheFixedOriginOfAResult(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
 
     // SPEC 15.2.3, 15.8.2 (M's g1982 ruling 19): a Closure's own signature is Owned with each of its per-call Origins at `static`, those that its

@@ -120,7 +120,7 @@ public sealed partial class Binding
     /// premise closure reads (OriginPremiseRule.Anchor) and a fit records as its row.</summary>
     private static bool OriginOutlives(BoundOrigin a, BoundOrigin b)
     {
-        if (ReferenceEquals(a, b) || a.Kind == OriginKind.Static || FixedByResult(a))
+        if (ReferenceEquals(a, b) || IsTop(a))
         {
             return true;
         }
@@ -158,7 +158,7 @@ public sealed partial class Binding
     // outlives every Origin, yet `static outlives v` is a variable v's upper bound, which SPEC 15.3.6 follows bounds to: its candidate
     // where it is the only one (PLAN G1944); so is a Closure result's fixed Origin (FixedByResult), which a meet keeps, as it is never `static`. A
     // relation so formed between fixed Origins is Proven where it is judged.
-    private static bool HeldAlone(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (a.Kind != OriginKind.Static && !FixedByResult(a) && !HasAnchor(a) && OriginOutlives(a, b));
+    private static bool HeldAlone(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (!IsTop(a) && !HasAnchor(a) && OriginOutlives(a, b));
 
     private static bool HasAnchor(BoundOrigin origin)
     {
