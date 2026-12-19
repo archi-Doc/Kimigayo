@@ -539,8 +539,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: whether `end`, one of `region`'s, may be its candidate. A meet may not that names an exclusive raw Borrow's Origin which the region
-    // outlives: that one is no end (NodeOf), though the meet is not proven to outlive it (PLAN G2477). Waits for M's answer whether it is a bound as
-    // any finite Origin is (15.3.6; `rawWay-v` says no): then it is an end, and this goes.
+    // outlives: EndsIn leaves that one out as an end (LeadsUp), though the meet is not proven to outlive it (PLAN G2477). By 15.6.5 it is an end
+    // as any finite Origin is; with the owner's answer on the programs that this refuses, LeadsUp's arm for it and this go.
     private bool MayBeCandidate(BoundOrigin end, BoundOrigin region, BorrowPattern borrows)
     {
         for (var i = 0; end.Kind == OriginKind.Intersection && i < end.Operands.Count; i++)
@@ -594,17 +594,18 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5 (fixed and finite Origins, inferred regions), 15.3.6: what `origin`, met over `body`'s recorded relations, is to the walk for
-    // lower bounds (CloseChains): one row per kind, the first that holds; the one place that decides it. A meet is no inner node; an Origin
-    // resting on a failure is an end only where it is fixed or finite, so that no second record arises (23.1.2).
+    // lower bounds (CloseChains) and to the exclusion's (Meets): one row per kind, the first that holds; the one place that decides it. A meet is
+    // no inner node; an Origin resting on a failure is an end only where it is fixed or finite, and else followed by neither walk, so that no
+    // second record arises (23.1.2).
     private RelationNode NodeOf(BoundOrigin origin, ExecutableBody body)
     {
-        // Ends: a fixed Origin (an enclosing body's region too), a Borrow's Origin, a call's region (its value is its sources), a region that stands
-        // (Stands), and a pending Origin that rests on no failure. Any other inner node is followed only: a `var` region, a local input, an open
-        // call's, a `let` one with a value, an omitted Origin, an exclusive raw Borrow's (MayBeCandidate).
+        // Ends: a fixed Origin (an enclosing body's region too), a Borrow's Origin, an exclusive one's of a raw Place too (a finite Origin: 15.6.5), a
+        // call's region (its value is its sources), a region that stands (Stands), and a pending Origin that rests on no failure. Any other inner
+        // node is followed only: a `var` region, a local input, an open call's, a `let` one with a value, an omitted Origin.
         var inner = origin.Kind != OriginKind.Intersection && InnerNodeIn(origin, body) ? RelationNode.Inner : RelationNode.None;
-        return FixedIn(origin, body) || BodyLocalIn(origin, body) || this.FixedAtCall(origin) || (inner != RelationNode.None && this.Stands(origin, body)) ? RelationNode.End | inner
-            : inner == RelationNode.None ? (this.Rests(origin) ? RelationNode.None : RelationNode.End)
-            : inner;
+        return FixedIn(origin, body) || BodyLocalIn(origin, body) || this.FixedAtCall(origin) || (inner != RelationNode.None && (origin.Exclusive || this.Stands(origin, body))) ? RelationNode.End | inner
+            : this.Rests(origin) ? RelationNode.None
+            : inner == RelationNode.None ? RelationNode.End : inner;
     }
 
     // SPEC 15.3.6, 5.2.2: whether `origin`, or an operand of it, is an Origin of `body` that nothing but the body's relations orders: "a region
@@ -785,15 +786,15 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5, 15.3.6: whether `operand`, of an end of `region`, gives its own ends in the case: one on `region`'s reading cycle
-    // (OnRegionCycle), or one that reads its lower bounds and has no candidate there; they are then `own`: each end that its chains reach there,
-    // kept or not (GatheredEnds; that walk reads no candidate, so it cannot come back to `region`), but one that lies within it (LeadsUp, as
-    // EndsIn leaves it out), so that every value read for them lies past the cycle in the partition (ReadingCycle's edges), and a region that
-    // stands, no end of a chain (Stands). With none its meet is no bound. Any other operand gives itself: one with a candidate, read in turn by
+    // (OnRegionCycle), or one that has no candidate there, whatever its own row (HasCandidate); they are then `own`: each end that its chains
+    // reach there, kept or not (GatheredEnds; that walk reads no candidate, so it cannot come back to `region`), but one that lies within it
+    // (LeadsUp, as EndsIn leaves it out), so that every value read for them lies past the cycle in the partition (ReadingCycle's edges), and a
+    // region that stands, no end of a chain (Stands). With none its meet is no bound. Any other operand gives itself: one with a candidate, read in turn by
     // its value (LongerRead), and a `let` region without one (the owner's O-813 (A)).
     private bool OwnEnds(BoundOrigin operand, BoundOrigin region, Koto? body, BorrowPattern borrows, List<BoundOrigin> own)
     {
         if (!this.OnRegionCycle(operand, region, body, borrows) &&
-            !(FollowedIn(operand, region.Body) && this.Table.Request(operand, CaseSet(borrows, BorrowPattern.None)) is (null, null, true)))
+            !(FollowedIn(operand, region.Body) && this.ReadsVarPath(operand, this.Region(operand)) && !this.HasCandidate(operand, borrows)))
         {
             return false;
         }
@@ -811,12 +812,114 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 15.3.6 ("At each variable reached, apply that variable's own row in turn. If no fixed or finite Origin ... or `static` is reached, the
+    // variable has no candidate"): whether `region`, a region variable on the `var` path, has a candidate in the case whose borrows are `borrows`:
+    // a value there where it reads its lower bounds; else its upper bounds name an end (UpperEnd) or a variable that reads its lower bounds there
+    // and has one, whose order its own reader judges. Its value alone does not say so: an upper bound that is another variable stays that
+    // variable, which may reach nothing.
+    private bool HasCandidate(BoundOrigin region, BorrowPattern borrows)
+    {
+        if (this.ReadsLowers(region, borrows))
+        {
+            return this.OperandAt(region, borrows) is not null;
+        }
+
+        var (scratch, body) = (this.RentRegionScratch(), this.RegionBody(region));
+        try
+        {
+            var (sets, (members, variables, at)) = (this.caseSets.Count, this.BeginOutlivesRun());
+            var some = false;
+            try
+            {
+                some = this.UpperEnd(region, body, borrows, scratch.Work);
+            }
+            finally
+            {
+                this.EndCaseSets(sets, at);
+                this.EndOutlivesRun(members, variables, at);
+            }
+
+            for (var i = 0; !some && i < scratch.Work.Count; i++)
+            {
+                some = this.HasLowerEnds(scratch.Work[i], borrows);
+            }
+
+            return some;
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
+    }
+
+    // Whether the upper bounds of `region`, each variable met read in turn by its own, leave it an end in the case (EndAbove); where they do not and
+    // `lowers` is asked for, each variable met that reads its lower bounds there, whose candidate its asker reads, appended. Read in the running
+    // run; it asks no reading cycle, so ReadingCycle may ask it while its walk is open, and where the partition holds the answer of a region
+    // met (cycleEnds) the way ends there. Each region read is counted (CandidateSteps).
+    private bool UpperEnd(BoundOrigin region, Koto? body, BorrowPattern borrows, List<BoundOrigin>? lowers)
+    {
+        var scratch = this.RentRegionScratch();
+        try
+        {
+            var work = scratch.Work;
+            work.Add(region);
+            for (var i = 0; i < work.Count; i++)
+            {
+                var atom = work[i];
+                if (this.EndAbove(atom, region.Body, borrows))
+                {
+                    return true;
+                }
+
+                if ((i != 0 || lowers is not null) && this.cycleEnds.TryGetValue((atom, borrows), out var known) && (known || lowers is null))
+                {
+                    if (known)
+                    {
+                        return true;
+                    }
+
+                    continue;
+                }
+
+                this.OriginProofMetrics?.CandidateStep();
+                var node = this.CycleNode(atom, body);
+                var set = node is { } variable ? this.CaseSet(atom, variable, body, borrows) : -1;
+                if (set >= 0 ? this.CaseLowers(set, node!.Value, body) : this.ReadsLowers(atom, borrows))
+                {
+                    lowers?.Add(atom);
+                }
+                else if ((set >= 0 ? this.CaseValue(set, node!.Value, body) : this.OperandAt(atom, borrows)) is { } value)
+                {
+                    AddAtoms(work, value);
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
+    }
+
+    // Whether `atom`, met above a region of `body`, is an end in the case, so that nothing stands in the region's place (OwnEnds): an Origin that is
+    // no region of the body, a region that stands, one that rests on a failure (no second record: 23.1.2), or one at no position in the case
+    // (AtNoPosition), which is no operand there.
+    private bool EndAbove(BoundOrigin atom, ExecutableBody body, BorrowPattern borrows)
+        => !RegionIn(atom, body) || this.Stands(atom, body) || this.Rests(atom) || this.AtNoPosition(atom, borrows);
+
+    // SPEC 8.1.2, 15.3.6 ("a pair layer's outer Origin is a position only in the cases where its binder is a borrow"): whether `region` has positions,
+    // but none in the case whose borrows are `borrows` (RegionRow.ExistsIn).
+    private bool AtNoPosition(BoundOrigin region, BorrowPattern borrows)
+        => this.Region(region) is { } row && row.Row != default && !row.Row.ExistsIn(borrows);
+
     // SPEC 15.6.5 ("An operand that is an inferred region with a candidate ... also gives that candidate as a choice, as one Origin"), 15.3.6 ("every
     // variable on that reading cycle ... takes its own candidate, in which a bound that is another of them stays that variable, its candidate not
     // read in turn"): the candidate of `operand`, which gives its own ends (OwnEnds: on the reading cycle of `region`, or with no one Origin over
     // the case's up-set, which a larger case without one leaves it), in the case alone, where it is none of the operand's ends: a region that
     // stands; null with none. In its bounds each operand gives its own ends alone, so it reads no other such candidate, and one row holds it for
-    // every region that asks (standingRows, kept as strongestRows). Asked only where the operand outlives a region that stands.
+    // every region that asks (standingRows, kept as strongestRows). Asked only where the operand outlives a region that stands; null where its
+    // upper bounds alone form its candidate (CovariantIn): what its chains reach is then none.
     private BoundOrigin? StandingCandidate(BoundOrigin operand, BoundOrigin region, Koto? body, BorrowPattern borrows)
     {
         var (set, stands) = (this.ChainsOf(operand, region, body, borrows), false);
@@ -825,7 +928,7 @@ public sealed partial class Binding
             stands = this.Stands(this.keptEnds[i].End, region.Body);
         }
 
-        if (!stands)
+        if (!stands || this.CovariantIn(operand, borrows))
         {
             return null;
         }
@@ -864,9 +967,26 @@ public sealed partial class Binding
     // RegionEnds' ends as the walk keeps them, appended to `into`.
     private void ReadEnds(BoundOrigin region, BorrowPattern borrows, List<RegionEntry> into)
     {
+        if (this.ReadsLowers(region, borrows))
+        {
+            this.EndsIn(region, this.RegionBody(region), borrows & this.EveryBorrow(region.Binder!), into, false);
+        }
+    }
+
+    // SPEC 15.3.6: whether `region` is on the `var` path and reads its lower bounds in the case whose borrows are `borrows` (CaseLowers).
+    private bool ReadsLowers(BoundOrigin region, BorrowPattern borrows) => this.RowIn(region, borrows).Lowers;
+
+    // Whether `region` is on the `var` path and its variable covariant in the case whose borrows are `borrows`: no lower bound forms its candidate
+    // there, also where its upper ones reach nothing.
+    private bool CovariantIn(BoundOrigin region, BorrowPattern borrows) => this.RowIn(region, borrows).At == OriginVariance.Covariant;
+
+    // The position of `region`'s variable in the case whose borrows are `borrows` (CasePosition) and its direction there (CaseLowers), over the
+    // rows alone; Unused and false off the `var` path (ReadsVarPath).
+    private (OriginVariance At, bool Lowers) RowIn(BoundOrigin region, BorrowPattern borrows)
+    {
         if (!this.ReadsVarPath(region, this.Region(region)))
         {
-            return;
+            return default;
         }
 
         var (body, sets, (members, variables, at)) = (this.RegionBody(region), this.caseSets.Count, this.BeginOutlivesRun());
@@ -874,10 +994,8 @@ public sealed partial class Binding
         {
             this.OutlivesCycles(region, body);
             var variable = this.regionVariables[region];
-            if (this.CaseLowers(this.CaseSet(region, variable, body, borrows), variable, body))
-            {
-                this.EndsIn(region, body, borrows & this.EveryBorrow(region.Binder!), into, false);
-            }
+            var set = this.CaseSet(region, variable, body, borrows);
+            return (this.CasePosition(set), this.CaseLowers(set, variable, body));
         }
         finally
         {

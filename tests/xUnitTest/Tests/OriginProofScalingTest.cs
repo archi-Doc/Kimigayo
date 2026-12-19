@@ -258,15 +258,30 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // PLAN G2458 (SPEC 15.3.6; design-k0k3 section 8's fan): x.s over z and n `let` regions without a candidate, each over the first of n `var`
     // regions in a chain that every one's way shares and that reaches nothing: none takes part in x.s's candidate, and the exclusion follows
-    // the chain once for all of them (LeadsToOrigin's exclusionDone), so the steps are linear in n. Each size is valid (x.s = z; labels:
-    // `units/g2199/review-final/labels.md` fan-v-sN).
-    [Fact]
-    public void LetEndsWithNoCandidateAreReadLinearly()
+    // the chain once for all of them (LeadsToOrigin's exclusionOpen), so the steps are linear in n. Where the first is over each `let` region and
+    // each is over a meet with the next (`meets`), the last without a choice, none gives one (ReachWalk; SPEC 15.6.5), and the candidate reads a
+    // choice per meet, each over the cycle partition while the body is being bound: at most quadratic. Each size is valid (x.s = z; labels: `units/g2199/review-final/labels.md` fan-v-sN).
+    [Theory]
+    [InlineData(false, 2.5)]
+    [InlineData(true, 4.1)]
+    public void LetEndsWithNoCandidateAreReadOnce(bool meets, double factor)
     {
         int[] sizes = [8, 16, 32, 64];
-        var rows = sizes.Select(static n => Measured(LetEndsOverAChain(n))).ToArray();
+        var rows = sizes.Select(n => Measured(LetEndsOverAChain(n, meets))).ToArray();
         output.WriteLine($"let ends over one chain, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
-        AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps);
+        AssertGrowsIn(rows, factor, static x => x.CandidateSteps);
+    }
+
+    // PLAN G2199 (SPEC 15.6.5: "a meet with an operand that has no choice gives none"): n `var` regions xa_i.s, each over z and over a meet with va0.s,
+    // which lies under a chain of n variables that names no end: each asker reads the chain while the body is being bound, where no table keeps it,
+    // each region of it once (UpperEnd's answer, kept with the partition), so the steps are at most quadratic in n. Each size is valid (xa_i.s = z).
+    [Fact]
+    public void AnOperandWithoutACandidateIsReadOncePerAsker()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(static n => Measured(AskersOfOneOperand(n))).ToArray();
+        output.WriteLine($"askers of one operand under a chain, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 4.1, static x => x.CandidateSteps);
     }
 
     // PLAN G2199 U4 (SPEC 15.3.6: "at each variable reached, only the bounds of the variable's own row"): x.s over u.s and z, u0.s over t1.s over ..
@@ -2324,17 +2339,31 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             "    let d = func [k0@move] (w: ref/i32 during v0.s) -> ref/i32 during r0.s => w\n    return 0\npublic func main() => ()\n";
     }
 
-    // LetEndsWithNoCandidateAreReadLinearly's fan: x.s over z and each ya_i.s, which is over va0.s, and va_i.s over va_(i+1).s.
-    private static string LetEndsOverAChain(int n)
+    // LetEndsWithNoCandidateAreReadOnce's fan: x.s over z and each ya_i.s, which is over va0.s, and va_i.s over va_(i+1).s;
+    // with `meets`, va0.s over each ya_i.s and va_i.s over (va_(i+1).s and z).
+    private static string LetEndsOverAChain(int n, bool meets)
     {
         var each = Enumerable.Range(0, n).ToArray();
         return "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
             "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f(z: ref/i32) -> i32\n    var h: Option<C{x}> = .None\n" +
             string.Concat(each.Select(static i => $"    let b{i}: Option<D{{ya{i}}}> = .None\n")) + string.Concat(each.Select(static i => $"    var m{i}: Option<C{{va{i}}}> = .None\n")) +
             string.Concat(each.Select(static i => $"    let r{i}: Option<ref/(ref/i32 during x.s) during ya{i}.s> = .None\n")) +
-            string.Concat(each.Select(static i => $"    let q{i}: Option<ref/(ref/i32 during ya{i}.s) during va0.s> = .None\n")) +
-            string.Concat(each[1..].Select(static i => $"    let p{i - 1}: Option<ref/(ref/i32 during va{i - 1}.s) during va{i}.s> = .None\n")) +
+            string.Concat(each.Select(i => $"    let q{i}: Option<ref/(ref/i32 during {(meets ? $"va0.s) during ya{i}.s" : $"ya{i}.s) during va0.s")}> = .None\n")) +
+            string.Concat(each[1..].Select(i => $"    let p{i - 1}: Option<ref/(ref/i32 during va{i - 1}.s) during {(meets ? $"(va{i}.s and z)" : $"va{i}.s")}> = .None\n")) +
             "    let g0: Option<ref/(ref/i32 during x.s) during z> = .None\n    let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n";
+    }
+
+    // AnOperandWithoutACandidateIsReadOncePerAsker's chain va_(n-1).s over .. over va0.s, and each xa_i.s over (va0.s and a2) and z.
+    private static string AskersOfOneOperand(int n)
+    {
+        var each = Enumerable.Range(0, n).ToArray();
+        return "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f(z: ref/i32, a2: ref/i32) -> i32\n" +
+            string.Concat(each.Select(static i => $"    var m{i}: Option<D{{va{i}}}> = .None\n    var h{i}: Option<C{{xa{i}}}> = .None\n")) +
+            string.Concat(each[1..].Select(static i => $"    let p{i}: Option<ref/(ref/i32 during va{i}.s) during va{i - 1}.s> = .None\n")) +
+            string.Concat(each.Select(static i => $"    let q{i}: Option<ref/(ref/i32 during xa{i}.s) during (va0.s and a2)> = .None\n    let r{i}: Option<ref/(ref/i32 during xa{i}.s) during z> = .None\n")) +
+            string.Concat(each.Select(static i => $"    let d{i} = func [h{i}@move] (w: ref/i32 during z) -> ref/i32 during xa{i}.s => w\n")) +
+            "    return 0\npublic func main() => ()\n";
     }
 
     // AnInvariantChainIsReadUpwardOncePerRegion's chain of n invariant regions between u0.s and u.s, a1 below the last.

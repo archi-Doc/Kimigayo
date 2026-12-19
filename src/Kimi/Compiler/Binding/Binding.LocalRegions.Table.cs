@@ -393,9 +393,10 @@ public sealed partial class Binding
     // RegionBinders' step (RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2), by the row kind RegionValue reads, the bits of the facts its value
     // is read from: a published value, its entries' Conditions; a row reading its upper bounds alone, its run's (BoundConditions: what CaseSet
     // and CaseValue read in any case, so also the bounds of a fellow its floor keeps as itself, which a larger case reads in turn; F's c1
-    // review B1); a row that may read its lower bounds, its own bits (ChainBits, the Split included) and the binders its comparisons'
-    // graph holds in some cases only (PremiseCases), every end its walk gathers in any case and what it reads in turn appended to `into`
-    // (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any
+    // review B1), none without pair binders; any other such row, as a row that may read its lower bounds, since a meet's reader may read its
+    // chains in its place (OwnEnds: on that reader's cycle, or without a candidate in some case), its own bits (ChainBits, the Split included)
+    // and the binders its comparisons' graph holds in some cases only (PremiseCases), every end its walk gathers in any case and what it reads
+    // in turn appended to `into` (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any
     // other row (whose At is none in every case: F's re-check R3; a meet, read as its operands in turn, and a Borrow's Origin, read as
     // itself: M's rs-6b ruling 7), with no row or with no answer yet. A frozen row of the library layer reads as any row of its kind.
     private BorrowPattern RowBinders(BoundOrigin origin, List<BoundOrigin> into)
@@ -414,7 +415,7 @@ public sealed partial class Binding
             {
                 this.OutlivesCycles(origin, body);
                 var (variable, mask) = (this.regionVariables[origin], this.EveryBorrow(origin.Binder!));
-                if (!this.outlivesVariables[variable].Lowers)
+                if (!this.outlivesVariables[variable].Lowers && mask.IsNone)
                 {
                     return this.BoundConditions(variable) & mask;
                 }

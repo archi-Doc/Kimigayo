@@ -1,0 +1,138 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+// A region's lower bounds that are meets (SPEC 15.3.6, 15.6.5; PLAN G2199): the exclusion's walk below a region and the candidate that the same
+// bounds form, each reading with its twin (the `cf-` rows), as two walks read them and only these rows hold them to one answer.
+public partial class LocalRegionInferenceTest
+{
+    // SPEC 15.3.6, 15.6.5 ("a meet with an operand that has no choice gives none"): what u.s, which may be no bound of x.s, leads to below v.s. A meet
+    // there is an end where every operand has a choice: none where one has no candidate and no end below it, by its upper row (mqf, mqt; i-mkf
+    // its variable invariant), its lower one (mkf, mkc), through a second region (v2mk, xchn), another meet (xnest) or the region asked (xself, xlate, xtwo, xupl);
+    // u.s is then no bound and x.s = z (-z), else x.s = u.s (-u). A `let` region without a candidate is an end and the way leads on below it
+    // (leta, letm, mnna, i-leta). An invariant region is read by its upper bounds where one of them names neither its cycle (bself: each operand
+    // of a meet is one) nor itself; a `let` region on a later use's cycle is another variable, so it bounds it (blb).
+    // Labels: `artifacts/units/g2199/u4/review-m/labels.tsv`, `rs-6a/c3-3/review-1219/labels_{a,b}.tsv`, `g2199/u1/review-r7/labels.md`.
+    [Theory]
+    [InlineData("e-mkf-z", "C x, let D u, C v, C k", "v.s > u.s; v.s > (k.s and a1); x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("e-mkf-u", "C x, let D u, C v, C k", "v.s > u.s; v.s > (k.s and a1); x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("e-mqf-z", "C x, let D u, C v, D q", "v.s > u.s; v.s > (q.s and a1); x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("e-mqf-u", "C x, let D u, C v, D q", "v.s > u.s; v.s > (q.s and a1); x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("e-mqt-z", "C x, let D u, C v, D q, D t = a1", "v.s > u.s; v.s > (q.s and t.s); x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("e-mqt-u", "C x, let D u, C v, D q, D t = a1", "v.s > u.s; v.s > (q.s and t.s); x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("e-mkc-z", "C x, let D u, C v, C k, C c", "v.s > u.s; c.s > a1; v.s > (k.s and c.s); x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("e-mkc-u", "C x, let D u, C v, C k, C c", "v.s > u.s; c.s > a1; v.s > (k.s and c.s); x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("e-v2mk-z", "C x, let D u, C v, C c, C k", "v.s > u.s; v.s > c.s; c.s > (k.s and a1); x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("e-v2mk-u", "C x, let D u, C v, C c, C k", "v.s > u.s; v.s > c.s; c.s > (k.s and a1); x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("e-mnck-z", "C x, let D u, C v, let D n, C c, C k", "v.s > u.s; c.s > (k.s and a1); v.s > (n.s and c.s); x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("e-mnck-u", "C x, let D u, C v, let D n, C c, C k", "v.s > u.s; c.s > (k.s and a1); v.s > (n.s and c.s); x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("e-leta-z", "C x, let D u, C v, let D n", "v.s > u.s; v.s > n.s; n.s > a1; x.s > u.s; x.s > z", "x.s", "z", false)]
+    [InlineData("e-leta-u", "C x, let D u, C v, let D n", "v.s > u.s; v.s > n.s; n.s > a1; x.s > u.s", "x.s", "u.s", true)]
+    [InlineData("e-letm-z", "C x, let D u, C v, let D n", "v.s > u.s; v.s > n.s; n.s > (a1 and a2); x.s > u.s; x.s > z", "x.s", "z", false)]
+    [InlineData("e-letm-u", "C x, let D u, C v, let D n", "v.s > u.s; v.s > n.s; n.s > (a1 and a2); x.s > u.s", "x.s", "u.s", true)]
+    [InlineData("e-mnna-z", "C x, let D u, C v, let D n, let D n2", "v.s > u.s; v.s > (n.s and n2.s); n.s > a1; x.s > u.s; x.s > z", "x.s", "z", false)]
+    [InlineData("e-mnna-u", "C x, let D u, C v, let D n, let D n2", "v.s > u.s; v.s > (n.s and n2.s); n.s > a1; x.s > u.s", "x.s", "u.s", true)]
+    [InlineData("i-mkf-z", "C x, let D u, V v, C k", "v.s > u.s; v.s > (k.s and a1); x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("i-mkf-u", "C x, let D u, V v, C k", "v.s > u.s; v.s > (k.s and a1); x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("i-leta-z", "C x, let D u, V v, let D n", "v.s > u.s; v.s > n.s; n.s > a1; x.s > u.s; x.s > z", "x.s", "z", false)]
+    [InlineData("i-leta-u", "C x, let D u, V v, let D n", "v.s > u.s; v.s > n.s; n.s > a1; x.s > u.s", "x.s", "u.s", true)]
+    [InlineData("xone-z", "C x, let D u, C v, D q, C k", "q.s > a1; v.s > (q.s and k.s); v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("xone-u", "C x, let D u, C v, D q, C k", "q.s > a1; v.s > (q.s and k.s); v.s > u.s; x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("xself-z", "C x, let D u, let D n, C v, D t", "v.s > n.s; v.s > t.s; v.s > (t.s and a1); v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("xself-u", "C x, let D u, let D n, C v, D t", "v.s > n.s; v.s > t.s; v.s > (t.s and a1); v.s > u.s; x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("xlate-z", "C x, let D u, C v, C k, let D n", "k.s > n.s; v.s > (k.s and a1); v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("xlate-u", "C x, let D u, C v, C k, let D n", "k.s > n.s; v.s > (k.s and a1); v.s > u.s; x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("xtwo-z", "C x, let D u, C v, let D n, let D n2, C k", "k.s > n.s; k.s > n2.s; v.s > (k.s and a1); v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("xtwo-u", "C x, let D u, C v, let D n, let D n2, C k", "k.s > n.s; k.s > n2.s; v.s > (k.s and a1); v.s > u.s; x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("xupl-z", "C x, let D u, C v, D q, let D n", "n.s > q.s; v.s > (q.s and a1); v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("xupl-u", "C x, let D u, C v, D q, let D n", "n.s > q.s; v.s > (q.s and a1); v.s > u.s; x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("xchn-z", "C x, let D u, C v, C c, C k", "v.s > c.s; c.s > (k.s and a1); v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("xchn-u", "C x, let D u, C v, C c, C k", "v.s > c.s; c.s > (k.s and a1); v.s > u.s; x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("xnest-z", "C x, let D u, C v, D q, C k", "q.s > (k.s and a1); v.s > (q.s and z2); v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("xnest-u", "C x, let D u, C v, D q, C k", "q.s > (k.s and a1); v.s > (q.s and z2); v.s > u.s; x.s > u.s", "x.s", "u.s", false)]
+    [InlineData("bself-u-v", "C x, let D u, V v", "(v.s and a1) > v.s; v.s > u.s; x.s > u.s", "x.s", "u.s", true)]
+    [InlineData("bself-z-i", "C x, let D u, V v", "(v.s and a1) > v.s; v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", false)]
+    [InlineData("blb-z-v", "C x, let D u, let D u0, V v", "u0.s > v.s; v.s > u0.s; v.s > a1; v.s > u.s; x.s > u.s; x.s > z", "x.s", "z", true)]
+    [InlineData("blb-u-i", "C x, let D u, let D u0, V v", "u0.s > v.s; v.s > u0.s; v.s > a1; v.s > u.s; x.s > u.s", "x.s", "u.s", false)]
+    public void AMeetBelowARegionIsAnEndWhereEveryOperandHasAChoice(string form, string locals, string relations, string region, string reader, bool valid)
+        => AssertLowerMeets(form, locals, relations, region, reader, valid);
+
+    // SPEC 15.3.6, 15.6.5: the candidate of v.s for the same bounds: the meet gives none, so v.s has only its other bound (-w, cf-x*) or none (-a).
+    [Theory]
+    [InlineData("cf-mkf-a", "C v, C k", "v.s > (k.s and a1)", "v.s", "a1", false)]
+    [InlineData("cf-mkf-w", "C v, C k", "v.s > (k.s and a1); v.s > z", "v.s", "z", true)]
+    [InlineData("cf-mqf-a", "C v, D q", "v.s > (q.s and a1)", "v.s", "a1", false)]
+    [InlineData("cf-mqf-w", "C v, D q", "v.s > (q.s and a1); v.s > z", "v.s", "z", true)]
+    [InlineData("cf-mqt-a", "C v, D q, D t = a1", "v.s > (q.s and t.s)", "v.s", "a1", false)]
+    [InlineData("cf-mqt-w", "C v, D q, D t = a1", "v.s > (q.s and t.s); v.s > z", "v.s", "z", true)]
+    [InlineData("cf-mkc-a", "C v, C k, C c", "c.s > a1; v.s > (k.s and c.s)", "v.s", "a1", false)]
+    [InlineData("cf-mkc-w", "C v, C k, C c", "c.s > a1; v.s > (k.s and c.s); v.s > z", "v.s", "z", true)]
+    [InlineData("cf-v2mk-a", "C v, C c, C k", "v.s > c.s; c.s > (k.s and a1)", "v.s", "a1", false)]
+    [InlineData("cf-v2mk-w", "C v, C c, C k", "v.s > c.s; c.s > (k.s and a1); v.s > z", "v.s", "z", true)]
+    [InlineData("cf-mnck-a", "C v, let D n, C c, C k", "c.s > (k.s and a1); v.s > (n.s and c.s)", "v.s", "a1", false)]
+    [InlineData("cf-mnck-w", "C v, let D n, C c, C k", "c.s > (k.s and a1); v.s > (n.s and c.s); v.s > z", "v.s", "z", true)]
+    [InlineData("cf-leta-a", "C v, let D n", "v.s > n.s; n.s > a1", "v.s", "a1", false)]
+    [InlineData("cf-mnna-a", "C v, let D n, let D n2", "v.s > (n.s and n2.s); n.s > a1", "v.s", "a1", false)]
+    [InlineData("cf-xself", "C v, D t, let D n", "v.s > t.s; v.s > (t.s and a1); v.s > z", "v.s", "z", true)]
+    [InlineData("cf-xlate", "C v, C k, let D n", "k.s > n.s; v.s > (k.s and a1); v.s > z", "v.s", "z", true)]
+    [InlineData("cf-xtwo", "C v, let D n, let D n2, C k", "k.s > n.s; k.s > n2.s; v.s > (k.s and a1); v.s > z", "v.s", "z", true)]
+    [InlineData("cf-xupl", "C v, D q, let D n", "n.s > q.s; v.s > (q.s and a1); v.s > z", "v.s", "z", true)]
+    public void TheCandidateReadsAMeetBelowAsTheExclusionDoes(string form, string locals, string relations, string region, string reader, bool valid)
+        => AssertLowerMeets(form, locals, relations, region, reader, valid);
+
+    // SPEC 15.3.6 ("At each variable reached, apply that variable's own row in turn. If no fixed or finite Origin ... is reached, the variable has no
+    // candidate"), 15.6.5: an operand v.s without a candidate gives what its chains reach, whatever its own row: upper bounds that lead to a
+    // variable without one (hop*, ustlh) or to a later `let` region that reaches nothing (ustl), an invariant one's (inu; inus: its lower
+    // candidate, a `let` region), in one case only (hopb, ringb), or a `let` region that one case leaves out (bndz); one with a candidate gives
+    // that (ust, usth, oringw), but its own ends too on x.s's reading cycle, in each case that gives it others (bndc2). The chain may lead back to x.s or v.s itself, whose bounds are being read: that gives nothing (oring*), and the
+    // reading ends. Labels: `artifacts/units/rs-6a/c3-3/review-1219/labels_{a,b}.tsv`, `g2199/u1/chain/labels-ring.tsv`,
+    // `g2199/u1/review-r7/c4/labels-c4.md`.
+    [Theory]
+    [InlineData("hopk-i", "C x, D v, C k", "k.s > v.s; x.s > (v.s and y)", "x.s", "y", false)]
+    [InlineData("hopz-v", "C x, D v, D w0", "w0.s > v.s; v.s > z; x.s > (v.s and y)", "x.s", "z", true)]
+    [InlineData("hopz-i", "C x, D v, D w0", "w0.s > v.s; v.s > z; x.s > (v.s and y)", "x.s", "a1", false)]
+    [InlineData("hopd-v", "C x, D v, D w0", "w0.s > v.s; x.s > (v.s and y); x.s > z", "x.s", "z", true)]
+    [InlineData("hopb-i", "C x, D v, D w0", "w0.s > v.s; v.s > z; s: v.s > a1; x.s > (v.s and y)", "x.s", "z", false)]
+    [InlineData("hopb-v", "C x, D v, D w0", "w0.s > v.s; v.s > z; s: v.s > a1; x.s > (v.s and y); origin z outlives a1", "x.s", "z", true)]
+    [InlineData("inu-v", "C x, V v, D q", "q.s > v.s; v.s > a1; x.s > (v.s and y)", "x.s", "a1", true)]
+    [InlineData("inu-i", "C x, V v, D q", "q.s > v.s; v.s > a1; x.s > (v.s and y)", "x.s", "z", false)]
+    [InlineData("ust-v", "C x, let D u, D v", "u.s > v.s; x.s > (v.s and y)", "x.s", "y", true)]
+    [InlineData("ustl-i", "C x, D v, let D u", "u.s > v.s; x.s > (v.s and y)", "x.s", "y", false)]
+    [InlineData("ustlh-i", "C x, D v, D w0, let D u", "w0.s > v.s; u.s > w0.s; x.s > (v.s and y)", "x.s", "y", false)]
+    [InlineData("usth-v", "C x, let D u, D w0, D v", "w0.s > v.s; u.s > w0.s; x.s > (v.s and y)", "x.s", "y", true)]
+    [InlineData("oring-i", "C x, D v, C p", "v.s > (p.s and a1); p.s > (x.s and z); x.s > (v.s and y)", "x.s", "y", false)]
+    [InlineData("oring-v", "C x, D v, C p", "p.s > b1; v.s > (p.s and a1); p.s > (x.s and z); x.s > (v.s and y)", "x.s", "y", true)]
+    [InlineData("oringh-i", "C x, D v, D w0, C p", "w0.s > v.s; v.s > (p.s and a1); p.s > (x.s and z); x.s > (v.s and y)", "x.s", "y", false)]
+    [InlineData("oringh-v", "C x, D v, D w0, C p", "w0.s > v.s; p.s > b1; v.s > (p.s and a1); p.s > (x.s and z); x.s > (v.s and y)", "x.s", "y", true)]
+    [InlineData("oring2-i", "C x, D v, D t", "v.s > (t.s and a1); t.s > (v.s and z); x.s > (v.s and y)", "x.s", "y", false)]
+    [InlineData("oring2-v", "C x, D v, D t", "t.s > b1; v.s > (t.s and a1); t.s > (v.s and z); x.s > (v.s and y)", "x.s", "y", true)]
+    [InlineData("ringb-i", "C x, D v, C p", "s: p.s > b1; v.s > (p.s and a1); p.s > (x.s and z); x.s > (v.s and y)", "x.s", "y", false)]
+    [InlineData("bndz-i", "C x, D v0, let D u, D v", "u.s > v.s; s: v.s > v0.s; s: v0.s > v.s; r: v.s > a1; s: x.s > (v.s and a2); x.s > z", "x.s", "z", false)]
+    [InlineData("bndz-v", "C x, D v0, let D u, D v", "u.s > v.s; s: v.s > v0.s; s: v0.s > v.s; r: v.s > a1; s: x.s > (v.s and a2); x.s > z; origin z outlives a1", "x.s", "z", true)]
+    [InlineData("bndc2-i", "C x, D v, C p", "a1 > v.s; p.s > v.s; p.s > (x.s and a1); s: v.s > a2; x.s > (v.s and a2); x.s > z; origin a1 outlives a2", "x.s", "z", false)]
+    [InlineData("bndc2-v", "C x, D v, C p", "a1 > v.s; p.s > v.s; p.s > (x.s and a1); s: v.s > a2; x.s > (v.s and a2); x.s > z; origin a1 outlives a2; origin z outlives a2", "x.s", "z", true)]
+    [InlineData("oringw-v", "C x, D v, D w0", "w0.s > v.s; a1 > w0.s; v.s > (x.s and b1); x.s > (v.s and y)", "x.s", "a1", true)]
+    [InlineData("inus-v", "C x, let D u, V v, D q", "q.s > v.s; v.s > u.s; x.s > (v.s and y)", "x.s", "y", true)]
+    [InlineData("inus-i", "C x, let D u, V v, D q", "q.s > v.s; v.s > u.s; x.s > (v.s and y)", "x.s", "z", false)]
+    public void AnOperandWithoutACandidateGivesWhatItsChainsReach(string form, string locals, string relations, string region, string reader, bool valid)
+        => AssertLowerMeets(form, locals, relations, region, reader, valid);
+
+    // `locals`: each local's slot and region (C contravariant, D covariant, V invariant), a `var` unless `let`, with no value unless `= a1`; `a > b` is
+    // a Type that states `a outlives b`, `s:` in the cases where s is a borrow, `r:` where r is; `origin` a premise; `d` needs `reader` to outlive `region`.
+    private static void AssertLowerMeets(string form, string locals, string relations, string region, string reader, bool valid)
+    {
+        var second = relations.Contains("r: ", StringComparison.Ordinal);
+        var declared = locals.Split(", ").Select(static x => x.Split(' ')).Select(static x => x[0] == "let" ? (Keyword: x[0], Part: x[1..]) : (Keyword: "var", Part: x))
+            .Select(static x => $"    {x.Keyword} l{x.Part[1]}: Option<{x.Part[0]}{{{x.Part[1]}}}> = {(x.Part.Length > 2 ? $".Some(D.init(v: {x.Part[3]}))" : ".None")}\n");
+        var premises = relations.Split("; ").Where(static x => x.StartsWith("origin ", StringComparison.Ordinal)).Select(static x => $"    {x}\n");
+        var stated = relations.Split("; ").Where(static x => x.Contains(" > ", StringComparison.Ordinal))
+            .Select(static (x, i) => (Layer: x[1] == ':' ? x[..1] : "ref", Ends: x[(x[1] == ':' ? 3 : 0)..].Split(" > "), Index: i))
+            .Select(static x => $"    let e{x.Index}: Option<{x.Layer}/(ref/i32 during {x.Ends[0]}) during {x.Ends[1]}> = .None\n");
+        var read = $"let d = func [l{region.Replace(".s", string.Empty)}@move] (w: ref/i32 during {reader}) -> ref/i32 during {region} => w";
+        var program = LowerRows[..LowerRows.IndexOf("func f", StringComparison.Ordinal)] + $"func f<s/T{(second ? ", r/U" : string.Empty)}>(y: ref/i32, z: ref/i32, a1: ref/i32, a2: ref/i32, z2: ref/i32, b1: ref/i32, x0: s/T) -> i32\n    s is owner or ref\n" + (second ? "    r is owner or ref\n" : string.Empty) +
+            string.Concat(premises) + string.Concat(declared) + string.Concat(stated) + $"    {read}\n    return 0\n{MainDeclaration}";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, valid ? string.Empty : $"UnprovenOriginRelation_Kd: {read}");
+    }
+}

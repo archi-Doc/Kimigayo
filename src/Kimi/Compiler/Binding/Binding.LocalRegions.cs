@@ -192,6 +192,7 @@ public sealed partial class Binding
     // body-time keys, a scratch use of the store). The visit's stack, and the Conditions of
     // a close's edges followed (cycleConditions, below); reused.
     private readonly Dictionary<(BoundOrigin, BorrowPattern), int> cycleWalk = new();
+    private readonly Dictionary<(BoundOrigin, BorrowPattern), bool> cycleEnds = new(); // UpperEnd's answer of a body-time member that reads its upper bounds, kept as its set.
     private readonly List<int> cycleStack = new();
     private readonly List<(BoundOrigin, BorrowPattern)> cycleKeys = new();
 
@@ -1929,7 +1930,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6's table (PLAN G1504): whether the case variable at `set`, of `variable`, reads its lower bounds in its case
-    // (ReadsLowerBounds): its members' positions there joined (RegionRow.At), and whether an upper bound of the set is present there
+    // (ReadsLowerBounds): its members' positions there joined (CasePosition), and whether an upper bound of the set is present there
     // (CaseBounds: the bounds CaseValue meets, so exactly where CaseValue gives a candidate). The one answer of every reader of a region's
     // direction, once per set; it reads rows only, never a candidate.
     private bool CaseLowers(int set, int variable, Koto? body)
@@ -1943,18 +1944,24 @@ public sealed partial class Binding
         var lowers = run.Lowers && (this.fixingLocal is null || this.VarEqual(set, body) is null);
         if (lowers && run.Uppers)
         {
-            var row = default(RegionRow);
-            for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
-            {
-                row = row.Join(this.Region(this.caseSets[k].Member)?.Row ?? default);
-            }
-
-            var at = row.At(this.caseSets[set].Borrows);
+            var at = this.CasePosition(set);
             lowers = ReadsLowerBounds(at, at is OriginVariance.Invariant or OriginVariance.Unused && this.CaseBounds(set, variable, body).Count != 0);
         }
 
         this.caseSets[set] = this.caseSets[set] with { Lowers = lowers };
         return lowers;
+    }
+
+    // SPEC 15.3.6 ("counted in each Semantics case"): the position of the case variable at `set` in its case: its members' joined (RegionRow.At).
+    private OriginVariance CasePosition(int set)
+    {
+        var row = default(RegionRow);
+        for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
+        {
+            row = row.Join(this.Region(this.caseSets[k].Member)?.Row ?? default);
+        }
+
+        return row.At(this.caseSets[set].Borrows);
     }
 
     // SPEC 15.6.5 (the owner's O-725 (a): "a region that its declaration makes equal to a `var` local's region stays that region, an inferred
@@ -2193,8 +2200,9 @@ public sealed partial class Binding
     // reading-cycle sets) where `variable` is one, else the body's (CycleNode). Each member's edges by its case variable's direction there
     // (CaseLowers, the one direction answer): its Parents where it reads its upper bounds; where it reads its lower bounds, a waiting
     // member's Targets, a `var` member's chain ends' meets (ChainsOf, kept ends that do not lie within it, LeadsUp: what EndsIn reads in
-    // turn), each present there read at `borrows` (ReadTarget). Each member's set is its root's preorder in cycleWalk at `borrows`. Linear
-    // in the edges it reaches; each member read is counted (CandidateSteps). Returns the low link.
+    // turn), each present there read at `borrows` (ReadTarget); those too of a `var` member that reads its upper bounds and has no candidate by
+    // them (UpperEnd, kept in cycleEnds, so asked once its Parents' are), as each is an operand's own end in its place (OwnEnds). Each member's set is its root's preorder in cycleWalk at
+    // `borrows`. Linear in the edges it reaches; each member read is counted (CandidateSteps). Returns the low link.
     private int ReadingCycle(int variable, Koto? body, BorrowPattern borrows)
     {
         var (stack, own, run, pass) = (this.cycleStack, this.cycleWalk.Count, this.outlivesVariables[variable], this.OpenInPass(variable));
@@ -2219,7 +2227,17 @@ public sealed partial class Binding
                 Edge(record.Targets[i].Origin, record.Targets[i].Condition);
             }
 
-            if (lowers && !pass)
+            for (var i = 0; !lowers && i < record.Parents.Count; i++)
+            {
+                Edge(record.Parents[i].Origin, record.Parents[i].Condition);
+            }
+        }
+
+        for (var m = run.Start; !pass && m < run.Start + run.Count; m++)
+        {
+            var member = this.outlivesMembers[m];
+            var lowers = this.CaseLowers(this.CaseSet(member, variable, body, borrows), variable, body);
+            if (lowers || !(this.cycleEnds[(member, borrows)] = this.UpperEnd(member, body, borrows, null)))
             {
                 var (atoms, start, mask) = (this.valueAtoms, this.valueAtoms.Count, this.EveryBorrow(member.Binder!));
                 var set = this.ChainsOf(member, member, body, borrows & mask);
@@ -2237,11 +2255,6 @@ public sealed partial class Binding
                 }
 
                 atoms.RemoveRange(start, atoms.Count - start);
-            }
-
-            for (var i = 0; !lowers && i < record.Parents.Count; i++)
-            {
-                Edge(record.Parents[i].Origin, record.Parents[i].Condition);
             }
         }
 
@@ -2281,6 +2294,7 @@ public sealed partial class Binding
     private void ClearCycleWalk()
     {
         this.cycleWalk.Clear();
+        this.cycleEnds.Clear();
         this.cycleKeys.Clear();
         this.cycleConditions = null;
     }
@@ -2320,6 +2334,7 @@ public sealed partial class Binding
                 for (var i = mark; i < this.cycleKeys.Count; i++)
                 {
                     this.cycleWalk.Remove(this.cycleKeys[i]);
+                    this.cycleEnds.Remove(this.cycleKeys[i]);
                 }
 
                 this.cycleKeys.RemoveRange(mark, this.cycleKeys.Count - mark);
