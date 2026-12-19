@@ -983,7 +983,8 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 8.8.2, 8.9.2 (design-t 15.1; G2389's design 6.1, O-860 (A)): what every use of `known`, the conformance of `self` that a
     // handed requirement at a known Self selects, owes there (OweEvidence), assumed under `rule` and read by the record's key alone (the
-    // scope of `self`'s declaration; never a use, a body or a region value): its supplied premises' evidence (SupplyPremises), and each
+    // scope of `self`'s declaration; never a use, a body or a region value): the well-formedness of `self`, which the
+    // signature may name below a projection alone (SPEC 15.6.1; T of `gw<T>(x: T.In) -> T.Out`), its supplied premises' evidence (SupplyPremises), and each
     // path's own conditions (PathConditions) with, where each of its `when` atoms has evidence (HasEvidence), that evidence's. Every
     // path's own conditions, as r8 assumed: a use may prove a `when` atom by a premise of its own (M's G2389 r1 note, b-idp's shape). An
     // extra premise only adds retention, and nothing is discharged: a record has no premise of a use. Each atom is read once
@@ -995,6 +996,7 @@ public sealed partial class Binding
             return;
         }
 
+        this.AddTypePremises(environment, self, rule);
         var scope = this.ConstraintScope(self.Symbol!.Declaration);
         foreach (var premise in new SupplyPremises(this, this.BoundContractReference(known.Reference).Contract!, self, scope))
         {

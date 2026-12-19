@@ -28,9 +28,10 @@ namespace Kimi.Compiler;
 //   publication, never dropped but by a selection query's rollback, as its rows would be (EndSelectionQuery); only BindDeclarations holds
 //   one, and it ends with none held. No reader takes a condition from beside the lists, and what is given is owed: the paths of a
 //   conformance are chosen once (O-829 (D)), by the declaration that publishes or states the result, whose uses owe it and choose nothing,
-//   and else where the Type is formed, so a Type that no declaration states (a Function Type's input) gives those of a single path alone.
-//   A condition is a premise under its own rule (OriginPremiseRule.Evidence): it chooses no path (Remains) and no identity, and no
-//   applicability reads it.
+//   and else where the Type is formed. So a conformance of several paths has three readings (EvidenceUse): owed, none where the use frees a
+//   path and else every path's; Given, by a Type that no declaration states (a Function Type's input), a single path's alone; Every, by a use
+//   of a definition whose choice is not published yet, each path's. A condition is a premise under its own rule
+//   (OriginPremiseRule.Evidence): it chooses no path (Remains) and no identity, and no applicability reads it.
 // - Temporary, until PLAN G2242's second commit's later parts and its third: a family's clause and a condition over its Origin, a signature's
 //   projection, and what a conformance's bodies use owe nothing.
 // - Must not: record or fail; decide by a declaration's kind what a use is (the sites call it).
@@ -89,9 +90,25 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.1 "A definition may assume that ... the Types its Constraints name ... are well-formed": whether the Type at `use` is one that a
+    // function's where clause writes (O-789 (P)), which each call proves (RequireWhereTypes), so that its formation owes nothing there. A
+    // parameter's and a result's Type is no root of the declaration judge (DeclarationTypeRoot); a declaration's own Self owes what its
+    // premises prove (ExtractOriginPremises).
+    private static bool AssumesFormation(Koto use)
+    {
+        var clause = use.Parent;
+        while (clause is ParenthesizedKoto or BinaryKoto { Akind: KotoKind.And })
+        {
+            clause = clause.Parent; // SPEC 8.3.2: a conjunction states both.
+        }
+
+        return clause is IsKoto { Parent: FunctionKoto };
+    }
+
     // Whether every part of `type` has its Origin slots' images, each distinct part read once (a query of visitedParts). One with a slot left
     // open (an omitted Origin that a construction or an annotation binds later, SPEC 10.8, 15.4.4) owes nothing: its atoms are owed where it
-    // is bound (StatesClauses' rule for its clauses).
+    // is bound (StatesClauses' rule for its clauses). A call's written Type argument leaves none open: an Origin that it omits is an inference
+    // variable, whose rows it owes where it is written (FormWrittenClauses).
     private bool SlotsBound(BoundType type)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
@@ -129,33 +146,6 @@ public sealed partial class Binding
         {
             throw new InvalidOperationException($"A pass's declarations ended with {this.earlyEvidence.Count} owed atoms held and its conformances' conditions {(this.publishesConditions is null ? "unpublished" : "published")} (InternalInvariant; PLAN G2242).");
         }
-    }
-
-    // SPEC 15.6.1 "A definition may assume that the Types of its signature (... and `Self`) and the Types its Constraints name ... are
-    // well-formed": whether `type` at `use` is one that the definition assumes, whose rows its premises prove there (ExtractOriginPremises,
-    // AddWherePremises), so that its formation owes nothing: a struct's or enum's own Self within its declaration, and a Type that a
-    // function's where clause writes (O-789 (P)), which each call proves (RequireWhereTypes). A parameter's and a result's Type is no root of
-    // the declaration judge (DeclarationTypeRoot).
-    private bool AssumesFormation(BoundType type, Koto use)
-    {
-        var clause = use.Parent;
-        while (clause is ParenthesizedKoto or BinaryKoto { Akind: KotoKind.And })
-        {
-            clause = clause.Parent; // SPEC 8.3.2: a conjunction states both.
-        }
-
-        if (clause is IsKoto { Parent: FunctionKoto })
-        {
-            return true;
-        }
-
-        var container = use;
-        while (container is not (null or DeclarationContainerKoto))
-        {
-            container = container.Parent;
-        }
-
-        return container is StructKoto or EnumKoto && ReferenceEquals(type.Symbol?.Declaration, container) && ReferenceEquals(type, this.SelfType(type.Symbol!));
     }
 
     // SPEC 15.3.3, 8.6.1 (O-820 (B'), O-833 (A); DECISIONS R7-M460): the column of every declared path of the pass, once its Types and
@@ -406,14 +396,14 @@ public sealed partial class Binding
         => this.FormationDeclaration(owner).Forming is var forming && owner is DeclarationContainerKoto ? forming.FormationEvidence : forming.Relations;
 
     // The parts of `type`, a Type whose formation's evidence `path` or else `owner` publishes, written or inferred at `use` (evidenceParts), but
-    // one that the definition there assumes (AssumesFormation).
+    // where the definition there assumes it (AssumesFormation).
     private void AddEvidenceParts(BoundConformancePath? path, Koto owner, Koto use, BoundType? type)
     {
-        if (type is { StoresOrigin: true })
+        if (type is { StoresOrigin: true } && !AssumesFormation(use))
         {
             foreach (var part in new WellFormedPremises(this, type, default, type, null, null, WellFormedSubject.InferredType, null, use, default).Parts)
             {
-                if (part.StoresOrigin && part.Symbol?.Declaration is DeclarationContainerKoto && this.SlotsBound(part) && !this.AssumesFormation(part, use))
+                if (part.StoresOrigin && part.Symbol?.Declaration is DeclarationContainerKoto && this.SlotsBound(part))
                 {
                     this.evidenceParts.Add((path, owner, use, part));
                 }
@@ -502,7 +492,7 @@ public sealed partial class Binding
     // is published there too (StateEvidence), so the early use owes each path's.
     private List<OriginRelation>? OwedEvidence(BoundType type, Koto use, bool every = false)
     {
-        if (this.publishesConditions == false || !this.UsesEvidence(type) || this.AssumesFormation(type, use))
+        if (this.publishesConditions == false || !this.UsesEvidence(type) || AssumesFormation(use))
         {
             return null;
         }
