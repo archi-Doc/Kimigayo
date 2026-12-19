@@ -428,8 +428,7 @@ public sealed class BoundOrigin
     internal bool IsOwned => this.OwnedType is not null;
 
     // SPEC 15.2.3, Unresolved projections (PLAN G2264): the unresolved projection whose stored Origins this owned atom stands for; null for
-    // every other atom, a Type parameter's and a pair target's included. The premise graph and the rows of a layer that ask a projection's
-    // atom whole read it. Temporary, as those readers, until O-757's 2c makes the atom a Fixed atom of A5's view.
+    // every other atom, a Type parameter's and a pair target's included. The readers that relate such an atom by its parts read it.
     internal BoundType? Projection => this.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } type ? type : null;
 
     // SPEC 15.6.5, 15.3.4 (DECISIONS R7-M363): the declaration whose contract this atom belongs to, set when the atom is created: its

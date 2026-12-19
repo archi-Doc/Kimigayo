@@ -22,6 +22,9 @@ public partial class ResultPremiseTest
 
     private const string FunctionBothResult = "func r(q: ref/i32) -> (Option<T during q>) -> Option<T during q> => $abort(\"no\")\nfunc host(s: ref/i32) -> i32\n";
 
+    // A generic body over a projection (PLAN G2414's B1 rows).
+    private const string Mp = "contract Src\n    associate X\nfunc mp<T>(z: ref/T, q: ref/i32, r: ref/i32) -> ref/i32 during r\n    T is Src\n";
+
     // An enclosing body's local whose value Origin a named nested signature names (BU-56's unannotated class).
     private const string LocalR = "func leak(a: ref/i32) -> i32\n    var arr: Array<ref/i32> = []\n    arr.append(a)\n    let r = arr[0]\n";
 
@@ -123,6 +126,14 @@ public partial class ResultPremiseTest
     [InlineData("uin_okin", "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/(ref/i32 during q)) -> i32\n        let h2 = func [] (r: ref/(ref/i32 during p)) -> Option<ref/(ref/i32 during p)> => Option.Some(r)\n        return 0\n    return 0\n", "")]
     [InlineData("uin_bad", "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/(ref/i32 during q)) -> i32\n        let h2 = func [] (r: ref/i32) -> Option<ref/(ref/i32 during p)> => Option.None\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd ref/(ref/i32 during p)")]
     [InlineData("ufn", "func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/(ref/i32 during q), g: (ref/i32) -> ref/i32 during q) -> Option<ref/(ref/i32 during q)> => Option.Some(p)\n    return 0\n", "")]
+    // PLAN G2414 (the line review's B1; SPEC 15.3.4, 15.6.1): an anonymous function's signature is a nested signature as a Function Type's
+    // is, so its input, a premise there, proves its result's projection (clproj, g2309's g-prown-fix-v; two inputs, clproj2) and a Type
+    // parameter's atom (clbare, refused on dev); an input that states nothing of it proves nothing (clproj_n, clproj2_n).
+    [InlineData("clproj", Mp + "    let u = func [] (p: Option<ref/T.(Src).X during r>) -> Option<ref/T.(Src).X during r> => p@move\n    return r\n", "")]
+    [InlineData("clproj_n", Mp + "    let u = func [] (p: Option<ref/i32 during r>) -> Option<ref/T.(Src).X during r> => .None\n    return r\n", "UnprovenOriginRelation_Kd ref/T.(Src).X during r")]
+    [InlineData("clproj2", Mp + "    let u = func [] (n: i32, p: Option<ref/T.(Src).X during r>) -> Option<ref/T.(Src).X during r> => p@move\n    return r\n", "")]
+    [InlineData("clproj2_n", Mp + "    let u = func [] (n: i32, p: Option<ref/i32 during r>) -> Option<ref/T.(Src).X during r> => .None\n    return r\n", "UnprovenOriginRelation_Kd ref/T.(Src).X during r")]
+    [InlineData("clbare", Mp + "    let u = func [] (p: Option<ref/T during r>) -> Option<ref/T during r> => p@move\n    return r\n", "")]
     public void ANestedResultIsJudgedWhereItIsWritten(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 

@@ -778,8 +778,10 @@ public sealed partial class Binding
                 return binding.types.Rebuild(current, (BoundType[])current.Components, this.Origin(outer, variance), (BoundOrigin[])current.OriginArguments);
             }
 
-            // A complete generic binding and a callable's quantified signature are contracts, not local storage slots.
-            return !current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter
+            // A complete generic binding and a callable's quantified signature are contracts, not local storage slots. A projection is one
+            // atom, which its Origins name (SPEC 8.2.3; PLAN G2414): the local's Type names them as the value does, as the fit, at that
+            // invariant position, makes them equal (15.3.6, 15.6.5).
+            return !current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection
                 ? current : binding.RebuildEachPart(current, variance, ref this);
         }
     }

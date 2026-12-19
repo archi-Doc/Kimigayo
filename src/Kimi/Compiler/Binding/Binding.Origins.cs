@@ -187,7 +187,7 @@ public sealed partial class Binding
     // SPEC 15.2.3, Unresolved projections (PLAN G2264): the one atom for what the unresolved projection `type` stores, whatever that is:
     // O-757 C1's owned atom (OwnedOrigin, keyed by the projection's root). A layer over the projection relates this atom, never the Origins
     // that the projection names: their relations imply the atom's, and neither implication holds in reverse. Any other Type is a broken
-    // contract. Its readers are temporary until O-757's 2c makes it a Fixed atom of A5's view.
+    // contract.
     private BoundOrigin ProjectionAtom(BoundType type)
         => type.Kind == BoundTypeKind.AssociatedProjection && this.OwnedOrigin(type) is { } atom ? atom
             : throw new InvalidOperationException($"`{type}` is no unresolved projection, which alone has an atom for what it stores (InternalInvariant; PLAN G2264).");

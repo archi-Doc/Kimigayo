@@ -94,6 +94,14 @@ internal sealed class OriginProofMetrics
     /// solved), so that a lower floor's case solves are a count (RS-3's lower-floor rows).</summary>
     internal long CaseSolves { get; private set; }
 
+    /// <summary>Gets the value reads (<c>Binding.RegionValue</c>) of a <c>var</c> region whose variable is still open in the running close
+    /// (O-799 (P), M's G2188 rulings 4.3 (6) and 8): zero is the contract, as <c>InTurn</c> reads such a region as its variable.</summary>
+    internal long OpenPassVarReads { get; private set; }
+
+    /// <summary>Gets the members the <c>let</c> closes published (<c>Binding.ClosePending</c>, <c>RemovePublishedMembers</c>; M's G2188 ruling
+    /// 12): one per region, with no walk over the pass's regions.</summary>
+    internal long CloseMembers { get; private set; }
+
     /// <summary>Gets the declaration judge's chain work (<c>TyCtxt.OriginChains.Work</c> of its graphs, PLAN G318): the core's only, as
     /// the minimal-condition rule at a last edge is quadratic in its key's conditions by design (at most 64 binders), as the copy's was.</summary>
     internal long ChainWork { get; private set; }
@@ -183,6 +191,10 @@ internal sealed class OriginProofMetrics
     internal void CandidateStep() => this.CandidateSteps++;
 
     internal void CaseSolve() => this.CaseSolves++;
+
+    internal void OpenPassVarRead() => this.OpenPassVarReads++;
+
+    internal void CloseMember() => this.CloseMembers++;
 
     internal void BinderRow() => this.BinderRows++;
 

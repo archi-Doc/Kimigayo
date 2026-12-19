@@ -148,6 +148,33 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     public void AVarRingThroughContravariantSlotsGrowsLinearly()
         => this.AssertLinearChain([16, 32, 64, 128], static n => VarRing(n, 0, 1));
 
+    // SPEC 15.3.6, 15.4.4, 15.6.1 (the owner's O-799 (P); PLAN G2188): a `let` slot that waits for its body's end, in five forms of size n,
+    // each valid: one waiting slot over a `var` chain of n, n slots each over its own `var`, one slot over a `var` ring of n, n equality
+    // comparisons over one waiting slot (each is decided at the close by one find of its other direction, ComparedRowHolds), and a chain
+    // of n slots, each equal to the one before and bounding a further slot (each reads the waiting slot in one step, WaitingValue). Each
+    // region is published once (CloseMembers), and the steps and region reads grow linearly (n = 16 to 128, asserted).
+    [Theory]
+    [InlineData("chain")]
+    [InlineData("own")]
+    [InlineData("ring")]
+    [InlineData("compared")]
+    [InlineData("equal")]
+    public void AWaitingCloseGrowsLinearly(string form)
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(Waiting(form, n));
+            return (metrics.CandidateSteps, metrics.RegionReads, metrics.CloseMembers, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"{form}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        foreach (var work in new[] { rows.Select(static x => x.CandidateSteps).ToArray(), rows.Select(static x => x.RegionReads).ToArray(), rows.Select(static x => x.CloseMembers).ToArray() })
+        {
+            Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
+        }
+    }
+
     // RS-0b3 (RegionSolution's baseline: the `var` ring at b = 1; DECISIONS R7-M222, PLAN G1584; SPEC 15.2.3, 15.3.6, 8.15.2): the ring
     // above under b = 0 or 1 `owner or ref` binders, Owned judged over z1 alone or over every slot z1 .. z{n-1}. Each size is valid: in
     // each borrow pattern the ring is one outlives variable whose candidate is `static`. A slot's read reads the slots after it in turn.
@@ -1229,8 +1256,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.2.3 (PLAN G2264, its design section 8): a chain of n nested projections `P.(C<ref/i32 during y>).N` ... `.N` below a layer, in
-    // an input, in the result, in a `var` whose omitted layer Origin is a region, whose row is replaced by its parts' rows level by level
-    // (RetainParts), and at a call whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct
+    // an input, in the result, in a `var` whose omitted layer Origin is a region, whose row keeps the atom whole (PLAN G2422), and at a call
+    // whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct
     // projection (OwnedOrigin's one atom per abstract Type, O-757 C1: the projection atoms interned at the program's binders), beside a
     // constant of the callee's own (8, 16, 32); the well-formed parts the same at every size, as a projection is its atom alone and no
     // level's parts are asked (O-757 C1; one per level before); and the rows the same at every size (a level's parts are rows already
@@ -1906,6 +1933,37 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return Called(source, indent, depth);
+    }
+
+    // AWaitingCloseGrowsLinearly's program of `form` at size n: p == y outlives w, q == p.
+    private static string Waiting(string form, int n)
+    {
+        var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+            "func f(p: ref/i32, y: ref/i32, w: ref/i32, q: ref/i32) -> i32\n    origin p outlives y\n    origin y outlives p\n    origin y outlives w\n    origin q outlives p\n    origin p outlives q\n");
+        for (var i = 0; i < (form is "compared" or "equal" ? 1 : n); i++)
+        {
+            source.Append($"    var c{i} = y\n");
+        }
+
+        for (var i = 0; i < (form == "own" ? n : 1); i++)
+        {
+            source.Append($"    let g{i}: Option<C{{x{i}}}> = .None\n        origin x{i}.s outlives c{(form == "chain" ? n - 1 : i)}\n        origin x{i}.s outlives p\n");
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            source.Append(form switch
+            {
+                "chain" => i == 0 ? string.Empty : $"    c{i} = c{i - 1}\n",
+                "own" => $"    c{i} = y\n    let d{i} = func [g{i}@move] (z: ref/i32 during x{i}.s) -> ref/i32 during w => z\n",
+                "ring" => $"    c{i} = c{(i + 1) % n}\n",
+                "compared" => $"    let d{i} = func [] (z: uniq/(ref/i32 during x0.s)) -> i32 => 0\n    let k{i}: (uniq/(ref/i32 during q)) -> i32 = d{i}@move\n",
+                _ => $"    let h{i}: Option<D{{v{i}}}> = .None\n        origin v{i}.s == {(i == 0 ? "x0" : $"v{i - 1}")}.s\n    let k{i}: Option<C{{t{i}}}> = .None\n        origin t{i}.s outlives v{i}.s\n",
+            });
+        }
+
+        return source.Append("    return 0\npublic func main() => ()\n").ToString();
     }
 
     private static OriginProofMetrics CarriedMetrics(string source) => CarriedMetrics(Carried(source));

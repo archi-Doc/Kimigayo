@@ -74,6 +74,7 @@ public sealed partial class Binding
     private void ProduceFailures(BindingMode mode)
     {
         var judged = -1;
+        this.CheckPendingCloses();
         if (mode == BindingMode.Final)
         {
             this.formationCauses.Empty();
