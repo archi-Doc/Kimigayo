@@ -569,7 +569,7 @@ public sealed partial class Binding
         for (var i = set.Start; i < set.Start + set.Count; i++)
         {
             var end = this.keptEnds[i].End;
-            var standing = this.Stands(end, region.Body); // last, so that LeaveOut reads them alone; each part keeps the tie rule's order
+            var standing = this.EachStands(end, region.Body); // last, so that LeaveOut reads them alone; each part keeps the tie rule's order
             if (standing || !this.LeadsUp(end, region, body, borrows))
             {
                 into.Insert(into.Count - (standing ? 0 : stands), new(end, BorrowPattern.None));
@@ -632,6 +632,22 @@ public sealed partial class Binding
     // every rule" as one, a shared raw Borrow's: it is a bound of each region that outlives it (NodeOf) and takes part in its candidate (LeaveOut),
     // "gives itself as a choice", and is no "end of a chain", so no choice of an operand that outlives it (OwnEnds).
     private bool Stands(BoundOrigin origin, ExecutableBody body) => origin.Kind != OriginKind.Intersection && !origin.Exclusive && this.OrderedByBody(origin, body);
+
+    // SPEC 15.3.6: whether `end` stands, or each operand of it does, so that EndsIn asks the exclusion whether it takes part, whole, as a whole
+    // bound is asked: a meet takes none where no operand does (TakesNoPart). It reads Stands, the fact that the exclusion reads
+    // (Candidateless), and decides no choice itself.
+    private bool EachStands(BoundOrigin end, ExecutableBody body)
+    {
+        for (var i = 0; i < end.Operands.Count; i++)
+        {
+            if (!this.Stands(end.Operands[i], body))
+            {
+                return false;
+            }
+        }
+
+        return end.Operands.Count != 0 || this.Stands(end, body);
+    }
 
     // SPEC 15.3.6 ("a meet once for each choice of its operands"; "every variable on that reading cycle ... takes its own candidate, in which a
     // bound that is another of them stays that variable, its candidate not read in turn"), 15.6.5: the ends of `region` in `into` from
