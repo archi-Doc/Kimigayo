@@ -268,11 +268,16 @@ public sealed partial class Binding
                 return ConstraintProof.Proven;
             }
 
-            // SPEC 8.2.3 (Refuted): two Types whose only inputs are Origins have a known structure, which no Origin is part of, so they differ
-            // where their erased forms do. A difference of quantification alone, which no instance's key keeps (SPEC 8.10, 8.13.3), stays Unknown.
-            if ((this.DependentType(subject) || this.DependentType(required)) &&
-                (subject.VariesByInstance || required.VariesByInstance || ReferenceEquals(this.types.Erase(subject), this.types.Erase(required))))
+            if (this.DependentType(subject) || this.DependentType(required))
             {
+                // SPEC 8.2.3 (Refuted): two Types whose only inputs are Origins have a known structure, which no Origin is part of, so the judge
+                // reads them erased, as the Callable arm's signatures are. A difference of quantification alone, which no instance's key keeps
+                // (SPEC 8.10, 8.13.3), stays Unknown.
+                if (!subject.VariesByInstance && !required.VariesByInstance && this.IdentityRefuted(this.types.Erase(subject), this.types.Erase(required), scope, out _))
+                {
+                    return ConstraintProof.Refuted;
+                }
+
                 // G1406-11 C-a (SPEC 8.3.3): a Limited reading is refused; an erroneous class reads its error instead (IdentityProven),
                 // and its answer reads no table (IdentityRead, G1406-60).
                 this.ReadIdentityLimit(null, scope, read);

@@ -1001,6 +1001,22 @@ public class ConditionalConformanceBindingTest
         Assert.Equal(PropertyWitnessKind.StorageCopy, Assert.Single(path.PropertyWitnesses).Kind);
     }
 
+    // SPEC 11.9.2, 8.8.2, 8.2.3: a stored Field's bridge compares the Field's Type and the required one in the conformance scope, each in the
+    // form that its premises give. Another Type, a Type that is no Copy and a scope without the premise stay refused.
+    [Theory]
+    [InlineData("E has get", "T is i32", "T", "T", "clean")]
+    [InlineData("i32 has get", "T is i32", "T", "T", "clean")]
+    [InlineData("E has get", "T is i32", "i32", "T", "clean")]
+    [InlineData("E has get", "T is i32", "T", "i32", "clean")]
+    [InlineData("E has get", "T is i32", "Option<T>", "Option<i32>", "clean")]
+    [InlineData("E has get, set", "T is i32", "T", "T", "clean")]
+    [InlineData("ref/E has get", "T is string", "string", "T", "clean")]
+    [InlineData("E has get", "T is i32", "i64", "T", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("E has get", "T is string", "T", "T", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("i32 has get", "T is Copy", "T", "T", "1*IncompatibleContractImplementation_Kd")]
+    public void AFieldsBridgeReadsBothTypesInThePremisesForm(string requirement, string condition, string associated, string field, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract C\n    associate E\n    property item: " + requirement + "\nstruct S<T>\n    Self is C when " + condition + "\n    associate C.E is " + associated + "\n    public var item: " + field + "\n"));
+
     // SPEC 8.5.1, 8.8.2 (PLAN G695): a Contract clause naming the Contract's Self is read with the path's Self normalized in its
     // conformance scope, as the specification is, so under an identity condition `E is Option<Self>` agrees with
     // `associate K.E is Option<Self>`; Option<i32> does not. `T is Copy` is the control.
