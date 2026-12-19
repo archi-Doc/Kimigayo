@@ -1028,7 +1028,8 @@ public sealed partial class Binding
     // over all its recorded bounds: a CandidateRegion, not a row of the call-fixed column (SourcesAreValue: its value is its call's sources;
     // such a row is never a CandidateRegion today, so the test states RegionValue's arm order), with an answer (NoAnswerYet: RS-4b R3's
     // located Binding-time limit). The one test of that path's readers: RegionValue's gate (its arms apart), the floor fill (CandidateEntries),
-    // PathRegions, ReadEnds, the case-set harvests (RegionValue's, EndCaseSets'), RowBinders and the exclusion's check (LeavesOut).
+    // PathRegions, ReadEnds, the case-set harvests (RegionValue's, and ReadsSetAt's: EndCaseSets', FloorOf's), RowBinders and the exclusion's
+    // check (LeavesOut).
     private bool ReadsVarPath(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
         => !this.SourcesAreValue(origin) && CandidateRegion(origin, region) && !this.NoAnswerYet(origin);
 
@@ -1714,9 +1715,9 @@ public sealed partial class Binding
     // R7-M305, for every reader), or one with no answer yet (RS-4b R3's located Binding-time limit), as RegionValue reads it (R7-M352). The
     // oracle (behind J2's gate, Reads) and PositionValue's parts (ReadPublishedEnd, ReadEntries) read it so. For a row reading its upper
     // bounds, `mates` gets each other member of its case variable whose own fill at `borrows` is this one (ReadsSetAt; SPEC 15.3.6: one
-    // variable, one candidate). The fill is the read of the first of them all in Origin order (CompareOrigins), since a case's set of the members
-    // stands in the order of the read that formed it (CaseMembers): so the row, its entries' order too, is the same whichever member asks. A
-    // row reading its lower bounds has no mates: what a region is told to outlive is its own (ToldEnds).
+    // variable, one candidate). The fill is the read of the first of them, `origin` with them, in Origin order (CompareOrigins), since a set
+    // that is not the whole variable stands in the order of the read that formed it (CaseMembers): so the row, its entries' order too, is the
+    // same whichever member asks. A row reading its lower bounds has no mates: what a region is told to outlive is its own (ToldEnds).
     private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into, List<BoundOrigin> mates)
     {
         var region = this.Region(origin);

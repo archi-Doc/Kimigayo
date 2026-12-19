@@ -38,8 +38,8 @@ namespace Kimi.Compiler;
 // a least case reading its lower bounds, whose value reads Free, and the case-free request keep a row per request; each completed upper
 // case variable's meet written as its members' request rows at the partition's key (EndCaseSets' harvest), the floors (floorRows: (region, least case)
 // to a range of floorBlocks, the reading and the meet; by the same partition rule an upper case variable's floor is filled once per least case
-// and written as the row of each member whose own fill reads that variable there, FloorOf's harvest, a lower one's is its region's own:
-// ToldEnds), StrongestEnd's rows (strongestRows: (region, borrows) to (End, Read)), the
+// and written as the row of each member whose own fill reads that variable there (FloorOf's harvest); a lower floor is its region's own
+// (ToldEnds)), StrongestEnd's rows (strongestRows: (region, borrows) to (End, Read)), the
 // kept walk (Chains: endIndex, endSets, keptEnds), Binders' rows (binderRows, T6: region to its Binders), the body-time entries of the
 // reading-cycle partition (cycleWalk; RS-4b R1), the kept outlives variables (outlivesKept), ValueIn's reads
 // (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased), the published
@@ -107,7 +107,7 @@ public sealed partial class Binding
     // the solver's steps open and remove inside the fill (StrongestEnd's ends, which ToldEnds' floor would be removed with).
     private readonly List<RegionEntry> floorAtoms = new();
 
-    // The regions whose row a floor's fill is (FloorOf's harvest), one range per fill: the region asked and the fill's mates.
+    // The regions whose row a floor's fill is (FloorOf's harvest), one range per fill: the region asked and the fill's mates (CandidateEntries).
     private readonly List<BoundOrigin> floorMembers = new();
 
     // ValueIn's reads (T4), per (Origin, reading body, case): a DAG of regions is read in turn, so an unmemoized reading is exponential
