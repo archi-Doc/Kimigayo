@@ -148,15 +148,15 @@ public sealed partial class MirBorrowsTest
     [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    let t = Tk.init()\n    let c = func [f@ref, s0@uniq, t@move] (e: ref/i32 during w) -> ()\n        s0@follow = f(e)\n        eat(t@move)", "c@move(y@follow@ref)", "let r2 = s0", "r2")] // prm-own
     public void AClosuresEnvironmentKeepsWhatAHandedCallableGives(string premise, string body, string first, string next, string read)
     {
-        Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records(Captured(premise, body, first, $"y@follow = 5\n    {next}\n    return p({read})")));
-        Assert.Equal(string.Empty, Records(Captured(premise, body, first, $"{next}\n    let s = p({read})\n    y@follow = 5\n    return s")));
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records(CapturedHand(premise, body, first, $"y@follow = 5\n    {next}\n    return p({read})")));
+        Assert.Equal(string.Empty, Records(CapturedHand(premise, body, first, $"{next}\n    let s = p({read})\n    y@follow = 5\n    return s")));
     }
 
     // The same for what a held Closure's `uniq` capture refers to (prm-hunq): the write of y before the next read is invalid. Its valid twin is
     // refused too, by false records of f and s0 (PLAN G2622, `hunq-v`), which this invalid half has beside its own.
     [Fact]
     public void AHeldClosuresUniqCaptureKeepsWhatAHandedCallableGives()
-        => Assert.Contains("ComparisonLoanConflict_Kd y@follow = 5", Records(Captured(
+        => Assert.Contains("ComparisonLoanConflict_Kd y@follow = 5", Records(CapturedHand(
             "F is Callable<(ref/i32) -> ref/V>",
             "var s0 = o\n    var c1 = func [f@ref, s0@uniq] " + StoresIn + "s0@follow\n        s0@follow = f(e)\n        return old\n    var c = func [var c1@move] (e: ref/i32 during w) -> ref/V during w => c1(e)",
             "let r = c(y@follow@ref)",
@@ -509,7 +509,7 @@ public sealed partial class MirBorrowsTest
         => $"func see<T>(t: ref/T) -> i32 => 1\nfunc idt<T>(x: ref/T during p) -> ref/T during p => x\n{declarations}" +
             $"func k() -> i32\n    var y: Array<i32> = [7, 8]\n    var z: Array<i32> = [1, 2]\n    var m: i32 = 1\n    let r = g({arguments})\n    {use}\npublic func main() => ()\n";
 
-    private static string Captured(string premise, string body, string first, string rest)
+    private static string CapturedHand(string premise, string body, string first, string rest)
         => "contract Mk<V>\n    func mk(self: ref/Self, e: ref/i32 during q) -> ref/V during q\nstruct Tk\n    public init() => ()\nfunc eat(t: Tk) => ()\n" +
             $"func g<V, F>(f: F, z: ref/i32 during w, o: ref/V during w, y: uniq/i32 during w, p: (ref/V) -> i32) -> i32\n    V is Owned\n    {premise}\n    {body}\n    {first}\n    {rest}\npublic func main() => ()\n";
 }
