@@ -959,6 +959,14 @@ public sealed partial class Binding
         }
     }
 
+    // HeldOpening's Origin of each atom of a meet, at the meet's row.
+    private readonly ref struct HeldOperandImage(ref HeldOpening opening, OriginVariance row) : IOriginImage
+    {
+        private readonly ref HeldOpening opening = ref opening;
+
+        public BoundOrigin Of(BoundOrigin atom) => this.opening.Origin(atom, row);
+    }
+
     // FormBindingTypes' opening of a held value: the open variables the standing `let` positions store (Store; none: the identity), each
     // one region of `construct`, slot -2 on, valued at the variable; each distinct part rebuilt once (Query, its rewrittenParts query); an
     // intersection's operands each so, met again; any other Origin unchanged.
@@ -978,13 +986,8 @@ public sealed partial class Binding
 
             if (origin.Kind == OriginKind.Intersection)
             {
-                var met = this.Origin(origin.Operands[0], row);
-                for (var i = 1; i < origin.Operands.Count; i++)
-                {
-                    met = binding.Meet(met, this.Origin(origin.Operands[i], row));
-                }
-
-                return met;
+                var operands = new HeldOperandImage(ref this, row);
+                return binding.MeetImage(origin, ref operands, out _);
             }
 
             if (!this.variables.Contains(origin))
