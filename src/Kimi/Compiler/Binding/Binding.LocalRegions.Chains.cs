@@ -57,19 +57,14 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 (the invariant row, read from lower bounds: "a lower bound proven to outlive every other lower bound"), 15.8.2 (PLAN G1982):
     // what `region`, a region of `body` without a value, is at an invariant position of `body`'s published result: its strongest end in every
-    // case, the same one with no borrow and with every borrow (StrongestEnd; a case has each end of the smaller ones), where that is an Origin
-    // fixed in `body`; else null. An end is read as what a comparison reads it as (LongerRead) where it is not fixed itself, as a call's region is not.
+    // case, the same one with no borrow and with every borrow (StrongestEnd; a case has each end of the smaller ones), where that is itself an
+    // Origin fixed in `body`. Else null: a strongest end that is another region is the candidate, whatever fixed Origin it outlives in turn, and a
+    // `let` local's region whose declaration fixed no candidate gets none from a later use (15.4.4; FixedWithNoCandidate).
     internal BoundOrigin? PublishedLowerEnd(BoundOrigin region, ExecutableBody body)
     {
-        var at = this.RegionBody(region);
-        if (this.StrongestEnd(region, at, BorrowPattern.None) is not ({ } strongest, { } read) ||
-            !ReferenceEquals(this.StrongestEnd(region, at, this.EveryBorrow(region.Binder!)).End, strongest))
-        {
-            return null;
-        }
-
-        var end = this.ResolveReceiver(this.CompletedOrigin(FixedIn(strongest, body) ? strongest : read));
-        return FixedIn(end, body) ? end : null;
+        var (at, every) = (this.RegionBody(region), this.EveryBorrow(region.Binder!));
+        return !this.FixedWithNoCandidate(region) && this.StrongestEnd(region, at, BorrowPattern.None).End is { } end && FixedIn(end, body) &&
+            ReferenceEquals(this.StrongestEnd(region, at, every).End, end) ? this.ResolveReceiver(this.CompletedOrigin(end)) : null;
     }
 
     // SPEC 15.3.6, 15.6.5, 8.15.2: the ends of `region`, a region variable on the `var` path, in the case whose borrows are `borrows`, appended
