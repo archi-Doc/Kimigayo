@@ -45,11 +45,11 @@ internal enum MonoKind : byte
 /// (SPEC 10.7: a Never-result source fits Function Types of other results; DECISIONS R5-M108).</param>
 internal readonly record struct MonoKey(MonoKind Kind, Instantiation Body, BoundType? Type, BindingSymbol? Symbol, byte Variant, BoundType? Function);
 
-/// <summary>A mono item of the checked set (K package 4.3, KD3): its key; a body item's representative, the first unerased closed
-/// substitution that admitted it, on which its proofs and Types are computed (null for a closed item, whose Types are its own), the MIR
-/// body it replays and the one view of it the representative selects; a type-driven item's representative Type, the first unerased Type
-/// that admitted it; the item that first admitted it (-1 for a root), its depth on that chain and the located site of that admission; and
-/// its targets, a range of the checked set's.</summary>
+/// <summary>A mono item of the checked set (K package 4.3, KD3): its key; a body item's representative, the first closed
+/// substitution that admitted it, at static Origins (TyCtxt.AtStatic), on which its proofs and Types are computed (null for a closed item,
+/// whose Types are its own), the MIR body it replays and the one view of it the representative selects; a type-driven item's
+/// representative Type, the first that admitted it, at static Origins too; the item that first admitted it (-1 for a root), its depth on
+/// that chain and the located site of that admission; and its targets, a range of the checked set's.</summary>
 internal record struct MonoItem
 {
     /// <summary>Gets the key.</summary>

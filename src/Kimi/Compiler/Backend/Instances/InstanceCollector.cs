@@ -9,7 +9,7 @@
 // (PLAN G951 U2-K-b, F18); the root range (Source.Module below it,
 // not a mode), every body of it built before the version's first run (the collector's range within the builder's); TyCtxt (Instantiates, Erase,
 // Answered, Apply, BindingComplete, Implementation, Witness, Comparison, OwnRequirement, Published, Bodyless, Signature,
-// SubstOfClosure, SubstOfItem, Synthesized, Applies, Imports, SignatureSite); MirCases (Views, an item's view for a PairLayer's case,
+// AtStatic, SubstOfClosure, SubstOfItem, Synthesized, Applies, Imports, SignatureSite); MirCases (Views, an item's view for a PairLayer's case,
 // an Adapt's AdaptSource and Operation); MirUses; MirTypes.MayNeedDrop; DropGlue.Destroyed, Level and Parts; AdtDef.FindField; VTableDef;
 // MirProgram.StaticInit; the Target and Need columns of the intrinsic rows; LayoutNeeds; the capability table; the
 // compilation's Layout (Indirect), whose outcomes the collector alone maps (R5-M37).
@@ -66,8 +66,11 @@
 // reads TyCtxt.Apply, the same substitution outside a formation, for code generation and a Type whose cause its site already read (Rest's
 // operand and environment, Agrees' signature under a witness's substitution whose Self the call's composition made, Bodyless's intrinsic
 // row's Type argument, a part of the Item Type its site made).
-// Admission (K 4.6, X19): a new key is admitted once; its representative is the first composed substitution or Type, erased only into the
-// key (KD3). A request of a definition generic in its context whose substitution does not carry the instance it instantiates in
+// Instance (SPEC 8.3.3): every Type and substitution the collector reads is at static Origins (TyCtxt.AtStatic), a body's own before a
+// representative applies, so every instance and representative is, and a question on one (a witness, a projection's binding, a slot's
+// premise) asks no relation of Origins: the definition's check or the use proved those, over regions no instance knows.
+// Admission (K 4.6, X19): a new key is admitted once; its representative is the first composed substitution or Type (KD3). A request of a
+// definition generic in its context whose substitution does not carry the instance it instantiates in
 // (CarriesInstance, the instance of its chain, TyCtxt.Chain, DECISIONS R7-M153: a Closure no instance closed, in its own identity: a
 // generic container's group static, R5-M157, BU-60), OCC-X's refused witness and a requirement call's or requirement Item's witness without
 // a MIR body (Called) are the capability table's gaps (an access of a static of a generic container's group is none: its declaration is,
@@ -206,14 +209,14 @@ internal sealed partial class InstanceCollector
     }
 
     /// <summary>Gets a Type of an item's body in the item's instance (S2-S4 X2), the one instance rule of the collector's edges and layout
-    /// obligations and of code generation (R5 C0b1): the Type itself for a closed item, else its instance under the representative, the
-    /// substitution alone (TyCtxt.Apply; a site reads its cause, In); none for none.</summary>
+    /// obligations and of code generation (R5 C0b1): the Type at static Origins, under the representative for an item that is not closed
+    /// (TyCtxt.Apply; a site reads its cause, In); none for none.</summary>
     /// <param name="item">The item.</param>
     /// <param name="type">A Type of its body; none for a local of no Type (a slot Binding failed, PLAN G1073), which a body of a rejected
     /// program alone has, so code generation, which runs on an accepted one, never meets it.</param>
     /// <returns>The Type in the instance, or null where the substitution does not form it or it has no Type.</returns>
     internal BoundType? TypeOf(int item, BoundType? type)
-        => type is null ? null : this.Set.Items[item].Representative is { } representative ? this.types.Apply(this.types.AtStatic(type), representative).Type : this.types.AtStatic(type);
+        => type is null ? null : this.types.AtStatic(type) is var closed && this.Set.Items[item].Representative is { } representative ? this.types.Apply(closed, representative).Type : closed;
 
     /// <summary>Gets a length of an item's body in the item's instance (SPEC 4.4.1: a Length constant's value), TypeOf's rule for a length:
     /// the length itself for a closed item, else its instance under the representative (TyCtxt.InstanceLength).</summary>
@@ -316,18 +319,23 @@ internal sealed partial class InstanceCollector
         this.LayOutImports();
     }
 
-    // A Type of an item's body in the item's instance read at a site (TyCtxt.Answered, its cause read there, Formed): the Type itself for a
-    // closed item; null where it does not form. SPEC 23.1.2 (rule W, PLAN G1073): a local of no Type (a slot Binding failed, MirLocal) has
-    // no instance and no obligation: none, never substituted; BuildMir collects every validated body at check (SPEC 8.15.3), a rejected
-    // program's included.
+    // A Type of an item's body in the item's instance read at a site (TypeOf's rule by TyCtxt.Answered, its cause read there, Formed); null
+    // where it does not form. SPEC 23.1.2 (rule W, PLAN G1073): a local of no Type (a slot Binding failed, MirLocal) has no instance and no
+    // obligation: none, never substituted; BuildMir collects every validated body at check (SPEC 8.15.3), a rejected program's included.
     private BoundType? In(int item, SourceRef subject, BoundType? type)
     {
-        if (type is null || this.Set.Items[item].Representative is not { } representative)
+        if (type is null)
         {
-            return type is null ? null : this.types.AtStatic(type);
+            return null;
         }
 
-        var (instance, cause) = this.types.Answered(this.types.AtStatic(type), representative);
+        var closed = this.types.AtStatic(type);
+        if (this.Set.Items[item].Representative is not { } representative)
+        {
+            return closed;
+        }
+
+        var (instance, cause) = this.types.Answered(closed, representative);
         return this.Formed(cause, item, subject, subject) ? instance : null;
     }
 

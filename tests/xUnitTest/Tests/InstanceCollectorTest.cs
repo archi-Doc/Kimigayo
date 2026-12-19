@@ -1267,6 +1267,55 @@ public sealed partial class InstanceCollectorTest
         Assert.NotEqual(0, set.Items.Length);
     }
 
+    // SPEC 8.3.3, 6.4.3: a checked program's instance asks no relation of Origins, over a body's region or a virtual's own Origin alike: the
+    // slot of a virtual exists unless its premise is Refuted (the last row: i32 is no reference, so the slot has no body), whatever T's
+    // Origin, also for a root's own struct (fail-before: InternalInvariant_Kd at the creation, but for `T is Copy`).
+    [Theory]
+    [InlineData("T is Copy", "ref/i32 during c", "Fn put [Sv<ref/i32>]")]
+    [InlineData("T is Owned", "ref/i32 during c", "Fn put [Sv<ref/i32>]")]
+    [InlineData("T is ref/i32 during a", "ref/i32 during c", "Fn put [Sv<ref/i32>]")]
+    [InlineData("T is (ref/i32 during a, i32)", "(ref/i32 during c, i32)", "Fn put [Sv<(ref/i32, i32)>]")]
+    [InlineData("T is HasItem\n        T.(HasItem).Item is ref/i32 during a", "(Hs during c)", "Fn put [Sv<Hs>]")]
+    [InlineData("T is i32", "ref/i32 during c", "")]
+    [InlineData("T is ref/i32 during a", "i32", "")]
+    public void AnInstancesSlotIsItsPremisesWhateverItsOrigins(string premise, string argument, string slots)
+    {
+        var (program, set) = Collect("contract HasItem\n    associate Item\nstruct Hs {k}\n    Self is HasItem\n    associate HasItem.Item is ref/i32 during k\n" +
+            "    public init() => ()\nopen struct Sv<T>\n    public init() => ()\n    public virtual func put(self: objref/Self, w: ref/i32 during a) -> i32\n" +
+            $"        {premise}\n        return 3\nfunc make(x: ref/i32 during c)\n    let m = Sv<{argument}>.init()@obj\npublic func main()\n    let y: i32 = 5\n    make(y@ref)\n");
+        Assert.Empty(program.Records(MirRecordClass.Collection));
+        var table = set.Items.ToArray().Single(static x => x.Key.Kind == MonoKind.VTable);
+        Assert.Equal(slots.Length == 0 ? [] : [slots], Targets(program, set, Label(program, table)));
+    }
+
+    // SPEC 8.3.3, 8.6.1, 8.8.2, 8.2.3: the same for what selects a conformance: its condition over a variable's region (owned), a
+    // reference's Type argument that names the conforming Type's Origin, in a Field's Closure (field), and a projection's binding under the
+    // Type's `origin` clause (layout) (fail-before: InternalInvariant_Kd at the call, at the projection's uses). The collector meets no
+    // invalid twin: Binding refuses a relation that the use does not prove (UnprovenConstraint_Kd, UnprovenOriginRelation_Kd).
+    [Theory]
+    [InlineData(
+        "contract Shh\n    func mk(self: ref/Self) -> i32\nstruct Bc<T>\n    public init(v: T) => ()\n    Self is Shh when T is Owned\n" +
+        "        public func mk(self: ref/Self) -> i32 => 8\nfunc via<X>(x: X) -> i32\n    X is Shh\n    return x.mk()\n" +
+        "func owned(p: ref/i32 during static) -> i32\n    var t = p\n    return via(Bc.init(t))\npublic func main() => ()\n",
+        "Fn via [Bc<ref/i32>]", "Fn mk [Bc<ref/i32>]")]
+    [InlineData(
+        "contract Put<E>\n    func put(self: ref/Self, v: E) -> i32\nstruct W {k}\n    Self is Put<ref/i32 during k>\n    public init(p: ref/i32 during k) => ()\n" +
+        "    public func put(self: ref/Self, v: ref/i32 during k) -> i32 => v@follow\nstruct Hk<X, E>\n    X is Put<E>\n    public init() => ()\n" +
+        "    public let call = func [] (x: ref/X, v: E) -> i32 => x.put(v@move)\nfunc field(w: ref/i32 during c) -> i32\n    let k = W.init(w)\n" +
+        "    let h = Hk<W during c, ref/i32 during c>.init()\n    return (h.call)(k@ref, w)\npublic func main() => ()\n",
+        "Closure call [Hk<W, ref/i32>]", "Fn put [W]")]
+    [InlineData(
+        "contract HasItem\n    associate Item\nstruct Ky {c, d}\n    origin c outlives d\n    Self is HasItem\n    associate HasItem.Item is ref/(ref/i32 during c) during d\n" +
+        "    public init() => ()\nfunc eat<Q>(x: Q) => ()\nfunc use<E>(e: ref/E, x: E.(HasItem).Item)\n    E is HasItem\n    eat(x@move)\n" +
+        "func layout(e: ref/Ky {u}, s: ref/(ref/i32 during t) during w)\n    origin u.c == t\n    origin u.d == w\n    use(e, s)\npublic func main() => ()\n",
+        "Fn use [Ky]", "Fn eat [ref/(ref/i32)]")]
+    public void AnInstancesConformanceIsTheUsesWhateverItsOrigins(string source, string item, string target)
+    {
+        var (program, set) = Collect(source);
+        Assert.Empty(program.Records(MirRecordClass.Collection));
+        Assert.Contains(target, Targets(program, set, item));
+    }
+
     // SPEC 23.1.2, 23.1.1 (DECISIONS BU-38): a part Binding rejected is a dependent, never a limit. A program whose instance, composed
     // substitution or bodyless callee's parameter rests on storage Binding rejected keeps exactly its Binding record and gains no generation
     // record (before: the storage-nesting gap at the requesting call, C8d's LegacyRow item InternalInvariant_Kd), and so does a requirement
@@ -3230,6 +3279,7 @@ public sealed partial class InstanceCollectorTest
         {
             FunctionKoto { IsAnonymous: false } named => named.Name,
             PropertyAccessorKoto accessor => ((PropertyKoto)accessor.Parent!).NameKoto.IdentifierName + "." + accessor.AccessorKind,
+            FieldKoto field => field.NameKoto.IdentifierName, // Its initializer's.
             _ => Enclosing(node.Parent!),
         };
 

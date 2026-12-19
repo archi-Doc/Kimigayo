@@ -16,7 +16,7 @@
 // (Report: Applies is undecided where the original's constraint rests on a part Binding rejected, DECISIONS R5-M151).
 // Must not: give a type test or a clone a target (SPEC 13.6.4: a test acquires nothing; code generation numbers the Types of the generated
 // descriptors' chains), a Virtual call or a virtual slot's Item (X5: the receiver's VTable holds the entries); decide applicability
-// (TyCtxt.Applies) or prove on an erased value.
+// (TyCtxt.Applies).
 
 using Kimi.Compiler.Mir;
 
@@ -112,6 +112,7 @@ internal sealed partial class InstanceCollector
     // original, with the layer owning its implementation; null where either is off the Type's base chain or Applies is undecided.
     private bool? Applies(BoundType type, VTableDef table, int slot, out BoundType? layer)
     {
+        type = this.types.AtStatic(type); // A root's receiver names its struct's Origins.
         var original = table.Originals[slot];
         var declaring = Owning(this.types, type, original);
         layer = Owning(this.types, type, table.Implementations[slot]);

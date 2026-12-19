@@ -867,6 +867,23 @@ public sealed partial class TyCtxtTest
         var instances = new List<BoundType>();
         var problems = ErasedStoreProblems(c, instances);
         Assert.True(problems.Count == 0 && instances.Count > 0, $"{instances.Count} instances; {problems.Count} differ:\n{string.Join('\n', problems.Take(20))}");
+        Assert.All(instances, x => Assert.Same(c.Types.Erase(x), c.Types.Erase(c.Types.AtStatic(x))));
+    }
+
+    // SPEC 8.2.3, 8.10, 8.3.3: the static instance makes every Origin static but those a Function Type quantifies, which its identity
+    // compares and Erase does not keep, erases as its Type does, and is its own static instance.
+    [Fact]
+    public void TheStaticInstanceKeepsAQuantifier()
+    {
+        var c = MinimalEmissionTest.Analyze("func f(x: ref/i32 during q, g: (ref/i32) -> i32, h: (ref/i32 during q) -> i32) -> i32 => 0\npublic func main() => ()\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").SymbolOf()!;
+        var types = Enumerable.Range(0, 3).Select(x => c.Types.Signature(function, null, x, out _)!).ToArray();
+        Assert.Equal((BoundOrigin.Static, types[1]), (c.Types.AtStatic(types[0]).Origin, c.Types.AtStatic(types[1])));
+        Assert.Same(c.Types.Erase(types[2]), c.Types.AtStatic(types[2]));
+        Assert.Same(c.Types.Erase(types[1]), c.Types.Erase(types[2]));
+        Assert.All(types, x => Assert.Same(c.Types.AtStatic(x), c.Types.AtStatic(c.Types.AtStatic(x))));
+        Assert.All(types, x => Assert.Same(c.Types.Erase(x), c.Types.Erase(c.Types.AtStatic(x))));
     }
 
     // DECISIONS BU-24 (design-final §15): an instance's stored shapes state no raw Origin, so the property above holds where the erased
