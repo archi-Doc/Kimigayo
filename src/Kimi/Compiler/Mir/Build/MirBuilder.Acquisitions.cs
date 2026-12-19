@@ -158,7 +158,7 @@ internal sealed partial class MirBuilder
 
     // SPEC 13.5.6, 5.4: a reference of a Type to a Place, the one rule of every borrow: of the Place it lends (Lent), in its Type's mode
     // (MirTypes.RefKind; an exclusive reservation, a call's input or an update's destination, is two-phase); none of an Opaque temp.
-    // SPEC 3.4.2, 6.4.5 (DECISIONS R7-M<g2617>): an object borrow lends the object, whichever view of it the reference is. A base view is the
+    // SPEC 3.4.2, 6.4.5 (DECISIONS R7-M459): an object borrow lends the object, whichever view of it the reference is. A base view is the
     // borrow of the whole payload, upcast (SPEC 13.6.1), so its Loan covers the derived Fields that the view's holder reaches.
     private MirRvalue Ref(MirPlace place, BoundType? reference, bool input, Koto node)
     {
