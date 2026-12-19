@@ -257,7 +257,7 @@ func lent<T, E>(t: ref/T during o) -> i32
     return 0
 ```
 
-`Owned` is required by static storage, payload erasure into views, Function Type environment erasure, cyclic-factory payloads ([§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle)), exclusive lending through shared access ([§15.5](#155-exclusive-origins)) and declared Constraints only. It discharges no acquisition, Loan, destruction-order, unsafe or concurrency check. A failed `Owned` proof, also in a Function Type conversion ([§7.7.4](07-functions-and-callable-values.md#774-function-references-and-erasure)), is a Constraint failure ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)), never a Type mismatch or an Origin relation failure.
+`Owned` is required by static storage, payload erasure into views, Function Type environment erasure, cyclic-factory payloads ([§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle)), exclusive lending through shared access ([§15.5](#155-exclusive-origins)), a value taken past a shared layer ([§5.2.3](05-raw-pointers-and-unsafe-memory.md#523-taking-from-raw-places)) and declared Constraints only. It discharges no acquisition, Loan, destruction-order, unsafe or concurrency check. A failed `Owned` proof, also in a Function Type conversion ([§7.7.4](07-functions-and-callable-values.md#774-function-references-and-erasure)), is a Constraint failure ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)), never a Type mismatch or an Origin relation failure.
 
 ```kimi
 func see(r: ref/i32) => ()

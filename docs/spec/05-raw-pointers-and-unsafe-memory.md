@@ -32,7 +32,7 @@ The compiler enforces the safety model that Types and contracts express; unsafe 
 | U5 | Actual access rights: read and write authority, aliasing, exclusivity | [§5.2.1](#521-access-conditions) (conditions 3 and 4), [§5.2.2](#522-borrowing-raw-places) |
 | U6 | Untracked ownership: Take, placement, destruction, release and transfer | [§5.2.3](#523-taking-from-raw-places), [§5.6](#56-raw-storage-operations), [§5.7](#57-owning-raw-layers) |
 | U7 | Untracked dependencies: what is stored in untracked storage, read back from it or reused there | [§5.2.1](#521-access-conditions) (condition 5), [§5.2.2](#522-borrowing-raw-places) |
-| U8 | Safe values formed or given out again: borrows, Slices and owned values | [§5.2.2](#522-borrowing-raw-places), [§5.6](#56-raw-storage-operations) |
+| U8 | Safe values formed or given out again: borrows, Slices and owned values | [§5.2.2](#522-borrowing-raw-places), [§5.2.3](#523-taking-from-raw-places), [§5.6](#56-raw-storage-operations) |
 | U9 | The public contract: the actual dependencies, those of untracked operations included, keep within it | [§5.2.1](#521-access-conditions) |
 | U10 | The facts that an access domain `D` answers for; safe code in `D` answers for them too | [§5.2.1](#521-access-conditions) |
 | U11 | Untracked data races and synchronization | [§22.3.7](22-core-execution-and-foreign-functions.md#2237-data-races) |
@@ -170,7 +170,7 @@ func anchored()
 
 ### 5.2.3. Taking from raw Places
 
-Raw Places offer Take ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)) without state tracking. `(*p)@move` takes the value and leaves the designated Place holding no value; the storage stays live, and `Raw.initialize` may place a value there again. Preventing a later read or a second destruction, also by the original owner, is the author's obligation. `_ = (*p)@move` destroys the value in place, at statement temporary cleanup ([§14.2.4](14-control-flow.md#1424-explicit-discard)): its destruction, its `drop` included, acts on that Place, which then holds no value. Bare acquisition follows [§3.5](03-types-and-values.md#35-copy-and-move).
+Raw Places offer Take ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)) without state tracking. `(*p)@move` takes the value and leaves the designated Place holding no value; the storage stays live, and `Raw.initialize` may place a value there again. Preventing a later read or a second destruction, also by the original owner, is the author's obligation. So is this: a value that the body takes, having reached it from its inputs only past a shared layer ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)) and does not itself destroy, has a Type proven `Owned` ([§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned)) or Copy, whatever write authority an operation contract gives, since safe code may write through an exclusive borrow in any other value and no contract shows what that write reaches. `_ = (*p)@move` destroys the value in place, at statement temporary cleanup ([§14.2.4](14-control-flow.md#1424-explicit-discard)): its destruction, its `drop` included, acts on that Place, which then holds no value. Bare acquisition follows [§3.5](03-types-and-values.md#35-copy-and-move).
 
 ## 5.3. Pointer arithmetic and indexing
 
