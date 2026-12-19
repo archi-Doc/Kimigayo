@@ -1169,8 +1169,9 @@ public sealed partial class Binding
         return members;
     }
 
-    // What the untie test leaves out (Reaches; SPEC 15.6 Holders, 15.6.4): the relations that a Type's well-formedness gives. They say what a
-    // position may keep (the other closures follow them), never that its value is an argument's, which alone ties it.
+    // What the untie test leaves out (Reaches; SPEC 15.6 Holders, 15.6.4): the relations that a Type's well-formedness gives and the equal
+    // Origins of one Type read by its identity (PLAN G2515). They say what a position may keep (the other closures follow them), never that
+    // its value is an argument's, which alone ties it.
     private static OriginPremiseRules TieLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Associated);
 
     // The nodes the premise closure from a node reaches without the edges of `excluded`, once per computation and rule (OriginPremiseClosure.Close's

@@ -180,6 +180,7 @@ public sealed partial class Binding
 
             var nodes = this.RetentionNodes(environment);
             this.ExtractHeldPremises(environment, use.Parent, held);
+            this.AddFormPremises(environment);
             this.AddOwnedParts(environment);
             for (var node = 0; node < environment.Closure.NodeCount; node++)
             {
@@ -891,11 +892,46 @@ public sealed partial class Binding
         }
     }
 
+    // A Type of the instance read in the computation's instantiated view, as the contract's own Types are (TyCtxt.Instance, then CaseType).
+    private BoundType RetentionForm(BoundType type)
+        => this.RetentionType(this.retentionViews.Instantiated.Premises is { } premises && type.HasAbstractPart ? this.CallableContractType(type, premises) : type);
+
+    // SPEC 8.2.3, 15.2.3 (PLAN G2515): an abstract Type to which the instantiated view gives a form is that form, so its owned atom and what
+    // the form stores outlive each other, as a written identity's sides do (IdentityPremises). The contract's positions name the form's
+    // Origins, while an instantiated premise and the law of an unresolved projection (AddProjectionPremises) name the Type's atom. Asked of
+    // each node of the graph once, whichever premise named it and however the view found the form (a written fact, a chain of them, a family,
+    // a selected path); the atoms that a form brings are asked in turn, with their own law. The edges tie nothing (rule Associated, as
+    // AddConstraintPremises' equalities of an identity's images).
+    private void AddFormPremises(OriginPremiseEnvironment environment)
+    {
+        if (this.retentionViews.Instantiated.Premises is not { } premises || !HasTypeIdentity(premises))
+        {
+            return;
+        }
+
+        for (var node = 0; node < environment.Closure.NodeCount; node++)
+        {
+            this.AddProjectionPremises(environment);
+            if (environment.Closure.Origin(node)?.OwnedType is { } type)
+            {
+                var form = this.RetentionForm(type);
+                this.AddMeetPremises(environment, node, form, [], OriginPremiseRule.Associated, premises.Owner); // A Type that is its own form adds no edge.
+                this.AddStoredPremises(environment, form, node, OriginPremiseRule.Associated);
+            }
+        }
+    }
+
     // SPEC 8.2.3, 8.6.1 (design-t 13.3): a Contract argument is invariant, so at a Self with no abstract part the premise's reference and
     // the reference the Self's conformance states are one: the Origins at each same place of the two are related both ways, under `rule`
-    // with the entry's other relations, so the Whole closure, the gate's, joins them and the Own closure does not.
+    // with the entry's other relations, so the Whole closure, the gate's, joins them and the Own closure does not. The two images of a
+    // callee's Type identity are related by the same walk (AddConstraintPremises).
     private void ConformanceArguments(OriginPremiseEnvironment environment, BoundType reference, BoundType conformance, OriginPremiseRule rule)
     {
+        if (reference.IsAbstractType || conformance.IsAbstractType)
+        {
+            return; // An abstract Type has no places: identical projections identify neither subjects nor arguments (SPEC 8.2.3).
+        }
+
         if (reference.Origin is { } a && conformance.Origin is { } b)
         {
             this.AddPremise(environment, a, b, equality: true, rule, BorrowPattern.None);
