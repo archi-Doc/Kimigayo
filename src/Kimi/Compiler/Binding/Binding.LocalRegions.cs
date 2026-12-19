@@ -1209,12 +1209,12 @@ public sealed partial class Binding
     // or a raw anchor of `body`, appended to `into` as Origins with Conditions: the one reading of a covariant position (PublishedEnd), of a region
     // without a candidate (SourcesInCase) and of the covariant half of an invariant position (SourcesOutlive). Each recorded upper bound, whether it
     // took part in a candidate or not, is read through to the Origins that lead there, whatever the kind of the region between; a `let` region with a
-    // candidate is that candidate (15.6.5), and a pending slot is no end, as the chain read has it. Beside them stands what each region on the way
-    // publishes where the Closure takes an argument (TakesArgument): an argument that outlives it comes out below it, and no bound of the body says
-    // so. A region that nothing enters counts for its bounds alone, so a candidate that only its lower bounds give (b of `t.s >= b`) is no source of
-    // its own. `region` itself, read from its lower bounds in the case `borrows`, is its candidate, which every value there outlives; it stands as
-    // itself where it has lower bounds and no candidate, or a candidate in another case alone (the located limit; the owner's O-726 (A)). Each region
-    // is read once per joined Condition.
+    // candidate is that candidate (15.6.5), a raw anchor is an end beside what leads to it, and a pending slot is none, as the chain read has them.
+    // Beside them stands what each region on the way publishes where the Closure takes an argument (TakesArgument): an argument that outlives it
+    // comes out below it, and no bound of the body says so. A region that nothing enters counts for its bounds alone, so a candidate that only its
+    // lower bounds give (b of `t.s >= b`) is no source of its own. `region` itself, read from its lower bounds in the case `borrows`, is its
+    // candidate, which every value there outlives; it stands as itself where it has lower bounds and no candidate, or a candidate in another case
+    // alone (the located limit; the owner's O-726 (A)). Each region is read once per joined Condition.
     private void SourcesAbove(BoundOrigin region, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
         var (start, held) = (into.Count, this.limitedRead); // an argument's region with no end is the limit at its own position
@@ -1237,7 +1237,7 @@ public sealed partial class Binding
                 }
                 else if (FollowedIn(entry.Origin, body))
                 {
-                    into[i] = default;
+                    into[i] = entry.Origin.Kind == OriginKind.Inference ? default : entry;
                     if (!read.Add(entry))
                     {
                         continue;
