@@ -603,30 +603,50 @@ public sealed partial class Binding
     }
 
     // What a call of a named callee holds beside its operands, by index from 0 until none is left: its declaring, conforming and result Types,
-    // its requirement's Contract and its virtual slot's Type, then its Type arguments, each with the callee's own slot it stands at (null: a
-    // length's or a container's). A value call holds none: its callee's Type is a node's.
-    private static bool CallPart(CallPlan call, int index, out BoundType? part, out BindingSymbol? slot)
+    // its requirement's Contract and its virtual slot's Type; then, for each reader (the callee, and the parameter of each default the call
+    // omits and so evaluates, MirBuilder.Defaults), each argument the call binds with the slot it stands at (null: a length's): its Type
+    // arguments at the callee's own slots, its declaring Type's at that Type's. A value call holds none: its callee's Type is a node's, and
+    // it omits no default.
+    private static bool CallPart(CallPlan call, int index, out BoundType? part, out BindingSymbol? reader, out BindingSymbol? slot)
     {
         const int Types = 5;
-        var argument = index - Types;
-        (part, slot) = (null, null);
-        if (call.Kind == CalleeKind.Value || argument >= call.TypeArguments.Length)
+        (part, reader, slot) = (null, null, null);
+        if (call.Kind == CalleeKind.Value)
         {
             return false;
         }
 
-        part = index switch
+        if (index < Types)
         {
-            0 => call.DeclaringType,
-            1 => call.ConformingType,
-            2 => call.ReturnType,
-            3 => call.RequirementContract?.Type,
-            4 => call.VirtualSlotType,
-            _ => call.TypeArguments[argument],
-        };
-        if (argument >= 0 && CallOwnSlots(call.Target.Declaration) is var own && argument < own.Count && HirTables.Symbol(own[argument]) is { Kind: not BindingSymbolKind.LengthParameter } symbol)
+            part = index switch
+            {
+                0 => call.DeclaringType,
+                1 => call.ConformingType,
+                2 => call.ReturnType,
+                3 => call.RequirementContract?.Type,
+                _ => call.VirtualSlotType,
+            };
+            return true;
+        }
+
+        index -= Types;
+        var (own, arguments) = (call.TypeArguments.Length, call.TypeArguments.Length + (call.DeclaringType?.Components.Count ?? 0));
+        if (index >= arguments * (call.DefaultArguments.Length + 1))
         {
-            slot = symbol;
+            return false;
+        }
+
+        reader = index < arguments ? call.Target : call.DefaultArguments[(index / arguments) - 1].Parameter;
+        index %= arguments;
+        if (index >= own)
+        {
+            part = call.DeclaringType!.Components[index - own];
+            slot = DeclaredSlot(call.DeclaringType, index - own);
+        }
+        else
+        {
+            part = call.TypeArguments[index];
+            slot = CallOwnSlots(call.Target.Declaration) is var slots && index < slots.Count && HirTables.Symbol(slots[index]) is { Kind: not BindingSymbolKind.LengthParameter } symbol ? symbol : null;
         }
 
         return true;
@@ -1094,14 +1114,14 @@ public sealed partial class Binding
         }
     }
 
-    // A call's Types, and its arguments at the callee's own slots (CallPart).
+    // A call's Types, and the arguments it binds at the slots its callee and the defaults it omits read (CallPart).
     private void WalkSplits(CallPlan call, in SplitUse use)
     {
-        for (var i = 0; CallPart(call, i, out var part, out var slot); i++)
+        for (var i = 0; CallPart(call, i, out var part, out var reader, out var slot); i++)
         {
             if (part is not null && slot is not null)
             {
-                this.LimitSplit(part, call.Target, slot, use);
+                this.LimitSplit(part, reader!, slot, use);
             }
 
             this.WalkSplits(part, use);
@@ -1120,9 +1140,9 @@ public sealed partial class Binding
     // SPEC 8.1.1, 8.15.1 (PLAN G2158 N-narrow): whether a declaration reads its slot's split, a pair slot or a plain one: whether a Type it
     // keeps (HoldsSlotSplit) holds the slot's target, an application or family of its binder, its original annotated with an Origin or the pair's
     // `o`, or hands the slot whole to a slot of a declaration that reads it. Its Types are its header's: a signature with its completed
-    // Origins and its defaults, Fields, payloads, its base and parents, clauses, associated bindings and its members' headers. A default is
-    // read as its caller reads it: a call that omits it evaluates a copy under its own substitution (SPEC 7.2.3, MirBuilder.Defaults). A body
-    // is an instance of its own, whose key states each case's split, and is checked over its own binder in every case.
+    // Origins, Fields, payloads, its base and parents, clauses, associated bindings and its members' headers. A default is a declaration of its
+    // own here, its parameter: the call that omits it reads it, evaluating a copy under its own substitution (SPEC 7.2.3, MirBuilder.Defaults).
+    // A body is an instance of its own, whose key states each case's split, and is checked over its own binder in every case.
     // The least fixed point, memoized per pass, each declaration walked once a query: what a query asked already answers false so far. A
     // reader makes every declaration open above it one, so a query that ends false met none and all it asked are false; a query that ends
     // true keeps its readers alone, since another answer may rest on a declaration still open.
@@ -1139,7 +1159,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var reads = (this.slotSplitHeader ??= new(this)).Reads(declaration.Declaration, slot);
+        var reads = (this.slotSplitHeader ??= new(this)).Reads(declaration.Kind == BindingSymbolKind.Parameter ? DefaultDecl.Of(declaration).Expression : declaration.Declaration, slot);
         if (reads)
         {
             this.slotSplitReads.Add((declaration, slot), true);
@@ -1196,12 +1216,20 @@ public sealed partial class Binding
     private bool HoldsSlotSplit(BoundType? part, BindingSymbol? declaration, BindingSymbol? passed, BindingSymbol slot)
         => part is not null && passed is not null && IsWhole(part, slot) ? this.ReadsSlotSplit(declaration!, passed) : this.HoldsSlotSplit(part, slot);
 
-    // A call of a node of the header, in a default (CallPart).
+    // A call in a default (CallPart); a default it omits of a function local to that default reads the slot itself.
     private bool HoldsSlotSplit(CallPlan call, BindingSymbol slot)
     {
-        for (var i = 0; CallPart(call, i, out var part, out var passed); i++)
+        for (var i = 0; CallPart(call, i, out var part, out var reader, out var passed); i++)
         {
-            if (this.HoldsSlotSplit(part, call.Target, passed, slot))
+            if (this.HoldsSlotSplit(part, reader, passed, slot))
+            {
+                return true;
+            }
+        }
+
+        foreach (ref readonly var omitted in call.DefaultArguments)
+        {
+            if (call.Kind != CalleeKind.Value && this.ReadsSlotSplit(omitted.Parameter, slot))
             {
                 return true;
             }
@@ -1276,11 +1304,11 @@ public sealed partial class Binding
     // LimitSplits' use: the node that holds a Type or a call, and the premise scope it is judged in.
     private readonly record struct SplitUse(Koto Node, BindingScope Scope);
 
-    // ReadsSlotSplit's walk over a declaration's syntax but its bodies, reading what Binding kept: a written Type's Type at the node that
-    // forms it, which covers its syntax (FormedTypeRows); a clause as bound; a declaration's symbol Type (a Field's, a function's result) and
-    // a function's parameters; each call of a node (CallPlan.Of), whose solved arguments no node's Type states. Every other node is entered,
-    // whatever Type completes it (an enum Case, its payloads and a conditional conformance complete with a placeholder), and so is a
-    // default's expression with its locals. A nested Type declaration has a fact of its own; a body (a function's, a Closure's, an
+    // ReadsSlotSplit's walk over a declaration's syntax but its bodies and defaults, or over a default's expression, reading what Binding
+    // kept: a written Type's Type at the node that forms it, which covers its syntax (FormedTypeRows); a clause as bound; a declaration's
+    // symbol Type (a Field's, a function's result) and a function's parameters; each call of a node (CallPlan.Of), whose solved arguments no
+    // node's Type states. Every other node is entered, whatever Type completes it (an enum Case, its payloads and a conditional conformance
+    // complete with a placeholder). A nested Type declaration and a default have a fact of their own; a body (a function's, a Closure's, an
     // accessor's, a Property's initializer) is an instance of its own.
     private sealed class SlotSplitHeader(Binding binding) : KotoVisitor
     {
@@ -1290,7 +1318,7 @@ public sealed partial class Binding
 
         public override void Visit(Koto node)
         {
-            if (this.reads || node is GenericParameterKoto || IsBody(node) || (node is DeclarationContainerKoto && !ReferenceEquals(node, this.declaration)))
+            if (this.reads || (!ReferenceEquals(node, this.declaration) && (node is GenericParameterKoto or DeclarationContainerKoto || IsBody(node))))
             {
                 return;
             }
@@ -1325,9 +1353,11 @@ public sealed partial class Binding
             return reads;
         }
 
+        // A body, or a default, which the call that omits it reads.
         private static bool IsBody(Koto node) => node.Parent switch
         {
-            FunctionKoto function => ReferenceEquals(node, function.Body) || ReferenceEquals(node, function.ExpressionBody) || ReferenceEquals(node, function.BaseInitializer),
+            FunctionKoto function => ReferenceEquals(node, function.Body) || ReferenceEquals(node, function.ExpressionBody) || ReferenceEquals(node, function.BaseInitializer) ||
+                KotoHelper.IsParameterDefault(function, node),
             PropertyAccessorKoto accessor => ReferenceEquals(node, accessor.Body),
             PropertyKoto property => ReferenceEquals(node, property.InitializerKoto),
             _ => false,
