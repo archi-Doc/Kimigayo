@@ -64,22 +64,22 @@ public sealed partial class Binding
                 continue;
             }
 
-            var bound = declaration.Forming.Replacements.ContainsKey(pending);
-            if (!bound || declaration.Forming.Replacements.ContainsKey(this.ResolveOrigin(pending, declaration)))
+            if (this.SolvedBound(pending, declaration) is { } solved)
             {
-                if (IsWithin(pending.Binder!, local.InitializerKoto!) && ReferenceEquals(this.OpenInitializer(pending, obligation.Use), local))
+                declaration.Forming.Replacements[pending] = solved;
+            }
+            else if (IsWithin(pending.Binder!, local.InitializerKoto!) && ReferenceEquals(this.OpenInitializer(pending, obligation.Use), local))
+            {
+                var region = this.LocalRegionSlot(local, slot--, this.RowOf(type, pending));
+                declaration.Forming.Replacements[pending] = region;
+                if (!IsMutableDeclaration(local))
                 {
-                    var region = this.LocalRegionSlot(local, slot--, this.RowOf(type, pending));
-                    declaration.Forming.Replacements[pending] = region;
-                    if (!IsMutableDeclaration(local))
-                    {
-                        this.PublishRegionValue(region, null, local);
-                    }
+                    this.PublishRegionValue(region, null, local);
                 }
-                else if (!bound)
-                {
-                    continue;
-                }
+            }
+            else if (!declaration.Forming.Replacements.ContainsKey(pending))
+            {
+                continue;
             }
 
             this.obligationSet.Remove(new(obligation));
@@ -95,6 +95,38 @@ public sealed partial class Binding
         }
 
         return this.RewriteOrigins(type, declaration);
+    }
+
+    // SPEC 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"; a bound that names the variable itself is
+    // none): the candidate of `variable`, which an initializer omits: the meet of each Origin that its bounds lead to through the other Origins
+    // the initializer omits, none of which it names; null where it has no bound or its bounds lead to no other Origin. So ResolveOrigin ends at
+    // it, where a substitution that led back to its variable had no end (PLAN G2654). Each Origin is read once.
+    private BoundOrigin? SolvedBound(BoundOrigin variable, OriginDeclaration declaration)
+    {
+        var (work, solved) = (this.regionWork, default(BoundOrigin));
+        work.Clear();
+        this.regionVisited.Clear();
+        this.regionVisited.Add(variable);
+        work.Add(variable);
+        for (var i = 0; i < work.Count; i++)
+        {
+            if (declaration.Substitution(work[i]) is not { } bound)
+            {
+                solved = i == 0 ? null : this.Meet(solved ?? BoundOrigin.Static, work[i]);
+                continue;
+            }
+
+            for (var k = 0; k < (bound.Kind == OriginKind.Intersection ? bound.Operands.Count : 1); k++)
+            {
+                var atom = bound.Kind == OriginKind.Intersection ? bound.Operands[k] : bound;
+                if (this.regionVisited.Add(atom))
+                {
+                    work.Add(atom);
+                }
+            }
+        }
+
+        return solved;
     }
 
     // SPEC 15.3.6, 15.4.4: every Origin the local's Type omits is a region slot of `owner`, `let` or `var` alike (Bind), numbered after the

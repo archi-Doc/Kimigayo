@@ -32,6 +32,16 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
         "    origin c outlives b\n    let h0 = C.init(g@move)\n    let h: C{x} = h0@move\n        CLAUSES\n    let local: i32 = 5\n    return h.call(local@ref)\n" +
         "public func main() => ()\n";
 
+    // A list node, two nodes that each omit their argument's Origin, y's Borrow in the inner one.
+    private const string Node = "func see<T>(t: ref/T) => ()\nstruct B<T>\n    public let p: Option<obj/B<T>>\n    public let q: T\n    public init(p: Option<obj/B<T>>, q: T)\n" +
+        "        self.p = p@move\n        self.q = q@move\npublic func main()\n    let x: i32 = 7\n    var y: i32 = 7\n" +
+        "    let a = B<ref/i32>.init(.Some(B<ref/i32>.init(.None, y@ref)@obj), x@ref)\n";
+
+    // Three structs that hold their argument behind `obj/`, so at an invariant position.
+    private const string CyclicObject = "func see<T>(t: ref/T) => ()\nstruct B<T>\n    public let q: T\n    public init(q: T) => self.q = q@move\n" +
+        "struct A<T>\n    public let b: obj/B<T>\n    public init(b: obj/B<T>) => self.b = b@move\n" +
+        "struct C<T>\n    public let a: obj/A<T>\n    public let b: obj/B<T>\n    public init(a: obj/A<T>, b: obj/B<T>)\n        self.a = a@move\n        self.b = b@move\n";
+
     // A Closure appends a call-local borrow to the `var` capture of a local whose element Origin has no candidate.
     private const string Capture = "func leak() -> i32\n    LOCAL\n    var f = func [var arr@move] () -> i32\n        let local: i32 = 1\n        STORE\n        return 0\n" +
         "    return f@uniq()\npublic func main() => ()\n";
@@ -233,6 +243,22 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
         var verified = c.Bind().IsComplete && c.Binding.CheckStartup(OutputKind.Application).IsComplete && c.Analyze() is { IsVerified: true, ErrorCount: 0 };
         Assert.True(verified, MinimalEmissionTest.Describe(c));
     }
+
+    // SPEC 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"; PLAN G2654): the Origins that an initializer
+    // omits bound each other at an invariant position, so each is the meet of their other bounds, here x's Borrow, whose Loan the local then holds;
+    // the proof of a meet that named its own variable had no end. Each program has the records `code` names.
+    [Theory]
+    [InlineData(Node + "    see(a@ref)\n    y = 8\n", null)]
+    [InlineData(Node + "    y = 8\n    see(a@ref)\n", "ComparisonLoanConflict_Kd")]
+    [InlineData(CyclicObject + "public func main()\n    var x: i32 = 7\n    let a = A<ref/i32>.init(B<ref/i32>.init(x@ref)@obj)\n    see(a@ref)\n    x = 8\n", null)]
+    [InlineData(CyclicObject + "public func main()\n    var x: i32 = 7\n    let a = A<ref/i32>.init(B<ref/i32>.init(x@ref)@obj)\n    x = 8\n    see(a@ref)\n", "ComparisonLoanConflict_Kd")]
+    [InlineData(CyclicObject + "public func main()\n    let x: i32 = 7\n    var y: i32 = 7\n    let a = C<ref/i32>.init(A<ref/i32>.init(B<ref/i32>.init(x@ref)@obj)@obj, B<ref/i32>.init(y@ref)@obj)\n    y = 8\n    see(a@ref)\n",
+        "ComparisonLoanConflict_Kd")]
+    [InlineData("struct A<T>\n    public let next: Option<obj/B<T>>\n    public init(next: Option<obj/B<T>>) => self.next = next@move\n" +
+        "struct B<T>\n    public let prev: Option<obj/A<T>>\n    public let q: T\n    public init(prev: Option<obj/A<T>>, q: T)\n        self.prev = prev@move\n        self.q = q@move\n" +
+        "public func main()\n    let x: i32 = 7\n    let a = A<ref/i32>.init(.Some(B<ref/i32>.init(.None, x@ref)@obj))\n", null)]
+    public void OmittedOriginsThatBoundEachOtherAreSolvedAsOne(string source, string? code)
+        => Assert.Equal(code is null ? [] : [code], DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code));
 
     // SPEC 15.3.6, 15.4.4, 15.6.5 (BU's review of 2a0-3b, B1; PLAN G225; DECISIONS R4-M112, BU-28): a call-local borrow stored through a
     // `var` capture of a `let` local's region (an initializer qualifier's slot, a written slot bound only to itself, a store through a
