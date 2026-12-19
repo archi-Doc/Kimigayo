@@ -106,14 +106,18 @@ fn describe @70
   _0: i32 return @73
   _1: objref/Lamp arg self @71
   _2: i32 temp @75
-  _3: objref/Device temp @77
+  _3: objref/Lamp temp @77
+  _4: objref/Device temp @77
   bb0:
       StorageLive(_2) @75
       StorageLive(_3) @77
-    * _3 = &(*_1).base1: objref/Device @77
-      _2 = describe(move _3) -> bb1 @75
+    * _3 = &(*_1): objref/Lamp @77
+      StorageLive(_4) @77
+      _4 = move _3 as objref/Device (Upcast) proven @77
+      _2 = describe(move _4) -> bb1 @75
   bb1:
       _0 = Add(move _2, const 1_i32) @74
+      StorageDead(_4) @77
       StorageDead(_3) @77
       StorageDead(_2) @75
       StorageDead(_1) @71

@@ -154,6 +154,7 @@ public sealed partial class Binding
 
             foreach (var fact in environment.DirectFacts)
             {
+                // In the original's own Origins: no slot is selected yet, and the header's Types are matched by structure, Origins excluded.
                 var bound = this.StoredConstraint(fact, selection.DeclaringType);
                 // Closed propositions are obligations, not assumptions (SPEC 8.3.3); one on Contract arguments reads an input (ReadsInput).
                 if (!bound.HasUnresolved && bound.Kind != ConstraintKind.Error && bound.ReadsInput)
@@ -476,10 +477,24 @@ public sealed partial class Binding
         // ResetPass owns this shared environment. Resetting premises would also erase the body's facts.
         premises.Constraints = bodyScope.Constraints ??= new();
         Koto? resting = null;
-        this.InheritVirtualConstraints(function, this.scopes[slot.Original], slot, premises, ref resting);
-        if (HirTables.Symbol(slot.Original)!.ConditionalDeclaration is { } block)
+        var (count, names) = (InputOriginCount(slot.Original), HirTables.Symbol(slot.Original)!.Schema?.Origins.Count ?? 0);
+        var inputs = this.originScratch.Rent(count);
+        var binders = this.originScratch.Rent(names);
+        try
         {
-            this.InheritVirtualConstraints(function, this.scopes[block], slot, premises, ref resting);
+            // The premises are the original's contract in the override's terms, as its Types are (InheritOrigins).
+            this.InheritOrigins(function, slot.Original, binders.AsSpan(0, names), inputs.AsSpan(0, count));
+            var inherited = new CallSubstitution(slot.Original, [], origins: binders.AsSpan(0, names)) { Declaring = slot.DeclaringType, Images = inputs.AsSpan(0, count) };
+            this.InheritVirtualConstraints(function, this.scopes[slot.Original], inherited, premises, ref resting);
+            if (HirTables.Symbol(slot.Original)!.ConditionalDeclaration is { } block)
+            {
+                this.InheritVirtualConstraints(function, this.scopes[block], inherited, premises, ref resting);
+            }
+        }
+        finally
+        {
+            this.originScratch.Return(binders, clearArray: true);
+            this.originScratch.Return(inputs, clearArray: true);
         }
 
         // G2196 (JudgeFacts' rule): the override's record rests on the first resting premise's part only when no inherited premise of
@@ -494,7 +509,7 @@ public sealed partial class Binding
 
     // `resting`: the missing-information part the first premise failing on one rests on (FindConformanceDiagnosticCause; the proof runs
     // in no judgment frame, so the cause channel names none), held by the caller across both sources.
-    private void InheritVirtualConstraints(FunctionKoto function, BindingScope source, VirtualSlot slot, BindingScope premises, ref Koto? resting)
+    private void InheritVirtualConstraints(FunctionKoto function, BindingScope source, in CallSubstitution inherited, BindingScope premises, ref Koto? resting)
     {
         if (source.Constraints is not { } environment)
         {
@@ -503,7 +518,7 @@ public sealed partial class Binding
 
         foreach (var fact in environment.DirectFacts)
         {
-            var bound = this.StoredConstraint(fact, slot.DeclaringType);
+            var bound = this.SubstituteConstraint(fact, inherited);
             // SPEC 6.4.3: a substituted premise Refuted or Error for the derived Type makes the override one declaration error at the
             // override (the slot never exists for that Type; the owner's O-370); it supplies no evidence. The body's Binding-time records
             // stand (SPEC 23.1.2); a rejected definition publishes no body (DECISIONS R4-M18). R7-C3 (F's C2 rulings 313, 271 (1), 255):
