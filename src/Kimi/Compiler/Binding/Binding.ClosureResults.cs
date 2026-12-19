@@ -74,9 +74,10 @@ public sealed partial class Binding
     // whole or as a meet's operand, as the position reads it (ResultReading), in first-occurrence order, with what the result publishes for
     // it at every position, by the variance of its occurrences in the whole Type (OccurrenceVariance):
     // - contravariant alone: the fixed Origin with no premise (FixedResultOrigin);
-    // - invariant, where the body proves it to outlive a fixed or finite Origin: its strongest lower end where that is fixed (15.3.6's
-    //   invariant row, read from its lower bounds; PublishedLowerEnd), else that Origin, since no Origin outside the body is its candidate;
-    // - any other: an Origin parameter of the signature, which each call solves.
+    // - invariant: its strongest lower end where that is fixed (15.3.6's invariant row, read from its lower bounds; PublishedLowerEnd), else that
+    //   Origin. Temporary for a region with no fixed or finite lower end, which is the next row's: until PLAN G2664 lands, what a callee writes
+    //   through such a value is lost at its caller, so no argument but one at `static` may reach it (removal: PLAN G1982);
+    // - covariant: an Origin parameter of the signature, which each call solves.
     // The fixed Origin with no premise that another Closure's result published, named by a value of this one, stays itself, and is as much
     // an Origin of this inferred result (15.8.2; BoundClosure.Fixes).
     // It visits the parts that PublishedParts publishes, each distinct one once per query.
@@ -122,7 +123,7 @@ public sealed partial class Binding
                     plan.ResultRegions.Add(this.OccurrenceVariance(root, node, null, this) switch
                     {
                         OriginVariance.Contravariant => new(region, this.FixedResultOrigin(function), -1),
-                        OriginVariance.Invariant when this.PublishedLowerEnd(region, body) is (var end, true) => new(region, end ?? this.FixedResultOrigin(function), -1),
+                        OriginVariance.Invariant => new(region, this.PublishedLowerEnd(region, body) ?? this.FixedResultOrigin(function), -1),
                         _ => new(region, null, plan.ResultRegions.Count),
                     });
                 }
