@@ -10343,6 +10343,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     carrier-node edge reads.
   - No writer test is added: the positions exist for every part met, and the existing fills (the erased writers' ReachedNode edges,
     rule 3's fills) decide what fills them.
+  - **Amended by R7-M455:** an associated projection with Origin arguments is a part with a node of its own, beside the carriers.
   - What fills it (F2's revision, C-386): at a position the hold as before (rule A's hold walk). At a part that is no position (a
     by-value input's part, a `let` capture) its own value is the callee's and is not written, so only rule 3's fill reaches what it
     hides (`storageHidden`, `HiddenFills`: each raw source but the output keeps its own value where HoldsRaw, BU-66); rule A never
@@ -10365,6 +10366,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `HiddenFills` reads `Filled`, and `WrittenThrough` reads `HiddenWritableBelow` for "writes what T hides"; "one predicate" is
     superseded for `Writes`, which reads `HiddenWritable` for what T hides and BU-1's fresh value (`FreshBelow`) for a value of T
     (BU-231). PLAN G993 closes with BU-231.
+  - **Superseded in one sentence by R7-M452:** a Copy abstract part hides no storage that a call may write; the half on a writer of a projection's base stands.
 - **BU-226 Member lookup is the path walk's member step: the role's namespace, SPEC 9.2's Enum Case row, 9.6's role-compatible
   layer and 9.5's stop at every stage (PLAN G632)** (2026-11-18; Front, Binding; Major; R7-N1 c-a: c1 9df423746, behaviour-preserving,
   and c2 8bb4df4b8, records and support moved by code; design review REVISE (B1), re-check ACCEPT WITH CONDITIONS; implementation
@@ -12173,6 +12175,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     rounds); an early Unknown left unmemoized by its value alone (it loses g464's and c1fi's rest, whose Unknowns read no program
     path); a new dependence constant (the erasure's Owned owner would read the forgotten work as final); re-judging at the final pass
     (a late correction).
+  - **Amended by R7-M454:** an applied associated Type among a nested signature's inputs is owed by each use of the declaration.
 - **BU-261 G941 (B2): Binding marks the layers of a `let` environment binding of a Closure call's receiver referent
   (`OwnLayer.Let`) at the receiver key it publishes (`TyCtxt.ReceiverKey`)** (2026-11-25; the Front's producer, implemented in the
   Middle's G941 unit 1, Q-789, D-1292; design `artifacts\units\g941\design.md` Revision 1 R1.3 and the reviews `review-design-f.md`,
@@ -34877,7 +34880,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     layer reached through no shared layer (`RetentionAtom.Lent`: its AtomNode) and each result carrier reached through no shared layer
     (its ReachedNode) outlives each fixed writable atom of each input the record's Result keeps (every input without a record), at
     AddErasedRelations' writable ends (AtomNode where writable, a carrier's ReachedNode where its hidden storage is written). A shared
-    input has no writable atom, so it lends nothing.
+    input has no writable atom, so it lends nothing. **Amended by R7-M455:** the node of each part that the storage walk of the result meets lends too.
   - **The meet (c1b, C-2's attacker; M 12-18 00:57, 01:32).** A composed value's part meets a lent place by one member, `StandsIn`
     (`Binding.Retention.Handed.cs`), which reads the referent's own `Parts` walk (no second walk): a part held by value (`Parts`
     reads 0) meets; a part past a layer is another storage (a nested exclusive layer has its own lent place, a shared one has none, a
@@ -35029,7 +35032,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Rejected:** the producer inside `AddConstraintPremises`, beside the identity facts: it walks every enclosing scope with one Subst, and 15.5's
     fact does not ask it. **Rejected:** a second loop in the retention (the measured form of 12-18): two copies of one rule.
   - **Open:** a nested function reads the where clauses of its enclosing signatures still as `Input`, as on dev, so there they tie a result
-    (`g2479/review/p/tn-w-i`; PLAN G2495). A conformance does not prove the where Types of its implementation (`ContractRelations.Owe`; PLAN G2485, `g2479/owe.md`), a leak of its own. `ag-fval-li` and `ag-hand-li`, the
+    (`g2479/review/p/tn-w-i`; PLAN G2495). A conformance does not prove the where Types of its implementation (`ContractRelations.Owe`; PLAN G2485, `g2479/owe.md`; closed by R7-M462), a leak of its own. `ag-fval-li` and `ag-hand-li`, the
     same Item as a Function value or handed on, stay accepted with `ag-item-li`.
 - **R7-M438 What is written into a lent storage stands in that storage, whatever Type the lender gives it** (Back; PLAN G2464, G2484;
   class 1, native use after free on dev; an acceptance mover, invalid accepted to rejected, with named valid ones; Q-1338, D-1993, W-605; 9461dc919 and
@@ -35342,6 +35345,77 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     - a clause in `Parts` per further position (a Tuple, an array, a payload): one more case of an open family, when `Holdings` already publishes the position;
     - reading each holder's content outside the layer's visit: a Tuple between the holder and the layer is keyed without the holder too, so the second holder's Tuple would still not be entered.
   - **Open:** G2472's 5.7 question ("of any Type") is not this unit's.
+- **R7-M450 A handed callable's record is read in its caller's scope** (Middle, 2026-12-19; PLAN G2606; class 1, native on dev; Q-1352, D-1997, W-607)
+  - **Rule (SPEC 8.2.3, 8.15.1; the Front's review agrees, `artifacts/units/premise-scope/review.md`):** a premise of a scope is asked only of a Type written in that scope's terms: a declared Type in its declaration's scope, before the substitution; its image in the scope that wrote the arguments. A substitution is applied once, to the declared Type, by the maker of the image; no reading applies one.
+  - **Reason.** A container's `T` is one Type in all its members, so no Type says whose terms it is in; only the use that forms the instance does. In `S<B>.h(.., p)`, called by a member of S<T>, h's `T.Item is i32` is true of B and says nothing of the caller's `T.Item`. The record of p, read under h's premises, said that nothing behind it is written, and safe code read a freed Array (`id-nat-i`, 91 for 7 at O0 and O2).
+  - **Owners.** `TyCtxt.InstanceScope` for the scope of a contract's instance, carried by the view in the record's key and by nothing else; `RecordOf` hands it to its three producers. `StorageInstance`, `ItemType` and whoever takes a requirement's declared part for the image (PLAN G2602, after this).
+  - **Removes:** `definition` from the path of a record (`ContractRetains`, `Record`, `RecordFrame`, `InstanceRetention`, `ErasedRetention`): a second source of the scope that no key held. The handing callee chooses Origins alone (`Host`).
+  - **Rejected:** one member that answers for a Type alone (`T` is the same Type in both members; `AdmittedScope` guesses from the lexical scope); a clause for Copy, or for a container's own `T`, at the reader.
+  - **Order.** G2602 lands after this: alone it accepts `id-im-b-i` (h's `T is B`), which dev ends in InternalInvariant_Kd.
+  - **Open, by reading only:** a pair layer of an instance is read in the visible callee's scope (Binding.OriginPremises.cs, the readers of `environment.At`, and `StoredMeetAt(image, from)`). Five programs reach the place and get the right verdict (`scope/p/pk-*`); no wrong one is known.
+- **R7-M451 A callee's Type identity is one Type in the caller's view** (Middle, 2026-12-19; Q-1352; PLAN G2515, G2516; class 1; D-1997, W-607)
+  - **Rule (SPEC 8.2.3, 15.6.4):** the two images of a substituted identity, read in the instantiated view (`RetentionForm`), have equal Origins at each same place (`AddConstraintPremises`, `ConformanceArguments`); an abstract Type has no places, since identical projections identify no arguments.
+  - An owned atom whose Type has a form in that view is related to the form (`AddFormPremises`), asked of each node, so no list of facts is read. A former of Types below the signature (G2447 c2) names the atom of what it forms.
+  - Both relations are of rule `Associated`, as the Types that a where clause names (R7-M435): they say what a position may keep, never that its value is an argument's, so the untie test (`TieLeavesOut`) leaves them out and every tie is as before (`ut-pj-i` refused, `c-opt-t`, `c-arr-t` accepted). When PLAN G2587 deletes the untie, this bullet goes with it.
+  - **Rejected:** forming the images in place of the atoms, or dropping the meets (opens five programs of 15.2.3's law); a walk over the caller's facts (misses families); entering the relations under rule `Identity`, with the untie test following them (opens `ut-pj-i`, `ut-two-i`; native 77 for 5) or leaving the whole rule out (refuses `acc-opt-v`, `c-opt-t`, `c-arr-t`, whose written twins are accepted).
+  - **Valid programs lost (class 3; the owner's O-985 (A)):** a Tuple where the argument names one place's Origin and another place could hold it, as its written twin on dev (`gv-mx-ex`, `go-mix-nc`, `o-mx2-t`).
+    Six more (the owner's O-992 (A); PLAN G2639): a callee states `I.Item is ref/i32 during a` and is handed the same `I.Item` for another parameter (`g2447/p/mk-itm-h-{hs,s,t}-t-1-v-{bnd,fun}`,
+    smallest `g2515/mk18/p/or-gen-v`); the call with its Types written out is refused on dev as well (`or-fill-v`).
+    And a requirement's `T is (X, ..)` with X abstract and not Copy at a generic caller, the value gone before the write (the same answer; eight programs, `g2515/nc/p/nc-base-v`).
+- **R7-M452 A call writes nothing behind a part that the use's premises make Copy** (Middle, 2026-12-19; Q-1352; PLAN G2560; class 3; D-1997, W-607)
+  - **Rule (SPEC 3.5, 15.6.4 route 2):** route 2 writes storage behind an abstract part "since its binding may hold an exclusive reference with Origins of its own". In a Copy value every exclusive layer lies below a shared borrow, through which nothing is written, or past a raw layer, which adds no reach (5.2.1); a struct that stores `uniq`, `Loan<uniq/T>` or `raw/T during self` is not Copy (3.5.2, 15.3.5, 5.7). So a Copy part hides no storage that a call may write. The part's own slot stays a position and keeps what is written there.
+  - **Owner:** the storage walk (`StorageWalk`, `CopyPart`), the one place that meets the part itself. Its evidence is the part's premise rows (`FirstRows`, `RowsRefine`): an abstract Type is Copy only by a premise (R7-M224), so no Type is formed, no record added, and a limited reading leaves the part as it was. The premise is asked in the scope that wrote the part (R7-M450), so a callable has one verdict where it is called and where it is handed.
+  - **Supersedes one sentence of BU-225:** "It applies two dev readings at by-value parts (the Middle's N6): route 2 for a Copy abstract Type, ...". That half was dev's reading, and BU-225 gives no SPEC reason for it; the other half (a writer of a projection's base) stands. Two expected rows of G963 move with it: the declared record of a by-value Copy `T.Box` (none: its slot is the callee's own copy; `uniq/T.Box` keeps `own {0 Content, 1 Value}`) and `projRawArgCopyFnBad` (accepted).
+  - **Rejected:** the condition at `AddErasedRelations` (an atom holds the carrier alone: opens `cp-pj-i`, `cp-pjt-i`, `cp-fld-i`); `ProveCopy` as the evidence (forms the part, `AnalysisLimit_Kd` on `limit`, `limit-n`); the callee's scope in `Retains` (called and handed differ: `slot-own-v`, `slot-call-v`); the handing callee's scope in a handed record (opens `sc-fv-i`, `sc-rq-i`, `sc-pj-i`, `sc-im-i`).
+- **R7-M454 The domain of an applied associated Type is a relation of the signature that writes it** (Back, 2026-12-19; PLAN G2498, G2583, G2585, G2586 close; class 1, native use after free on dev; an
+  acceptance mover; the owner's O-951 (A), 「使う側がいつも条件を確かめる」; amends R4-M137 and BU-260 for projections; 2f47d33eb, 0525f71e9) SPEC 8.5.4, 15.3.4, 15.3.6, 15.6.1, 15.6.4.
+  - **Rule.** `StateDomains` (Binding.OriginDeclarations.cs) forms the relation once, beside the signature's clauses (`OriginDeclaration.Relations`, flag `Domain`), from the inputs, the assumed result and the where
+    clause's Types. Every reader of a clause then has it: the body assumes it; a call, a Function Item's value call and its comparison, a conformance, an override and a nested signature owe it; a record keeps by it.
+  - **Why.** A substitution can bind the application to a Type that names none of its Origins (`View(a, b) is i32`). A use that reads the condition from the instantiated Type sees nothing, and the
+    program reads freed storage (91 for 7). No other part of a Type loses its condition so: a borrow layer, a declared Type's clauses and a Field's published conditions stay visible.
+  - **A nested signature's inputs count as outside it:** each use proves the condition, wherever the application stands among them, and the body assumes it. Its result keeps the strict rule of R4-M162. A Field or a Case
+    payload publishes such an application as its Type's formation. `NestedPart` and `CountsOutside` are the one position rule; `ClauseObligationPart` asks it where a body writes such a Type (a local's Type, a Closure's
+    inputs and result), so a condition on a per-call Origin must follow from the inputs that quantify it.
+  - **One premise rule, `OriginPremiseRule.Domain`** (a new member; `PremiseRule` gives it in every walk: own, enclosing, a Type's formation). The untie (`TieLeavesOut`) and SPEC 15.5's fact (`LendingLeavesOut`)
+    leave it out; every other reader follows it. Why one: two walks gave it two rules, and 21 invalid programs opened. **Temporary:** Domain leaves `LendingLeavesOut` when PLAN G2431 lands (`lv-dom-v`, valid, waits).
+  - **A call's solve** reads the relation as an input's well-formedness, not as a clause: as a clause it shortened an invariant Constraint argument and lost `w-marks2-ov`.
+  - **A Function Item's Type states no clause:** its function's relations are owed at each call and each comparison.
+  - **Rejected.** Each reader reads the written Type beside the instantiated one: G2583's, G2585's and G2586's prototypes did so for the retention closure, the walk and three consumers; together they closed 54 of the 69
+    invalid route programs (this rule 65; the other four are valid by O-967 (N)), and G2586's lost 35 valid ones, since a consumer asked the clause of a solution that was not made for it. Owing it only where the
+    declaration hands the callable out (two verdicts for one contract, `q-take-v` and `q-taket`). A flag that tells the enclosing walk whose computation it serves. Reading the domain in 15.5 as a clause now (opens `lk-*-d-i`, G2490).
+  - **Price (the owner's answer to `artifacts/units/g2485/owner-q-price-ja.md`, O-986 (A)):** 15 programs, each written by the unit or its reviews, that declare a callable no call could validly use; each has a way out, in most a written `origin q outlives w`.
+    **And one shape more (the owner's O-994, found by K's newer-program run and `artifacts/units/g2242/c2/from-w607.md` (j)):** a conformance that states the application in a Function Type, `Self is Mark<(X.(KV).View(q, w)) -> i32>`, without the
+    condition in its Type (`artifacts/units/b-w606/s607/p/mg-refn-{call,form,only,res}-v`, UnprovenOriginRelation_Kd 16:13). By 8.6.1 the condition is the conformance's. Way out: `origin q outlives w` in the Type (`mg-refn-*-out-v`). PLAN G2242's second commit gives it back.
+- **R7-M462 A conformance proves the Types that its implementation's where clause names** (Back, 2026-12-18; PLAN G2485 closes; class 1; 4ac9acde2) SPEC 8.6.3, 15.3.7. `ContractRelations.Owe` judges them as
+  the implementation's inputs, before its result (`ComparisonFailureKind.WhereType`, a new member). A comparison at a conformance reads the Constraints of the conformance's own scope, so a `when` proves them. A call and a Function
+  Item proved them already (`RequireWhereTypes`).
+- **R7-M463 The call solve asks each operand of a meet once** (Back, 2026-12-19; PLAN G2485, G2624; behaviour-preserving; ec613a686) SPEC 15.2.2, 15.6.1. `Conditional`'s question, a value read in the fixed point against the meet
+  so far (both joins), is asked by the meet's operands at the use, each request once per solve (`OriginInference.Proofs`), as `ProvesByParts` asks it. **Why:** asked whole, each reading's new meet became a node of the session's graph
+  and its operands were asked again (`s-call` d128: 457 s). **Rejected:** a domain row as a Bound (loses `w-marks2-ov`, or a polarity switch); meeting only the unproven operands (changes the solution's spelling).
+- **R7-M455 What an associated projection hides is storage of its own** (Back, 2026-12-19; PLAN G2484's projection half; Q-1364; class 1, native
+  use after free on dev; an acceptance mover, invalid accepted to rejected, with two named valid ones; M's review ACCEPT,
+  `artifacts/units/g2484r/review-m/review-r2.md`) SPEC 15.2.3 (Unresolved projections), 15.6.4 route 2. Amends R4-M52 as amended, R4-M154
+  (Revision 3), BU-225 and R7-M429.
+  - **Rule.** A use's binding of `F.Pl(a, q)` names Origins of OwnedOrigins(F), a and q. So the storage that `F.Pl(a, q)` hides has one node
+    (`ReachedNode`), apart from F's: it may hold what the parts of its subject and Contract reference hide (`Input`) and a value of each Origin
+    argument, per-call ones included (`Input` in an erased callee's computation, whose implementation writes there; `Handed` in a visible
+    contract's, where the gate alone follows it, since a visible body writes there only through a callable it is handed). F's own hidden storage
+    gains nothing. `HiddenParts` is the one walk that says which parts have a node: a carrier, or an associated projection with Origin arguments.
+  - **Two readers.** The Abstract positions (`AbstractPositions`) and what a handed callable's result lends (`LendRelations`, through
+    `HiddenNodes`) name the node wherever the storage walk meets the projection: its own position, a Tuple, an Option, a Field, a payload, a
+    nested struct, a base, a Closure's capture.
+  - **`LendRelations` returns on a record that is a Limit:** it states no row, and the contract is that limit (`Compose`).
+  - **Rejected.** Positions for erased writers only (c1: the erased mode chose, and a visible forwarder stayed open). The Origin arguments related
+    to F's node (r1a: F's own storage then kept them, four valid programs were lost, and a Field was missed). The node without
+    `LendRelations` (lead n: storage lent as the projection stayed open, `lr-*`, 6 natives).
+  - **Moves (Q13), on c1058ab64:** of 672 programs (`g2484r/land/cells-672.tsv`) 74 invalid ones closed, 50 of which print freed memory (91) on dev 566f2013d at O0 and
+    O2; none opened, no valid one lost. Added records on refused programs: `pop-it-i`, `pop-ql-i` (right), `q3-od-v`, `q3-oth-v` (PLAN G419's).
+  - **Price (the owner's O-987 (A)).** `pr-var-v` and `pr-nil-v` (`g2484r/r2/p/`), valid by O-957 (K): a projection made from shared borrows alone is reached for reads
+    only, and A5 still writes what it hides (PLAN G419). Dev already refuses the same contract in its other spellings (`pr-fix-v`, `pr-fxn-v`, `pr-nvs-v`).
+    **And one shape more (the owner's O-993, found by W-606's sweep; six programs, `artifacts/units/g2515/review/p/x-s{2,4,8}-fa-{rq,vr}-wrt-v`, twins `g2484r/six/`):** a projection with an Origin argument that a premise gives a Tuple with an
+    abstract Copy Type, lent by `uniq` to an erased callee. Nothing may be written behind a Copy part (15.6.4 route 2), but `CopyPart` (R7-M452, PLAN G2560) asks the part's own Copy row alone; PLAN G2642 repairs it.
+  - **Generator row (the owner's O-929 (5)):** `g2484r/r2/gen.py`, shape x writer x {I, V, another Origin} (128), with `gen2.py` (24).
+  - **Open.** c2 (PLAN G2484). A premise that gives the projection an exclusive Type: `idn-p-i`, `idq-pos-i` (PLAN G2521).
 - **R7-M456 The functions declared in an executable body bind after the publication: first the root ones, then the nested ones** (Q-1365,
   D-2001, 2026-12-19; Front, Binding; PLAN G2437, G2496; class 1, four native leaks closed; `artifacts/units/g2437/design.md` 2b; amends R7-M432
   and BU-264) SPEC 6.1.1, 8.2.1, 15.3.2, 15.3.4, 22.4.1.
