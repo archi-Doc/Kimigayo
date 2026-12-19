@@ -536,8 +536,8 @@ public sealed partial class Binding
     // (WeakestCases, Weakest) only where that is its value in every case containing it (OneValueAbove) and the weakest values are one
     // Origin (SameIn; a third Origin is not searched for, PLAN G1801 (15)); such a Value is Exact, the region's value in every case that
     // has the slot. Where they provably differ over fixed
-    // atoms, or a value there has no end the position can name (ValueAt), no single published Origin is
-    // exact (Differs): the read is dev's reading, and LocalRegions.Types' ResolveAt makes a slot's
+    // atoms, or a value there has no end the position can name (ValueAt) or does not outlive a bound that its reading left out
+    // (OutlivesOpenMeets), no single published Origin is exact (Differs): the read is dev's reading, and LocalRegions.Types' ResolveAt makes a slot's
     // whole Origin the located limit there (RegionLimit) until a published Type carries per-case Origins (O-653 (C)). `origin` is a region
     // of `body` or a meet a published slot names regions inside (LocalRegions.Types' MeetAt; K's (a) within O-656 (A), PLAN G1801 (14)),
     // read the same way over its parts: its value in a case is its operands' meet there (SPEC 15.3.6), a fixed operand as itself, and it
@@ -621,9 +621,9 @@ public sealed partial class Binding
                     this.limitedRead = null;
                     var (value, one) = Weakest(reads[k].Case);
                     var above = value is null && Above(reads[k].Case, start);
-                    if (this.limitedRead is not null)
+                    if (this.limitedRead is not null || !this.OutlivesOpenMeets(origin, reads[k].Case, body))
                     {
-                        return (ValueIn(null), false, true); // a weakest case whose value has no end the position can name (ValueAt)
+                        return (ValueIn(null), false, true); // a weakest case whose value has no end the position can name (ValueAt), or a bound left out
                     }
 
                     if (above)
