@@ -668,6 +668,25 @@ public class ConformanceConditionTest
         }
     }
 
+    // A handed conformance's Self takes no Type from the where clause's premises: K's Self stores `ref/T during static`, which g's clause names too,
+    // so g assumes that T's Origins outlive static (SPEC 15.6.1; O-789 (P)) and its result may be c's borrow (`g2242/c2/r3c/p/{j1-ref,j5-two}-i`).
+    [Theory]
+    [InlineData("one", "", "", "", "    func mk(x: E) -> E\n")]
+    [InlineData("beside another", "U, ", "    U is Sh\n", "Sv<ref/(ref/i32 during q) during static>, ", "")]
+    public void AHandedSelfLeavesTheWhereClausesPremises(string form, string parameter, string clause, string argument, string member)
+    {
+        foreach (var (end, records) in new[] { ("    let s = r@follow\n    c@follow = 5\n", string.Empty), ("    c@follow = 5\n    let s = r@follow\n", "ComparisonLoanConflict_Kd c@follow = 5") })
+        {
+            var source =
+                $"contract Mark<E>\n{member}struct Wk<V>\n    Self is Mark<V>\n    public let v: Option<V>\n    public func mk(x: V) -> V => x@move\n" +
+                "contract Sh\n    associate I\n    func sh(x: Self.I) -> Self.I\nstruct Sv<V>\n    Self is Sh\n    associate Sh.I is V\n    public let v: Option<V>\n    public func sh(x: V) -> V => x@move\n" +
+                $"func g<T, {parameter}K>(t: ref/T) -> ref/i32 during static\n{clause}    K is Mark<ref/T during static>\n    return $abort(\"x\")\n" +
+                "func u(c: uniq/i32 during q) -> i32\n    origin q outlives static\n    let b = c@follow@ref\n" +
+                $"    let r = g<ref/i32 during q, {argument}Wk<ref/(ref/i32 during q) during static>>(b@ref)\n{end}    return s\npublic func main() => ()\n";
+            Assert.Equal((form, records), (form, MirBorrowsTest.Records(source)));
+        }
+    }
+
     // A written Type argument that omits an Origin owes what it needs where it is written, over the Origins that the call infers, so an ordinary
     // one is accepted (SPEC 10.8, 15.4.4; `g2242/c2/r3/p/x*-v`), whether a value gives them or nothing does.
     [Theory]
