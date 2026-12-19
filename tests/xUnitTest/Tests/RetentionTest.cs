@@ -1472,6 +1472,65 @@ public sealed partial class RetentionTest
         Assert.Equal([expected], ValueCalls(c).Concat(Calls(c, "g")));
     }
 
+    // SPEC 15.6.4, 15.2.3 (PLAN G2411): an abstract part, a projection included, is an occurrence of its owned atom, which the
+    // premises relate. Behind a borrow, written by the Type or by a Field alone, an rc payload's included: `Owned` (stated, implied by a
+    // Contract, or a projection's by its base) makes it one of `static`, and a Type's well-formedness one above `s`. By value it is a source
+    // of it there, but not an Owned one (O-907). None where no premise relates it, where no Type it may be states an Origin (8.2.3, 8.7.4, 8.7.5)
+    // and inside a callable's signature. Fail-before on 58e8f2c98: no row named input 0.
+    [Theory]
+    [InlineData("b: ref/U", "", "result {1 Value}")]
+    [InlineData("b: ref/U", "U is Owned", "result {0 Content, 1 Value}")]
+    [InlineData("b: ref/U", "U is Own", "result {0 Content, 1 Value}")]
+    [InlineData("b: ref/(Option<U>, i32)", "U is Owned", "result {0 Content, 1 Value}")]
+    [InlineData("b: ref/C.(K).Item", "C is K", "result {1 Value}")]
+    [InlineData("b: ref/C.(K).Item", "C is K\n    C.(K).Item is Owned", "result {0 Content, 1 Value}")]
+    [InlineData("b: ref/C.(K).Item", "C is K\n    C is Owned", "result {0 Content, 1 Value}")]
+    [InlineData("b: ref/C.(K).Item", "C is K\n    C.(K).Item is PrimitiveInteger", "result {1 Value}")] // what makes the projection Origin-free says nothing of C
+    [InlineData("b: R<U> during l", "", "result {1 Value}")]
+    [InlineData("b: R<U> during l", "U is Owned", "result {0 Content, 1 Value}")]
+    [InlineData("b: R<ref/i32 during static> during l", "", "result {0 Content, 1 Value}")] // its instance, also before
+    [InlineData("b: rc/(N<U> during l)", "", "result {1 Value}")]
+    [InlineData("b: rc/(N<U> during l)", "U is Owned", "result {0 Content, 1 Value}")]
+    [InlineData("b: ref/U, w: Option<R<U> during s>", "", "result {2 Value}")]
+    [InlineData("b: ref/U, w: Option<R<U> during s>", "origin s outlives q", "result {0 Content, 1 Value, 2 Value}")]
+    [InlineData("b: U, w: Option<R<U> during s>", "origin s outlives q", "result {0 Value, 1 Value, 2 Value}")]
+    [InlineData("b: U", "U is Owned", "result {1 Value}")]
+    [InlineData("b: ref/U", "U is PrimitiveInteger", "result {1 Value}")]
+    [InlineData("b: ref/U", "U is Position", "result {1 Value}")]
+    [InlineData("b: ref/U", "U is PositionRange", "result {1 Value}")]
+    [InlineData("b: ref/U", "U is Option<i64>\n    U is Owned", "result {1 Value}")]
+    [InlineData("b: ref/U", "U is Option<C>\n    C is Owned", "result {0 Content, 1 Value}")]
+    [InlineData("b: ref/((U) -> ())", "U is Owned", "result {1 Value}")]
+    public void AnAbstractPartIsAnOccurrenceOfItsOwnedOrigins(string inputs, string clauses, string expected)
+        => Assert.Equal(expected, Declared(
+            Bind("struct R<T> {b}\n    public let d: ref/T during b\nstruct N<T> {b}\n    public let h: Option<R<T> during b>\ncontract K\n    associate Item\ncontract Own\n    Self is Owned\n" +
+                $"func g<U, C>({inputs}, x: ref/i32 during q) -> ref/i32 during q\n{(clauses.Length == 0 ? string.Empty : $"    {clauses}\n")}    return x\n"),
+            "g"));
+
+    // The same at a call (SPEC 15.6.4, the instantiated signature): an abstract part that the instance brings is what the scope that wrote it
+    // states, whatever the callee states: at a direct call, at a function's call of itself, at a requirement on an abstract Self and in a
+    // method whose clause states it of its struct's parameter; a Closure's captures and a Function Item are no other case. One that the
+    // writer identifies with a constructed Type is walked as that Type (8.2.3; the last two). The twins state nothing, or a closed Contract. Fail-before on 58e8f2c98: each row with `Owned` lacked input 0's Content.
+    [Theory]
+    [InlineData("func g<V>(b: ref/V, x: ref/i32 during p)\n    V is Owned\n    _ = rd(b, x)", "result {0 Content, 1 Value}")]
+    [InlineData("func g<V>(b: ref/V, x: ref/i32 during p)\n    _ = rd(b, x)", "result {1 Value}")]
+    [InlineData("func g<U, V>(b: ref/U, x: ref/i32 during q, v: ref/V) -> ref/i32 during q\n    V is Owned\n    return g<V, i32>(v, x, 0@ref)", "result {0 Content, 1 Value}", "g")]
+    [InlineData("func g<U, V>(b: ref/U, x: ref/i32 during q, v: ref/V) -> ref/i32 during q\n    return g<V, i32>(v, x, 0@ref)", "result {1 Value}", "g")]
+    [InlineData("func g<H, V>(h: ref/H, b: ref/V, x: ref/i32 during p)\n    H is Rq\n    V is Owned\n    _ = h.rq(b, x)", "result {1 Content, 2 Value}", "rq")]
+    [InlineData("func g<H, V>(h: ref/H, b: ref/V, x: ref/i32 during p)\n    H is Rq\n    _ = h.rq(b, x)", "result {2 Value}", "rq")]
+    [InlineData("struct S<V>\n    public func g<H>(self: ref/Self, h: ref/H, b: ref/V, x: ref/i32 during p)\n        H is Rq\n        V is Owned\n        _ = h.rq(b, x)", "result {1 Content, 2 Value}", "rq")]
+    [InlineData("struct S<V>\n    public func g<H>(self: ref/Self, h: ref/H, b: ref/V, x: ref/i32 during p)\n        H is Rq\n        V is PrimitiveInteger\n        _ = h.rq(b, x)", "result {2 Value}", "rq")]
+    [InlineData("func g<V>(b: ref/V, x: ref/i32 during p)\n    V is Owned\n    let f = rd<V>\n    _ = f(b, x)", "result {0 Content, 1 Value}")]
+    [InlineData("func g<V>(z: V, x: ref/i32 during p)\n    V is Owned\n    let c = func [z@ref] (y: ref/i32 during p) -> ref/i32 during p => y\n    _ = c(x)", "result {0 Content, 1 Value}")]
+    [InlineData("func g<V>(z: V, x: ref/i32 during p)\n    let c = func [z@ref] (y: ref/i32 during p) -> ref/i32 during p => y\n    _ = c(x)", "result {1 Value}")]
+    [InlineData("func g<V, W>(z: V, x: ref/i32 during p)\n    V is (W, i32)\n    W is PrimitiveInteger\n    V is Owned\n    let c = func [z@ref] (y: ref/i32 during p) -> ref/i32 during p => y\n    _ = c(x)", "result {1 Value}")]
+    [InlineData("func g<V>(z: V, x: ref/i32 during p, t: ref/i32 during b, s: ref/i32 during a)\n    V is (ref/i32 during a, ref/i32 during b)\n    origin a outlives p\n    let c = func [z@ref] (y: ref/i32 during p) -> ref/i32 during p => y\n    _ = c(x)", "result {0 Content, 1 Value}")]
+    public void ACallsAbstractPartIsWhatItsWriterStates(string source, string expected, string callee = "rd")
+    {
+        var c = Bind($"contract Rq\n    func rq<U>(self: ref/Self, b: ref/U, x: ref/i32 during q) -> ref/i32 during q\nfunc rd<U>(b: ref/U, x: ref/i32 during q) -> ref/i32 during q => x\n{source}\n");
+        Assert.Equal([expected], ValueCalls(c).Concat(Calls(c, callee)));
+    }
+
     // The same for SPEC 15.5's fact (TyCtxt.SharedLending, the rows below): the clause makes `self`, past its shared layer, the input that the
     // result's exclusive position may borrow from. Fail-before on b4641cfdf: the where Type gave no row.
     [Theory]
@@ -1746,6 +1805,19 @@ public sealed partial class RetentionTest
             "    public init(t: uniq/(ref/i32 during a) during a) => self.t = t@move\n    public func put(self: uniq/Self, v: ref/i32 during a) => self.t@follow = v\n" +
             "func eat<T>(t: T) => ()\nfunc mk<D>(x: ref/i32 during a, d: ref/D) -> D.(HasItem).Item\n    D is HasItem\n    D.(HasItem).Item is Sk during a\n    return $abort(\"x\")\n" +
             "func use<E>(x: ref/i32 during b, m: uniq/Array<i32> during b, d: ref/E)\n    E is HasItem\n    E.(HasItem).Item is Sk during b\n    var s: Sk during b = mk(x, d)\n    s.put(m[0]@ref)\n    eat(s@move)\n";
+        Assert.Equal("CallActivationConflict_Kd m.append(7)", MirBorrowsTest.Records($"{Program}    m.append(7)\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}public func main() => ()\n"));
+    }
+
+    // The same for an abstract part (PLAN G2411): what `D` may be is kept (StatesOrigins) and ties nothing, whatever an identity of its
+    // projection relates, so the borrow of `m[0]` stays (refused before this rule too; accepted where an owned atom's occurrence ties).
+    [Fact]
+    public void AnAbstractPartTiesNothing()
+    {
+        const string Program = "contract HasItem\n    associate Item\nstruct Sk {a}\n    public var t: uniq/(ref/i32 during a) during a\n" +
+            "    public init(t: uniq/(ref/i32 during a) during a) => self.t = t@move\n    public func put(self: uniq/Self, v: ref/i32 during a) => self.t@follow = v\n" +
+            "func eat<T>(t: T) => ()\nfunc mk<D>(d: ref/D, n: i32) -> Sk during a\n    D is HasItem\n    D.(HasItem).Item is Sk during a\n    return $abort(\"x\")\n" +
+            "func use<E>(m: uniq/Array<i32> during b, d: ref/E)\n    E is HasItem\n    E.(HasItem).Item is Sk during b\n    var s: Sk during b = mk(d, 1)\n    s.put(m[0]@ref)\n    eat(s@move)\n";
         Assert.Equal("CallActivationConflict_Kd m.append(7)", MirBorrowsTest.Records($"{Program}    m.append(7)\npublic func main() => ()\n"));
         Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}public func main() => ()\n"));
     }

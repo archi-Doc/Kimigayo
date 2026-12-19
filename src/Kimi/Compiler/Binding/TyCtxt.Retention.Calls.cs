@@ -63,6 +63,18 @@ internal sealed partial class TyCtxt
     internal static BoundType[] Inputs(BoundType signature)
         => ReferenceEquals(signature.Components[0], BoundType.Unit) ? [] : (BoundType[])signature.Components[0].Components;
 
+    // Whether an instance brings an abstract part of the scope that wrote it (InstanceScope; Binding.AddInstancePremises reads it too).
+    internal static bool HasAbstractPart(Subst types)
+    {
+        var found = types.Self?.HasAbstractPart == true || types.Declaring?.HasAbstractPart == true;
+        foreach (var type in types.Types)
+        {
+            found |= type?.HasAbstractPart == true;
+        }
+
+        return found;
+    }
+
     // SPEC 15.6.4: the retention of a direct call of a callee under its Subst (a Fn, Requirement or Virtual MIR callee, the function the
     // Subst targets, or an Intrinsic one's library declaration; its default templates are A5's), called in `definition`, in the Semantics
     // case `cases` (SPEC 8.15; none for a case-free reading): the contract of the function the call runs (ContractRetains). A requirement
@@ -473,17 +485,6 @@ internal sealed partial class TyCtxt
 
     // The Binder of the Origins that a callee which hands its body an erased callable chooses for it (Binding.ErasedCallee's Host).
     private static Koto Host(BindingSymbol definition) => Binding.OriginBinder((FunctionKoto)definition.Declaration);
-
-    private static bool HasAbstractPart(Subst types)
-    {
-        var found = types.Self?.HasAbstractPart == true || types.Declaring?.HasAbstractPart == true;
-        foreach (var type in types.Types)
-        {
-            found |= type?.HasAbstractPart == true;
-        }
-
-        return found;
-    }
 
     // SPEC 15.6.4 (β′, DECISIONS R4-M154 rule 3, Revision 9): what a call knows of a callee (Binding.ErasedCallee) whose implementation is
     // erased at the call, read as its own instantiated signature (Binding.RetainsErased), else null: a requirement on a Self with an

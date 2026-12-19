@@ -186,6 +186,8 @@ public sealed partial class Binding
                 this.AddTypeClauseObligations(declared, occurrence); // SPEC 15.3.3: the Type's clauses at this use.
                 this.FixDeclaredRegions(variable); // SPEC 15.3.6: the declaration fixes its regions.
             }
+
+            this.AddOwnAtomRows();
         }
 
         if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is null && declared is null && inferred is not null)

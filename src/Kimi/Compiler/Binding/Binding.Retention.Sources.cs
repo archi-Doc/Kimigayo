@@ -111,7 +111,7 @@ public sealed partial class Binding
     // Whether an unconditional `Input` premise edge relates a layer's node to the layer above's (`above`, -1: none), or the two are one
     // node: then the layer adds nothing to a fit, being reached whenever the layer above is (DECISIONS R4-M154, Revision 10). Such edges
     // are the premise catalog's well-formedness rule (R2, AddTypePremises: an Origin stored below a borrow or Slice layer outlives that
-    // layer's) and the relations retention writes under that rule (an erased callable's, AddErasedRelations; a carrier's layers). The
+    // layer's) and the relations retention writes under that rule (an erased callable's, AddErasedRelations). The
     // edges decide, never a layer's kind: a raw layer's own Origin is stored nowhere (BoundType.Origin), so it stays unless another stored
     // occurrence relates it.
     private static bool Related(OriginPremiseEnvironment environment, int node, int above)
@@ -189,6 +189,16 @@ public sealed partial class Binding
             var own = at.Source.Held ? type : null;
             this.retentionSources.Add(new(node, at.Source.Input, own, referent, at.Signature, (start, this.retentionPaths.Count - start), at.Source.Shared));
             layer = node;
+        }
+
+        // SPEC 15.6.4 (PLAN G2411): an abstract part held by value is a source at its owned atom too (StatesOrigins), but not an Owned one: `static`
+        // alone gives no storage the ability to hold a value (O-907).
+        if (at.Source.Held && this.StatesOrigins(type) && this.ProveOwned(type, this.retentionWriter!.Owner) != ConstraintProof.Proven)
+        {
+            var (node, start) = (this.PremiseNode(environment, this.OwnedOrigin(type)!), this.retentionPaths.Count);
+            this.retentionPaths.AddRange(this.retentionPath);
+            this.retentionPaths.Add(node);
+            this.retentionSources.Add(new(node, at.Source.Input, type, null, at.Signature, (start, this.retentionPaths.Count - start), at.Source.Shared));
         }
 
         // R (PLAN G935; the owner's O-359 (a), O-364 (a) (2)): a part held by value that names no Origin and holds no part by value is a source

@@ -226,7 +226,7 @@ public sealed partial class Binding
         // of its own (SPEC 15.6.4 route 2; PLAN G963, DECISIONS BU-225). So the Abstract storage's positions; at a position the hold above
         // fills it with what a value stored there brings, elsewhere the part takes rule 3's fill alone (storageHidden): its own value is
         // not written. A part that the use's premises make Copy hides none (CopyPart).
-        var hides = at.HiddenWritable && Abstract(type) && !this.CopyPart(environment, type);
+        var hides = at.HiddenWritable && Abstract(type) && !this.CopyPart(type);
         if (hides)
         {
             this.AbstractPositions(environment, type);
@@ -263,12 +263,11 @@ public sealed partial class Binding
     // layer lies below a shared borrow, through which nothing is written, or past a raw layer, which adds no reach, so the part reaches no
     // storage that a call may write; its own slot stays a position. Asked of the part itself, never of the Type that carries it (a carrier
     // that is Copy may have a projection that is not). An abstract part is Copy only by a premise, so its rows alone are read (FirstRows): no
-    // Type is formed, and a limit they were cut at leaves the part as it was. The premises are those the computation's Types are read under
-    // (TyCtxt.InstanceScope; PLAN G2606), the scope that wrote the part: the instantiated view's, or an erased signature's, which has no
-    // view, its environment's. So a callable gives one answer where it is called and where it is handed.
-    private bool CopyPart(OriginPremiseEnvironment environment, BoundType part)
+    // Type is formed, and a limit they were cut at leaves the part as it was. The premises are those of the scope that wrote the part
+    // (retentionWriter), so a callable gives one answer where it is called and where it is handed.
+    private bool CopyPart(BoundType part)
     {
-        var classes = this.FirstRows(part, this.retentionViews.Instantiated.Premises ?? environment.At.Scope(this), this.retentionCopyRows);
+        var classes = this.FirstRows(part, this.retentionWriter!, this.retentionCopyRows);
         var copy = RowsRefine(this.retentionCopyRows, this.Library.Copy, classes);
         this.retentionCopyRows.Clear();
         return copy;
@@ -991,7 +990,7 @@ public sealed partial class Binding
 
     // A part held by value that a write of the value writes: no rc or arc payload (HoldFlags.ReadOnly; SPEC 15.6.2: past a shared layer only
     // reads). The storage walk's leaves (Leaf, ResultLeaves), the key walk (OwnParts, OwnLayers), the write tests (WriteReach, FreshBelow),
-    // the raw sources' "through no shared layer" (StoredRawSources), an exclusive ask's fit (Holds) and the hold walk's Loan row read it.
+    // the raw sources' "through no shared layer" (StoredLayers), an exclusive ask's fit (Holds) and the hold walk's Loan row read it.
     private bool ByValue(BoundType type, in Hold entry) => this.HeldByValue(type, entry) && (entry.Flags & HoldFlags.ReadOnly) == 0;
 
     // A run of retentionHeld (HeldRun).

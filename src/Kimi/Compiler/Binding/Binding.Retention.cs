@@ -83,7 +83,7 @@ public sealed partial class Binding
 
     // The positions the atom walk of the contract or erased signature being walked has met (RetentionWalk), so each is walked once.
     private readonly HashSet<(BoundType Type, RetentionAtom At, OriginVariance Variance, bool Callable)> retentionPositions = new();
-    private readonly HashSet<(BoundType Type, RetentionAtom At)> retentionStored = new(); // StoredRawSources' visits, once per Type and position.
+    private readonly HashSet<(BoundType Type, RetentionAtom At)> retentionStored = new(); // StoredLayers' visits, once per Type and position.
     private readonly HashSet<(BoundType Self, BoundConformance Identity)> retentionEvidence = new(); // AssumeConformanceConditions' atoms read, per entry.
 
     // G408B-16, G408B-17: the subjects of the findings a walk of the computation left undecided, from the walks that list its handed
@@ -168,7 +168,7 @@ public sealed partial class Binding
             this.retentionPast.AddRange(this.types.HandedSubjects);
             this.retentionViews = (new(this.ConstraintScope(callee), kept), view);
             this.DeclareSignature(callee, target, inputs);
-            environment = this.BeginRetention(use, callee, inputs, result);
+            environment = this.BeginRetention(use, callee, view.Premises!, inputs, result);
             this.retentionParts.Clear();
             foreach (var type in types is null ? [] : types.Types)
             {
@@ -181,7 +181,7 @@ public sealed partial class Binding
             this.OwnPremises(environment, callee, inputs, result, declaring);
             this.HandedPremises(environment, use, bounds);
             this.AddClausePremises(environment, use, clauses);
-            this.AddConstraintPremises(environment, callee, types);
+            this.AddInstancePremises(environment, callee, types);
             if (this.retentionLimit)
             {
                 return CallRetention.Limit;
@@ -239,17 +239,13 @@ public sealed partial class Binding
                 this.DeclareSignature(declaration, HirTables.Symbol(declaration), inputs); // Read by the atom walk alone (RetentionAtom.Own).
             }
 
-            environment = this.BeginRetention(scope.Owner, null, inputs, result);
+            environment = this.BeginRetention(scope.Owner, null, scope, inputs, result);
             this.retentionErased = true; // Before any ReachedNode, which reads it: the implementation itself writes what a projection hides.
             this.retentionDeclared.Clear();
             this.OwnPremises(environment, null, inputs, result, null);
             this.HandedPremises(environment, callee.Binder, bounds);
             this.AddClausePremises(environment, callee.Binder, callee.Types);
-            if (callee.Types is { } types)
-            {
-                this.AddConstraintPremises(environment, callee.Binder, types); // A Function value's, an abstract F's and a destruction's state none.
-            }
-
+            this.AddInstancePremises(environment, callee.Types is null ? null : callee.Binder, callee.Types); // A Function value's, an abstract F's and a destruction's state none.
             if (this.retentionLimit)
             {
                 return CallRetention.Limit;
@@ -514,10 +510,10 @@ public sealed partial class Binding
 
     // Begins a retention computation of `callee` (null: an erased one) at `use`: resets the per-computation fields, registers each input's
     // atoms and the result's atoms, then rents the premise environment, which EndRetention returns.
-    private OriginPremiseEnvironment BeginRetention(Koto use, FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result)
+    private OriginPremiseEnvironment BeginRetention(Koto use, FunctionKoto? callee, BindingScope writer, ReadOnlySpan<BoundType> inputs, BoundType result)
     {
         this.RetentionWork++;
-        this.ResetRetention(callee);
+        this.ResetRetention(callee, writer);
         for (var i = 0; i < inputs.Length; i++)
         {
             this.RetentionInput(inputs[i], i, this.SignatureInput(i));
@@ -535,10 +531,11 @@ public sealed partial class Binding
             throw new InvalidOperationException($"The premise environment of a retention at `{use}` is not ready: it depends on itself (PLAN G74).");
 
     // Resets the per-computation fields a retention computation begins with (BeginRetention; SPEC 15.5's fact), its callee among them
-    // (retentionCallee; null for an erased signature, whose implementation is unknown).
-    private void ResetRetention(FunctionKoto? callee)
+    // (retentionCallee; null for an erased signature, whose implementation is unknown) and the scope that wrote its Types' abstract parts
+    // (retentionWriter; null where no premise of a part is asked).
+    private void ResetRetention(FunctionKoto? callee, BindingScope? writer)
     {
-        this.retentionCallee = callee;
+        (this.retentionCallee, this.retentionWriter) = (callee, writer);
         this.retentionAtoms.Clear();
         this.retentionHanded.Clear();
         this.retentionCarriers.Clear();
@@ -930,6 +927,26 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.4, the instantiated signature (PLAN G2411): what the Constraints in scope state of a contract's Types (AddConstraintPremises):
+    // those of `callee`'s own scopes (null: it states none) as the call's substitution `types` instantiates them, and of each abstract part
+    // that the instance brings the Contract facts of the scope that wrote it (retentionWriter), as written, the callee's own scope in a call
+    // of itself too. These relate the caller's Origins and make no value an argument's, so they are of rule Associated (TieLeavesOut). The
+    // writer's identities are the view's (RetentionForm, AddFormPremises).
+    private void AddInstancePremises(OriginPremiseEnvironment environment, Koto? callee, Subst? types)
+    {
+        this.AddConstraintPremises(environment, callee, types);
+        if (types is null || TyCtxt.HasAbstractPart(types))
+        {
+            for (var scope = this.retentionWriter; scope is not null; scope = scope.Parent)
+            {
+                if (scope.Constraints is { } constraints)
+                {
+                    this.AddContractFacts(environment, constraints, scope.Owner, null, OriginPremiseRule.Associated);
+                }
+            }
+        }
+    }
+
     // A Type of the instance read in the computation's instantiated view, as the contract's own Types are (TyCtxt.Instance, then CaseType).
     private BoundType RetentionForm(BoundType type)
         => this.RetentionType(this.retentionViews.Instantiated.Premises is { } premises && type.HasAbstractPart ? this.CallableContractType(type, premises) : type);
@@ -1260,12 +1277,13 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.6.4, 15.2.3 (PLAN G2264): in a retention's graph each Origin that a projection names, its Origin arguments and what its subject
-    // and its Contract reference store, outlives what the projection's atom (OwnedOrigin) does, by an edge of its own: a retention asks which
-    // Loans a value may carry, and what the projection stores may be a Borrow at any of them, so the relation is followed here although no
-    // premise states it, and the layers of a source's path read direct edges (Related). No proof reads these edges. Over the edges it adds
-    // too, a nested projection's, each distinct one once; after the computation's last premise and before its regions are read
-    // (AddRegionMeet). An atom is the longer end of premises alone.
+    // SPEC 15.6.4, 15.2.3 (PLAN G2264): in a retention's graph each Origin that a projection's Origin arguments and Contract reference name
+    // outlives what the projection's atom (OwnedOrigin) does, by an edge of its own: a retention asks which Loans a value may carry, and what
+    // the projection stores may be a Borrow at any of them, so the relation is followed here although no premise states it, and the layers of
+    // a source's path read direct edges (Related). Its subject is none of them: a value of it gives one of the projection only through a
+    // requirement or a callable, whose signature says so, or a Field, which is walked itself (PLAN G2411). No proof reads these edges. Over
+    // the edges it adds too, a nested projection's, each distinct one once; after the computation's last premise and before its regions are
+    // read (AddRegionMeet). An atom is the longer end of premises alone.
     private void AddOwnedParts(OriginPremiseEnvironment environment)
     {
         for (var edge = 0; edge < environment.Closure.EdgeCount; edge++)
@@ -1281,10 +1299,7 @@ public sealed partial class Binding
                 AddPremiseEdge(environment, this.PremiseNode(environment, projection.OriginArguments[i]), shorter, rule, cases);
             }
 
-            for (var i = 0; i < projection.Components.Count; i++)
-            {
-                this.AddStoredPremises(environment, projection.Components[i], shorter, rule, cases.Fixed);
-            }
+            this.AddStoredPremises(environment, projection.Components[1], shorter, rule, cases.Fixed);
         }
     }
 
@@ -1347,8 +1362,8 @@ public sealed partial class Binding
     }
 
     // Each atom's node, interned before the catalog's walk, so the law of a projection reaches them (no R5: a contract's environment holds
-    // no fact of a body, PLAN G2532); a carrier's hidden Origins outlive the layer above each of its occurrences (R2, SPEC 15.6.1), and a
-    // local region equals its solved value or reaches the meet of its sources (AddRegionMeet), each region read once per computation.
+    // no fact of a body, PLAN G2532); a local region equals its solved value or reaches the meet of its sources (AddRegionMeet), each region
+    // read once per computation.
     private int[] RetentionNodes(OriginPremiseEnvironment environment)
     {
         var atoms = this.retentionAtoms;
@@ -1356,11 +1371,6 @@ public sealed partial class Binding
         for (var i = 0; i < atoms.Count; i++)
         {
             nodes[i] = this.AtomNode(environment, atoms[i]);
-            if (atoms[i] is { Carrier: not null, Layer: { } layer })
-            {
-                AddPremiseEdge(environment, nodes[i], this.PremiseNode(environment, layer), OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
-            }
-
             this.AddRegionMeet(environment, atoms[i].Origin);
         }
 
