@@ -1311,7 +1311,7 @@ public sealed partial class InstanceCollectorTest
         "    public init() => ()\nfunc eat<Q>(x: Q) => ()\nfunc use<E>(e: ref/E, x: E.(HasItem).Item)\n    E is HasItem\n    eat(x@move)\n" +
         "func layout(e: ref/Ky {u}, s: ref/(ref/i32 during t) during w)\n    origin u.c == t\n    origin u.d == w\n    use(e, s)\npublic func main() => ()\n",
         "Fn use [Ky]",
-        "Fn eat [ref/(ref/i32)]")]
+        "Fn eat [ref/ref/i32]")]
     public void AnInstancesConformanceIsTheUsesWhateverItsOrigins(string source, string item, string target)
     {
         var (program, set) = Collect(source);
@@ -3282,7 +3282,7 @@ public sealed partial class InstanceCollectorTest
         {
             FunctionKoto { IsAnonymous: false } named => named.Name,
             PropertyAccessorKoto accessor => ((PropertyKoto)accessor.Parent!).NameKoto.IdentifierName + "." + accessor.AccessorKind,
-            FieldKoto field => field.NameKoto.IdentifierName, // Its initializer's.
+            PropertyKoto field => field.NameKoto.IdentifierName, // A Field's initializer's.
             _ => Enclosing(node.Parent!),
         };
 
