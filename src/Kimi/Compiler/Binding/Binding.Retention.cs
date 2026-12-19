@@ -189,6 +189,7 @@ public sealed partial class Binding
 
             var nodes = this.RetentionNodes(environment);
             this.ExtractHeldPremises(environment, use.Parent, held);
+            this.AddFormPremises(environment);
             this.AddOwnedParts(environment);
             for (var node = 0; node < environment.Closure.NodeCount; node++)
             {
@@ -211,15 +212,16 @@ public sealed partial class Binding
     // implementation, SPEC 15.6.4) under the Type or Contract reference that declares it (null for a Function value and a destruction, which
     // state none), the relations its own Constraints supply where a call's substitution names it (AddConstraintPremises; SPEC 15.6.4,
     // o757 2c-R: a requirement's, a virtual's), and the relations of its fixed Origins (AddErasedRelations, JoinLent), which make the
-    // premises of `use`, the calling definition, redundant except for its pair layers' admitted cases. The declaring Type's own formation
-    // does not enter: a virtual's comes with its receiver's, and a Contract reference's relates fixed Origins alone, which JoinLent joins.
+    // premises of `scope`, the one its Types are read under (TyCtxt.InstanceScope), redundant except for its pair layers' admitted cases.
+    // The declaring Type's own formation does not enter: a virtual's comes with its receiver's, and a Contract reference's relates fixed
+    // Origins alone, which JoinLent joins.
     // Its implementation is unknown, so any abstract part of its outputs may hold each raw source's own value (rule 3, the owner's
     // reading of SPEC 15.6.4; DECISIONS BU-66).
     // `bounds`: the Function parts its Types hand it (TyCtxt.InstanceParts, Declared null: no declaration states them), whose subjects
     // (TyCtxt.HandedSubjects) begin the computation's; it has no premise walk (HandedSignatures). `cases`: the view's cases its
     // instantiated inputs and result are read in; it has no declared Type, so its kept reading's are [].
     internal CallRetention RetainsErased(
-        Koto use,
+        BindingScope scope,
         ReadOnlySpan<BoundType> inputs,
         BoundType result,
         in ErasedCallee callee,
@@ -237,7 +239,7 @@ public sealed partial class Binding
                 this.DeclareSignature(HirTables.Symbol(declaration), inputs, result); // Read by the atom walk alone (RetentionAtom.Own).
             }
 
-            environment = this.BeginRetention(use, null, inputs, result);
+            environment = this.BeginRetention(scope.Owner, null, inputs, result);
             this.retentionErased = true; // Before any ReachedNode, which reads it: the implementation itself writes what a projection hides.
             this.retentionDeclared.Clear();
             this.OwnPremises(environment, null, inputs, result, null);
@@ -924,11 +926,46 @@ public sealed partial class Binding
         }
     }
 
+    // A Type of the instance read in the computation's instantiated view, as the contract's own Types are (TyCtxt.Instance, then CaseType).
+    private BoundType RetentionForm(BoundType type)
+        => this.RetentionType(this.retentionViews.Instantiated.Premises is { } premises && type.HasAbstractPart ? this.CallableContractType(type, premises) : type);
+
+    // SPEC 8.2.3, 15.2.3 (PLAN G2515): an abstract Type to which the instantiated view gives a form is that form, so its owned atom and what
+    // the form stores outlive each other, as a written identity's sides do (IdentityPremises). The contract's positions name the form's
+    // Origins, while an instantiated premise and the law of an unresolved projection (AddProjectionPremises) name the Type's atom. Asked of
+    // each node of the graph once, whichever premise named it and however the view found the form (a written fact, a chain of them, a family,
+    // a selected path); the atoms that a form brings are asked in turn, with their own law. The edges tie nothing (rule Associated, as
+    // AddConstraintPremises' equalities of an identity's images).
+    private void AddFormPremises(OriginPremiseEnvironment environment)
+    {
+        if (this.retentionViews.Instantiated.Premises is not { } premises || !HasTypeIdentity(premises))
+        {
+            return;
+        }
+
+        for (var node = 0; node < environment.Closure.NodeCount; node++)
+        {
+            this.AddProjectionPremises(environment);
+            if (environment.Closure.Origin(node)?.OwnedType is { } type)
+            {
+                var form = this.RetentionForm(type);
+                this.AddMeetPremises(environment, node, form, [], OriginPremiseRule.Associated, premises.Owner); // A Type that is its own form adds no edge.
+                this.AddStoredPremises(environment, form, node, OriginPremiseRule.Associated);
+            }
+        }
+    }
+
     // SPEC 8.2.3, 8.6.1 (design-t 13.3): a Contract argument is invariant, so at a Self with no abstract part the premise's reference and
     // the reference the Self's conformance states are one: the Origins at each same place of the two are related both ways, under `rule`
-    // with the entry's other relations, so the Whole closure, the gate's, joins them and the Own closure does not.
+    // with the entry's other relations, so the Whole closure, the gate's, joins them and the Own closure does not. The two images of a
+    // callee's Type identity are related by the same walk (AddConstraintPremises).
     private void ConformanceArguments(OriginPremiseEnvironment environment, BoundType reference, BoundType conformance, OriginPremiseRule rule)
     {
+        if (reference.IsAbstractType || conformance.IsAbstractType)
+        {
+            return; // An abstract Type has no places: identical projections identify neither subjects nor arguments (SPEC 8.2.3).
+        }
+
         if (reference.Origin is { } a && conformance.Origin is { } b)
         {
             this.AddPremise(environment, a, b, equality: true, rule, BorrowPattern.None);
