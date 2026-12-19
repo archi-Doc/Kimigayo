@@ -220,7 +220,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 ("from which the callee's body may form that input"): whether the body can form each argument of callable `k`, without
-    // which it never calls it: a borrow layer of a fixed Origin (one neither `static` nor `k`'s own per-call Origin, which a local has) only
+    // which it never calls it: a borrow layer of a fixed Origin (one neither top, IsTop, nor `k`'s own per-call Origin, which a local has) only
     // from a part of an input, or of an argument or result of another callable, that may be one (Meets); any other value it may build.
     private bool CanCall(int k, int inputs)
     {

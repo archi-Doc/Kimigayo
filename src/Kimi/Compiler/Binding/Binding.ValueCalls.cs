@@ -546,7 +546,7 @@ public sealed partial class Binding
         {
             // SPEC 15.8.2, 15.6.4 step 1: the fixed Origin of the literal's result as the parameter that this call solves (SolvedResultOrigins).
             signature = this.SubstituteSignature(
-                signature, literal, new([], null, null, [this.FixedResultOrigin(literal)], [this.OriginAtom(literal, OriginKind.Parameter, 0, "call result")]));
+                signature, literal, new([], null, null, [this.FixedResultOrigin(literal)], [this.OriginAtom(literal, OriginKind.Parameter, 0, CallResultName)]));
         }
 
         var argumentOrigins = this.originScratch.Rent(inputCount);

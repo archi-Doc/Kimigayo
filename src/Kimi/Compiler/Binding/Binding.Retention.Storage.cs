@@ -632,7 +632,7 @@ public sealed partial class Binding
         var untie = UntieBelow(at.Untie, StepWrites(step));
         foreach (var (node, states) in this.OwnNodes(environment, type))
         {
-            // A static Origin is tied; an Unbound one states nothing, in both of its cases: a failed part's (R4-M118), which states no
+            // A top Origin (IsTop) is tied; an Unbound one states nothing, in both of its cases: a failed part's (R4-M118), which states no
             // Origin, so it has no untie (DECISIONS BU-36), and a deferred result-default slot's that Final proved (R7-M92), which SPEC
             // 15.4.3 rule 3 completes to `static`, so it unties nothing either.
             var position = states && !(environment.Closure.Origin(node) is { } stated && (stated.Kind == OriginKind.Unbound || IsTop(stated))) ? untie : RetentionUntie.None;

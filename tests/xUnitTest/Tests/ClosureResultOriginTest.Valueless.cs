@@ -99,7 +99,8 @@ public partial class ClosureResultOriginTest
     // SPEC 15.8.2, 15.6.4 step 1, 15.3.5, 15.3.6 (M's g1982 ruling 27): a call of the Closure solves a region that its result names at covariant
     // positions alone, as a named callee's. So it is no candidate of a local that also takes `static` data, in a join (if, match, var-if), by a
     // later store (set, first), behind a generic call (gen) or in a job's environment (job), and an argument bounds it (arg). With no such data
-    // (only, call) there is no candidate at all, so nothing is Owned.
+    // (only, call) there is no candidate at all, so nothing is Owned. A `var` local whose Type is not written names that region itself, for which an
+    // inner body has no answer yet, as for a named callee's: a located limit (inner-lim; PLAN G1982), and none with the Type written (inner).
     [Theory]
     [InlineData("if-v", "func g(s: V during static, t: bool)\n    let mk = func [] () => V.init()\n    let v: V{m} = if t => s@move else => mk()\n    hold(v@move)\n", "")]
     [InlineData("match-v", "func g(s: Option<V during static>)\n    let mk = func [] () => V.init()\n    let v: V{m} = match s@move\n        .Some(let w) => w@move\n        .None => mk()\n    hold(v@move)\n", "")]
@@ -109,6 +110,8 @@ public partial class ClosureResultOriginTest
     [InlineData("gen-v", "func pickv<T>(t: bool, x: T, y: T) -> T => if t => x@move else => y@move\nfunc g(s: V during static)\n    let mk = func [] () => V.init()\n    let v = pickv(true, s@move, mk())\n    hold(v@move)\n", "")]
     [InlineData("job-v", "func g(s: Option<Array<ref/i32 during static>>) -> () -> isize\n    let empty = func [] ()\n        let xs: Array<ref/i32> = []\n        return xs@move\n    let xs: Array<ref/i32> = match s@move\n        .Some(let v) => v@move\n        .None => empty()\n    let job: () -> isize = func [xs@move] () -> isize => xs.length\n    return job@move\n", "")]
     [InlineData("arg-v", "func g(a: ref/i32, x: ref/i32) -> ref/i32 during x\n    origin a outlives x\n    let mk = func [x] ()\n        let n: Option<ref/i32> = .None\n        return D.init(p: n, q: .Some(x))\n    let t = mk()\n    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z\n    return k(a)\n", "")]
+    [InlineData("inner-v", "func g(x: ref/i32 during a) -> ref/i32 during a\n    let mk = func [] ()\n        let e: Array<ref/i32> = []\n        return e@move\n    var r: Array<ref/i32> = mk()\n    let ks: Array<i32> = [1, 2]\n    for i in ks => r.append(x)\n    let k = func [r@move] (i: isize) -> ref/i32 during a => r[i]\n    return k(1)\n", "")]
+    [InlineData("inner-lim", "func g(x: ref/i32 during a) -> ref/i32 during a\n    let mk = func [] ()\n        let e: Array<ref/i32> = []\n        return e@move\n    var r = mk()\n    let ks: Array<i32> = [1, 2]\n    for i in ks => r.append(x)\n    let k = func [r@move] (i: isize) -> ref/i32 during a => r[i]\n    return k(1)\n", "Unsupported_Kd: let k = func [r@move] (i: isize) -> ref/i32 during a => r[i]")]
     [InlineData("only-i", "func g()\n    let mk = func [] () => V.init()\n    var v: V{m} = mk()\n    hold(v@move)\n", "UnprovenConstraint_Kd: hold(v@move)")]
     [InlineData("call-i", "func g()\n    let mk = func [] () => V.init()\n    hold(mk())\n", "UnprovenConstraint_Kd: hold(mk())")]
     public void ACallSolvesTheRegionOfACovariantResult(string form, string program, string records)
