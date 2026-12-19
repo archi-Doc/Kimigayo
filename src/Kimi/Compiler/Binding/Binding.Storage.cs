@@ -819,15 +819,15 @@ public sealed partial class Binding
         }
     }
 
-    // SubstituteStoredOrigins of a call signature's own per-call atoms, entered at its parts: the result quantifies none of the inputs it
+    // SubstituteStoredOrigins of a call signature's own per-call atoms (`arguments`: of the Origin parameters it declares), entered at its parts: the result quantifies none of the inputs it
     // images (BoundType.Binder); a signature nested in it keeps its own. What a Function Item inherits, an environment Tuple that Owned
     // closes as the Item's signature (CallSignature, ClosedSignature), enters here too, so the parts are the Type's, never two members.
-    private BoundType SubstituteSignature(BoundType signature, Koto binder, PerCallImages images)
+    private BoundType SubstituteSignature(BoundType signature, Koto binder, PerCallImages images, ReadOnlySpan<BoundOrigin> arguments = default)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);
         try
         {
-            return this.StoredOriginParts(signature, binder, [], images, null, query);
+            return this.StoredOriginParts(signature, binder, arguments, images, null, query);
         }
         finally
         {
@@ -939,7 +939,7 @@ public sealed partial class Binding
     // names ρ) and the call result (Owned's closed signature images it to static, DECISIONS BU-73; a value call to its own call result
     // region, CallResultRegion, B1); a missing image keeps its atom.
     // A Closure Type's Origin arguments are the images of its definition's (DECISIONS R4-M159): `definition[i]` becomes `value[i]`.
-    // `published`: the Closure whose result's fixed Origins with no premise read as `static` (BoundClosure.Fixes; SPEC 15.8.2, PLAN G1982).
+    // `published`: the Closure whose result's fixed Origins read as `static` (BoundClosure.Fixes; SPEC 15.8.2, PLAN G1982).
     private readonly ref struct PerCallImages(
         ReadOnlySpan<BoundOrigin> inputs,
         BoundOrigin? receiver,

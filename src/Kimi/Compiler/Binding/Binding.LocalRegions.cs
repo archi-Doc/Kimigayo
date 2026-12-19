@@ -3620,9 +3620,9 @@ public sealed partial class Binding
 
         void Add(BoundOrigin source, BoundOrigin target)
         {
-            if (ReferenceEquals(source, target))
+            if (ReferenceEquals(source, target) || (FixedByResult(source) && DeclaredBy(source, body)))
             {
-                return;
+                return; // A Closure result's fixed Origin asks nothing of the value that the body returns (SPEC 15.8.2; FitResultSources).
             }
 
             if (this.BoundableIn(source, target, body) && !this.TakesNoLaterBound(target))

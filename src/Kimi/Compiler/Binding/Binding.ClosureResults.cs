@@ -6,9 +6,9 @@
 //   source the body formed left out (FormedIn: a local, a parameter's own storage, a temporary, an environment binding the call consumes,
 //   a raw anchor, whose own recorded sources are the position's too), an Unbound source as it is, the Closure's call result where a
 //   source was left out and the kept ones are no judged end (none remains, or an Unbound one does: R7-M277), and a region of the body
-//   without a value by the variance of its occurrences in the published Type (NameResultRegions; PLAN G1982): an Origin parameter of the
-//   signature, which each call solves (OriginKind.Parameter, its binder the literal), its strongest fixed lower end where it is invariant and
-//   has one, or, contravariant alone or with no such end among several, a fixed Origin with no premise; FitResultSources, each returned
+//   without a value by the variance of its occurrences in the published Type (NameResultRegions; PLAN G1982): covariant, an Origin parameter
+//   of the signature, which each call solves (OriginKind.Parameter, its binder the literal); invariant, its strongest fixed lower end; with
+//   none, or contravariant alone, a fixed Origin with no premise (FixedByResult); FitResultSources, each returned
 //   value fitted to it in the Closure's body, so a left-out source is Refuted at the returned value, A5's record (R7-O1); CallResultOrigin,
 //   the call result, the parameter of a position whose source was left out; PublishedBound, what a literal inside a local's initializer
 //   gives an Origin that the initializer omits.
@@ -78,8 +78,8 @@ public sealed partial class Binding
     //   Origin. Temporary for a region with no fixed or finite lower end, which is the next row's: until PLAN G2664 lands, what a callee writes
     //   through such a value is lost at its caller, so no argument but one at `static` may reach it (removal: PLAN G1982);
     // - covariant: an Origin parameter of the signature, which each call solves.
-    // The fixed Origin with no premise that another Closure's result published, named by a value of this one, stays itself, and is as much
-    // an Origin of this inferred result (15.8.2; BoundClosure.Fixes).
+    // The fixed Origin that another Closure's result published, named by a value of this one, stays itself, and is as much an Origin of this
+    // inferred result (15.8.2; BoundClosure.Fixes).
     // It visits the parts that PublishedParts publishes, each distinct one once per query.
     private void NameResultRegions(FunctionKoto function, BoundClosure plan, ExecutableBody body, BoundType root, BoundType type, uint query)
     {
@@ -114,7 +114,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (region is { Kind: OriginKind.ConstraintSet, Binder: FunctionKoto { IsAnonymous: true } })
+                if (FixedByResult(region))
                 {
                     plan.ResultRegions.Add(new(region, region, -1));
                 }
@@ -245,7 +245,7 @@ public sealed partial class Binding
     // SPEC 15.8.2 ("If it has no candidate, proving that an argument's Origin outlives each of those lower bounds does not establish that it
     // outlives the region itself"), 15.3.6 ("never replaced by `static`", which 15.2.3's Owned would prove): what the literal's result publishes
     // for a region of its body without a candidate, a fixed Origin outside the body with no premise: the literal's one atom of the kind that no
-    // caller substitutes and nothing relates (OriginKind.ConstraintSet).
+    // caller substitutes (OriginKind.ConstraintSet; FixedByResult says what relates it).
     private BoundOrigin FixedResultOrigin(FunctionKoto function) => this.OriginAtom(function, OriginKind.ConstraintSet, 0, BoundClosure.CallResult);
 
     // One published position (R4-M126 P8, R7-M277): the meet of its admissible sources.
@@ -351,8 +351,8 @@ public sealed partial class Binding
     // regions as its Type names them (FittedSource), fitted to the published result in the Closure's body, as an annotated result's
     // return is fitted; a failure is recorded at the returned value: the `return` statement, or an expression body. Every value's Type is
     // formed before the first fit, whose rows bound the body's regions. A region published as the fixed Origin with no premise asks nothing of
-    // its value (15.8.2: its lower bounds are no requirement): what a caller proves holds for every Origin there, so for `static`, which
-    // outlives each of those regions and their lower ends, and the fit reads it as that.
+    // its value (15.8.2: its lower bounds are no requirement): it outlives each of those regions and their lower ends (FixedByResult) and bounds
+    // none (RecordLocalRegionBound).
     private void FitResultSources(FunctionKoto function, ExecutableBody body, BoundType published)
     {
         if (!this.resultContexts.TryGetValue(function, out var context))
@@ -360,7 +360,6 @@ public sealed partial class Binding
             return;
         }
 
-        published = this.SubstituteStoredOrigins(published, function, [], new PerCallImages([], null, null, [this.FixedResultOrigin(function)], [BoundOrigin.Static]));
         var saved = this.EnterBody(body);
         var actuals = this.typeScratch.Rent(context.Sources.Count);
         try

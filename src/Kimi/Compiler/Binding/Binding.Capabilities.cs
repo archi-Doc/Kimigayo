@@ -943,31 +943,25 @@ public sealed partial class Binding
         => type.Kind == BoundTypeKind.Function && type.Binder is { } binder ? this.ClosedSignature(type, binder) : type;
 
     // SPEC 15.2.3, 15.8.2 (DECISIONS BU-73): a callable signature is Owned when it is with its own per-call Origins closed to static: its
-    // direct inputs, its receiver, its call result (PerCallImages) and what a Closure's inferred result declares, each a per-call Origin of
-    // its own contract (SPEC 15.8.2): its Origin parameters and its fixed Origins with no premise (BoundClosure.Fixes); every other Origin it names is fixed. The closed signature is the
-    // part Owned judges, and a held Function Type's part of a borrow layer's well-formedness (StoredSignature, SPEC 15.6.1). A signature
-    // nested in it is closed where its reader visits it as a part. A value of the result names the fixed Origin itself, never its image.
+    // direct inputs, its receiver, its call result (PerCallImages) and what a Closure's inferred result declares (PLAN G1982): its Origin
+    // parameters and its fixed Origins (BoundClosure.Fixes); every other Origin it names is fixed. The closed signature is the part Owned judges,
+    // and a held Function Type's part of a borrow layer's well-formedness (StoredSignature, SPEC 15.6.1). A signature nested in it is closed
+    // where its reader visits it as a part. A value of the result names the fixed Origin itself, never its image.
     private BoundType ClosedSignature(BoundType signature, Koto binder)
     {
-        var count = InputOriginCount(binder);
-        var inputs = this.originScratch.Rent(count);
-        var literal = binder is FunctionKoto { IsAnonymous: true } function ? function : null;
-        var resultCount = literal?.Origins.Count ?? 0;
-        var results = this.originScratch.Rent(resultCount);
-        var query = this.rewrittenParts.Begin(this.storageVersion);
+        var inputs = InputOriginCount(binder);
+        var result = binder is FunctionKoto { IsAnonymous: true } literal ? HirTables.ClosureStorage(literal) : null;
+        var count = inputs + (result?.ResultOrigins.Count ?? 0);
+        var statics = this.originScratch.Rent(count);
         try
         {
-            inputs.AsSpan(0, count).Fill(BoundOrigin.Static);
-            results.AsSpan(0, resultCount).Fill(BoundOrigin.Static);
-            var images = new PerCallImages(
-                inputs.AsSpan(0, count), BoundOrigin.Static, BoundOrigin.Static, published: literal is null ? null : HirTables.ClosureStorage(literal));
-            return this.StoredOriginParts(signature, binder, results.AsSpan(0, resultCount), images, null, query);
+            statics.AsSpan(0, count).Fill(BoundOrigin.Static);
+            return this.SubstituteSignature(
+                signature, binder, new(statics.AsSpan(0, inputs), BoundOrigin.Static, BoundOrigin.Static, published: result), statics.AsSpan(inputs, count - inputs));
         }
         finally
         {
-            this.rewrittenParts.End(query);
-            this.originScratch.Return(inputs, clearArray: true);
-            this.originScratch.Return(results, clearArray: true);
+            this.originScratch.Return(statics, clearArray: true);
         }
     }
 

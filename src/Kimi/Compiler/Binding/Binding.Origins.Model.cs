@@ -40,7 +40,7 @@ public enum OriginKind : byte
     // storage rejects it.
     // SPEC 15.8.2, 15.3.6 (PLAN G1982): also the Origin that a Closure's inferred result publishes for a region of the body without a
     // candidate, at contravariant positions alone or at an invariant one whose lower ends give none that is fixed outside the body
-    // (Binding.NameResultRegions): Binder is the literal, Slot 0, and no clause says anything about it.
+    // (Binding.NameResultRegions, FixedByResult): Binder is the literal, Slot 0, and no clause says anything about it.
     ConstraintSet,
 }
 
