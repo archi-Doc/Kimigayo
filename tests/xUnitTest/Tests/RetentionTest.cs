@@ -259,6 +259,12 @@ public sealed partial class RetentionTest
     private const string PickK = "func g<V>(h: ref/V, o: ref/i32, y: uniq/i32)\n    V is K\n    _ = h.pick(y@follow@uniq, o)";
     private const string PickK3 = "func g<V>(o: ref/i32, x: ref/i32, y: uniq/i32)\n    V is K\n    _ = V.pick(y@follow@uniq, o, x)";
 
+    // Views over one Origin, covariant (D), contravariant (C) and invariant (E), and a maker mk over x, a borrow of f's local n.
+    private const string MakerOverX = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+        "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+        "struct E {s}\n    public let f: (ref/i32 during s) -> ref/i32 during s\n    public init(f: (ref/i32 during s) -> ref/i32 during s) => self.f = f@move\n" +
+        "func f()\n    var n: Array<i32> = [7, 8, 9]\n    let x = n[0]@ref\n    let mk = func [x] ()\n";
+
     // SPEC 15.6.4, 15.6.1, 15.3.3: a result during an input retains it, a meet retains each operand, a declared `outlives` clause or the
     // well-formedness of a borrowed input makes another input reachable, and an Origin of no output's atoms' closure is not retained. A
     // result naming an abstract part of a borrowed input's referent retains it as Content (step 4). A reachable input is retained by
@@ -301,6 +307,18 @@ public sealed partial class RetentionTest
                 Bind("func apply<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\nfunc t()\n    var x: i32 = 1\n    var r = x@ref\n" +
                     "    let get = func [r] () => r\n    let v: ref/i32 during r = apply(get@ref)\n"),
                 "apply"));
+
+    // SPEC 15.8.2, 15.6.5, 15.3.6 (DECISIONS R7-M444; PLAN G2538): a `let` region of the maker's body with no candidate (y.s: the `.None`
+    // fixes none) is outlived by its sources in that body, which `mk()` runs, so the returned Closure over k keeps what x holds, the
+    // receiver's Content: y.s covariant in its holder (D), contravariant (C) or invariant (E), and through a second such region (y2.s, then
+    // y.s). On dev 1e155f64c the call kept none of x's Loans.
+    [Theory]
+    [InlineData("        let b: Option<D{y}> = .None\n        let k: ref/i32 during y.s = x\n")]
+    [InlineData("        let b: Option<C{y}> = .None\n        let k: ref/i32 during y.s = x\n")]
+    [InlineData("        let b: Option<E{y}> = .None\n        let k: ref/i32 during y.s = x\n")]
+    [InlineData("        let b2: Option<C{y2}> = .None\n        let b: Option<D{y}> = .None\n        let k2: ref/i32 during y2.s = x\n        let k: ref/i32 during y.s = k2\n")]
+    public void AMakersRegionWithNoValueIsOutlivedByItsSources(string region)
+        => Assert.Equal(["result {0 Content}"], ValueCalls(Bind(MakerOverX + region + "        return func [k] () -> i32 => k@follow\n    _ = mk()\n")));
 
     // SPEC 15.6.4, 15.6.1, 15.3.4: a nested function or closure is read under the premises its body is checked under, its enclosing
     // function's included: an input's well-formedness (c outlives o) there makes `value` reach the result, through a direct call, a
@@ -1005,6 +1023,26 @@ public sealed partial class RetentionTest
     [InlineData("func f<T>() -> Option<T> => .None", "untied")]
     public void UntiedResultsNameNoInput(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(function + "\n"), "f"));
+
+    // SPEC 15.6.4 ("the callable's instantiated signature: its public contract"), 15.6 Holders (PLAN G2477): what a local of the calling body
+    // stores (R5: lb, stored in t, outlives t's Borrow) is no relation of the callee's contract, also where the callee is the calling body
+    // itself: f's signature relates T to V nowhere, so r reaches storage that the body does not own, and m stays lent past its last use, as
+    // through any other callee (h). The twin stores the parameter c. Fail-before on edf248bef: f's two -i rows were accepted.
+    [Theory]
+    [InlineData("self-let-i", "f", "let", "m@ref", "ComparisonLoanConflict_Kd: m = 6")]
+    [InlineData("self-var-i", "f", "var", "m@ref", "ComparisonLoanConflict_Kd: m = 6")]
+    [InlineData("non-let-i", "h", "let", "m@ref", "ComparisonLoanConflict_Kd: m = 6")]
+    [InlineData("self-let-v", "f", "let", "c", "")]
+    [InlineData("self-var-v", "f", "var", "c", "")]
+    public void ALocalsStoredOriginsTieNoRecursiveResult(string form, string callee, string declared, string stored, string records)
+    {
+        var program = "func h<T, V>(n: i32, b: V, c: ref/i32, p: raw/i32, q: raw/u8) -> T\n    unsafe => return (*(q@raw/T))@move\n" +
+            "func f<T, V>(n: i32, b: V, c: ref/i32, p: raw/i32, q: raw/u8) -> T\n    if n == 0\n        unsafe => return (*(q@raw/T))@move\n" +
+            $"    var l: i32 = 3\n    var m: i32 = 5\n    unsafe\n        {declared} rb = (*p)@uniq\n        let lb = l@ref\n        let t = lb\n        let tb = t@ref\n" +
+            $"        let r: uniq/(ref/i32 during tb) during rb = {callee}<uniq/(ref/i32 during tb) during rb, ref/i32 during lb>(0, lb, c, p, q)\n" +
+            $"        r@follow = {stored}\n        m = 6\n        return (*(q@raw/T))@move\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines($"{form} [G2477]", program, records);
+    }
 
     // SPEC 15.6, 5.7 Calls, 5.2.1 condition 3 (DECISIONS BU-278): a call's result is untied only where its own value states a non-static
     // Origin no input reaches, outside a `during self` storage, and read-only past a shared layer, an rc payload included. The holder's own

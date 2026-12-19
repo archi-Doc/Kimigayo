@@ -1211,6 +1211,45 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
                 "    return x@follow\npublic func main() => ()\n";
     }
 
+    // SPEC 15.3.6 (PLAN G2066): a meet none of whose operands' images differs is its own image (Binding.MeetImage), so reading it costs no
+    // meet: the case-free value of G2208's cycle of 16 `var` regions, a meet of 16 fixed atoms, read r = 1, 4 and 16 times by LowerInTurn,
+    // which rebuilt every meet operand by operand before (G2208 D), forms as many meets at every r (OriginProofMetrics.Unions).
+    [Fact]
+    public void AnUnchangedMeetCostsNoMeet()
+    {
+        var c = Carried(Cycle(16));
+        _ = CarriedMetrics(c);
+        var b = c.Binding;
+        var meet = RegionTableTest.Regions(b).Select(x => b.Table.CaseFreeValue(x))
+            .First(x => x is { Kind: OriginKind.Intersection, Operands.Count: >= 16 } && ReferenceEquals(b.LowerInTurn(x, BorrowPattern.None), x))!;
+        var unions = new[] { 1, 4, 16 }.Select(r =>
+        {
+            var metrics = new OriginProofMetrics();
+            b.OriginProofMetrics = metrics;
+            for (var i = 0; i < r; i++)
+            {
+                Assert.Same(meet, b.LowerInTurn(meet, BorrowPattern.None));
+            }
+
+            return metrics.Unions;
+        }).ToArray();
+        output.WriteLine($"a meet of {meet.Operands.Count} read 1, 4, 16 times: meets formed {string.Join(", ", unions)}");
+        Assert.Equal(unions[0], unions[2]);
+
+        // G2208's program (meet form): n `var` regions a{i} on one `outlives` cycle, each also over its own p{i}, read as one meet end.
+        static string Cycle(int n)
+        {
+            var all = Enumerable.Range(0, n);
+            return new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n")
+                .Append("func f(t: ref/i32").AppendJoin(string.Empty, all.Select(static i => $", p{i}: ref/i32")).Append(") -> i32\n")
+                .AppendJoin(string.Empty, all.Select(static i => $"    origin p{i} outlives t\n"))
+                .AppendJoin(string.Empty, all.Select(static i => i == 0 ? "    var a0 = p0\n" : $"    var a{i} = a{i - 1}\n    a{i} = p{i}\n"))
+                .Append(CultureInfo.InvariantCulture, $"    a0 = a{n - 1}\n    var rk: Option<C{{r}}> = .None\n")
+                .Append("    let e: Option<ref/(ref/i32 during r.s) during (").AppendJoin(" and ", all.Select(static i => $"a{i}")).Append(" and t)> = .None\n")
+                .Append("    let d = func [rk@move] (z: ref/i32 during r.s) -> ref/i32 during t => z\n    return 0\npublic func main() => ()\n").ToString();
+        }
+    }
+
     // A chain of n borrows, each of the one before: each local's Type has as many layers as its place in the chain and each layer one relation,
     // to the nearest layer below it (NextStored), so the parts of n locals grow as n^2. A `let` states no row, since its layers are a
     // local's Borrows; a `var` one for each pair of its own regions. The form withdrawn before R7-M310 took n^4 steps here. Rows counts the
