@@ -638,6 +638,7 @@ public sealed partial class Binding
         this.KeepTable();
         if (this.TableHolds() && this.leftRows.TryGetValue((origin, borrows), out var known))
         {
+            Debug.Assert(this.Recomputes(known, () => this.LeavesOut(origin, borrows)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return known;
         }
 

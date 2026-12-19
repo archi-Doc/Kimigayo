@@ -155,7 +155,6 @@ public sealed partial class Binding
     // query, so a region's OccurrenceOf walk and its case passes run once per root and position. positionReads is kept until RS-4b (the
     // owner's O-752 (A)): removed once a nested body's table holds during its enclosing body's binding.
     private readonly Dictionary<BoundOrigin, RegionPosition> regionPositions = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(BoundOrigin, OriginVariance, BorrowPattern, bool), (BoundOrigin? Value, bool Exact, bool Differs)> positionReads = new();
 
     // PositionValue's Read: the cases it reads, the weakest cases and those above a case with no value (AboveCases), each with its value
     // once read; one range per Read, read by index and removed, as valueAtoms' ranges are; reused.
@@ -212,13 +211,6 @@ public sealed partial class Binding
     private readonly List<(BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> waitingCandidates = new();
     private readonly Dictionary<BoundOrigin, int> waitingMembers = new(ReferenceEqualityComparer.Instance);
 
-    // RegionValue's answers within its outermost open read (openReads), per region and request (an upper row per region and least case,
-    // RegionTable's partition rule), which is all that a nested read depends on
-    // there; emptied with it. A diamond of meets read in turn costs its regions, not its paths. Read for a case request only where the
-    // region table does not hold (requestRows serve it there). Kept until RS-4b (the owner's O-752 (A)): removed once a nested body's table
-    // holds during its enclosing body's binding.
-    private readonly Dictionary<(BoundOrigin Region, (BorrowPattern Fixed, BorrowPattern Free)? Request), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> nestedReads = new();
-
     // SPEC 15.3.6, 15.4.4 (the owner's O-799 (P), within O-758 (B)): the `let` regions whose close waits for their body's relations
     // (RegionFixing.Pending: Unanswered, PublishRegionValue), in formation order, the slots of the declaration being fixed last while its
     // close runs, each with the count of the pass's obligations at its entry (Rows: the body's later relations, re-recorded once its value
@@ -256,8 +248,6 @@ public sealed partial class Binding
     // PLAN G1801, G1904: the first region whose value at a published position has no end the position can name (ValueAt), which PositionValue
     // takes and resets per weakest case and records as the located limit (RegionLimit).
     private BoundOrigin? limitedRead;
-
-    private int openReads;
 
     // A row's entry (RegionBound, RegionEntry) as R1's one merge (MergeEntry) reads and replaces it.
     private interface IRegionEntry<TEntry>
@@ -585,10 +575,19 @@ public sealed partial class Binding
             return (ValueIn(null), false, false); // no occurrence exists in any case
         }
 
-        if (!this.positionReads.TryGetValue((origin, position.At, binders, zero), out var read))
+        this.KeepTable();
+        var (key, at) = ((origin, body, position.At, binders, zero), this.tableAt);
+        if (!this.positionValues.TryGetValue(key, out var read))
         {
             read = shorter ? Shorter() : Read();
-            this.positionReads[(origin, position.At, binders, zero)] = read;
+            if (this.TableHolds() && this.tableAt == at)
+            {
+                this.positionValues.TryAdd(key, read);
+            }
+        }
+        else
+        {
+            Debug.Assert(this.Recomputes(read, () => this.PositionValue(origin, position, body)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
         }
 
         return read;
@@ -1171,15 +1170,22 @@ public sealed partial class Binding
     // case (positionReads, as that position's one weakest case), so a diamond of regions costs its regions.
     private (BoundOrigin? Value, bool Differs) PublishedEnd(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
     {
-        var key = (region, OriginVariance.Covariant, borrows, borrows.IsNone);
-        if (!this.positionReads.TryGetValue(key, out var known))
+        this.KeepTable();
+        var (key, at) = ((region, borrows), this.tableAt);
+        if (!this.publishedRows.TryGetValue(key, out var known))
         {
-            var (value, differs) = this.ReadPublishedEnd(region, borrows, body);
-            known = (value, false, differs);
-            this.positionReads[key] = known;
+            known = this.ReadPublishedEnd(region, borrows, body);
+            if (this.TableHolds() && this.tableAt == at)
+            {
+                this.publishedRows.TryAdd(key, known);
+            }
+        }
+        else
+        {
+            Debug.Assert(this.Recomputes(known, () => this.PublishedEnd(region, borrows, body)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
         }
 
-        return (known.Value, known.Differs);
+        return known;
     }
 
     // PublishedEnd's one reading. Two case-free reads stay (review C3), each a region's sources' meet over every source where the table
@@ -1632,22 +1638,21 @@ public sealed partial class Binding
         // The memo key, RegionTable's partition rule: an upper row at its least case's key `least`, a lower or case-free row at its request's.
         var read = (origin, request);
         this.KeepTable();
-        var kept = this.TableHolds();
-        var rows = kept ? this.requestRows : this.nestedReads;
-        if (rows.TryGetValue(read, out var ends))
+        if (this.requestRows.TryGetValue(read, out var ends))
         {
+            Debug.Assert(this.Recomputes(ends, () => this.RegionValue(origin, request)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return ends;
         }
 
         var mask = this.EveryBorrow(origin.Binder!);
         var least = request is { } asked ? (origin, CaseSet(asked.Fixed & mask, BorrowPattern.None)) : read;
-        if (rows.TryGetValue(least, out ends) && !ends.Lowers)
+        if (this.requestRows.TryGetValue(least, out ends) && !ends.Lowers)
         {
+            Debug.Assert(this.Recomputes(ends, () => this.RegionValue(origin, request)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return ends;
         }
 
         var (body, sets, (members, variables, at)) = (this.RegionBody(origin), this.caseSets.Count, this.BeginOutlivesRun());
-        this.openReads++;
         try
         {
             this.OutlivesCycles(origin, body);
@@ -1667,7 +1672,7 @@ public sealed partial class Binding
 
             ends = (ends.Value is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Value)), ends.Every is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Every)), ends.Lowers);
             var key = ends.Lowers ? read : least;
-            if (kept && this.TableHolds() && this.tableAt == at)
+            if (this.TableHolds() && this.tableAt == at)
             {
                 this.requestRows.TryAdd(key, ends);
                 if (request is null && !ends.Lowers && !fellow)
@@ -1686,10 +1691,6 @@ public sealed partial class Binding
                     }
                 }
             }
-            else
-            {
-                this.nestedReads[key] = ends;
-            }
 
             return ends;
         }
@@ -1697,10 +1698,6 @@ public sealed partial class Binding
         {
             this.EndCaseSets(sets, at);
             this.EndOutlivesRun(members, variables, at);
-            if (--this.openReads == 0)
-            {
-                this.nestedReads.Clear();
-            }
         }
 
         static (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) Both(BoundOrigin? value) => (value, value, false);
@@ -2018,7 +2015,7 @@ public sealed partial class Binding
     // The end of a caller's range of case variables, the rows of caseSets from `start`, with their keys: a run nested in another removes
     // its own alone. Where the region table holds at the key the range began at (`at`), the range's upper sets first write their members'
     // request rows (HarvestCaseSets).
-    private void EndCaseSets(int start, (int Version, int Values, int Defaults) at)
+    private void EndCaseSets(int start, RegionTableKey at)
     {
         if (this.TableHolds() && this.tableAt == at)
         {
@@ -2482,6 +2479,13 @@ public sealed partial class Binding
         return this.regionVariables.TryGetValue(origin, out var variable) && variable >= 0 && !this.OpenInPass(variable) ? variable : null;
     }
 
+    // The one writer of a closed outlives variable's Visit, in a close: each change moves the table's key (RegionTableKey.Steps).
+    private void WaitsAt(int variable, int visit)
+    {
+        this.outlivesVariables[variable] = this.outlivesVariables[variable] with { Visit = visit };
+        this.regionSteps++;
+    }
+
     // Whether `variable` waits open in the running pass: visited by FixWaiting and not closed (a `let` close's variable: VarCandidate,
     // ReadingCycle).
     private bool OpenInPass(int variable) => this.outlivesVariables[variable].Visit is >= 0 and not int.MaxValue;
@@ -2860,7 +2864,7 @@ public sealed partial class Binding
     // The start of an outlives-cycle run: the list counts its EndOutlivesRun returns to, and the key it began at (after KeepTable). A run
     // that begins on the kept variables where the region table does not hold (TableHolds; a new key, or a body being bound) drops them
     // (KeepTable). Kept variables beyond the lists are a broken contract (InternalInvariant).
-    private (int Members, int Variables, (int Version, int Values, int Defaults) At) BeginOutlivesRun()
+    private (int Members, int Variables, RegionTableKey At) BeginOutlivesRun()
     {
         if (this.outlivesKept.Variables > this.outlivesVariables.Count)
         {
@@ -2874,7 +2878,7 @@ public sealed partial class Binding
     // The end of an outlives-cycle run that began at these list counts and key: a run that began below the kept variables, or on them while
     // they hold at that key, adds its closed variables to them; any other has the keys of the members it added removed and both lists
     // truncated, so the enclosing run's entries stay. O(the run's members).
-    private void EndOutlivesRun(int members, int variables, (int Version, int Values, int Defaults) at)
+    private void EndOutlivesRun(int members, int variables, RegionTableKey at)
     {
         var kept = this.outlivesKept;
         if (variables < kept.Variables || (variables == kept.Variables && this.TableHolds() && this.tableAt == at))
@@ -3078,6 +3082,7 @@ public sealed partial class Binding
         record.Publish(null);
         (record.Equality, record.Merged) = (false, false);
         record.FixedBy = this.RecordedFailure(region.Binder!) == BindingFailure.None ? RegionFixing.Declaration : RegionFixing.None;
+        this.regionSteps++;
         if (value is null)
         {
             return record;
@@ -3430,6 +3435,7 @@ public sealed partial class Binding
     {
         this.pendingIndex.Add(member.Region, this.pendingCloses.Count);
         this.pendingCloses.Add(member);
+        this.regionSteps++;
     }
 
     // pendingCloses' one remover, at a close's end: the entries from `start` on whose regions it published; one that waits keeps its order.
@@ -3569,6 +3575,7 @@ public sealed partial class Binding
     // Waiting read the per-close table (regionVariables) that this call fills and, at its end, removes (EndOutlivesRun).
     private void ClosePending(int start)
     {
+        this.regionSteps++; // no row of before is read in the close, nor one of it after (below)
         var (table, (members, variables, at), body) = (this.regionVariables, this.BeginOutlivesRun(), BodyOwner(this.pendingCloses[start].Region.Binder!));
         this.closeStart = start;
         try
@@ -3593,7 +3600,10 @@ public sealed partial class Binding
             // and, at the body's end, its own `var` regions with an answer. Each now waits for FixWaiting (WaitsInClose).
             for (var v = variables; v < this.outlivesVariables.Count; v++)
             {
-                this.outlivesVariables[v] = this.WaitsInClose(v) ? this.outlivesVariables[v] with { Visit = -1 } : this.outlivesVariables[v];
+                if (this.WaitsInClose(v))
+                {
+                    this.WaitsAt(v, -1);
+                }
             }
 
             for (var i = start; i < this.pendingCloses.Count; i++)
@@ -3631,6 +3641,7 @@ public sealed partial class Binding
             this.waitingSet.Clear();
             this.waitingCandidates.Clear();
             this.waitingVisits = 0;
+            this.regionSteps++;
             this.EndOutlivesRun(members, variables, at);
         }
     }
@@ -3683,7 +3694,7 @@ public sealed partial class Binding
     {
         var (set, run, own) = (this.waitingSet, this.outlivesVariables[variable], this.waitingVisits++);
         var (link, start) = ((Low: own, Waits: false), set.Count);
-        this.outlivesVariables[variable] = run with { Visit = own };
+        this.WaitsAt(variable, own);
         set.Add(variable);
         for (var m = run.Start; m < run.Start + run.Count; m++)
         {
@@ -3715,9 +3726,9 @@ public sealed partial class Binding
             this.waitingCandidates.Add(default);
         }
 
-        var (sets, at) = (this.caseSets.Count, this.tableAt);
+        var sets = this.caseSets.Count;
         this.waitingStart = start;
-        this.ClearCycleWalk(); // the partition is this close's (above)
+        this.KeepTable(); // the set's own key, its partition included (cycleWalk): every row of the loop reads the set as it stands here
         for (var k = start; k < set.Count; k++)
         {
             var each = this.outlivesVariables[set[k]];
@@ -3729,8 +3740,7 @@ public sealed partial class Binding
             }
         }
 
-        this.ClearCycleWalk();
-        this.EndCaseSets(sets, at); // before a value is published
+        this.EndCaseSets(sets, NoTableKey); // before a value is published; a close's case variables give no member's row (InTurn reads its value)
         for (var k = start; k < set.Count; k++)
         {
             this.PublishWaiting(set[k]);
@@ -3748,7 +3758,7 @@ public sealed partial class Binding
         for (var k = start; k < this.waitingSet.Count; k++)
         {
             var run = this.outlivesVariables[this.waitingSet[k]];
-            this.outlivesVariables[this.waitingSet[k]] = run with { Visit = int.MaxValue };
+            this.WaitsAt(this.waitingSet[k], int.MaxValue);
             for (var m = run.Start; m < run.Start + run.Count; m++)
             {
                 if (!VarRegion(this.outlivesMembers[m]))
@@ -3776,7 +3786,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.outlivesVariables[variable] = run with { Visit = int.MaxValue };
+        this.WaitsAt(variable, int.MaxValue);
         for (var m = run.Start; m < run.Start + run.Count; m++)
         {
             for (var k = 0; !VarRegion(this.outlivesMembers[m]) && this.waitingCandidates[m].Value is { } candidate && k < (candidate.Kind == OriginKind.Intersection ? candidate.Operands.Count : 1); k++)
@@ -3971,7 +3981,7 @@ public sealed partial class Binding
                 this.OutlivesCycles(atom, body);
                 for (var v = first; v < this.outlivesVariables.Count; v++)
                 {
-                    this.outlivesVariables[v] = this.outlivesVariables[v] with { Visit = -1 };
+                    this.WaitsAt(v, -1);
                 }
             }
 
@@ -4105,6 +4115,7 @@ public sealed partial class Binding
         }
 
         row.FixedBy = fixing;
+        this.regionSteps++;
     }
 
     // SPEC 15.3.6, 15.4.4 (O-747 (A): "a solved region fixed by its call or by a `let` declaration takes no later bound through its

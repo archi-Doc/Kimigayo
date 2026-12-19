@@ -367,8 +367,7 @@ public sealed partial class Binding
     private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);
-        this.regionPositions.Clear(); // positions and their reads are the root's (PositionOf, PositionValue)
-        this.positionReads.Clear();
+        this.regionPositions.Clear(); // positions are the root's (PositionOf)
         try
         {
             return this.ResolveLocalResultOrigins(type, type, body, query);
