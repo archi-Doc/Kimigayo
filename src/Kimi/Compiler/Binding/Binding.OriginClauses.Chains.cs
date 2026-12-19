@@ -62,8 +62,8 @@ public sealed partial class Binding
         {
             var (row, longer, shorter, _) = this.unboundRows[r];
             var relation = new DeclarationRelation(this, r);
-            var from = this.ChainNode(this.CanonicalOrigin(longer));
-            var to = this.ChainNode(this.CanonicalOrigin(shorter));
+            var from = this.ChainNode(longer);
+            var to = this.ChainNode(shorter);
             this.chains.Begin();
             this.chains.Relate(ref relation, from, to);
             if (row.Equality)

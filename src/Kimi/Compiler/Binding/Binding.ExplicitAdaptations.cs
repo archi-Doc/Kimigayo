@@ -101,10 +101,11 @@ public sealed partial class Binding
 
         // A value application: the object family above takes every source an object case borrows, so its cases are value Borrows, at one
         // Origin, an exclusive borrow's where a case is one (SPEC 5.2.2, 8.15.2: the body holds in that case; LentOrigin).
+        // That application is not PairApplication's: over the pair's own target (`x: T`) PairApplication gives the annotated original.
         var origin = (admitted & SemanticsMask.Borrow) == 0 ? null
             : this.LentOrigin(this.SlotOrigin(conversion.Left), (admitted & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0);
-        var target = ReferenceEquals(payload, semantics.Pair.Type) && origin is null
-            ? whole : this.types.Intern(BoundTypeKind.SemanticsApplication, semantics.Pair, SemanticsKind.Parameter, [payload], origin: origin);
+        var target = origin is null ? this.PairApplication(semantics.Pair, payload, null)
+            : this.types.Intern(BoundTypeKind.SemanticsApplication, semantics.Pair, SemanticsKind.Parameter, [payload], origin: origin);
         return this.BindCaseAdaptation(conversion, scope, source, target, true);
     }
 

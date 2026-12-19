@@ -177,13 +177,13 @@ public sealed partial class Binding
             return origin.Kind == OriginKind.Anchor && FormedIn(origin, body) && this.SourcesValue(origin, BorrowPattern.All) is { } sources ? sources : origin;
         }
 
-        var meet = BoundOrigin.Static;
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            meet = this.Meet(meet, this.AnchorSources(origin.Operands[i], body));
-        }
+        var image = new AnchorSourcesImage(this, body);
+        return this.MeetImage(origin, ref image, out _);
+    }
 
-        return meet;
+    private readonly struct AnchorSourcesImage(Binding binding, ExecutableBody body) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.AnchorSources(atom, body);
     }
 
     // SPEC 15.8.2, 15.6.1, 23.1 (DECISIONS R4-M126 P8, OQ-F7-2 (a)): each returned value of the Closure's result context, its local

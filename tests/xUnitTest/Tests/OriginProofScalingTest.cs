@@ -1211,6 +1211,45 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
                 "    return x@follow\npublic func main() => ()\n";
     }
 
+    // SPEC 15.3.6 (PLAN G2066): a meet none of whose operands' images differs is its own image (Binding.MeetImage), so reading it costs no
+    // meet: the case-free value of G2208's cycle of 16 `var` regions, a meet of 16 fixed atoms, read r = 1, 4 and 16 times by LowerInTurn,
+    // which rebuilt every meet operand by operand before (G2208 D), forms as many meets at every r (OriginProofMetrics.Unions).
+    [Fact]
+    public void AnUnchangedMeetCostsNoMeet()
+    {
+        var c = Carried(Cycle(16));
+        _ = CarriedMetrics(c);
+        var b = c.Binding;
+        var meet = RegionTableTest.Regions(b).Select(x => b.Table.CaseFreeValue(x))
+            .First(x => x is { Kind: OriginKind.Intersection, Operands.Count: >= 16 } && ReferenceEquals(b.LowerInTurn(x, BorrowPattern.None), x))!;
+        var unions = new[] { 1, 4, 16 }.Select(r =>
+        {
+            var metrics = new OriginProofMetrics();
+            b.OriginProofMetrics = metrics;
+            for (var i = 0; i < r; i++)
+            {
+                Assert.Same(meet, b.LowerInTurn(meet, BorrowPattern.None));
+            }
+
+            return metrics.Unions;
+        }).ToArray();
+        output.WriteLine($"a meet of {meet.Operands.Count} read 1, 4, 16 times: meets formed {string.Join(", ", unions)}");
+        Assert.Equal(unions[0], unions[2]);
+
+        // G2208's program (meet form): n `var` regions a{i} on one `outlives` cycle, each also over its own p{i}, read as one meet end.
+        static string Cycle(int n)
+        {
+            var all = Enumerable.Range(0, n);
+            return new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n")
+                .Append("func f(t: ref/i32").AppendJoin(string.Empty, all.Select(static i => $", p{i}: ref/i32")).Append(") -> i32\n")
+                .AppendJoin(string.Empty, all.Select(static i => $"    origin p{i} outlives t\n"))
+                .AppendJoin(string.Empty, all.Select(static i => i == 0 ? "    var a0 = p0\n" : $"    var a{i} = a{i - 1}\n    a{i} = p{i}\n"))
+                .Append(CultureInfo.InvariantCulture, $"    a0 = a{n - 1}\n    var rk: Option<C{{r}}> = .None\n")
+                .Append("    let e: Option<ref/(ref/i32 during r.s) during (").AppendJoin(" and ", all.Select(static i => $"a{i}")).Append(" and t)> = .None\n")
+                .Append("    let d = func [rk@move] (z: ref/i32 during r.s) -> ref/i32 during t => z\n    return 0\npublic func main() => ()\n").ToString();
+        }
+    }
+
     // SPEC 15.2.2, 15.6.1 (PLAN G2485; M's review r3, condition 1): u's call of g owes the chain p{k-1} outlives p{k} through the domains of
     // n applications `X.(KV).View(p{k-1}, p{k})` among a nested signature's inputs (g2485/rv1/scale/s-call<n>), which u's clauses give.
     // The call's solve reads each domain as an input's well-formedness, so each p{k}'s value meets the values before it, and Conditional

@@ -161,7 +161,7 @@ public sealed partial class Binding
             this.retentionPast.AddRange(this.types.HandedSubjects);
             this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases)), view);
             this.DeclareSignature(target, inputs, result);
-            environment = this.BeginRetention(use, inputs, result);
+            environment = this.BeginRetention(use, callee, inputs, result);
             this.retentionParts.Clear();
             foreach (var type in types is null ? [] : types.Types)
             {
@@ -230,7 +230,7 @@ public sealed partial class Binding
                 this.DeclareSignature(HirTables.Symbol(declaration), inputs, result); // Read by the atom walk alone (RetentionAtom.Own).
             }
 
-            environment = this.BeginRetention(use, inputs, result);
+            environment = this.BeginRetention(use, null, inputs, result);
             this.retentionDeclared.Clear();
             this.OwnPremises(environment, null, inputs, result, null);
             this.HandedPremises(environment, callee.Binder, bounds);
@@ -503,12 +503,12 @@ public sealed partial class Binding
         }
     }
 
-    // Begins a retention computation at `use`: resets the per-computation fields, registers each input's atoms and the result's atoms,
-    // then rents the premise environment, which EndRetention returns.
-    private OriginPremiseEnvironment BeginRetention(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result)
+    // Begins a retention computation of `callee` (null: an erased one) at `use`: resets the per-computation fields, registers each input's
+    // atoms and the result's atoms, then rents the premise environment, which EndRetention returns.
+    private OriginPremiseEnvironment BeginRetention(Koto use, FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result)
     {
         this.RetentionWork++;
-        this.ResetRetention();
+        this.ResetRetention(callee);
         for (var i = 0; i < inputs.Length; i++)
         {
             this.RetentionInput(inputs[i], i, this.SignatureInput(i));
@@ -525,9 +525,11 @@ public sealed partial class Binding
         => this.RentPremises(use, this.formingBody) ??
             throw new InvalidOperationException($"The premise environment of a retention at `{use}` is not ready: it depends on itself (PLAN G74).");
 
-    // Resets the per-computation fields a retention computation begins with (BeginRetention; SPEC 15.5's fact).
-    private void ResetRetention()
+    // Resets the per-computation fields a retention computation begins with (BeginRetention; SPEC 15.5's fact), its callee among them
+    // (retentionCallee; null for an erased signature, whose implementation is unknown).
+    private void ResetRetention(FunctionKoto? callee)
     {
+        this.retentionCallee = callee;
         this.retentionAtoms.Clear();
         this.retentionHanded.Clear();
         this.retentionCarriers.Clear();
@@ -1250,9 +1252,9 @@ public sealed partial class Binding
         return node;
     }
 
-    // Each atom's node, interned before the catalog's walk, so its local-Place premises (R5) reach them; a carrier's hidden Origins outlive
-    // the layer above each of its occurrences (R2, SPEC 15.6.1), and a local region equals its solved value or reaches the meet of its
-    // sources (AddRegionMeet), each region read once per computation.
+    // Each atom's node, interned before the catalog's walk, so the law of a projection reaches them (no R5: a contract's environment holds
+    // no fact of a body, PLAN G2532); a carrier's hidden Origins outlive the layer above each of its occurrences (R2, SPEC 15.6.1), and a
+    // local region equals its solved value or reaches the meet of its sources (AddRegionMeet), each region read once per computation.
     private int[] RetentionNodes(OriginPremiseEnvironment environment)
     {
         var atoms = this.retentionAtoms;
@@ -1271,18 +1273,23 @@ public sealed partial class Binding
         return nodes;
     }
 
-    // SPEC 15.3.6, 15.6.4, 15.6.5, 8.15.2 (DECISIONS: G570, R7-M351): a local region, or one in a meet, is read at each borrow pattern b its
-    // retention view admits (ViewPatterns over its binder's cases: a binder the view fixes to a borrow is in b, one fixed to another
-    // Semantics is not, a varying one it leaves free gives both), its value's regions in turn. At b it outlives each of its ends there
-    // (RegionEnds; the owner's O-730 (A)); where its variable reads its lower bounds there it equals its strongest end (StrongestEnd, the
-    // region table's row, also where At is null only by E3), and with none outlives only those ends (15.6.5's Closure sentence: never its
-    // sources, which are its upper bounds); else it equals its value there (At: a `let` region's published value, a `var` region's meet of
-    // its upper bounds, a call's open region's sources present there), or with none outlives the meet of its sources present at b, read in
-    // the tense of Binding's fit (JudgeLocalRegion). So a Closure's contract naming an enclosing region retains what its value holds in
-    // each case (a capture and a result over one value). A region with no analyzed case (ViewPatterns null) adds no edge. Every pattern's
-    // edges are at Condition 0 in the one retention graph, each relation once: a temporary structure, removed when a retention view fixes the
-    // varying binders of every region its contract names (TyCtxt.CasesOf keys them, a Semantics cases component change) or when one closure
-    // per pattern group lands. Retention's own edges: its environment is per computation, so no proof reads them.
+    // SPEC 15.3.6, 15.6.4, 15.6.5, 8.15.2 (DECISIONS: G570, R7-M351, R7-M444): a local region, or one in a meet, is read at each borrow
+    // pattern b its retention view admits (ViewPatterns over its binder's cases: a binder the view fixes to a borrow is in b, one fixed to
+    // another Semantics is not, a varying one it leaves free gives both), its value's regions in turn. At b it outlives each of its ends
+    // there (RegionEnds; the owner's O-730 (A)); where its variable reads its lower bounds there it equals its strongest end (StrongestEnd,
+    // the region table's row, also where At is null only by E3), and with none outlives only those ends (15.6.5's Closure sentence: never
+    // its sources, which are its upper bounds); else it equals its value there (At: a `let` region's published value, a `var` region's meet
+    // of its upper bounds, a call's open region's sources present there), or with none outlives the meet of its sources present at b, read
+    // in the tense of Binding's fit (JudgeLocalRegion), and is outlived by that meet where its body runs in the call: the callee's own body
+    // or one nested in it (retentionCallee; 15.8.2: its values hold what its sources hold; 15.6.5: each source outlives it in its body, a
+    // relation of that body). A body the call does not run, the caller's or one enclosing the callee, supplies the callee none of its
+    // inferred relations (15.6.4, 15.6.5; PLAN G2070); a self-call, whose callee's body is the caller's too, reads the caller's (a limit
+    // that only adds edges). So a Closure's contract naming an enclosing region retains what its value holds in each case (a capture and a
+    // result over one value), and a returned Closure's environment over a region of its maker's body what that region's sources hold. A
+    // region with no analyzed case (ViewPatterns null) adds no edge. Every pattern's edges are at Condition 0 in the one retention graph,
+    // each relation once: a temporary structure, removed when a retention view fixes the varying binders of every region its contract names
+    // (TyCtxt.CasesOf keys them, a Semantics cases component change) or when one closure per pattern group lands. Retention's own edges: its
+    // environment is per computation, so no proof reads them.
     private void AddRegionMeet(OriginPremiseEnvironment environment, BoundOrigin? origin)
     {
         for (var i = 0; origin is not null && i < origin.Operands.Count; i++)
@@ -1296,8 +1303,14 @@ public sealed partial class Binding
             return; // A region is read once per retention computation (the owner's O-426 (a); the Front's C1).
         }
 
-        // The relations' Origins from `start` (valueAtoms, each once): what the region outlives; `equal`, the first value it equals.
+        // The relations' Origins from `start` (valueAtoms, each once): what the region outlives; `equal`, the first Origin it equals.
         var ((borrows, free), region, atoms, start) = (patterns, this.PremiseNode(environment, origin), this.valueAtoms, this.valueAtoms.Count);
+        var runs = false; // Whether its body runs in the call: the callee's own body or one nested in it.
+        for (var body = this.RegionBody(origin); body is not null && !runs; body = BodyOwner(body))
+        {
+            runs = ReferenceEquals(body, this.retentionCallee);
+        }
+
         BoundOrigin? equal = null;
         var pattern = BorrowPattern.None;
         do
@@ -1320,12 +1333,11 @@ public sealed partial class Binding
             {
                 atoms.Add(new(longer, BorrowPattern.None));
                 AddOutlives(longer, atoms.Count - 1, atoms.Count - 1);
-            }
-
-            if (value is not null && !ReferenceEquals(value, equal))
-            {
-                equal ??= value;
-                AddPremiseEdge(environment, this.PremiseNode(environment, value), region, OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                if ((value is not null || runs) && !ReferenceEquals(longer, equal))
+                {
+                    equal ??= longer;
+                    AddPremiseEdge(environment, this.PremiseNode(environment, longer), region, OriginPremiseRule.Input, CaseSet(BorrowPattern.None, BorrowPattern.None));
+                }
             }
         }
         while (!(pattern = pattern.Next(free)).IsNone);
