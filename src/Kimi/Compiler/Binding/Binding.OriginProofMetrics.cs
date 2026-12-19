@@ -86,6 +86,9 @@ internal sealed class OriginProofMetrics
     /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerEnds starts.</summary>
     internal long CandidateSteps { get; private set; }
 
+    /// <summary>Gets the clauses that the closures of local declarations' equalities followed (<c>Binding.CloseEqualities</c>: each once).</summary>
+    internal long EqualityClauses { get; private set; }
+
     /// <summary>Gets the rows of RegionTable.Binders' walks (<c>Binding.RowBinders</c>: one per region each walk visits; a region with a
     /// row at the table's key is read, not visited, so once per region per key where the table holds, PremiseCases with it).</summary>
     internal long BinderRows { get; private set; }
@@ -189,6 +192,8 @@ internal sealed class OriginProofMetrics
     internal void ValueInRead() => this.ValueInReads++;
 
     internal void CandidateStep() => this.CandidateSteps++;
+
+    internal void EqualityClause() => this.EqualityClauses++;
 
     internal void CaseSolve() => this.CaseSolves++;
 

@@ -24,6 +24,7 @@
 //   clean (ReturnInference) when its solve or its evaluation ends, so no opening or mark of another solve, evaluation or pass is read.
 // - Prohibitions: no record; no state beyond the solve's own.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -68,6 +69,66 @@ public sealed partial class Binding
             }
 
             return end.Kind == OriginKind.Intersection || statics.ContainsKey(end);
+        }
+    }
+
+    // SPEC 15.3.6 ("an equality that follows from its attached Origin relations and the Origin conditions that the declared Types ... publish ..., taken
+    // together"): the same clauses of a local declaration, closed over each other as CloseStatics closes them over `static` alone: two open slots
+    // (Unbound) that one clause relates and that lead to each other are equal, appended to `into`. One pass over the clauses, each counted: Tarjan's strongly
+    // connected sets, as VisitChains forms a region's. A call and a construction need none: their solve joins such slots as one variable.
+    private static void CloseEqualities(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, int start, List<(BoundOrigin Longer, BoundOrigin Shorter)> into, OriginProofMetrics? metrics)
+    {
+        var all = clauses.GetRange(start, clauses.Count - start);
+        var pairs = all.FindAll(static x => x.Longer.Kind == OriginKind.Unbound && x.Shorter.Kind == OriginKind.Unbound && !ReferenceEquals(x.Longer, x.Shorter));
+        if (pairs.Count == 0)
+        {
+            return;
+        }
+
+        // Each end's set: its position in `open` while its set is open, then a number past every position, one per set.
+        var (sets, open, closed) = (new Dictionary<BoundOrigin, int>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), int.MaxValue);
+        var from = new Dictionary<BoundOrigin, List<BoundOrigin>>(ReferenceEqualityComparer.Instance);
+        foreach (var (longer, shorter, _) in all)
+        {
+            (CollectionsMarshal.GetValueRefOrAddDefault(from, longer, out _) ??= new()).Add(shorter);
+        }
+
+        foreach (var (longer, shorter, _) in pairs)
+        {
+            if (!sets.ContainsKey(longer))
+            {
+                _ = Visit(longer);
+            }
+
+            if (sets[longer] == sets[shorter])
+            {
+                into.Add((longer, shorter));
+            }
+        }
+
+        int Visit(BoundOrigin node)
+        {
+            var (own, low) = (open.Count, open.Count);
+            open.Add(node);
+            sets.Add(node, own);
+            foreach (var next in from.GetValueOrDefault(node) ?? [])
+            {
+                metrics?.EqualityClause();
+                low = Math.Min(low, sets.TryGetValue(next, out var met) ? met : Visit(next));
+            }
+
+            for (var i = own; low == own && i < open.Count; i++)
+            {
+                sets[open[i]] = closed;
+            }
+
+            if (low == own)
+            {
+                closed--;
+                open.RemoveRange(own, open.Count - own);
+            }
+
+            return low;
         }
     }
 

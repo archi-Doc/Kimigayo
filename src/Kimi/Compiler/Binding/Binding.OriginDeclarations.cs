@@ -977,6 +977,11 @@ public sealed partial class Binding
             }
         }
 
+        if (declaration.IsLocal)
+        {
+            CloseEqualities(this.staticClauses, start, declaration.Equal, this.OriginProofMetrics);
+        }
+
         CloseStatics(this.statics, this.staticClauses, start);
         this.staticClauses.RemoveRange(start, this.staticClauses.Count - start);
         foreach (var pending in slots)

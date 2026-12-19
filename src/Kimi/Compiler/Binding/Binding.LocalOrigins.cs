@@ -91,7 +91,7 @@ public sealed partial class Binding
         this.originStateVersion++;
         foreach (var replacement in declaration.Forming.Replacements)
         {
-            this.RecordRegionBound(this.ResolveOrigin(replacement.Value, declaration), replacement.Key, local, BorrowPattern.None, this.formingBody);
+            this.RecordRegionBound(this.ResolveOrigin(replacement.Value, declaration), replacement.Key, local, BorrowPattern.None, this.formingBody, false);
         }
 
         return this.RewriteOrigins(type, declaration);
