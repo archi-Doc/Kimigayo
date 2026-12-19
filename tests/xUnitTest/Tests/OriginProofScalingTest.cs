@@ -538,11 +538,15 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // SPEC 15.3.6, 15.8.2: a published region's end is read in turn over a diamond: n pairs of sinks, each above the meet of the next pair
     // (`origin x0.s outlives (x1.s and y1.s)`), x0.s published. Each region is read once, so 40 levels end at once. Valid.
+    // The strongest ends solved (CaseSolves) are those of the values read: at most 176 and 546 at n = 5 and 10. A floor filled for each region
+    // as well, which no published position needs of a row that reads its lower bounds (FloorEnd), made them 824 and 4,434.
     [Fact(Timeout = 120000)]
     public async Task APublishedDiamondOfRegionsIsReadOnce()
     {
         var records = await Task.Run(static () => CompilationTestHelper.RecordsAtLines(PublishedDiamond(40)), TestContext.Current.CancellationToken);
         Assert.Empty(records);
+        var solves = new[] { 5, 10 }.Select(static n => CarriedMetrics(PublishedDiamond(n)).CaseSolves).ToArray();
+        Assert.True(solves is [<= 176, <= 546], string.Join(' ', solves));
     }
 
     // PLAN G1974 (SPEC 15.3.6, 15.4.4): a `let` region's declaration follows its bounds through its initializer's calls once, stopping at

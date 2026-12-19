@@ -1220,8 +1220,9 @@ public sealed partial class Binding
 
     // SPEC 15.8.2, 15.3.6, 8.15.2 (Rule P, RS-6g; the owner's O-726 (A); DECISIONS R7-M303): an Origin that `region`, a region of a body,
     // outlives in every case from the one whose borrows are `borrows` on, read through the region table, and whether the region's row reads
-    // its lower bounds there (Lowers: its Floor's Reading, the row's polarity in that least case): its At over that case's up-set where it
-    // does (a lower row's value is its floor there), else the meet of every entry of its Floor, present there or not (EveryEntry): every
+    // its lower bounds there (Lowers: ReadsLowers, the row's polarity in that least case): its At over that case's up-set where it does (a lower
+    // row's value is its floor there; its Floor, what a nested body is told, is not filled for it, as that is one more solve per region), else
+    // the meet of every entry of its Floor, present there or not (EveryEntry): every
     // upper entry of a `var` row, every published entry, every source of a row of the call-fixed column. A `let` region fixed with no
     // candidate has no row and no floor (15.4.4): StandingRead publishes its sources before any end is read. At no borrow, every case: a
     // published position's case-free reading (PositionValue). Null with no such Origin.
@@ -1232,9 +1233,7 @@ public sealed partial class Binding
             throw new InvalidOperationException("A published position reads a region by its sources, never a raw anchor (InternalInvariant; D-1, BU-303, O-766 (B)).");
         }
 
-        var table = this.Table;
-        var floor = table.Floor(region, borrows);
-        return floor.Reading == OriginVariance.Contravariant ? (table.At(region, CaseSet(borrows, BorrowPattern.None)), true) : (this.EveryEntry(floor.Entries), false);
+        return this.ReadsLowers(region, borrows) ? (this.Table.At(region, CaseSet(borrows, BorrowPattern.None)), true) : (this.EveryEntry(this.Table.Floor(region, borrows).Entries), false);
     }
 
     // SPEC 8.15.2, 15.6.5, 15.3.6 (DECISIONS R7-M249, R7-M251, R7-M254): whether `value`, the value of `origin` or of a meet with `origin`
