@@ -33,7 +33,7 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<BindingSymbol, SpecializationBound?> specializationBounds = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(BindingSymbol Function, int Slot), BoundType?> statedSignatures = new();
     private readonly Dictionary<(Binding.Specialization Key, StatedPart Value, bool Lent, StatedPart Place), StatedFit> statedFits = new();
-    private readonly Dictionary<(BoundType Type, BindingSymbol Function, BindingSymbol Others, BoundType Other), StatedPart[]> statedParts = new();
+    private readonly Dictionary<(BoundType Type, BindingSymbol Function, BindingSymbol Others, BoundType Other, PairCase[] Cases), StatedPart[]> statedParts = new();
 
     // Record's fixpoint (PLAN G2301): the records being computed, in Tarjan's order (recordStack), each one's frame while it is computed
     // (recordAt), and the frame whose computation asks (recordAsker; -1: none). Empty between queries; cleared with the memo.
@@ -102,14 +102,17 @@ internal sealed partial class TyCtxt
         return known ? fit : this.statedFits[asked] = binding.Keeps(bound, value, lent, place);
     }
 
-    internal StatedFit Converts(BoundType value, bool lent, BoundType place) => binding.Converts(null, value, lent, place);
+    internal StatedFit Converts(BoundType value, bool lent, BoundType place, ReadOnlySpan<PairCase> cases) => binding.Converts(null, value, lent, place, this.CasesOf(place, cases));
 
     internal BoundType? StatedSignature(BindingSymbol function, int slot)
         => this.statedSignatures.TryGetValue((function, slot), out var type) ? type : this.statedSignatures[(function, slot)] = binding.StatedSignature(function, slot);
 
-    internal StatedPart[] StatedParts(BindingSymbol function, BoundType type, BindingSymbol others, BoundType other)
-        => this.statedParts.TryGetValue((type, function, others, other), out var parts) ? parts
-            : this.statedParts[(type, function, others, other)] = binding.StatedParts(function, type, others, other);
+    // Two statements' parts in a Semantics case, keyed by the cases of the binders the two Types read (CasesOf).
+    internal StatedPart[] StatedParts(BindingSymbol function, BoundType type, BindingSymbol others, BoundType other, ReadOnlySpan<PairCase> cases)
+    {
+        var asked = (type, function, others, other, Cases: this.CasesOf(type, other, cases));
+        return this.statedParts.TryGetValue(asked, out var parts) ? parts : this.statedParts[asked] = binding.StatedParts(function, type, others, other, asked.Cases);
+    }
 
     // SPEC 15.6.4, 8.4 (β′, DECISIONS R4-M154): the erased signatures of a Contract's requirements on a Self, each `(inputs) -> result` with
     // Self and the Contract reference's bindings substituted (a function requirement's parameters and result, a Property requirement's

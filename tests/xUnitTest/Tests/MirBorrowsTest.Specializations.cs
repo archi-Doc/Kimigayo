@@ -26,9 +26,14 @@ public sealed partial class MirBorrowsTest
         "specialize func put<i32, {nest}>(w: ref/i16 during q, e: ref/i32 during q, o: ref/i32 during q, b: uniq/Option<ref/i32 during q>, a: uniq/Option<ref/i32 during q>, d: (ref/bool during q, {nest}), c: bool) -> (ref/i16 during q, i64)\n" +
         "    var p = b\n    if c => p = a\n    {0}\n    return (w, 0)\n";
 
+    // A Closure that captures the output it writes: its call names the Closure's local, whose references carry `out`.
+    private const string CapturedOutput = "func put<T>(out: uniq/Array<ref/T during q>, e: ref/i32 during q, o: ref/T during q) => ()\n" +
+        "specialize func put<i32>(out: uniq/Array<ref/i32 during q>, e: ref/i32 during q, o: ref/i32 during q)\n    var f = func [out, {0}] () => out@follow.append({0})\n    f()\n";
+
     // Each form keeps more (`kept`: its `record`, at the value's own store; at the limit where an aggregate is built, whose parts A5 does not
     // tell apart, the owner's O-947 (A)) or keeps within (`within`: none): a free function's Type
-    // slot, a non-Copy Type, a field read, a method's own slot, a generic struct's method, a concrete Self's witness, a write, a length slot
+    // slot, a non-Copy Type, a field read, a method's own slot, a generic struct's method, a concrete Self's witness, a write, a write that an
+    // abstract K's forwarder reaches (F's fw-wr: its caller reads the original alone, and at K = i32 the specialization runs), a length slot
     // in the result's Type and in the kept input's (with M abstract, a `ref/[2 of i32]` holds no `ref/[M of i32]`), and elided Origins.
     [Theory]
     [InlineData("fn", Pick + "specialize func pick<i32>(e: ref/i32 during q, o: ref/i32 during q) -> ref/i32 during q => {0}\n", "e", "o", "IncompatibleContractImplementation_Kd e")]
@@ -38,6 +43,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("gm", "struct Bx<T>\n    public let t: Option<T>\n    public init()\n        self.t = .None\n" + Prefer, "score", "item", "IncompatibleContractImplementation_Kd score")]
     [InlineData("rq", "contract Ranker\n    func prefer<T>(self: ref/Self, score: ref/i32 during q, item: ref/T during q) -> ref/T during q\nstruct Rk\n    Self is Ranker\n    public init() => ()\n" + Prefer, "score", "item", "IncompatibleContractImplementation_Kd score")]
     [InlineData("wr", "func put<T>(e: ref/i32 during q, o: ref/T during q, slot: uniq/Option<ref/T during q>) => slot@follow = .Some(o)\nspecialize func put<i32>(e: ref/i32 during q, o: ref/i32 during q, slot: uniq/Option<ref/i32 during q>) => slot@follow = .Some({0})\n", "e", "o", "Unsupported_Kd slot@follow = .Some(e)")]
+    [InlineData("fwr", "func put<T>(s: uniq/(ref/T during a), e: ref/i32 during a, o: ref/T during a) => ()\nspecialize func put<i32>(s: uniq/(ref/i32 during a), e: ref/i32 during a, o: ref/i32 during a) => s@follow = {0}\nfunc mid<W>(s: uniq/(ref/W during a), e: ref/i32 during a, o: ref/W during a) => put(s, e, o)\nfunc g<K>(values: uniq/Array<i32>, o: ref/K, p: (ref/K) -> i32) -> i32\n    var r = o\n    mid(r@uniq, values@follow[0]@ref, o)\n    values@follow = [1]\n    return p(r)\n", "e", "o", "IncompatibleContractImplementation_Kd s@follow = e")]
     [InlineData("ln", "func pick<length M>(e: ref/[2 of i32] during q, o: ref/[M of i32] during q) -> ref/[M of i32] during q => o\nspecialize func pick<2>(e: ref/[2 of i32] during q, o: ref/[2 of i32] during q) -> ref/[2 of i32] during q => {0}\n", "e", "o", "IncompatibleContractImplementation_Kd e")]
     [InlineData("ln2", "func pick<length M>(o: ref/[M of i32] during q, e: ref/[2 of i32] during q) -> ref/[2 of i32] during q => e\nspecialize func pick<2>(o: ref/[2 of i32] during q, e: ref/[2 of i32] during q) -> ref/[2 of i32] during q => {0}\n", "o", "e", "IncompatibleContractImplementation_Kd o")]
     [InlineData("el", "func find<T>(xs: ref/Array<T>, probe: ref/i32) -> ref/T => xs@follow[0]@ref\nspecialize func find<i32>(xs: ref/Array<i32>, probe: ref/i32) -> ref/i32 => {0}\n", "probe", "xs@follow[probe@follow@isize]@ref", "IncompatibleContractImplementation_Kd probe")]
@@ -87,8 +93,54 @@ public sealed partial class MirBorrowsTest
     [InlineData(Either, "p@follow = .Some(o)", "")]
     [InlineData(Either, "p@follow = .Some(e)", "Unsupported_Kd p@follow = .Some(e)")]
     [InlineData(Either, "put2(p, e)", "Unsupported_Kd put2(p, e)")]
+    [InlineData(CapturedOutput, "e", "Unsupported_Kd f()")]
+    [InlineData(CapturedOutput, "o", "")]
     public void ASpecializationsStoreIsCheckedAtEveryOutputItMayReach(string program, string store, string records)
         => Assert.Equal(records, Records(Nested(program).Replace("{0}", store, StringComparison.Ordinal) + "public func main() => ()\n"));
+
+    // SPEC 8.13.2, 23.1.1: a store at a part past the stated parts' bound (34 Tuple levels), which no statement of them lists, may reach any part
+    // of the input: the limit, whichever argument it gives.
+    [Theory]
+    [InlineData("e")]
+    [InlineData("o")]
+    public void ASpecializationsStorePastTheStatedPartsBoundIsTheLimit(string given)
+    {
+        static string Header(string at)
+        {
+            var deep = $"uniq/{string.Concat(Enumerable.Repeat("(i32, ", 34))}ref/{at} during q{new string(')', 34)}";
+            return $"func put<{at}>(e: ref/i32 during q, o: ref/{at} during q, b: {deep}, a: {deep}, c: bool)";
+        }
+
+        var store = $"p@follow{string.Concat(Enumerable.Repeat(".1", 34))} = {given}";
+        Assert.Equal(
+            $"OwnershipDepthLimit_Kd {store}",
+            Records($"{Header("T")} => ()\nspecialize {Header("i32")}\n    var p = b\n    if c => p = a\n    {store}\npublic func main() => ()\n"));
+    }
+
+    // SPEC 8.13.2, 8.15.2, 15.6.4: a mode-slot input's stated parts are those of the case checked: owned, `s/T` is a T with no layer to store
+    // through, so its destruction gives nothing; borrowed, the original states the same layer. Under each admitted set, whatever the original's
+    // body keeps: an empty body, v moved into the Self storage whose stated Type is v's, and `a`, stated over U, given its own argument, are
+    // within the contract; what v gives (a T's `ref/i32`) is not stated for `a`: the limit, since v may hold it or another may.
+    [Theory]
+    [InlineData("owner or uniq", "()")]
+    [InlineData("owner or uniq", "self.slot = .Some(v@move)")]
+    [InlineData("owner or ref", "()")]
+    [InlineData("owner", "()")]
+    [InlineData("uniq", "()")]
+    public void AModeSlotInputIsReadInTheCaseChecked(string admitted, string original)
+    {
+        string Of(string body)
+        {
+            string Header(string at) => $"func put<{at}>(self: uniq/Self, v: s/T, o: ref/{at} during q, a: uniq/Option<ref/{at} during q>) => ";
+            return Records("contract Give<X>\n    func give(self: ref/Self) -> X\n" +
+                $"struct Holder<s/T> {{q}}\n    s is {admitted}\n    T is Give<ref/i32 during q>\n    public var slot: Option<s/T> = .None\n    public var seed: Option<ref/i32 during q> = .None\n" +
+                $"    public {Header("U")}{original}\n    specialize {Header("i32")}{body}\npublic func main() => ()\n");
+        }
+
+        Assert.Equal(
+            (string.Empty, string.Empty, string.Empty, "Unsupported_Kd a@follow = .Some(v.give())"),
+            (Of("()"), Of("self.slot = .Some(v@move)"), Of("a@follow = .Some(o)"), Of("a@follow = .Some(v.give())")));
+    }
 
     // SPEC 8.13.2, 8.13.3, 15.6.4 (the owner's O-926 (K), as the review of O-947 (A) corrects it): a written part takes a value of open Type
     // only where the contract keeps the argument there at every key that may select the specialization. At a key argument that is one name

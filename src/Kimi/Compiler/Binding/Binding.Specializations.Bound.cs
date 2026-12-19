@@ -13,7 +13,8 @@ namespace Kimi.Compiler;
 //   specialization may run (Keeps over StatedParts, by their declared Types); and the parts of a declared Type beside another statement of it
 //   (StatedParts, over the one walker Parts).
 // - Inputs: a declaration's stated Types as its own body sees them, read with its identity premises (StatedSignature, over Viewed, SPEC
-//   8.2.3: DeclareSignature's reading, so the record and the parts agree); every question here and in A5 reads the original through it.
+//   8.2.3: DeclareSignature's reading, so the record and the parts agree); every question here and in A5 reads the original through it. Both
+//   statements' parts (StatedParts) and a conversion's place (Converts) are read in the body's Semantics case (SPEC 8.15.2), as A5 checks it.
 // - Outputs: TyCtxt.SpecializationBound, StatedSignature, Keeps and StatedParts, which memoize them with the retentions, and Converts, each
 //   decided only where no limit was read (Decided); A5 is the one reader.
 // - Invariants: an open slot takes the same slot alone, so the one Type test is Identical, asked per part: CanHold answers yes for any value at
@@ -46,7 +47,7 @@ public sealed partial class Binding
         var inside = ((value.Place | place.Place) & StatedPlace.Inside) != 0;
         if (given.VariesByInstance && !kept.VariesByInstance)
         {
-            return this.Converts(bound.Original, given, lent, kept) switch
+            return this.Converts(bound.Original, given, lent, kept, []) switch
             {
                 StatedFit.Refused when !inside => StatedFit.Refused,
                 StatedFit.Permitted when NamesAtom(bound.Key, given) => StatedFit.Permitted,
@@ -59,11 +60,11 @@ public sealed partial class Binding
     }
 
     // Whether a place can hold a value of a Type, a borrow formed through it or (`lent`) a borrow formed at it, by any conversion: CanHold's fit
-    // between two parts, of the instance (no function) or as a declaration states them; past a limit, undecided.
-    internal StatedFit Converts(BindingSymbol? function, BoundType value, bool lent, BoundType place)
+    // between two parts, of the instance (no function) or as a declaration states them, the place's read in `cases`; past a limit, undecided.
+    internal StatedFit Converts(BindingSymbol? function, BoundType value, bool lent, BoundType place, PairCase[] cases)
     {
         this.ResetRetention(null);
-        var view = new RetentionView(function is null ? null : this.ConstraintScope(function.Declaration), []);
+        var view = new RetentionView(function is null ? null : this.ConstraintScope(function.Declaration), cases);
         this.retentionViews = (view, view);
         bool fits;
         try
@@ -101,14 +102,14 @@ public sealed partial class Binding
         return past ? null : viewed;
     }
 
-    internal StatedPart[] StatedParts(BindingSymbol function, BoundType type, BindingSymbol others, BoundType other)
+    internal StatedPart[] StatedParts(BindingSymbol function, BoundType type, BindingSymbol others, BoundType other, PairCase[] cases)
     {
-        var view = new RetentionView(this.ConstraintScope(function.Declaration), []);
+        var view = new RetentionView(this.ConstraintScope(function.Declaration), cases);
         this.retentionViews = (view, view);
         try
         {
             this.EndCompose();
-            var (start, count, cut) = this.Parts(type, view, other, new(this.ConstraintScope(others.Declaration), []));
+            var (start, count, cut) = this.Parts(type, view, other, new(this.ConstraintScope(others.Declaration), cases));
             return [.. CollectionsMarshal.AsSpan(this.retentionPartList).Slice(start, count), .. cut ? [new StatedPart(type, 0, null, StatedPlace.None, Lends: true)] : (StatedPart[])[]];
         }
         finally

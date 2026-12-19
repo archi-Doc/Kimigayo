@@ -17,8 +17,8 @@ namespace Kimi.Compiler.Mir;
 // - Checks, in the replay, where the value is given: a store into a result holder (Giving) or through a reference that a marked input's
 //   marker names (Given), an aggregate part by part; a call's or destruction's delivery (Delivered), also into storage that a local's
 //   references name. Each marked input's parts of the value's Type are asked of the part that receives it, by the Types that the original
-//   states (TyCtxt.Keeps, Binding's one answer for every key under which the specialization may run). The original's record gives no leave; where
-//   it decides nothing, the limit.
+//   states, both read in the view checked (StatedView; SPEC 8.15.2: an owned `s/T` has no layer to store through; TyCtxt.Keeps, Binding's one
+//   answer for every key under which the specialization may run). The original's record gives no leave; where it decides nothing, the limit.
 // - Records: every part refused and the value certain, IncompatibleContractImplementation_Kd (Ownership.SpecializationBound) at the store or
 //   call; some part refused, the located Unsupported_Kd there: the body may be right, and A5 cannot tell two arguments of one holder apart.
 // - Invariants: a body without a bound has no marker and no θ element (carried 0): its run is the run without this rule.
@@ -40,6 +40,9 @@ internal sealed partial class MirBorrows
     private bool[] giving = []; // By local: whether what it is given is the result's (Giving).
     private bool[] lentLocals = []; // By local: whether an rvalue other than a use or an aggregate reads it (Giving).
     private SpecializationBound? bound; // The body's bound, null for a body with no marker.
+
+    // The case in which the stated Types are read: the checked view's; none where one run checks every view (Run), so a layer of any case is one.
+    private ReadOnlySpan<PairCase> StatedView => moves.ViewDependent ? cases.View : [];
 
     // The marked inputs of the body (Run, before any element is made); more than 63 record their limit at the body and mark nothing.
     private void Inputs()
@@ -125,12 +128,21 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // An input's or the result's declared Type, as the body states it beside the original's, read with the original's premises (Binding).
+    // An input's or the result's declared Type, as the body states it beside the original's, read with the original's premises (Binding), each in
+    // the view checked.
     private StatedPart? Stated(int slot)
-        => types.Signature(this.body.Key.Decl!, null, slot, out _) is { } type ? new(type, 0, types.StatedSignature(this.bound!.Original, slot), StatedPlace.None, Lends: true) : null;
+    {
+        if (types.Signature(this.body.Key.Decl!, null, slot, out _) is not { } type)
+        {
+            return null;
+        }
+
+        var other = types.StatedSignature(this.bound!.Original, slot);
+        return new(types.CaseType(type, this.StatedView), 0, other is null ? null : types.CaseType(other, this.StatedView), StatedPlace.None, Lends: true);
+    }
 
     // The parts of a stated part's Type beside the original's statement of it (TyCtxt.StatedParts); none where the original states none.
-    private StatedPart[] Below(StatedPart part) => part.Other is null ? [] : types.StatedParts(this.body.Key.Decl!, part.Part, this.bound!.Original, part.Other);
+    private StatedPart[] Below(StatedPart part) => part.Other is null ? [] : types.StatedParts(this.body.Key.Decl!, part.Part, this.bound!.Original, part.Other, this.StatedView);
 
     // Marked input k's parts.
     private ReadOnlySpan<StatedPart> PartsOf(int k) => CollectionsMarshal.AsSpan(this.markedParts)[this.partStarts[k]..this.partStarts[k + 1]];
@@ -323,8 +335,8 @@ internal sealed partial class MirBorrows
         return part;
     }
 
-    // In the replay, what a call or destruction puts into the storage that an argument names: an input's, or, through a local's references,
-    // that of every input they carry.
+    // In the replay, what a call or destruction puts into the storage that an argument names: an input's, or, where it names a local's alone,
+    // that of every input the local's references carry (a Closure's captured output).
     private void Delivered(ulong[] state, int through, int value, BoundType? receiving, bool escaped)
     {
         if (!this.replaying || this.InputMarks(value) == 0)
@@ -343,7 +355,8 @@ internal sealed partial class MirBorrows
         this.Record(this.Judge(value, to, loose: true, default));
     }
 
-    // The parts of the marked inputs' storage that a write through a reference may reach: the writable ones of the Type written, else any.
+    // The parts of the marked inputs' storage that a write through a reference may reach: the writable ones of the Type written; any where the
+    // stated parts list none (a part past Parts' bound).
     private void Reachable(int pointer, BoundType? type, List<(StatedPart Part, int Output)> to)
     {
         for (var mask = this.InputMarks(pointer) & ~(1UL << (this.carried - 1)); mask != 0; mask &= mask - 1)
@@ -472,7 +485,7 @@ internal sealed partial class MirBorrows
     {
         foreach (var part in this.PartsOf(k))
         {
-            if (types.Converts(part.Part, lent: false, to) != StatedFit.Refused || (part.Reads > 0 && types.Converts(part.Part, lent: true, to) != StatedFit.Refused))
+            if (types.Converts(part.Part, lent: false, to, this.StatedView) != StatedFit.Refused || (part.Reads > 0 && types.Converts(part.Part, lent: true, to, this.StatedView) != StatedFit.Refused))
             {
                 return true;
             }
