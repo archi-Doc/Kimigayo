@@ -68,8 +68,6 @@ public sealed partial class Binding
     // The Origins the call's Type arguments, Self and declaring Type bring (Instantiation), reused.
     private readonly HashSet<BoundOrigin> retentionInstantiated = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ExecutableBody, BoundOrigin> solvedLocals = new(); // Solve's atom for each body.
-    private BoundOrigin?[] retentionLocals = []; // BarFinite's answers by node, reused.
-    private OriginPremiseClosure.NodeKind[] retentionNodeKinds = [];
 
     // The walked signature as its declaration writes it (DeclareSignature): its inputs, then its result, each the declared counterpart
     // the walks pair with an instantiated position (StorageAt.Signature, RetentionAtom.Signature; DECISIONS BU-113); empty for an erased
@@ -108,6 +106,8 @@ public sealed partial class Binding
     private bool retentionErased;
     private bool retentionLimit; // Whether a walk of the computation was incomplete (CallRetention.Limit).
     private bool retentionUnsupported; // Whether the computation read a Limited premise table (PremiseClassesOf; CallRetention.Unsupported).
+    private BoundOrigin?[] retentionLocals = []; // BarFinite's answers by node, reused.
+    private OriginAtomKind[] retentionNodeKinds = [];
 
     // The views Identical judges in (SPEC 8.2.3: identity in the body the comparison stands in), set once per computation: the callee's
     // constraint scope for its kept reading (its declared Types: Parametric, OutputRetention.Handed), and for the instantiated one the
@@ -182,7 +182,7 @@ public sealed partial class Binding
             this.Instantiation(declaring);
             this.CollectOriginResolvers(environment);
             this.OwnPremises(environment, callee, inputs, result, declaring);
-            this.HandedPremises(environment, use, bounds);
+            this.HandedPremises(environment, bounds);
             this.AddClausePremises(environment, use, clauses);
             this.AddInstancePremises(environment, callee, types);
             if (this.retentionLimit)
@@ -202,7 +202,7 @@ public sealed partial class Binding
                 this.AddRegionMeet(environment, environment.Closure.Origin(node));
             }
 
-            this.BarFinite(environment, use);
+            this.BarFinite(environment, use, use);
             return this.RetentionRows(environment, nodes, inputs, result, callee);
         }
         finally
@@ -246,7 +246,7 @@ public sealed partial class Binding
             this.retentionErased = true; // Before any ReachedNode, which reads it: the implementation itself writes what a projection hides.
             this.retentionDeclared.Clear();
             this.OwnPremises(environment, null, inputs, result, null);
-            this.HandedPremises(environment, callee.Binder, bounds);
+            this.HandedPremises(environment, bounds);
             this.AddClausePremises(environment, callee.Binder, callee.Types);
             this.AddInstancePremises(environment, callee.Types is null ? null : callee.Binder, callee.Types); // A Function value's, an abstract F's and a destruction's state none.
             if (this.retentionLimit)
@@ -263,7 +263,7 @@ public sealed partial class Binding
 
             this.AddFormPremises(environment);
             this.AddOwnedParts(environment);
-            this.BarFinite(environment, callee.Host);
+            this.BarFinite(environment, callee.Binder, callee.Host);
             return this.RetentionRows(environment, nodes, inputs, result, null);
         }
         finally
@@ -394,6 +394,74 @@ public sealed partial class Binding
     // 15.6.4's erased reading (R4-M52): a known Self whose atom has none is a rejected program's, whose use has its record.
     internal bool HasHandedEvidence(in HandedCallable entry)
         => entry.Function is { Self.HasAbstractPart: false } requirement && this.HasEvidence(this.EvidenceAtom(requirement));
+
+    // Whether the Types that an instance hands its function name an own Origin of `binder`.
+    internal bool NamesOwn(Subst types, Koto binder)
+    {
+        var names = Names(types.Self) || Names(types.Declaring);
+        for (var i = 0; !names && i < types.Types.Length; i++)
+        {
+            names = Names(types.Types[i]);
+        }
+
+        return names;
+
+        bool Names(BoundType? type)
+        {
+            foreach (var node in type is null ? [] : this.SummaryOf(type).Nodes)
+            {
+                if (NamesPerCall(node, binder))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // Drops Solve's atoms, at an edit, with the records that name them (TyCtxt.ResetRetentions).
+    internal void ForgetSolved() => this.solvedLocals.Clear();
+
+    // SPEC 15.6.4 (step 3: the call fixes the callee's Origins), 15.6.5: which of the callee's own Origins a direct call fixes at a finite Origin of
+    // the calling body, read once the call's Origins are solved and that body checked (RetentionComplete); null for none, and where the
+    // callee encloses that body (a recursive call), whose Types may name the same Origins as the body's fixed ones. One atom stands for each
+    // body, so calls that agree share a record.
+    internal SolvedOrigins? Solve(Subst subst)
+    {
+        if (!this.retentionComplete || Innermost(subst.Inputs, Innermost(subst.Origins, null)) is not { } local || this.InContract(subst.Target.Declaration, local.Body))
+        {
+            return null;
+        }
+
+        if (!this.solvedLocals.TryAdd(local.Body, local))
+        {
+            local = this.solvedLocals[local.Body];
+        }
+
+        return new(subst.Target, local, Bits(subst.Origins), Bits(subst.Inputs));
+
+        BoundOrigin? Innermost(ReadOnlySpan<BoundOrigin> origins, BoundOrigin? local)
+        {
+            foreach (var origin in origins)
+            {
+                local = this.BodyLocal(origin) is { } found && (local is null || EnclosingAtom(local, found.Body)) ? found : local;
+            }
+
+            return local;
+        }
+
+        ulong Bits(ReadOnlySpan<BoundOrigin> origins)
+        {
+            var bits = 0UL;
+            for (var i = 0; i < origins.Length && i < 64; i++)
+            {
+                bits |= this.BodyLocal(origins[i]) is { } found && found.Body == local.Body ? 1UL << i : 0;
+            }
+
+            return bits;
+        }
+    }
 
     // The declaration that states a callee's signature (DeclareSignature's `target`): a call's target, else the callee's own symbol; null
     // for a Closure.
@@ -704,14 +772,13 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 3: the relations of each erased callable a contract's body may call, after its own premises (OwnPremises): each
     // entry of `bounds`, the list TyCtxt completed before the computation (retentionHanded): its Callable bounds and requirements and the
     // Function parts of its declared Types (HandedSignatures, instantiated by TyCtxt.HandedInstances), then the parts of the instance's
-    // Types no entry's Signature is (TyCtxt.InstanceParts; an erased signature's only entries). `binder`: the one of the callee's own
-    // Origins, an erased callee's too, which a signature that it hands may name (JoinLent).
-    private void HandedPremises(OriginPremiseEnvironment environment, Koto? binder, ReadOnlySpan<HandedCallable> bounds)
+    // Types no entry's Signature is (TyCtxt.InstanceParts; an erased signature's only entries).
+    private void HandedPremises(OriginPremiseEnvironment environment, ReadOnlySpan<HandedCallable> bounds)
     {
         this.retentionHanded.AddRange(bounds);
         foreach (var bound in bounds)
         {
-            this.AddErasedSignature(environment, bound, binder, bound.Record is null ? OriginPremiseRule.Input : OriginPremiseRule.Handed);
+            this.AddErasedSignature(environment, bound, bound.Record is null ? OriginPremiseRule.Input : OriginPremiseRule.Handed);
         }
     }
 
@@ -826,7 +893,7 @@ public sealed partial class Binding
     // owes (AssumeEvidence, reading G2389's PathConditions and SupplyPremises), in place of an erased callee's relations (R4-M52's,
     // AddErasedRelations and, as for a direct call, JoinLent where its implementation may relate its inputs, HandedCallable.Relates;
     // design-t 14.4, 15.1), which any other entry reads (15.6.4).
-    private void AddErasedSignature(OriginPremiseEnvironment environment, in HandedCallable entry, Koto? callee, OriginPremiseRule rule)
+    private void AddErasedSignature(OriginPremiseEnvironment environment, in HandedCallable entry, OriginPremiseRule rule)
     {
         var (signature, binder) = (entry.Signature, entry.Binder);
         var atoms = this.retentionAtoms;
@@ -1098,9 +1165,10 @@ public sealed partial class Binding
     }
 
     // An erased callable's relations (owner decision 2026-10-17, DECISIONS R4-M52): its implementation was compared where it was
-    // converted, under premises no view reads, so no absence of a relation among its fixed Origins is proven (SPEC 15.6.4): each fixed
-    // Origin of an input, among the atoms from `start`, outlives each fixed Origin of an output, its result's or one its inputs let it
-    // write, and, where it meets a carrier through no shared layer (HiddenWritable, PLAN G963: a writer `absorb(self: uniq/Self, r: E)`, or
+    // converted, under premises no view reads, so no absence of a relation among its fixed Origins is proven (SPEC 15.6.4), but that of a
+    // finite one above a fixed one (BarFinite): each fixed Origin of an input, among the atoms from `start`, outlives each fixed Origin of
+    // an output, its result's, one its inputs let it write or one that a value written there carries (RetentionAtom.Gives), and, where it
+    // meets a carrier through no shared layer (HiddenWritable, PLAN G963: a writer `absorb(self: uniq/Self, r: E)`, or
     // `set: (T, E)` taking the T by value), that carrier's ReachedNode, the storage its implementation may write through the part's
     // exclusive layers (SPEC 15.6.4 route 2 applied to its own signature); a result it returns replaces a part and reaches none (DECISIONS
     // R4-M154). Its per-call Origins (IsFixed, its Binder's) keep only its own premises: its well-formedness and, for an erased callee,
@@ -1139,14 +1207,9 @@ public sealed partial class Binding
     // (RetentionAtom.Own) is opaque to every implementation (SPEC 8.15.1). The Origins of a requirement's Self and Contract reference need no
     // join of their own: without Type parameters of its own, it relates only Origins that its inputs or outputs name (its own Constraints are
     // open: PLAN G2278, step c). They meet at a node of their own by an edge each way, never by edges between them: Related drops a layer
-    // that a direct edge relates. The calling body's finite ones (BodyLocal) meet at a second node that the first outlives: their bound is the
-    // body, and a chain that requires one to outlive a fixed Origin is Refuted (SPEC 15.6.5), so no implementation that the call may reach
-    // relates them so. That body is the innermost one that formed a finite Origin here, an enclosing body's being fixed in it. Where an Origin
-    // is neither finite in it, nor fixed around it (FixedAround), nor a region of it that is never finite (NeverFinite: a finite Origin outlives a
-    // region only by a row of its body), or is one that the callee declares (`callee`, its Binder), which the call chooses, also where the
-    // callee encloses the calling body (a recursive call), the two nodes are one. Finite ones stay one among themselves: a local that stores another's
-    // Borrow relates them, and the calling body's premises are no part of a contract's view (its valid loss: PLAN G2278). `rule`: the edges'
-    // rule, as AddErasedRelations'.
+    // that a direct edge relates. The closures enter no finite one of the calling body from a fixed one (BarFinite), so the node joins no
+    // such pair; finite ones stay one among themselves: a local that stores another's Borrow relates them, and the calling body's premises
+    // are no part of a contract's view (its valid loss: PLAN G2278). `rule`: the edges' rule, as AddErasedRelations'.
     private void JoinLent(OriginPremiseEnvironment environment, int start, Koto? binder, OriginPremiseRule rule)
     {
         var atoms = this.retentionAtoms;
@@ -1182,13 +1245,20 @@ public sealed partial class Binding
             => atom is { Input: >= 0, Own: false } && IsFixed(atom, binder) && !NamesPerCall(atom.Origin, binder);
     }
 
-    // SPEC 15.6.5 ("a chain requiring a finite Origin to outlive a fixed Origin outside its bound" is Refuted), 15.6.4 (PLAN G2692): the nodes
-    // of the computation's graph by the innermost body that formed a finite Origin among them: finite there (LocalOf), fixed around it (an
-    // Origin: FixedAround, or a region that is NeverFinite; an abstract Type's hidden Origins, a carrier's nodes: where a declaration enclosing
-    // the body binds the Type) or neither, a doubt and an Origin of `callee`, which the call chooses, among them. The closures then enter no
-    // finite node from a fixed one (OriginPremiseClosure.Bar), whatever relation states it; no node is barred where none is finite.
-    private void BarFinite(OriginPremiseEnvironment environment, Koto? callee)
+    // SPEC 15.6.5 ("a chain requiring a finite Origin to outlive a fixed Origin outside its bound" is Refuted), 15.6.4 (PLAN G2692): the kinds
+    // of the graph's nodes in the innermost body that formed a finite Origin among them: Finite there (LocalOf), Fixed around it (an Origin:
+    // FixedAround, or a region that is NeverFinite; an abstract Type's hidden Origins, a carrier's nodes: where a declaration enclosing the
+    // body binds the Type), or neither, which keeps every row: each doubt, and each Origin that a call chooses (Chosen), which is the
+    // calling body's own too where the function that binds it encloses that body. The closures then reach no finite node past a fixed one
+    // (OriginPremiseClosure.Bar), whatever relation states it. `callee`, `host`: the Binders of the callee's own Origins and of those of the
+    // callee that hands it (ErasedCallee.Host).
+    private void BarFinite(OriginPremiseEnvironment environment, Koto? callee, Koto? host)
     {
+        if (this.retentionViews.Instantiated.Solved is { Callee: null })
+        {
+            return;
+        }
+
         var closure = environment.Closure;
         var count = closure.NodeCount;
         var locals = Reused(ref this.retentionLocals, count);
@@ -1207,18 +1277,19 @@ public sealed partial class Binding
         var kinds = Reused(ref this.retentionNodeKinds, count);
         for (var node = 0; node < count; node++)
         {
-            kinds[node] = locals[node] is { } own && own.Body == local.Body ? OriginPremiseClosure.NodeKind.Finite
-                : closure.Origin(node) is { } origin && !NamesPerCall(origin, callee) && (this.FixedAround(origin, local.Body) || (RegionIn(origin, local.Body) && this.NeverFinite(origin, local.Body)))
-                    ? OriginPremiseClosure.NodeKind.Fixed : OriginPremiseClosure.NodeKind.Other;
+            kinds[node] = locals[node] is { } own && own.Body == local.Body ? OriginAtomKind.Finite
+                : closure.Origin(node) is { } origin && (this.FixedAround(origin, local.Body) || (RegionIn(origin, local.Body) && this.NeverFinite(origin, local.Body))) &&
+                    !NamesPerCall(origin, callee) && !NamesPerCall(origin, host) && !this.ChosenInside(origin) ? OriginAtomKind.Fixed : OriginAtomKind.Inferred;
         }
 
         foreach (var nodes in (ReadOnlySpan<Dictionary<BoundType, int>>)[this.retentionCarriers, this.retentionReachedNodes])
         {
             foreach (var (carrier, node) in nodes)
             {
-                if (carrier is { Kind: BoundTypeKind.Parameter, Symbol.Scope.Owner: { } owner } && !ReferenceEquals(owner, callee) && this.InContract(owner, local.Body))
+                if (carrier is { Kind: BoundTypeKind.Parameter, Symbol.Scope.Owner: { } owner } && !ReferenceEquals(owner, callee) && !ReferenceEquals(owner, host) &&
+                    this.InContract(owner, local.Body))
                 {
-                    kinds[node] = OriginPremiseClosure.NodeKind.Fixed;
+                    kinds[node] = OriginAtomKind.Fixed;
                 }
             }
         }
@@ -1228,47 +1299,21 @@ public sealed partial class Binding
 
     // BodyLocal, a called function's own Origin read at the value that the call fixed (SolvedOrigins; SPEC 15.6.4, step 3).
     private BoundOrigin? LocalOf(BoundOrigin? origin)
-        => this.BodyLocal(origin) ?? (this.retentionViews.Instantiated.Solved is { } solved && origin is not null && solved.Names(origin) ? solved.Local : null);
+        => this.BodyLocal(origin) ??
+            (this.retentionViews.Instantiated.Solved is { } solved && origin is not null && solved.Names(origin) && !this.ChosenInside(origin) ? solved.Local : null);
 
-    // Drops Solve's atoms, at an edit, with the records that name them (TyCtxt.ResetRetentions).
-    internal void ForgetSolved() => this.solvedLocals.Clear();
-
-    // SPEC 15.6.4 (step 3: the call fixes the callee's Origins), 15.6.5: which of the callee's own Origins a direct call fixes at a finite Origin of
-    // the calling body; null for none. One atom stands for each body, so calls that agree share a record.
-    internal SolvedOrigins? Solve(Subst subst)
+    // Whether a callable that the contract hands its body binds an Origin that `origin` names: each call of it chooses the Origin anew.
+    private bool ChosenInside(BoundOrigin origin)
     {
-        if (Innermost(subst.Inputs, Innermost(subst.Origins, null)) is not { } local)
+        foreach (var entry in this.retentionHanded)
         {
-            return null;
-        }
-
-        if (!this.solvedLocals.TryAdd(local.Body, local))
-        {
-            local = this.solvedLocals[local.Body];
-        }
-
-        return new(subst.Target, local, Bits(subst.Origins), Bits(subst.Inputs));
-
-        BoundOrigin? Innermost(ReadOnlySpan<BoundOrigin> origins, BoundOrigin? local)
-        {
-            foreach (var origin in origins)
+            if (NamesPerCall(origin, entry.Binder))
             {
-                local = this.BodyLocal(origin) is { } found && (local is null || EnclosingAtom(local, found.Body)) ? found : local;
+                return true;
             }
-
-            return local;
         }
 
-        ulong Bits(ReadOnlySpan<BoundOrigin> origins)
-        {
-            var bits = 0UL;
-            for (var i = 0; i < origins.Length && i < 64; i++)
-            {
-                bits |= this.BodyLocal(origins[i]) is { } found && found.Body == local.Body ? 1UL << i : 0;
-            }
-
-            return bits;
-        }
+        return false;
     }
 
     // The finite Origin, in the body that formed it (BoundByItsBody), that outlives `origin` in every Semantics case, so that `origin` ends with
@@ -1549,7 +1594,7 @@ public sealed partial class Binding
     // declaration): the Binder of its per-call Origins, whose clauses and Constraints it states; the call's substitution (Types: null for a
     // Function value, an abstract F and a destruction), whose declaring Type is the Type or Contract reference that declares it; whether its
     // implementation may relate the fixed Origins of its inputs (JoinLent): a requirement's and a Function value's, not a virtual's; and
-    // Host, the Binder of the Origins the call chooses (JoinLent's `callee`, R7-M389): a direct call's its own Binder, a handed callable's
+    // Host, the Binder of the Origins the call chooses (BarFinite, R7-M389): a direct call's its own Binder, a handed callable's
     // the handing callee's (TyCtxt.RecordOf; PLAN G2301), so a recursive call reads none of the callee's own Origins as fixed around the
     // body. An override that makes two of its declaring Type's arguments one runs only behind a view at its base clause's arguments, all
     // `static` (SPEC 15.8.1), which the struct's variance keeps exact (SPEC 15.3.5, Virtual slots); at `static` no argument carries a Loan
@@ -1605,13 +1650,16 @@ public sealed partial class Binding
         internal List<BoundType> Past { get; } = new();
     }
 
-    // The own Origins of a called function (Callee, their Binder) that its call fixes at a finite Origin of the calling body (Local, one for
-    // each body): a bit per declared Origin and per input Origin (Solve).
-    internal readonly record struct SolvedOrigins(BindingSymbol Callee, BoundOrigin Local, ulong Origins, ulong Inputs)
+    // The own Origins of a directly called function (Callee, their Binder) that its call fixes at a finite Origin of the calling body (Local,
+    // one for each body): a bit per declared Origin and per input Origin (Solve); one past the 64th is not known. Unknown (no Callee): the
+    // record's Types name own Origins of a called function whose values it does not hold (TyCtxt.Handing).
+    internal readonly record struct SolvedOrigins(BindingSymbol? Callee, BoundOrigin? Local, ulong Origins, ulong Inputs)
     {
+        internal static SolvedOrigins Unknown => default;
+
         internal bool Names(BoundOrigin origin)
         {
-            var names = ReferenceEquals(origin.Binder, OriginBinder((FunctionKoto)this.Callee.Declaration)) && origin.Kind switch
+            var names = ReferenceEquals(origin.Binder, OriginBinder((FunctionKoto)this.Callee!.Declaration)) && origin.Kind switch
             {
                 OriginKind.Parameter => origin.Slot < 64 && (this.Origins & (1UL << origin.Slot)) != 0,
                 OriginKind.Input => origin.InputIndex < 64 && (this.Inputs & (1UL << origin.InputIndex)) != 0,
@@ -1651,7 +1699,7 @@ public sealed partial class Binding
             => (this.Premises, this.cases, this.Whose, this.Callee, this.Solved) = (premises, cases, whose, callee, solved);
 
         /// <summary>Gets the called function's own Origins that the call fixes at a finite one of its body, null for none.</summary>
-        internal SolvedOrigins? Solved { get; }
+        internal SolvedOrigins? Solved { get; init; }
 
         internal BindingScope? Premises { get; }
 

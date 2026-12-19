@@ -37,7 +37,6 @@ internal sealed partial class TyCtxt
 
     // Record's fixpoint (PLAN G2301): the records being computed, in Tarjan's order (recordStack), each one's frame while it is computed
     // (recordAt), and the frame whose computation asks (recordAsker; -1: none). Empty between queries; cleared with the memo.
-    private readonly Dictionary<BindingSymbol, bool> handing = new(ReferenceEqualityComparer.Instance); // Solved's answers.
     private readonly List<RecordFrame> recordStack = new();
     private readonly Dictionary<RetentionKey, int> recordAt = new();
 
@@ -57,6 +56,7 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<BoundType, bool> handedPast = new(ReferenceEqualityComparer.Instance); // HandedPast's answers, per query.
     private readonly HashSet<BoundType> handedHeld = new(ReferenceEqualityComparer.Instance); // The held Closures HandedFunctions has read, per query.
     private readonly List<BoundType> handedFunctions = new(); // HandedFunctions' answer, reused.
+    private readonly Dictionary<BindingSymbol, bool> handing = new(ReferenceEqualityComparer.Instance); // Solved's answers.
     private int recordAsker = -1; // Record's asking frame (recordStack).
 
     // A Callable signature's inputs: its first component's, none for `()`; the one reading of a Function Type's parameters (Binding's
@@ -89,32 +89,6 @@ internal sealed partial class TyCtxt
         return subst is not null && this.RequirementImplementation(callee, subst) is { Kind: RequirementTargetKind.Body } runs
             ? this.ContractRetains(runs.Target!, runs.Subst, premises, cases, null, this.Solved(runs.Target!, runs.Subst))
             : this.ContractRetains(callee, subst, premises, cases, null, this.Solved(callee, subst));
-    }
-
-    // The callee's own Origins at the call's solved values (Binding.Solve), where its contract hands its body a callable, whose record alone reads them.
-    private Binding.SolvedOrigins? Solved(BindingSymbol callee, Subst? subst)
-    {
-        if (subst is null || subst.Origins.Length + subst.Inputs.Length == 0)
-        {
-            return null;
-        }
-
-        if (!this.handing.TryGetValue(callee, out var hands))
-        {
-            for (var scope = binding.ConstraintScope(callee.Declaration); scope is not null && !hands; scope = scope.Parent)
-            {
-                hands = scope.Constraints is { Facts.Count: > 0 };
-            }
-
-            for (var i = -1; !hands && this.SignatureFormed(callee) && i < (this.Signature(callee, null, -1, out var count) is null ? 0 : count); i++)
-            {
-                hands = !this.HandedCallables(this.Signature(callee, null, i, out _)!, out _).IsEmpty;
-            }
-
-            this.handing.Add(callee, hands);
-        }
-
-        return hands ? binding.Solve(subst) : null;
     }
 
     // A function's public contract as its own body reads it (Binding.ShownTypes.Own; SPEC 8.15.1), no call's: what a specialization's bound reads of its
@@ -469,6 +443,7 @@ internal sealed partial class TyCtxt
     // (PLAN G2606). `definition`: the handing callee, which chooses Origins alone (Host).
     internal Binding.HandedCallable RecordOf(in Binding.HandedCallable entry, BindingSymbol definition, Binding.RetentionView view)
     {
+        view = this.Handing(entry, definition, view);
         var (scope, cases) = (view.Premises!, view.Cases);
         var value = entry.Instance;
         var closure = value is null ? null : Closure(value);
@@ -522,6 +497,51 @@ internal sealed partial class TyCtxt
 
     // The Binder of the Origins that a callee which hands its body an erased callable chooses for it (Binding.ErasedCallee's Host).
     private static Koto Host(BindingSymbol definition) => Binding.OriginBinder((FunctionKoto)definition.Declaration);
+
+    // The callee's own Origins at the call's solved values (Binding.Solve), where its contract hands its body a callable: no other record reads
+    // them. `handing` keeps the answer of a formed signature alone.
+    private Binding.SolvedOrigins? Solved(BindingSymbol callee, Subst? subst)
+    {
+        if (subst is null || subst.Origins.Length + subst.Inputs.Length == 0)
+        {
+            return null;
+        }
+
+        if (!this.handing.TryGetValue(callee, out var hands))
+        {
+            if (!this.SignatureFormed(callee))
+            {
+                return null;
+            }
+
+            for (var scope = binding.ConstraintScope(callee.Declaration); scope is not null && !hands; scope = scope.Parent)
+            {
+                hands = scope.Constraints is { Facts.Count: > 0 };
+            }
+
+            this.Signature(callee, null, -1, out var count);
+            for (var i = -1; !hands && i < count; i++)
+            {
+                hands = !this.HandedCallables(this.Signature(callee, null, i, out _)!, out _).IsEmpty;
+            }
+
+            this.handing.Add(callee, hands);
+        }
+
+        return hands ? binding.Solve(subst) : null;
+    }
+
+    // `view` as the record of a callable that `definition` hands its body reads it: the directly called function's solved Origins (Binding.Solve)
+    // stay known, but Unknown where the callable is that function again, whose own Origins each of its calls chooses, or where the
+    // callable's Types name own Origins of `definition` that `view` does not hold: where it encloses the calling body, they are also that
+    // body's fixed ones.
+    private Binding.RetentionView Handing(in Binding.HandedCallable entry, BindingSymbol definition, Binding.RetentionView view)
+    {
+        var direct = view.Solved?.Callee;
+        var again = direct is not null && ReferenceEquals(entry.Binder, Host(direct));
+        var names = !ReferenceEquals(direct, definition) && entry.Function is { } member && binding.NamesOwn(member, Host(definition));
+        return again || names ? view with { Solved = Binding.SolvedOrigins.Unknown } : view;
+    }
 
     // SPEC 15.6.4 (β′, DECISIONS R4-M154 rule 3, Revision 9): what a call knows of a callee (Binding.ErasedCallee) whose implementation is
     // erased at the call, read as its own instantiated signature (Binding.RetainsErased), else null: a requirement on a Self with an
