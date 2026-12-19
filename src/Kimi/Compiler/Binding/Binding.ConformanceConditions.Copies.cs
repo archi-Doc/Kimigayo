@@ -28,17 +28,21 @@ public sealed partial class Binding
         }
     }
 
-    // A Type whose Copy its own Semantics or kind decides rests on no conformance (a reference, most of what a body Copies).
+    // Whether the Copy of `type` may rest on a conformance: its own Semantics or kind decides that of a reference, most of what a body Copies.
+    private bool CopyRests(BoundType? type) => type is { StoresOrigin: true } && !this.TryLeafCapability(type, IntrinsicKind.Copy, out _);
+
     private void OweCopy(BoundType type, Koto use)
     {
-        if (!this.TryLeafCapability(type, IntrinsicKind.Copy, out _))
+        if (this.CopyRests(type))
         {
             this.OweEvidence(type, this.Library.Copy, this.ConstraintScope(EvaluatedAt(use)), use);
         }
     }
 
     // Each Place of a body that its consumer Copies, by case too (SPEC 8.14: the owner case of a pair layer), owes at the Place, in its body. The
-    // column is of a publication made for it, which Check's own replaces: only a pass that publishes a condition makes one.
+    // column is of a publication made for it, which Check's own replaces: only a pass that publishes a condition makes one. A node with a Copy
+    // there is an expression that a form uses, which BindNode or a value call's callee binds (NoteBound), or a Pattern binding, which no body
+    // notes and whose Copy never rests: it Copies a whole Subject's reference layer alone (AcquireBinding).
     private void OweCopies()
     {
         if (this.publishesConditions != true || this.boundInBody.Count == 0)
@@ -55,11 +59,11 @@ public sealed partial class Binding
 
         foreach (var node in this.nodes)
         {
-            if (HirTables.TypeOf(node) is { StoresOrigin: true } type && (Copies(HirTables.AdjustOf(node)) || Copies(HirTables.PlanOf(node).Adjust)))
+            if ((Copies(HirTables.AdjustOf(node)) || Copies(HirTables.PlanOf(node).Adjust)) && HirTables.TypeOf(node) is var type && this.CopyRests(type))
             {
                 var saved = this.EnterBody(bodies.TryGetValue(node, out var body) ? body
                     : throw new InvalidOperationException($"The Place `{node}` is Copied in no known body (InternalInvariant; PLAN G2242)."));
-                this.OweCopy(type, node);
+                this.OweCopy(type!, node);
                 this.formingBody = saved;
             }
         }

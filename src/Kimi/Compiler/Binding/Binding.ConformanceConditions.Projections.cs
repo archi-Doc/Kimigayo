@@ -48,8 +48,12 @@ public sealed partial class Binding
             root = parent;
         }
 
-        return root.Parent is PropertyKoto header && HirTables.Symbol(header)?.Property is { IsStored: false } property ? property.Getter.Declaration
-            : scope.Function is { } function ? OriginBinder(function) : null;
+        return root.Parent switch
+        {
+            PropertyAccessorKoto accessor => accessor,
+            PropertyKoto header when HirTables.Symbol(header)?.Property is { IsStored: false } property => property.Getter.Declaration,
+            _ => scope.Function is { } function ? OriginBinder(function) : null,
+        };
     }
 
     // What `projection` uses at `use`: the conformance of its subject, and those that its subject's own formation uses.

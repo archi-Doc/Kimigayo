@@ -880,6 +880,9 @@ public class ConformanceConditionTest
     [InlineData("    let c = s@ref\n    let d = c\n    return d.peek()\n")]
     [InlineData("    let c = func [s@move] () -> i32 => s.n\n    return c()\n")]
     [InlineData("    let c = s.v\n    let d = s.v\n    return s.n\n")]
+    [InlineData("    let v = 3\n    return match v\n        0 => 0\n        let n => n@follow\n")] // a whole Subject's binding Copies a reference (SPEC 15.1.6)
+    [InlineData("    let v = 3\n    return match v\n        let n if n@follow > 1 => n@follow\n        _ => 0\n")]
+    [InlineData("    return match p\n        0 => 0\n        let n => n@follow\n")]
     public void WhatNeedsNoCopyOwesNothing(string body)
         => OriginRelationDiagnosticTest.AssertRecords(body, $"{S}{Ky}{Hd}func k(p: ref/i32, q: ref/i32, {OnKy}) -> i32\n    origin t.a == p\n    origin t.b == q\n{body}", string.Empty, null);
 
@@ -894,6 +897,7 @@ public class ConformanceConditionTest
     [InlineData("a Field", "struct Hp {a, b}\n    public let w: (Zi{t}).(Srt).It\n        origin t.p == a\n        origin t.q == b\n    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\nfunc f(h: Option<Hp{t}>, x: ref/i32 during u, y: ref/i32 during v) -> ref/i32 during v\n    origin t.a == u\n    origin t.b == v\n    return x\n", "f(.None, x, y)")]
     [InlineData("a binding", "contract Oc\n    associate Ob\nstruct Bn {a, b}\n    Self is Oc\n    associate Oc.Ob is (Zi{t}).(Srt).It\n        origin t.p == a\n        origin t.q == b\n    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\nstruct Nd<T>\n    T is Oc\n    public let v: Option<T>\nfunc f(h: Option<Nd<Bn{t}>>, x: ref/i32 during u, y: ref/i32 during v) -> ref/i32 during v\n    origin t.a == u\n    origin t.b == v\n    return x\n", "f(.None, x, y)")]
     [InlineData("a getter's result", "struct Cp {a, b}\n    public let x: Option<ref/i32 during a>\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = .Some(x)\n        self.y = y\n    public computed c: ((Zi{t}).(Srt).It, ref/i32 during b)\n        origin t.p == a\n        origin t.q == b\n        get() -> (i32, ref/i32 during b) => (1, self.y)\n", "Cp.init(x, y).c.1", "Cp.init(x, y)")]
+    [InlineData("an accessor's own header", "struct Zb<T> {o}\n    Self is Srt\n    associate Srt.It is i32\n    associate Srt.Jt is Option<ref/T during o>\n    public let x: Option<T>\n    public let y: Option<ref/i32 during o>\nstruct Cp {a, b}\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n    public computed c: (i32, ref/i32 during b)\n        get() -> ((Zb<ref/i32 during a> during b).(Srt).It, ref/i32 during b) => (1, self.x)\n", "Cp.init(x, y).c.1", "Cp.init(x, y)")]
     [InlineData("the subject's own formation", "struct Nx<T>\n    T is Srt\n    Self is Srt\n    associate Srt.It is i32\n    associate Srt.Jt is i32\n    public let v: Option<T>\nfunc f(w: Nx<Zi{t}>.(Srt).It, " + Uv, "f(1, x, y)")]
     public void AWrittenProjectionIsAUseOfItsConformance(string form, string declarations, string call, string owed = "")
     {
