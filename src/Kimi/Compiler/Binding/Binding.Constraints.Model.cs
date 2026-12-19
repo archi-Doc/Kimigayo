@@ -469,12 +469,12 @@ internal sealed class ConstraintEnvironment
     // R7-C2c2 c2-4b (DECISIONS R4.13; SPEC 8.3.3 Limits, "the closure of a declaration's premises"): whether `fact` is a ground of
     // the declaration's closure, the one fact a closure's round table reads (ExtendedClassesOf): written, or derived by the
     // declaration's own supply of its written Contract premises; never a use's supply alone. Invariant: the declaration's expansion
-    // (ExpandContractPremises) runs before any use supply (Binding.AssociatedTypes holds its supply while bindingConstraintTypes,
-    // until after the expansion; Binding.ContractCalls' is body time), so every derived fact written after the mark is a use's
-    // (the syntax-triggered supply, staged until C3). Known exception (read, not measured): an override's implementation premises are
-    // expanded again after its signature is bound (PrepareVirtualOverridePremises), so there the mark also covers that signature's
-    // use supply. Temporary: C3 removes the syntax-triggered supply, after which every derived fact is the declaration's and this
-    // split goes. Cost: a linear scan of the declared derived facts, asked only by PublishDeclared (RP8's spm rows measure it).
+    // (ExpandContractPremises) runs before any use supply (Binding.AssociatedTypes holds its supply while bindingConstraintTypes, and a
+    // body's function's until its own rank is expanded, SupplyUse; Binding.ContractCalls' is body time), so every derived fact
+    // written after the mark is a use's (the syntax-triggered supply, staged until C3). Known exception (read, not measured): an
+    // override's implementation premises are expanded again after its signature is bound (PrepareVirtualOverridePremises), so there the
+    // mark also covers that signature's use supply. Temporary: C3 removes the syntax-triggered supply, after which every derived fact is
+    // the declaration's and this split goes. Cost: a linear scan of the declared derived facts, asked only by PublishDeclared (RP8's spm rows measure it).
     private bool Declares(BoundConstraint fact)
     {
         if (this.DirectFacts.Contains(fact))

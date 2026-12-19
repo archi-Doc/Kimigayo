@@ -25,14 +25,16 @@ public sealed partial class Binding
         }
 
         BoundType? type;
-        var saved = this.EnterBody(body);
+        // What a declaration that a later clause demands demands itself, a callee's header, is no part of that clause's step (ClausesOpen).
+        var (saved, later) = (this.EnterBody(body), this.bindingLaterClauses);
+        this.bindingLaterClauses = false;
         try
         {
             type = this.BindVariableCore(variable, scope);
         }
         finally
         {
-            this.formingBody = saved;
+            (this.formingBody, this.bindingLaterClauses) = (saved, later);
         }
 
         this.EndConsultation(variable, frame);

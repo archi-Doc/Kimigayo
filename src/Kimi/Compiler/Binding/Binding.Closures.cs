@@ -401,6 +401,10 @@ public sealed partial class Binding
         {
             this.ParameterSymbol(function, i).Type = open.Input(i) && function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType }
                 ? null : HirTables.TypeOf(function.Parameters[i].Type);
+            if (this.ParameterSymbol(function, i).Type is { } input)
+            {
+                this.AddTypeClauseObligations(input, function, NestedInput); // SPEC 15.6.1: what its applied associated Types need counts as outside the literal.
+            }
         }
 
         // Formed once the header's inputs and Origin declaration are complete: its proof reads the signature's own inputs.
@@ -490,13 +494,14 @@ public sealed partial class Binding
         return literal is null ? DeclState.Done : this.FormEnvironment(literal);
     }
 
-    // SPEC 7.7.1, F's G230H-6, G230H-8 (1) and G230H-11 C-2: whether a function's header (`owner`) is bound ahead of the environment of
-    // the literal one of whose own scopes `scope` is (its header scope or a body scope, the published scope Function), an environment
-    // the demand cannot form before its evaluating construct binds: that literal, another than the owner, whose Environment query is
-    // not ready. A named function's scope, a ready literal's and the owner's own are never ahead (SPEC 9.3, 15.3.4).
-    private bool AheadOfEnvironment(Koto? owner, BindingScope scope)
+    // SPEC 7.7.1, F's G230H-6, G230H-8 (1) and G230H-11 C-2: whether a function's header (`owner`) may be bound ahead of the environment
+    // of the literal one of whose own scopes `scope` is (its header scope or a body scope, the published scope Function), an environment
+    // the demand cannot form before its evaluating construct binds: that literal, another than the owner, whose Environment query has not
+    // started. FindOriginCandidate demands it (FormEnvironment), and the header is ahead where it stays not ready; this read demands
+    // nothing (OriginTargetOf's). A named function's scope, a ready literal's and the owner's own are never ahead (SPEC 9.3, 15.3.4).
+    private bool EnvironmentPending(Koto? owner, BindingScope scope)
         => owner is FunctionKoto && scope.Function is { IsAnonymous: true } literal && !ReferenceEquals(literal, owner) &&
-            this.FormEnvironment(literal) == DeclState.NotStarted;
+            this.QueryNotStarted(this.symbols[literal], DeclQueryKind.Environment);
 
     // SPEC 7.7.2, 23.1.2 (R7-M150; BU-265): the written list's entries, each judged once at its node: its own record there; a rest on
     // its source where that source's TypeSource is Invalid; no judgment where the source is pending (no Type, not Invalid). Error where
