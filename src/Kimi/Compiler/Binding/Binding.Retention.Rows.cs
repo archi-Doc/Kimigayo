@@ -249,8 +249,6 @@ public sealed partial class Binding
         }
 
         this.BeginStorages();
-        this.storageResultLeaves.Clear();
-        this.storageResultSeen.Clear();
         var site = this.OpenRetentionSite(callee, -1); // PLAN G651 U2b R11 OP1: the result's walk, and the leaves it reads (ResultLeaves).
         this.ResultLeaves(result);
         this.StorageWalk(environment, result, StorageAt.Output(ResultStorage, writable: true) with { Signature = this.SignatureResult });
@@ -284,6 +282,7 @@ public sealed partial class Binding
                 continue;
             }
 
+            this.StoredWalk(environment);
             kept = this.Kept(inputs.Length);
             this.Hold(output, CollectionsMarshal.AsSpan(this.storageHolds), key);
             this.Storages(environment, links, kept, output);
@@ -439,17 +438,26 @@ public sealed partial class Binding
             }
         }
 
+        foreach (var (slot, carried) in this.storageCarried)
+        {
+            for (var i = 0; i < inputs; i++)
+            {
+                named[(carried * inputs) + i] |= named[(slot * inputs) + i]; // What a slot may retain is asked of its whole Type, as a result's is.
+            }
+        }
+
         this.retentionPairs.Clear();
         this.retentionConjuncts.Clear();
         foreach (var (storage, node, type, signature, _, reads, _) in this.storagePositions)
         {
-            var excluded = this.Excluded(storage, output);
+            var (excluded, hidden) = (this.Excluded(storage, output), this.Whole(storage) ? storage : AbstractStorage); // Past a shared layer the part hides nothing that the call writes.
             for (var i = 0; this.retentionErased && type is not null && storage != AbstractStorage && Abstract(type) && i < inputs; i++)
             {
                 // BU-66's fill: an erased callee may retain at an abstract part, whatever its node, each source the closure does not decide.
                 var free = i == excluded || !this.MayRetain(kinds[storage], storage, i) ? RetentionKind.None : this.retentionUndecided[i].Free;
-                (kinds[storage][i], kinds[AbstractStorage][i]) = (kinds[storage][i] | free, kinds[AbstractStorage][i] | free);
-                this.retentionFilled |= free != RetentionKind.None;
+                kinds[storage][i] |= free;
+                kinds[hidden][i] |= free;
+                this.retentionFilled |= free != RetentionKind.None && hidden == AbstractStorage;
             }
 
             if (node < 0)
@@ -501,6 +509,7 @@ public sealed partial class Binding
             this.HiddenKinds(environment, storage, signature, bound, output); // The root of a binding of the callee's kept Type: its rows in the callee's terms, once.
         }
 
+        this.JoinCarried(output);
         for (var s = 0; s < kinds.Count; s++)
         {
             var (storage, held) = (kinds[s], kept[s]);
@@ -508,6 +517,27 @@ public sealed partial class Binding
             {
                 var kind = ((storage[i] & RetentionKind.Value) != 0 ? RetentionKind.Value : storage[i]) | held[i];
                 storage[i] = (kind & RetentionKind.Chain) != 0 ? kind & ~RetentionKind.Content : kind;
+            }
+        }
+    }
+
+    // Joins what the values stored in each slot carry (StoredWalk) into the slot's storage, its kinds and its pairs. Of `output`, the input it is
+    // written through, the value alone: what a read through it gives is the storage's own content, which the slot's targets keep (Past). An
+    // erased callee's record leaves out one value, an input that is itself the borrow of this slot (`s: uniq/S`): it would keep that by a
+    // relation that the implementation only may have, and an abstract part holds any value, so each open slot would keep itself, also where
+    // the caller's region cannot outlive that part (SPEC 15.6.4's `lentPlace`: what `at` lends leaves z usable; PLAN G2692). A borrow inside an
+    // input held by value is not left out: one Type there may stand for several borrows, each another slot's, and x may stand beside it.
+    private void JoinCarried(int output)
+    {
+        foreach (var (slot, carried) in this.storageCarried)
+        {
+            var own = slot == OwnStorage && this.retentionErased && this.BorrowReferent(this.retentionArguments[output], out _, out _) is not null;
+            this.retentionKinds[carried][output] &= own ? RetentionKind.None : RetentionKind.Value;
+            Join(this.retentionKinds[slot], this.retentionKinds[carried]);
+            this.retentionPairs.RemoveAll(x => own && x.Storage == carried && x.Input == output);
+            for (var p = 0; p < this.retentionPairs.Count; p++)
+            {
+                this.retentionPairs[p] = this.retentionPairs[p].Storage == carried ? this.retentionPairs[p] with { Storage = slot } : this.retentionPairs[p];
             }
         }
     }
@@ -949,7 +979,7 @@ public sealed partial class Binding
         Array.Clear(assigned, 0, kinds.Count);
         for (var s = ResultStorage + 1; s < kinds.Count; s++)
         {
-            if (assigned[s])
+            if (assigned[s] || this.Whole(s))
             {
                 continue;
             }
@@ -957,7 +987,7 @@ public sealed partial class Binding
             var (erased, join, members) = (this.types.Erase(this.storageTypes[s]!), new RetentionKind[inputs], this.Members());
             for (var t = s; t < kinds.Count; t++)
             {
-                if (!assigned[t] && ReferenceEquals(this.types.Erase(this.storageTypes[t]!), erased))
+                if (!assigned[t] && !this.Whole(t) && ReferenceEquals(this.types.Erase(this.storageTypes[t]!), erased))
                 {
                     (assigned[t], members[t]) = (true, true);
                     Join(join, kinds[t]);
