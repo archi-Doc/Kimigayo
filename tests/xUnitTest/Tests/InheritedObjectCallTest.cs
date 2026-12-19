@@ -164,6 +164,41 @@ public class InheritedObjectCallTest(ITestOutputHelper output)
         Assert.Equal(expected, records.SingleOrDefault()?.Code);
     }
 
+    // SPEC 3.4.2 ("for an object borrow: the object"), 6.4.5, 7.3.3, 15.6.2, 15.6.4 (PLAN G2617): a base method's object borrow, of a nonvirtual
+    // method or a direct base call too, lends the whole object, since its body reaches the derived Fields (a virtual call, the view it
+    // returns); the method's contract decides, not its body, so one that reads base Fields alone keeps the object too. A `ref/Self` method
+    // lends the base subobject (SPEC 9.6.1). Fail-before on bb7bcf58f: the first ten were accepted, and the native programs of all but the eighth
+    // read the freed array.
+    [Theory]
+    [InlineData("let r = o.look()\no.items = [9]\n_ = r@follow", "ComparisonLoanConflict_Kd")]
+    [InlineData("_ = o.both(o.items@uniq)", "CallActivationConflict_Kd")]
+    [InlineData("let v = o.me()\nlet r = v.side()\no.items = [9]\n_ = r@follow", "ComparisonLoanConflict_Kd")]
+    [InlineData("let v = o@objuniq\nlet r = v.look()\nv.items = [9]\n_ = r@follow", "ComparisonLoanConflict_Kd")]
+    [InlineData("_ = o.inner()", "ComparisonLoanConflict_Kd", "self.look()")]
+    [InlineData("_ = o.inner()", "ComparisonLoanConflict_Kd", "base.look()")]
+    [InlineData("_ = o.inner()", "ComparisonLoanConflict_Kd", "base.relay()")]
+    [InlineData("let r = o.view()\no.items = [9]\n_ = r@follow", "ComparisonLoanConflict_Kd")]
+    [InlineData("let r = o.pick()\no.items = [9]\n_ = r@follow", "ComparisonLoanConflict_Kd")]
+    [InlineData("var bag: Array<ref/i32> = []\no.keep(bag@uniq)\no.items = [9]\n_ = bag[0]@follow", "ComparisonLoanConflict_Kd")]
+    [InlineData("let r = o.peek()\no.items = [9]\n_ = r@follow", null)]
+    [InlineData("let r = o.look()\nlet q = o.items[0]@ref\n_ = r@follow + q@follow\no.items = [9]", null)]
+    [InlineData("let c = Square.init()@rc\nlet r = c.look()\nlet d = Kimi.Intrinsics.clone(c@ref)\n_ = r@follow + d.look()@follow", null)]
+    [InlineData("var c = Square.init()@arc\nlet r = c.look()\nc = Square.init()@arc\n_ = r@follow", "ComparisonLoanConflict_Kd")]
+    public void AnObjectReceiverOfABaseMethodLendsTheWholeObject(string body, string? expected, string inner = "self.side()@follow")
+    {
+        var shapes = "open struct Shape\n    public var count: i32 = 3\n    public init() => ()\n" +
+            "    public virtual func side(self: objref/Self) -> ref/i32 => $abort(\"none\")\n    public virtual func relay(self: objref/Self) -> ref/i32 => self.side()\n" +
+            "    public func look(self: objref/Self) -> ref/i32 => self.side()\n    public func me(self: objref/Self) -> objref/Shape => self\n" +
+            "    public func pick(self: objref/Self, r: ref/i32 during self = self.look()) -> ref/i32 during self => r\n" +
+            "    public func keep(self: objref/Self, bag: uniq/Array<ref/i32 during self>) => bag.append(self.side())\n" +
+            "    public func view(self: objref/Self) -> ref/i32 => self.count@ref\n    public func peek(self: ref/Self) -> ref/i32 => self.count@ref\n" +
+            "    public func both(self: objref/Self, other: uniq/Array<i32>) -> i32\n        let r = self.side()\n        other@follow = [9]\n        return r@follow\n" +
+            "struct Square : Shape\n    public var items: Array<i32>\n    public init() : base() => self.items = [7]\n    override func side(self: objref/Self) -> ref/i32 => self.items[0]@ref\n" +
+            $"    public func inner(self: objuniq/Self) -> i32\n        let r = {inner}\n        self.items = [9]\n        return r\n";
+        var records = DiagnosticCorpus.Check(shapes + "var o = Square.init()@obj\n" + body).Diagnostics;
+        Assert.Equal(expected, records.SingleOrDefault()?.Code);
+    }
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmObjectBaseCallsReuseAllPlans()

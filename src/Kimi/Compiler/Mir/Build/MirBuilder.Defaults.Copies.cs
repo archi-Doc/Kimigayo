@@ -235,7 +235,7 @@ internal sealed partial class MirBuilder
                 // and the caller's temporaries scope ends it with the default's other temporaries, before the next default (SPEC 7.2.3).
                 var receiver = this.Temp(projected, node);
                 var source = this.FoldInfo(terminator.Source) with { StatementStart = false };
-                this.body.Push(this.current, MirStatement.Assign(receiver, this.Ref(this.arguments[start].Place, projected, input: true), source));
+                this.body.Push(this.current, MirStatement.Assign(receiver, this.Ref(this.arguments[start].Place, projected, input: true, node), source));
                 this.arguments[start] = MirOperand.Move(receiver);
             }
 
@@ -326,7 +326,7 @@ internal sealed partial class MirBuilder
         MirRvalue Reacquired(in MirRvalue acquire)
         {
             var place = FoldPlace(template.Operands[acquire.Start].Place);
-            return this.ByCase(place, this.body.TypeOf(place), acquire.Op == (byte)MirRefKind.TwoPhaseUniq)
+            return this.ByCase(place, this.body.TypeOf(place), acquire.Op == (byte)MirRefKind.TwoPhaseUniq, node)
                 ?? MirRvalue.Use(this.body.AddOperand(MirOperand.Copy(place)));
         }
     }
