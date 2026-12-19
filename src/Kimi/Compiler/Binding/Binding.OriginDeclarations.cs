@@ -592,28 +592,34 @@ public sealed partial class Binding
             return false;
         }
 
+        // A name an Origin expression writes, by BindOrigin's decomposition (OriginParts); a projection introduces none.
         void Discover(Koto expression, Koto binder)
         {
-            if (expression is IdentifierNameKoto name && name.IdentifierName is not ("static" or "_"))
+            var read = OriginParts(expression, out var first, out var second, out var target);
+            if (target is not null)
+            {
+                return;
+            }
+
+            if (read is not (null or "static" or "_"))
             {
                 if (!this.discoveredOrigins.TryGetValue(binder, out var names))
                 {
                     this.discoveredOrigins.Add(binder, names = new OriginNameList());
                 }
 
-                if (!names.Contains(name.IdentifierName))
+                if (!names.Contains(read))
                 {
-                    ((OriginNameList)names).Add(name.IdentifierName, name.Span);
+                    ((OriginNameList)names).Add(read, expression.Span);
                 }
             }
-            else if (expression is ParenthesizedKoto grouped)
+            else if (first is not null)
             {
-                Discover(grouped.Operand, binder);
-            }
-            else if (expression is BinaryKoto { Akind: KotoKind.And } meet)
-            {
-                Discover(meet.Left, binder);
-                Discover(meet.Right, binder);
+                Discover(first, binder);
+                if (second is not null)
+                {
+                    Discover(second, binder);
+                }
             }
         }
     }
