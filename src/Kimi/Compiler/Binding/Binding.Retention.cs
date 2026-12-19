@@ -1247,7 +1247,7 @@ public sealed partial class Binding
             local = this.solvedLocals[local.Body];
         }
 
-        return new(OriginBinder((FunctionKoto)subst.Target.Declaration), local, Bits(subst.Origins), Bits(subst.Inputs));
+        return new(subst.Target, local, Bits(subst.Origins), Bits(subst.Inputs));
 
         BoundOrigin? Innermost(ReadOnlySpan<BoundOrigin> origins, BoundOrigin? local)
         {
@@ -1607,11 +1607,11 @@ public sealed partial class Binding
 
     // The own Origins of a called function (Callee, their Binder) that its call fixes at a finite Origin of the calling body (Local, one for
     // each body): a bit per declared Origin and per input Origin (Solve).
-    internal readonly record struct SolvedOrigins(Koto Callee, BoundOrigin Local, ulong Origins, ulong Inputs)
+    internal readonly record struct SolvedOrigins(BindingSymbol Callee, BoundOrigin Local, ulong Origins, ulong Inputs)
     {
         internal bool Names(BoundOrigin origin)
         {
-            var names = ReferenceEquals(origin.Binder, this.Callee) && origin.Kind switch
+            var names = ReferenceEquals(origin.Binder, OriginBinder((FunctionKoto)this.Callee.Declaration)) && origin.Kind switch
             {
                 OriginKind.Parameter => origin.Slot < 64 && (this.Origins & (1UL << origin.Slot)) != 0,
                 OriginKind.Input => origin.InputIndex < 64 && (this.Inputs & (1UL << origin.InputIndex)) != 0,
