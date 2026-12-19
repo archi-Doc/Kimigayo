@@ -956,7 +956,8 @@ public class ConstraintBindingTest
     // Function Type, a Closure, a body function's Item) keeps its own Origins, so the Type that holds it beside a part naming the same
     // `let` local h is never read before its clauses are substituted (an inferred owner, a written Type, a call's result, a declaring
     // Type), and a clause over such a Type reads none of it (its evidence rests on the instance's own clause or condition, in-occ and
-    // cm-occ); each I twin names r, unrelated to h's value q.
+    // cm-occ); each I twin names r, unrelated to h's value q. cj-occ is a conjunction (V refused before): each atom is decided alone, the
+    // one over the contract part left as written and the other read.
     [Theory]
     [InlineData(W2 + "let w = pick(Option<ref/i32 during w2>.None)\nfunc pick<V>(v: Option<V>) -> i32\n    V is (ref/i32 during w2)\n    return 0\n" + PrintW, "")] // top-opt-v
     [InlineData(W2 + "let w = pick(Option<ref/i32 during w2>.None)\nfunc pick<V>(v: Option<V>) -> i32\n    V is (ref/i32 during static)\n    return 0\n" + PrintW, "UnprovenConstraint_Kd 3:9")] // top-opt-i
@@ -1003,6 +1004,8 @@ public class ConstraintBindingTest
     [InlineData(MarkedTb + MarkWrap + "func f(q: ref/i32) -> i32\n    return g(q, q)\nfunc g(q: ref/i32, r: ref/i32) -> i32\n    let h: ref/i32 = q\n    let e: Option<Wr<Tb<(uniq/(ref/i32 during h)) -> i32, uniq/(ref/i32 during r)>>> = .None\n    return 0\n" + PrintF, "UnprovenConstraint_Kd 18:19 | UnprovenConstraint_Kd 18:22")] // in-occ-uniq-i
     [InlineData("contract Mark\nstruct Tb<F, A>\n    public let g: Option<F>\n    public let a: Option<A>\n    public init()\n        self.g = .None\n        self.a = .None\n    Self is Mark when F is Callable<(A) -> i32>\n" + MarkWrap + "func f(q: ref/i32) -> i32\n    let h: ref/i32 = q\n    let e: Option<Wr<Tb<(uniq/(ref/i32 during h)) -> i32, uniq/(ref/i32 during h)>>> = .None\n    return 0\n" + PrintF, "")] // cm-occ-uniq-v
     [InlineData("contract Mark\nstruct Tb<F, A>\n    public let g: Option<F>\n    public let a: Option<A>\n    public init()\n        self.g = .None\n        self.a = .None\n    Self is Mark when F is Callable<(A) -> i32>\n" + MarkWrap + "func f(q: ref/i32) -> i32\n    return g(q, q)\nfunc g(q: ref/i32, r: ref/i32) -> i32\n    let h: ref/i32 = q\n    let e: Option<Wr<Tb<(uniq/(ref/i32 during h)) -> i32, uniq/(ref/i32 during r)>>> = .None\n    return 0\n" + PrintF, "UnprovenConstraint_Kd 17:19")] // cm-occ-uniq-i
+    [InlineData("struct Tw<F, A> {a}\n    F is Callable<(A) -> i32>\n    A is (ref/i32 during a)\n    public let g: Option<F>\n    public let b: Option<A>\n    public let c: Option<ref/i32 during a>\n    public init()\n        self.g = .None\n        self.b = .None\n        self.c = .None\nfunc f(q: ref/i32) -> i32\n    let h: ref/i32 = q\n    let e: Option<Tw<(ref/i32 during h) -> i32, ref/i32 during h> during h> = .None\n    return 0\n" + PrintF, "")] // cj-occ-v
+    [InlineData("struct Tw<F, A> {a}\n    F is Callable<(A) -> i32>\n    A is (ref/i32 during a)\n    public let g: Option<F>\n    public let b: Option<A>\n    public let c: Option<ref/i32 during a>\n    public init()\n        self.g = .None\n        self.b = .None\n        self.c = .None\nfunc f(q: ref/i32) -> i32\n    return g(q, q)\nfunc g(q: ref/i32, r: ref/i32) -> i32\n    let h: ref/i32 = q\n    let e: Option<Tw<(ref/i32 during h) -> i32, ref/i32 during h> during r> = .None\n    return 0\n" + PrintF, "UnprovenConstraint_Kd 15:19")] // cj-occ-i
     public void AJudgmentAtAUseReadsItsBodysLetRegions(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
 
