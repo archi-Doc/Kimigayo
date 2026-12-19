@@ -913,6 +913,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     internal static readonly Dictionary<string, BoundType> Primitives = CreatePrimitives();
 
     // Frequently requested primitives; they are the same instances as the Primitives entries.
+    internal static readonly BoundType U8 = Primitives["u8"];
     internal static readonly BoundType I32 = Primitives["i32"];
 
     internal static readonly BoundType F32 = Primitives["f32"];
