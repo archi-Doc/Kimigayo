@@ -694,12 +694,12 @@ public sealed partial class Binding
         }
 
         // Whether `value`, the value in the case whose borrows are `borrows`, is the value in every case containing that one: each region
-        // part's entries absent there outlive it (OneValueAbove).
+        // part's entries absent there outlive it (OneValueAbove), and no lower bound of a part is still open (OutlivesOpenMeets).
         bool OneAbove(BorrowPattern borrows, BoundOrigin value)
         {
             for (var i = 0; i < count; i++)
             {
-                if (RegionIn(Part(i), body) && (this.OneValueAbove(Part(i), borrows, value, body) is not true ||
+                if (RegionIn(Part(i), body) && (this.OneValueAbove(Part(i), borrows, value, body) is not true || !this.OutlivesOpenMeets(Part(i), borrows, body) ||
                     (position.At == OriginVariance.Invariant && !this.SourcesOutlive(Part(i), borrows, value, body))))
                 {
                     return false;

@@ -308,6 +308,53 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.8.2 ("proving that an argument's Origin outlives each of those lower bounds does not establish that it outlives the region itself"),
+    // 15.3.6 (PLAN G2601): whether the candidate that its lower bounds give `region`, or the region of `body` that is its whole value in turn, in the
+    // case whose borrows are `borrows`, outlives each end there that is a meet with a `var` region without a candidate among its operands. Such a meet
+    // gives the candidate no choice (Choices), but a later bound of that operand, the fit of the Closure's result among them, gives it one: the region
+    // then outlives an Origin that nobody asked of the published candidate.
+    private bool OutlivesOpenMeets(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
+    {
+        if (this.LastInTurn(region, borrows, body) is not ({ } last, { } candidate) || !this.ReadsLowers(last, borrows))
+        {
+            return true;
+        }
+
+        var (owner, scratch) = (this.RegionBody(last), this.RentRegionScratch());
+        borrows &= this.EveryBorrow(last.Binder!);
+        try
+        {
+            this.GatheredEnds(this.ChainsOf(last, last, owner, borrows), borrows, scratch.Work);
+            foreach (var end in CollectionsMarshal.AsSpan(scratch.Work))
+            {
+                if (IsOpen(end) && !this.LeadsUp(end, last, owner, borrows) &&
+                    !this.ProvesOriginOutlives(candidate, this.LongerRead(end, last, owner, borrows), last.Binder!, this.formingBody, borrows))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
+
+        bool IsOpen(BoundOrigin end)
+        {
+            for (var i = 0; i < end.Operands.Count; i++)
+            {
+                if (RegionIn(end.Operands[i], body) && !this.Stands(end.Operands[i], body) && this.OperandAt(end.Operands[i], borrows) is null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     // Every end that `set`, a walk with `borrows`, gathers, kept or not (ChainSet.Gathered), and those of each set it reaches, appended to
     // `into`: the one reading of a walk's chains (ChainEnds, Choices). A set the walk reaches is read once, through the link its reacher
     // stores (Length 0), so the work is linear in the walk's sets and ends.
