@@ -1318,7 +1318,7 @@ public sealed partial class InstanceCollectorTest
         "        F is Owned\n        return Gq.via(Bc<F>.init())\nfunc nw<F>(f: ref/F) -> obj/Sv<F> => Sv<F>.init()@obj\nfunc k(p: ref/i32 during a)\n" +
         "    let c = func [] (x: Option<ref/i32 during a>) -> i32 => 2\n    let m = nw(c@ref)\npublic func main()\n    var y: i32 = 5\n    k(y@ref)\n",
         "Fn put [Sv<closure (Option<ref/i32>) -> i32>]",
-        "Fn via [Bc<closure (Option<ref/i32>) -> i32>]")]
+        "Fn via [Gq, Bc<closure (Option<ref/i32>) -> i32>]")]
     [InlineData(
         "struct Cnt\n    Self is Iterator\n    var n: i32\n    public init() => self.n = 0\n    public func next(self: uniq/Self) -> Option<i32> => .None\n" +
         "struct Map<I, F, R>\n    Self is Iterator when I is Iterator, F is Callable<(I.(Iterator).Item) -> R>\n        associate Iterator.Item is R\n" +
@@ -1391,7 +1391,7 @@ public sealed partial class InstanceCollectorTest
             "        return Gq.via(Bc<F>.init())\nfunc dd<T>() -> i32 => 1\nspecialize func dd<(ref/i32) -> i32>() -> i32 => 2\nfunc gg<T>() -> i32 => dd<T>()\n" +
             $"public func main()\n    let m = Sv<{first}>.init()@obj\n    let n = Sv<{second}>.init()@obj\n    let r = gg<{first}>() + gg<{second}>()\n");
         Assert.Empty(program.Records(MirRecordClass.Collection));
-        Assert.Contains("Fn sh [Bc<(ref/i32) -> i32>]", Targets(program, set, "Fn via [Bc<(ref/i32) -> i32>]"));
+        Assert.Contains("Fn sh [Bc<(ref/i32) -> i32>]", Targets(program, set, "Fn via [Gq, Bc<(ref/i32) -> i32>]"));
         Assert.Equal(["Fn dd"], Targets(program, set, "Fn gg [(ref/i32) -> i32]"));
     }
 

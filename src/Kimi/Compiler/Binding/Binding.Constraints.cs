@@ -103,8 +103,9 @@ public sealed partial class Binding
     // SPEC 8.3.3 (an instance repeats no judgment), 6.4.3, 8.8.2: the one reading of a condition in an instance, a Type with no abstract part
     // read after the judgment that proved its use: only a structure that refutes it selects nothing; it holds otherwise. What is
     // left Unknown there is a relation of Origins that the instance does not name (a Function Type's quantifier that the key drops, an
-    // Origin of the function around a Closure, DECISIONS R4-M159), which the use proved. It never chooses: a condition is
-    // positive (8.8.1) and tells no two conformances or paths of a Type apart (8.9.1, 8.9.2). Readers: the path of a requirement's witness
+    // Origin of the function around a Closure, DECISIONS R4-M159), which the use proved. It never chooses: a
+    // conformance's condition is positive (8.8.1) and tells no two conformances or paths of a Type apart (8.9.1, 8.9.2), and a slot whose
+    // premise no use proves, as a negation left Unknown, is one that no call reaches. Readers: the path of a requirement's witness
     // (WitnessPath) and the existence of a virtual slot (VirtualApplicability).
     private static ConstraintProof InstanceProof(ConstraintProof proof) => proof == ConstraintProof.Unknown ? ConstraintProof.Proven : proof;
 
@@ -267,15 +268,11 @@ public sealed partial class Binding
                 return ConstraintProof.Proven;
             }
 
-            if (this.DependentType(subject) || this.DependentType(required))
+            // SPEC 8.2.3 (Refuted): two Types whose only inputs are Origins have a known structure, which no Origin is part of, so they differ
+            // where their erased forms do. A difference of quantification alone, which no instance's key keeps (SPEC 8.10, 8.13.3), stays Unknown.
+            if ((this.DependentType(subject) || this.DependentType(required)) &&
+                (subject.VariesByInstance || required.VariesByInstance || ReferenceEquals(this.types.Erase(subject), this.types.Erase(required))))
             {
-                // SPEC 8.2.3 (Refuted), 8.3.2: a known difference refutes, whatever inputs the Types name. An Origin is never one here, a
-                // quantified one included, so both sides are erased, as the Callable arm's are.
-                if (this.IdentityRefuted(this.types.Erase(subject), this.types.Erase(required), scope, out read))
-                {
-                    return ConstraintProof.Refuted;
-                }
-
                 // G1406-11 C-a (SPEC 8.3.3): a Limited reading is refused; an erroneous class reads its error instead (IdentityProven),
                 // and its answer reads no table (IdentityRead, G1406-60).
                 this.ReadIdentityLimit(null, scope, read);

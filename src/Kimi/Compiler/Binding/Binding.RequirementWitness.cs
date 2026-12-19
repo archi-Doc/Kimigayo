@@ -91,7 +91,8 @@ public sealed partial class Binding
     private BoundType? ConformanceWitness(BindingSymbol requirement, BoundType self, BindingSymbol contract, BindingScope scope, QuerySite site, out BoundWitness witness)
     {
         witness = default;
-        return this.WitnessPath(self, contract, scope, site) is { } path && path.WitnessMap.TryGetValue(new(requirement, contract), out witness) && witness.Function is { ObjectCompatibility: ConstraintProof.Proven } function
+        return this.WitnessPath(self, contract, scope, site) is { } path &&
+            path.WitnessMap.TryGetValue(new(requirement, path.Contract), out witness) && witness.Function is { ObjectCompatibility: ConstraintProof.Proven } function
             ? this.StoredType(function.DeclaringType, self) : null;
     }
 
@@ -125,7 +126,7 @@ public sealed partial class Binding
     private RequirementWitness PropertyRequirementWitness(BoundAccessor requirement, BoundType self, BindingSymbol? contract, BindingScope scope, QuerySite site)
     {
         if (contract is null || this.WitnessPath(self, contract, scope, site) is not { } path ||
-            !path.PropertyWitnessMap.TryGetValue((new(requirement.Property.Symbol, contract), requirement.Kind), out var witness))
+            !path.PropertyWitnessMap.TryGetValue((new(requirement.Property.Symbol, path.Contract), requirement.Kind), out var witness))
         {
             return default;
         }
