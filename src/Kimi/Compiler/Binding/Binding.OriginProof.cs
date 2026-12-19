@@ -212,8 +212,9 @@ public sealed partial class Binding
     }
 
     // A cursor before the first of a Type's clauses (NextClause): the row to read next, and the pair-slot operand of the row before it
-    // to state next (1 for the first; 0 for none).
-    private static (Koto? Declaration, int Next, int Slot) ClausesOf(BoundType type) => (type.Symbol?.Declaration, 0, 0);
+    // to state next (1 for the first; 0 for none). A Function Item's Type states none (SPEC 15.6.1, 15.6.4 step 3): its function's relations are
+    // conditions of each call of it and of each comparison (FormCallClauses, OweClauses), over per-call Origins that no Type fixes.
+    private static (Koto? Declaration, int Next, int Slot) ClausesOf(BoundType type) => (type.Kind == BoundTypeKind.FunctionItem ? null : type.Symbol?.Declaration, 0, 0);
 
     // Whether a use of `type` may owe a clause (NextClause): its Origin arguments are complete, so a slot left open (an omitted Origin that
     // a construction or an annotation binds later, SPEC 10.8, 15.4.4) owes nothing here and its clauses are owed where it is bound, and it
@@ -968,18 +969,22 @@ public sealed partial class Binding
     // its per-call Origins fixed, so for every choice of them) is Binding's direct proof and forms no row (2a0-D D1; as
     // CollectDeclarationRows); each other, a body chain included (a local's inferred Origin, which region inference reads), is an
     // obligation at the Type occurrence that ownership judges and reports as a declared relation with the Type's clause related; it is
-    // never a premise of the body. A Function Type's inputs are its callee's premises, judged at each call's input (RequireInputPremises), so they are not entered;
+    // never a premise of the body. A Function Type's inputs are its callee's premises, judged at each call's input (RequireInputPremises), so they are not entered,
+    // but for the domains of the associated Types they apply, which count as outside it, as a signature's (StateDomains; PLAN G2498): each is
+    // asked of the premises that stand where the outermost written Type does (PublishedPremise), so of the inputs of the signature whose
+    // result it is, which alone can prove one on that signature's own per-call Origin;
     // a nested signature's written result, a Function Type's or an anonymous function's, is formed at its own occurrence (DECISIONS
-    // R4-M162). Its callers: a local's entry (BindVariable), FormNestedResult, and the declaration judge's roots (ValidateOriginRelations).
+    // R4-M162). Its callers: a local's entry (BindVariable), FormNestedResult, a literal's inputs (BindClosureHeader, `at` 2), and the
+    // declaration judge's roots (ValidateOriginRelations).
     // DECISIONS BU-19: one call is a query of `visitedParts`, its occurrence and frame fixed, so each distinct part is decided once. A part
     // met again forms nothing new: its rows are a function of the part, the occurrence and the frame (the obligation set keeps one), and
     // the premises at the occurrence only grow during the walk (a row adds a region bound), so a clause its first visit proved stays proven.
-    private void AddTypeClauseObligations(BoundType type, Koto occurrence)
+    private void AddTypeClauseObligations(BoundType type, Koto occurrence, byte at = Outside)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            this.ClauseObligationPart(type, occurrence, query);
+            this.ClauseObligationPart(type, occurrence, query, at);
         }
         finally
         {
@@ -987,14 +992,16 @@ public sealed partial class Binding
         }
     }
 
-    private void ClauseObligationPart(BoundType type, Koto occurrence, uint query)
+    // `at`, where the part stands and its bit in `visitedParts` (NestedPart): outside it owes every clause, among a nested signature's inputs a
+    // domain alone (CountsOutside), which a container's formation keeps as one (BindingObligation.Domain).
+    private void ClauseObligationPart(BoundType type, Koto occurrence, uint query, byte at)
     {
         this.termWalks++;
-        var cursor = this.StatesClauses(type) ? ClausesOf(type) : default;
+        var cursor = this.StatesClauses(type) && (at == Outside || CountsOutside(type, at)) ? ClausesOf(type) : default;
         while (this.NextClause(type, ref cursor, occurrence, out var clause))
         {
             var (a, b) = (clause.Longer, clause.Shorter);
-            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: clause.Condition);
+            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: clause.Condition, Domain: at == NestedInput);
             if (!ReferenceEquals(a, b) &&
                 (ConstrainsRegions(this.OriginAtUse(a, occurrence, BorrowPattern.None), this.OriginAtUse(b, occurrence, BorrowPattern.None), this.formingBody) ? !this.ProvenBySignature(obligation) : !this.PublishedPremise(obligation, a, b)))
             {
@@ -1002,16 +1009,17 @@ public sealed partial class Binding
             }
         }
 
-        if (type.Kind == BoundTypeKind.Function)
+        if ((at != Outside || type.Kind == BoundTypeKind.Function) && !type.NamesAssociatedProjection)
         {
             return;
         }
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            if (FirstVisit(this.visitedParts, type.Components[i], query, 1))
+            var part = NestedPart(type, i, at);
+            if (FirstVisit(this.visitedParts, type.Components[i], query, part))
             {
-                this.ClauseObligationPart(type.Components[i], occurrence, query);
+                this.ClauseObligationPart(type.Components[i], occurrence, query, part);
             }
         }
     }

@@ -4,7 +4,7 @@ using Xunit;
 
 namespace XunitTest;
 
-public class AssociatedOriginDomainTest
+public partial class AssociatedOriginDomainTest
 {
     private const string Related = "contract C\n    associate Item(a, b) is ref/i32 during b\n        origin a outlives b\nstruct S\n    Self is C\n";
 

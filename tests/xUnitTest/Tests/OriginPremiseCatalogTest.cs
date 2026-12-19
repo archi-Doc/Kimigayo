@@ -15,6 +15,8 @@ public partial class OriginPremiseCatalogTest
 
     private const string Holder = "struct Holder {a}\n    public let item: ref/i32 during a\n    public init(item: ref/i32 during a) => self.item = item\n";
 
+    private const string Viewed = "contract KV\n    associate View(a, b)\n        origin a outlives b\n";
+
     private const string Nested = "contract C\n    associate Item(a, b) is ref/(ref/i32 during a) during b\nstruct S\n    Self is C\n";
 
     // View<s/T> {a} formed at the pair layer ref/i32 during t0 and during a0, input Origins that nothing relates.
@@ -84,6 +86,13 @@ public partial class OriginPremiseCatalogTest
             Nested + "func f(x: ref/i32 during a, y: ref/i32 during b) -> S.Item(a, b)\n    $abort(\"unused\")\n" + Main,
             Nested + "func f(x: ref/i32 during a, y: ref/i32 during b, keep: uniq/(ref/i32 during b)) -> S.Item(a, b)\n    $abort(\"unused\")\n" +
                 "func g(x: ref/i32 during c, y: ref/i32 during d, keep: uniq/(ref/i32 during d)) -> i32\n    let r = f(x, y, keep)\n    return 0\n" + Main
+        },
+        // SPEC 8.5.4, 15.6.1 (PLAN G2498): the domain of an associated Type applied among a nested signature's inputs is a relation of the
+        // signature, which its body assumes.
+        {
+            nameof(OriginPremiseRule.Domain),
+            Viewed + "func f<X>(x: ref/i32 during a, y: ref/i32 during b, h: (Option<X.(KV).View(a, b)>) -> i32) -> ref/i32 during b\n    X is KV\n    return x\n" + Main,
+            Viewed + "func f<X>(x: ref/i32 during a, y: ref/i32 during b, h: (Option<i32>) -> i32) -> ref/i32 during b\n    X is KV\n    return x\n" + Main
         },
         {
             // R6, SPEC 8.2.3: OwnedOrigins(U) is OwnedOrigins(T), which outlive t's Origin (R2).
