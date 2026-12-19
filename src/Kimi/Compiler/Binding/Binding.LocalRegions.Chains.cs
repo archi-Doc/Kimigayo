@@ -57,26 +57,28 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 (the invariant row, read from lower bounds: "a lower bound proven to outlive every other lower bound"), 15.8.2 (PLAN G1982):
     // what `region`, a region of `body` without a value, is at an invariant position of `body`'s published result. End: its strongest end in
-    // every case (StrongestEnd at no borrow), where that is an Origin fixed in `body`. Fixed: whether it has a fixed end at all, so that with
-    // no End its fixed ends are unordered and it has no candidate. A finite end is outlived by every fixed Origin, so it asks nothing.
+    // every case (StrongestEnd at no borrow), where that is an Origin fixed in `body`. Bounded: whether it has a fixed or finite end at all, so
+    // that with no End its ends are unordered and it has no candidate, or its candidate is a finite Origin, which no Origin outside `body` equals.
     // An end is read as what a comparison reads it as (LongerRead) where it is not fixed itself, as a call's region is not.
-    internal (BoundOrigin? End, bool Fixed) PublishedLowerEnd(BoundOrigin region, ExecutableBody body)
+    internal (BoundOrigin? End, bool Bounded) PublishedLowerEnd(BoundOrigin region, ExecutableBody body)
     {
         var at = this.RegionBody(region);
         if (this.StrongestEnd(region, at, BorrowPattern.None) is ({ } strongest, { } read))
         {
-            return Fixed(strongest, read) is { } end ? (end, true) : default;
+            return (Fixed(strongest, read), Ends(strongest, read));
         }
 
         var (ends, start, any) = (this.valueAtoms, this.valueAtoms.Count, false);
         this.EndsIn(region, at, BorrowPattern.None, ends);
         for (var i = start; !any && i < ends.Count; i++)
         {
-            any = Fixed(ends[i].Origin, this.LongerRead(ends[i].Origin, region, at, BorrowPattern.None)) is not null;
+            any = Ends(ends[i].Origin, this.LongerRead(ends[i].Origin, region, at, BorrowPattern.None));
         }
 
         ends.RemoveRange(start, ends.Count - start);
         return (null, any);
+
+        bool Ends(BoundOrigin end, BoundOrigin value) => Fixed(end, value) is not null || BodyLocalIn(end, body) || BodyLocalIn(value, body);
 
         BoundOrigin? Fixed(BoundOrigin end, BoundOrigin value)
             => this.ResolveReceiver(this.CompletedOrigin(FixedIn(end, body) ? end : value)) is var origin && FixedIn(origin, body) ? origin : null;

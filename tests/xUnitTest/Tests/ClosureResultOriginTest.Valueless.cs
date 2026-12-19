@@ -81,4 +81,15 @@ public partial class ClosureResultOriginTest
             $"        let e1: Option<ref/(ref/i32 during t.s) during n> = .None\n{ends}        return u@move\n    {use}\n";
         CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + program + "public func main() => ()\n", records);
     }
+
+    // SPEC 15.3.6 (a finite Origin is reached, so it is the candidate), 15.8.2 (M's g1982 ruling 14): an invariant region with a finite lower
+    // end alone is no Origin parameter that a caller takes at the Origin it needs.
+    [Fact]
+    public void AnInvariantRegionWithAFiniteLowerEndAloneIsNoParameterOfTheResult()
+        => CompilationTestHelper.AssertRecordsAtLines(
+            "fin-i",
+            ValuelessSlots + "struct V {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc mv() -> V during q => V.init()\n" +
+            "func g(n: ref/i32) -> Option<Inv during n>\n    let h = func [] ()\n        let w: i32 = 1\n        let p = w@ref\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n" +
+            "        let e: Option<ref/(ref/i32 during t.s) during p> = .None\n        return u@move\n    return h()\npublic func main() => ()\n",
+            "UnprovenOriginRelation_Kd: return h()");
 }

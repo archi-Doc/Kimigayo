@@ -74,8 +74,8 @@ public sealed partial class Binding
     // whole or as a meet's operand, as the position reads it (ResultReading), in first-occurrence order, with what the result publishes for
     // it at every position, by the variance of its occurrences in the whole Type (OccurrenceVariance):
     // - contravariant alone: the fixed Origin with no premise (FixedResultOrigin);
-    // - invariant, where the body proves it to outlive a fixed Origin: its strongest fixed lower end (15.3.6's invariant row, read from its
-    //   lower bounds; PublishedLowerEnd), or that Origin where none outlives every other, so that it has no candidate either;
+    // - invariant, where the body proves it to outlive a fixed or finite Origin: its strongest lower end where that is fixed (15.3.6's
+    //   invariant row, read from its lower bounds; PublishedLowerEnd), else that Origin, since no Origin outside the body is its candidate;
     // - any other: an Origin parameter of the signature, which each call solves.
     // It visits the parts that PublishedParts publishes, each distinct one once per query.
     private void NameResultRegions(FunctionKoto function, BoundClosure plan, ExecutableBody body, BoundType root, BoundType type, uint query)
