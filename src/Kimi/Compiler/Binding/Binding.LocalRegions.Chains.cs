@@ -134,14 +134,13 @@ public sealed partial class Binding
     // every larger one too; itself where it names none.
     internal BoundOrigin LowerInTurn(BoundOrigin origin, BorrowPattern borrows)
     {
-        var read = BoundOrigin.Static;
-        for (var i = 0; i < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); i++)
-        {
-            var atom = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
-            read = this.Meet(read, this.CaseEnds(atom, borrows) is ({ } value, _, true) ? value : atom);
-        }
+        var image = new LowerInTurnImage(this, borrows);
+        return this.MeetImage(origin, ref image, out _);
+    }
 
-        return read;
+    private readonly struct LowerInTurnImage(Binding binding, BorrowPattern borrows) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.CaseEnds(atom, borrows) is ({ } value, _, true) ? value : atom;
     }
 
     // SPEC 15.6.5: whether `origin` is an inner node of a chain of `body`: an inferred region or a raw anchor (FollowedIn), or a finite Origin
@@ -719,14 +718,13 @@ public sealed partial class Binding
             return value ?? origin;
         }
 
-        var meet = BoundOrigin.Static;
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            var operand = origin.Operands[i];
-            meet = this.Meet(meet, FollowedIn(operand, region.Body) ? this.OperandAt(operand, borrows) ?? operand : operand);
-        }
+        var image = new LongerReadImage(this, region, borrows);
+        return this.MeetImage(origin, ref image, out _);
+    }
 
-        return meet;
+    private readonly struct LongerReadImage(Binding binding, BoundOrigin region, BorrowPattern borrows) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => FollowedIn(atom, region.Body) ? binding.OperandAt(atom, borrows) ?? atom : atom;
     }
 
     // SPEC 15.3.6, 15.4.4 (PLAN G2191): the value of `operand`, a meet operand followed in the body, in the case whose borrows are `borrows`:

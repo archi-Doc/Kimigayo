@@ -107,7 +107,7 @@ public sealed partial class Binding
         // SPEC 8.2.3's Refuted at known heads (G1406-26 D1): whether `a` and `b` differ at a corresponding position where both heads are
         // known, which no premise can change (a premise joining them is itself an erroneous class, IdentityPremiseErrorRead), so such an
         // answer reads no class and no closure (8.3.3: it depends on no limited analysis). An abstract Type, a pair layer or an open
-        // position decides nothing here; SameHead reads no length arguments.
+        // position decides nothing here.
         internal static bool Distinct(TyCtxt types, BoundType a, BoundType b)
         {
             if (ReferenceEquals(a, b) || !Known(a) || !Known(b))
@@ -535,7 +535,7 @@ public sealed partial class Binding
         // (R7-C2c2 c2-4); one class is no difference; an abstract Type (IsAbstractType) differs only as
         // a proper part; two constructors differ where their meet conflicts or a pair of their parts differs, or as a proper part.
         // The meet is the premises' own: a Function pair's quantification structure is a compared attribute (Correspond), while an
-        // attribute's Unproven (Origins whose agreement is not proven) decides nothing. Limit: SameHead reads no length arguments.
+        // attribute's Unproven (Origins or lengths whose agreement is not proven) decides nothing.
         internal bool Refuted(BoundType a, BoundType b)
         {
             (a, b) = (this.Applied(this.Target(a)), this.Applied(this.Target(b))); // R7-C3: a family application reads as its instance
@@ -854,8 +854,7 @@ public sealed partial class Binding
         private static bool SameHead(TyCtxt types, BoundType x, BoundType y)
             => x.Kind == y.Kind && ReferenceEquals(x.Symbol, y.Symbol) && x.Semantics == y.Semantics && x.Components.Count == y.Components.Count &&
             types.SameContext(x, y) && (x.Kind != BoundTypeKind.Primitive || ReferenceEquals(x, y)) &&
-            x.OriginArguments.Count == y.OriginArguments.Count &&
-            (x.LengthExpression is not null || y.LengthExpression is not null || x.Length == y.Length);
+            x.OriginArguments.Count == y.OriginArguments.Count && LengthsAgree(x, y) != ConstraintProof.Refuted;
 
         // Whether `part` is `type` up to structure or is reached from it by steps into components, a pair layer's target included; an
         // abstract Type and a family end a route (ProperPart's walk).
@@ -1551,7 +1550,7 @@ public sealed partial class Binding
         private bool SameFamily(BoundType x, BoundType y)
         {
             if (x.Kind != y.Kind || !ReferenceEquals(x.Symbol, y.Symbol) || x.Components.Count != y.Components.Count || !ReferenceEquals(x.Origin, y.Origin) ||
-                !ReferenceEquals(x.LengthExpression, y.LengthExpression) || x.Length != y.Length || x.Semantics != y.Semantics ||
+                LengthsAgree(x, y) != ConstraintProof.Proven || x.Semantics != y.Semantics ||
                 !binding.types.SameContext(x, y) || x.OriginArguments.Count != y.OriginArguments.Count)
             {
                 return false;
@@ -1730,7 +1729,7 @@ public sealed partial class Binding
                 this.parts.Add((x.Components[i], y.Components[i]));
             }
 
-            var meet = ReferenceEquals(x.LengthExpression, y.LengthExpression) ? this.OriginMeet(x.Origin, y.Origin) : Unproven;
+            var meet = LengthsAgree(x, y) == ConstraintProof.Proven ? this.OriginMeet(x.Origin, y.Origin) : Unproven;
             var (left, right) = (binding.PartsOf(x).Origins, binding.PartsOf(y).Origins);
             for (var i = 0; i < left.Count && meet != Unproven; i++)
             {
@@ -1771,7 +1770,7 @@ public sealed partial class Binding
                 return Conflict;
             }
 
-            var meet = !ReferenceEquals(x.LengthExpression, y.LengthExpression) ? Unproven : this.SlotMeet(x, y);
+            var meet = LengthsAgree(x, y) != ConstraintProof.Proven ? Unproven : this.SlotMeet(x, y);
             var (left, right) = (binding.PartsOf(x).Origins, binding.PartsOf(y).Origins);
             for (var i = 0; i < left.Count && meet != Conflict; i++)
             {

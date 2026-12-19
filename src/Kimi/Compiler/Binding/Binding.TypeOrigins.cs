@@ -454,44 +454,35 @@ public sealed partial class Binding
     // (FixedIn): a later reader images an atom and never splits it (RegionValueAtUse). A row is split by its cases (AddAtomRow).
     private BoundOrigin AtomsAtUse(BoundOrigin origin, Koto use)
     {
-        var read = (BoundOrigin?)null;
-        if (origin.Projection is { } projection)
+        if (origin.Kind == OriginKind.Intersection)
         {
-            projection = this.RegionValuesAt(projection, use);
-            if (this.FixedNodes(projection))
-            {
-                return this.ProjectionAtom(projection);
-            }
-
-            var at = new UseScope(use);
-            foreach (var part in new AtomParts(this, projection, ref at))
-            {
-                if (part.Origin is { } stored)
-                {
-                    stored = this.AtomsAtUse(stored, use);
-                    read = read is null ? stored : this.Meet(read, stored);
-                }
-            }
-
-            return read ?? BoundOrigin.Static;
+            var image = new AtomAtUseImage(this, use);
+            return this.MeetImage(origin, ref image, out _);
         }
 
-        for (var i = 0; i < origin.Operands.Count; i++)
+        if (origin.Projection is not { } projection)
         {
-            var operand = this.AtomsAtUse(origin.Operands[i], use);
-            if (read is null && !ReferenceEquals(operand, origin.Operands[i]))
-            {
-                read = BoundOrigin.Static;
-                for (var j = 0; j < i; j++)
-                {
-                    read = this.Meet(read, origin.Operands[j]);
-                }
-            }
-
-            read = read is null ? null : this.Meet(read, operand);
+            return origin;
         }
 
-        return read ?? origin;
+        projection = this.RegionValuesAt(projection, use);
+        if (this.FixedNodes(projection))
+        {
+            return this.ProjectionAtom(projection);
+        }
+
+        var (read, at) = (BoundOrigin.Static, new UseScope(use));
+        foreach (var part in new AtomParts(this, projection, ref at))
+        {
+            read = part.Origin is { } stored ? this.Meet(read, this.AtomsAtUse(stored, use)) : read;
+        }
+
+        return read;
+    }
+
+    private readonly struct AtomAtUseImage(Binding binding, Koto use) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.AtomsAtUse(atom, use);
     }
 
     // SPEC 15.2.3's forward implication (PLAN G2264): the rows that imply `row`, over the atom of `projection`: each of its parts (AtomParts)
