@@ -521,6 +521,9 @@ internal sealed partial class TyCtxt
         return declared;
     }
 
+    // A Value callee's inputs in a retention view (Binding.InView).
+    private BoundType[] InputsInView(BoundType[] types, Binding.RetentionView view) => Array.ConvertAll(types, type => binding.InView(type, view));
+
     // C8: a Value callee's retention (Retains), its Types read under `premises` by InstanceScope's rule: the calling definition's for a
     // call, the handing contract's scope for a callable that it hands (RecordOf).
     private CallRetention ValueRetains(BoundType callee, BoundType signature, BindingScope premises, ReadOnlySpan<PairCase> cases)
@@ -551,14 +554,8 @@ internal sealed partial class TyCtxt
         // The erased callable's signature in that scope's view, as a requirement's or a virtual's instance is read (Instance;
         // SPEC 8.2.3): under `E is Node` its `ref/E` is a `ref/Node`, which an i32 never fits (PLAN G2295). Premises change only abstract
         // parts (MirTypes.Premised).
-        BoundType[] inputs = bounded is null ? Inputs(signature) : [bounded, .. Inputs(signature)];
-        var read = new BoundType[inputs.Length];
-        for (var i = 0; i < inputs.Length; i++)
-        {
-            read[i] = inputs[i].HasAbstractPart ? this.Instance(inputs[i], null, premises)! : inputs[i];
-        }
-
-        var output = signature.Components[1].HasAbstractPart ? this.Instance(signature.Components[1], null, premises)! : signature.Components[1];
+        var read = this.InputsInView(bounded is null ? Inputs(signature) : [bounded, .. Inputs(signature)], key.View);
+        var output = binding.InView(signature.Components[1], key.View);
         var retention = this.ErasedRetention(premises, read, output, erased ?? new(signature.Binder, null, Relates: true, signature.Binder), held);
         this.retentions.Add(key, retention);
         return retention;
@@ -698,7 +695,8 @@ internal sealed partial class TyCtxt
         var owner = (FunctionKoto)core.Symbol!.Declaration!;
         var signature = key.Signature!;
         var (scope, held) = (key.View.Premises!, key.View.Cases);
-        BoundType[] inputs = key.Receiver is { } kind ? [binding.ClosureReceiver(owner, kind, core), .. Inputs(signature)] : Inputs(signature);
+        var inputs = this.InputsInView(key.Receiver is { } kind ? [binding.ClosureReceiver(owner, kind, core), .. Inputs(signature)] : Inputs(signature), key.View);
+        var result = binding.InView(signature.Components[1], key.View);
         ReadOnlySpan<BoundType> view = core.Kind == BoundTypeKind.FunctionItem ? this.Declared(core.Symbol!) : [.. signature.Components];
         if (!binding.HandedSignatures(owner, view, this.retentionBounds, this.retentionSubjects, Binding.KeptCases(owner, null, held)) ||
             !this.HandedInstances(key.Types, scope, held))
@@ -706,8 +704,8 @@ internal sealed partial class TyCtxt
             return CallRetention.Limit;
         }
 
-        this.InstanceParts(inputs, signature.Components[1], null, held);
-        return binding.Retains(owner, inputs, signature.Components[1], null, key.Types, HeldType(core), this.Records(core.Symbol!, scope, held), new(scope, held));
+        this.InstanceParts(inputs, result, null, held);
+        return binding.Retains(owner, inputs, result, null, key.Types, HeldType(core), this.Records(core.Symbol!, scope, held), new(scope, held));
     }
 
     // SPEC 15.6.4, O-840 (A) (PLAN G2301): the list of what the contract of `definition` hands its body (retentionBounds, complete:
