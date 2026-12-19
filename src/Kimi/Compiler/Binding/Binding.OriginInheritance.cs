@@ -80,7 +80,8 @@ public sealed partial class Binding
     // every binding the original admits, so the map is one to one: each Origin the original quantifies, an input's omitted one, an aggregate
     // slot or a name, has its own here. An omitted name takes a binder of its own (a result-only one included), never the Origin of an input
     // it stands at: that input's own omitted Origin or another name may stand there too (a name that a clause ties to a slot), and the
-    // instance may leave the name no position there (a pair layer at `owner`, SPEC 8.1.2).
+    // instance may leave the name no position there (a pair layer at `owner`, SPEC 8.1.2). What the header writes is compared with this contract
+    // and gives the map no Origin (Take).
     private void InheritOrigins(FunctionKoto function, FunctionKoto definition, Span<BoundOrigin> binders, Span<BoundOrigin> inputs)
     {
         binders.Clear();
@@ -143,23 +144,17 @@ public sealed partial class Binding
             binders[names[i].Slot] = inherited ?? this.OriginAtom(function, OriginKind.Parameter, written.Count + names[i].Slot, names[i].Name);
         }
 
+        // The header's preliminary Types, walked beside the original's: a projection's slot (`x: S.Item`) is reached by no syntax walk.
         void MapInputSlots(BoundType pattern, BoundType actual, Span<BoundOrigin> inputs)
         {
-            // Reuse the corresponding preliminary occurrence; inheritance must
-            // not allocate a second quantifier for the same input position.
             for (var i = 0; i < Math.Min(pattern.OriginArguments.Count, actual.OriginArguments.Count); i++)
             {
-                if (pattern.OriginArguments[i] is { Kind: OriginKind.Input } original && ReferenceEquals(original.Binder, definition) &&
-                    actual.OriginArguments[i] is { Kind: OriginKind.Input } inherited && ReferenceEquals(inherited.Binder, function))
-                {
-                    inputs[original.Slot] = inherited;
-                }
+                Take(pattern.OriginArguments[i], actual.OriginArguments[i], inputs);
             }
 
-            if (pattern.Kind == BoundTypeKind.Slice && pattern.Origin is { Kind: OriginKind.Input } source && ReferenceEquals(source.Binder, definition) &&
-                actual.Origin is { Kind: OriginKind.Input } target && ReferenceEquals(target.Binder, function))
+            if (pattern.Kind == BoundTypeKind.Slice)
             {
-                inputs[source.Slot] = target;
+                Take(pattern.Origin, actual.Origin, inputs);
             }
 
             for (var i = 0; i < Math.Min(pattern.Components.Count, actual.Components.Count); i++)
@@ -167,6 +162,19 @@ public sealed partial class Binding
                 MapInputSlots(pattern.Components[i], actual.Components[i], inputs);
             }
         }
+
+        // A slot of the original's takes a slot of the header's, which stands for one alone; an input's own Origin is no slot. A header that
+        // writes another's Origin there states another contract, which the comparison of its Types finds.
+        void Take(BoundOrigin? slot, BoundOrigin? own, Span<BoundOrigin> inputs)
+        {
+            if (IsSlot(slot, definition) && IsSlot(own, function) && !inputs.Contains(own))
+            {
+                inputs[slot.Slot] = own;
+            }
+        }
+
+        static bool IsSlot([NotNullWhen(true)] BoundOrigin? origin, FunctionKoto owner)
+            => origin is { Kind: OriginKind.Input } && ReferenceEquals(origin.Binder, owner) && origin.Slot >= owner.Parameters.Count;
     }
 
     private bool CompleteImplementationOrigins(FunctionKoto function, FunctionKoto definition, BoundType?[] arguments, BoundLength?[] lengths, out OriginContractFact? incompatible, BoundType? declaringType = null, BoundType? implementingType = null)
@@ -258,9 +266,20 @@ public sealed partial class Binding
                     pattern = this.types.Intern(BoundTypeKind.Semantics, null, pattern.Semantics, [implementingType], origin: pattern.Origin);
                 }
 
+                this.InheritOriginContract(function.Parameters[i].Type, pattern);
+            }
+
+            // Every input's preliminary Type goes before one is bound again, so an Origin that a header names through another input, a later
+            // one included, is read from that input's inherited contract.
+            for (var i = 0; i < definition.Parameters.Count; i++)
+            {
+                Reset(function.Parameters[i].Type);
+            }
+
+            for (var i = 0; i < definition.Parameters.Count; i++)
+            {
                 var syntax = function.Parameters[i].Type;
-                this.InheritOriginContract(syntax, pattern);
-                Reset(syntax);
+                var pattern = this.inheritedOriginTypes[syntax];
                 var actual = this.BindType(syntax, scope);
                 this.ParameterSymbol(function, i).Type = actual;
                 // SPEC 15.3.7, 5.7: an input's Type is the required one (a raw layer states no Origin, so no two differ by one). R7-C3
@@ -383,6 +402,7 @@ public sealed partial class Binding
     {
         internal BoundType this[Koto syntax]
         {
+            get => HirTables.Of(syntax).Families.InheritedOriginTypes.Get(syntax.SyntaxId, binding)!;
             set => HirTables.Of(syntax).Families.InheritedOriginTypes.Ref(syntax.SyntaxId, binding) = value;
         }
 

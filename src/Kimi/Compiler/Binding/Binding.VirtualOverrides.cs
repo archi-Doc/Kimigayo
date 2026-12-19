@@ -154,6 +154,7 @@ public sealed partial class Binding
 
             foreach (var fact in environment.DirectFacts)
             {
+                // In the original's own Origins: no slot is selected yet, and the header's Types are matched by structure, Origins excluded.
                 var bound = this.StoredConstraint(fact, selection.DeclaringType);
                 // Closed propositions are obligations, not assumptions (SPEC 8.3.3); one on Contract arguments reads an input (ReadsInput).
                 if (!bound.HasUnresolved && bound.Kind != ConstraintKind.Error && bound.ReadsInput)
