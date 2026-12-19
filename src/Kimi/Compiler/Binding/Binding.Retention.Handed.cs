@@ -637,13 +637,23 @@ public sealed partial class Binding
     // Type (Identical); a Borrow formed through the value's borrow layer (BorrowsFrom: past a shared layer an exclusive place only of
     // storage whose Places no Type shows); raw to raw; or (C1) an object view place (`objref`, `objuniq`) formed from any value that names
     // an Origin, conservatively. A handle place (`obj`, `rc`, `arc`) meets by case 1 only: a body forms a view from a handle or borrow,
-    // never a handle from a view or borrow (design-t 5.3 (3), M's ruling; attack's s5-rcbx-hr). An abstract part, and a borrow of one, meets
-    // only by the first: the body cannot turn an opaque value into another Type.
+    // never a handle from a view or borrow (design-t 5.3 (3), M's ruling; attack's s5-rcbx-hr). The body cannot turn an opaque value into
+    // another Type: an abstract part meets only by the first, and a borrow of one lends a borrow of that one Type alone (PLAN G2620), until
+    // a full specialization at equal Type arguments may hand back another parameter's borrow (PLAN G2615, the owner's O-981 (1)), whose
+    // commit widens it. A pair place is the borrow that any of its admitted cases is (PlaceBorrow), a pair value one only where each is. No
+    // Origin is read here: the result's rows read it.
     private bool Meets(BoundType value, BoundType place)
     {
         if (this.Identical(value, place, this.retentionViews.Kept))
         {
             return true;
+        }
+
+        var borrow = this.PlaceBorrow(place);
+        if (this.BorrowReferent(borrow, out _, out var exclusive) is { } asked && this.BorrowReferent(value, out _, out var lends) is { } referent)
+        {
+            return Abstract(referent) ? (lends || !exclusive) && this.Identical(referent, asked, this.retentionViews.Kept)
+                : this.BorrowsFrom(borrow, referent, !lends, this.retentionViews.Kept);
         }
 
         if (value.IsAbstract || place.IsAbstract)
@@ -656,13 +666,27 @@ public sealed partial class Binding
             return true;
         }
 
-        if (this.BorrowReferent(place, out _, out _) is not null && this.BorrowReferent(value, out _, out var lends) is { } referent)
-        {
-            return !Abstract(referent) && this.BorrowsFrom(place, referent, !lends, this.retentionViews.Kept); // An opaque referent lends only itself (Identical).
-        }
-
         return place is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.ObjRef or SemanticsKind.ObjUniq } &&
             value.CarriesAnyOrigin;
+    }
+
+    // The borrow that a place may be (Meets). A pair place is a shared borrow where any admitted case is one, else an exclusive one (SPEC
+    // 15.6.2: a shared layer lends no exclusive borrow), and an object view where any admitted borrow is one, whose object may be a derived
+    // one (Referent's reading of a pair layer). Any other place, and a pair with no borrow case, is as it stands. A pair value is a borrow
+    // only where each admitted case is (BorrowReferent).
+    private BoundType PlaceBorrow(BoundType place)
+    {
+        var borrows = this.LayerAdmitted(place) & SemanticsMask.Borrow;
+        if (borrows == SemanticsMask.None || !TryPairLayer(place, out _, out var target))
+        {
+            return place;
+        }
+
+        var view = (borrows & (SemanticsMask.ObjRef | SemanticsMask.ObjUniq)) != 0;
+        var semantics = (borrows & (SemanticsMask.Ref | SemanticsMask.ObjRef)) != 0
+            ? view ? SemanticsKind.ObjRef : SemanticsKind.Ref
+            : view ? SemanticsKind.ObjUniq : SemanticsKind.Uniq;
+        return this.Form(semantics, target, this.OuterOrigin(place));
     }
 
     // Each storage's gate (design-t 5.5): input i has Value where the Whole closure from one of its targets or positions reaches a source of i

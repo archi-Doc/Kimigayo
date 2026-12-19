@@ -57,6 +57,29 @@ public partial class TypeIdentityTest
         }
     }
 
+    // SPEC 8.2.3 (the pair row), 13.5.5 (PLAN G2593): with `owner` alone admitted `s/T` is T, so it names no class: T read as `s/T` has a pair
+    // layer over itself, which a layer walk never leaves (the rows marked `end` did not end before). With a borrow admitted `s/T` is a
+    // constructed Type, the form of a slot identical with it whichever is declared first.
+    [Theory]
+    [InlineData("eq", "s/T, W", "W", "s is owner", "T is Equatable\n    W is s/T", "let same = v == v\n    return 0")]
+    [InlineData("end-give", "s/T, W", "W", "s is owner", "T is Getter\n    W is s/T", "return v.get()")]
+    [InlineData("end-target", "s/T, W", "T", "s is owner", "T is Getter\n    W is s/T", "return v.get()")]
+    [InlineData("end-element", "s/T, W", "W", "s is owner", "T is Getter\n    W is (s/T, i32)", "return v.0.get()")]
+    [InlineData("end-chain", "s/T, W, X", "X", "s is owner", "T is Getter\n    W is s/T\n    X is W", "return v.get()")]
+    [InlineData("end-other", "s/T, U, W", "W", "s is owner", "U is Getter\n    T is U\n    W is s/T", "return v.get()")]
+    [InlineData("end-closure", "s/T, W", "W", "s is owner", "T is Getter\n    W is s/T", "let c = func [v@move] () => v.get()\n    return c()")]
+    [InlineData("first", "W, s/T", "W", "s is owner", "T is Getter\n    W is s/T", "return v.get()")]
+    [InlineData("first-case", "W, s/T", "W", "s is owner or uniq", "T is Getter\n    W is s/T", "return v.get()")]
+    [InlineData("first-ref", "W, s/T", "W", "s is ref", "T is Equatable\n    W is s/T", "let same = v == v\n    return 0")]
+    [InlineData("case", "s/T, W", "W", "s is owner or uniq", "T is Getter\n    W is s/T", "return v.get()")]
+    public void AnOwnedPairNamesNoClassAndABorrowedOneItsOwn(string row, string slots, string type, string semantics, string premises, string body)
+    {
+        _ = row;
+        var c = MinimalEmissionTest.Analyze($"{Getter}func f<{slots}>(v: {type}) -> i32\n    {semantics}\n    {premises}\n    {body}\n()");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
+    }
+
     // N4: a use reading an erroneous class rests on the declaration's record, at its last clause reaching the class (two Contracts'
     // clauses form the unproven meet).
     [Fact]
