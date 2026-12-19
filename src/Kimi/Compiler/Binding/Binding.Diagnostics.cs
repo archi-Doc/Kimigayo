@@ -93,7 +93,7 @@ public sealed partial class Binding
             related = related is null ? [("relation", input, null)] : [.. related, ("relation", input, null)];
         }
 
-        (string Role, Koto In, SourceSpan Span, string? Label)[]? spans = DeclaredByResult(relation.Shorter) && relation.Shorter.Binder is FunctionKoto closure
+        (string Role, Koto In, SourceSpan Span, string? Label)[]? spans = (FixedByResult(relation.Shorter) || RoleOf(relation.Shorter) == ProjectionRole.CallResult) && relation.Shorter.Binder is FunctionKoto closure
             ? [("origin", closure, SourceSpan.FromBounds(closure.Span.Start, Math.Max(closure.Span.Start, closure.HeaderEnd)), null)] : null;
         if (source != "fit")
         {
@@ -209,7 +209,7 @@ public sealed partial class Binding
             : longerAt is not null ? [("origin", longerAt, null)]
             : shorterAt is not null ? [("origin", shorterAt, null)]
             : null;
-        if (ReceiverAtom(contract.Longer) && contract.Longer.Binder is FunctionKoto closure)
+        if (longer.Kind == "closure" && contract.Longer.Binder is FunctionKoto closure)
         {
             // SPEC 7.7.4, 23.1: a common Function value cannot return a borrow of its hidden environment receiver; the closure end
             // is related at the anonymous function's header.

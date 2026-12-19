@@ -233,33 +233,6 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         }
     }
 
-    // PLAN G1982 (SPEC 15.8.2): a Closure's omitted result is a Tuple of m Options, at m = 16, 32, 64, that name regions of the body without a
-    // value: one region at every part, or m of them, related in a chain, so that they share one parameter (V: `s` is covariant; g is unused).
-    // The publication reads a region's variance once, whatever parts name it (NameResultRegions: one walk of the root each), so OccurrenceWork
-    // grows linearly in m for one region, and as the m walks of a root of m parts, which a value's position reads too, for m.
-    [Theory]
-    [InlineData(false, 2.3)]
-    [InlineData(true, 4.6)]
-    public void APublishedRegionWithoutAValueIsReadOncePerRoot(bool many, double factor)
-    {
-        var work = new[] { 16, 32, 64 }.Select(Work).ToArray();
-        var text = string.Join(' ', work);
-        output.WriteLine(text);
-        Assert.True(work[0] < work[1] && work[2] - work[1] <= factor * (work[1] - work[0]), text);
-
-        int Work(int m)
-        {
-            var regions = string.Concat(Enumerable.Range(0, many ? m : 1).Select(k => $"        var t{k} = mv()\n" +
-                (k == 0 ? string.Empty : $"        let e{k}: Option<ref/(ref/i32 during t{k - 1}.s) during t{k}.s> = .None\n")));
-            var values = string.Concat(Enumerable.Range(0, m).Select(k => $"        let o{k}: Option<ref/[{k + 1} of i32] during t{(many ? k : 0)}.s> = .None\n"));
-            var c = MirBuildTest.Compile(
-                "struct V {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc mv() -> V during q => V.init()\nfunc k() -> i32\n" +
-                $"    let f = func [] ()\n{regions}{values}        return ({string.Join(", ", Enumerable.Range(0, m).Select(static k => $"o{k}"))})\n    let g = f()\n    return 0\n\npublic func main() => ()\n");
-            Assert.True(c.Binding.Result.IsComplete && c.Binding.Issues.Count == 0, MinimalEmissionTest.Describe(c));
-            return c.Binding.OccurrenceWork;
-        }
-    }
-
     // PLAN G1801 (14) (DECISIONS R7-M254): one callback input whose Origin is the meet of n `var` regions, at n = 16, 32, 64 (V: under
     // `origin o outlives static` each region is `static` in every case, so the meet is one Origin; g is unused). Each region's position is
     // one walk of the root, its Closure argument through the signature (one meet group), so OccurrenceWork grows linearly in n. MeetAt's

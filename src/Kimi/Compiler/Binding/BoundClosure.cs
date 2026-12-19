@@ -49,16 +49,9 @@ public readonly record struct BoundCapture(BindingSymbol Source, BindingSymbol E
     internal bool BareReborrows { get; init; }
 }
 
-// SPEC 15.8.2 (PLAN G1982): what a Closure's inferred result publishes for `Region`, a region of its body or its call result atom: `Fixed`, an
-// Origin fixed outside the body (Binding.NameResultRegions), or with none its parameter `Slot` (FunctionKoto.Origins; -1 beside `Fixed`).
-internal readonly record struct ResultRegion(BoundOrigin Region, BoundOrigin? Fixed, int Slot);
-
 /// <summary>A retained capture environment, signature and call receiver.</summary>
 public sealed class BoundClosure
 {
-    // SPEC 23.1: the display text of an Origin that a Closure's inferred result declares (Binding.DeclaredByResult).
-    internal const string CallResult = "call result";
-
     public IReadOnlyList<BoundCapture> Captures => this.Storage;
 
     public BoundType? Signature { get; internal set; }
@@ -110,14 +103,6 @@ public sealed class BoundClosure
 
     internal List<BindingSymbol> SymbolPool { get; } = new();
 
-    // SPEC 15.8.2 (PLAN G1982): what the inferred result publishes for each region of the body that it names and for its call result atom
-    // (Binding.NameResultRegions, CallResultOrigin), written at each publication. MIR never reads it.
-    internal List<ResultRegion> ResultRegions { get; } = new();
-
-    // The Origin parameters that the inferred result declares, FunctionKoto.Origins of the literal, which writes none (SPEC 15.8.2): one
-    // display name per slot.
-    internal List<string> ResultOrigins { get; } = new();
-
     // The Type route to a closure's definition (ClosureDef, plan 5.3; DECISIONS R5-M63 (1), R4-M152): a Closure Type's literal's
     // definition (the literal route), whatever its creation's outcome (Binding.BindClosure clears the signature first; its substitution
     // is TyCtxt.SubstOfClosure of the Type); null for any other Type.
@@ -142,45 +127,5 @@ public sealed class BoundClosure
         this.Signature = null;
         this.Published = false;
         this.Classified = false;
-        this.ResetResult();
-    }
-
-    // The publication's start, and the pass's: the result declares nothing.
-    internal void ResetResult()
-    {
-        this.ResultRegions.Clear();
-        this.ResultOrigins.Clear();
-    }
-
-    // A new Origin parameter of the inferred result: its slot.
-    internal int DeclareResultOrigin()
-    {
-        this.ResultOrigins.Add(CallResult);
-        return this.ResultOrigins.Count - 1;
-    }
-
-    // SPEC 15.8.2 (PLAN G1982): whether the inferred result's publication put `origin`, a fixed Origin with no premise, in it: the literal's own
-    // (Binding.FixedResultOrigin) or that of a Closure whose result it names. The body's values were fitted with it as `static`.
-    internal bool Fixes(BoundOrigin origin)
-    {
-        var i = origin.Kind == OriginKind.ConstraintSet ? this.ResultRegions.Count - 1 : -1;
-        while (i >= 0 && !ReferenceEquals(this.ResultRegions[i].Fixed, origin))
-        {
-            i--;
-        }
-
-        return i >= 0;
-    }
-
-    // The index of `region` in ResultRegions, -1 for none.
-    internal int ResultIndex(BoundOrigin region)
-    {
-        var i = this.ResultRegions.Count - 1;
-        while (i >= 0 && !ReferenceEquals(this.ResultRegions[i].Region, region))
-        {
-            i--;
-        }
-
-        return i;
     }
 }

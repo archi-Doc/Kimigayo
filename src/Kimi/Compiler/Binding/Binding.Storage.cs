@@ -819,15 +819,15 @@ public sealed partial class Binding
         }
     }
 
-    // SubstituteStoredOrigins of a call signature's own per-call atoms (`arguments`: of the Origin parameters it declares), entered at its parts: the result quantifies none of the inputs it
+    // SubstituteStoredOrigins of a call signature's own per-call atoms, entered at its parts: the result quantifies none of the inputs it
     // images (BoundType.Binder); a signature nested in it keeps its own. What a Function Item inherits, an environment Tuple that Owned
     // closes as the Item's signature (CallSignature, ClosedSignature), enters here too, so the parts are the Type's, never two members.
-    private BoundType SubstituteSignature(BoundType signature, Koto binder, PerCallImages images, ReadOnlySpan<BoundOrigin> arguments = default)
+    private BoundType SubstituteSignature(BoundType signature, Koto binder, PerCallImages images)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);
         try
         {
-            return this.StoredOriginParts(signature, binder, arguments, images, null, query);
+            return this.StoredOriginParts(signature, binder, [], images, null, query);
         }
         finally
         {
@@ -939,27 +939,27 @@ public sealed partial class Binding
     // names ρ) and the call result (Owned's closed signature images it to static, DECISIONS BU-73; a value call to its own call result
     // region, CallResultRegion, B1); a missing image keeps its atom.
     // A Closure Type's Origin arguments are the images of its definition's (DECISIONS R4-M159): `definition[i]` becomes `value[i]`.
-    // `published`: the Closure whose result's fixed Origins read as `static` (BoundClosure.Fixes; SPEC 15.8.2, PLAN G1982).
+    // `closed`: whether the fixed Origins that a Closure's inferred result publishes read as `static` (ClosedSignature; FixedByResult).
     private readonly ref struct PerCallImages(
         ReadOnlySpan<BoundOrigin> inputs,
         BoundOrigin? receiver,
         BoundOrigin? result,
         ReadOnlySpan<BoundOrigin> definition = default,
         ReadOnlySpan<BoundOrigin> value = default,
-        BoundClosure? published = null)
+        bool closed = false)
     {
         private readonly ReadOnlySpan<BoundOrigin> definition = definition;
         private readonly ReadOnlySpan<BoundOrigin> value = value;
 
         internal ReadOnlySpan<BoundOrigin> Inputs { get; } = inputs;
 
-        internal bool IsEmpty => this.Inputs.IsEmpty && receiver is null && result is null && this.definition.IsEmpty && published is null;
+        internal bool IsEmpty => this.Inputs.IsEmpty && receiver is null && result is null && this.definition.IsEmpty && !closed;
 
         public static implicit operator PerCallImages(ReadOnlySpan<BoundOrigin> inputs) => new(inputs, null, null);
 
         public static implicit operator PerCallImages(Span<BoundOrigin> inputs) => new(inputs, null, null);
 
-        // The image of a definition's Origin argument, or of a published fixed Origin; null for any other atom.
+        // The image of a definition's Origin argument, or of a closed signature's fixed Origin; null for any other atom.
         internal BoundOrigin? Argument(BoundOrigin origin)
         {
             for (var i = 0; i < this.definition.Length; i++)
@@ -970,7 +970,7 @@ public sealed partial class Binding
                 }
             }
 
-            return published?.Fixes(origin) == true ? BoundOrigin.Static : null;
+            return closed && FixedByResult(origin) ? BoundOrigin.Static : null;
         }
 
         // The image of the binder's reserved atom at a Projection slot, null for any other slot.

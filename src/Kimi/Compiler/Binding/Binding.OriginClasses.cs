@@ -151,7 +151,7 @@ public sealed partial class Binding
         => BodyLocalIn(longer, body) && FixedIn(shorter, body);
 
     // SPEC 15.8.2, 15.3.6, 15.3.5 (PLAN G1982): whether `origin` is the fixed Origin with no premise that a Closure's inferred result publishes
-    // for a region of its body (FixedResultOrigin). The body holds with it at `static`, so what a value names through it holds there too: it
+    // for a region of its body (FixedResultOrigin; the kind's other producer binds a Type). The body holds with it at `static`, so what a value names through it holds there too: it
     // outlives every Origin, as `static` does (OriginOutlives, OriginPremiseRule.Top), and no Origin but `static` is proven to outlive it. It is
     // never `static` itself: Owned of a value that names it is never proven (NeverStatic).
     internal static bool FixedByResult(BoundOrigin origin) => origin is { Kind: OriginKind.ConstraintSet, Binder: Parsing.FunctionKoto { IsAnonymous: true } };
