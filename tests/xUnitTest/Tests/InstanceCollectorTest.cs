@@ -1297,18 +1297,21 @@ public sealed partial class InstanceCollectorTest
         "contract Shh\n    func mk(self: ref/Self) -> i32\nstruct Bc<T>\n    public init(v: T) => ()\n    Self is Shh when T is Owned\n" +
         "        public func mk(self: ref/Self) -> i32 => 8\nfunc via<X>(x: X) -> i32\n    X is Shh\n    return x.mk()\n" +
         "func owned(p: ref/i32 during static) -> i32\n    var t = p\n    return via(Bc.init(t))\npublic func main() => ()\n",
-        "Fn via [Bc<ref/i32>]", "Fn mk [Bc<ref/i32>]")]
+        "Fn via [Bc<ref/i32>]",
+        "Fn mk [Bc<ref/i32>]")]
     [InlineData(
         "contract Put<E>\n    func put(self: ref/Self, v: E) -> i32\nstruct W {k}\n    Self is Put<ref/i32 during k>\n    public init(p: ref/i32 during k) => ()\n" +
         "    public func put(self: ref/Self, v: ref/i32 during k) -> i32 => v@follow\nstruct Hk<X, E>\n    X is Put<E>\n    public init() => ()\n" +
         "    public let call = func [] (x: ref/X, v: E) -> i32 => x.put(v@move)\nfunc field(w: ref/i32 during c) -> i32\n    let k = W.init(w)\n" +
         "    let h = Hk<W during c, ref/i32 during c>.init()\n    return (h.call)(k@ref, w)\npublic func main() => ()\n",
-        "Closure call [Hk<W, ref/i32>]", "Fn put [W]")]
+        "Closure call [Hk<W, ref/i32>]",
+        "Fn put [W]")]
     [InlineData(
         "contract HasItem\n    associate Item\nstruct Ky {c, d}\n    origin c outlives d\n    Self is HasItem\n    associate HasItem.Item is ref/(ref/i32 during c) during d\n" +
         "    public init() => ()\nfunc eat<Q>(x: Q) => ()\nfunc use<E>(e: ref/E, x: E.(HasItem).Item)\n    E is HasItem\n    eat(x@move)\n" +
         "func layout(e: ref/Ky {u}, s: ref/(ref/i32 during t) during w)\n    origin u.c == t\n    origin u.d == w\n    use(e, s)\npublic func main() => ()\n",
-        "Fn use [Ky]", "Fn eat [ref/(ref/i32)]")]
+        "Fn use [Ky]",
+        "Fn eat [ref/(ref/i32)]")]
     public void AnInstancesConformanceIsTheUsesWhateverItsOrigins(string source, string item, string target)
     {
         var (program, set) = Collect(source);
