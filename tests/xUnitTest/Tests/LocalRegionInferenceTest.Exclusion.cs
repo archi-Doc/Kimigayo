@@ -55,8 +55,10 @@ public partial class LocalRegionInferenceTest
     // `e`, so u.s, which reaches only u2.s, is left out of its candidate z and checked against it: x -> u2.s -> u.s -> z is Unknown at
     // `b = y1` (var2-i; `origin x outlives z` proves it, var2-v). The same through three members, the bound on one the Closure does not read
     // (rd3), a generic forwarder's call region in the cycle (fwdc), a `let` copy in the cycle (lc), the bound on the later member (mem),
-    // members that are one only where `s` is ref (mcase, cfw). Labels: `artifacts/units/g2420/routes.md`, `review/review.md` 4,
-    // `g2199/impl2/attack-members/labels.md`.
+    // members that are one only where `s` is ref (mcase, cfw). Where v.s, the later member, reaches z in the case it is alone in, u.s recorded on
+    // w.s takes part (mcase-r0-v); recorded on v.s it is left out and checked (mcase-u-i). Where a `let` region's way ends below another region
+    // (lk-orm) or only in one case (lk-and), what is left out carries freed storage unless it is checked. Labels: `artifacts/units/g2420/routes.md`,
+    // `review/review.md` 4, `g2199/impl2/attack-members/labels.md`, `g2199/impl2/k0k3/labels.md`, `g2199/u1/review-r7/labels.md`.
     [Theory]
     [InlineData("var2-i", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc g(z: ref/i32, x: ref/i32) -> ref/i32 during z\n    var a = z\n    let e: Option<D{u}> = .None\n    let e2: Option<D{u2}> = .None\n    var b = z\n    let y0: ref/i32 during u2.s = x\n    let y1: ref/i32 during u.s = y0\n    a = b\n    b = a\n    b = y1\n    let d = func [b] () -> ref/i32 during z => b\n    return d()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: b = y1")]
     [InlineData("var2-v", "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc g(z: ref/i32, x: ref/i32) -> ref/i32 during z\n    origin x outlives z\n    var a = z\n    let e: Option<D{u}> = .None\n    let e2: Option<D{u2}> = .None\n    var b = z\n    let y0: ref/i32 during u2.s = x\n    let y1: ref/i32 during u.s = y0\n    a = b\n    b = a\n    b = y1\n    let d = func [b] () -> ref/i32 during z => b\n    return d()\npublic func main() => ()\n", "")]

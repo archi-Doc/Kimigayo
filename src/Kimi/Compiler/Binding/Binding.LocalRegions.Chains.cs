@@ -579,9 +579,13 @@ public sealed partial class Binding
 
         if (stands != 0)
         {
-            Debug.Assert(this.exclusionMembers.Count == 0, "EndsIn fills the shared member list: no other exclusion query is open (the contract's storage rule).");
+            Debug.Assert(this.exclusionMembers.Count == 0 && this.exclusionOther is null, "EndsIn fills the shared member list: no other exclusion query is open (the contract's storage rule).");
             this.exclusionMembers.Add(region);
-            this.exclusionMembers.AddRange(CollectionsMarshal.AsSpan(this.endMembers).Slice(set.Members, set.MemberCount));
+            foreach (var member in CollectionsMarshal.AsSpan(this.endMembers).Slice(set.Members, set.MemberCount))
+            {
+                this.exclusionMembers.Add(member);
+            }
+
             _ = this.LeaveOut(into, start, into.Count - stands, body);
         }
 

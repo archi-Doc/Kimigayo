@@ -284,6 +284,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 4.1, static x => x.CandidateSteps);
     }
 
+    // PLAN G2199 (SPEC 15.3.6: "without passing that other", in each case the case variable that the bound is recorded on): n `var` regions that are one
+    // variable where s is a borrow and n where it is an owner, each under a `let` region without a candidate that leads on into one chain of n
+    // that reaches nothing: the chain is followed once where they are one and once for each where they are apart, as each passes another "that
+    // other", so the steps are at most quadratic in n. Each size is valid (a0.s = z).
+    [Fact]
+    public void ABoundIsFollowedOncePerCaseVariableItIsRecordedOn()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(static n => Measured(BoundsOfASplitVariable(n))).ToArray();
+        output.WriteLine($"bounds of a split variable, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 4.1, static x => x.CandidateSteps);
+    }
+
     // PLAN G2199 U4 (SPEC 15.3.6: "at each variable reached, only the bounds of the variable's own row"): x.s over u.s and z, u0.s over t1.s over ..
     // over tn.s over u.s and a1, each t_i.s an invariant `var` region: from u.s each is read by its upper bounds, as its cycle has one that
     // names none of it (Bounded), up to u0.s, which reaches nothing. Bounded reads the regions above each t_i.s, once per cycle and case, so
@@ -2364,6 +2377,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             string.Concat(each.Select(static i => $"    let q{i}: Option<ref/(ref/i32 during xa{i}.s) during (va0.s and a2)> = .None\n    let r{i}: Option<ref/(ref/i32 during xa{i}.s) during z> = .None\n")) +
             string.Concat(each.Select(static i => $"    let d{i} = func [h{i}@move] (w: ref/i32 during z) -> ref/i32 during xa{i}.s => w\n")) +
             "    return 0\npublic func main() => ()\n";
+    }
+
+    // ABoundIsFollowedOncePerCaseVariableItIsRecordedOn's ring of n `var` regions in s's borrow case, a `let` region over each and the chain below them.
+    private static string BoundsOfASplitVariable(int n)
+    {
+        var each = Enumerable.Range(0, n).ToArray();
+        return "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f<s/T>(z: ref/i32, x0: s/T) -> i32\n    s is owner or ref\n" +
+            string.Concat(each.Select(static i => $"    var m{i}: Option<D{{a{i}}}> = .None\n")) + string.Concat(each.Select(static i => $"    let b{i}: Option<D{{ya{i}}}> = .None\n")) +
+            string.Concat(each.Select(static i => $"    var k{i}: Option<D{{va{i}}}> = .None\n")) +
+            string.Concat(each.Select(i => $"    let c{i}: Option<s/(ref/i32 during a{i}.s) during a{(i + 1) % n}.s> = .None\n    let q{i}: Option<ref/(ref/i32 during ya{i}.s) during a{i}.s> = .None\n")) +
+            string.Concat(each.Select(static i => $"    let p{i}: Option<ref/(ref/i32 during va0.s) during ya{i}.s> = .None\n")) +
+            string.Concat(each[1..].Select(static i => $"    let w{i}: Option<ref/(ref/i32 during va{i}.s) during va{i - 1}.s> = .None\n")) +
+            "    let g0: Option<ref/(ref/i32 during z) during a0.s> = .None\n    let d = func [m0@move] (w: ref/i32 during a0.s) -> ref/i32 during z => w\n    return 0\npublic func main() => ()\n";
     }
 
     // AnInvariantChainIsReadUpwardOncePerRegion's chain of n invariant regions between u0.s and u.s, a1 below the last.

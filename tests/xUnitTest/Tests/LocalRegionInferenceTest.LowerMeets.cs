@@ -119,8 +119,21 @@ public partial class LocalRegionInferenceTest
     public void AnOperandWithoutACandidateGivesWhatItsChainsReach(string form, string locals, string relations, string region, string reader, bool valid)
         => AssertLowerMeets(form, locals, relations, region, reader, valid);
 
+    // SPEC 15.3.6 ("followed without passing that other"; the Middle's ruling of 12-19 12:18): that other is the variable that the bound is recorded on,
+    // in each case the one it is there, never chosen by declaration order (O-818). u.s, recorded on b.s, reaches nothing but b.s, which a.s joins
+    // only where s is a borrow: it is no bound in either case, whichever of a.s, b.s and c.s is declared first, so b.s = z.
+    // Labels: `artifacts/units/g2199/u4/review-m/m-ruling-that-other.md`, `labels-c4.tsv`; the -i twins: z outlives a1 is not proven.
+    [Theory]
+    [InlineData("mini-abu-v", "D a, D b, let D u", "s: a.s > b.s; s: b.s > a.s; z > b.s; u.s > b.s", "z", "b.s", true)]
+    [InlineData("mini-abu-i", "D a, D b, let D u", "s: a.s > b.s; s: b.s > a.s; z > b.s; u.s > b.s", "a1", "b.s", false)]
+    [InlineData("mini-bau-v", "D b, D a, let D u", "s: a.s > b.s; s: b.s > a.s; z > b.s; u.s > b.s", "z", "b.s", true)]
+    [InlineData("mini3-cabu-v", "D c, D a, D b, let D u", "s: a.s > b.s; s: b.s > c.s; s: c.s > a.s; z > b.s; u.s > b.s", "z", "b.s", true)]
+    public void ThatOtherIsTheVariableTheBoundIsRecordedOn(string form, string locals, string relations, string region, string reader, bool valid)
+        => AssertLowerMeets(form, locals, relations, region, reader, valid);
+
     // `locals`: each local's slot and region (C contravariant, D covariant, V invariant), a `var` unless `let`, with no value unless `= a1`; `a > b` is
-    // a Type that states `a outlives b`, `s:` in the cases where s is a borrow, `r:` where r is; `origin` a premise; `d` needs `reader` to outlive `region`.
+    // a Type that states `a outlives b`, `s:` in the cases where s is a borrow, `r:` where r is; `origin` a premise; `d` needs `reader` to outlive `region`,
+    // and holds the local of the one that is a local's.
     private static void AssertLowerMeets(string form, string locals, string relations, string region, string reader, bool valid)
     {
         var second = relations.Contains("r: ", StringComparison.Ordinal);
@@ -130,7 +143,8 @@ public partial class LocalRegionInferenceTest
         var stated = relations.Split("; ").Where(static x => x.Contains(" > ", StringComparison.Ordinal))
             .Select(static (x, i) => (Layer: x[1] == ':' ? x[..1] : "ref", Ends: x[(x[1] == ':' ? 3 : 0)..].Split(" > "), Index: i))
             .Select(static x => $"    let e{x.Index}: Option<{x.Layer}/(ref/i32 during {x.Ends[0]}) during {x.Ends[1]}> = .None\n");
-        var read = $"let d = func [l{region.Replace(".s", string.Empty)}@move] (w: ref/i32 during {reader}) -> ref/i32 during {region} => w";
+        var held = region.EndsWith(".s", StringComparison.Ordinal) ? region : reader;
+        var read = $"let d = func [l{held.Replace(".s", string.Empty)}@move] (w: ref/i32 during {reader}) -> ref/i32 during {region} => w";
         var program = LowerRows[..LowerRows.IndexOf("func f", StringComparison.Ordinal)] + $"func f<s/T{(second ? ", r/U" : string.Empty)}>(y: ref/i32, z: ref/i32, a1: ref/i32, a2: ref/i32, z2: ref/i32, b1: ref/i32, x0: s/T) -> i32\n    s is owner or ref\n" + (second ? "    r is owner or ref\n" : string.Empty) +
             string.Concat(premises) + string.Concat(declared) + string.Concat(stated) + $"    {read}\n    return 0\n{MainDeclaration}";
         CompilationTestHelper.AssertRecordsAtLines(form, program, valid ? string.Empty : $"UnprovenOriginRelation_Kd: {read}");
