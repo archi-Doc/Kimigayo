@@ -936,7 +936,7 @@ public sealed partial class Binding
     // AddConstraintPremises' equalities of an identity's images).
     private void AddFormPremises(OriginPremiseEnvironment environment)
     {
-        if (this.retentionViews.Instantiated.Premises is not { } premises || !HasTypeIdentity(premises))
+        if (!GivesForms(this.retentionViews.Instantiated))
         {
             return;
         }
@@ -958,7 +958,7 @@ public sealed partial class Binding
             if (environment.Closure.Origin(node)?.OwnedType is { } type)
             {
                 var form = this.InView(type, this.retentionViews.Instantiated);
-                this.AddMeetPremises(environment, node, form, [], OriginPremiseRule.Associated, premises.Owner); // A Type that is its own form adds no edge.
+                this.AddMeetPremises(environment, node, form, [], OriginPremiseRule.Associated, this.retentionViews.Instantiated.Premises!.Owner); // A Type that is its own form adds no edge.
                 this.AddStoredPremises(environment, form, node, OriginPremiseRule.Associated);
             }
         }
@@ -1507,6 +1507,20 @@ public sealed partial class Binding
         Conformance,
     }
 
+    // SPEC 8.2.3 (PLAN G2521): what a contract's own identities say of its instance (CalleeFormsOf). Types: the substitution of the instance;
+    // Identities: each in the callee's terms, read by AddConstraintPremises; Forms: the form of each abstract Type of the instance that one
+    // binds, then each answer of CalleeForm; Past: the Types whose stored parts lie past StorageBound, subjects of the computation.
+    internal sealed class CalleeForms(Subst types)
+    {
+        internal Subst Types { get; } = types;
+
+        internal List<(BoundType Type, BoundType Form)> Identities { get; } = new();
+
+        internal Dictionary<BoundType, BoundType> Forms { get; } = new(ReferenceEqualityComparer.Instance);
+
+        internal List<BoundType> Past { get; } = new();
+    }
+
     // A retention computation's reading of its Types (retentionViews, TyCtxt's RetentionKey): the premise scope Identical judges in, and
     // the view's cases (SPEC 8.15.2) restricted by TyCtxt.CasesOf (the pair binders the call reads; for a callee or Type containing a
     // nested definition, the whole view), an interned array, so equality compares it by reference. The cases are read only through
@@ -1516,16 +1530,17 @@ public sealed partial class Binding
     {
         private readonly PairCase[]? cases;
 
-        internal RetentionView(BindingScope? premises, PairCase[] cases, bool kept = false, Dictionary<BoundType, BoundType>? stated = null)
-            => (this.Premises, this.cases, this.Kept, this.Stated) = (premises, cases, kept, stated);
+        internal RetentionView(BindingScope? premises, PairCase[] cases, bool kept = false, CalleeForms? callee = null)
+            => (this.Premises, this.cases, this.Kept, this.Callee) = (premises, cases, kept, callee);
 
         internal BindingScope? Premises { get; }
 
         /// <summary>Gets a value indicating whether it is the kept reading, whose Types are the callee's declared ones (Binding.InView).</summary>
         internal bool Kept { get; }
 
-        /// <summary>Gets the forms that the callee's own identities give the instance's abstract Types (Binding.StatedForms), null for none; no part of a key.</summary>
-        internal Dictionary<BoundType, BoundType>? Stated { get; }
+        /// <summary>Gets the callee's own identities and the forms that they give the instance's abstract Types (Binding.CalleeFormsOf), null for
+        /// none. They follow from the callee, its instance and Premises, which TyCtxt's RetentionKey holds, so its views are built without them.</summary>
+        internal CalleeForms? Callee { get; }
 
         internal PairCase[] Cases => this.cases ?? throw new InvalidOperationException("A retention walk read the view's cases outside a computation (InternalInvariant).");
     }

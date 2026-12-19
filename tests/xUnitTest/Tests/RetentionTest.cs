@@ -1693,7 +1693,7 @@ public sealed partial class RetentionTest
     }
 
     // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521; class 1; `artifacts/units/g2521/`): the identities that a callee states give its instance's abstract
-    // Types their forms (Binding.StatedForms), whatever Origins the call solves: h's `T.(Fam).View(o1)` is another application than the caller's
+    // Types their forms (Binding.CalleeFormsOf), whatever Origins the call solves: h's `T.(Fam).View(o1)` is another application than the caller's
     // `W.(Fam).View(c)`, and h's own clause says what it holds. v may be stored where its Origin is the form's (KEPT is a), and is not where it is
     // another (KEPT is z), though b is written before k is read. Fail-before: every row's first form was accepted (2 for 1, native).
     [Theory]
@@ -1710,6 +1710,18 @@ public sealed partial class RetentionTest
         Assert.Equal(("ComparisonLoanConflict_Kd b@follow = 2", string.Empty), (Records("a"), Records("z")));
     }
 
+    // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521; class 1): a callee's identities are those that its Contract premises supply too, at any depth: `T is
+    // Ny<X>`, whose Contract states `Self.(Nx).Next is SubF<X>`, makes `T.(Nx).Next.(Fam).View(o3)` X, and no scope lists that fact. Each first
+    // program may store b's borrow in k, each second one stores what s lends. Fail-before: every first program was accepted (2 for 5, native).
+    [Theory]
+    [InlineData("contract Fam\n    associate View(o)\nstruct Im {e}\n    Self is Fam\n    associate Fam.View(o) is ref/i32 during e\ncontract SubF<X>: Fam\n    associate Fam.View(o) is X\nstruct Zq {e}\n    Self is SubF<ref/i32 during e>\n    associate Fam.View(o) is ref/i32 during e\ncontract Nx\n    associate Next is Fam\ncontract Ny<X>: Nx\n    Self.(Nx).Next is SubF<X>\nstruct Zn {e}\n    Self is Ny<ref/i32 during e>\n    associate Nx.Next is Zq during e\nfunc h<T, U>(k: uniq/(U.(Fam).View(o1)) during q, n: ref/i32 during o1, u: T.(Nx).Next.(Fam).View(o3), v: T.(Nx).Next.(Fam).View(o3), n3: ref/i32 during o3)\n    U is Fam\n    T is Ny<U.(Fam).View(o1)>\n    k@follow = v@move\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c) -> i32\n    W is Fam\n    W.(Fam).View(c) is ref/i32 during c\n    var k: W.(Fam).View(c) = s\n    h<Zn during c, W>(k@uniq, s, s, b@follow@ref, s)\n    b@follow = 2\n    return k@follow\n", "contract Fam\n    associate View(o)\nstruct Im {e}\n    Self is Fam\n    associate Fam.View(o) is ref/i32 during e\ncontract SubF<X>: Fam\n    associate Fam.View(o) is X\nstruct Zq {e}\n    Self is SubF<ref/i32 during e>\n    associate Fam.View(o) is ref/i32 during e\ncontract Nx\n    associate Next is Fam\ncontract Ny<X>: Nx\n    Self.(Nx).Next is SubF<X>\nstruct Zn {e}\n    Self is Ny<ref/i32 during e>\n    associate Nx.Next is Zq during e\nfunc h<T, U>(k: uniq/(U.(Fam).View(o1)) during q, n: ref/i32 during o1, u: T.(Nx).Next.(Fam).View(o3), v: ref/i32 during z, n3: ref/i32 during o3)\n    U is Fam\n    T is Ny<U.(Fam).View(o1)>\n    k@follow = u@move\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c) -> i32\n    W is Fam\n    W.(Fam).View(c) is ref/i32 during c\n    var k: W.(Fam).View(c) = s\n    h<Zn during c, W>(k@uniq, s, s, b@follow@ref, s)\n    b@follow = 2\n    return k@follow\n")] // m-unni: an image stays abstract: only h knows that T's projection and U's are one
+    [InlineData("contract Fam\n    associate View(o)\nstruct Im {e}\n    Self is Fam\n    associate Fam.View(o) is ref/i32 during e\ncontract HasI\n    associate Item\ncontract Ith<X>: HasI\n    associate HasI.Item is X\nstruct Zi<T> {e}\n    Self is Ith<ref/i32 during e>\n    associate HasI.Item is ref/i32 during e\ncontract Nx\n    associate Next is HasI\ncontract Ny<X>: Nx\n    Self.(Nx).Next is Ith<X>\nstruct Zn<T> {e}\n    Self is Ny<ref/i32 during e>\n    associate Nx.Next is Zi<T> during e\nfunc h<T>(k: uniq/(T.(Nx).Next.(HasI).Item) during q, n: ref/i32 during o1, u: ref/i32 during a, v: ref/i32 during a)\n    T is Ny<ref/i32 during a>\n    k@follow = v\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c) -> i32\n    var k: ref/i32 during c = s\n    h<Zn<W> during c>(k@uniq, s, s, b@follow@ref)\n    b@follow = 2\n    return k@follow\n", "contract Fam\n    associate View(o)\nstruct Im {e}\n    Self is Fam\n    associate Fam.View(o) is ref/i32 during e\ncontract HasI\n    associate Item\ncontract Ith<X>: HasI\n    associate HasI.Item is X\nstruct Zi<T> {e}\n    Self is Ith<ref/i32 during e>\n    associate HasI.Item is ref/i32 during e\ncontract Nx\n    associate Next is HasI\ncontract Ny<X>: Nx\n    Self.(Nx).Next is Ith<X>\nstruct Zn<T> {e}\n    Self is Ny<ref/i32 during e>\n    associate Nx.Next is Zi<T> during e\nfunc h<T>(k: uniq/(T.(Nx).Next.(HasI).Item) during q, n: ref/i32 during o1, u: ref/i32 during a, v: ref/i32 during z)\n    T is Ny<ref/i32 during a>\n    k@follow = u\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c) -> i32\n    var k: ref/i32 during c = s\n    h<Zn<W> during c>(k@uniq, s, s, b@follow@ref)\n    b@follow = 2\n    return k@follow\n")] // y-niw: a constructed image: h's identity makes a and c one
+    public void ASuppliedIdentityFormsACalleesStorage(string stores, string keeps)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd b@follow = 2", MirBorrowsTest.Records($"{stores}public func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{keeps}public func main() => ()\n"));
+    }
+
     // The same rule where the family is an exclusive reference handed by value (`byv`), and its bound: h states no identity for its own
     // `T.(Fam).View(o1)`, so it stores nothing there (`nid`, O-360 (a), DECISIONS BU-231: accepted before and after).
     [Theory]
@@ -1722,7 +1734,7 @@ public sealed partial class RetentionTest
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void StatedFormsTakeLinearWork(bool fields)
+    public void CalleeFormsTakeLinearWork(bool fields)
     {
         long Work(int n)
         {

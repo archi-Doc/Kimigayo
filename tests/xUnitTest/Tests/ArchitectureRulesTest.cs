@@ -428,8 +428,8 @@ public class ArchitectureRulesTest
         "Binding.Retention.Rows.cs:Written=1 key",
         "Binding.Retention.Sources.cs:CaseFits=1 key",
         "Binding.Retention.Sources.cs:Fits=1 declared",
-        "Binding.Retention.Storage.cs:StatedForm=2 unchanged",
-        "Binding.Retention.Storage.cs:StatedForms=1 sufficient", // One Type already; else each place of the two images is related.
+        "Binding.Retention.Storage.cs:CalleeForm=2 unchanged",
+        "Binding.Retention.Storage.cs:CalleeFormsOf=2 sufficient", // One Type already; else each place of the two images is related.
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",

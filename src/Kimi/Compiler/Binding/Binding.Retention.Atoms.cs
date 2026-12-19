@@ -269,7 +269,7 @@ public sealed partial class Binding
             this.StoredRawSources(type, null, null, below);
         }
 
-        if (!inside && type.HasAbstractPart && (AdtDef.IsStruct(type) || AdtDef.IsEnum(type)) && this.retentionViews.Instantiated.Premises is { } premises && HasTypeIdentity(premises))
+        if (!inside && type.HasAbstractPart && (AdtDef.IsStruct(type) || AdtDef.IsEnum(type)) && GivesForms(this.retentionViews.Instantiated))
         {
             this.StoredForms(type, below with { Signature = Below(at.Signature, null) }, variance);
         }
