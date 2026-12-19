@@ -96,12 +96,13 @@ public sealed partial class Binding
     // The one test of every read and write of the table's rows (above).
     private bool TableHolds() => this.TableContext() && this.tableAt == this.TableKey;
 
-    // Whether reads here may keep rows: no body is being bound, no reading-cycle pass is open and no `let` fix runs (a `let` fix runs
-    // only while its body is being bound: so no held row is read under one; design §3.2).
+    // Whether reads here may keep rows: no body is being bound, no reading-cycle pass is open and no `let` close runs (a `let` close runs
+    // only while its body is being bound, at its declaration or at its end, CompletePendingCloses: so no held row is read under one;
+    // design §3.2).
     private bool TableContext()
     {
-        Debug.Assert(this.fixingLocal is null || this.formingBody.IsBody, "A `let` fix runs only while its body is being bound (RS-3 §3.2).");
-        return !this.formingBody.IsBody && this.waitingSet.Count == 0 && this.fixingLocal is null;
+        Debug.Assert(!this.Closing || this.formingBody.IsBody, "A `let` close runs only while its body is being bound (RS-3 §3.2; O-799 (P)).");
+        return !this.formingBody.IsBody && this.waitingSet.Count == 0 && !this.Closing;
     }
 
     // The one clear point, at each entry of the stores (ValueIn, a request, ChainsOf, BeginOutlivesRun, StrongestEnd): where
