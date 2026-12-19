@@ -62,12 +62,12 @@ namespace Kimi.Compiler;
 // owner's O-766 (B); PLAN G2164). A `let` region with no candidate and a raw anchor have no value of their own: a value reader keeps the
 // region itself. From any other start the walk is the chain read, which no value reader reads: 15.8.2's publication (StandingRead,
 // ReadPublishedEnd), AnchorSources, Retention's AddRegionMeet (an Origin with no value and no lower reading) and the body's own chain
-// judgments. Their root-scoped memos (regionPositions, positionReads) are cleared at each root's query.
+// judgments. A position (regionPositions) is its root's, its read (positionValues) a row of the region table.
 // Each bound and target holds the Condition of the Semantics
 // cases it exists in (R1), and Sources each source's minimal Conditions; a request (Table.Request) reads its cases (LowerEnds
 // of a `let` slot, ChainCandidate of a `var` region). A request names the borrows of its least case, never its non-borrows; RegionValue
 // and CandidateEntries clip it to the region's pair binders once where it enters (EveryBorrow), so the case with every pair binder
-// an owner is None and every value below the entry is one key per case (an entry's own memo, requestRows or nestedReads, keys a lower row
+// an owner is None and every value below the entry is one key per case (an entry's own memo, requestRows, keys a lower row
 // by the request before the clip and an upper row by its clipped least case, RegionTable's partition rule, and LetValue's CaseSet may pass
 // All; the clipped value read below is the same). Cases and Conditions are BorrowPatterns, tested by its one
 // presence test (PresentIn); the one complement is the cycle walk's key (All.Less(cycleConditions)). The entry rule (SPEC 15.6.5): a
@@ -150,10 +150,8 @@ public sealed partial class Binding
     // reader, read by index and removed, as runs nest; reused.
     private readonly List<RegionEntry> valueAtoms = new();
 
-    // LocalRegions.Types' Resolve's positions, one per region of the body per resolved root (PositionOf; DECISIONS R7-M249, R7-M251),
-    // and the reads at them (PositionValue), keyed by the region, the position's variance and its weakest cases: cleared at each root's
-    // query, so a region's OccurrenceOf walk and its case passes run once per root and position. positionReads is kept until RS-4b (the
-    // owner's O-752 (A)): removed once a nested body's table holds during its enclosing body's binding.
+    // LocalRegions.Types' Resolve's positions, one per region of the body per resolved root (PositionOf; DECISIONS R7-M249, R7-M251):
+    // cleared at each root's query, so a region's OccurrenceOf walk runs once per root.
     private readonly Dictionary<BoundOrigin, RegionPosition> regionPositions = new(ReferenceEqualityComparer.Instance);
 
     // PositionValue's Read: the cases it reads, the weakest cases and those above a case with no value (AboveCases), each with its value
@@ -193,10 +191,10 @@ public sealed partial class Binding
     // The one reading-cycle partition (ReadingCycle; O-758 (B), RS-4b R1) over the read edges present at a borrows, keyed by (region,
     // borrows), one entry per member of a variable, as a variable's number is its run's and goes back with it (EndOutlivesRun; PLAN G2458):
     // its preorder complemented while its visit is open, its set's root preorder once closed. Its nodes at each completion time:
-    // a close's open variables (OpenInPass), kept for the close's members and cleared at the close's start and end (FixWaiting), as a
+    // a close's open variables (OpenInPass), kept for the members of the set it closes (FixWaiting), as a
     // reader's case variables are kept for its range; at body time the variables of the body's regions with a candidate and an answer
-    // (CycleNode), kept with the table (cleared at KeepTable's clear) and, where it does not hold, removed once read (cycleKeys: the
-    // body-time keys, a scratch use of the store). The visit's stack, and the Conditions of
+    // (CycleNode), kept with the table. Both are cleared with the table's rows (KeepTable; a close's set reads at a key of its own), and, where
+    // the table does not hold, the body-time ones are removed once read (cycleKeys: their keys). The visit's stack, and the Conditions of
     // a close's edges followed (cycleConditions, below); reused.
     private readonly Dictionary<(BoundOrigin, BorrowPattern), int> cycleWalk = new();
     private readonly Dictionary<(BoundOrigin, BorrowPattern), bool> cycleEnds = new(); // UpperEnd's answer of a body-time member that reads its upper bounds, kept as its set.
@@ -553,8 +551,8 @@ public sealed partial class Binding
     // a named fallback, a covariant floor read at another variance (PLAN G1801 (3)'s kept part, no program; removal PLAN G1584's P2). The
     // two Differs rules there stay (review C4): ValueAt's located limit (limitedRead) and an invariant position's lower row with no
     // candidate (LowerWithoutCandidate). The floor is case-free, so a region it names need not be the region's value in the cases the slot
-    // is read in (recheck-r4 C1: tw-dev-atom-v); ResolveAt reads it as an operand. Value is null only where that floor is null. Memoized
-    // per root, variance and weakest cases (positionReads), since a region read in turn takes the position it is
+    // is read in (recheck-r4 C1: tw-dev-atom-v); ResolveAt reads it as an operand. Value is null only where that floor is null. A row of
+    // the region table per origin, body, variance and weakest cases (positionValues), since a region read in turn takes the position it is
     // read at; NoAnswer checks each region part before the memo, so MeetAt's n reads of a meet of n regions cost O(n^2) there (no counter);
     // k cases, the weakest ones and those above a valueless one, cost k reads, each proving every entry absent there once (OneValueAbove)
     // and, at a valueless case, reading each region part's value once more (Above's ValueAt), and at most k^2 SameIn proofs. k is at most
@@ -774,7 +772,7 @@ public sealed partial class Binding
     internal BoundOrigin? SourcesValue(BoundOrigin origin, BorrowPattern borrows) => this.PresentMeet(this.ValueSources(origin), borrows);
 
     // SPEC 15.3.6, 15.8.2, 15.6.5 (DECISIONS R7-M249): the position of `origin`, a region of a Closure's body, in `root`, the Type the
-    // Closure publishes (OccurrenceOf), once per root (regionPositions, which Resolve clears with positionReads at its root's query).
+    // Closure publishes (OccurrenceOf), once per root (regionPositions, which Resolve clears at its root's query).
     internal RegionPosition PositionOf(BoundType root, BoundOrigin origin)
     {
         if (!this.regionPositions.TryGetValue(origin, out var position))
@@ -1166,8 +1164,8 @@ public sealed partial class Binding
     // as `return o`). Any other row's floor names regions of the body that are each read so in turn at that case, and one with no end
     // there leaves the meet, or gives the meet of its sources where it has some. Differs, the located limit (ResolveAt, so only where the position
     // names the region whole; an operand of a meet leaves it): some case has a candidate and no one Origin holds in all, or lower bounds and
-    // no candidate, where 15.8.2 does not say what is published. Null with no bound that gives one. Each region is read once per root and
-    // case (positionReads, as that position's one weakest case), so a diamond of regions costs its regions.
+    // no candidate, where 15.8.2 does not say what is published. Null with no bound that gives one. Each region is read once per
+    // case (publishedRows, a row of the region table), so a diamond of regions costs its regions.
     private (BoundOrigin? Value, bool Differs) PublishedEnd(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
     {
         this.KeepTable();
@@ -2410,7 +2408,7 @@ public sealed partial class Binding
         }
     }
 
-    // The partition, emptied at a close's start and end (FixWaiting) and at the table's clear (KeepTable, its body-time entries).
+    // The partition, emptied with the table (KeepTable), so at the set's own key in a close (FixWaiting).
     private void ClearCycleWalk()
     {
         this.cycleWalk.Clear();
@@ -2862,7 +2860,7 @@ public sealed partial class Binding
     }
 
     // The start of an outlives-cycle run: the list counts its EndOutlivesRun returns to, and the key it began at (after KeepTable). A run
-    // that begins on the kept variables where the region table does not hold (TableHolds; a new key, or a body being bound) drops them
+    // that begins on the kept variables where the region table does not hold (TableHolds; a new key) drops them
     // (KeepTable). Kept variables beyond the lists are a broken contract (InternalInvariant).
     private (int Members, int Variables, RegionTableKey At) BeginOutlivesRun()
     {
@@ -3014,7 +3012,7 @@ public sealed partial class Binding
     // SPEC 15.3.6 (r2.7; RS-4b R3, "no table yet" is one fact): whether reading `origin` has no answer yet, so it stays the region: a
     // deferred atom (DeferredIn), or a local region whose bounds are incomplete (RegionBounded). It is never asked of a region whose
     // variable waits open in a pass (OpenInPass) with complete bounds (asserted), an own `var` region at its body's end apart. The one pass
-    // is a `let` close (ClosePending), run while the local's body is being bound (TableContext). Its members are waiting `let` slots, local
+    // is a `let` close (ClosePending), run while the local's body is being bound. Its members are waiting `let` slots, local
     // inputs and, at the body's end, own `var` regions, none a call region. RegionBounded's body arms are false for them at a declaration (a
     // Closure's body is classified only once bound); at the body's end the `var` regions have an answer (completedBody) and a `Pending`
     // slot has none until it is published. RegionBounded's per-region arm bounds one member, a `let` initializer slot fixed with no

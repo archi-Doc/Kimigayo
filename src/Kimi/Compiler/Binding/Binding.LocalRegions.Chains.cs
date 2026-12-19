@@ -38,8 +38,7 @@ public sealed partial class Binding
     // The kept walk: each (region, the case's borrows) its set of regions that reach each other there, an index into endSets, complemented
     // endStack position while open; each set's ends, one range of keptEnds, each with the length of the shortest path from the set to it; the
     // graph it holds for. gatheredEnds: CloseChains' ends while it gathers them; passedEnds: the ends a set does not keep and its links to
-    // the sets it reaches, while it closes. The walk is the region table's (TableHolds, KeepTable):
-    // kept where it holds, and while it does not, nothing is kept past a request, as premises are still formed.
+    // the sets it reaches, while it closes. The walk is the region table's (TableHolds, KeepTable).
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows), int> endIndex = new();
     private readonly List<ChainSet> endSets = new();
     private readonly List<(BoundOrigin End, int Length)> keptEnds = new();

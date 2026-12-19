@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 
 // RegionTable (RegionSolution Rule 4; the owner's O-727 (a)): the value of each local region of one executable body in each Semantics case,
 // read through its borrow pattern (SPEC 8.15.2, 15.3.6, 15.6.5).
-// Responsibility: hold, for one region-graph version, what LocalRegions' solver answered for the body's regions, so that each
+// Responsibility: hold, for one key (RegionTableKey), what LocalRegions' solver answered for the body's regions, so that each
 // (component, case) is solved once and each read is a lookup.
 // Inputs: the region graph (LocalRegion rows, their bounds and targets), the premises of each case, the published values of `let` regions.
 // Outputs: the reads (RegionTable, Table): Request(region, cases) the row of the request over the case set `cases` (CL's one form (Fixed,
@@ -41,28 +41,32 @@ namespace Kimi.Compiler;
 // kept walk (Chains: endIndex, endSets, keptEnds), Binders' rows (binderRows, T6: region to its Binders), the body-time entries of the
 // reading-cycle partition (cycleWalk; RS-4b R1), the kept outlives variables (outlivesKept), ValueIn's reads
 // (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased) and the exclusion's
+// positions' reads (positionValues: PositionValue's answer per origin, body, variance and weakest cases; publishedRows: PublishedEnd's per
+// region of a body and case), the exclusion's
 // check (leftRows: (member, borrows) to whether the member's case variable there leaves out a bound recorded on the member; written by
 // LeavesOut alone, for every member of the set at its run's key; the predicate's answer over the rows, which no candidate's formation
 // writes and no candidate reads; PLAN G2420). A solver call's
 // per-call scratch is no row: it is Binding's nested scratch (RentRegionScratch). The case-free value (D1) is the null request's row (M2's
-// one rule). The plan's "no table yet" (a null table where the body is being bound) is RS-4b's: in RS-3 a published value and a
-// call-fixed region's value are read through the same reads during their body's binding (ResultPremises' Read, ReadValueIn's own call
-// region), so the reads keep RegionBounded's gate inside them (NoAnswerYet).
-// Validity: one test, TableHolds (no body being bound, no reading-cycle pass open, no `let` fix running, the stores at the current key
-// (regionVersion, regionValues, completedDefaults)), gates every read and every write of every row; where it fails a read solves in
-// per-read scratch (caseSets ranges, nestedReads, a walk not kept) and neither reads nor writes a row. A completed default (Final's proof of a
-// deferred slot) moves the key: the rows store completed Origins. KeepTable is the one clear point. A row is written only under the key its read began at: each read (a run, a range of case sets,
+// one rule). A region with no answer yet (NoAnswerYet) has no row: its reads keep that gate inside them.
+// Validity (RS-4b c3b): one table in every context, whose key names all that a row reads there, so a nested body's rows hold while its
+// enclosing body is bound, and a close's while it reads its set. One test, TableHolds (the stores are at the current key), gates every read
+// and every write of every row. The key (RegionTableKey) is the region graph's version, the published values and the completed defaults (the
+// rows store completed Origins); once no body is being bound nothing else that a row reads changes. While a body is being bound it is also
+// that body (RegionBounded), the Origin state's version (the premises) and regionSteps, which moves at each other change of what a row
+// reads: a node bound (its Type, its failure), a region's fixing, a waiting region, a close's start and end and each visit of it. So a key that
+// comes again is a new one, and the steps may move too often, never too seldom. KeepTable is the one clear point; DEBUG recomputes each hit
+// (Recomputes). A row is written only under the key its read began at: each read (a run, a range of case sets,
 // a floor) takes tableAt at its start, after its KeepTable where it has one (a range UpperEntries or FixWaiting opens takes the current
 // tableAt, which is the current key or none), and writes only where the table holds at that same key (TableHolds and tableAt unchanged).
 // Invariants: a row is written once per key and never changed; a row's value does not depend on which read filled it (no read cuts a ring
 // by the order of reading: the reading-cycle partition does, RS-4b R1); a value names no other region whose value names it back, at any
 // case; a call-fixed row's Value may be the region itself, read as that region (rs-6g ruling 03:0x B2). A published value is no row of the table:
 // it is read from LocalRegion.Published, its entries completed at each read (ResolveReceiver over CompletedOrigin), so a reader that keeps
-// it keeps it per key. A read of ValueIn keeps whether it set the deferral fact, and a hit sets it again (M6's one rule), until RS-4b's
-// "no table yet" replaces the fact's arms. A Floor span stays valid until the key moves: a floor's entries take one range of one block,
+// it keeps it per key. A read of ValueIn keeps whether it set the deferral fact, and a hit sets it again (M6's one rule). A Floor span stays valid until the key moves: a floor's entries take one range of one block,
 // appended at the current key, never moved, and the blocks are reset (kept) at the first store at a new key or run; where the table does
 // not hold the same fill writes a scratch range, indexed by no row.
-// Prohibitions: no row read or written where TableHolds fails (its proofs read premises still forming, or its inputs are a pass's); no write
+// Prohibitions: no row read or written where TableHolds fails; no change of a fact that a row reads while a body is being bound that moves
+// no part of the key; no write
 // to a frozen LocalRegion row of the library layer (contract C): its values are the table's rows as any other region's are; no read of a
 // region of another body (a carried region is read from its own body's table); no bound recorded and no default completed while a reader
 // holds a Floor span; no fill of a floor that reads that floor (one floor per key between clears).
@@ -127,15 +131,11 @@ public sealed partial class Binding
     // variables are no kept ones, where none is kept: its rows read those variables as they stand at the key.
     private void KeepTable()
     {
-        if (!this.TableHolds())
+        if (this.TableHolds())
         {
-            this.tableAt = this.EmptyTable() ? this.TableKey : NoTableKey;
+            return;
         }
-    }
 
-    // KeepTable's clear: whether every store is empty but the variables of an open close.
-    private bool EmptyTable()
-    {
         this.ClearRows();
         if (this.cycleStack.Count == 0)
         {
@@ -164,7 +164,7 @@ public sealed partial class Binding
             this.outlivesKept = (0, 0);
         }
 
-        return walk && (runs || (this.Closing && this.outlivesKept.Variables == 0));
+        this.tableAt = walk && (runs || (this.Closing && this.outlivesKept.Variables == 0)) ? this.TableKey : NoTableKey;
     }
 
     // The stores read by a key of their own, which no open read holds an index of.
@@ -181,9 +181,9 @@ public sealed partial class Binding
         this.publishedRows.Clear();
     }
 
-    // DEBUG: the check of a hit, in every context: `row` is what its read answers now, over stores emptied first (the walks too where no
-    // read is open), so nothing that it reads changed while its key stood; and the read left no other answer (the deferral fact). A hit
-    // inside a check reads a row as new as the check.
+    // DEBUG: the check of a hit, in every context: `row` is what its read answers now, over rows emptied first, so nothing that it reads
+    // changed while its key stood; and the read left no other answer (the deferral fact). A hit inside a check reads a row as new as the
+    // check. The walks and the kept variables stay: an open read holds indices into them.
     private bool Recomputes<T>(T row, Func<T> read)
     {
         if (this.recomputing)
@@ -195,11 +195,7 @@ public sealed partial class Binding
         this.recomputing = true;
         try
         {
-            if (this.outlivesVariables.Count != this.outlivesKept.Variables || !this.EmptyTable())
-            {
-                this.ClearRows();
-            }
-
+            this.ClearRows();
             return EqualityComparer<T>.Default.Equals(row, read()) && this.readsUnboundedRegion == held;
         }
         finally
@@ -291,12 +287,14 @@ public sealed partial class Binding
         }
         else
         {
-            Debug.Assert(this.Recomputes((true, row.Reading, row.Meet), () => this.FloorOf(region, least) is var again ? (again.Entries.SequenceEqual(this.floorBlocks[row.Range.Block].AsSpan(row.Range.Start, row.Range.Length)), again.Reading, again.Meet) : default), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes((true, row.Reading, row.Meet), () => this.FloorOf(region, least) is var again ? (again.Entries.SequenceEqual(this.FloorEntries(row.Range)), again.Reading, again.Meet) : default), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
         }
 
-        var entries = row.Range.Length == 0 ? default : new ReadOnlySpan<RegionEntry>(this.floorBlocks[row.Range.Block], row.Range.Start, row.Range.Length);
-        return new(entries, row.Reading, row.Meet);
+        return new(this.FloorEntries(row.Range), row.Reading, row.Meet);
     }
+
+    private ReadOnlySpan<RegionEntry> FloorEntries((int Block, int Start, int Length) range)
+        => range.Length == 0 ? default : new(this.floorBlocks[range.Block], range.Start, range.Length);
 
     // floorAtoms from `start` copied into one range of floorBlocks: the blocks are reset (kept) at the first store at a new key, and a range
     // goes into the first block from the one being filled with room for it, so no earlier range moves.
@@ -339,8 +337,7 @@ public sealed partial class Binding
     // Invariant, checked in every build where a successor is admitted: it has the walk's body and pair binders, so a row is a function of
     // its region alone (a nested body's region is never reached from an outer start: BU-28, SPEC 15.3.4); were it to fail, the walk would
     // stop there and read that region's own row (ruling 19.3 (b)). A RowBinders step may reach a request and so another fill: each fill's
-    // scratch is its own, the set it rents (RentRegionScratch). Where the table does not hold (a body being bound), the walk runs per read
-    // and writes nothing (measured rare and region-sized, ruling 19.4).
+    // scratch is its own, the set it rents (RentRegionScratch).
     private BorrowPattern RegionBinders(BoundOrigin origin)
     {
         this.KeepTable();
