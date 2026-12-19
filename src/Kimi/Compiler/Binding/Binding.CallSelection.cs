@@ -261,6 +261,7 @@ public sealed partial class Binding
         };
         this.activeRequirementContract = null;
         this.waitingBase = this.waitingParts.Count;
+        this.openSelections++;
         return query;
     }
 
@@ -274,6 +275,7 @@ public sealed partial class Binding
         this.obligations.RemoveRange(query.Obligations, this.obligations.Count - query.Obligations);
         this.deferredLayers.RemoveRange(query.DeferredLayers, this.deferredLayers.Count - query.DeferredLayers);
         this.earlyEvidence.RemoveRange(query.HeldEvidence, this.earlyEvidence.Count - query.HeldEvidence);
+        this.openSelections--;
         this.acquisitionFailure = query.Acquisition;
         this.failedCause = query.Cause;
         this.activeRequirementContract = query.Contract;

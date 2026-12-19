@@ -497,16 +497,25 @@ public class ConditionalConformanceBindingTest
             $"contract V\n    property item: ref/i32 has {accessors}\n" +
             "struct H {a}\n    Self is V\n    public var item: ref/i32 during a\n"));
 
-    // SPEC 3.3.2, 15.6.1, 15.3.7, 23.1.2 (PLAN G801; the Front review's R19, R20): a conformance argument ill formed in D keeps its
-    // formation record, and the comparison, which assumes the required signature's well-formedness, adds no dependent conformance
-    // record: the stored Field's bridge (which added `IncompatibleContractImplementation_Kd` before C2) reports as its computed twin.
+    // SPEC 3.3.2, 8.6.1, 15.6.1, 15.3.7 (PLAN G801, G2242; the Front review's R19, R20; the owner's O-833 (A)): what a conformance argument
+    // needs and D's premises do not prove is the conformance's condition, not D's: D records nothing, the comparison, which assumes the
+    // required signature's well-formedness, adds no conformance record, and the conformance's use owes the relation once. The stored Field's
+    // bridge (which added `IncompatibleContractImplementation_Kd` before C2) reports as its computed twin.
     [Theory]
     [InlineData("    public var item: ref/(ref/i32 during a) during a\n    var other: ref/i32 during b\n")]
     [InlineData("    var store: ref/(ref/i32 during a) during a\n    var other: ref/i32 during b\n    public computed item: ref/(ref/(ref/i32 during a) during a)\n        get() -> ref/(ref/(ref/i32 during a) during a) => self.store@ref\n        set(value: ref/(ref/i32 during a) during a) -> () => self.store = value\n")]
     public void AStoredFieldsBridgeAssumesTheRequiredInputsWellFormednessAsAComputedSetterDoes(string members)
-        => Assert.Equal("1*UnprovenOriginRelation_Kd", DiagnosticCorpus.RecordProfile(
-            "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
-            "struct H {a, b}\n    Self is L<ref/(ref/i32 during a) during a, ref/(ref/i32 during b) during a>\n" + members));
+    {
+        var source = "contract L<G, P>\n    property item: ref/G\n        get() -> ref/G\n        set(value: P) -> ()\n" +
+            "struct H {a, b}\n    Self is L<ref/(ref/i32 during a) during a, ref/(ref/i32 during b) during a>\n" + members +
+            "func take<T>(t: ref/T, x: ref/i32, y: ref/i32) -> ()\n    T is L<ref/(ref/i32 during x) during x, ref/(ref/i32 during y) during x>\n    return ()\n";
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(source));
+        foreach (var (given, records) in new[] { (string.Empty, "1*UnprovenOriginRelation_Kd"), ("    origin y outlives x\n", "clean") })
+        {
+            Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+                source + "func use(h: ref/H{t}, x: ref/i32, y: ref/i32) -> ()\n    origin t.a == x\n    origin t.b == y\n" + given + "    take(h, x, y)\n"));
+        }
+    }
 
     // SPEC 6.2.2, 11.9.2, 8.8.2, 15.3.2 (PLAN G801; the Middle's MR7: inh-v, inh-base-i; O-819 (B)): an inherited conformance's bridge is
     // compared under the derived Type's premises: `origin y outlives x` proves the base's fit through the path, and without it the base's

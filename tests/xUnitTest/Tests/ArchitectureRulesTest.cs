@@ -255,6 +255,7 @@ public class ArchitectureRulesTest
         "Binding.ComponentSummaries.cs:AddPart=1 key",
         "Binding.ComponentSummaries.cs:Antisubstitute=2 unchanged",
         "Binding.ConditionalConformances.cs:SameConformanceType=1 sufficient",
+        "Binding.ConformanceConditions.cs:AssumesFormation=1 declared", // A declaration's own Self within it
         "Binding.ConstraintValidation.Proofs.cs:UnprovenInputRead=1 sufficient",
         "Binding.ConstraintValidation.cs:SameTypeOperand=1 unchanged",
         "Binding.ConstraintValidation.cs:SemanticsPremise=1 declared",
@@ -468,6 +469,7 @@ public class ArchitectureRulesTest
         "Binding.ValueFits.cs:NeverFits=1 kind",
         "Binding.VirtualOverrides.cs:SelectVirtualCall=2 declared",
         "Binding.WellFormedPremises.cs:FirstMet=1 key",
+        "Binding.WellFormedPremises.cs:NextFormed=1 sufficient", // The argument part's own Type was formed, so owed, where the argument was; any other owes its formation
         "Binding.WellFormedPremises.cs:TypeClauses=1 sufficient", // O-866 (A): the argument part's own Type covers its formation rows; any other states them
         "BindingModel.cs:Equals=1 representation",
         "BindingModel.cs:IsScalar=2 kind",

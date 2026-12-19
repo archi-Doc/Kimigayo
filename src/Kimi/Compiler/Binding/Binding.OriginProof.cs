@@ -938,6 +938,7 @@ public sealed partial class Binding
             }
         }
 
+        this.OweFormation(type, occurrence);
         if (type.Kind == BoundTypeKind.Function)
         {
             return;

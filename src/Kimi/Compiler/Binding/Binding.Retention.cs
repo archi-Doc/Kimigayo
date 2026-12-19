@@ -933,7 +933,7 @@ public sealed partial class Binding
 
         foreach (var path in this.impls.PathsOf(known.Identity))
         {
-            if (this.PathConditions(path, self, scope, environment.Use) is not (var rows, var premises))
+            if (this.PathConditions(path, self, scope, environment.Use) is not (var rows, var premises, _))
             {
                 continue;
             }
