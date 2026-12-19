@@ -372,23 +372,18 @@ public sealed partial class Binding
             return this.ValueRow(origin, BodyOwner(use)) is { Equality: true } ? this.CompletedOrigin(this.RegionValueAtUse(origin, use, least)) : origin;
         }
 
-        BoundOrigin? read = null; // The meet so far, from the first operand that reads otherwise.
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            var operand = this.EqualValue(origin.Operands[i], use, least);
-            if (read is null && !ReferenceEquals(operand, origin.Operands[i]))
-            {
-                read = BoundOrigin.Static;
-                for (var j = 0; j < i; j++)
-                {
-                    read = this.Meet(read, origin.Operands[j]);
-                }
-            }
+        var image = new EqualValueImage(this, use, least);
+        return this.MeetImage(origin, ref image, out _);
+    }
 
-            read = read is null ? null : this.Meet(read, operand);
-        }
+    private readonly struct EqualValueImage(Binding binding, Koto use, BorrowPattern least) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.EqualValue(atom, use, least);
+    }
 
-        return read ?? origin;
+    private readonly struct ResolvedReceiverImage(Binding binding) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.ResolveReceiver(atom);
     }
 
     // The Origin declarations and local initializers that enclose the use applied, innermost first.
@@ -418,26 +413,15 @@ public sealed partial class Binding
     // (SuppliedAtUse's one call).
     private BoundOrigin PremiseMeet(BoundOrigin origin, Koto use)
     {
-        BoundOrigin? kept = null; // The meet of the operands that stay, once one has left.
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            var operand = origin.Operands[i];
-            var leaves = operand.Kind is OriginKind.Parameter or OriginKind.Input && this.PremisesProveStatic(operand, use);
-            if (leaves && kept is null)
-            {
-                kept = BoundOrigin.Static;
-                for (var j = 0; j < i; j++)
-                {
-                    kept = this.Meet(kept, origin.Operands[j]);
-                }
-            }
-            else if (!leaves && kept is not null)
-            {
-                kept = this.Meet(kept, operand);
-            }
-        }
+        var image = new PremiseImage(this, use);
+        return this.MeetImage(origin, ref image, out _) is { Kind: not OriginKind.Static } kept ? kept : origin;
+    }
 
-        return kept is null || kept.Kind == OriginKind.Static ? origin : kept;
+    // PremiseMeet's image of an operand: `static` where it leaves (Meet drops it), else itself.
+    private readonly struct PremiseImage(Binding binding, Koto use) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom)
+            => atom.Kind is OriginKind.Parameter or OriginKind.Input && binding.PremisesProveStatic(atom, use) ? BoundOrigin.Static : atom;
     }
 
     // SPEC 15.8.2, 15.6.5 (DECISIONS R4-M126 P5, R4-M133; PLAN G922 envr R1.4, ruling G922-43): the receiver resolution, the step after
@@ -451,23 +435,8 @@ public sealed partial class Binding
     {
         if (origin.Kind == OriginKind.Intersection)
         {
-            BoundOrigin? result = null; // The meet so far, from the first operand that reads otherwise.
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                var operand = this.ResolveReceiver(origin.Operands[i]);
-                if (result is null && !ReferenceEquals(operand, origin.Operands[i]))
-                {
-                    result = BoundOrigin.Static;
-                    for (var j = 0; j < i; j++)
-                    {
-                        result = this.Meet(result, origin.Operands[j]);
-                    }
-                }
-
-                result = result is null ? null : this.Meet(result, operand);
-            }
-
-            return result ?? origin;
+            var image = new ResolvedReceiverImage(this);
+            return this.MeetImage(origin, ref image, out _);
         }
 
         if (!ReceiverAtom(origin) || origin.Binder is not FunctionKoto closure || HirTables.ClosureStorage(closure) is not { Classified: true } plan)
@@ -773,20 +742,16 @@ public sealed partial class Binding
             return comparison.IsRequiredSlot(shorter) ? this.RequiredSlotBound(shorter, use, comparison, condition) : this.ClassedIn(shorter, this.formingBody) ? shorter : null;
         }
 
-        var lifted = BoundOrigin.Static;
-        var changed = false;
-        for (var i = 0; i < shorter.Operands.Count; i++)
-        {
-            if (this.LiftedShorter(shorter.Operands[i], use, comparison, condition) is not { } operand)
-            {
-                return null;
-            }
+        var image = new LiftedImage(this, use, comparison, condition);
+        var lifted = this.MeetImage(shorter, ref image, out var none);
+        return none ? null : lifted;
+    }
 
-            changed |= !ReferenceEquals(operand, shorter.Operands[i]);
-            lifted = this.Meet(lifted, operand);
-        }
+    private readonly struct LiftedImage(Binding binding, Koto use, in CallableInstance comparison, BorrowPattern condition) : IOriginImage
+    {
+        private readonly CallableInstance comparison = comparison;
 
-        return changed ? lifted : shorter;
+        public BoundOrigin? Of(BoundOrigin atom) => binding.LiftedShorter(atom, use, this.comparison, condition);
     }
 
     // The L1 lift's bound: the meet of the Origins of the body that the comparison's premises entail to outlive the required per-call
