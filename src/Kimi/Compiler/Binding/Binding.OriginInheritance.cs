@@ -269,11 +269,22 @@ public sealed partial class Binding
                 this.InheritOriginContract(function.Parameters[i].Type, pattern);
             }
 
-            // Every input's preliminary Type goes before one is bound again, so an Origin that a header names through another input, a later
-            // one included, is read from that input's inherited contract.
+            // Every preliminary Type, the result's too, goes before an input is bound again, so an Origin that a header names through another
+            // input or through the result, a later one included, is read from that part's inherited contract.
+            if (HirTables.Symbol(definition)!.Type is not { } output || BindContractType(output) is not { } result)
+            {
+                return false;
+            }
+
             for (var i = 0; i < definition.Parameters.Count; i++)
             {
                 Reset(function.Parameters[i].Type);
+            }
+
+            if (function.ReturnType is { } returnSyntax)
+            {
+                this.InheritOriginContract(returnSyntax, result);
+                Reset(returnSyntax);
             }
 
             for (var i = 0; i < definition.Parameters.Count; i++)
@@ -294,18 +305,7 @@ public sealed partial class Binding
                 }
             }
 
-            if (HirTables.Symbol(definition)!.Type is not { } output || BindContractType(output) is not { } result)
-            {
-                return false;
-            }
-
-            var actualResult = BoundType.Unit;
-            if (function.ReturnType is { } returnSyntax)
-            {
-                this.InheritOriginContract(returnSyntax, result);
-                Reset(returnSyntax);
-                actualResult = this.BindType(returnSyntax, scope);
-            }
+            var actualResult = function.ReturnType is null ? BoundType.Unit : this.BindType(function.ReturnType, scope);
 
             HirTables.Symbol(function)!.Type = actualResult;
             var (requiredResult, boundResult) = (this.ClassForm(result, scope, out _), actualResult is null ? null : this.ClassForm(actualResult, scope, out _));

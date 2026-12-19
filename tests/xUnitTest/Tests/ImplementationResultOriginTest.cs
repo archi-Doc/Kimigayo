@@ -88,7 +88,7 @@ public class ImplementationResultOriginTest(ITestOutputHelper output)
 
     // SPEC 8.13.2, 6.4.1: an implementation's body holds for every binding the original admits, so no two of the original's Origins are one in it:
     // not a pair layer's that the instance drops and the one below it or above it, nor two names that a clause ties to one input's slots, nor two
-    // that the header writes as one: what it writes is compared with the contract, through an input's inherited Type wherever that stands.
+    // that the header writes as one: what it writes is compared with the contract, through the inherited Type of the input or result it names.
     [Theory]
     [InlineData("a layer the base drops", Pair + "x: s/(ref/i32 during c) during b, z: ref/i32 during b" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => x", "UnprovenOriginRelation_Kd")]
     [InlineData("a layer the base drops, valid", Pair + "x: s/(ref/i32 during c) during b, z: ref/i32 during b" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => z", null)]
@@ -112,6 +112,9 @@ public class ImplementationResultOriginTest(ITestOutputHelper output)
     [InlineData("a projection's slot, valid", Views + "x: (View{v}, i32)) -> ref/i32 during v.source => x.0.r" + ViewsOverride + "x: Q.(Src).Item) -> ref/i32 => x.0.r", null)]
     [InlineData("one slot written the other way round, valid", Views + "x: View{v}, y: View during v.source) -> ref/i32 during v.source => x.r" + ViewsOverride + "x: View during w.source, y: View{w}) -> ref/i32 during y.source => y.r", null)]
     [InlineData("a name written through a later input, valid", Views + "x: ref/i32 during c, y: ref/i32 during c) -> ref/i32 during c => x" + ViewsOverride + "x: ref/i32 during y, y: ref/i32) -> ref/i32 => y", null)]
+    [InlineData("a slot written as the result's", Views + "x: View, y: ref/i32) -> View{r}\n        origin y outlives r.source\n        return View.init(y)" + ViewsOverride + "x: View during r.source, y: ref/i32) -> View{r}\n        origin y outlives r.source\n        return View.init(y)", "UnprovenOriginContract_Kd")]
+    [InlineData("an input's own written as the result's slot", Views + "x: View, y: ref/i32) -> View{r}\n        origin y outlives r.source\n        return View.init(y)" + ViewsOverride + "x: View, y: ref/i32 during r.source) -> View{r} => View.init(y)", "UnprovenOriginContract_Kd")]
+    [InlineData("a name written through the result, valid", Views + "x: View during c, y: ref/i32) -> View during c => x@move" + ViewsOverride + "x: View during r.source, y: ref/i32) -> View{r} => x@move", null)]
     public void AnImplementationKeepsEachOriginOfTheOriginalApart(string name, string source, string? expected)
     {
         var c = MinimalEmissionTest.Analyze(source + "\npublic func main() => ()");
