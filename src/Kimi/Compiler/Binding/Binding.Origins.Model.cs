@@ -38,6 +38,10 @@ public enum OriginKind : byte
     // no relation fixes; Binder is the set occurrence, Slot the set Type's aggregate slot, Name the set's (shown `set.slot`). A fixed
     // Origin about which only its declaration's clauses say anything: no caller, conformance or nested signature substitutes it, and
     // storage rejects it.
+    // SPEC 15.8.2, 15.3.6 (PLAN G1982): also the Origin that a Closure's inferred result publishes for a region of the body without a
+    // value (Binding.FixedResultOrigin): Binder is the literal, Slot 0. No clause says anything about it; the literal's body holds with it at
+    // `static`, so it outlives every Origin. Binding.FixedByResult tells the two producers apart by the Binder, and every reader of that rule
+    // asks it, so the rule never reaches the first producer's Origin, whose callers prove every choice.
     ConstraintSet,
 }
 

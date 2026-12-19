@@ -69,7 +69,7 @@ public sealed partial class Binding
     // judgment's cases, from that pattern's premises (its borrows and the slot's Condition are the proof's condition, 15.6.5), each region
     // the judgment's body reads as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is
     // bound, one fixed at its call, a region the body carries; R7-O2 A1+A2); a raw anchor the body formed is a region with no
-    // candidate, never proven (NamesOwnAnchor; the owner's O-822 (B)), and a region a nested signature names stays the
+    // candidate, never proven (NeverStatic; the owner's O-822 (B)), and a region a nested signature names stays the
     // region (SPEC 15.3.4); every pattern is read, so the deferral fact is ORed over them, and proven until one fails. The judgment varies
     // by case only where its read takes a per-case value (ValueIn's Cased, published by its one reading): its cases are its definition's
     // (VaryingBinders of the judgment's node's definition, the definition of every region such a read takes), each read at the pattern's
@@ -119,7 +119,7 @@ public sealed partial class Binding
             var borrows = slot & varying;
             while (true)
             {
-                proven &= !NamesOwnAnchor(read, body);
+                proven &= !NeverStatic(read, body);
                 var condition = borrows | slot;
                 if (proven && !leaf.Holds(read, BoundOrigin.Static, condition))
                 {
@@ -160,7 +160,7 @@ public sealed partial class Binding
     // SPEC 15.2.3, 15.3.6, 8.3.3 (DECISIONS: G572 U2a, R7-O2 A1+A2): whether a call's open region of the judgment's body (a region with no
     // slot value: J2's waited regions, BU-136's), in `origin` or a meet's operand, is `static`, the oracle's reading of it through its sources
     // (UniversalRelations.Outlives, SourcesOutlive), once its bounds are complete (RegionBounded: its body is bound, or its call completed
-    // it, R1-a), and no own raw anchor is a source of any (OpensOnOwnAnchor: such a region has no candidate, NamesOwnAnchor's rule; PLAN
+    // it, R1-a), and no own raw anchor is a source of any (OpensOnOwnAnchor: such a region has no candidate, NeverStatic's rule; PLAN
     // G2274), under the judgment's condition (each source under it with its own Condition, the entry rule); a region variable, a region
     // slot or a local input (IsOpenStandIn false; PLAN G1756), is read through ValueIn alone (its candidate in a body that reads it so; a
     // region a body only names stays the region, e-ownf). Removed with PLAN G936's late solve.
@@ -312,18 +312,20 @@ public sealed partial class Binding
 
     // SPEC 15.2.3, 15.6.5 (the owner's O-766 (B), O-770 (B2), O-822 (B)): whether `origin` is or meets a raw anchor `body` formed: an inferred
     // region with no candidate, whatever its body's relations put above it, so not `static`. The premises answer another question of it,
-    // a fit's: it is above every Origin of its body (AnchorsTopIn). In a body that carries it, it is a fixed Origin with no premise.
-    private static bool NamesOwnAnchor(BoundOrigin origin, ExecutableBody body)
+    // a fit's: it is above every Origin of its body (AnchorsTopIn). In a body that carries it, it is a fixed Origin with no premise. The same
+    // holds in every body of the Origin that a Closure's inferred result publishes for a region with no candidate (SPEC 15.8.2, 15.3.6: "never
+    // replaced by `static`"; FixedByResult; PLAN G1982).
+    private static bool NeverStatic(BoundOrigin origin, ExecutableBody body)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
         {
-            if (NamesOwnAnchor(origin.Operands[i], body))
+            if (NeverStatic(origin.Operands[i], body))
             {
                 return true;
             }
         }
 
-        return origin.Kind == OriginKind.Anchor && FormedIn(origin, body);
+        return FixedByResult(origin) || (origin.Kind == OriginKind.Anchor && FormedIn(origin, body));
     }
 
     // Whether an open region (SolvedStatic's) that `origin` is or meets has an own raw anchor among the sources that take part in its value
@@ -342,7 +344,7 @@ public sealed partial class Binding
 
         foreach (var source in origin.IsOpenStandIn ? this.ValueSources(origin) : [])
         {
-            if (NamesOwnAnchor(source.Origin, origin.Body))
+            if (NeverStatic(source.Origin, origin.Body))
             {
                 return true;
             }
