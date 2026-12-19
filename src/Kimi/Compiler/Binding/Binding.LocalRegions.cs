@@ -2633,7 +2633,7 @@ public sealed partial class Binding
     // flattened.
     private void BoundEntries(BoundOrigin bound, BorrowPattern condition, Koto? body, List<RegionEntry> into)
     {
-        var resolved = this.WaitingValue(this.ResolveReceiver(this.CompletedOrigin(bound)));
+        var resolved = this.WaitingValue(this.ResolveReceiver(this.CompletedOrigin(bound)), body);
         Atoms(this.RegionValueIn(resolved, body, condition), condition, into);
         for (var a = 0; a < (resolved.Kind == OriginKind.Intersection ? resolved.Operands.Count : 1); a++)
         {
@@ -2891,12 +2891,13 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 (r2.7; RS-4b R3, "no table yet" is one fact): whether reading `origin` has no answer yet, so it stays the region: a
     // deferred atom (DeferredIn), or a local region whose bounds are incomplete (RegionBounded). It is never asked of a region whose
-    // variable waits open in a pass (OpenInPass) with complete bounds (asserted). The one pass is FixDeclaredRegions' close, run while the
-    // local's body is being bound (TableContext), so RegionBounded's body arms are false for its members (the local's waiting `let` slots
-    // and local inputs; a Closure's body is classified only once bound) and none is a call region. Its per-region arm bounds one member, a
-    // `let` initializer slot fixed with no candidate before the close (ResolveInitializerOrigins; FixedWithNoCandidate): it is no
-    // CandidateRegion (ReadsVarPath, the floor fill's test too, asks none), and the close reads no ValueIn (ReadValueIn) and no PositionValue
-    // (its NoAnswer).
+    // variable waits open in a pass (OpenInPass) with complete bounds (asserted), an own `var` region at its body's end apart. The one pass
+    // is a `let` close (ClosePending), run while the local's body is being bound (TableContext). Its members are waiting `let` slots, local
+    // inputs and, at the body's end, own `var` regions, none a call region. RegionBounded's body arms are false for them at a declaration (a
+    // Closure's body is classified only once bound); at the body's end the `var` regions have an answer (completedBody) and a `Pending`
+    // slot has none until it is published. RegionBounded's per-region arm bounds one member, a `let` initializer slot fixed with no
+    // candidate before the close (ResolveInitializerOrigins; FixedWithNoCandidate): it is no CandidateRegion (ReadsVarPath, the floor
+    // fill's test too, asks none), and the close reads no ValueIn (ReadValueIn) and no PositionValue (its NoAnswer).
     private bool NoAnswerYet(BoundOrigin origin)
     {
         var none = this.DeferredIn(origin) is not null || (IsLocalRegion(origin) && !this.RegionBounded(origin));
@@ -2976,7 +2977,7 @@ public sealed partial class Binding
             }
 
             record.FixedBy = RegionFixing.Pending;
-            this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, value, this.WaitingValue(read), evidence, null));
+            this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, value, this.WaitingValue(read, record.Body), evidence, null));
             return record;
         }
 
@@ -3218,24 +3219,26 @@ public sealed partial class Binding
     // (null for a declaration's slot, whose value FixWaiting chooses) and FixedRegion's local (its equality kind, FixedKind).
     private readonly record struct PendingMember(BoundOrigin Region, int Rows, ExecutableBody Body, BoundOrigin? Value, BoundOrigin? Read, Koto? Evidence, Koto? Fixed);
 
-    // SPEC 15.3.6 ("a bound that is that region is instead that candidate"): a bound read by its region's close, with each waiting region
-    // minted from a `Pending` one (PendingMember.Read), itself or a meet's operand, read as the value it waits to publish: the regions that
-    // value names, read in turn as any bound is. So a slot bounded by a mint needs no answer of the mint's at the body's end.
-    private BoundOrigin WaitingValue(BoundOrigin origin)
+    // SPEC 15.3.6 ("In the body that declares the local ... a bound that is that region is instead that candidate"): a bound as `body` reads
+    // it, with each waiting region of `body` minted from a `Pending` one (PendingMember.Read), itself or a meet's operand, read as the value
+    // it waits to publish: the regions that value names, read in turn as any bound is. So a slot bounded by a mint needs no answer of the
+    // mint's at the body's end. A nested body reads an enclosing body's mint as itself, a fixed Origin equal to its candidate (15.6.5), as
+    // it reads one with a published value (ValueRow's test).
+    private BoundOrigin WaitingValue(BoundOrigin origin, Koto? body)
     {
         if (this.pendingCloses.Count == 0)
         {
             return origin;
         }
 
-        var image = new WaitingValueImage(this);
+        var image = new WaitingValueImage(this, body);
         return this.MeetImage(origin, ref image, out _);
     }
 
-    private readonly struct WaitingValueImage(Binding binding) : IOriginImage
+    private readonly struct WaitingValueImage(Binding binding, Koto? body) : IOriginImage
     {
         public BoundOrigin Of(BoundOrigin atom)
-            => binding.pendingIndex.TryGetValue(atom, out var at) && binding.pendingCloses[at].Read is { } read ? read : atom;
+            => binding.pendingIndex.TryGetValue(atom, out var at) && binding.pendingCloses[at].Read is { } read && ReferenceEquals(binding.Region(atom)!.Body, body) ? read : atom;
     }
 
     // F1 (SPEC 15.3.6, 15.4.4; O-799 (P), M's G2188 ruling 17): whether a value formed from `atom`, an atom of a bound its set has visited
@@ -3426,7 +3429,7 @@ public sealed partial class Binding
         }
     }
 
-    // One waiting variable's visit in a declaration's reading-cycle pass (FixDeclaredRegions; Tarjan's strongly connected sets over the
+    // One waiting variable's visit in a close's reading-cycle pass (ClosePending; Tarjan's strongly connected sets over the
     // variables, the reading cycles): the variable is the root of a set of its own until a bound reaches below it. The visit follows the
     // bounds VarCandidate reads (SPEC 15.3.6) in some case, for every member: the upper bounds where the variable may read them
     // (OutlivesVariable.Uppers) and the lower ones where it may read them (Lowers). The root closes the set: each member's candidate

@@ -116,8 +116,9 @@ public sealed partial class Binding
     // Borrow of a raw Place, which has "no upper bound of its own", a `let` local's region whose declaration fixed none, or a call's region
     // that has none by G2334's answer (CallRegionComplete: complete with no published value, open or fixed at its call, PLAN G2369). A call's
     // region with none yet takes the safe answer, undecided: it has a candidate (F's ruling R4). A `let` region whose close waits for its
-    // body (RegionFixing.Pending; O-799 (P)) has none where its declaration's bounds, followed without passing the asker's members, reach
-    // nothing (ReachesNothing): the sentence's own test, read at its body's end.
+    // body (RegionFixing.Pending; O-799 (P)) has none where the bounds recorded on it, followed without passing the asker's members, reach
+    // nothing (ReachesNothing). They are its declaration's bounds alone: a later use's, which 15.3.6 follows too where the asker is of an
+    // earlier declaration, is recorded only after the close (RecordAfterClose), so a region that only a later use bounds takes no part.
     private bool Candidateless(BoundOrigin origin, ExecutableBody body)
     {
         for (var i = 0; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)

@@ -826,10 +826,10 @@ public sealed partial class Binding
     }
 
     // An Origin recorded on a row as the region's own body reads it in the case whose borrows are `borrows` (rule B's read at a case;
-    // RS-7c): its receivers resolved, a `let` region of `body` as its value there (RegionValueIn), one that waits to publish a value read
-    // from another region as that value (WaitingValue).
+    // RS-7c): its receivers resolved, a `let` region of `body` as its value there (RegionValueIn), one of `body` that waits to publish a
+    // value read from another region as that value (WaitingValue).
     private BoundOrigin ReadTarget(BoundOrigin origin, Koto? body, BorrowPattern borrows)
-        => this.RegionValueIn(this.WaitingValue(this.ResolveReceiver(this.CompletedOrigin(origin))), body, borrows);
+        => this.RegionValueIn(this.WaitingValue(this.ResolveReceiver(this.CompletedOrigin(origin)), body), body, borrows);
 
     // The kept set of `node`, an inner node of `asked`'s body, in the case whose borrows are `borrows` (within the pair binders), walked where it
     // is not kept (KeepTable). Its ends are read before any other walk starts.
