@@ -26,8 +26,9 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // SPEC 15.8.2, 15.6.4 step 1, 15.3.5 (PLAN G1982): the one Origin parameter of a literal, which writes none, whose inferred result names
-    // its fixed Origin at covariant positions alone (FixedResultOrigin). `C during X` is a `C during c` there for every c, so each call reads
-    // X as this parameter and solves it with its other Origins (BindValueCall): by the expected result, else a region of the call.
+    // its fixed Origin X at covariant positions alone (FixedResultOrigin). `C during X` is a `C during c` there for every c, and no store passes
+    // such a position, so each call of the Closure reads X as this parameter and solves it in its one solve (BindValueCall): by the expected
+    // result, else a region of the call. A Closure that is handed on is not called by its Type's reader, which keeps X.
     private static readonly List<string> SolvedResultOrigins = ["call result"];
 
     // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes, each Origin by PublishedOrigin; a Function Type component
@@ -106,10 +107,11 @@ public sealed partial class Binding
     // outlives the region itself"), 15.3.6 ("never replaced by `static`", which 15.2.3's Owned would prove): what the literal's result publishes
     // for a region of its body without a value (PLAN G1982): a fixed Origin outside the body with no premise, the literal's one atom of the kind
     // that no caller substitutes (OriginKind.ConstraintSet; FixedByResult states what it outlives).
-    // Temporary but at contravariant positions alone: any other such region is a per-call Origin of the signature, which each call solves
-    // (15.8.2), or at an invariant position its strongest lower end, where that is fixed outside the body (15.3.6). What a callee writes through a
-    // Closure that such a result gives is lost at its caller, so no argument but one at `static` may reach it (removal: PLAN G1982, once both
-    // PLAN G2433, a Closure's own storage, and PLAN G2664 have landed).
+    // A call solves it where every position is covariant (SolvedResultOrigins), and it stands for every caller where every one is
+    // contravariant. Temporary in any other result: there each call solves the region too (15.8.2), or it is its strongest lower end, where that
+    // is fixed outside the body (15.3.6, the invariant row). What a callee writes through a Closure that such a result gives is lost at its
+    // caller, so no argument but one at `static` may reach it (removal: PLAN G1982, once both PLAN G2433, a Closure's own storage, and PLAN G2664
+    // have landed).
     private BoundOrigin FixedResultOrigin(FunctionKoto function) => this.OriginAtom(function, OriginKind.ConstraintSet, 0, "call result");
 
     // One published position (R4-M126 P8, R7-M277): the meet of its admissible sources and, where it names a region of the body that kept no

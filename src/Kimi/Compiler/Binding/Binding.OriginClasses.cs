@@ -151,13 +151,13 @@ public sealed partial class Binding
         => BodyLocalIn(longer, body) && FixedIn(shorter, body);
 
     // SPEC 15.8.2, 15.3.6, 15.3.5 (PLAN G1982): whether `origin` is the fixed Origin with no premise that a Closure's inferred result publishes
-    // for a region of its body (FixedResultOrigin; the kind's other producer binds a Type). The body holds with it at `static`, so what a value names through it holds there too: it
-    // outlives every Origin, as `static` does (OriginOutlives, OriginPremiseRule.Top), and no Origin but `static` is proven to outlive it. It is
-    // never `static` itself: Owned of a value that names it is never proven (NeverStatic).
+    // for a region of its body (FixedResultOrigin; the kind's other producer binds a Type). The body holds with it at `static`, so what a value
+    // names through it holds there too: it outlives every Origin, as `static` does (IsTop), and no Origin but `static` is proven to outlive it.
+    // It is never `static` itself: Owned of a value that names it is never proven (NeverStatic).
     internal static bool FixedByResult(BoundOrigin origin) => origin is { Kind: OriginKind.ConstraintSet, Binder: Parsing.FunctionKoto { IsAnonymous: true } };
 
-    // SPEC 15.3.6 ("`static` outlives every target"; I2): whether `origin` outlives every Origin wherever it is read: `static`, or the fixed
-    // Origin of a Closure's inferred result. Nothing held at it is a borrow of a body's storage, so a retention reads it as no Loan's.
+    // SPEC 15.3.6's solver rule for `static` (OriginPremiseRule.Top): whether `origin` outlives every Origin wherever it is read: `static`, or a
+    // Closure result's fixed Origin (FixedByResult). No Loan is held at either, so the retention's walks ask this too.
     internal static bool IsTop(BoundOrigin origin) => origin.Kind == OriginKind.Static || FixedByResult(origin);
 
     // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`, an exclusive borrow's
