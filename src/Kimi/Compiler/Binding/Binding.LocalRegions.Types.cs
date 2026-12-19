@@ -430,9 +430,9 @@ public sealed partial class Binding
         }
 
         // `named`, the Origin at `part`'s place `argument` (an Origin argument in PartsOf's numbering, null for its own Origin), read at
-        // that place in `root` (SPEC 15.8.2: each Origin of the result is published per position; DECISIONS R7-M259): Resolve's fold,
-        // each region at its groups in `root`, so every limit is R7-M254's and a fold resting on a failure stays (Q13 rule W). Where a
-        // meet names a region at this place (OriginPosition, keyed by the place, never by `named`: another place of the part holding the
+        // that place in `root` (SPEC 15.8.2: each Origin of the result is published per position; DECISIONS R7-M259): a region that no meet names at this place
+        // at its whole occurrences in `root` (OperandAt); else Resolve's fold, each region at its groups in `root`, so every limit is R7-M254's
+        // and a fold resting on a failure stays (Q13 rule W). Where a meet names a region at this place (OriginPosition, keyed by the place, never by `named`: another place of the part holding the
         // same Origin is its own position), and the place's keys all hold one meet (CommonMeet: `named` itself where it is a meet, else
         // the meet naming the region that every key holds; a meet in a returned literal's signature is such a key of the literal's
         // argument), that meet's value where it is one Origin at the place's every occurrence (PositionValue's Exact, the proof ResolveAt
@@ -473,10 +473,9 @@ public sealed partial class Binding
         // of one group lifted to the place's groups. A group Exact there (PositionValue) is served by an Origin X where its key with X for
         // the region, its other operands read in turn at each of its weakest cases as ValueAt reads them, is its exact value there (Same,
         // SameAt); a whole group that Differs is served by none (R7-M251's Differs fact at the place, tw-cm). The candidates are Resolve's
-        // fold, then each Exact group's value (no third Origin is searched for, as in PositionValue). The fold stays where it serves, or
-        // where a comparison is over an unresolved value (dev's reading). Where it is shown to fail and every group at the place is Exact,
-        // the first candidate not shown to fail decides: itself where it serves, so each slot there reads its group's value in every case
-        // that has it (tw-p-n1), the fold where a comparison is unresolved. Null, the located limit (At), where every candidate fails, or
+        // fold, then each Exact group's value (no third Origin is searched for, as in PositionValue). The fold stays where it serves. Else,
+        // where every group at the place is Exact, the first candidate that serves decides, so each slot there reads its group's value in every
+        // case that has it (tw-p-n1). A comparison over an unresolved value proves none. Null, the located limit (At), where every candidate fails, or
         // where a group there is not Exact (a covariant one, no answer, or one that Differs; O-676 (b), tw-pk-covwhole): the place has no
         // single Origin across the cases. Proof premise: a slot's published key is KeyAt's image where each other operand is published no
         // longer than its ValueAt at the case: a fixed atom, a literal's per-call input (met again per call), and a second region of the
@@ -597,10 +596,13 @@ public sealed partial class Binding
             return binding.MeetImage(named, ref image, out _);
         }
 
-        // A part's Origin: each region of the body read at its own position in `root`, each group of its occurrences judged at its own
-        // weakest cases (PLAN G1801 (14)): each meet that names it (MeetAt), then its whole occurrences, where it is the slot's whole Origin
-        // (ResolveAt); a region named only inside meets, or inside a meet MeetAt does not judge, reads as an operand at every occurrence
-        // (OperandAt).
+        // A part's Origin at a place where a meet names a region: each region of the body read at its own position in `root`, each group of its
+        // occurrences judged at its own weakest cases (PLAN G1801 (14); DECISIONS R7-M254). Where a meet that names it differs by case and the
+        // region's own values differ there, the region is the located limit (RegionLimit, once per binder), as where no Origin ends it at a
+        // covariant one; another region of that meet, whose values agree, is read by itself. A region that a contravariant or an invariant meet with
+        // no one Origin names is read at every occurrence at once; one that a covariant meet names so where that is one Origin, else as the
+        // sources of every case, which that meet may hold (15.8.2). Where each meet has one Origin the region is read at its whole occurrences,
+        // case-free with none: the reader (At) reads such a meet by itself or proves what this gives against it (OneOrigin).
         internal BoundOrigin Resolve(BoundOrigin origin)
         {
             if (origin.Kind == OriginKind.Intersection)
@@ -632,9 +634,9 @@ public sealed partial class Binding
             return this.OperandAt(origin, operand || (covariant && binding.PositionValue(origin, position.Every, body).Exact) ? position.Every : covariant ? default : position);
         }
 
-        // `origin`, an operand of a meet (a region Resolve reads as one, MeetAt's limits aside, or a region's value), read for a region at
-        // `position` as ResolveAt reads a whole Origin, but as PositionValue's Value where its values differ, never the limit at its own
-        // position: an operand's variation alone is not the slot's, the meet's is (R7-M251, R7-M254; PLAN G1801).
+        // `origin` read at `position` (PositionValue): a region of the body as its value there, each region that value names read at the same
+        // position in turn, itself where no case gives it one, or the located limit at the region whose own read Differs (RegionLimit; DECISIONS
+        // R7-M251); a meet as its operands'. A value names no region whose value names it back, so the reads end.
         internal BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position)
         {
             if (origin.Kind == OriginKind.Intersection)
@@ -651,30 +653,6 @@ public sealed partial class Binding
             var (value, _, differs) = binding.PositionValue(origin, position, body);
             return differs ? binding.RegionLimit(origin) : value is null ? origin : this.OperandAt(value, position);
         }
-
-        // `origin`, a region `meet` names as an operand: the meet is those slots' Origin, judged case by case at its own occurrences
-        // (PositionValue over the meet; K's (a) within O-656 (A), PLAN G1801 (14), DECISIONS R7-M254). Where its values provably differ,
-        // the region whose own values differ there is the located limit (RegionLimit: once per binder); a fixed operand, or a region whose
-        // values agree there, records nothing (null). A differing meet has a differing region operand: one that passes OneValueAbove passes
-        // it against the meet's smaller value too. A meet one Origin there gives that Origin through its operands' values (the case with
-        // every borrow has every entry, so an operand's case-free value gives the meet's exact one), but only under that case's premises:
-        // OneValueAbove proves an absent entry at its own condition, so a meet exact through one borrow case's premise publishes, through a
-        // meet-only region's case-free value (OperandAt), an entry no premise proves in the other cases, where no one meet of a place of a
-        // part's Origin holds all its keys (tw-meet-2case, two such meets in one signature; one meet is read at its place, At). A region's
-        // one published Origin also serves its whole group and each meet group: where such a meet records nothing, ResolveAt publishes the
-        // region at its whole group's exact value at another weakest case, which the meet reads in the cases where that premise does not
-        // hold (tw-meet-prem-w). At's OneOrigin makes such a place the located limit where no one Origin serves its groups or a group there
-        // is not Exact, and publishes a group's value where one serves and every group there is Exact (R7-M276, O-676 (b); PLAN G1819).
-        // Judged is whether the meet is read case by case there (Exact or Differs); a meet left to dev's reading (a covariant one, Many, no
-        // answer) is not, and a region in one reads as an operand at every occurrence (OperandAt over Every, dev's reading), since its one
-        // published Origin also serves that meet: its whole group's exact value would be its value there in cases its whole occurrences
-        // never read (tw-m-covx).
-
-        // `origin`, a region of the body that is a slot's whole Origin, read at `position`: its value there, or the located limit where its
-        // values provably differ (PositionValue's Differs, RegionLimit; DECISIONS R7-M251), so the limit is at the region whose own read
-        // differs; an Exact value as it is (read in turn already, PositionValue's ValueAt; DECISIONS R7-M265), a region variable's dev
-        // reading as operands (OperandAt: dev's case-free value can name a region whose values the slot never reads, recheck-r4 C1), and
-        // a call's open region's sources' meet as it is (dev's in-turn reading).
     }
 
     private readonly struct WithOneImage(LocalResultReading reading, BoundOrigin region, BoundOrigin one) : IOriginImage
