@@ -89,6 +89,10 @@ public sealed partial class Binding
         return node;
     }
 
+    // Where `row` is judged: at its use, but for one at a written Function Type or a literal, which is its inputs' (ClauseObligationPart):
+    // where that one stands, outside the premises that its own inputs give (SPEC 15.6.1).
+    private static Koto JudgedAt(in BindingObligation row) => row.Use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? row.Use.Parent! : row.Use;
+
     // Whether a request is made in a Callable comparison, whose required signatures' premises it assumes (ExtractOriginPremises).
     private static bool InComparison(in CallableInstance comparison) => comparison.Expected is not null || comparison.Outer is not null;
 

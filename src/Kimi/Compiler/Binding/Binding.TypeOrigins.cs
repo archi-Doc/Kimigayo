@@ -443,12 +443,13 @@ public sealed partial class Binding
         this.AddObligation(row);
     }
 
-    // SPEC 15.3.4 (PLAN G974): whether `row`, formed in a body at a node of a nested signature (its result's layer or a clause of its
-    // result's Type), is proven by the premises there, the signature's own well-formed inputs among them: it then holds for every choice of
-    // its per-call Origins and is no relation of the body, whose judge (A5) does not read those inputs, premises of that signature alone.
+    // SPEC 15.3.4 (PLAN G974): whether `row`, formed in a body and judged in a nested signature (its result's layer or a clause of its
+    // result's Type; a domain among its inputs is judged outside it, JudgedAt), is proven by the premises there, the signature's own
+    // well-formed inputs among them: it then holds for every choice of its per-call Origins and is no relation of the body, whose judge
+    // (A5) does not read those inputs, premises of that signature alone.
     // The row's ends and the premises are read as the body reads them, a `let` region as its value (BodyOwner, PremiseNode).
     private bool ProvenBySignature(in BindingObligation row)
-        => this.formingBody.IsBody && PremiseSignature(row.Use) is { } signature && !ReferenceEquals(signature, this.BodyRoot(this.formingBody)) &&
+        => this.formingBody.IsBody && PremiseSignature(JudgedAt(row)) is { } signature && !ReferenceEquals(signature, this.BodyRoot(this.formingBody)) &&
             this.PublishedPremise(row, row.Longer!, row.Shorter!);
 
     // SPEC 15.2.3, 15.3.7 (PLAN G2264): whether the relation of the atom of `projection` (OwnedOrigin) to `outer` has only ends fixed in

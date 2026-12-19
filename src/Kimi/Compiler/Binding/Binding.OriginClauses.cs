@@ -547,11 +547,10 @@ public sealed partial class Binding
         this.obligations.RemoveRange(remaining, this.obligations.Count - remaining);
     }
 
-    // Whether the published premises at the row's use entail its relation, both ways for an equality. A row at a written Function Type or
-    // a literal is its inputs' (ClauseObligationPart), judged where it stands, outside the premises that its own inputs give (SPEC 15.6.1).
+    // Whether the published premises where the row is judged entail its relation, both ways for an equality.
     private bool PublishedPremise(BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
     {
-        var use = row.Use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? row.Use.Parent! : row.Use;
+        var use = JudgedAt(row);
         return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, default(CallableInstance), row.Condition) &&
             (!row.Equality || this.ProvesOriginOutlives(shorter, longer, use, this.formingBody, default(CallableInstance), row.Condition));
     }
