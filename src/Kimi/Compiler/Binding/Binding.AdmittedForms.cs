@@ -37,11 +37,14 @@ public sealed partial class Binding
         return apart;
     }
 
-    // Whether the closed Contract proven of an abstract Type excludes a known one, which does not conform to it (SPEC 8.7.5).
+    // Whether the closed Contract proven of an abstract Type excludes a known one, which does not conform to it (SPEC 8.7.5). At an erased callee one
+    // that admits `u8` excludes none: the `ref/u8` that its implementation gives may view the bytes of any storage (5.2.2, 15.6.4; the owner's O-972
+    // (A1)). PLAN G562, which counts a view of bytes at every callee, ends this clause.
     private bool Excludes(BoundType open, BoundType known, BindingScope? premises)
     {
         var scope = premises ?? (open.AtomRoot ?? open).Symbol!.Scope;
         return open.IsAbstractType && this.ProvenClosedContract(open, scope, QuerySite.Nested) is { } closed &&
-            this.ClosedContractProof(known, closed, scope, QuerySite.Nested) == ConstraintProof.Refuted;
+            this.ClosedContractProof(known, closed, scope, QuerySite.Nested) == ConstraintProof.Refuted &&
+            !(this.retentionErased && this.ClosedContractProof(BoundType.U8, closed, scope, QuerySite.Nested) == ConstraintProof.Proven);
     }
 }
