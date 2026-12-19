@@ -3029,10 +3029,10 @@ public sealed partial class RetentionTest
         => Assert.Equal(expected, string.Join(" | ", Calls(Bind(source), callee)));
 
     // The same at a call: a Closure capturing the caller's T by move and passed by value, with a writer through `uniq/T` handed, keeps the
-    // child in what the captured T hides; without the writer nothing. The body cannot turn an opaque C into `uniq/T` or E (SPEC 8.2.3), but a
-    // function that it calls may (8.13.2, the owner's O-926 (K); DECISIONS R7-M<g2648>), so set may write through what is made of c, and c's
-    // storage then holds what a read through it gives (`0 Content`, its own already); set's own entry is of a common Function Type, Owned
-    // (15.6.4's hidden-environment sentence; design-t 14.1 F2).
+    // child in what the captured T hides; without the writer nothing. SPEC 15.6.4 reads set's signature as this call instantiates it, so set may write
+    // through what is made of c, and c's storage then holds what a read through it gives (`0 Content`, its own already): the body cannot turn
+    // an opaque C into `uniq/T` or E (8.2.3), but a function that it calls may (8.13.2, the owner's O-926 (K); DECISIONS R7-M480). set's own
+    // entry is of a common Function Type, Owned (15.6.4's hidden-environment sentence; design-t 14.1 F2).
     [Fact]
     public void ACapturedAbstractPartHidesStorageTheCallMayWrite()
     {

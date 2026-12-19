@@ -553,7 +553,7 @@ public sealed partial class Binding
         return reads;
     }
 
-    // SPEC 15.6.4 ("applied to that callable's instantiated signature"; DECISIONS R7-M<g2648>): the same at a place that the callee declares as a
+    // SPEC 15.6.4 ("applied to that callable's instantiated signature"; DECISIONS R7-M480): the same at a place that the callee declares as a
     // borrow, by the Types as this call binds them (`place`: the bound part beside the declared one, Other). The body is checked once and does with
     // its Types what Standing says, but a function that it calls may have a specialization that knows an open part (SPEC 8.13.2, the owner's
     // O-926 (K), O-981 (1)), so the place can hold what a result of that Type at that Origin could: each part of the value as what reading it
@@ -847,7 +847,7 @@ public sealed partial class Binding
 
         var hides = place is null || storage == AbstractStorage || Abstract(place);
         var position = hides ? default : new StatedPart(bound ?? place!, 0, place, StatedPlace.None, Lends: false);
-        var asked = this.retentionBinds && !hides && this.Unfilled(environment, position, null);
+        var asked = this.retentionBinds && !hides && output == CallRetention.ResultOutput && this.Unfilled(environment, position, null); // A written storage's old value fills it.
         for (var x = inputs; x < this.retentionValues.Count; x++)
         {
             var declared = this.retentionValues[x].Declared;
