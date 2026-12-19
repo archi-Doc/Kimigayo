@@ -171,7 +171,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("projPlainArgOk", "")]
     [InlineData("projRawArgFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("projRawArgRawFnBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-h)
-    [InlineData("projRawArgCopyFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
+    [InlineData("projRawArgCopyFnBad", "")] // V by SPEC 3.5 and 15.6.4 route 2 (nothing is written behind a Copy part, and `other` is passed by value), PLAN G2560
     [InlineData("projPlainArgFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     public void AWriterOfWhatAPartHidesKeepsTheArgumentThere(string row, string expected)
         => Assert.Equal(expected, Records(HiddenWritableRows[row] + "public func main() => ()\n"));

@@ -446,6 +446,11 @@ public sealed partial class Binding
     // SPEC 15.6.4 (o757 2c-R; PLAN G2278): `types` is the call's substitution where a retention reads a callee's own scopes (Retains,
     // RetainsErased), null where the scopes are read as written: each fact's Types are instantiated as the callee's inputs are (TyCtxt.Apply,
     // its own Origins kept), and an abstract side's atom by what its image stores (OwnedAtomNode), so the edges are the ones its body assumes.
+    // The two images of an identity are one Type there (SPEC 8.2.3; PLAN G2515), so read in the instantiated view (RetentionForm), as the
+    // contract's own Types are, they have equal Origins at each same place (ConformanceArguments), which the meets of what each side stores
+    // do not say: `T is (X, ref/i32 during a)` at `(Y, ref/i32 during c)` makes a and c one. The meets stay: they name the atoms of the
+    // images as substituted, from which the law of an unresolved projection goes on (AddFormPremises). Equal Origins say what a position
+    // may keep, never that its value is an argument's, so these equalities are of rule Associated and tie nothing (TieLeavesOut).
     private void AddConstraintPremises(OriginPremiseEnvironment environment, Koto? from, Subst? types, BindingScope? within = null)
     {
         if (from is null || environment.Instance is not null)
@@ -488,6 +493,10 @@ public sealed partial class Binding
             {
                 this.IdentityPremises(environment, fact.Subject!, fact.RequiredType!, from, types);
                 this.IdentityPremises(environment, fact.RequiredType!, fact.Subject!, from, types);
+                if (types is not null && this.Instantiated(fact.Subject!, types) is { } subject && this.Instantiated(fact.RequiredType!, types) is { } required)
+                {
+                    this.ConformanceArguments(environment, this.RetentionForm(subject), this.RetentionForm(required), OriginPremiseRule.Associated);
+                }
             }
         }
     }
