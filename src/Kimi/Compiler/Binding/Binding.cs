@@ -316,6 +316,7 @@ public sealed partial class Binding
         this.BindBodyFunctionConstraints();
         this.BindLaterHeaders(BodyRank);
         this.laterHeaders.Clear();
+        this.StateDomains(); // SPEC 8.5.4 (PLAN G2498): before any comparison, inheritance or body reads a signature's relations.
         this.ValidateInlineLayouts();
         this.ValidateLibraryImports(); // Reads the C-layout fact and the prepared storage (SPEC 22.6).
         this.ValidateSignatures();

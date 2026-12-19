@@ -571,7 +571,7 @@ public sealed partial class Binding
                 var (from, count, cut) = this.Parts(declared);
                 for (var p = from; p < from + count; p++)
                 {
-                    var (part, reads) = this.retentionPartList[p];
+                    var (part, reads, _, _, _) = this.retentionPartList[p];
                     known[i] |= !this.Identical(part, hidden, this.retentionViews.Kept) ? RetentionKind.None
                         : reads == 0 ? RetentionKind.Value : reads == 1 ? RetentionKind.Content : RetentionKind.Chain;
                 }
@@ -1169,9 +1169,10 @@ public sealed partial class Binding
         return members;
     }
 
-    // What the untie test leaves out (Reaches; SPEC 15.6 Holders, 15.6.4): the relations that a Type's well-formedness gives. They say what a
+    // What the untie test leaves out (Reaches; SPEC 15.6 Holders, 15.6.4): the relations that a Type's well-formedness gives, a domain's
+    // (OriginPremiseRule.Domain) among them, and the equal Origins of one Type read by its identity (Associated; PLAN G2515). They say what a
     // position may keep (the other closures follow them), never that its value is an argument's, which alone ties it.
-    private static OriginPremiseRules TieLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Associated);
+    private static OriginPremiseRules TieLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Associated).With(OriginPremiseRule.Domain);
 
     // The nodes the premise closure from a node reaches without the edges of `excluded`, once per computation and rule (OriginPremiseClosure.Close's
     // work, OriginProofMetrics measured; SPEC 15.6.4, PLAN G2301): the Own closure leaves out OriginPremiseRule.Handed, the relations of the

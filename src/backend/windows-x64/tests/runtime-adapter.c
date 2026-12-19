@@ -6,9 +6,10 @@ __declspec(dllimport) void ExitProcess(u32);
 int test_mode;
 static u32 stdout_count, stderr_count, writes, handles, allocs, frees, errors;
 static char stdout_bytes[64], stderr_bytes[1024];
-// The pages the fake VirtualAlloc gives: one 1 MiB region for the allocator's small blocks and mode 17's large run (1,048,576 bytes
-// and the 16-byte header, rounded up to 257 pages, above the allocator's spare bound, so its release reaches VirtualFree).
-static __declspec(align(4096)) char region_bytes[1 << 20], large_bytes[1052672];
+// The pages the fake VirtualAlloc gives: the allocator's first small block takes 64 KiB for the thread records, then one 1 MiB Region;
+// mode 17's large run (1,048,576 bytes and the 16-byte header, rounded up to 257 pages, above the allocator's spare bound, so its
+// release reaches VirtualFree).
+static __declspec(align(4096)) char record_bytes[1 << 16], region_bytes[1 << 20], large_bytes[1052672];
 static int contains(const char* bytes, u32 count, const char* text) {
     for (u32 i = 0; i < count; i++) {
         u32 j = 0;
@@ -27,9 +28,10 @@ void test_layout(u64 size, u64 alignment, u64 length_offset, u64 release_offset)
 }
 void* test_VirtualAlloc(void* address, u64 size, u32 type, u32 protect) {
     require(address == 0 && type == 12288 && protect == 4);
-    require((size == sizeof(region_bytes) && allocs == 0) || (size == sizeof(large_bytes) && test_mode == 17));
+    require((size == sizeof(record_bytes) && allocs == 0) || (size == sizeof(region_bytes) && allocs == 1) ||
+            (size == sizeof(large_bytes) && test_mode == 17));
     allocs++;
-    return test_mode == 15 ? (void*)0 : size == sizeof(large_bytes) ? large_bytes : region_bytes;
+    return test_mode == 15 ? (void*)0 : size == sizeof(large_bytes) ? large_bytes : size == sizeof(record_bytes) ? record_bytes : region_bytes;
 }
 int test_VirtualFree(void* address, u64 size, u32 type) {
     require(address == large_bytes && size == 0 && type == 32768);
@@ -100,10 +102,10 @@ __declspec(noreturn) void test_ExitProcess(u32 code) {
     if (test_mode >= 8 && test_mode <= 11) require(handles == 0);
     if (test_mode == 12) require(writes == 2);
     if (test_mode == 0 || test_mode == 1 || test_mode == 13 || test_mode == 20 || test_mode == 21) require(allocs == 0 && frees == 0);
-    // A small block's release keeps it on its class's list: one region, no page released.
-    if (test_mode == 14 || test_mode == 22 || test_mode == 24) require(allocs == 1 && frees == 0);
+    // A small block's release keeps it in the thread's cache: the records' pages and one Region, no page released.
+    if (test_mode == 14 || test_mode == 22 || test_mode == 24) require(allocs == 2 && frees == 0);
     if (test_mode == 17) require(allocs == 1 && frees == 1);
-    if (test_mode == 26) require(stdout_count == 13 && allocs == 1 && frees == 0);
+    if (test_mode == 26) require(stdout_count == 13 && allocs == 2 && frees == 0);
     ExitProcess(0);
     __builtin_unreachable();
 }

@@ -39,7 +39,8 @@ internal sealed partial class MirBorrows
         (this.program, this.body, this.view, this.views) = (program, body, view, moves.ViewDependent ? 1UL << (int)view : all);
         this.mixedKnown = false;
         this.sets.Clear();
-        (this.loanBase, this.writableSet) = (Markers + body.Locals.Length, this.sets.Add(0, Writable));
+        this.Inputs(); // The θ block's size (MirBorrows.Inputs).
+        (this.loanBase, this.writableSet) = (Markers + body.Locals.Length + this.carried, this.sets.Add(0, Writable));
         (this.escapedSet, this.readEscapedSet) = (this.sets.Add(this.writableSet, Escaped), this.sets.Add(0, Escaped));
         this.unformedSet = this.sets.Add(0, Unformed);
         this.builtSet = this.sets.Add(0, Built);
@@ -102,7 +103,8 @@ internal sealed partial class MirBorrows
             if (this.slots[i] >= 0)
             {
                 var writable = this.ReachesWritable(cases.KnownType(this.body.Locals[i].Type));
-                state[this.slots[i]] = State(writable ? this.escapedSet : this.readEscapedSet, 0);
+                var entry = writable ? this.escapedSet : this.readEscapedSet;
+                state[this.slots[i]] = State(this.MarkerOf(i) == Marker.Input ? this.sets.Add(entry, Markers + i) : entry, 0); // ι (MirBorrows.Inputs).
             }
         }
     }

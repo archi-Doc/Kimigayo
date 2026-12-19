@@ -155,22 +155,21 @@ internal sealed class StorageRetention(RetentionKind[] kinds, (int Input, BoundO
     /// <summary>Whether this storage may hold an input, by any kind or under a condition.</summary>
     /// <param name="input">The input slot.</param>
     /// <returns>Whether a row names it.</returns>
-    internal bool Holds(int input)
-    {
-        if ((uint)input < (uint)this.kinds.Length && this.kinds[input] != RetentionKind.None)
-        {
-            return true;
-        }
+    internal bool Holds(int input) => this.At(input) is not (RetentionKind.None, false);
 
+    /// <summary>How this storage holds an input: its unconditioned kinds (<see cref="Kinds"/>), and whether a pair row names it, under whose
+    /// condition alone it is Value.</summary>
+    /// <param name="input">The input slot.</param>
+    /// <returns>The kinds and whether a pair names the input.</returns>
+    internal (RetentionKind Kinds, bool Paired) At(int input)
+    {
+        var paired = false;
         foreach (var pair in this.pairs)
         {
-            if (pair.Input == input)
-            {
-                return true;
-            }
+            paired |= pair.Input == input;
         }
 
-        return false;
+        return ((uint)input < (uint)this.kinds.Length ? this.kinds[input] : RetentionKind.None, paired);
     }
 
     /// <summary>Whether another storage's record has the same rows (<see cref="CallRetention.Same"/>).</summary>
@@ -388,6 +387,30 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
         }
 
         return true;
+    }
+
+    /// <summary>How an output holds an input: the result's record, or the Own and All rows of the write at the output, as
+    /// <see cref="Keeps"/> reads them, joined; nothing where the call writes none. The Limit is read by no caller.</summary>
+    /// <param name="input">The input slot.</param>
+    /// <param name="output"><see cref="ResultOutput"/> or the written input's slot.</param>
+    /// <returns>The unconditioned kinds, and whether a pair row names the input there.</returns>
+    internal (RetentionKind Kinds, bool Paired) At(int input, int output)
+    {
+        if (output == ResultOutput)
+        {
+            return this.Result.At(input);
+        }
+
+        foreach (var written in this.Writes)
+        {
+            if (written.Output == output)
+            {
+                var (own, all) = (written.Own.At(input), written.All.At(input));
+                return (own.Kinds | all.Kinds, own.Paired || all.Paired);
+            }
+        }
+
+        return (RetentionKind.None, false);
     }
 
     /// <summary>This record with a row-less call receiver input at 0, every input one slot later (SPEC 8.10, 15.6.4; design-t 13.2): the
