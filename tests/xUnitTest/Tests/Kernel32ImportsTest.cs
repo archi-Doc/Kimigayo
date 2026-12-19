@@ -258,7 +258,7 @@ public sealed class Kernel32ImportsTest
     {
         var runtime = LlvmModuleText.Frame(TargetProfile.Find(row)!).Runtime;
         var allocate = Definition(runtime, RuntimeAbi.HeapAllocate.GetDefinition(exported: false));
-        Assert.StartsWith("entry:\n" + calls + "  %size = add i64 %bytes, 16\n", allocate, StringComparison.Ordinal);
+        Assert.StartsWith("entry:\n" + calls + "  %is_small = icmp ule i64 %bytes, 1008\n", allocate, StringComparison.Ordinal);
         if (calls.Length == 0)
         {
             Assert.DoesNotContain("@" + RuntimeAbi.PlatformIdle.Name, runtime, StringComparison.Ordinal);

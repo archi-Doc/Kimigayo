@@ -37,6 +37,10 @@ internal sealed partial class GeneratedIr
     /// signatures with generated functions): the generated functions, the imports and the intrinsics, which a signature selects.</summary>
     public IEnumerable<IrFunction> Program => this.Functions.Where(x => !this.runtime.Contains(x));
 
+    /// <summary>Gets the instructions of <see cref="Program"/>, which a requirement on generated code reads: the runtime text has its own
+    /// arithmetic, accesses and assumptions (its allocator's, DECISIONS T-M72).</summary>
+    public IEnumerable<IrValue> Instructions => this.Program.SelectMany(static x => x.Instructions);
+
     /// <summary>Gets the startup body: the function <c>__kimi_start</c> calls first.</summary>
     public IrFunction Startup => Assert.IsType<IrFunction>(this.Function("__kimi_start").Instructions.First(static x => x.Opcode == "call").Callee);
 
@@ -113,6 +117,10 @@ internal sealed partial class GeneratedIr
 
         Assert.DoesNotContain(this.metadata, static x => x.Contains("llvm.loop.mustprogress", StringComparison.Ordinal));
     }
+
+    /// <summary>Asserts that no instruction of the generated functions claims <c>nsw</c>, <c>nuw</c> or <c>inbounds</c>, premises the
+    /// language does not guarantee (IMPL Appendix A).</summary>
+    public void AssertNoArithmeticClaim() => Assert.DoesNotContain(this.Instructions, static x => Regex.IsMatch(x.Shape, @"\b(nsw|nuw|inbounds)\b"));
 
     private static bool IsTerminationClaim(string attribute) => attribute is "mustprogress" or "willreturn";
 
@@ -250,6 +258,11 @@ internal sealed partial class GeneratedIr
         {
             function.Blocks.Add(this.blocks['%' + label.Groups[1].Value] = new(label.Groups[1].Value));
             return;
+        }
+
+        if (function.Blocks.Count == 0 && this.runtime.Contains(function))
+        {
+            function.Blocks.Add(new(string.Empty)); // A runtime template's unlabeled entry block (the allocator's, HeapRuntime.ll.in).
         }
 
         Assert.True(function.Blocks.Count != 0, "Code generation labels every block: " + line);

@@ -412,7 +412,7 @@ public sealed partial class Binding
     // SPEC 15.3.7, 15.6.1 (RR-1 c2 design 1.2, 2.2 step 4): what the implementation `actual`, under its comparison's solution, owes once its
     // members fit (RelationWalk.FunctionFits), in this order: each input's well-formedness, the binder's declared clauses, the result's. A
     // definition's contract owes each input where its solve replaced an Origin of the required input (OweInput), its declared clauses
-    // (OweClauses) and its result premises (OweResult); a Function Type's owes its parts' own well-formedness (OweSignature). The first
+    // (OweClauses), for a conformance the Types its where clause names, and its result premises (OweResult); a Function Type's owes its parts' own well-formedness (OweSignature). The first
     // failure, default where every row is proven.
     private ComparisonFailure Owe(in ComparedContract implementation, BoundType actual, in CallableInstance comparison, Koto use)
     {
@@ -438,6 +438,23 @@ public sealed partial class Binding
                 clause.Shorter,
                 clause.Equality,
                 comparison) { Clause = clause.Syntax };
+        }
+
+        // SPEC 8.6.3 (Constraints), 15.3.7, 15.6.1 (PLAN G2485): a conformance's premises prove the Types that its implementation's own where clause
+        // names (WhereType) well formed, which its body assumes (AddWherePremises); a call and a Function Item prove them where they are made
+        // (RequireWhereTypes).
+        if (implementation.Conforming is not null && this.scopes.GetValueOrDefault(function)?.Constraints is { } clauses)
+        {
+            var substitution = SubstitutionOf(function, implementation.Declaring, implementation.Pairs.Types, implementation.Pairs.Lengths, implementation.Origins, implementation.Inputs!);
+            foreach (var fact in clauses.DirectFacts)
+            {
+                if (WhereType(fact) is { } type && this.Substitute(type, substitution) is { } named &&
+                    this.Owed(ComparisonFailureKind.WhereType, this.FirstUnproven(new(this, named, default, named, null, null, WellFormedSubject.Input, null, use, comparison), use, comparison), use, comparison) is
+                    { Kind: not ComparisonFailureKind.None } unproven)
+                {
+                    return unproven;
+                }
+            }
         }
 
         return this.OweResult(function, implementation.Pairs, actual.Components[1], use, implementation.Conforming is { } conforming ? comparison with { Conforming = conforming } : comparison);

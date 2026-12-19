@@ -1,7 +1,7 @@
 ; none-x64-v1 platform layer of a freestanding x86-64 program booted by Limine (IMPL 21.6; the Tatara plan's decisions 30
 ; and 31): Limine's base-revision tag and its higher-half direct map and memory map requests (base revision 6, Limine's PROTOCOL.md at
 ; limine-protocol c5a7f597a, implemented by Limine v11.2.1), the boot that passes their answers to the program's platform, the calling
-; thread's identity, which the allocator that replaces HeapRuntime.ll.in will call, and the routines through which the common runtime
+; thread's identity, which the allocator calls, and the routines through which the common runtime
 ; (Runtime.ll.in) writes and exits, its allocator (HeapRuntime.ll.in) maps and releases pages and Kimi.Time reads the clock, each over
 ; the program's platform member through its adapter (__kimi_platform_member_<member>, which ModuleCodegen's frame defines). A routine
 ; calls its adapter and maps the result. The flag is tested where SPEC 22.4.5 paragraph 3
@@ -109,8 +109,9 @@ entry:
 }
 
 ; The platform's mapPages: a run below the unmapped bound or not 4,096-aligned is refused as null, so no heap block lies below the
-; bound and every run is page-aligned. It is reached only from the allocator's allocation (__kimi_heap_allocate, and its
-; __kimi_heap_take_run), after its allocation calls, so it has no test of its own.
+; bound and every run is page-aligned. It is reached only from the allocator's allocation (__kimi_heap_allocate), after its
+; allocation calls (a release's spill maps pages only for a thread without a record, and the one thread has one once it allocated), so
+; it has no test of its own.
 {{__kimi_pages}}
 entry:
   %run = call ptr @__kimi_platform_member_mapPages(i64 %bytes)

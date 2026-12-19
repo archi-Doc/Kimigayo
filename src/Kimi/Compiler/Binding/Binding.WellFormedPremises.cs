@@ -311,7 +311,11 @@ public sealed partial class Binding
                 argument = null;
             }
 
-            var clauses = this.TypeClauses(type, argument, out var covered);
+            // SPEC 8.5.4 (PLAN G2498): the domain of a projection that a declaration's pattern writes is that declaration's own relation
+            // (StateDomains), which its use owes with its clauses; a solve reads it in both.
+            var covered = false;
+            var clauses = pattern is { Kind: BoundTypeKind.AssociatedProjection } && this.pairs.Binder is not null && this.subject != WellFormedSubject.Bounds
+                ? default : this.TypeClauses(type, argument, out covered);
             this.Push(new(pattern, type, argument, Stored: false) { Projection = projection, Clauses = clauses, PatternClauses = clauses.Declaration is null || pattern is null ? default : ClausesOf(pattern), Variance = variance, ByBinding = byBinding, Covered = covered });
         }
 

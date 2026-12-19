@@ -69,6 +69,13 @@ public sealed partial class Binding
         }
     }
 
+    // What SPEC 15.5's closures leave out: the relations of the callables a contract hands its body (as the Own closure does), and the domains
+    // (OriginPremiseRule.Domain): a relation that an exclusive lender lasts by excuses a position even where the lender's storage holds no
+    // Place of the layer's Type (PLAN G2490), so a domain reaches the fact only by a Type that applies it outside every nested signature, as
+    // before it was a relation (PLAN G2498, G2485). Temporary: Domain leaves this set when G2431 lands (its lender fit reads the Origins, so a
+    // written clause excuses no such lender, `ms-lk-x`), and a domain is then read here as a clause is (g2485 `lv-dom-v`, refused until then).
+    private static OriginPremiseRules LendingLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Handed).With(OriginPremiseRule.Domain);
+
     // SPEC 15.5's lending position (the census's one predicate): an exclusive layer (reads Exclusive) that the output gives write access to
     // (StorageAt.NoAccess false), naming an Origin.
     private static bool Lending(int node, PositionReads reads, bool noAccess) => reads == PositionReads.Exclusive && !noAccess && node >= 0;
@@ -138,7 +145,7 @@ public sealed partial class Binding
             Array.Clear(retained, 0, inputs.Length);
             foreach (var (_, node, _, _, _) in this.storageTargets)
             {
-                foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed)))
+                foreach (var reached in this.Closure(environment, node, LendingLeavesOut))
                 {
                     for (var occurrence = reached < first.Length ? first[reached] : -1; occurrence >= 0; occurrence = next[occurrence])
                     {
@@ -157,7 +164,7 @@ public sealed partial class Binding
                 }
 
                 var marks = Reused(ref this.retentionMarks, environment.Closure.NodeCount + 1);
-                var stamp = this.Mark(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed), marks);
+                var stamp = this.Mark(environment, node, LendingLeavesOut, marks);
                 this.PositionRows(environment, callee, output, type!, signature, marks, stamp, retained);
             }
         }

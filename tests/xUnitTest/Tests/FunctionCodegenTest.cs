@@ -686,7 +686,7 @@ public sealed partial class FunctionCodegenTest
     public void CheckedArithmeticAbortsAtItsOperator(string source, string expression, string intrinsic, string arguments)
     {
         var (ir, text) = Parse(source);
-        var call = Assert.Single(ir.Functions.SelectMany(static x => x.Instructions), x => x.Callee == ir.Function(intrinsic));
+        var call = Assert.Single(ir.Instructions, x => x.Callee == ir.Function(intrinsic));
         var f = Assert.Single(ir.Functions, x => x.Instructions.Contains(call));
         var type = arguments.Split(' ')[0];
         Assert.Equal($"call {{ {type}, i1 }} @({arguments})", call.Shape);
@@ -697,7 +697,7 @@ public sealed partial class FunctionCodegenTest
         AssertAbort(ir, text, block.Successors[0], AbortReasons.IntegerOverflow, source, expression);
         var value = Assert.Single(f.Instructions, x => x.Shape == $"extractvalue {{ {type}, i1 }} %, 0");
         Assert.Contains(block.Successors[1].Instructions, x => x.Opcode == "store" && x.Operands[0] == value);
-        Assert.DoesNotMatch(@"\b(nsw|nuw)\b", text);
+        ir.AssertNoArithmeticClaim();
         Assert.Equal(type == "i128", text.Contains(LlvmModuleText.WideOverflowDeclarations, StringComparison.Ordinal));
     }
 
@@ -718,7 +718,7 @@ public sealed partial class FunctionCodegenTest
     public void DivisionAndShiftChecksAbortBeforeTheirInstruction(string source, string instruction, string divisor, string condition, int reason)
     {
         var (ir, text) = Parse(source);
-        var operation = Assert.Single(Internal(ir).SelectMany(static x => x.Instructions), x => x.Shape == instruction);
+        var operation = Assert.Single(ir.Instructions, x => x.Shape == instruction);
         var f = Assert.Single(ir.Functions, x => x.Instructions.Contains(operation));
         var check = Assert.Single(f.Blocks, x => x.Successors.Count == 2 && x.Successors[1].Instructions.Contains(operation));
         var abort = AssertAbort(ir, text, check.Successors[0], reason, source, source[(source.IndexOf("=> ", StringComparison.Ordinal) + 3)..]);
@@ -735,7 +735,7 @@ public sealed partial class FunctionCodegenTest
             Assert.Equal(("select i1 %, i32 %, i32 %", "sub i32 0, %"), (wrapped.Shape, wrapped.Operands[1].Shape)); // MIN / -1 is MIN.
         }
 
-        Assert.DoesNotMatch(@"\b(nsw|nuw)\b", text);
+        ir.AssertNoArithmeticClaim();
     }
 
     // IMPL 21.3.3: a Proven operation writes no check, and a wrapping integer operation (SPEC 3.1.1), a bitwise operation and a
@@ -780,7 +780,7 @@ public sealed partial class FunctionCodegenTest
     [InlineData("func f(a: f32, b: f32) -> bool => a >= b", "internal i1 (float, float)", "fcmp oge float %, %")]
     public void UncheckedOperatorsAreOneInstruction(string source, string signature, string shape)
     {
-        var (ir, text) = Parse(source);
+        var ir = Parse(source).Ir;
         var f = ir.Single(signature);
         var operation = Assert.Single(f.Instructions, x => x.Shape == shape);
         Assert.DoesNotContain(f.Instructions, x => x.Callee == ir.Function("__kimi_abort"));
@@ -790,7 +790,7 @@ public sealed partial class FunctionCodegenTest
             Assert.Contains(f.Instructions, x => x.Shape == "zext i1 % to i8" && x.Operands[0] == operation); // I10: bool is stored as i8.
         }
 
-        Assert.DoesNotMatch(@"\b(nsw|nuw)\b", text);
+        ir.AssertNoArithmeticClaim();
     }
 
     // The conversion rows (R5 C1b; DECISIONS R5-M80; SPEC 13.5.4, 5.4-5.5, IMPL 21.3.3): a conversion that cannot fail (a wrapping, an
@@ -949,7 +949,7 @@ public sealed partial class FunctionCodegenTest
     public void AnIndexChecksItsPositionAgainstTheLength(string source, string condition, string scale, bool handle)
     {
         var (ir, text) = Parse(source);
-        var f = Assert.Single(ir.Functions, x => x.Instructions.Any(y => y.Shape == condition));
+        var f = Assert.Single(ir.Program, x => x.Instructions.Any(y => y.Shape == condition));
         var compare = Assert.Single(f.Instructions, x => x.Shape == condition);
         var check = Assert.Single(f.Blocks, x => x.Instructions.Contains(compare));
         Assert.Equal(("br i1 %, label %, label %", compare), (check.Terminator.Shape, Assert.Single(check.Terminator.Operands)));
@@ -963,7 +963,7 @@ public sealed partial class FunctionCodegenTest
             Assert.Equal(("load ptr, ptr %, align 8", length.Operands[0].Operands[0]), (element.Operands[0].Shape, element.Operands[0].Operands[0]));
         }
 
-        Assert.DoesNotContain("inbounds", text);
+        ir.AssertNoArithmeticClaim();
     }
 
     // SPEC 4.3.3 (DECISIONS R4-M81): a Fill stores its one value at each element by one counted i64 loop over its instance's closed
@@ -1152,18 +1152,18 @@ public sealed partial class FunctionCodegenTest
         "store i32 %, ptr %, align 4")]
     public void ACallPassesEachArgumentByItsParameter(string source, string callee, string call, string? result)
     {
-        var (ir, text) = Parse(source);
+        var ir = Parse(source).Ir;
         var definition = Assert.Single(
             ir.Program,
             x => x.Signature == callee && !x.Instructions.Any(y => y.Opcode == "call" && y.Callee is { } c && c.Signature == callee));
-        var site = Assert.Single(ir.Functions.SelectMany(static x => x.Instructions), x => x.Opcode == "call" && x.Callee == definition);
+        var site = Assert.Single(ir.Instructions, x => x.Opcode == "call" && x.Callee == definition);
         Assert.Equal(call, site.Shape);
         if (result is not null)
         {
-            Assert.Contains(ir.Functions.SelectMany(static x => x.Instructions), x => x.Shape == result && x.Operands.Contains(site));
+            Assert.Contains(ir.Instructions, x => x.Shape == result && x.Operands.Contains(site));
         }
 
-        Assert.DoesNotContain("inbounds", text, StringComparison.Ordinal);
+        ir.AssertNoArithmeticClaim();
     }
 
     // SPEC 8.6.3-8.6.4 (DECISIONS R5-M93): a requirement call calls the witness the collector targets at it, under the witness's own
@@ -1244,7 +1244,7 @@ public sealed partial class FunctionCodegenTest
     public void AResultSlotIsNeverAnArgumentsPointer(string source)
     {
         var ir = Parse(source).Ir;
-        var calls = ir.Functions.SelectMany(static x => x.Instructions)
+        var calls = ir.Instructions
             .Where(static x => x.Opcode == "call" && x.Shape.StartsWith("call void @(ptr %, ptr %", StringComparison.Ordinal)).ToArray();
         Assert.NotEmpty(calls);
         Assert.All(calls, static x => Assert.DoesNotContain(x.Operands[0], x.Operands.Skip(1)));
@@ -1267,7 +1267,7 @@ public sealed partial class FunctionCodegenTest
         var ir = Parse("func count(n: i32, m: i32 = if n <= 0 => 0 else => count(n - 1) + 1) -> i32 => m\nfunc counted() -> i32 => count(3)").Ir;
         var template = ir.Single("internal i32 (ptr)");
         Assert.Contains(template.Instructions, x => x.Opcode == "call" && x.Callee == template && x.Shape == "call i32 @(ptr %)");
-        Assert.Contains(ir.Functions.SelectMany(static x => x.Instructions), x => x.Opcode == "call" && x.Callee == ir.Single("internal i32 (i32, i32)"));
+        Assert.Contains(ir.Instructions, x => x.Opcode == "call" && x.Callee == ir.Single("internal i32 (i32, i32)"));
     }
 
     // SPEC 5.6, 17.4, 22.5.2 (DECISIONS R5-M92): an intrinsic is written by its row's writer: Raw.allocate calls its routine with the
@@ -1301,7 +1301,7 @@ public sealed partial class FunctionCodegenTest
     {
         var ir = Parse("func waitReady(status: raw/u32)\n    unsafe\n        while (Raw.readVolatile(status) & 1) == 0 => ()\n        Raw.writeVolatile(status, 1)\n" +
             "func wide(p: raw/u128) -> u128\n    unsafe => return Raw.readVolatile(p)").Ir;
-        var volatiles = ir.Functions.SelectMany(static x => x.Blocks)
+        var volatiles = ir.Program.SelectMany(static x => x.Blocks)
             .SelectMany(static x => x.Instructions.Where(static y => y.Shape.Contains(" volatile ", StringComparison.Ordinal)).Select(y => (y.Shape, Block: x))).ToArray();
         string[] expected = ["load volatile i128, ptr %, align 16", "load volatile i32, ptr %, align 4", "store volatile i32 1, ptr %, align 4"];
         Assert.Equal(expected, volatiles.Select(static x => x.Shape).Order(StringComparer.Ordinal));
@@ -1352,7 +1352,7 @@ public sealed partial class FunctionCodegenTest
     [InlineData("func same(p: uniq/raw/i32, q: raw/i32) -> bool => p == q", "eq", 2, 0)]
     public void AComparisonReadsEachOperandAtItsTerminal(string source, string predicate, int left, int right)
     {
-        var compare = Assert.Single(Internal(Parse(source).Ir).SelectMany(static x => x.Instructions), x => x.Shape == $"icmp {predicate} ptr %, %");
+        var compare = Assert.Single(Parse(source).Ir.Instructions, x => x.Shape == $"icmp {predicate} ptr %, %");
         Assert.Equal([left, right], compare.Operands.Select(Loads));
     }
 
@@ -1543,7 +1543,7 @@ public sealed partial class FunctionCodegenTest
     [InlineData("func f() -> f32 => 4286578689@bits<f32>", "store float 0xFFF0000020000000, ptr %, align 4")]
     [InlineData("func f() -> f64 => 9218868437227405313@bits<f64>", "store double 0x7FF0000000000001, ptr %, align 8")]
     public void FloatingConstantsAreHexadecimalDoubles(string source, string store)
-        => Assert.Single(Parse(source).Ir.Functions.SelectMany(static x => x.Instructions), x => x.Shape == store);
+        => Assert.Single(Parse(source).Ir.Instructions, x => x.Shape == store);
 
     // I2 (IMPL 21.1.3): one aligned slot per local of nonzero size, in local order, bool stored as i8 and never as i1, none for a zero-sized
     // local; an integer constant is its value's two's complement at its width, stored into its local's slot (GeneratedIrTest covers the
@@ -2059,7 +2059,7 @@ public sealed partial class FunctionCodegenTest
         Assert.Contains("alwaysinline", routine.Attributes);
         Assert.Equal([asm, "ret void"], routine.Instructions.Select(static x => x.Shape));
         Assert.Equal(routine.Parameters, routine.Instructions[0].Operands);
-        Assert.Single(ir.Functions.SelectMany(static x => x.Instructions), x => x.Callee == routine);
+        Assert.Single(ir.Instructions, x => x.Callee == routine);
     }
 
     // IMPL 21.6, 21.3.1 (OSF1b; the Tatara plan's ruling 165): a routine that returns through a result slot, cpuid's C-layout struct, stores
@@ -2079,7 +2079,7 @@ public sealed partial class FunctionCodegenTest
             cpuid.Instructions.Select(static x => x.Shape));
         Assert.Equal(cpuid.Parameters.Skip(1), cpuid.Instructions[0].Operands);
         Assert.Equal([cpuid.Instructions[0], cpuid.Parameters[0]], cpuid.Instructions[1].Operands);
-        var call = Assert.Single(ir.Functions.SelectMany(static x => x.Instructions), x => x.Callee == cpuid);
+        var call = Assert.Single(ir.Instructions, x => x.Callee == cpuid);
         Assert.Equal("call void @(ptr %, i32 0, i32 0)", call.Shape);
         var slot = Assert.Single(call.Operands);
         Assert.Equal("alloca", slot.Opcode);
@@ -2182,10 +2182,6 @@ public sealed partial class FunctionCodegenTest
             return writer.ToString();
         })];
     }
-
-    // The module's internal functions: its generated code and runtime, without the runtime's memory functions, which every module defines
-    // with external linkage (IMPL 21.4.7).
-    private static IEnumerable<IrFunction> Internal(GeneratedIr ir) => ir.Functions.Where(static x => x.Signature.StartsWith("internal ", StringComparison.Ordinal));
 
     // A Library program's module text on a target row, the source's functions the members of a public group (a Library generates every
     // root, K11).
