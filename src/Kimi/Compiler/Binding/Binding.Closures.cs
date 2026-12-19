@@ -720,7 +720,7 @@ public sealed partial class Binding
             }
             finally
             {
-                this.formingBody = saved;
+                this.LeaveBody(saved);
             }
 
             this.ClassifyReceiver(closure, HirTables.ClosureStorage(closure)!);
@@ -750,7 +750,7 @@ public sealed partial class Binding
             }
             finally
             {
-                this.formingBody = saved;
+                this.LeaveBody(saved);
             }
         }
     }

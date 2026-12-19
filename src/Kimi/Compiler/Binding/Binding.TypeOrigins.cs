@@ -421,44 +421,23 @@ public sealed partial class Binding
         }
     }
 
-    // One row of a written layer, `row`, unless it holds by itself. A row over a projection's atom (OwnedOrigin) whose ends are fixed
-    // (FixedRelation) waits whole for the published premises (RelateProjections); any other gives its parts' rows at once, as a region
-    // takes its bounds from its declaration's rows and the region graph reads no atom.
-    // Temporary until O-757's 2c (PLAN G2264): the atom's row is then a row like any other.
+    // One row of a written layer, `row`, unless it holds by itself. A projection's atom (OwnedOrigin) is an end like a Type parameter's,
+    // whatever the other end is, a region included (PLAN G2422); AddObligation reads it at the row's use.
     private void RetainRow(in BindingObligation row)
     {
-        var (longer, outer) = (row.Longer!, row.Shorter!);
-        if (HeldAlone(longer, outer))
+        if (!HeldAlone(row.Longer!, row.Shorter!))
         {
-            return;
+            this.AddObligation(row);
         }
-
-        if (longer.Projection is { } projection && !this.FixedRelation(projection, outer, default))
-        {
-            this.RetainParts(row, projection);
-            return;
-        }
-
-        this.AddObligation(row);
     }
 
-    // SPEC 15.2.3, 15.3.7 (PLAN G2264): whether the relation of the atom of `projection` (OwnedOrigin) to `outer` has only ends fixed in
-    // the forming body (FixedIn), `outer` and the projection's nodes (FixedNodes), none of them one that `comparison` quantifies
-    // (CallableInstance.Quantifies; none outside a comparison). Only then do the body's premises state the atom's relation in the terms
-    // of its ends: a written layer's row waits for them whole (RetainRow), and a comparison asks them (WellFormedPremises.StatedWhole).
-    // Temporary, as both.
-    private bool FixedRelation(BoundType projection, BoundOrigin outer, in CallableInstance comparison)
-        => FixedIn(outer, this.formingBody) && !comparison.Quantifies(outer) && this.FixedNodes(projection, comparison);
-
-    // SPEC 15.2.3, 15.3.7 (PLAN G2264): whether every Origin that `projection` names is fixed in the forming body (FixedIn) and none is
-    // one that `comparison` quantifies. Only then is the projection's atom one end of a bound, which the instance images whole
-    // (Instantiate and AtCall image Origins at ends, never inside an atom); otherwise its relation is asked by its parts (RetainParts,
-    // WellFormedPremises.NextStored). Temporary, as FixedRelation.
-    private bool FixedNodes(BoundType projection, in CallableInstance comparison)
+    // SPEC 15.2.3, 8.2.3 (PLAN G2414): whether every Origin that `projection` names is fixed in the forming body (FixedIn). Only then does a premise
+    // state the projection's atom in the terms of the body, so its row keeps it whole; otherwise the row is its parts' (AddObligation).
+    private bool FixedNodes(BoundType projection)
     {
         foreach (var origin in this.SummaryOf(projection).Nodes)
         {
-            if (!FixedIn(origin, this.formingBody) || comparison.Quantifies(origin))
+            if (!FixedIn(origin, this.formingBody))
             {
                 return false;
             }
@@ -467,41 +446,73 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 8.2.3, 15.2.3 (PLAN G2414): `origin`, an end that a call's solve forms a value of at `use`, with each projection's atom in it, itself
+    // or a meet's operand, read there: the atom of the projection read there (RegionValuesAt) where that names Origins fixed in the forming
+    // body alone, the only ones a premise states it over; else the meet of its parts (AtomParts), each read so, which it outlives in every
+    // Semantics case. So no region of the body lies inside an atom of a value, whose readers would miss it. Asked while the body forms alone
+    // (FixedIn): a later reader images an atom and never splits it (RegionValueAtUse). A row is split by its cases (AddAtomRow).
+    private BoundOrigin AtomsAtUse(BoundOrigin origin, Koto use)
+    {
+        if (origin.Kind == OriginKind.Intersection)
+        {
+            var image = new AtomAtUseImage(this, use);
+            return this.MeetImage(origin, ref image, out _);
+        }
+
+        if (origin.Projection is not { } projection)
+        {
+            return origin;
+        }
+
+        projection = this.RegionValuesAt(projection, use);
+        if (this.FixedNodes(projection))
+        {
+            return this.ProjectionAtom(projection);
+        }
+
+        var (read, at) = (BoundOrigin.Static, new UseScope(use));
+        foreach (var part in new AtomParts(this, projection, ref at))
+        {
+            read = part.Origin is { } stored ? this.Meet(read, this.AtomsAtUse(stored, use)) : read;
+        }
+
+        return read;
+    }
+
+    private readonly struct AtomAtUseImage(Binding binding, Koto use) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.AtomsAtUse(atom, use);
+    }
+
     // SPEC 15.2.3's forward implication (PLAN G2264): the rows that imply `row`, over the atom of `projection`: each of its parts (AtomParts)
     // outlives the row's other end, in its own Semantics cases. A projection among those is one atom again (RetainRow). A part is
     // discharged as its row is, but for a direct input's: a call judges the Origins stored directly there alone (RetainInnerOutlives), the
-    // projection's Origin arguments. A relation that is not fixed (FixedRelation over the end's published value, RegionValueAtUse, which a
-    // call's region has (PLAN G2422): a region end with none, which RetainRow splits at once) takes the parts the walk gave before O-757 C1
-    // (B's B2, as G2264's contract: a Type parameter's own Origins are PLAN G2134's): no owned atom of a Type parameter or a pair target,
-    // which the region graph does not read. A fixed relation's parts, split after the published premises
-    // (RelateProjections), keep it: the declaration judge proves it from them. Temporary, as RetainRow's branch.
+    // projection's Origin arguments.
     private void RetainParts(in BindingObligation row, BoundType projection)
     {
-        var regionEnd = !this.FixedRelation(projection, this.CompletedOrigin(this.RegionValueAtUse(row.Shorter!, row.Use, row.Condition)), default);
         var use = new UseScope(row.Use);
         var discharge = row.Discharge == OriginDischarge.CallBorrows ? OriginDischarge.Judgment : row.Discharge;
-        foreach (var part in new AtomParts(this, projection, ref use, default))
+        foreach (var part in new AtomParts(this, projection, ref use))
         {
             if (part.Direct)
             {
                 this.RetainRow(row with { Type = projection, Longer = part.Origin });
             }
-            else if (part.Origin is { } longer && !(regionEnd && part.IsOwnedAtom && part.Type.Kind != BoundTypeKind.AssociatedProjection))
+            else if (part.Origin is { } longer)
             {
                 this.RetainRow(row with { Type = part.Type, Longer = longer, Discharge = discharge, Condition = row.Condition | RequiredCondition(part.Case) });
             }
         }
     }
 
-    // SPEC 15.2.3's forward implication (PLAN G2264; owner O-877 3 (A); G2421): whether the atom of `projection` outlives `shorter` at `use`
-    // under `comparison` by its parts (AtomParts), the parts the body's rows take for the atom's row (RetainParts): each part outlives
-    // `shorter` by the reader's leaf (the proof's, ProofLeaf, from AnswerOriginOutlives; a formation's, FormationLeaf), which takes a
-    // projection part through this walk again. Never in reverse: a part's relation does not follow from the atom's.
-    private bool PartsOutlive<TLeaf>(BoundType projection, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, TLeaf leaf)
-        where TLeaf : struct, IOriginConjunct
+    // SPEC 15.2.3's forward implication (PLAN G2264; owner O-877 3 (A); G2421): whether a formation's rows make the atom of `projection`
+    // outlive `shorter` at `use` by its parts (AtomParts), the parts the body's rows take for the atom's row (RetainParts): each part
+    // outlives `shorter` by the formation's leaf, which takes a projection part through this walk again. Never in reverse: a part's relation
+    // does not follow from the atom's.
+    private bool PartsOutlive(BoundType projection, BoundOrigin shorter, Koto use, BorrowPattern condition, FormationLeaf leaf)
     {
         var at = new UseScope(use);
-        foreach (var part in new AtomParts(this, projection, ref at, comparison))
+        foreach (var part in new AtomParts(this, projection, ref at))
         {
             if (part.Origin is { } origin && !leaf.Holds(origin, shorter, condition | RequiredCondition(part.Case)))
             {
@@ -901,26 +912,24 @@ public sealed partial class Binding
 
     // SPEC 15.2.3's forward implication (PLAN G2264): the parts of the atom of `projection` (OwnedOrigin) whose relations to an Origin imply
     // its own: each Origin argument of the projection (Direct: stored in the projection itself), then each item of the Origins its subject
-    // and its Contract reference store (StoredOrigins, in `comparison`'s scope, none Direct; a projection among them is one atom again, a
-    // Type slot an item with no Origin). The one list of the implication: the body's rows (RetainParts), the proof and a formation's set
-    // (PartsOutlive) read it.
-    // Temporary, as RetainRow's branch.
+    // stores (StoredOrigins, in no comparison, none Direct; a projection among them is one atom again, a Type slot an item with no
+    // Origin). SPEC's own list reads one component, the subject, which bounds what the Contract reference stores (the second implication, a
+    // premise of AddConstraintPremises). The one list of the implication beside the proof's edges (AddProjectionPremises): the body's rows
+    // (RetainParts) and a formation's set (PartsOutlive) read it.
     private ref struct AtomParts
     {
         private readonly Binding binding;
         private readonly BoundType projection;
         private readonly ref UseScope use;
-        private readonly CallableInstance comparison;
         private StoredOrigins parts;
         private int next;
         private bool open;
 
-        internal AtomParts(Binding binding, BoundType projection, ref UseScope use, scoped in CallableInstance comparison)
+        internal AtomParts(Binding binding, BoundType projection, ref UseScope use)
         {
             this.binding = binding;
             this.projection = projection;
             this.use = ref use;
-            this.comparison = comparison;
         }
 
         public StoredOrigin Current { readonly get; private set; }
@@ -932,20 +941,21 @@ public sealed partial class Binding
             var arguments = this.projection.OriginArguments.Count;
             if (this.next < arguments)
             {
-                this.Current = new(this.projection, this.projection.OriginArguments[this.next++], BorrowPattern.None, Held: false, Direct: true, IsOwnedAtom: false);
+                this.Current = new(this.projection, this.projection.OriginArguments[this.next++], BorrowPattern.None, Held: false, Direct: true);
                 return true;
             }
 
-            while (!this.open || !this.parts.MoveNext())
+            if (this.next == arguments)
+            {
+                this.next++;
+                this.parts = new(this.binding, this.projection.Components[0], ref this.use, default);
+                this.open = true;
+            }
+
+            if (!this.open || !this.parts.MoveNext())
             {
                 this.Dispose();
-                if (this.next - arguments == this.projection.Components.Count)
-                {
-                    return false;
-                }
-
-                this.parts = new(this.binding, this.projection.Components[this.next++ - arguments], ref this.use, this.comparison);
-                this.open = true;
+                return false;
             }
 
             this.Current = this.parts.Current with { Direct = false };

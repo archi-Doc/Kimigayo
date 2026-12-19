@@ -250,6 +250,14 @@ public sealed partial class Binding
                 return holds;
             }
 
+            if (!named && source.Projection is not null)
+            {
+                // A projection's atom the graph does not name yet enters it with its edges (RelateAtoms), and the Close starts again.
+                closure.Node(source, out _);
+                this.Close(this.target, this.condition, this.fixedBinders);
+                return this.Outlives(source, k, inTurn);
+            }
+
             if (source.Kind != OriginKind.Intersection)
             {
                 return false; // No premise names it.
@@ -412,10 +420,25 @@ public sealed partial class Binding
                 this.EquateWork();
             }
 
+            this.RelateAtoms();
             (this.live, this.liveSize) = (k, closure.NodeCount);
             closure.Close(this.targetNode, -1, CaseSet(k, this.fixedBinders));
             this.closedAt = (closure.Stamp, closure.NodeCount, closure.EdgeCount);
             binding.OriginProofMetrics?.OracleClosure();
+        }
+
+        // SPEC 15.2.3's first implication at each projection's atom that entered the graph since the last closure, as a source (Outlives), an end
+        // of a region's value (ValueEdge) or a part of another atom: its edges (AddProjectionPremises, from the environment's first node the law
+        // was not applied to), each region they name equated, until no node is left. So no closure reads an atom without its parts.
+        private void RelateAtoms()
+        {
+            var (environment, closure) = (this.environment!, this.environment!.Closure);
+            while (environment.Projections < closure.NodeCount)
+            {
+                var from = closure.NodeCount;
+                binding.AddProjectionPremises(environment);
+                this.Equate(from);
+            }
         }
 
         // The walk under the closed condition `k` (RS-6b c2a's fourth commit, M's rs-6b rulings 23 and 24): `region`'s value edges over the
