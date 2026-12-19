@@ -3635,6 +3635,31 @@ public sealed partial class RetentionTest
         ScalarEmissionTest.EmitFixture("ProjectionFieldKeeps", Program.Replace("ELEMENT", "z"), "3\n");
     }
 
+    // SPEC 8.2.3, 15.6.4, 15.8.2 (PLAN G2643, the rule of G2447; class 1, native): two Types that a premise of the enclosing function makes one
+    // are one in a Closure's contract too, whichever of them its parameter, its result or its capture is written with (Binding.InView): the
+    // Loan of b lives on where b is written after the call; nothing is kept where b is written first. Fail-before on d13801783, which read
+    // them as written and gave each its own node: each first program was accepted.
+    [Theory]
+    [InlineData("<X, E, Y>(m: X, ", "Y", "X is Put<E>\n    Y is E\n    let g = func [] (m: X, y: Y) -> () => m@move.put(y@move)\n", "g(m@move, mk(b@follow@ref))\n", "")] // visn-i
+    [InlineData("<X, E, Y>(m: X, ", "Y", "X is Put<E>\n    Y is Pr<E>\n    let g = func [] (m: X, y: Y) -> () => m@move.put(y.a@move)\n", "g(m@move, mk(b@follow@ref))\n", "")] // vil-i: the form stores the part
+    [InlineData("<X, E, Y, Z>(m: X, ", "Y", "X is Put<E>\n    Y is Z\n    Z is E\n    let g = func [] (m: X, y: Y) -> () => m@move.put(y@move)\n", "g(m@move, mk(b@follow@ref))\n", "")] // a chain
+    [InlineData("<X, E, Y>(m: X, ", "Y", "X is Put<E>\n    Y is E\n    let h = Pr.init(func [] (m: X, y: Y) -> () => m@move.put(y@move))\n", "(h.a)(m@move, mk(b@follow@ref))\n", "")] // in a Field
+    [InlineData("<X, E, Y>(m: X, ", "Y", "X is Put<E>\n    Y is E\n    let g = func [] (m: X) => func [m@move] (y: Y) -> () => m@move.put(y@move)\n", "(g(m@move))(mk(b@follow@ref))\n", "")] // returned
+    [InlineData("<E, Y>(o: uniq/Y during d, ", "E", "Y is E\n    let g = func [] (y: uniq/Y, v: E) -> () => y@follow = v@move\n", "g(o, mk(b@follow@ref))\n", "")] // an exclusive parameter
+    [InlineData("<E, Y>(", "Y", "Y is E\n    let g = func [] (y: Y) -> E => y@move\n", "let r = g(mk(b@follow@ref))\n", "_ = r@move\n")] // the result
+    [InlineData("<E, Y>(", "E", "Y is E\n    let g = func [] (y: E) -> Y => y@move\n", "let r = g(mk(b@follow@ref))\n", "_ = r@move\n")] // the result written Y
+    [InlineData("<X, W>(m: W, ", "ref/i32 during c", "X is Put<ref/i32 during c>\n    W is X\n    let g = func [m@move] (y: ref/i32 during c) -> () => m@move.put(y)\n", "(g@move)(mk(b@follow@ref))\n", "")] // a capture, consumed
+    [InlineData("<W>(m: W, ", "ref/i32 during c", "W is uniq/(ref/i32 during c) during c\n    let g = func [m@move] (y: ref/i32 during c) -> () => m@follow = y\n", "(g@move)(mk(b@follow@ref))\n", "")] // a capture that the premise makes a layer
+    [InlineData("<X, W>(m: W, ", "ref/i32 during c", "X is Put<ref/i32 during c>\n    W is X\n", "ap(func [m@move] (y: ref/i32 during c) -> () => m@move.put(y), mk(b@follow@ref))\n", "")] // a capture, handed on
+    public void AClosuresTypesAreReadInTheViewOfTheirScope(string head, string made, string premises, string call, string use)
+    {
+        const string Types = "contract Put<E>\n    func put(self: Self, v: E)\nstruct Pr<A>\n    public var a: A\n    public init(a: A) => self.a = a@move\n" +
+            "func ap<F, A>(f: F, a: A)\n    F is Callable<owner, (A) -> ()>\n    (f@move)(a@move)\n";
+        head = $"{Types}func go{head}b: uniq/i32 during c, mk: (ref/i32 during c) -> {made})\n    {premises}    ";
+        Assert.Equal("ComparisonLoanConflict_Kd b@follow = 5", MirBorrowsTest.Records($"{head}{call}    b@follow = 5\n{(use.Length > 0 ? "    " + use : use)}public func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{head}b@follow = 5\n    {call}{(use.Length > 0 ? "    " + use : use)}public func main() => ()\n"));
+    }
+
     // A function's own contract, with no call substitution.
     internal static string Declared(Compilation c, string name) => Show(c.Types.Retains(Function(c, name).SymbolOf()!, null, null, []));
 
