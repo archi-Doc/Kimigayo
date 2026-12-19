@@ -156,6 +156,10 @@ public sealed partial class Binding
     // never `static` itself: Owned of a value that names it is never proven (NeverStatic).
     internal static bool FixedByResult(BoundOrigin origin) => origin is { Kind: OriginKind.ConstraintSet, Binder: Parsing.FunctionKoto { IsAnonymous: true } };
 
+    // SPEC 15.3.6 ("`static` outlives every target"; I2): whether `origin` outlives every Origin wherever it is read: `static`, or the fixed
+    // Origin of a Closure's inferred result. Nothing held at it is a borrow of a body's storage, so a retention reads it as no Loan's.
+    internal static bool IsTop(BoundOrigin origin) => origin.Kind == OriginKind.Static || FixedByResult(origin);
+
     // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`, an exclusive borrow's
     // every one not at `static` (OriginPremiseClosure.AtStatic): an anchor `body` formed
     // does (RootOf's own-body row), and so does every anchor where no body is named; in a body that carries it, an anchor is a fixed Origin

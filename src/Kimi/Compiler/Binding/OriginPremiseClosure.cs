@@ -293,7 +293,7 @@ internal sealed class OriginPremiseClosure
         node = this.Node();
         this.nodes[node] = origin;
         this.index.Add(origin, node);
-        if (origin.Kind == OriginKind.Static || Binding.FixedByResult(origin) || (origin.Kind == OriginKind.Anchor && Binding.AnchorsTopIn(origin, this.Body)))
+        if (Binding.IsTop(origin) || (origin.Kind == OriginKind.Anchor && Binding.AnchorsTopIn(origin, this.Body)))
         {
             Grow(ref this.topNodes, this.topCount + 1);
             this.topNodes[this.topCount++] = node;
@@ -358,7 +358,7 @@ internal sealed class OriginPremiseClosure
     /// <returns>Whether it outlives the closure's target.</returns>
     internal bool Outlives(int node, ReadOnlySpan<int> marks, int stamp)
     {
-        if ((node < marks.Length && marks[node] == stamp) || (this.nodes[node] is { } origin && (origin.Kind == OriginKind.Static || Binding.FixedByResult(origin))))
+        if ((node < marks.Length && marks[node] == stamp) || (this.nodes[node] is { } origin && Binding.IsTop(origin)))
         {
             return true;
         }
