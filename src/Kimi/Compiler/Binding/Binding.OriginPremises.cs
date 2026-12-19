@@ -500,9 +500,9 @@ public sealed partial class Binding
     // A premise endpoint's node: the endpoint resolved at the use (ResolvedAtUse), once per endpoint; in a walk read under a held instance
     // (ExtractHeldPremises), the endpoint's image under that instance first, a projection's atom (OwnedOrigin) that of its Type's image, or
     // `static`, a premise without content, where the Type has none; then as the request's ends are read, so a premise and a request that
-    // name one slot name one node: in a Callable comparison by EqualValue, otherwise a region of the body the request is made in as its
-    // value (SuppliedAtUse; a nested signature's premise over a `let` region, PLAN G974, G2309). A row's stored end is no premise endpoint
-    // (AddBodyRelations).
+    // name one slot of the request's body name one node: in a Callable comparison by EqualValue, otherwise a region of that body as its
+    // value (SuppliedAtUse; a nested signature's premise over a `let` region, PLAN G974, G2309). An enclosing body's `let` region stays
+    // itself, beside its value (PLAN G2514). A row's stored end is no premise endpoint (AddBodyRelations).
     private int PremiseNode(OriginPremiseEnvironment environment, BoundOrigin origin)
     {
         if (environment.Instance is { Symbol: { } held } instance)

@@ -428,9 +428,11 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5: whether `body`, while it is bound, carries a region that `origin` is or meets, or may yet: one that an own entry carries
-    // (CarriedIn), or one that a value or a bound recorded so far leads to from there, in the one direction the region's candidate is formed in
-    // (ReadsLowerBounds), which Final's walk may read in turn (CarriedRegions). Any other region of a body around it is fixed there with no
-    // premise; a capture or a bound that a later statement adds is not seen.
+    // (CarriedIn), or one that a value or a bound recorded so far leads to from there, in the one direction the region's candidate is formed in,
+    // which Final's walk may read in turn (CarriedRegions). That direction is its own row's (ReadsLowerBounds): its body is still being bound, so
+    // CaseLowers has no answer for it and it is one variable with no other yet (RegionBounded, ReadThrough). Any other region of a body around it
+    // is fixed there with no premise; a capture or a bound that a later statement adds is not seen, nor that every upper bound lies on the
+    // region's own cycle, so such a valid program keeps the Constraint's record (PLAN G2397).
     private bool MayCarryRegion(BoundOrigin origin, ExecutableBody body)
     {
         var function = body.Definition?.Declaration;
