@@ -1176,19 +1176,53 @@ public sealed partial class Binding
         return (known.Value, known.Differs);
     }
 
-    // PublishedEnd's one reading: every source's meet, in whatever case it stands.
+    // PublishedEnd's one reading: every source's meet, in whatever case it stands; the located limit where no one end is known (NoOneEnd).
     private (BoundOrigin? Value, bool Differs) ReadPublishedEnd(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
     {
+        if (this.NoOneEnd(region, borrows, body))
+        {
+            return (null, true);
+        }
+
         var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
         try
         {
             this.SourcesAbove(region, borrows, body, entries);
-            var meet = this.EveryEntry(CollectionsMarshal.AsSpan(entries)[start..]);
-            return meet is not null && RegionIn(meet, body) ? (null, true) : (meet, false);
+            return (this.EveryEntry(CollectionsMarshal.AsSpan(entries)[start..]), false);
         }
         finally
         {
             entries.RemoveRange(start, entries.Count - start);
+        }
+    }
+
+    // SPEC 15.8.2, 15.3.6, 8.15.2 (the owner's O-726 (A)): whether `region`, or the region that is its whole value in turn from the case whose borrows are
+    // `borrows` on, has lower bounds and no candidate there, or a candidate in another case alone: 15.8.2 does not say what a covariant position of it
+    // publishes. Beside another Origin such a region gives nothing (SourcesAbove). A call's region is its sources, and relations of two cases may lead back
+    // to a region: both end the read.
+    private bool NoOneEnd(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
+    {
+        var scratch = this.RentRegionScratch();
+        try
+        {
+            var turn = this.RegionInTurn(region, body);
+            while (turn is not null && !this.SourcesAreValue(turn) && scratch.Reads.Add(new(turn, BorrowPattern.None)))
+            {
+                var (value, _, lowers) = this.Table.Request(turn, CaseSet(borrows, BorrowPattern.None));
+                value = lowers ? value : this.EveryEntry(this.Table.Floor(turn, borrows).Entries);
+                if (value is null)
+                {
+                    return (lowers && this.HasLowerEnds(turn, borrows)) || this.Table.At(turn, CaseSet(BorrowPattern.All, BorrowPattern.None)) is not null;
+                }
+
+                turn = this.RegionInTurn(value, body);
+            }
+
+            return false;
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
         }
     }
 
@@ -1274,6 +1308,7 @@ public sealed partial class Binding
                 }
 
                 var (value, exact, differs) = this.PositionValue(origin, position, body);
+                value = exact && this.PositionValue(atom, position, body) is (var own, true, _) ? own : value; // a meet's other operands stand above what it does
                 for (var i = 0; !differs && value is not null && i < Math.Max(value.Operands.Count, 1); i++)
                 {
                     var part = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
@@ -1322,12 +1357,11 @@ public sealed partial class Binding
     // candidate no choice: a bound that is a meet puts its region above the meet, not above one operand. Each recorded upper bound, whether it
     // took part in a candidate or not, is read through to the Origins that lead there, whatever the kind of the region between; a `let` region with a
     // candidate is that candidate (15.6.5), a raw anchor is an end beside what leads to it, and a pending slot is none, as the chain read has them.
-    // Beside them stands what each region on the way publishes where the Closure takes an argument (ArgumentOrigin): an argument that outlives it
-    // comes out below it, and no bound of the body says so. A region that nothing enters counts for its bounds alone, so a candidate that only its
-    // lower bounds give (b of `t.s >= b`) is no source of its own. `region` itself, read from its lower bounds in the case `borrows`, is its
-    // candidate, which every value there outlives; it stands as itself where it has lower bounds and no candidate, or a candidate in another case
-    // alone (the located limit; the owner's O-726 (A)). Where that candidate stands (StandsIn) `region` is read by its own bounds: what stands above
-    // the candidate never enters it. Each region is read once per joined Condition.
+    // Beside its bounds stand, for each region on the way and `region` itself, whether anything comes in there or not: its candidate, where it reads its
+    // lower bounds in the case (`borrows` with its entry's Condition), as a bound that is another variable is that variable, "whose own candidate is read in
+    // turn", but for one that stands (StandsIn), since what stands above that candidate never enters the region; and what it publishes where the
+    // Closure takes an argument (ArgumentOrigin): an argument that outlives that comes out below it, and no bound of the body says so. Each region is
+    // read once per joined Condition.
     private void SourcesAbove(BoundOrigin region, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
         var start = into.Count;
@@ -1357,20 +1391,9 @@ public sealed partial class Binding
                     }
 
                     var cases = CaseSet(borrows | entry.Condition, BorrowPattern.None);
-                    if (i == start && this.Table.Request(entry.Origin, cases) is (var value, _, true)
-                        && !this.StandsIn(entry.Origin, cases.Fixed, body)
-                        && (value is not null || this.HasLowerEnds(entry.Origin, borrows) || this.Table.At(entry.Origin, CaseSet(BorrowPattern.All, BorrowPattern.None)) is not null))
+                    if (this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body))
                     {
-                        if (value is null)
-                        {
-                            into[i] = entry;
-                        }
-                        else
-                        {
-                            into.Add(new(value, entry.Condition));
-                        }
-
-                        continue;
+                        into.Add(new(value, BorrowPattern.None));
                     }
 
                     if (this.ArgumentOrigin(entry.Origin, body) is { } taken && !this.EachStands(taken, body))
