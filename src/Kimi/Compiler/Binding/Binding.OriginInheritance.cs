@@ -76,6 +76,138 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.13.2, 6.4.1: the Origins of the contract an implementation inherits, in its own terms, by the original's slots.
+    private void InheritOrigins(FunctionKoto function, FunctionKoto definition, Span<BoundOrigin> binders, Span<BoundOrigin> inputs)
+    {
+        binders.Clear();
+        inputs.Clear();
+        for (var i = 0; i < definition.Parameters.Count; i++)
+        {
+            inputs[i] = this.OriginAtom(function, OriginKind.Input, i);
+            if (this.ParameterOf(new FnSig(definition), i) is { } pattern && this.ParameterOf(new FnSig(function), i) is { } actual)
+            {
+                MapInputSlots(pattern, actual, inputs);
+            }
+        }
+
+        if (HirTables.Symbol(definition)!.AggregateInputOrigins is { } aggregate)
+        {
+            var slots = HirTables.Symbol(function)!.AggregateInputOrigins ??= new();
+            for (var i = 0; i < aggregate.Count; i++)
+            {
+                var original = aggregate[i];
+                if (inputs[original.Slot] is not null)
+                {
+                    continue;
+                }
+
+                BoundOrigin? inherited = null;
+                for (var j = 0; j < slots.Count; j++)
+                {
+                    if (ReferenceEquals(slots[j].Occurrence, original.Occurrence) && slots[j].TargetSlot == original.TargetSlot)
+                    {
+                        inherited = slots[j];
+                        break;
+                    }
+                }
+
+                if (inherited is null)
+                {
+                    inherited = new(OriginKind.Input, function, function.Parameters.Count + slots.Count)
+                    {
+                        InputIndex = original.InputIndex,
+                        Occurrence = original.Occurrence,
+                        TargetSlot = original.TargetSlot,
+                    };
+                    slots.Add(inherited);
+                }
+
+                inputs[original.Slot] = inherited;
+            }
+        }
+
+        var written = HirTables.Symbol(function)!.Schema?.Origins ?? [];
+        var originalDeclaration = this.originDeclarations.GetValueOrDefault(definition);
+        var names = HirTables.Symbol(definition)!.Schema?.Origins ?? [];
+        for (var i = 0; i < names.Count; i++)
+        {
+            BoundOrigin? inherited = null;
+            for (var j = 0; j < written.Count; j++)
+            {
+                if (written[j].Name == names[i].Name)
+                {
+                    inherited = written[j].Origin;
+                    break;
+                }
+            }
+
+            // An omitted name is inherited through the first parameter position the original binds it at.
+            for (var p = 0; inherited is null && p < definition.Parameters.Count; p++)
+            {
+                var originalOrigin = originalDeclaration is null ? names[i].Origin : this.ResolveOrigin(names[i].Origin, originalDeclaration);
+                if (this.ParameterOf(new FnSig(definition), p) is { } parameter && MentionsOrigin(parameter, originalOrigin))
+                {
+                    inherited = inputs[p];
+                }
+            }
+
+            // A result-only binder has no input position. It is still universally quantified by the original
+            // contract: inherit that immutable binder rather than inventing an input dependency or fixing it to static.
+            binders[names[i].Slot] = inherited ?? names[i].Origin;
+        }
+
+        static bool MentionsOrigin(BoundType type, BoundOrigin origin)
+        {
+            if (ReferenceEquals(type.Origin, origin))
+            {
+                return true;
+            }
+
+            for (var i = 0; i < type.OriginArguments.Count; i++)
+            {
+                if (ReferenceEquals(type.OriginArguments[i], origin))
+                {
+                    return true;
+                }
+            }
+
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                if (MentionsOrigin(type.Components[i], origin))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        void MapInputSlots(BoundType pattern, BoundType actual, Span<BoundOrigin> inputs)
+        {
+            // Reuse the corresponding preliminary occurrence; inheritance must
+            // not allocate a second quantifier for the same input position.
+            for (var i = 0; i < Math.Min(pattern.OriginArguments.Count, actual.OriginArguments.Count); i++)
+            {
+                if (pattern.OriginArguments[i] is { Kind: OriginKind.Input } original && ReferenceEquals(original.Binder, definition) &&
+                    actual.OriginArguments[i] is { Kind: OriginKind.Input } inherited && ReferenceEquals(inherited.Binder, function))
+                {
+                    inputs[original.Slot] = inherited;
+                }
+            }
+
+            if (pattern.Kind == BoundTypeKind.Slice && pattern.Origin is { Kind: OriginKind.Input } source && ReferenceEquals(source.Binder, definition) &&
+                actual.Origin is { Kind: OriginKind.Input } target && ReferenceEquals(target.Binder, function))
+            {
+                inputs[source.Slot] = target;
+            }
+
+            for (var i = 0; i < Math.Min(pattern.Components.Count, actual.Components.Count); i++)
+            {
+                MapInputSlots(pattern.Components[i], actual.Components[i], inputs);
+            }
+        }
+    }
+
     private bool CompleteImplementationOrigins(FunctionKoto function, FunctionKoto definition, BoundType?[] arguments, BoundLength?[] lengths, out OriginContractFact? incompatible, BoundType? declaringType = null, BoundType? implementingType = null)
     {
         incompatible = null;
@@ -84,87 +216,13 @@ public sealed partial class Binding
         var definitionOrigins = HirTables.Symbol(definition)!.Schema?.Origins ?? [];
         var inputs = this.originScratch.Rent(count);
         var binders = this.originScratch.Rent(definitionOrigins.Count);
-        Array.Clear(inputs, 0, count);
-        Array.Clear(binders, 0, definitionOrigins.Count);
         // PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the slot's Types form in a site frame at the implementation (an override, a specialization)
         // where none is open, so a Type past the limit formed there is refused at it.
         var site = this.OpenQuerySite(function);
         try
         {
-            for (var i = 0; i < definition.Parameters.Count; i++)
-            {
-                inputs[i] = this.OriginAtom(function, OriginKind.Input, i);
-                if (this.ParameterOf(new FnSig(definition), i) is { } pattern && this.ParameterOf(new FnSig(function), i) is { } actual)
-                {
-                    MapInputSlots(pattern, actual);
-                }
-            }
-
-            if (HirTables.Symbol(definition)!.AggregateInputOrigins is { } aggregate)
-            {
-                var slots = HirTables.Symbol(function)!.AggregateInputOrigins ??= new();
-                for (var i = 0; i < aggregate.Count; i++)
-                {
-                    var original = aggregate[i];
-                    if (inputs[original.Slot] is not null)
-                    {
-                        continue;
-                    }
-
-                    BoundOrigin? inherited = null;
-                    for (var j = 0; j < slots.Count; j++)
-                    {
-                        if (ReferenceEquals(slots[j].Occurrence, original.Occurrence) && slots[j].TargetSlot == original.TargetSlot)
-                        {
-                            inherited = slots[j];
-                            break;
-                        }
-                    }
-
-                    if (inherited is null)
-                    {
-                        inherited = new(OriginKind.Input, function, function.Parameters.Count + slots.Count)
-                        {
-                            InputIndex = original.InputIndex,
-                            Occurrence = original.Occurrence,
-                            TargetSlot = original.TargetSlot,
-                        };
-                        slots.Add(inherited);
-                    }
-
-                    inputs[original.Slot] = inherited;
-                }
-            }
-
-            // SPEC 8.13.2 and 6.4: implementations inherit named Origin binders without adding or renaming them.
+            this.InheritOrigins(function, definition, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count));
             var written = HirTables.Symbol(function)!.Schema?.Origins ?? [];
-            for (var i = 0; i < definitionOrigins.Count; i++)
-            {
-                BoundOrigin? inherited = null;
-                for (var j = 0; j < written.Count; j++)
-                {
-                    if (written[j].Name == definitionOrigins[i].Name)
-                    {
-                        inherited = written[j].Origin;
-                        break;
-                    }
-                }
-
-                // An omitted name is inherited through the first parameter position the original binds it at.
-                for (var p = 0; inherited is null && p < definition.Parameters.Count; p++)
-                {
-                    var originalOrigin = originalDeclaration is null ? definitionOrigins[i].Origin : this.ResolveOrigin(definitionOrigins[i].Origin, originalDeclaration);
-                    if (this.ParameterOf(new FnSig(definition), p) is { } parameter && MentionsOrigin(parameter, originalOrigin))
-                    {
-                        inherited = inputs[p];
-                    }
-                }
-
-                // A result-only binder has no input position. It is still universally quantified by the original
-                // contract: inherit that immutable binder rather than inventing an input dependency or fixing it to static.
-                binders[definitionOrigins[i].Slot] = inherited ?? definitionOrigins[i].Origin;
-            }
-
             for (var j = 0; j < written.Count; j++)
             {
                 var known = false;
@@ -323,57 +381,6 @@ public sealed partial class Binding
             }
 
             return this.SubstituteStoredOrigin(origin, definition, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count));
-        }
-
-        static bool MentionsOrigin(BoundType type, BoundOrigin origin)
-        {
-            if (ReferenceEquals(type.Origin, origin))
-            {
-                return true;
-            }
-
-            for (var i = 0; i < type.OriginArguments.Count; i++)
-            {
-                if (ReferenceEquals(type.OriginArguments[i], origin))
-                {
-                    return true;
-                }
-            }
-
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                if (MentionsOrigin(type.Components[i], origin))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        void MapInputSlots(BoundType pattern, BoundType actual)
-        {
-            // Reuse the corresponding preliminary occurrence; inheritance must
-            // not allocate a second quantifier for the same input position.
-            for (var i = 0; i < Math.Min(pattern.OriginArguments.Count, actual.OriginArguments.Count); i++)
-            {
-                if (pattern.OriginArguments[i] is { Kind: OriginKind.Input } original && ReferenceEquals(original.Binder, definition) &&
-                    actual.OriginArguments[i] is { Kind: OriginKind.Input } inherited && ReferenceEquals(inherited.Binder, function))
-                {
-                    inputs[original.Slot] = inherited;
-                }
-            }
-
-            if (pattern.Kind == BoundTypeKind.Slice && pattern.Origin is { Kind: OriginKind.Input } source && ReferenceEquals(source.Binder, definition) &&
-                actual.Origin is { Kind: OriginKind.Input } target && ReferenceEquals(target.Binder, function))
-            {
-                inputs[source.Slot] = target;
-            }
-
-            for (var i = 0; i < Math.Min(pattern.Components.Count, actual.Components.Count); i++)
-            {
-                MapInputSlots(pattern.Components[i], actual.Components[i]);
-            }
         }
 
         void Reset(Koto syntax)
