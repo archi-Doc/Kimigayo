@@ -30,6 +30,26 @@ public sealed partial class MirBorrowsTest
     private const string CapturedOutput = "func put<T>(out: uniq/Array<ref/T during q>, e: ref/i32 during q, o: ref/T during q) => ()\n" +
         "specialize func put<i32>(out: uniq/Array<ref/i32 during q>, e: ref/i32 during q, o: ref/i32 during q)\n    var f = func [out, {0}] () => out@follow.append({0})\n    f()\n";
 
+    // A by-value part of an open Type: `V.(Lends).X(q)`, a `ref/i32` at Cu.
+    private const string OpenPart = "contract Lends\n    associate X(a)\nstruct Cu\n    Self is Lends\n    associate Lends.X(a) is ref/i32 during a\n    public init() => ()\n";
+
+    // What a specialization may give through a callable (SPEC 8.13.2): `first` gives y, `keep` only the open part w; an object's `pick` alike, first's
+    // in Late. Gives: the Function Type that the original states, and at Cu.
+    private const string Givers = OpenPart + "func first(y: ref/i32 during q, w: ref/i32 during q) -> ref/i32 during q => y\n" +
+        "func keep<V>(y: ref/i32 during q, w: V.(Lends).X(q)) -> V.(Lends).X(q)\n    V is Lends\n    return w@move\n" +
+        "open struct Base<V>\n    V is Lends\n    V is Owned\n    public init() => ()\n    public virtual func pick(self: objref/Self, y: ref/i32 during q, w: V.(Lends).X(q)) -> V.(Lends).X(q) => w@move\n" +
+        "struct Late : Base<Cu>\n    public init() : base() => ()\n    override func pick(self: objref/Self, y: ref/i32 during q, w: ref/i32 during q) -> ref/i32 during q => y\n";
+
+    private const string Gives = "(ref/i32 during q, V.(Lends).X(q)) -> V.(Lends).X(q)";
+    private const string GivesAtCu = "(ref/i32 during q, ref/i32 during q) -> ref/i32 during q";
+    private const string LateView = "Late.init()@obj@move@obj/Base<Cu>";
+
+    // Two structs whose virtual functions give each other; One's `pick` alone gives w.
+    private const string OneTwo = OpenPart +
+        "open struct One<V>\n    V is Lends\n    V is Owned\n    public init() => ()\n    public virtual func next(self: objref/Self) -> Option<obj/Two<V>> => .None\n" +
+        "    public virtual func pick(self: objref/Self, y: ref/i32 during q, w: V.(Lends).X(q)) -> V.(Lends).X(q) => w@move\n" +
+        "open struct Two<V>\n    V is Lends\n    V is Owned\n    public init() => ()\n    public virtual func back(self: objref/Self) -> Option<obj/One<V>> => .None\n";
+
     // Each form keeps more (`kept`: its `record`, at the value's own store; at the limit where an aggregate is built, whose parts A5 does not
     // tell apart, the owner's O-947 (A)) or keeps within (`within`: none): a free function's Type
     // slot, a non-Copy Type, a field read, a method's own slot, a generic struct's method, a concrete Self's witness, a write, a write that an
@@ -248,6 +268,69 @@ public sealed partial class MirBorrowsTest
             $"specialize func f<SK, i32, i32, G{n}, G{n}>(e: ref/i32 during q, o: ref/i32 during q) -> ref/i32 during q => {given}\npublic func main() => ()\n"));
     }
 
+    // SPEC 8.13.2, 15.6.4 (PLAN G2475): a callable that a specialization gives may give no more than a function that the original would declare with
+    // the signature it states, its slots abstract. Where that signature leaves a part open that can carry a Loan, the erased value does not say
+    // which function it is: the located limit at the specialization, right or wrong, wherever the body has the value from (formed, an argument's
+    // with Origins of its own per call) and wherever it goes (the result, an aggregate of it, a slot that an argument reaches, also behind a shared
+    // layer there, an object's virtual function, another callable's result). The same at two structs whose virtual functions give each other, in
+    // either order, and at a Container's method.
+    [Theory]
+    [InlineData("result", "func mk<V>(o: ref/i32 during q) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nspecialize func mk<Cu>(o: ref/i32 during q) -> " + GivesAtCu + " => first\n")]
+    [InlineData("within", "func mk<V>(o: ref/i32 during q) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nspecialize func mk<Cu>(o: ref/i32 during q) -> " + GivesAtCu + " => keep<Cu>\n")]
+    [InlineData("tuple", "func mk<V>(o: ref/i32 during q) -> (i32, " + Gives + ")\n    V is Lends\n    V is Owned\n    return (0, keep<V>)\nspecialize func mk<Cu>(o: ref/i32 during q) -> (i32, " + GivesAtCu + ") => (0, first)\n")]
+    [InlineData("argument", "struct Cfg\n    public var f: (ref/i32, ref/i32) -> ref/i32\n    public init(f: (ref/i32, ref/i32) -> ref/i32) => self.f = f@move\nfunc mk<V>(o: ref/i32 during q, h: Cfg) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nspecialize func mk<Cu>(o: ref/i32 during q, h: Cfg) -> " + GivesAtCu + " => h.f@move\n")]
+    [InlineData("nested", "func make<V>(o: ref/i32 during q) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nfunc late(o: ref/i32 during q) -> " + GivesAtCu + " => first\nfunc mk<V>(o: ref/i32 during q) -> (ref/i32 during q) -> (" + Gives + ")\n    V is Lends\n    V is Owned\n    return make<V>\nspecialize func mk<Cu>(o: ref/i32 during q) -> (ref/i32 during q) -> (" + GivesAtCu + ") => late\n")]
+    [InlineData("slot", "struct Hold<V> {q}\n    V is Lends\n    V is Owned\n    public var f: Option<" + Gives + "> = .None\n    public init() => ()\nfunc fill<V>(s: uniq/(Hold<V> during q), o: ref/i32 during q)\n    V is Lends\n    V is Owned\n    s@follow.f = .Some(keep<V>)\nspecialize func fill<Cu>(s: uniq/(Hold<Cu> during q), o: ref/i32 during q) => s@follow.f = .Some(first)\n")]
+    [InlineData("shared layer in a slot", "struct Lo<V>\n    V is Lends\n    V is Owned\n    public let h: obj/Base<V>\n    public init(h: obj/Base<V>) => self.h = h@move\nfunc fill<V>(s: uniq/Option<rc/Lo<V>>)\n    V is Lends\n    V is Owned\n    s@follow = .None\nspecialize func fill<Cu>(s: uniq/Option<rc/Lo<Cu>>) => s@follow = .Some(Lo<Cu>.init(h: " + LateView + ")@rc)\n")]
+    [InlineData("object", "func mk<V>() -> obj/Base<V>\n    V is Lends\n    V is Owned\n    return Base<V>.init()@obj\nspecialize func mk<Cu>() -> obj/Base<Cu> => " + LateView + "\n")]
+    [InlineData("container", "struct Cont<W>\n    W is Owned\n    public init() => ()\n    public func mk<V>(self: ref/Self, o: ref/i32 during q) -> " + Gives + "\n        V is Lends\n        V is Owned\n        return $abort(\"x\")\n    specialize func mk<Cu>(self: ref/Self, o: ref/i32 during q) -> " + GivesAtCu + " => $abort(\"x\")\n")]
+    public void ASpecializationsCallableOfAnOpenPartIsTheLimit(string name, string program)
+    {
+        _ = name;
+        AssertLimit(Givers + program);
+    }
+
+    [Theory]
+    [InlineData("(Option<obj/One<V>>, Option<obj/Two<V>>)")]
+    [InlineData("(Option<obj/Two<V>>, Option<obj/One<V>>)")]
+    [InlineData("Option<obj/Two<V>>")]
+    public void ASpecializationsCallablesOfACycleAreTheLimitInEitherOrder(string result)
+        => AssertLimit(OneTwo + $"func mk<V>() -> {result}\n    V is Lends\n    V is Owned\n    return $abort(\"x\")\nspecialize func mk<Cu>() -> {result.Replace("<V>", "<Cu>", StringComparison.Ordinal)} => $abort(\"x\")\n");
+
+    // The counterpart: every part that can carry a Loan is stated alike (what a borrow of an open Type may hold is the caller's to count, the
+    // owner's O-981 (1)): a selector, a factory, an object whose virtual function lends from itself, and a method of a Container whose callable
+    // Field gives the Container's own slot, which the key leaves open on both sides.
+    [Theory]
+    [InlineData("selector", "func later<T>(a: ref/T during q, b: ref/T during q) -> ref/T during q => b\nfunc before(a: ref/i32 during q, b: ref/i32 during q) -> ref/i32 during q => a\nfunc mk<T>(o: ref/T during q) -> (ref/T during q, ref/T during q) -> ref/T during q\n    T is Owned\n    return later<T>\nspecialize func mk<i32>(o: ref/i32 during q) -> (ref/i32 during q, ref/i32 during q) -> ref/i32 during q => before\n")]
+    [InlineData("factory", "func none<T>(n: i32) -> T => $abort(\"x\")\nfunc same(n: i32) -> i32 => n\nfunc mk<T>() -> (i32) -> T\n    T is Owned\n    return none<T>\nspecialize func mk<i32>() -> (i32) -> i32 => same\n")]
+    [InlineData("object", "open struct Cell<T>\n    T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n    public virtual func get(self: objref/Self during q) -> ref/T during q => self.v@ref\nfunc mk<T>(v: T) -> obj/Cell<T>\n    T is Owned\n    return Cell<T>.init(v@move)@obj\nspecialize func mk<i32>(v: i32) -> obj/Cell<i32> => Cell<i32>.init(v)@obj\n")]
+    [InlineData("container", "struct Best<W>\n    W is Owned\n    var held: i32\n    var better: (ref/W, ref/W) -> ref/W\n    var make: () -> W\n    public init(better: (ref/W, ref/W) -> ref/W, make: () -> W)\n        self.held = 0\n        self.better = better@move\n        self.make = make@move\n    public func tag<N>(self: uniq/Self, n: ref/N) => self.held = 0\n    specialize func tag<i32>(self: uniq/Self, n: ref/i32) => self.held = n@follow\n")]
+    public void ASpecializationsCallableWithNoOpenPartHasNoLimit(string name, string program)
+    {
+        _ = name;
+        Assert.Equal(string.Empty, Records(program + "public func main() => ()\n"));
+    }
+
+    // A virtual function that did not bind states no signature: its own records stand alone (no fault, SPEC 23.1.2).
+    [Fact]
+    public void ASpecializationsObjectWithAnUnboundVirtualKeepsItsRecords()
+        => Assert.Equal("UnresolvedBinding_Kd Missing; UnresolvedBinding_Kd Missing2", Records("open struct Bd<V>\n    public init() => ()\n" +
+            "    public virtual func pick(self: objref/Self, w: Missing) -> Missing2 => w\nfunc mk<V>() -> obj/Bd<V> => Bd<V>.init()@obj\nspecialize func mk<i32>() -> obj/Bd<i32> => Bd<i32>.init()@obj\npublic func main() => ()\n"));
+
+    // An object view below 33 Tuple levels lies past the walk of the stated parts (TyCtxt.LeavesCallable): no record at the specialization, and the
+    // limit at the call that a caller's own walk cannot decide.
+    [Fact]
+    public void ASpecializationsObjectPastTheStatedPartsBoundIsTheCallersLimit()
+    {
+        static string Deep(string part, string beside) => new string('(', 33) + part + string.Concat(Enumerable.Repeat($", {beside})", 33));
+        const string header = "mk<V>(n: i32) -> ";
+        Assert.Equal(
+            "OwnershipDepthLimit_Kd let f = mk<V>(1)",
+            Records(Givers + $"func {header}{Deep("obj/Base<V>", "i32")}\n    V is Lends\n    V is Owned\n    return $abort(\"x\")\n" +
+                $"specialize func {header.Replace("V", "Cu", StringComparison.Ordinal)}{Deep("obj/Base<Cu>", "i32")} => {Deep(LateView, "1")}\n" +
+                $"func put<V>(e: ref/i32 during q, w: V.(Lends).X(q)) -> V.(Lends).X(q)\n    V is Lends\n    V is Owned\n    let f = mk<V>(1)\n    return f{string.Concat(Enumerable.Repeat(".0", 33))}.pick(e, w@move)\npublic func main() => ()\n"));
+    }
+
     // The θ block's cost (A3 6.2; R1.5, M's C-4): a specialization with k marked inputs and n statements, each adding an i32 read through
     // one of them (a value whose Type holds no Loan, so no θ-carrying set is formed per statement), keeps A5's Work linear in n·(1 + k/64):
     // doubling n at most 2.2 times, and at most 1 + k/64 times its unspecialized twin's (the same body with no bound, k = 0, whose own
@@ -277,6 +360,10 @@ public sealed partial class MirBorrowsTest
         Assert.True((double)w400 / w200 <= 2.2 && (double)w200 / v200 <= 1 + (16 / 64.0) && (double)w64 / v64 <= 1 + (62 / 64.0), $"work {w200}, {w400}, {w64}");
         Assert.Equal(b64 - c64, b400k - c400k);
     }
+
+    // The located limit at the program's one specialization, its only record.
+    private static void AssertLimit(string program)
+        => Assert.Equal($"Unsupported_Kd {program[(program.IndexOf("specialize func ", StringComparison.Ordinal) + 16)..].Split('\n')[0]}", Records(program + "public func main() => ()\n"));
 
     // A key 34 Tuple levels deep, past the retention walk's bound (RetentionTest.AnInputsPartPastTheBoundIsDecidedForTheWholeInput).
     private static string Nested(string program)
