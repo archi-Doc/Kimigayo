@@ -55,8 +55,9 @@ namespace Kimi.Compiler;
 // that body (RegionBounded), the Origin state's version (the premises) and regionSteps, which moves at each other change of what a row
 // reads: a node bound (its Type, its failure), a region's positions or its fixing, a waiting region, a close's start and end and each visit
 // of it. It may move too often, never too seldom. KeepTable is the one clear point; DEBUG recomputes each hit (Recomputes). A row is
-// written only under the key its read began at: each read (a run, a range of case sets, a floor) takes tableAt at its start, after its KeepTable where it has one (a range UpperEntries or FixWaiting opens takes the current
-// tableAt, which is the current key or none), and writes only where the table holds at that same key (TableHolds and tableAt unchanged).
+// written only under the key its read began at: each read (a run, a range of case sets, a floor) takes tableAt at its start, after its
+// KeepTable where it has one (a range UpperEntries or FixWaiting opens takes the current tableAt, which is the current key or none), and
+// writes only where the table holds at that same key (TableHolds and tableAt unchanged).
 // Invariants: a row is written once per key and never changed; a row's value does not depend on which read filled it (no read cuts a ring
 // by the order of reading: the reading-cycle partition does, RS-4b R1); a value names no other region whose value names it back, at any
 // case; a call-fixed row's Value may be the region itself, read as that region (rs-6g ruling 03:0x B2). A published value is no row of the table:
