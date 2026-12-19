@@ -2271,9 +2271,12 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // APublishedDiamondOfRegionsIsReadOnce's program at n.
     private static string PublishedDiamond(int n)
-        => Pairs(new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
-            "func k(h: C, t: ref/i32) -> i32\n    origin h.s outlives t\n    let f = func [h@move] ()\n"), n, "h.s", "        ")
+    {
+        var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func k(h: C, t: ref/i32) -> i32\n    origin h.s outlives t\n    let f = func [h@move] ()\n");
+        return Pairs(source, n, "h.s", "        ")
             .Append("        let o: Option<ref/i32 during x0.s> = .None\n        return o\n    let g = f@move()\n    let e: Option<ref/i32 during t> = g\n    return 0\npublic func main() => ()\n").ToString();
+    }
 
     // n + 1 pairs of sinks x{i}, y{i}, each above the meet of the next pair, the last above `below`.
     private static StringBuilder Pairs(StringBuilder source, int n, string below, string indent)
@@ -2289,9 +2292,12 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // ADiamondReadInACloseIsReadOnce's program at n.
     private static string CloseDiamond(int n)
-        => Pairs(new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
-            "func f(h: C, t: ref/i32) -> i32\n    origin h.s outlives t\n    var zk: C{zv} = h@move\n"), n, "zv.s", "    ")
+    {
+        var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func f(h: C, t: ref/i32) -> i32\n    origin h.s outlives t\n    var zk: C{zv} = h@move\n");
+        return Pairs(source, n, "zv.s", "    ")
             .Append("    let g: Option<C{z}> = .None\n        origin z.s outlives (x0.s and y0.s)\n    let d = func [g@move] (a: ref/i32 during z.s) -> ref/i32 during t => a\n    return 0\npublic func main() => ()\n").ToString();
+    }
 
     // EachPublishedClosureReadsItsOwnRowsOnce's program at n.
     private static string PublishedClosures(int n)
