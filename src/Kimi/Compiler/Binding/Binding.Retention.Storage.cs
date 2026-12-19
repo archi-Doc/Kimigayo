@@ -67,6 +67,7 @@ public sealed partial class Binding
     private readonly HashSet<int> storageBorrowed = new(); // The storages the walk entered past a borrow or pair layer (R's exclusion, Storages).
     private readonly HashSet<BoundType> storageResultLeaves = new(ReferenceEqualityComparer.Instance); // ResultLeaves' answer, per computation.
     private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, PositionReads Reads)> storageTargets = new(); // With the position's Type (KeepsRead; null where any) and the walked signature there (Admits).
+    private readonly List<PremiseRow> retentionCopyRows = new(); // CopyPart's rows, reused.
     private readonly List<(int Storage, BoundType Signature, BoundType Bound)> storageBound = new(); // The written roots of the kept abstract Type's bindings, by storage, with the Type the call binds it to there (HiddenKinds).
     private readonly HashSet<BoundType> storageKept = new(ReferenceEqualityComparer.Instance); // The kept abstract Types the output's walk met (Written's Handed).
     private readonly List<BoundType> storageOwn = new(); // The Own roots' Types the output's walk entered (Past), erased: Written's OwnTypes.
@@ -224,8 +225,8 @@ public sealed partial class Binding
         // part is a position or the callee's own value (a by-value input's part): its binding may hold an exclusive reference with Origins
         // of its own (SPEC 15.6.4 route 2; PLAN G963, DECISIONS BU-225). So the Abstract storage's positions; at a position the hold above
         // fills it with what a value stored there brings, elsewhere the part takes rule 3's fill alone (storageHidden): its own value is
-        // not written.
-        var hides = at.HiddenWritable && Abstract(type);
+        // not written. A part that the use's premises make Copy hides none (CopyPart).
+        var hides = at.HiddenWritable && Abstract(type) && !this.CopyPart(environment, type);
         if (hides)
         {
             this.AbstractPositions(environment, type, type);
@@ -256,6 +257,21 @@ public sealed partial class Binding
 
         this.Reach(environment, type, at, run, step, layer);
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
+    }
+
+    // Whether the premises of the use supply Copy for an abstract part (SPEC 3.5, 15.6.4 route 2; PLAN G2560). In a Copy value every exclusive
+    // layer lies below a shared borrow, through which nothing is written, or past a raw layer, which adds no reach, so the part reaches no
+    // storage that a call may write; its own slot stays a position. Asked of the part itself, never of the Type that carries it (a carrier
+    // that is Copy may have a projection that is not). An abstract part is Copy only by a premise, so its rows alone are read (FirstRows): no
+    // Type is formed, and a limit they were cut at leaves the part as it was. The premises are those the computation's Types are read under
+    // (TyCtxt.InstanceScope; PLAN G2606), the scope that wrote the part: the instantiated view's, or an erased signature's, which has no
+    // view, its environment's. So a callable gives one answer where it is called and where it is handed.
+    private bool CopyPart(OriginPremiseEnvironment environment, BoundType part)
+    {
+        var classes = this.FirstRows(part, this.retentionViews.Instantiated.Premises ?? environment.At.Scope(this), this.retentionCopyRows);
+        var copy = RowsRefine(this.retentionCopyRows, this.Library.Copy, classes);
+        this.retentionCopyRows.Clear();
+        return copy;
     }
 
     // What a Type's entries reach, by the first: a pair layer's one reading, until U3b reads its cases (G416 D2); what a borrow refers to
