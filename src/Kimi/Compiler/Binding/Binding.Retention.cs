@@ -111,9 +111,8 @@ public sealed partial class Binding
     // scope TyCtxt read the instance under, the one decision of whose premises the instance's Types are read under (TyCtxt.Retains:
     // the calling definition's where the call brings an abstract part, else the callee's own; a Value callee's declaration's). None for
     // an erased signature, which reads its Constraints through no view (AddConstraintPremises instantiates them). Each view also holds its
-    // cases (RetentionView.Cases): Instantiated the instance's, Kept the callee's declared reading's ([] for a declared callee, R4-M246; a
-    // Closure's, whose declared Types are its inputs, the instance's). Only Retains and RetainsErased set them, at their entry, from their
-    // own argument; EndRetention resets them.
+    // cases (RetentionView.Cases): Instantiated the instance's, Kept the callee's declared reading's (KeptCases). Only Retains and
+    // RetainsErased set them, at their entry, from their own argument; EndRetention resets them.
     private (RetentionView Kept, RetentionView Instantiated) retentionViews;
 
     // Whether the running pass's bodies are bound and checked (RunPass after Check; StartPass clears it): true between Binds.
@@ -127,8 +126,8 @@ public sealed partial class Binding
     internal int RetentionWork { get; private set; }
 
     // CI-F3 R3-Q1 (DECISIONS R7-M208): the cases of a callee's kept reading (Kept; the subjects HandedSignatures reads before the
-    // computation): [] for a callee with a declared target, whose declaration states its Types (DeclareSignature, R4-M246); a Closure's,
-    // which has none (its declared Types are its inputs, BU-60), the call's.
+    // computation), whose Types are written over its definition's binders (DeclareSignature): [], since a call's cases speak of the caller's
+    // binders (R4-M246), but for a Closure that no instance holds (`types` null), whose binders are the caller's own: the call's.
     internal static PairCase[] KeptCases(FunctionKoto callee, Subst? types, PairCase[] cases)
         => DeclaredTarget(callee, types) is null ? cases : [];
 
@@ -147,8 +146,8 @@ public sealed partial class Binding
     // Closure states none). `bounds`: HandedSignatures' callables and declared parts, each instantiated as its inputs (its Signature, TyCtxt's
     // HandedInstances) beside its declared signature, then the parts of the instance's Types no entry's Signature is (TyCtxt.InstanceParts,
     // Declared null); the subjects of those walks (TyCtxt.HandedSubjects, the same query's) begin the computation's (retentionPast).
-    // `view`: the instantiated reading (TyCtxt.Retains): the scope TyCtxt read the instance under (TyCtxt.InstanceScope) and the view's
-    // cases; the kept reading's cases: KeptCases.
+    // `kept`: the kept reading's cases (KeptCases), those HandedSignatures read the subjects in. `view`: the instantiated reading
+    // (TyCtxt.Retains): the scope TyCtxt read the instance under (TyCtxt.InstanceScope) and the view's cases.
     internal CallRetention Retains(
         FunctionKoto callee,
         ReadOnlySpan<BoundType> inputs,
@@ -157,6 +156,7 @@ public sealed partial class Binding
         Subst? clauses,
         BoundType? held,
         ReadOnlySpan<HandedCallable> bounds,
+        PairCase[] kept,
         RetentionView view)
     {
         var use = OriginBinder(callee);
@@ -166,8 +166,8 @@ public sealed partial class Binding
         try
         {
             this.retentionPast.AddRange(this.types.HandedSubjects);
-            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases)), view);
-            this.DeclareSignature(target, inputs, result);
+            this.retentionViews = (new(this.ConstraintScope(callee), kept), view);
+            this.DeclareSignature(callee, target, inputs);
             environment = this.BeginRetention(use, callee, view.Premises!, inputs, result);
             this.retentionParts.Clear();
             foreach (var type in types is null ? [] : types.Types)
@@ -236,7 +236,7 @@ public sealed partial class Binding
             this.retentionViews = (new(null, []), new(null, cases));
             if (callee.Binder is FunctionKoto declaration)
             {
-                this.DeclareSignature(HirTables.Symbol(declaration), inputs, result); // Read by the atom walk alone (RetentionAtom.Own).
+                this.DeclareSignature(declaration, HirTables.Symbol(declaration), inputs); // Read by the atom walk alone (RetentionAtom.Own).
             }
 
             environment = this.BeginRetention(scope.Owner, null, scope, inputs, result);
@@ -290,13 +290,13 @@ public sealed partial class Binding
     // can carry (RetentionRows). That subject carries exactly when a missing row can matter: such a row hands a callable, a Function,
     // which MayCarry counts as carrying, and the Type names a parameter (a Type rooted in none has no row), which it counts too, so the
     // holders decide. The walk refuses once while the pass produces (ReadIdentityLimit at `use`, G1406-18 C2): the contract's one walk
-    // that refuses. Then a declared callee's declared Types (`signature`, its declared inputs and result) and the callables found are
-    // viewed (DeclaredParts) and their Function parts listed; a Closure's own Types are its instance's (BU-60), whose parts
-    // TyCtxt.InstanceParts lists. It returns its callables in `handed`, each in the callee's terms (Signature; Declared in its view: TyCtxt
+    // that refuses. Then the callee's declared Types (`signature`, its declared inputs and result) and the callables found are
+    // viewed (DeclaredParts) and their Function parts listed; a Closure's environment is listed as its instance shows it
+    // (TyCtxt.InstanceParts). It returns its callables in `handed`, each in the callee's terms (Signature; Declared in its view: TyCtxt
     // instantiates the Signature, HandedInstances), and the subjects of its walks in `subjects`, both begun empty, which Retains takes
     // first (retentionPast), so a walk no computation followed (its `false`, or an instance that does not substitute) leaves none to the
     // next. `cases`: the kept reading's cases (KeptCases, read before the computation sets its views, CI-F2), in which each such subject
-    // is read: a Closure's, the call's; a declared callee's, [] (DECISIONS R7-M208, class i-s).
+    // is read (DECISIONS R7-M208, class i-s).
     internal bool HandedSignatures(
         Koto use,
         ReadOnlySpan<BoundType> signature,
@@ -466,9 +466,9 @@ public sealed partial class Binding
         this.Reach(callable);
     }
 
-    // The kept reading of what HandedSignatures found, before the computation opens (PLAN G2301): the declared Types of a callee whose
-    // declaration states them (DeclaredTarget; a Closure's own Types are its instance's, BU-60, whose parts TyCtxt.InstanceParts lists,
-    // Declared null, never instantiated twice), then each callable's Declared, each in the callee's view (ViewsDeclared: Viewed, SPEC 8.2.3; a part left
+    // The kept reading of what HandedSignatures found, before the computation opens (PLAN G2301): the callee's declared Types, a Closure's
+    // its definition's (PLAN G2618; its environment's parts are still listed from its instance alone, TyCtxt.InstanceParts, Declared null:
+    // PLAN G2311), then each callable's Declared, each in the callee's view (ViewsDeclared: Viewed, SPEC 8.2.3; a part left
     // unviewed past the bound is a subject, the declared Type, as Viewed publishes it), and the Function parts each holds (TyCtxt.HandedFunctions,
     // its parts past HandedBound subjects), each once in the list, in the callee's terms, which TyCtxt instantiates (HandedInstances). A
     // callable's own signature is no part of it.
@@ -477,7 +477,7 @@ public sealed partial class Binding
         var target = use is FunctionKoto callee ? DeclaredTarget(callee, null) : null;
         var views = this.ViewsDeclared(target, this.ConstraintScope(use));
         var bounds = handed.Count;
-        foreach (var type in target is null ? [] : signature)
+        foreach (var type in signature)
         {
             this.DeclaredPart(views ? this.ViewedDeclared(type, subjects, cases) : type, handed, subjects, cases);
         }
@@ -577,20 +577,24 @@ public sealed partial class Binding
 
     // The walked signature as its declaration writes it (retentionDeclared): its function's parameter Types and result without any
     // substitution (`target`: a call's target, else the callee's own symbol, also for a Value call of a Function Item, whose signature
-    // binds the generic's arguments; SPEC 7), or a Closure's own signature, the inputs and result themselves (`target` null); none where
-    // the declaration's parameters are not the inputs. Each is taken in the declaring function's view where its premises identify Types
-    // (ViewsDeclared; Viewed, SPEC 8.2.3; Binding.Retention.Declared.cs): `value: T` under `T is Option<V>` is an `Option<V>`; the
-    // subjects of that view are HandedSignatures' (DeclaredParts), which reads the same declared Types before the computation.
-    // TyCtxt.Signature reads the declaration in place, so without such a premise this allocates nothing.
-    private void DeclareSignature(BindingSymbol? target, ReadOnlySpan<BoundType> inputs, BoundType result)
+    // binds the generic's arguments; SPEC 7); none where the declaration's parameters are not the inputs. Each of a function is taken in its
+    // own view where its premises identify Types (ViewsDeclared; Viewed, SPEC 8.2.3; Binding.Retention.Declared.cs): `value: T`
+    // under `T is Option<V>` is an `Option<V>`; the subjects of that view are HandedSignatures' (DeclaredParts), which reads the same
+    // declared Types before the computation. TyCtxt.Signature reads the declaration in place, so without such a premise this allocates
+    // nothing. A Closure's (`target` null) are its definition's, after its call receiver, which no parameter declares: the one its input 0
+    // has, over the definition's environment. The instance that holds it is its substitution, as a Function Item's is, which its inputs and
+    // result alone have (SPEC 15.6.4: its public contract "with its Type arguments, Origins and other bindings applied"); so what its
+    // premises hand it, declared over the definition's binders, meets them (Meets; PLAN G2618).
+    private void DeclareSignature(FunctionKoto callee, BindingSymbol? target, ReadOnlySpan<BoundType> inputs)
     {
         this.retentionDeclared.Clear();
         var views = this.ViewsDeclared(target, this.retentionViews.Kept.Premises); // The callee's scope: target declares it.
         if (target is null)
         {
-            this.retentionDeclared.AddRange(inputs);
-            this.retentionDeclared.Add(result);
-            return;
+            var receiver = inputs[0].Kind == BoundTypeKind.Closure ? SemanticsKind.Owner : inputs[0].Semantics;
+            this.retentionDeclared.Add(this.ClosureReceiver(callee, receiver, BoundClosure.Of(callee)!.EnvironmentType!));
+            target = HirTables.Symbol(callee)!;
+            inputs = inputs[1..];
         }
 
         var declared = this.types.Signature(target, null, -1, out var count);
@@ -1488,8 +1492,8 @@ public sealed partial class Binding
     // signature's substitution alone (ErasedCallee.Types).
     // HandedSignatures lists the Callable bounds and requirements and the Function parts of the declared Types and of the bounds, in the callee's terms, which TyCtxt instantiates
     // (HandedInstances); TyCtxt.InstanceParts then adds the Function parts of the instance's Types that no entry's Signature is, Declared
-    // null: a part only the instance shows (`T := (A) -> B`), which the body cannot call by its declaration; a Closure's own, its
-    // instance's already (BU-60); an erased signature's (RetainsErased). The list is complete before the computation opens.
+    // null: a part only the instance shows (`T := (A) -> B`), which the body cannot call by its declaration; a Closure's own (PLAN
+    // G2311); an erased signature's (RetainsErased). The list is complete before the computation opens.
     internal readonly record struct HandedCallable(
         BoundType? Declared, BoundType Signature, Koto? Binder, BoundType? Instance, Subst? Member, CallRetention? Record, int ReceiverLift = 0, HandedRow Row = HandedRow.Erased, bool Relates = true)
     {

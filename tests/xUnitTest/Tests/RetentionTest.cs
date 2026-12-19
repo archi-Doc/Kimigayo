@@ -102,6 +102,27 @@ public sealed partial class RetentionTest
         "struct C<X>\n    Self is I\n    associate Item is X\n    public init() => ()\nfunc go<X>(x: X, b: uniq/i32 during c)\n    X is Put<ref/i32 during c>\n" +
         "    let o = S<C<X>>.init()\n    o.bad(x@move, b)\nfunc m2(b: uniq/i32 during c, cell: uniq/(ref/i32 during c) during u) => go(W.init(cell), b)\n";
 
+    // G2618's holders: a Field's Closure calls what the holder's premise hands it, and their callers up to the call.
+    private const string PutHolder = "contract Put<E>\n    func put(self: Self, v: E)\nstruct Hk<X, E>\n    X is Put<E>\n    public init() => ()\n" +
+        "    public let call = func [] (x: X, v: E) -> () => x@move.put(v@move)\n";
+
+    private const string HeldBad = "func bad<T, U>(x: T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n    T is Put<U>\n    let k = Hk<T, U>.init()\n";
+    private const string HandOn = "func go<F, A, B>(f: F, a: A, v: B)\n    F is Callable<(A, B) -> ()>\n    f(a@move, v@move)\n";
+    private const string KeepHolder = "contract Keep<E>\n    func put(self: uniq/Self, v: E)\nstruct Hk<X, E>\n    X is Keep<E>\n    public init() => ()\n";
+    private const string GetHolder = "contract Get<E, Q>\n    func get(self: ref/Self, v: E) -> Q\nstruct Hk<X, E, Q>\n    X is Get<E, Q>\n    public init() => ()\n" +
+        "    public let call = func [] (x: ref/X, v: E) -> Q => x.get(v@move)\n";
+
+    private const string PairHolder = PairKeep + "    public let call = func [] " + PairBody + "    public func f" + PairBody +
+        "    public func bad<T, U>(self: ref/Self, me: s/X, x: uniq/T during d, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n        T is Keep<U>\n";
+
+    private const string PairFieldHolder = PairKeep + "    public let call = func [] " + PairFieldBody + "    public func f" + PairFieldBody +
+        "    public func bad<T, U>(self: ref/Self, me: s/X, x: uniq/Pr<uniq/T during d>, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n        T is Keep<U>\n";
+
+    private const string PairBody = "(x: s/X, v: E) -> ()\n        var y = x@move\n        y.put(v@move)\n";
+    private const string PairFieldBody = "(x: uniq/Pr<s/X>, v: E) -> () => x.a.put(v@move)\n";
+    private const string PairKeep = "contract Keep<E>\n    func put(self: uniq/Self, v: E)\nstruct Pr<s/A>\n    public var a: s/A\n    public init(a: s/A) => self.a = a@move\n" +
+        "struct Sp<s/X, E>\n    s is owner or uniq\n    X is Keep<E>\n    public init() => ()\n";
+
     // The holders of G2375's rows: an exclusive layer at a Field (Hd's i64, Hx's Bx) and at a Type argument's Field (Ho).
     private const string Lenders = "struct Hd {b}\n    public var p: uniq/i64 during b\n    public init(p: uniq/i64 during b) => self.p = p\n" +
         "struct Hx {b}\n    public var p: uniq/Bx during b\n    public init(p: uniq/Bx during b) => self.p = p\n" +
@@ -2074,6 +2095,82 @@ public sealed partial class RetentionTest
     [Fact]
     public void AHandedItemsTypesAreStillFormedInTheHandingCalleesScope()
         => Assert.Equal([string.Empty], Calls(Bind(HandedItem("T is B", string.Empty, "        b@follow = 5\n")), "h"));
+
+    // SPEC 15.6.4 ("its public contract with its Type arguments, Origins and other bindings applied"), 8.2.3 (PLAN G2618; class 1,
+    // native): a Closure that a Type's instance holds has one contract with the same body as a member function. What the holder's premises
+    // hand its body is declared over the holder's X and E, so the Closure's own Types are read over them too (Binding.DeclareSignature), the
+    // instance being its substitution: `put` may store v behind x, or return it, and the Loan of b lives on where b is written after the
+    // call; nothing is kept where b is written first. Each shape reads the Closure on another path. Fail-before on 3211398d9, which read the
+    // Closure's Types as the instance's T and U and linked none of them to `put`: each first program but the last row's was accepted.
+    [Theory]
+    [InlineData(PutHolder + HeldBad, "    (k.call)(x@move, mk(b@follow@ref))\n", "")] // in place
+    [InlineData(PutHolder + HeldBad + "    let f = k.call\n", "    f(x@move, mk(b@follow@ref))\n", "")] // a local
+    [InlineData(PutHolder + "func bad<T, U>(k: Hk<T, U>, x: T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n    T is Put<U>\n", "    (k.call)(x@move, mk(b@follow@ref))\n", "")] // the holder a parameter
+    [InlineData(PutHolder + HeldBad + "    let t = (k.call, 1)\n", "    (t.0)(x@move, mk(b@follow@ref))\n", "")] // in a Tuple
+    [InlineData("enum Bx<F>\n    full(F)\n    none\n" + PutHolder + HeldBad + "    let o = Bx.full(k.call)\n", "    match o@move\n        .full(let f) => f(x@move, mk(b@follow@ref))\n        .none => ()\n", "")] // in a Case
+    [InlineData(PutHolder + HeldBad + "    let a = [k.call]\n", "    (a[0])(x@move, mk(b@follow@ref))\n", "")] // in an Array
+    [InlineData(PutHolder + "func give<F>(f: F) -> F => f@move\n" + HeldBad + "    let g = give(k.call)\n", "    g(x@move, mk(b@follow@ref))\n", "")] // passed and returned
+    [InlineData(PutHolder + HandOn + HeldBad, "    go(k.call, x@move, mk(b@follow@ref))\n", "")] // handed on under a Callable bound
+    [InlineData(PutHolder + "contract Run<A, B>\n    func run(self: ref/Self, a: A, v: B)\nstruct Rn<F, A, B>\n    F is Callable<(A, B) -> ()>\n    Self is Run<A, B>\n    let f: F\n    public init(f: F) => self.f = f@move\n    public func run(self: ref/Self, a: A, v: B) => (self.f)(a@move, v@move)\n" + HeldBad + "    let r = Rn.init(k.call)\n", "    r.run(x@move, mk(b@follow@ref))\n", "")] // held by a second struct
+    [InlineData("contract Put<E>\n    func put(self: Self, v: E)\nstruct Ou<X>\n    public init() => ()\n    public struct Hk<E>\n        X is Put<E>\n        public init() => ()\n        public let call = func [] (x: X, v: E) -> () => x@move.put(v@move)\nfunc bad<T, U>(x: T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n    T is Put<U>\n    let k = Ou<T>.Hk<U>.init()\n", "    (k.call)(x@move, mk(b@follow@ref))\n", "")] // a nested generic struct
+    [InlineData("contract Put<E>\n    func put(self: Self, v: E)\nstruct Hk<X, E>\n    X is Put<E>\n    public init() => ()\n    public let call = func [] () => func [] (x: X, v: E) -> () => x@move.put(v@move)\n" + HeldBad + "    let f = (k.call)()\n", "    f(x@move, mk(b@follow@ref))\n", "")] // the Closure that a held one gives
+    [InlineData(KeepHolder + "    public let mk = func [] (p: X) => func [var p@move] (v: E) -> () => p.put(v@move)\nfunc bad<T, U>(x: T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n    T is Keep<U>\n    let k = Hk<T, U>.init()\n    var f = (k.mk)(x@move)\n", "    f(mk(b@follow@ref))\n", "    _ = f@move\n")] // a capture of X
+    [InlineData(KeepHolder + "    public let call = func [] (x: uniq/X, v: E) -> () => x.put(v@move)\nfunc bad<T, U>(x: uniq/T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n    T is Keep<U>\n    let k = Hk<T, U>.init()\n", "    (k.call)(x, mk(b@follow@ref))\n", "    _ = x\n")] // uniq/X, a parameter
+    [InlineData(KeepHolder + "    public let call = func [] (x: uniq/X, v: E) -> () => x.put(v@move)\nfunc bad<T, U>(x: T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n    T is Keep<U>\n    let k = Hk<T, U>.init()\n    var y = x@move\n", "    (k.call)(y@uniq, mk(b@follow@ref))\n", "    _ = y@move\n")] // uniq/X, a local
+    [InlineData(GetHolder + "func bad<T, U, V>(x: ref/T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U, use: (V) -> ())\n    T is Get<U, V>\n    let k = Hk<T, U, V>.init()\n", "    let r = (k.call)(x, mk(b@follow@ref))\n", "    use(r@move)\n")] // the result
+    [InlineData(GetHolder + "func bad<T, U, V>(x: ref/T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U, use: (V) -> ())\n    U is Copy\n    T is Get<U, V>\n    let k = Hk<T, U, V>.init()\n", "    let r = (k.call)(x, mk(b@follow@ref))\n", "    use(r@move)\n")] // the result, v a Copy value
+    [InlineData("contract Put<E>\n    func put(self: Self, v: E)\ncontract Has<E>\n    associate Sub is Put<E>\nstruct Hk<X, E>\n    X is Has<E>\n    public init() => ()\n    public let call = func [] (x: X.Sub, v: E) -> () => x@move.put(v@move)\nfunc bad<T, U>(x: T.Sub, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n    T is Has<U>\n    let k = Hk<T, U>.init()\n", "    (k.call)(x@move, mk(b@follow@ref))\n", "")] // X.Sub
+    [InlineData("struct Hk<X, E, F>\n    F is Callable<(X, E) -> ()>\n    public init() => ()\n    public let call = func [] (f: F, x: X, v: E) -> () => f(x@move, v@move)\nfunc bad<T, U, G>(g: G, x: T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n    G is Callable<(T, U) -> ()>\n    let k = Hk<T, U, G>.init()\n", "    (k.call)(g@move, x@move, mk(b@follow@ref))\n", "")] // a handed F
+    [InlineData("contract Put<E>\n    func put(self: uniq/Self, v: E)\nstruct Hk<X, E>\n    E is Put<X>\n    public init() => ()\n    public let call = func [] (x: X, v: uniq/E) -> () => v.put(x@move)\nfunc bad<T, U>(x: uniq/T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n    T is Put<U>\n    let k = Hk<U, T>.init()\n", "    (k.call)(mk(b@follow@ref), x)\n", "    _ = x\n")] // the slots swapped
+    [InlineData(PutHolder + "struct S<T>\n    public init() => ()\n    public func h<V, E, F>(self: ref/Self, x: V, v: E, set: F)\n        F is Callable<(V, E) -> ()>\n        set(x@move, v@move)\n    public func bad<U>(self: ref/Self, x: T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n        T is Put<U>\n        let s = S<i32>.init()\n        let k = Hk<T, U>.init()\n        let f = k.call\n", "        s.h(x@move, mk(b@follow@ref), f)\n", "")] // handed to a member of another instance
+    [InlineData(PutHolder + "struct S<T>\n    public init() => ()\n    public func h<V, E, F>(self: ref/Self, x: V, v: E, set: F)\n        T is Copy\n        F is Callable<(V, E) -> ()>\n        set(x@move, v@move)\n    public func bad<U>(self: ref/Self, x: T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n        T is Put<U>\n        let s = S<i32>.init()\n        let k = Hk<T, U>.init()\n        let f = k.call\n", "        s.h(x@move, mk(b@follow@ref), f)\n", "")] // the same, the callee's clause `T is Copy`
+    [InlineData(PutHolder + "func bad<T>(x: T, b: uniq/i32 during c)\n    T is Put<ref/i32 during c>\n", "    (Hk<T, ref/i32 during c>.init().call)(x@move, b@follow@ref)\n", "")] // a borrow at E, natively 921899504 for 7
+    [InlineData(PutHolder + HandOn + "func bad<T>(x: T, b: uniq/i32 during c)\n    T is Put<ref/i32 during c>\n", "    go(Hk<T, ref/i32 during c>.init().call, x@move, b@follow@ref)\n", "")] // the same, handed on
+    [InlineData(PutHolder + "func bad<T>(h: Hk<T, ref/i32 during c>, x: T, b: uniq/i32 during c)\n    T is Put<ref/i32 during c>\n", "    (h.call)(x@move, b@follow@ref)\n", "")] // the same, the holder a parameter
+    [InlineData(PairHolder, "        (Sp<uniq/T during d, U>.init().call)(x, mk(b@follow@ref))\n", "        _ = x\n")] // a pair slot, in another instance's member
+    [InlineData(PairFieldHolder, "        (Sp<uniq/T during d, U>.init().call)(x, mk(b@follow@ref))\n", "        _ = x\n")] // the same, a pair slot in a Type argument
+    [InlineData("contract Get<E, Q>\n    func get(self: ref/Self, v: E) -> Q\nstruct Hk<X, E, Q, Z>\n    X is Get<E, Q>\n    public init() => ()\n    public let call = func [] (f: (Q) -> Z, x: ref/X, v: E) -> Z => f(x.get(v@move))\nfunc bad<T, V, S>(b: uniq/i32 during c, f: (V) -> S, x: ref/T, use: (S) -> ())\n    T is Get<ref/i32 during c, V>\n", "    let r = (Hk<T, ref/i32 during c, V, S>.init().call)(f@move, x, b@follow@ref)\n", "    use(r@move)\n")] // a Function parameter over what `get` gives: its result, natively 1429082608 for 7
+    [InlineData("contract Get<E, Q>\n    func get(self: ref/Self, v: E) -> Q\nstruct Hk<X, E, Q, Z>\n    X is Get<E, Q>\n    public init() => ()\n    public let call = func [] (f: (uniq/Z, Q) -> (), x: ref/X, o: uniq/Z, v: E) -> () => f(o, x.get(v@move))\nfunc bad<T, V, S>(b: uniq/i32 during c, f: (uniq/S, V) -> (), x: ref/T, o: uniq/S)\n    T is Get<ref/i32 during c, V>\n", "    (Hk<T, ref/i32 during c, V, S>.init().call)(f@move, x, o, b@follow@ref)\n", "    _ = o\n")] // the same, what it writes
+    [InlineData("contract Put<E>\n    func put(self: Self, v: E)\nstruct Hk<X, E>\n    X is Put<E>\n    public init() => ()\n    public func f(x: X, v: E) => x@move.put(v@move)\nfunc bad<T, U>(x: T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n    T is Put<U>\n", "    Hk<T, U>.f(x@move, mk(b@follow@ref))\n", "")] // the member function, refused before
+    public void AHeldClosureKeepsWhatItsHoldersPremisesHandIt(string head, string call, string use)
+    {
+        var write = call[..^call.TrimStart(' ').Length] + "b@follow = 5\n";
+        Assert.Equal("ComparisonLoanConflict_Kd b@follow = 5", MirBorrowsTest.Records(head + call + write + use + "public func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records(head + write + call + use + "public func main() => ()\n"));
+    }
+
+    // SPEC 15.6.4, 8.2.3 (PLAN G2618): the record itself is the member function's, its inputs one slot later (the call receiver is input 0).
+    [Theory]
+    [InlineData("contract Do<E>\n    func go(self: Self, v: E)\n", "x: X, v: E", "x@move.go(v@move)", "x: T, v: U", "x@move, v@move", "store 1: own {}, reached {1 Value, 2 Value}, store 2: own {}, reached {1 Value, 2 Value}")]
+    [InlineData("contract Do<E>\n    func go(self: uniq/Self, v: E)\n", "x: uniq/X, v: E", "x.go(v@move)", "x: uniq/T, v: U", "x, v@move", "store 1: own {1 Content, 2 Value}, reached {1 Content, 2 Value}, store 2: own {}, reached {1 Content, 2 Value}")]
+    [InlineData("contract Do<E>\n    func go(self: ref/Self, v: E) -> E\n", "x: uniq/X, v: E, o: uniq/E", "o@follow = x.go(v@move)", "x: uniq/T, v: U, o: uniq/U", "x, v@move, o", "store 1: own {1 Content}, reached {}, store 2: own {}, reached {1 Content, 2 Value, 3 Content}, store 3: own {1 Content, 2 Value, 3 Content}, reached {1 Content, 2 Value, 3 Content}")]
+    public void AHeldClosuresRecordIsItsMemberFunctions(string contract, string parameters, string body, string given, string arguments, string expected)
+    {
+        var c = Bind($"{contract}struct Hk<X, E>\n    X is Do<E>\n    public init() => ()\n    public func f({parameters}) -> () => {body}\n" +
+            $"    public let call = func [] ({parameters}) -> () => {body}\nfunc named<T, U>({given})\n    T is Do<U>\n    Hk<T, U>.f({arguments})\n" +
+            $"func held<T, U>({given})\n    T is Do<U>\n    (Hk<T, U>.init().call)({arguments})\n");
+        Assert.Equal(expected, Show(Assert.Single(Retentions(c, "f")).Retention.WithReceiverInput()));
+        Assert.Equal([expected], ValueCalls(c));
+    }
+
+    // SPEC 8.15.2, 15.6.4 (DECISIONS R4-M246, R7-M208; PLAN G2618): the holder's `s` is another binder in another instance, so the caller's
+    // case says nothing of it (Binding.KeptCases): in each case of the caller's `s` the record is the member function's. Read in the call's
+    // cases, the second holder's record was another in each case. No program's verdict shows it: A5 reads every case that `s` admits.
+    [Theory]
+    [InlineData(PairHolder, "store 1: own {1 Content, 2 Value}, reached {1 Content, 2 Value}, store 2: own {}, reached {1 Content, 2 Value}")]
+    [InlineData(PairFieldHolder, "store 1: own {1 Chain, 2 Value}, reached {1 Content, 2 Value}, store 2: own {}, reached {1 Content, 2 Value}")]
+    public void AHeldClosuresRecordReadsNoCaseOfItsCaller(string holder, string expected)
+    {
+        var c = Bind(holder + "        Sp<uniq/T during d, U>.f(x, mk(b@follow@ref))\n        (Sp<uniq/T during d, U>.init().call)(x, mk(b@follow@ref))\npublic func main() => ()\n");
+        var node = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().First(x => CallPlan.Of(c.Binding, x, 0) is { Kind: CalleeKind.Value, CalleeType.Kind: BoundTypeKind.Closure });
+        var call = CallPlan.Of(c.Binding, node, 0)!;
+        var definition = Definition(c.Binding, node);
+        var binder = c.Types.Signature(definition!, null, 1, out _)!.Symbol!; // me: s/X.
+        Assert.Equal(
+            $"{expected} | {expected} | {expected}",
+            string.Join(" | ", new[] { SemanticsKind.Owner, SemanticsKind.Uniq }.Select(x => c.Types.Retains(call.CalleeType, call.DeclaredSignature, definition, [new(binder, x)]))
+                .Prepend(Assert.Single(Retentions(c, "f")).Retention.WithReceiverInput()).Select(Show)));
+    }
 
     // SPEC 15.6.4 ("where the result of such a callable, or a part of it, may be an exclusive borrow formed within an input's storage,
     // that storage keeps whatever the body or a handed callable may write there", O-838 (A)), 15.3.5 (PLAN G2304; T3, design 3.1, 3.2):

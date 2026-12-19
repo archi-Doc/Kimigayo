@@ -88,7 +88,7 @@ public sealed partial class Binding
         try
         {
             this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, null, view.Cases)), view);
-            this.DeclareSignature(DeclaredTarget(callee, null), inputs, result);
+            this.DeclareSignature(callee, DeclaredTarget(callee, null), inputs);
             this.ResetRetention(callee, view.Premises);
             environment = this.RentRetention(use);
             this.CollectOriginResolvers(environment);
@@ -195,8 +195,8 @@ public sealed partial class Binding
     {
         if (premises.Receiver is { } receiver)
         {
-            // The Closure's call receiver is formed here, once (`R/Env during ρ`), as input 0 and as its declared Type: a Closure's declared
-            // Types are its inputs (DeclareSignature).
+            // The Closure's call receiver is formed here, once (`R/Env during ρ`), as input 0 and as its declared Type: the literal is read
+            // in its own frame, where the environment is its definition's (DeclareSignature).
             var formed = this.ClosureReceiver(premises.Callee!, receiver, this.retentionArguments[0]);
             (this.retentionArguments[0], this.retentionDeclared[0]) = (formed, formed);
         }
