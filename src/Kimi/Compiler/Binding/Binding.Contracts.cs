@@ -143,7 +143,8 @@ public sealed partial class Binding
         this.evidenceQuery = 0;
         this.contractHeadersReady = false;
         this.conformancesDecided = false;
-        this.bindingConstraintTypes = false;
+        (this.bindingConstraintTypes, this.bindingLaterClauses, this.suppliedRank) = (false, false, DeclarationRank);
+        this.heldSupplies.Clear();
         this.impls.Begin(this.storageVersion, this.pass); // Every identity and path is stale (DECISIONS BU-220); the pass view and step are the pass's.
 
         this.projectionUses.Clear();
