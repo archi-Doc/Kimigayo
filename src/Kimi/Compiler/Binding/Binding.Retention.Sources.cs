@@ -660,7 +660,9 @@ public sealed partial class Binding
     // included, PLAN G2082), for an exclusive ask a part a write writes (ByValue: past an rc or arc handle no exclusive borrow of a part
     // that a Type shows is formed, SPEC 15.6.2): an Inline entry a value of its Part, a dereference (Referent's) a Place of its Part or,
     // with Repeated, a view's run of it (SPEC 4.8.1: also an empty one), one of no Part only storage whose Places no Type shows
-    // (OwnLender, LoanArgument), past an rc or arc handle and a safe reference too; an Empty part answers at its own level (PartHolds). An
+    // (OwnLender, LoanArgument), past an rc or arc handle and a safe reference too, but not an abstract part behind the reference: a body cannot
+    // turn an opaque value into another Type, so it lends that part alone, and what a callable that knows the part lends is its record's
+    // (Compose, which has none yet for a virtual of an input's open struct: PLAN G2621; PLAN G2636); an Empty part answers at its own level (PartHolds). An
     // abstract part, a part Binding did not bind (Rejected storage keeps the rows that hold whatever it is, BU-36) and raw storage a value
     // holds (RawStorage; SPEC 5.7,
     // 5.2, DECISIONS BU-91) hold any (a referent an abstract part is may hold any part, as an implementation of its Contract may), so a
@@ -690,7 +692,7 @@ public sealed partial class Binding
         {
             var part = this.retentionHeld[i];
             var byValue = asked is { Step: HoldStep.Exclusive, Part: not null } ? this.ByValue(storage, part) : this.HeldByValue(storage, part);
-            var leads = byValue || (asked.Part is null && Dereference(part));
+            var leads = byValue || (asked.Part is null && Dereference(part) && !(part.Part is { } behind && Abstract(behind)));
             holds = (asked.Part is null && LoanArgument(part)) || (leads && this.PartHolds(part, asked, view)) ||
                 (OwnLender(part) && (part.Holds != HoldContent.Owned || (leads && asked.Step != HoldStep.Inline)));
         }
