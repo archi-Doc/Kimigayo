@@ -335,6 +335,8 @@ public sealed partial class Binding
                 this.RequireResultOutlives(premise.Type, premise.Value, premise.Substituted, use, premise.Condition);
             }
         }
+
+        this.OweFormations(new(this, pattern, pairs, result, classes, null, WellFormedSubject.CallResult, null, use, default), use);
     }
 
     // SPEC 15.6.1, 15.6.4 step 3 (PLAN G2225, G2342; RR-2 C1's rulings 44 and 48): the Type a call infers for each of its own Type slots is
@@ -368,6 +370,8 @@ public sealed partial class Binding
                         this.RequireResultOutlives(premise.Type, premise.Value, premise.Substituted, use, premise.Condition);
                     }
                 }
+
+                this.OweFormations(new(this, solved, default, solved, null, null, WellFormedSubject.CallResult, null, use, default), use);
             }
         }
     }
@@ -425,15 +429,24 @@ public sealed partial class Binding
         {
             this.RequireClause(use, clause.Longer, clause.Shorter, clause.Equality, clause.Syntax, clause.Condition);
         }
+
+        this.OweFormation(formed, use);
     }
 
     // The clauses of the Type that the occurrence `use` of a body writes (FormOwnClauses), once every Origin of it is bound: a path that
     // leaves slots open forms no Type, and the construction that solves them does.
     private void FormWrittenClauses(BoundType formed, Koto use)
     {
-        if (this.formingBody.IsBody && this.StatesClauses(formed))
+        if (this.formingBody.IsBody)
         {
-            this.FormOwnClauses(formed, use);
+            if (this.StatesClauses(formed))
+            {
+                this.FormOwnClauses(formed, use);
+            }
+            else
+            {
+                this.OweFormation(formed, use);
+            }
         }
     }
 
@@ -595,6 +608,8 @@ public sealed partial class Binding
 
                 this.FormBodyRelation(WellFormedRow(premise, at));
             }
+
+            this.OweFormations(new(this, pattern, pairs, parameter, null, actual, WellFormedSubject.Input, null, at, default), at);
         }
     }
 

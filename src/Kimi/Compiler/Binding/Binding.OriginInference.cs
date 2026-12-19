@@ -384,6 +384,17 @@ public sealed partial class Binding
 
         inference.Source = default;
 
+        // SPEC 15.6.4 step 3, 10.8 (PLAN G2242): what the conformances that the binder's own Types use as evidence need of its Origins shortens them
+        // as an input's well-formedness does, and the call owes it under its solution (OweFormations). A condition on a Type parameter's Origins
+        // bounds none: it is checked against the solution alone (O-831 (B)).
+        foreach (var row in declaration.FormationEvidence)
+        {
+            if (!HoldsOwnedAtom(row.Longer) && !HoldsOwnedAtom(row.Shorter))
+            {
+                BoundOrigins(inference, (Project(row.Longer), false, Project(row.Shorter), false), result: false, row.Condition);
+            }
+        }
+
         BoundOrigin Project(BoundOrigin origin) => declaringType?.Symbol is { } owner ?
             this.SubstituteStoredOrigin(origin, owner.Declaration, OccurrenceOrigins(declaringType, [BoundOrigin.Static])) : origin;
     }

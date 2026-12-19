@@ -603,7 +603,8 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 // - Outputs: `Resolves`, `Substitution`, `Substitutions` and `SubstitutionPairs` (ResolveOrigin follows them; a function's inherited
 //   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`;
 //   `Set`; a struct's or enum's `FormationRows`, the rows of its stored Types, its base included, the declaration judge publishes
-//   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)). Each is the state as the formation left it, with no judgment.
+//   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)), and its `FormationEvidence`, the conditions of the conformances
+//   that their formation uses, a function's those of its signature's Types (SPEC 15.6.1; PublishEvidence; PLAN G2242). Each is the state as the formation left it, with no judgment.
 // - A failed clause's answers (SPEC 15.3.3, 23.1.2; H11b-0 B1): a clause that does not bind fails itself, never its owner or the
 //   declaration's other clauses. A failed clause's bound Origins (the formation's FailedClauses)
 //   are no premise or obligation anywhere and name only the slots it leaves Unbound (RestsOnFailedClause). Every other
@@ -625,6 +626,7 @@ public sealed partial class Binding
         private readonly List<PendingOriginSlot> pending = new(2);
         private readonly List<OriginRelation> relations = new(2);
         private List<OriginRelation>? formation;
+        private List<OriginRelation>? evidence;
         private bool published;
         private BindingScope? scope;
 
@@ -675,6 +677,12 @@ public sealed partial class Binding
         // owner and before the declaration judge publishes it.
         internal ReadOnlySpan<OriginRelation> FormationRows => CollectionsMarshal.AsSpan(this.formation);
 
+        // SPEC 15.3.2, 15.6.1, 8.6.1 (PLAN G2242): the Origin conditions of the conformances that the formation of its stored Types uses as
+        // evidence, in its own terms as its rows are (Binding.PublishEvidence, their one writer): owed where the Type is formed
+        // (Binding.OweFormation), never a premise, and a bound of a construction's own Origins alone. A function's, those of its signature's Types,
+        // bounds its own Origins at a call (Binding.CollectDeclaredRelations; SPEC 15.6.4 step 3).
+        internal ReadOnlySpan<OriginRelation> FormationEvidence => CollectionsMarshal.AsSpan(this.evidence);
+
         // Whether the declaration judge published its formation (PublishFormations ended, its one writer; false for every other owner):
         // before it the formation is no premise (rule W, DECISIONS R7-M422), which its two premise readers test (ExtractOriginPremises' own
         // Type, AddTypeClausePremises' formation part); the obligation side reads the formation under construction.
@@ -701,6 +709,7 @@ public sealed partial class Binding
             this.pending.Clear();
             this.relations.Clear();
             this.formation?.Clear();
+            this.evidence?.Clear();
             this.published = false;
         }
 
@@ -725,6 +734,8 @@ public sealed partial class Binding
             internal List<OriginRelation> Relations => declaration.relations;
 
             internal List<OriginRelation> FormationRows => declaration.formation ??= new(2);
+
+            internal List<OriginRelation> FormationEvidence => declaration.evidence ??= new(2);
 
             internal ref bool Published => ref declaration.published;
         }

@@ -805,16 +805,9 @@ public sealed partial class Binding
     // containers' Constraints (EndTypeFormation). The obligations and the premises read it here alike: a premise read without its
     // obligation is a leak. A Type without Origin arguments inherits no slot, and a symbol that is no container (an associated Type, a
     // function's Item) has no container's clause; only the Type's own path head reads its declaration alone (HeadConditions, SPEC 8.2.3).
-    // SPEC 15.3.2, 15.6.1, 8.5.4 (O-757 (A); DECISIONS R7-M422): after its own declaration's clauses, its formation (PublishFormations), a
-    // pair's `o` substituted through the Type's arguments, an owned atom by the meet of the stored Origins of its parameter's Type argument
-    // (OwnedMeet), and its Semantics cases those arguments select at `use` (FormationCase): a row whose case they never select is none. A
-    // container's formation is no condition of a nested Type's use. SPEC 15.6.1, 8.1.1, 8.1.2 (DECISIONS R7-M422 S6): the longer end's
-    // image is per case (OwnedImage), so each pair slot that only its binder's borrow cases hold, at any depth, is stated after the row as
-    // its own clause under its own binder's Bit (cursor.Slot), as the premises give it; an equality's ends and the shorter end are read in
-    // every case (OwnedMeet; SPEC 15.3.6: a meet on the right is never split). SPEC 15.6.1, 15.6.4 step 3, 15.3.6 (o757 ruling 39.3): an
-    // empty owned image (OwnedOrigins of the argument is empty, as for `u8`) forms no row, never `static outlives o`, so no reader (a
-    // call's solve, its rows, FixCallRegions through them) takes it as a limit or a candidate; a non-empty image's row is the instantiated
-    // well-formedness of 15.6.4 step 3: an upper bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed value.
+    // SPEC 15.3.2, 15.6.1, 8.5.4 (O-757 (A); DECISIONS R7-M422): after its own declaration's clauses, its formation (PublishFormations),
+    // each read at the occurrence (RelationAt), its pair slots after the row (cursor.Slot). A container's formation is no condition of a
+    // nested Type's use.
     private bool NextClause(BoundType type, ref (Koto? Declaration, int Next, int Slot) cursor, Koto use, out OriginRelation clause)
     {
         for (; cursor.Declaration is { } declaration; cursor = (Enclosing(declaration), 0, 0))
@@ -828,31 +821,10 @@ public sealed partial class Binding
             while (cursor.Slot != 0 || cursor.Next < stated.Relations.Length + formation.Length)
             {
                 var (i, slot) = cursor.Slot == 0 ? (cursor.Next++, 0) : (cursor.Next - 1, cursor.Slot);
-                var relation = i < stated.Relations.Length ? stated.Relations[i] : formation[i - stated.Relations.Length];
-                if (this.FormationCase(type, relation, use) is not { } condition)
+                if (this.RelationAt(type, i < stated.Relations.Length ? stated.Relations[i] : formation[i - stated.Relations.Length], slot, use, out clause, out cursor.Slot))
                 {
-                    continue;
+                    return true;
                 }
-
-                Span<BoundOrigin> single = [BoundOrigin.Static];
-                var (binder, types) = (type.Symbol!.Declaration, (BoundType[])type.Components);
-                var arguments = OccurrenceOrigins(type, single);
-                var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-                var longer = this.SubstituteStoredOrigin(relation.Longer, binder, arguments, types: types);
-                var image = relation.Equality ? this.OwnedMeet(longer, type, use) : this.OwnedImage(longer, type, use, ref slots);
-                cursor.Slot = slot < (slots?.Count ?? 0) ? slot + 1 : 0;
-                if (slot == 0 && image is null)
-                {
-                    continue; // An empty owned image forms no row; its pair-slot rows follow.
-                }
-
-                clause = relation with
-                {
-                    Longer = slot == 0 ? image! : slots![slot - 1].Slot,
-                    Shorter = this.OwnedMeet(this.SubstituteStoredOrigin(relation.Shorter, binder, arguments, types: types), type, use),
-                    Condition = slot == 0 ? condition : condition | slots![slot - 1].Case,
-                };
-                return true;
             }
         }
 
@@ -861,6 +833,48 @@ public sealed partial class Binding
 
         Koto? Enclosing(Koto declaration)
             => OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 && declaration is DeclarationContainerKoto { Parent: DeclarationContainerKoto { IsRoot: false } container } ? container : null;
+    }
+
+    // SPEC 15.6.1, 15.2.3, 8.5.4 (O-757 (A); DECISIONS R7-M422; PLAN G2242): the one image of a relation published over `type`'s declaration
+    // (a declared clause, a formation row, a conformance's condition) at the occurrence `type`: a pair's `o` substituted through the Type's
+    // arguments, an owned atom by the meet of the stored Origins of its parameter's Type argument (OwnedMeet), in the Semantics cases those
+    // arguments select at `use` (FormationCase): a row whose case they never select is none (false, `next` 0). SPEC 15.6.1, 8.1.1, 8.1.2
+    // (DECISIONS R7-M422 S6): the longer end's image is per case (OwnedImage), so each pair slot that only its binder's borrow cases hold, at
+    // any depth, is stated after the row as its own row under its own binder's Bit: `slot` 0 reads the row, k > 0 its k-th slot, and `next`
+    // is the slot to read after it (0: none), as the premises give it; an equality's ends and the shorter end are read in every case
+    // (OwnedMeet; SPEC 15.3.6: a meet on the right is never split). SPEC 15.6.1, 15.6.4 step 3, 15.3.6 (o757 ruling 39.3): an empty owned
+    // image (OwnedOrigins of the argument is empty, as for `u8`) forms no row (false), never `static outlives o`, so no reader (a call's
+    // solve, its rows, FixCallRegions through them) takes it as a limit or a candidate; its slots still follow. A non-empty image's row is
+    // the instantiated well-formedness of 15.6.4 step 3: an upper bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed
+    // value. Its readers: NextClause and a path's conditions at a Type (PathConditions).
+    private bool RelationAt(BoundType type, in OriginRelation relation, int slot, Koto use, out OriginRelation image, out int next)
+    {
+        image = default;
+        next = 0;
+        if (this.FormationCase(type, relation, use) is not { } condition)
+        {
+            return false;
+        }
+
+        Span<BoundOrigin> single = [BoundOrigin.Static];
+        var (binder, types) = (type.Symbol!.Declaration, (BoundType[])type.Components);
+        var arguments = OccurrenceOrigins(type, single);
+        var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
+        var longer = this.SubstituteStoredOrigin(relation.Longer, binder, arguments, types: types);
+        var owned = relation.Equality ? this.OwnedMeet(longer, type, use) : this.OwnedImage(longer, type, use, ref slots);
+        next = slot < (slots?.Count ?? 0) ? slot + 1 : 0;
+        if (slot == 0 && owned is null)
+        {
+            return false;
+        }
+
+        image = relation with
+        {
+            Longer = slot == 0 ? owned! : slots![slot - 1].Slot,
+            Shorter = this.OwnedMeet(this.SubstituteStoredOrigin(relation.Shorter, binder, arguments, types: types), type, use),
+            Condition = slot == 0 ? condition : condition | slots![slot - 1].Case,
+        };
+        return true;
     }
 
     // SPEC 15.3.3, 15.6.1: the declared Origin relations of an instantiated Type, proven from the premises at `at` (a scope's owner for
@@ -929,6 +943,11 @@ public sealed partial class Binding
             {
                 this.AddObligation(obligation);
             }
+        }
+
+        if (at == Outside)
+        {
+            this.OweFormation(type, occurrence); // A nested signature's inputs owe none here: each use of the callable proves them (SPEC 15.3.4).
         }
 
         if ((at != Outside || type.Kind == BoundTypeKind.Function) && !type.NamesAssociatedProjection)
