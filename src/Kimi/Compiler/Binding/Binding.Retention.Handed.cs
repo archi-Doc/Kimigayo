@@ -59,7 +59,8 @@ public sealed partial class Binding
         => keep.Length == Levels * inputs ? keep[(Math.Min(level + reads, 2) * inputs) + input]
             : level + reads == 0 ? keep[input] : RetentionKind.None;
 
-    // A record's kinds for its input `input` (never indexed past its Kinds: CallRetention.None has none), a pair counted as Value (5.7).
+    // A record's kinds for its input `input` (never indexed past its Kinds: CallRetention.None has none), a pair counted as Value (5.7), and
+    // a Chain with the first read that it covers there (Join): composed, a Chain is what lies two reads down or more.
     private static RetentionKind Row(StorageRetention row, int input)
     {
         var kind = input < row.Kinds.Length ? row.Kinds[input] : RetentionKind.None;
@@ -68,7 +69,7 @@ public sealed partial class Binding
             kind |= pair.Input == input ? RetentionKind.Value : RetentionKind.None;
         }
 
-        return kind;
+        return kind | ((kind & RetentionKind.Chain) != 0 ? RetentionKind.Content : RetentionKind.None);
     }
 
     // What lets a composed row into a storage (design-t 5.5): Value and Chain where the gate has Value, else the gate's own Content and Chain.

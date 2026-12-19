@@ -367,7 +367,7 @@ public sealed partial class Binding
     // answers for a node the walk interned after that closure: `static`, which lasts every Origin, M's C1, and a meet, which lasts it where
     // each part does, SPEC 15.3.6; PLAN G2519). A path no layer bounds (Life null) met with write authority (Authority) is
     // storage the body owns, a by-value input's own Places, its parts by value and what it owns through an owning raw layer: the body bounds
-    // it, so it lasts no Origin of the contract (SPEC 15.5, 15.6.5 with O-881; DECISIONS R7-M<g2416>, superseding R7-M418's null Life that
+    // it, so it lasts no Origin of the contract (SPEC 15.5, 15.6.5 with O-881; DECISIONS R7-M427, superseding R7-M418's null Life that
     // lasts every Origin). Met without write authority (Shared: a handle's payload, which other handles keep past the call, 15.5 ¶1) or not
     // walked (Undecided, which rests the position, SPEC 23.1.2) it lasts every Origin.
     private bool Lasts(OriginPremiseEnvironment environment, in Lender lender, int[] marks, int stamp)

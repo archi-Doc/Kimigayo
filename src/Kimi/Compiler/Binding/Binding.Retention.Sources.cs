@@ -744,7 +744,7 @@ public sealed partial class Binding
 
     // Whether a position's Type and a value's are one, Origins erased (TyCtxt.Erase), a pair layer by one of its admitted cases; in a view
     // whose abstract Types are not its declaration's own (ShownTypes.Instance) also where an admitted binding may make them one (MayBeOne,
-    // asked where either varies by instance; SPEC 15.6.4, 8.15.1; DECISIONS BU-66, R7-M<o981>): a `ref/U` may hold a borrow of an i32 and a
+    // asked where either varies by instance; SPEC 15.6.4, 8.15.1; DECISIONS BU-66, R7-M470): a `ref/U` may hold a borrow of an i32 and a
     // `ref/[N of i32]` one of a `[2 of i32]`, a `ref/(U, i32)` none. Retention's one Origins-erased Type test, Sites' too (a written storage's
     // parts, Binding.Retention.Handed.cs), and MayHold's (CallMayCarry's filter, outside a computation: a caller's reading).
     private bool Fits(BoundType position, BoundType value, RetentionView view)

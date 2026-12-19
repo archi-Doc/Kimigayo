@@ -15,7 +15,7 @@ public sealed partial class Binding
     // Applicable or Waiting candidate with such slots stays rankable, and its selection is the inference-boundary record,
     // FailUnboundSlots), ClosureReceiver, IndependentRejection, ConstraintFailure, PremiseUnknown, OriginsAlone and Acquisition, each on
     // every path. It runs under the solution's requirement reference (SPEC 8.6.4) and restores the enclosing reference and acquisition.
-    // SPEC 7.4.4, 10.1 (DECISIONS R7-M<f3-ev>): a trial runs 10.1 steps 3 and 4 over its mapped arguments before it acts on a refusal by
+    // SPEC 7.4.4, 10.1 (DECISIONS R7-M441): a trial runs 10.1 steps 3 and 4 over its mapped arguments before it acts on a refusal by
     // step 2 or by an argument's failed match, since the call's contract reads its evidence before candidates are filtered. The first
     // refusal is the verdict whatever return ends the trial, and its facts are the candidate's (FirstRefusal): nothing a later step
     // writes is one. So a refused candidate's frame holds every mapped argument's evidence and the expected result's fill.

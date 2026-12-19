@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 // Output: yes where SPEC 8.9.1's unifier exists (MayUnify) and no place holds two Types that no binding makes one (FormsApart).
 // Invariants: each place is judged alone, so a no is certain and a yes may err (more is kept, never less).
 // Must not: narrow by another premise. Under `K is Equatable` K may be an i32 (SPEC 8.7.5's keyOf); under `K is Owned` it may be a borrow, whose
-//   Origin may be `static`, written, proven or solved later (DECISIONS R7-M<o981>).
+//   Origin may be `static`, written, proven or solved later (DECISIONS R7-M470).
 public sealed partial class Binding
 {
     private readonly Dictionary<(BoundType A, BoundType B, BindingScope? Premises), bool> retentionApart = new(); // FormsApart's answers, a shared part's once, emptied at a computation's end (EndRetention, CallMayCarry).
