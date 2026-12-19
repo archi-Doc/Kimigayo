@@ -16,6 +16,23 @@ public class LoanFieldTest
 
     private const string Phantom = "struct View {source}\n    Self is Copy\n    let length: isize\n    public init(target: ref/i32 during source) => self.length = 0\n";
 
+    // A holder of a raw pointer into what its Loan Field names, which lends a Type that no Type of the holder shows (PLAN G2594).
+    private const string Window = "func inspect<T>(value: ref/T) => ()\nfunc consume<T>(value: T) => ()\nstruct Key\n    internal let p: raw/(Array<i64>)\n    public init() => self.p = null\n" +
+        "struct Window {a}\n    internal let at: raw/(Array<i64>)\n    internal let loan: Loan<uniq/Key during a>\n" +
+        "    public init(x: uniq/Key during a)\n        self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
+        "    public func items(self: uniq/Self) -> uniq/Array<i64> during self\n        unsafe => return (*self.at)@uniq\n" +
+        "    public func take(self: ref/Self) -> uniq/Array<i64> during self\n        unsafe => return (*self.at)@uniq\n" +
+        "    public func takeOwn(self: ref/Self) -> uniq/Array<i64> during self.a\n        unsafe => return (*self.at)@uniq\n";
+
+    // A holder that a generic callee sees only by its Contract, which lends what its Window does (PLAN G2636).
+    private const string Own = "contract Lends\n    func lend(self: ref/Self) -> uniq/Array<i64> during self\nstruct Own {a}\n    Self is Lends\n    internal let w: Window during a\n" +
+        "    public init(w: Window during a) => self.w = w@move\n    public func lend(self: ref/Self) -> uniq/Array<i64> during self => self.w.take()\n";
+
+    private const string NextItems = " -> uniq/Array<i64> during t\n    match it.next()\n        .Some(let x) => return x";
+
+    private const string TakeOut = "func takeOut(o: uniq/Option<uniq/(Window during a) during t> during u) -> uniq/Array<i64> during t\n" +
+        "    match Kimi.Intrinsics.exchange(o, with: .None)\n        .Some(let x) => return x@move.items()\n        .None => $abort(\"x\")\n";
+
     private const string UniqSlotSharedK = PairAnnotationBindingTest.HolderOwnerUniq + "func make(r: uniq/i32, k: ref/i32) -> Holder<uniq/i32 during r> during k => $abort(\"x\")\nfunc use(h: ref/Holder<uniq/i32 during q>) => ()\n";
 
     [Theory]
@@ -90,6 +107,171 @@ public class LoanFieldTest
         var source = Exclusive + "public func main()\n    var number: i32 = 1\n    let view = View.init(number@uniq)\n    let read = number\n    let kept = view@move\n";
         Assert.Equal(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Assert.Single(DiagnosticCorpus.Check(source).Diagnostics).Code);
     }
+
+    // SPEC 15.6.4 (PLAN G2594): `rearm` gives its holder a new Loan and then a borrow formed through the holder, of a Type that no Type of the
+    // holder shows: the result keeps the holder's borrow and, through the holder, k2's Loan. Accepted on 5c6d58142, natively a read of k2's
+    // freed Array; the valid twin uses the result first.
+    [Theory]
+    [InlineData("    consume(k2@move)\n    inspect(r)\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("    inspect(r)\n    consume(k2@move)\n", null)]
+    public void ABorrowGivenOutThroughTheHolderKeepsWhatTheHolderHolds(string use, string? code)
+    {
+        var diagnostics = DiagnosticCorpus.Check(
+            Window + "func rearm(w: uniq/(Window during a) during u, y: uniq/Key during a) -> uniq/Array<i64> during u\n    w@follow = Window.init(y)\n    return w.items()\n" +
+            "public func main()\n    var k1 = Key.init()\n    var k2 = Key.init()\n    var w = Window.init(k1@uniq)\n    let r = rearm(w@uniq, k2@uniq)\n" + use).Diagnostics;
+        Assert.Equal(code, diagnostics.Length == 0 ? null : Assert.Single(diagnostics).Code);
+    }
+
+    // SPEC 15.6.4 (PLAN G2594, the review's R1): the argument holds the borrow of the holder, and a safe body takes that borrow whole (a library
+    // iterator's `next`, an `exchange`; a shared one by a Copy) and gives out what the holder lends through it, at its Origin `t`: the result or
+    // written storage keeps what a read through the argument carries, so neither the storage of the holder ends nor lends it again while the
+    // result lives. Each row: the safe adapter, its use, and the later operation, invalid before the result's last use and valid after it.
+    // Fail-before on affdaff2e: every invalid half was accepted; on revision 2, every one of a shared borrow (`take`).
+    [Theory]
+    [InlineData("func next(it: uniq/(ArrayUniqIterator<Window during a> during t) during u)" + NextItems + ".items()\n        .None => $abort(\"x\")\n", "var ws: Array<Window> = [w@move]\n    var it = ws.iterateUniq()\n    let r = next(it@uniq)", "consume(ws@move)")]
+    [InlineData("func next(it: uniq/(ArrayUniqIterator<Window during a> during t) during u)" + NextItems + ".items()\n        .None => $abort(\"x\")\n", "var ws: Array<Window> = [w@move]\n    var it = ws.iterateUniq()\n    let r = next(it@uniq)", "ws[0].items()@follow = []")] // two exclusive lends
+    [InlineData("func next(it: uniq/(DictionaryUniqIterator<i64, Window during a> during t) during u)" + NextItems + ".1.items()\n        .None => $abort(\"x\")\n", "var ws: Dictionary<i64, Window> = [:]\n    _ = ws.insertOrReplace(1, w@move)\n    var it = ws.iterateUniq()\n    let r = next(it@uniq)", "consume(ws@move)")]
+    [InlineData(TakeOut, "var o: Option<uniq/Window> = .Some(w@uniq)\n    let r = takeOut(o@uniq)", "consume(key@move)")]
+    [InlineData(TakeOut, "var o: Option<uniq/Window> = .Some(w@uniq)\n    var g = func [var o@move] () => takeOut(o@uniq)\n    let r = g()", "consume(key@move)")] // a Closure's environment
+    [InlineData("struct Slot {a, t}\n    internal var h: Option<uniq/(Window during a) during t>\n    public init(h: uniq/(Window during a) during t) => self.h = .Some(h@move)\n    public func leave(self: uniq/Self) -> uniq/Array<i64> during self.t\n        match Kimi.Intrinsics.exchange(self.h@uniq, with: .None)\n            .Some(let x) => return x@move.items()\n            .None => $abort(\"x\")\n", "var s = Slot.init(w@uniq)\n    let r = s.leave()", "consume(key@move)")] // a Field
+    [InlineData("func fill(o: uniq/Option<uniq/(Window during a) during t> during u, out: uniq/Option<uniq/Array<i64> during t> during v)\n    match Kimi.Intrinsics.exchange(o, with: .None)\n        .Some(let x) => out@follow = .Some(x@move.items())\n        .None => ()\n", "var o: Option<uniq/Window> = .Some(w@uniq)\n    var r: Option<uniq/Array<i64>> = .None\n    fill(o@uniq, r@uniq)", "consume(key@move)")] // written storage
+    [InlineData("func lend(h: ref/(ref/(Window during a) during t) during u) -> uniq/Array<i64> during t => h@follow.take()\n", "let i = w@ref\n    let r = lend(i@ref)", "consume(key@move)")]
+    [InlineData("func next(it: uniq/(ArrayIterator<Window during a> during t) during u)" + NextItems + ".take()\n        .None => $abort(\"x\")\n", "let ws: Array<Window> = [w@move]\n    var it = ws.iterate()\n    let r = next(it@uniq)", "consume(ws@move)")]
+    [InlineData("struct Slot {a, t}\n    internal let h: ref/(Window during a) during t\n    public init(h: ref/(Window during a) during t) => self.h = h\n    public func leave(self: ref/Self) -> uniq/Array<i64> during self.t => self.h.take()\n", "let s = Slot.init(w@ref)\n    let r = s.leave()", "consume(key@move)")] // a Field
+    [InlineData("", "let i = w@ref\n    let g = func [i] () => i.take()\n    let r = g()", "consume(key@move)")] // a Closure's environment
+    [InlineData("func mapNext<X, Y>(it: uniq/(ArrayIterator<X> during t) during u, f: (ref/X during t) -> Y) -> Y\n    match it.next()\n        .Some(let x) => return f(x)\n        .None => $abort(\"x\")\nfunc give(w: ref/(Window during a) during t) -> uniq/Array<i64> during t => w.take()\n", "let ws: Array<Window> = [w@move]\n    var it = ws.iterate()\n    let r = mapNext(it@uniq, give)", "consume(ws@move)")] // a generic result, given by a handed function
+    public void ABorrowLentThroughABorrowTakenWholeKeepsWhatAReadGives(string adapter, string use, string later)
+    {
+        var source = Window + adapter + "public func main()\n    var key = Key.init()\n    var w = Window.init(key@uniq)\n    " + use + "\n    ";
+        Assert.Equal(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Assert.Single(DiagnosticCorpus.Check(source + later + "\n    inspect(r)\n").Diagnostics).Code);
+        Assert.Empty(DiagnosticCorpus.Check(source + "inspect(r)\n    " + later + "\n").Diagnostics);
+    }
+
+    // SPEC 5.2.2, 15.6.4 (PLAN G2594): given out at the holder's own slot Origin, a borrow is not tied to the holder, so an iterator's items live
+    // together, whatever the Loan's mode.
+    [Theory]
+    [InlineData("uniq")]
+    [InlineData("ref")]
+    public void ABorrowAtTheHoldersSlotOriginIsNotTiedToTheHolder(string mode)
+        => Assert.Empty(DiagnosticCorpus.Check(
+            $"func inspect<T>(value: ref/T) => ()\nstruct Key\n    internal let p: raw/(Array<i64>)\n    public init() => self.p = null\nstruct Rows {{a}}\n    internal let at: raw/(Array<i64>)\n    internal let loan: Loan<{mode}/Key during a>\n" +
+            $"    public init(x: {mode}/Key during a)\n        self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
+            $"    public func next(self: uniq/Self) -> Option<{mode}/Array<i64> during self.a>\n        unsafe => return .Some((*self.at)@{mode})\n" +
+            $"public func main()\n    var key = Key.init()\n    var rows = Rows.init(key@{mode})\n    let x = rows.next()\n    let y = rows.next()\n    inspect(x)\n    inspect(y)\n").Diagnostics);
+
+    // The same through a borrow of the holder that the argument holds (SPEC 5.2.2, 15.6.4): the borrow's Origin does not last the slot's, so the
+    // holder moves while the lend lives.
+    [Theory]
+    [InlineData("func lend(h: ref/(ref/(Window during a) during t) during u) -> uniq/Array<i64> during a => h@follow.takeOwn()\n", "let i = w@ref\n    let r = lend(i@ref)\n    consume(w@move)")]
+    [InlineData("func lend(it: uniq/(ArrayIterator<Window during a> during t) during u) -> uniq/Array<i64> during a\n    match it.next()\n        .Some(let x) => return x.takeOwn()\n        .None => $abort(\"x\")\n", "let ws: Array<Window> = [w@move]\n    var it = ws.iterate()\n    let r = lend(it@uniq)\n    consume(ws@move)")]
+    public void ABorrowAtTheHoldersSlotOriginIsNotTiedToABorrowHeld(string adapter, string use)
+        => Assert.Empty(DiagnosticCorpus.Check(Window + adapter + "public func main()\n    var key = Key.init()\n    var w = Window.init(key@uniq)\n    " + use + "\n    inspect(r)\n").Diagnostics);
+
+    // SPEC 15.6.4, 8.15.1 (PLAN G2636): a body cannot turn an opaque value into another Type, so an abstract part behind a reference in what it holds
+    // lends that part alone, never hidden storage of any Type: the result of a handed callable keeps no borrow of the Closure, local or argument that holds
+    // a reference to the callable. Fail-before on 7c1554853: every row was refused, a ComparisonLoanConflict.
+    [Theory]
+    [InlineData("func g<K, F>(f0: F, k1: K, z: ref/i32) -> K\n    K is Copy\n    F is Callable<(ref/i32) -> K>\n    let c = func [f0@ref] (e: ref/i32) -> K => f0(e)\n    return c(z)\nfunc k(z: ref/i32 during x, y: uniq/Array<i32> during x) -> i32\n    let h: ref/i32 during x = y@follow[0]@ref\n    let b: ref/i32 during x = g(func [h] (e: ref/i32) -> ref/i32 during x => h, z, z)\n    return b@follow\n")] // a Closure that captures a handed callable by reference and returns its result
+    [InlineData("func g<K, F>(f0: F, k1: K, z: ref/i32) -> K\n    K is Copy\n    F is Callable<(ref/i32) -> K>\n    let c = func [f0@ref] (e: ref/i32) -> K => f0(e)\n    let b = c(z)\n    return b\nfunc k(z: ref/i32 during x, y: uniq/Array<i32> during x) -> i32\n    let h: ref/i32 during x = y@follow[0]@ref\n    let b: ref/i32 during x = g(func [h] (e: ref/i32) -> ref/i32 during x => h, z, z)\n    return b@follow\n")] // and the result in a local
+    [InlineData("func give(s: uniq/(ref/i32 during w) during u) -> uniq/(ref/i32 during w) during u => s@move\nfunc wr(b: uniq/(ref/i32 during w) during u, e: ref/i32 during w) -> () => b@follow = e\nfunc g<V, B>(s: uniq/(ref/V during w) during u, z: ref/i32 during w, y: uniq/Array<i32> during w, mk: (uniq/(ref/V during w) during u) -> B, wr: (B, ref/i32 during w) -> ()) -> ()\n    y@follow = [5, 6, 7, 8]\nfunc k(p: ref/i32 during w, y: uniq/Array<i32> during w) -> i32\n    var t = p\n    g(t@uniq, p, y, give, wr)\n    let other: Array<i32> = [91, 92, 93]\n    return t@follow\n")] // a callable that writes through what another gives
+    [InlineData("group P1436c\n    contract Lend\n        func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x\n    struct Vv {a}\n        Self is Lend\n        public let r: ref/i32 during a\n        public init(r: ref/i32 during a) => self.r = r\n        public func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x => self.r\n    struct Ob<T>\n        public let x: T\n        public init(x: T) => self.x = x@move\n    func carry<T>(o: T, p: ref/i32 during e, w8: Option<ref/(T) during e>) -> ref/i32 during e\n        T is Lend\n        let w0: Option<uniq/T during e> = .None\n        let g = func [w0@move] (v: T, p: ref/i32 during e) -> ref/i32 during e\n            return v.lend(.None)\n        return g(o@move, p)\n    public func run() -> i32\n        let short: i32 = 7\n        let one: i32 = 1\n        let d = carry(Vv.init(short@ref), one@ref, .None)\n        return d@follow\n")] // a requirement beside a capture over `uniq/T`
+    public void AnOpaquePartBehindABorrowLendsItselfAlone(string source)
+        => Assert.Empty(DiagnosticCorpus.Check(source + "public func main() => ()\n").Diagnostics);
+
+    // What a callable that knows the part lends from it is kept all the same: by its record in the composition, and by the instance's Types at the call.
+    // Each adapter over the opaque holder, its use, and the end of the lent storage's owner: invalid before the result's last use, valid after it.
+    [Theory]
+    [InlineData("struct H<T> {s}\n    internal let g: ref/T during s\n    public init(g: ref/T during s) => self.g = g\nfunc f<T>(h: ref/(H<T> during t) during u) -> uniq/Array<i64> during t\n    T is Lends\n    return h.g.lend()\n", "let h = H.init(o@ref)\n    let r = f(h@ref)")] // a requirement, the part behind a reference in a Field
+    [InlineData("struct H<T> {s}\n    internal let g: uniq/T during s\n    public init(g: uniq/T during s) => self.g = g@move\nfunc f<T>(h: uniq/(H<T> during t) during u) -> uniq/Array<i64> during u\n    T is Lends\n    return h.g.lend()\n", "var h = H.init(o@uniq)\n    let r = f(h@uniq)")] // behind an exclusive one
+    [InlineData("func f<T>(h: ref/T during t) -> uniq/Array<i64> during t\n    T is Lends\n    let c = func [h] () -> uniq/Array<i64> during t => h.lend()\n    return c()\n", "let r = f(o@ref)")] // captured by a Closure
+    [InlineData("struct H<T> {s}\n    internal let g: ref/T during s\n    public init(g: ref/T during s) => self.g = g\nfunc f<T, K>(h: ref/(H<T> during t) during u, k: (ref/T during t) -> K) -> K => k(h.g)\nfunc give(x: ref/(Own during a) during t) -> uniq/Array<i64> during t => x.lend()\n", "let h = H.init(o@ref)\n    let r = f(h@ref, give)")] // a Function value that gives K
+    [InlineData("func f<F, K>(k: F) -> K\n    F is Callable<() -> K>\n    let c = func [k@ref] () -> K => k()\n    return c()\nfunc use(i: ref/(Own during a) during x) -> uniq/Array<i64> during x => f(func [i] () -> uniq/Array<i64> during x => i.lend())\n", "let r = use(o@ref)")] // a Callable bound, the part among its captures
+    [InlineData("struct H<T>\n    internal let g: T\n    public init(g: T) => self.g = g@move\nfunc f<F, K>(h: ref/H<F> during u) -> K\n    F is Callable<() -> K>\n    let k = h.g@ref\n    return k()\nfunc use(i: ref/(Own during a) during x) -> uniq/Array<i64> during x\n    let c = func [i] () -> uniq/Array<i64> during x => i.lend()\n    let h = H.init(c@move)\n    return f(h@ref)\n", "let r = use(o@ref)")] // a Closure in a Field
+    [InlineData("struct H<T> {s}\n    internal let g: ref/T during s\n    public init(g: ref/T during s) => self.g = g\nfunc f<T, K>(h: ref/(H<T> during t) during u, k: (uniq/Array<i64> during t) -> K) -> K\n    T is Lends\n    return k(h.g.lend())\nfunc pass(x: uniq/Array<i64> during t) -> uniq/Array<i64> during t => x@move\n", "let h = H.init(o@ref)\n    let r = f(h@ref, pass)")] // a requirement's result handed on
+    [InlineData("contract Src\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct Sg {s, a}\n    Self is Src\n    associate Src.Item is uniq/Array<i64> during s\n    internal let g: ref/(Own during a) during s\n    public init(g: ref/(Own during a) during s) => self.g = g\n    public func get(self: ref/Self) -> uniq/Array<i64> during s => self.g.lend()\nfunc f<S>(s: ref/S during q) -> S.Item\n    S is Src\n    let c = func [s] () -> S.Item => s.get()\n    return c()\n", "let s = Sg.init(o@ref)\n    let r = f(s@ref)")] // an associated Type
+    public void WhatACallableLendsFromAnOpaquePartIsKept(string adapter, string use)
+    {
+        var source = Window + Own + adapter + "public func main()\n    var key = Key.init()\n    var o = Own.init(Window.init(key@uniq))\n    " + use + "\n    ";
+        Assert.Equal(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Assert.Single(DiagnosticCorpus.Check(source + "consume(key@move)\n    inspect(r)\n").Diagnostics).Code);
+        Assert.Empty(DiagnosticCorpus.Check(source + "inspect(r)\n    consume(key@move)\n").Diagnostics);
+    }
+
+    // SPEC 15.6.4 ("or in turn through a borrow so read", PLAN G2636): a borrow that the body reads out of several layers and hands to a callable keeps,
+    // in that callable's result, what a chain of reads through the argument carries, though the closure reaches only an occurrence of the argument. Each
+    // row: the adapter, its use, and the end of the storage, invalid before the result's last use and valid after it. Fail-before on 79e205953:
+    // every invalid half was accepted, as on f92e13d5d, natively a read of the freed storage; the last three rows were refused, and are what holds
+    // when the gate asks the whole path (AComposedValueIsKeptOnlyWhereItsWholePathLasts): without the Chain row they were accepted then.
+    [Theory]
+    [InlineData("func f<T, K>(h: ref/(ref/(ref/T during t) during v) during u, k: (ref/T during t) -> K) -> K => k(h@follow@follow)\nfunc give(x: ref/Array<i64> during t) -> ref/Array<i64> during t => x\n", "var xs: Array<i64> = [5]\n    let i = xs@ref\n    let j = i@ref\n    let r = f(j@ref, give)", "consume(xs@move)")] // no holder: out of three references
+    [InlineData("func f<T, K>(h: ref/(ref/(ref/T during t) during v) during u, k: (ref/T during t) -> K) -> K => k(h@follow@follow)\nfunc give(x: ref/(Own during a) during t) -> uniq/Array<i64> during t => x.lend()\n", "let i = o@ref\n    let j = i@ref\n    let r = f(j@ref, give)", "consume(key@move)")] // a holder there, which the function lends from
+    [InlineData("func f<T, K>(h: uniq/(uniq/(ref/T during t) during v) during u, k: (uniq/Array<i64> during t) -> K) -> K\n    T is Lends\n    return k(h@follow@follow.lend())\nfunc give(x: uniq/Array<i64> during t) -> uniq/Array<i64> during t => x@move\n", "var i = o@ref\n    var j = i@uniq\n    let r = f(j@uniq, give)", "consume(key@move)")] // a requirement's result handed on
+    [InlineData("func f<I, K>(h: uniq/(uniq/I during t) during u, k: (I.Item) -> K) -> K\n    I is Iterator\n    match h@follow.next()\n        .Some(let x) => return k(x@move)\n        .None => $abort(\"x\")\nfunc give(x: ref/(Own during a) during t) -> uniq/Array<i64> during t => x.lend()\n", "let ws: Array<Own> = [o@move]\n    var it = ws.iterate()\n    var i = it@uniq\n    let r = f(i@uniq, give)", "consume(key@move)")] // an abstract Iterator's item
+    [InlineData("func f<T, K>(h: uniq/Option<uniq/Option<uniq/T during t> during v> during u, k: (uniq/T during t) -> K) -> K\n    let x = match Kimi.Intrinsics.exchange(h, with: .None)\n        .Some(let a) => a@move\n        .None => $abort(\"x\")\n    let y = match Kimi.Intrinsics.exchange(x, with: .None)\n        .Some(let a) => a@move\n        .None => $abort(\"y\")\n    return k(y@move)\nfunc give(x: uniq/Array<i64> during t) -> uniq/Array<i64> during t => x@move\n", "var xs: Array<i64> = [5]\n    var i: Option<uniq/Array<i64>> = .Some(xs@uniq)\n    var j: Option<uniq/Option<uniq/Array<i64>>> = .Some(i@uniq)\n    let r = f(j@uniq, give)", "consume(xs@move)")] // an exclusive borrow taken out of two slots
+    [InlineData("func f<T, K>(h: uniq/Option<uniq/Option<uniq/T during t> during v> during u, k: (uniq/T during t) -> K) -> K\n    let x = match Kimi.Intrinsics.exchange(h, with: .None)\n        .Some(let a) => a@move\n        .None => $abort(\"x\")\n    let y = match Kimi.Intrinsics.exchange(x, with: .None)\n        .Some(let a) => a@move\n        .None => $abort(\"y\")\n    return k(y@move)\nfunc give(x: uniq/(Own during a) during t) -> uniq/Array<i64> during t => x.lend()\n", "var i: Option<uniq/Own> = .Some(o@uniq)\n    var j: Option<uniq/Option<uniq/Own>> = .Some(i@uniq)\n    let r = f(j@uniq, give)", "consume(key@move)")] // of a holder
+    [InlineData("func f<T, K>(h: uniq/Option<uniq/Option<uniq/T during t> during v> during u, k: (uniq/T during t) -> K) -> K\n    let x = match Kimi.Intrinsics.exchange(h, with: .None)\n        .Some(let a) => a@move\n        .None => $abort(\"x\")\n    let y = match Kimi.Intrinsics.exchange(x, with: .None)\n        .Some(let a) => a@move\n        .None => $abort(\"y\")\n    return k(y@move)\nfunc give(x: uniq/(Own during a) during t) -> uniq/Array<i64> during s\n    origin t outlives s\n    return x.lend()\n", "var i: Option<uniq/Own> = .Some(o@uniq)\n    var j: Option<uniq/Option<uniq/Own>> = .Some(i@uniq)\n    let r = f(j@uniq, give)", "consume(key@move)")] // and at a shorter Origin
+    public void ABorrowReadOutOfSeveralLayersAndHandedOnIsKept(string adapter, string use, string later)
+    {
+        var source = Window + Own + adapter + "public func main()\n    var key = Key.init()\n    var o = Own.init(Window.init(key@uniq))\n    " + use + "\n    ";
+        Assert.Equal(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Assert.Single(DiagnosticCorpus.Check(source + later + "\n    inspect(r)\n").Diagnostics).Code);
+        Assert.Empty(DiagnosticCorpus.Check(source + "inspect(r)\n    " + later + "\n").Diagnostics);
+    }
+
+    // The price of that rule (PLAN G2649): a valid program. `b` holds what the requirement reads three layers down and never the borrow of the local between,
+    // but a record has one kind for a chain of reads, and it includes the first; so pointing that local elsewhere is refused while b lives.
+    [Fact]
+    public void AChainOfReadsKeepsTheLayersBetweenToo()
+    {
+        var source = "contract Gv<K>\n    func give(self: ref/Self, e: ref/i32) -> K\nstruct Kr {a}\n    Self is Gv<ref/i32 during a>\n    Self is Copy\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n    public func give(self: ref/Self, e: ref/i32) -> ref/i32 during a => self.r\nfunc g<C, F>(h: ref/(ref/(ref/F during q1) during q2), e: ref/i32, out: uniq/(C)) -> ()\n    F is Gv<C>\n    out@follow = h@follow@follow.give(e)\nfunc k(x: ref/i32 during w, y: uniq/Array<i32> during w) -> i32\n    let z: i32 = 1\n    let kr: Kr during w = Kr.init(y@follow[0]@ref)\n    let kq: Kr during w = Kr.init(x)\n    var r0 = kr@ref\n    let r1 = r0@ref\n    var b: ref/i32 during w = x\n    g<ref/i32 during w, Kr during w>(r1@ref, z@ref, b@uniq)\n    r0 = kq@ref\n    return b@follow\n";
+        Assert.Equal(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Assert.Single(DiagnosticCorpus.Check(source + "public func main() => ()\n").Diagnostics).Code);
+    }
+
+    // SPEC 15.6.4 (PLAN G2636): what a callable gives is kept by an argument's own borrow only where every layer on its path lasts the result's Origin,
+    // as for a direct row; else by what a read through the argument carries. So a local that the argument borrows at a shorter Origin ends freely.
+    // Fail-before: every row was refused, a ComparisonLoanConflict on the local.
+    [Theory]
+    [InlineData("func inspect<T>(value: ref/T) => ()\nfunc consume<T>(value: T) => ()\nstruct Bx\n    internal let p: raw/i64 during self\n    public init() => self.p = null\ncontract Lend\n    func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x\nstruct Vv {a}\n    Self is Lend\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n    public func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x => self.r\nfunc f<T>(h: ref/Option<uniq/Bx during e>, v: T, p: ref/i32 during e) -> ref/i32 during e\n    T is Lend\n    return p\nfunc carry<T>(o: T, p: ref/i32 during e) -> ref/i32 during e\n    T is Lend\n    let w0: Option<uniq/Bx during e> = .None\n    return f(w0@ref, o@move, p)\npublic func main()\n    let one: i32 = 1\n    Console.writeLine(\"\\(carry(Vv.init(one@ref), one@ref)@follow)\")\n")] // a local behind a shared borrow of no name, with a requirement that lends
+    [InlineData("func inspect<T>(value: ref/T) => ()\nfunc consume<T>(value: T) => ()\nstruct Bx\n    internal let p: raw/i64 during self\n    public init() => self.p = null\ncontract Lend\n    func lend(self: ref/Self) -> ref/i32 during self\nstruct Vv {a}\n    Self is Lend\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n    public func lend(self: ref/Self) -> ref/i32 during self => self.r\nfunc f<T>(h: ref/Option<uniq/(ArrayIterator<i64> during e) during e>, v: T, p: ref/i32 during e) -> ref/i32 during e\n    T is Lend\n    return p\nfunc carry<T>(o: T, p: ref/i32 during e) -> ref/i32 during e\n    T is Lend\n    let w0: Option<uniq/(ArrayIterator<i64> during e) during e> = .None\n    return f(w0@ref, o@move, p)\npublic func main()\n    let one: i32 = 1\n    Console.writeLine(\"\\(carry(Vv.init(one@ref), one@ref)@follow)\")\n")] // a library iterator in it
+    [InlineData("group P1436c\n    contract Lend\n        func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x\n    struct Vv {a}\n        Self is Lend\n        public let r: ref/i32 during a\n        public init(r: ref/i32 during a) => self.r = r\n        public func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x => self.r\n    struct Bx\n        internal let p: raw/i64 during self\n        public init()\n            self.p = null\n    struct Ob<T>\n        public let x: T\n        public init(x: T) => self.x = x@move\n    func carry<T>(o: T, p: ref/i32 during e, w8: Option<ref/(T) during e>) -> ref/i32 during e\n        T is Lend\n        let w0: Option<uniq/Bx during e> = .None\n        let g = func [w0@move] (v: T, p: ref/i32 during e) -> ref/i32 during e\n            return v.lend(.None)\n        return g(o@move, p)\n    public func run() -> i32\n        let short: i32 = 7\n        let one: i32 = 1\n        let d = carry(Vv.init(short@ref), one@ref, .None)\n        return d@follow\npublic func main() => Console.writeLine(\"read \\(P1436c.run())\")\n")] // a Closure's environment
+    public void AComposedValueIsKeptOnlyWhereItsWholePathLasts(string source)
+        => Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
+
+    // SPEC 8.13.2: a specialization knows the part, so a lend from it that the original's contract does not decide is refused at the specialization.
+    [Fact]
+    public void ASpecializationLendingFromAnOpaquePartIsRefusedAtItsBody()
+    {
+        var source = Window + Own + "func f<T>(h: ref/(ref/T during t) during u) -> Option<uniq/Array<i64> during t> => .None\n" +
+            "specialize func f<Own>(h: ref/(ref/Own during t) during u) -> Option<uniq/Array<i64> during t> => .Some(h@follow.lend())\npublic func main() => ()\n";
+        Assert.Equal(nameof(DiagnosticCode.Unsupported_Kd), Assert.Single(DiagnosticCorpus.Check(source).Diagnostics).Code);
+    }
+
+    // SPEC 15.6.4 ("also behind a borrow or handle", PLAN G2594): a guard holds its lock's storage only behind a shared layer, a reference or a
+    // Loan Field, and lends it through `uniq/Self`: the tie is the borrow of the guard, in its mode, so two lends never live together. Accepted on
+    // 5c6d58142 (safe code then wrote what the other lend read). A lend through `ref/Self` is tied shared, and two of them live together.
+    [Theory]
+    [InlineData("ref/Mutex during s", "m", "let x = g.value()\n    let y = g.value()\n    x@follow = 3\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("ref/Mutex during s", "m", "let x = g.value()\n    x@follow = 3\n    let y = g.value()\n    y@follow = 4\n", null)]
+    [InlineData("ref/Mutex during s", "m", "let x = g.value()\n    end(g@move)\n    x@follow = 3\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("ref/Mutex during s", "m", "let x = g.look()\n    let y = g.look()\n    end(x@follow + y@follow)\n    end(g@move)\n", null)]
+    [InlineData("ref/Mutex during s", "m", "let x = g.look()\n    let y = g.value()\n    end(x@follow)\n", nameof(DiagnosticCode.CallActivationConflict_Kd))]
+    [InlineData("Loan<ref/Mutex during s>", "Loan.init(m)", "let x = g.value()\n    let y = g.value()\n    x@follow = 3\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("Loan<ref/Mutex during s>", "Loan.init(m)", "let x = g.value()\n    x@follow = 3\n    let y = g.value()\n    y@follow = 4\n", null)]
+    public void AGuardsLendIsTiedToTheBorrowOfTheGuard(string field, string initial, string use, string? code)
+    {
+        var diagnostics = DiagnosticCorpus.Check(
+            "func end<T>(value: T) => ()\nstruct Mutex\n    internal let data: raw/i64 during self\n    public init() => self.data = null\n" +
+            $"struct Guard {{s}}\n    internal let mutex: {field}\n    internal let at: raw/i64\n    public init(m: ref/Mutex during s)\n        self.at = m.data@raw/u8@raw/i64\n        self.mutex = {initial}\n" +
+            "    public func value(self: uniq/Self) -> uniq/i64 during self\n        unsafe => return (*self.at)@uniq\n" +
+            "    public func look(self: ref/Self) -> ref/i64 during self\n        unsafe => return (*self.at)@ref\n" +
+            "public func main()\n    let m = Mutex.init()\n    var g = Guard.init(m@ref)\n    " + use).Diagnostics;
+        Assert.Equal(code, diagnostics.Length == 0 ? null : Assert.Single(diagnostics).Code);
+    }
+
+    // SPEC 15.6.4, 22.9.1 (PLAN G2594): an adapter holding a Loan Field, handed on to a requirement by a call's own borrow of it, keeps no
+    // borrow of itself in itself (Bring's own-value gate): a pointer is no part of its own pointee unless an Origin says so.
+    [Fact]
+    public void AnAdapterHandedOnKeepsNoBorrowOfItself()
+        => Assert.Empty(DiagnosticCorpus.Check(
+            "public func main()\n    var buffer = Text.heap(8)\n    var w = Text.writer(buffer@uniq)\n    _ = (w@uniq).write(5)\n    _ = (w@uniq).write(6)\n    let text = \"a\\(1)\"\n").Diagnostics);
 
     // Loan<T> is Copy exactly when T is Copy, so only a shared Loan Field admits a Copy holder.
     [Theory]

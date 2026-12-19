@@ -38,6 +38,7 @@ public sealed partial class Binding
     private readonly Dictionary<StatedPart, int> retentionPartDepths = new(); // Parts' walk: Enters' depths.
     private readonly List<BoundType> retentionSites = new(); // Sites' answer, reused.
     private RetentionKind[] retentionGates = []; // Per storage of the walk made and input: what its Whole closures let through (Gate).
+    private bool[] retentionOwnGates = []; // Alike: whether they reach the input's own layer, of which its own value is the source (Bring).
     private RetentionKind[] retentionBrought = []; // Bring's row, reused.
 
     // A part in which no Loan of the composition stands (design-t 14.2, 15.2): SPEC 15.6.4's raw sentence, a raw layer whose step is
@@ -68,9 +69,9 @@ public sealed partial class Binding
         return kind;
     }
 
-    // What lets a composed row into a storage (design-t 5.5): Value and Chain where the gate has Value, Content where it has Content.
+    // What lets a composed row into a storage (design-t 5.5): Value and Chain where the gate has Value, else the gate's own Content and Chain.
     private static RetentionKind Allowed(RetentionKind gate)
-        => ((gate & RetentionKind.Value) != 0 ? RetentionKind.Value | RetentionKind.Chain : RetentionKind.None) | (gate & RetentionKind.Content);
+        => gate | ((gate & RetentionKind.Value) != 0 ? RetentionKind.Chain : RetentionKind.None);
 
     // Joins a row of what a value keeps into a row of an argument (Give's links), a vector at a time; whether it grew.
     private static bool JoinRow(Span<RetentionKind> into, ReadOnlySpan<RetentionKind> from)
@@ -633,11 +634,11 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 (design-t 5.3): whether a value of Type `value` may stand at a place of Type `place`, by the declared Types alone: one
-    // Type (Identical); a Borrow formed through the value's borrow layer (BorrowsFrom: an exclusive place never through a shared layer); raw
-    // to raw; or (C1) an object view place (`objref`, `objuniq`) formed from any value that names an Origin, conservatively. A handle place
-    // (`obj`, `rc`, `arc`) meets by case 1 only: a body forms a view from a handle or borrow, never a handle from a view or borrow (design-t
-    // 5.3 (3), M's ruling; attack's s5-rcbx-hr). An abstract part, and a borrow of one, meets only by the first: the body cannot turn an
-    // opaque value into another Type.
+    // Type (Identical); a Borrow formed through the value's borrow layer (BorrowsFrom: past a shared layer an exclusive place only of
+    // storage whose Places no Type shows); raw to raw; or (C1) an object view place (`objref`, `objuniq`) formed from any value that names
+    // an Origin, conservatively. A handle place (`obj`, `rc`, `arc`) meets by case 1 only: a body forms a view from a handle or borrow,
+    // never a handle from a view or borrow (design-t 5.3 (3), M's ruling; attack's s5-rcbx-hr). An abstract part, and a borrow of one, meets
+    // only by the first: the body cannot turn an opaque value into another Type.
     private bool Meets(BoundType value, BoundType place)
     {
         if (this.Identical(value, place, this.retentionViews.Kept))
@@ -664,13 +665,20 @@ public sealed partial class Binding
             value.CarriesAnyOrigin;
     }
 
-    // Each storage's gate (design-t 5.5): input i has Value where the Whole closure from one of its targets or positions reaches a source of
-    // i, Content where it reaches an occurrence of i; Gate adds the undecided sources' kinds.
+    // Each storage's gate (design-t 5.5): input i has Value where the Whole closure from one of its targets or positions reaches a source of i
+    // whose whole path lasts it (Fitted) or the call's solved Origins still decide (Conjunction), and Content where the path ends before. Storages
+    // asks both of its direct rows too, but under another closure and with CanHold, and keeps the pairs: the loops share those members alone.
+    // Content and Chain where it reaches an occurrence of i: what a read through i carries, "or in turn through a borrow so read" (SPEC 15.6.4);
+    // a carrier of an abstract Type Content alone, as that Type's own Origins are fixed outside the body, where nothing ends their Loans, and where
+    // the call fixes the Type they are occurrences. Gate adds the undecided sources' kinds. retentionOwnGates: whether a source of i so
+    // reached is of i's own value, not one formed through it.
     private void Gates(OriginPremiseEnvironment environment, (int[] First, int[] Next, int[] SourceFirst, int[] SourceNext, int[] Marks) links)
     {
         var inputs = this.retentionArguments.Count;
         var gates = Reused(ref this.retentionGates, this.storageTypes.Count * inputs);
         Array.Clear(gates, 0, this.storageTypes.Count * inputs);
+        var owns = Reused(ref this.retentionOwnGates, this.storageTypes.Count * inputs);
+        Array.Clear(owns, 0, this.storageTypes.Count * inputs);
         foreach (var (storage, node, _, _, _) in this.storageTargets)
         {
             Reach(storage, node);
@@ -688,16 +696,29 @@ public sealed partial class Binding
                 return;
             }
 
+            var (stamp, position) = (this.Mark(environment, node, default, links.Marks), this.Instantiated(environment, node));
             foreach (var reached in this.Closure(environment, node, default))
             {
                 for (var atom = reached < links.First.Length ? links.First[reached] : -1; atom >= 0; atom = links.Next[atom])
                 {
-                    gates[(storage * inputs) + this.retentionAtoms[atom].Input] |= this.retentionAtoms[atom].Kind is null ? RetentionKind.None : RetentionKind.Content;
+                    var occurrence = this.retentionAtoms[atom];
+                    gates[(storage * inputs) + occurrence.Input] |= occurrence.Kind is null ? RetentionKind.None
+                        : RetentionKind.Content | (occurrence.Carrier is null ? RetentionKind.Chain : RetentionKind.None);
                 }
 
                 for (var source = reached < links.SourceFirst.Length ? links.SourceFirst[reached] : -1; source >= 0; source = links.SourceNext[source])
                 {
-                    gates[(storage * inputs) + this.retentionSources[source].Input] |= RetentionKind.Value;
+                    var found = this.retentionSources[source];
+                    var lasts = this.Fitted(environment, found, links.Marks, stamp);
+                    if (!lasts && position is not null)
+                    {
+                        var (start, count) = this.Conjunction(environment, found, links.Marks, stamp, position);
+                        this.retentionConjuncts.RemoveRange(start, count);
+                        lasts = count > 0;
+                    }
+
+                    gates[(storage * inputs) + found.Input] |= lasts ? RetentionKind.Value : RetentionKind.Content;
+                    owns[(storage * inputs) + found.Input] |= found.Own is not null;
                 }
             }
         }
@@ -705,9 +726,11 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 (design-t 5.5, 13.1): what the composed values give a position of storage `storage` whose declared Type is `place`, each
     // value linked to it with no layer between, and at an abstract or Type-less one (null: past a reference a kept binding hides, or the
-    // Abstract storage) what an Abstract entry keeps, through the storage's gate; `excluded`, the storage's own exclusion (R's), none. Its row, reused, which the caller
+    // Abstract storage) what an Abstract entry keeps, through the storage's gate; `excluded`, the storage's own exclusion (R's), none, and
+    // input `output`, whose root storage it is, its own value only where the Whole closure reaches its own layer (retentionOwnGates): these
+    // Types, Origins erased, do not tell a pointer into its own pointee (an adapter's `Loan<uniq/u8>` Field, SPEC 22.9). Its row, reused, which the caller
     // joins (Storages; HiddenKinds under the bound Type's reads); none where nothing is composed.
-    private ReadOnlySpan<RetentionKind> Bring(int storage, BoundType? place, int excluded)
+    private ReadOnlySpan<RetentionKind> Bring(int storage, BoundType? place, int excluded, int output)
     {
         var inputs = this.retentionArguments.Count;
         var brought = Reused(ref this.retentionBrought, inputs);
@@ -756,7 +779,8 @@ public sealed partial class Binding
             var gate = this.retentionGates[(storage * inputs) + i];
             var undecided = this.retentionUndecided[i].Raw | this.retentionUndecided[i].Free;
             gate |= !this.retentionArguments[i].CarriesAnyOrigin || this.MayRetain(kinds, storage, i) ? undecided : RetentionKind.None;
-            brought[i] = i == excluded ? RetentionKind.None : brought[i] & Allowed(gate);
+            var pointee = i == output && storage == OwnStorage && !this.retentionOwnGates[(storage * inputs) + i];
+            brought[i] = i == excluded ? RetentionKind.None : brought[i] & Allowed(gate) & (pointee ? ~RetentionKind.Value : ~RetentionKind.None);
         }
 
         return brought.AsSpan(0, inputs);

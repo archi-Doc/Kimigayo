@@ -163,16 +163,8 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var stamp = ++this.retentionStamp;
                 var marks = Reused(ref this.retentionMarks, environment.Closure.NodeCount + 1);
-                foreach (var reached in this.Closure(environment, node, LendingLeavesOut))
-                {
-                    if (reached < marks.Length)
-                    {
-                        marks[reached] = stamp;
-                    }
-                }
-
+                var stamp = this.Mark(environment, node, LendingLeavesOut, marks);
                 this.PositionRows(environment, callee, output, type!, signature, marks, stamp, retained);
             }
         }
