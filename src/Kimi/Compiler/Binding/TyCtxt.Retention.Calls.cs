@@ -193,8 +193,9 @@ internal sealed partial class TyCtxt
             return known;
         }
 
-        var fact = this.Instances(callee, null, new(scope, []), out var inputs) is { } result
-            ? binding.SharedLending((FunctionKoto)callee.Declaration, inputs, result, new(scope, [])) : Binding.SharedLendingFact.None;
+        var view = new Binding.RetentionView(scope, []);
+        var fact = this.Instances(callee, null, out var inputs) is { } result
+            ? binding.SharedLending((FunctionKoto)callee.Declaration, this.InputsInView(inputs, view), binding.InView(result, view), view) : Binding.SharedLendingFact.None;
         this.sharedLending.Add(key, fact);
         return fact;
     }
@@ -749,9 +750,9 @@ internal sealed partial class TyCtxt
     // `held`: the key's cases (Retains), the computation's view; `host`: the key's Host (ContractRetains).
     private CallRetention? InstanceRetention(BindingSymbol callee, Subst? types, BindingScope scope, PairCase[] held, BindingSymbol? host)
     {
-        if (!this.SignatureFormed(callee))
+        if (this.Instances(callee, types, out var instances) is not { } instance)
         {
-            return null;
+            return null; // First: the walks of the declaration below are bounded by their depth alone, so at a declared Type that grows in n ways they are n^depth.
         }
 
         var (declaration, declared, bounds) = ((FunctionKoto)callee.Declaration, this.Declared(callee), this.retentionBounds);
@@ -763,11 +764,7 @@ internal sealed partial class TyCtxt
         }
 
         var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : declared, types, new(scope, held));
-        if (this.Instances(callee, types, view, out var inputs) is not { } result)
-        {
-            return null;
-        }
-
+        var (inputs, result) = (this.InputsInView(instances, view), binding.InView(instance, view));
         if (erased is { } called)
         {
             return this.ErasedRetention(view, inputs, result, host is null ? called : called with { Host = Host(host) });
@@ -904,13 +901,13 @@ internal sealed partial class TyCtxt
         BoundType? Key(BoundType? type) => instance is null || type is null ? type : this.Apply(type, instance).Type;
     }
 
-    // A callee's result and inputs (`inputs`) as the Types instantiate them, each formed in `view`; a `drop`'s input 0, its
-    // destruction receiver over the layer the Types instantiate; null where its signature did not form (SignatureFormed) or one does not
-    // substitute (Instance).
-    private BoundType? Instances(BindingSymbol callee, Subst? types, Binding.RetentionView view, out BoundType[] inputs)
+    // A callee's result and inputs (`inputs`) as the Types instantiate them, which its reader forms in its view (InView, InputsInView); a
+    // `drop`'s input 0, its destruction receiver over the layer the Types instantiate; null where its signature did not form (SignatureFormed)
+    // or one does not substitute or is past Binding's storage limits (Instance): nothing more is read of such an instance.
+    private BoundType? Instances(BindingSymbol callee, Subst? types, out BoundType[] inputs)
     {
         inputs = [];
-        if (!this.SignatureFormed(callee) || this.Instance(callee, types, -1, view, out var count) is not { } result)
+        if (!this.SignatureFormed(callee) || this.Instance(callee, types, -1, out var count) is not { } result)
         {
             return null;
         }
@@ -918,7 +915,7 @@ internal sealed partial class TyCtxt
         var declaration = (FunctionKoto)callee.Declaration;
         if (declaration.IsDestructor)
         {
-            if (this.Instance(AdtDef.ReceiverType(binding, declaration)!, types, view) is not { } layer)
+            if (this.Instance(AdtDef.ReceiverType(binding, declaration)!, types, null) is not { } layer)
             {
                 return null;
             }
@@ -930,7 +927,7 @@ internal sealed partial class TyCtxt
         var read = new BoundType[count];
         for (var i = 0; i < count; i++)
         {
-            if (this.Instance(callee, types, i, view, out _) is not { } input)
+            if (this.Instance(callee, types, i, out _) is not { } input)
             {
                 return null;
             }
@@ -956,10 +953,10 @@ internal sealed partial class TyCtxt
 
     // A parameter's Type, or at -1 the result's, as the Types instantiate it (null: CallRetention.Limit). A declared contract without
     // the Type is a broken contract (its readers ask SignatureFormed first): MIR's validator reads the same Signature.
-    private BoundType? Instance(BindingSymbol callee, Subst? types, int slot, Binding.RetentionView? view, out int count)
+    private BoundType? Instance(BindingSymbol callee, Subst? types, int slot, out int count)
     {
         var declared = this.Signature(callee, null, slot, out count) ?? throw new InvalidOperationException($"{callee.Name}'s signature has no Type at {slot}.");
-        return this.Instance(declared, types, view);
+        return this.Instance(declared, types, null);
     }
 
     // A declared Type as the Types instantiate it, formed in `view` when given (Binding.InView); null where its storage is a
@@ -979,11 +976,11 @@ internal sealed partial class TyCtxt
             return false;
         }
 
-        var result = this.Instance(function, subst, -1, null, out var count);
+        var result = this.Instance(function, subst, -1, out var count);
         var inputs = new BoundType[count];
         for (var i = 0; i < count; i++)
         {
-            if (this.Instance(function, subst, i, null, out _) is not { } input)
+            if (this.Instance(function, subst, i, out _) is not { } input)
             {
                 return false;
             }
