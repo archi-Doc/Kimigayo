@@ -559,7 +559,7 @@ public sealed partial class Binding
     // own ends (OwnEnds), and, unless `ownCandidate` (Choices), its candidate in the case too where that is a region that stands
     // (StandingCandidate). The one place R1 reads a ring (SPEC 15.3.6's reading-cycle sentence, 15.6.5's choices; RS-4b R1, M's rs-4b ruling 17).
     // The bounds: the kept ends of `region`'s set (ChainsOf) but a meet, or a call's region, that lies within the region whatever its value is
-    // (LeadsUp), and a region that stands and takes no part in the candidate of the variable that `region` and the set's members are ("that
+    // (LeadsUp), and a region that stands, or a meet of such ones, that takes no part in the candidate of the variable that `region` and the set's members are ("that
     // other" in every case, ChainSet.Members; LeaveOut, which reads every end as a bound of that variable that may stay beside it); with none,
     // the one that rests on a failure, so that no second record arises (23.1.2).
     // The choices are read once the walk has closed, as an operand's own walk may reach a set still open.
@@ -586,7 +586,7 @@ public sealed partial class Binding
                 this.exclusionMembers.Add(member);
             }
 
-            _ = this.LeaveOut(into, start, into.Count - stands, body);
+            _ = this.LeaveOut(into, start, into.Count - stands, body, borrows);
         }
 
         if (into.Count == start && set.Resting is { } resting)
@@ -633,9 +633,9 @@ public sealed partial class Binding
     // "gives itself as a choice", and is no "end of a chain", so no choice of an operand that outlives it (OwnEnds).
     private bool Stands(BoundOrigin origin, ExecutableBody body) => origin.Kind != OriginKind.Intersection && !origin.Exclusive && this.OrderedByBody(origin, body);
 
-    // SPEC 15.3.6: whether `end` stands, or each operand of it does, so that EndsIn asks the exclusion whether it takes part, whole, as a whole
-    // bound is asked: a meet takes none where no operand does (TakesNoPart). It reads Stands, the fact that the exclusion reads
-    // (Candidateless), and decides no choice itself.
+    // SPEC 15.3.6: whether `end` stands, or each operand of it does, so that EndsIn asks the exclusion whether it takes part, a meet whole: it takes none
+    // where no operand does (TakesNoPart) and none leads on to another choice (LeadsOn). It reads Stands, the fact that the exclusion reads
+    // (Candidateless), and decides neither itself.
     private bool EachStands(BoundOrigin end, ExecutableBody body)
     {
         for (var i = 0; i < end.Operands.Count; i++)

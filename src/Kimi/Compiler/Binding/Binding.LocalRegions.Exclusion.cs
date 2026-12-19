@@ -13,7 +13,7 @@ namespace Kimi.Compiler;
 //   former's use of it over the variable's upper bounds: the meet of two (CandidateMeet: a call's Origins, a construction's slots, an Origin
 //   an initializer omits, a join's covariant Origins, NamesCandidateless) and a region's bounds (LeaveOut: a case variable's whole bounds,
 //   CaseTaking, the one builder of that input, which the candidate (CaseAtoms) and the check of what it leaves out (LeavesOut) both read;
-//   a call's region read by its sources, ValueSources), and over its lower ones, the regions that stand (EndsIn).
+//   a call's region read by its sources, ValueSources), and over its lower ones, the regions that stand and the meets of them (EndsIn).
 // - Inputs: the region graph's recorded rows (Binding.LocalRegions.cs), a call's region's answer (CallRegionComplete, PLAN G2334: its value,
 //   no candidate, none yet), the declaration that forms the bound (FormingPart) and the one that the variable belongs to (DeclarationOf);
 //   for the check, the case variable that a region's read takes at a case (LocalRegions' outlives run: OutlivesCycles, CaseSet, CaseRows).
@@ -283,7 +283,7 @@ public sealed partial class Binding
         return true;
     }
 
-    // LeadsToOrigin's question to one walk, which ends at the first answer; a later one goes on where it ended.
+    // LeadsToOrigin's question to one walk, which ends at the first answer (Answer); a later one goes on where it ended.
     private bool Reaches(ReachWalk walk, ExecutableBody body, ReachCase at)
     {
         var question = walk.Add(1);
@@ -292,6 +292,22 @@ public sealed partial class Binding
             this.Expand(walk, question, (start, false, at), true, body);
         }
 
+        return this.Answer(walk, question, body);
+    }
+
+    // SPEC 15.6.5: whether `meet`, an end of the open member list's variable in the case whose borrows are `borrows` (EndsIn) each operand of which is left
+    // out, has another choice there: an operand leads on, below itself, to a fixed or finite Origin (MeetsChoices). An inner node that is left out
+    // leaves the ends below it ends of the variable; a meet is no inner node, so what its operands lead to would be no bound at all.
+    private bool LeadsOn(BoundOrigin meet, ExecutableBody body, BorrowPattern borrows)
+    {
+        var question = this.exclusionOpen.Add(1);
+        this.MeetsChoices(this.exclusionOpen, question, meet, new(borrows, -1), body);
+        return this.Answer(this.exclusionOpen, question, body);
+    }
+
+    // Reads `walk` on until `question` is reached or nothing is open.
+    private bool Answer(ReachWalk walk, int question, ExecutableBody body)
+    {
         while (!walk.Reached(question) && walk.Next(out var node, out var met))
         {
             this.Expand(walk, node, met, false, body);
@@ -333,35 +349,41 @@ public sealed partial class Binding
             if (read.Kind != OriginKind.Intersection)
             {
                 this.Meets(walk, node, read, !upper && !start, met.At, body);
-                continue;
+            }
+            else if (!upper)
+            {
+                this.MeetsChoices(walk, node, read, met.At, body);
             }
 
-            var need = 0;
-            for (var k = 0; k < read.Operands.Count; k++)
+            for (var k = 0; upper && k < read.Operands.Count; k++)
             {
-                need += upper || GivesItself(read.Operands[k]) ? 0 : 1;
-            }
-
-            var meet = upper ? node : walk.Add(need);
-            for (var k = 0; k < read.Operands.Count; k++)
-            {
-                var (operand, choice) = (read.Operands[k], upper ? node : walk.Add(1));
-                this.Meets(walk, choice, operand, false, met.At, body);
-                if (!upper)
-                {
-                    this.Meets(walk, choice, operand, true, met.At, body);
-                    walk.Wait(choice, meet, GivesItself(operand) ? 0 : 1);
-                }
-            }
-
-            if (!upper)
-            {
-                walk.Wait(meet, node, 1);
+                this.Meets(walk, node, read.Operands[k], false, met.At, body);
             }
         }
+    }
+
+    // SPEC 15.3.6, 15.6.5: `meet`, a lower bound met by `node` of `walk` in the case `at`, as Expand says: one bound, once for each choice of its operands.
+    private void MeetsChoices(ReachWalk walk, int node, BoundOrigin meet, ReachCase at, ExecutableBody body)
+    {
+        var need = 0;
+        for (var k = 0; k < meet.Operands.Count; k++)
+        {
+            need += GivesItself(meet.Operands[k]) ? 0 : 1;
+        }
+
+        var each = walk.Add(need);
+        for (var k = 0; k < meet.Operands.Count; k++)
+        {
+            var (operand, choice) = (meet.Operands[k], walk.Add(1));
+            this.Meets(walk, choice, operand, false, at, body);
+            this.Meets(walk, choice, operand, true, at, body);
+            walk.Wait(choice, each, GivesItself(operand) ? 0 : 1);
+        }
+
+        walk.Wait(each, node, 1);
 
         // Whether `operand` needs no Origin reached: it stands, so it is a choice itself, or is no operand in the case.
-        bool GivesItself(BoundOrigin operand) => this.Stands(operand, body) || this.AtNoPosition(operand, met.At.Borrows);
+        bool GivesItself(BoundOrigin operand) => this.Stands(operand, body) || this.AtNoPosition(operand, at.Borrows);
     }
 
     // What `atom`, met in the case by `node` of `walk`, below a region read by its lower bounds (`below`) or to be read by its own row, is to it
@@ -485,8 +507,9 @@ public sealed partial class Binding
     // `tail`). Left out: each that takes no part for the earliest declared member ("variables solved as one take the earliest declaration
     // among them"; a meet takes part where one operand does, of which the others stay operands), its bounds followed without passing the member
     // it is recorded on (exclusionRecorded; LeadsToOrigin), where another of its bounds stays in each of its cases, or the variable is a `var`
-    // region (the contract above). The members are cleared, and what their walks met.
-    private bool LeaveOut(List<RegionEntry> bounds, int start, int tail, Koto? body)
+    // region (the contract above). `ends`: the case that the bounds are the variable's ends in (EndsIn), where a meet with another choice stays (LeadsOn);
+    // null for bounds of its own rows. The members are cleared, and what their walks met.
+    private bool LeaveOut(List<RegionEntry> bounds, int start, int tail, Koto? body, BorrowPattern? ends)
     {
         var (members, recorded, left, first, vars) = (this.exclusionMembers, this.exclusionRecorded, this.exclusionLeft, default(BoundOrigin), true);
         Debug.Assert(this.exclusionOther is null && this.exclusionBounded.Count == 0, "No member list nests in another (the storage rule).");
@@ -500,7 +523,8 @@ public sealed partial class Binding
         for (var i = tail; i < bounds.Count; i++)
         {
             this.exclusionOther = recorded.Count == 0 ? null : recorded[i - start];
-            if (this.TakesNoPart(this.ReadTarget(bounds[i].Origin, body, bounds[i].Condition), former, first.Body))
+            var read = this.ReadTarget(bounds[i].Origin, body, bounds[i].Condition);
+            if (this.TakesNoPart(read, former, first.Body) && !(ends is { } at && read.Kind == OriginKind.Intersection && this.LeadsOn(read, first.Body, at)))
             {
                 left.Add(i);
             }
@@ -561,7 +585,7 @@ public sealed partial class Binding
             this.exclusionMembers.Add(member.Member);
         }
 
-        _ = this.LeaveOut(into, start, start, body);
+        _ = this.LeaveOut(into, start, start, body, null);
     }
 
     // Whether the candidate of `origin`, a region variable, in the case whose borrows are `borrows` leaves out one of the whole bounds recorded
@@ -643,7 +667,7 @@ public sealed partial class Binding
         (row.Taking ??= new()).Clear();
         row.Taking.AddRange(sources);
         this.exclusionMembers.Add(region);
-        return this.LeaveOut(row.Taking, 0, 0, this.RegionBody(region)) ? CollectionsMarshal.AsSpan(row.Taking) : sources;
+        return this.LeaveOut(row.Taking, 0, 0, this.RegionBody(region), null) ? CollectionsMarshal.AsSpan(row.Taking) : sources;
     }
 
     // A case as a walk reads it: its borrows, and the set that "that other" is there (CaseSet), which it does not pass; -1: exclusionMembers.
