@@ -88,6 +88,7 @@ public sealed partial class Binding
             // keeps its own record, whatever wraps it. A failure whose check named the part it rests on records that cause; the cause-less
             // Fail keeps the node's first failure, which may be the node's own earlier verdict (BindType's record of the complete Type above,
             // at this node), until R7-E5's per-problem inputs (Transitional on BindRequirement, E2-5's O2).
+            cause ??= this.UnsupportedPart(node);
             if (cause is null)
             {
                 this.Fail(UnwrapTransparentType(node)!, BindingFailure.InvalidConstraint);

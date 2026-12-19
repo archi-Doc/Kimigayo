@@ -87,7 +87,7 @@ internal sealed partial class MirBuilder
         // The designation's carrier is this dead address temp, as MIR has no statement that only evaluates a Place; this site moves to
         // such a statement if one is added (its removal condition).
         var pointer = compilation.Types.Pointer(type);
-        this.Set(this.Temp(pointer, taken), this.Ref(place, pointer, input: false), taken);
+        this.Set(this.Temp(pointer, taken), this.Ref(place, pointer, input: false, taken), taken);
         if (this.MayNeedDrop(type))
         {
             this.DropAt(place, this.Info(taken));

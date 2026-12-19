@@ -23,8 +23,33 @@ public class ConformanceConditionTest
     private const string Pa = "contract PA\n    func pa(self: ref/Self) -> i32\ncontract CA: PA\ncontract CB: PA\nfunc gp<T>(t: ref/T) -> i32\n    T is PA\n    return 0\n";
     private const string Kp = "struct Rf<T> {z}\n    public let d: ref/T during z\ncontract Keep<X>\n    func size(self: ref/Self) -> i32\n";
     private const string Take = "func take<T>(t: ref/T, x: ref/i32 during a, q: ref/i32 during b) -> i32\n    T is Keep<Rf<ref/i32 during a> during b>\n    return t.size()\nfunc outer(x: ref/i32 during m, q: ref/i32 during e) -> i32\n";
+    private const string Lent = "contract Mark<E>\ncontract Kid<E> : Mark<ref/E during static>\ncontract Lend\n    func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x\n";
     private const string Call = "    let s: H0<ref/i32 during m> during e = H0.init()\n    return take(s@ref, x, q)\n";
     private const string Wr = "contract Z\n    func z(self: ref/Self) -> i32\nfunc gz<T>(t: ref/T) -> i32\n    T is Z\n    return 0\nstruct Wr<W> {w}\n    public let v: ref/W during w\n    Self is Z when W is ";
+
+    // SPEC 8.6.3, 15.3.7, 15.6.1 (PLAN G2485): a conformance proves the Types that its implementation's own where clause names, which the
+    // implementation's body assumes: from the Type's clauses, the conformance's `when` and the requirement's Constraints. Fail-before on
+    // edf248bef: the rows that prove nothing were accepted, and a native lent past its storage.
+    [Theory]
+    [InlineData("    K is Kid<T>\n    Self is G\n", false)]
+    [InlineData("    Self is G when K is Kid<T>\n", false)]
+    [InlineData("    K is Kid<T>\n    T is Owned\n    Self is G\n", true)]
+    [InlineData("    K is Kid<T>\n    Self is G when T is Owned\n", true)]
+    public void AConformanceProvesTheTypesItsImplementationsWhereClauseNames(string clauses, bool valid)
+        => Assert.Equal(valid ? string.Empty : "IncompatibleContractImplementation_Kd Self is G", MirBorrowsTest.Records(
+            Lent + "contract G\n    func first(self: ref/Self) -> ref/i32 during static\n" +
+            $"struct S<T, K>\n    T is Lend\n{clauses}    public var t: T\n    public var k: Option<K>\n    public init(t: T)\n        self.t = t@move\n        self.k = .None\n" +
+            "    public func first(self: ref/Self) -> ref/i32 during static\n        K is Mark<ref/T during static>\n        return self.t.lend(.None)\npublic func main() => ()\n"));
+
+    // The same for a requirement's own Type parameters: its Constraints alone prove them.
+    [Theory]
+    [InlineData("K is Kid<T>", "IncompatibleContractImplementation_Kd Self is G")]
+    [InlineData("K is Mark<ref/T during static>", "")]
+    public void ARequirementsConstraintsProveTheTypesItsImplementationNames(string constraint, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records(
+            Lent + $"contract G\n    func first<K, T>(self: ref/Self, k: K, t: ref/T) -> ref/i32 during static\n        T is Lend\n        {constraint}\n" +
+            "struct I0\n    Self is G\n    public init() => ()\n    public func first<K, T>(self: ref/Self, k: K, t: ref/T) -> ref/i32 during static\n" +
+            "        T is Lend\n        K is Mark<ref/T during static>\n        return t.lend(.None)\npublic func main() => ()\n"));
 
     // SPEC 8.6.1 "Every use of the conformance as evidence, directly or indirectly": each use owes `p outlives q`, one record at `use` where
     // nothing proves it, and none where the caller states it. `body` begins with its function's further clauses.

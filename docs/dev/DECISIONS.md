@@ -21,6 +21,10 @@
     Bind is within. Every kernel's hot loop keeps the call shape it had (`shape.md`) but for one call at each real release, so the cost is the allocator's
     own allocate and release path. The prototype's O2 executables (before this release form) gain 3.4 to 4.2 KB of `.text` for a program that allocates small blocks and about
     34 KiB of `.bss` (design section 3); the runtime text is about 7x T-M44's in bytes.
+  - **Decision 28's memory gate: PASS** (12-19, five pairs at O2, W-605's joint f7f0e821e against dev 32f461e06;
+    `artifacts/benchmarks/memgate-w605-20261219-121131`): peak working set B/A 1.005 to 1.021 on every corpus kernel, at most +0.07 MiB; peak
+    commit up to +1.10 MiB (Array, Buffers, Dictionary, Strings, Tuples: the medium blocks' own 1 MiB area). The gate's script was lost and is
+    written again (`artifacts/units/kimialloc-a2/memgate/memory-gate.ps1`).
   - **The text:** `HeapRuntime.ll.in` is KimiAlloc's `Candidates/ThreadCacheA2.ll.in` at 3750cdbf8, with ` #0` on each of its 28
     definitions (the row's profile attributes, IMPL 21.3.1, 21.6.1; approved in O-952) and a three-line header; nothing else differs. A
     later upstream revision is copied the same way.
@@ -10339,6 +10343,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     carrier-node edge reads.
   - No writer test is added: the positions exist for every part met, and the existing fills (the erased writers' ReachedNode edges,
     rule 3's fills) decide what fills them.
+  - **Amended by R7-M455:** an associated projection with Origin arguments is a part with a node of its own, beside the carriers.
   - What fills it (F2's revision, C-386): at a position the hold as before (rule A's hold walk). At a part that is no position (a
     by-value input's part, a `let` capture) its own value is the callee's and is not written, so only rule 3's fill reaches what it
     hides (`storageHidden`, `HiddenFills`: each raw source but the output keeps its own value where HoldsRaw, BU-66); rule A never
@@ -10361,6 +10366,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `HiddenFills` reads `Filled`, and `WrittenThrough` reads `HiddenWritableBelow` for "writes what T hides"; "one predicate" is
     superseded for `Writes`, which reads `HiddenWritable` for what T hides and BU-1's fresh value (`FreshBelow`) for a value of T
     (BU-231). PLAN G993 closes with BU-231.
+  - **Superseded in one sentence by R7-M452:** a Copy abstract part hides no storage that a call may write; the half on a writer of a projection's base stands.
 - **BU-226 Member lookup is the path walk's member step: the role's namespace, SPEC 9.2's Enum Case row, 9.6's role-compatible
   layer and 9.5's stop at every stage (PLAN G632)** (2026-11-18; Front, Binding; Major; R7-N1 c-a: c1 9df423746, behaviour-preserving,
   and c2 8bb4df4b8, records and support moved by code; design review REVISE (B1), re-check ACCEPT WITH CONDITIONS; implementation
@@ -12169,6 +12175,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     rounds); an early Unknown left unmemoized by its value alone (it loses g464's and c1fi's rest, whose Unknowns read no program
     path); a new dependence constant (the erasure's Owned owner would read the forgotten work as final); re-judging at the final pass
     (a late correction).
+  - **Amended by R7-M454:** an applied associated Type among a nested signature's inputs is owed by each use of the declaration.
 - **BU-261 G941 (B2): Binding marks the layers of a `let` environment binding of a Closure call's receiver referent
   (`OwnLayer.Let`) at the receiver key it publishes (`TyCtxt.ReceiverKey`)** (2026-11-25; the Front's producer, implemented in the
   Middle's G941 unit 1, Q-789, D-1292; design `artifacts\units\g941\design.md` Revision 1 R1.3 and the reviews `review-design-f.md`,
@@ -12351,6 +12358,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   - Rejected: (b) a header left open until its local binds (dup_ann loses 9.1's record, rf_pre reads an open header, more code); (c) a
     name of a local's region by position (G1369's (iv); `during w` of a non-borrow cannot be judged at the header, D-990's rejected
     (c)); fixes of the early read inside G1369 (G1369-18's (A), (B)).
+  - **Amended by R7-M456:** the demand of a body local stands; what a header demands binds outside the state of clause binding, at `OriginCandidate` and `BindHeader`.
 - **BU-265 A Closure literal's environment is formed once in the pass, by its binding or by a demand from its body that comes
   first (PLAN G230-H (i))** (Front, 2026-11-26; Binding; Q-806, D-1310; Major, with BU-264; F's ruling G230H-5) SPEC 7.7.1, 7.7.2,
   15.3.4, 23.1.2. Extends BU-258's rule (a named function's declaring body is the index walk's) to Closure literals.
@@ -14706,6 +14714,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   - Rejected: a Final-table gate (R7-M20's W6 makes views with derived identity facts never Final), a gate on the view's own
     premises (drops enclosing scopes'), a memo beside the table, normalizing by `NormalizeProofType`, a second index per spelling, a
     source per kind.
+  - Superseded in part by R7-M461: the original `s/T` keys a class only where its Semantics admit a borrow.
   - Superseded in part by R7-M41 (R7-C2c2 c2-4a): every node keys to its class's `Representative`, a constructed member too, so a
     premise is evidence for the member; the limit until c2-4 is gone.
 - **R7-M26 PrimitiveInteger's Copy and Owned are its refinement parents** (Front, 2026-11-14; R7-C2b b1, PLAN G170; Major, design
@@ -15356,6 +15365,7 @@ R8-M* and R9-M* by the stage of the recording unit.
     layer's one component is its target) and a projection's Contract arguments (SPEC 8.3.3's expansion steps, never a projection's
     subject); a class is Cyclic only on a cycle through a constructor edge, so a cycle of projection arguments alone (a path
     equation) is none.
+  - Amended by R7-M461: an owner-only layer names no class either, and any other original `s/T` may be the Member.
   - **One constructor classification,** `Constructs` (no abstract Type and no pair layer admitting exactly `owner`), is read by the
     class graph, the meets, the binding grounds and the Member scan, so a pair target or an owner-only layer is never a class's
     Member and every descent into a Member's components is a marked cycle edge.
@@ -16432,6 +16442,7 @@ Closure row of `MirCases.Branch`).
       closed-k2k, bl-cyc); a narrowed Type copy (a form arm; R7-M196, R7-M243 B4a keep RecordCopy until R7-E5 c2-con-2b); resting on
       the channel's cause alone (it loses an own Unknown beside a failed premise).
     - Open: PLAN G2200 (an L-only list keeps dev's record; C3 / C4's use moves), G2222 (the call path's limit leak).
+  - **Amended by R7-M464:** every failed atom of a requirement's conjunction is a premise of the clause's subject, not the whole requirement alone.
 - **R7-M64 A failed slot is a MIR local of no Type** (Middle, 2026-11-21; PLAN G1073, D-834's MIR half, Q-578, a joint unit with
   BU-234; Major; design `...\2026-11-16-pause\middle\notes\d834-mir-design.md` Revision 1; the Middle's ruling 291b) SPEC 23.1.2,
   9.2, 10.5.4, 8.15.3.
@@ -34869,7 +34880,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     layer reached through no shared layer (`RetentionAtom.Lent`: its AtomNode) and each result carrier reached through no shared layer
     (its ReachedNode) outlives each fixed writable atom of each input the record's Result keeps (every input without a record), at
     AddErasedRelations' writable ends (AtomNode where writable, a carrier's ReachedNode where its hidden storage is written). A shared
-    input has no writable atom, so it lends nothing.
+    input has no writable atom, so it lends nothing. **Amended by R7-M455:** the node of each part that the storage walk of the result meets lends too.
   - **The meet (c1b, C-2's attacker; M 12-18 00:57, 01:32).** A composed value's part meets a lent place by one member, `StandsIn`
     (`Binding.Retention.Handed.cs`), which reads the referent's own `Parts` walk (no second walk): a part held by value (`Parts`
     reads 0) meets; a part past a layer is another storage (a nested exclusive layer has its own lent place, a shared one has none, a
@@ -34964,6 +34975,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     - **V losing support (O-678):** none; the root route's V twins (rc1t-v, rfh-v, rfk-v, rfe-v, rfa-v, rft-v, root-v) stay accepted.
     - Every row is listed in `c1-early/design.md` §Prototype. lcap-v and acap-v are V by the reading that a capture keeps its written `k.s` (SPEC 15.6.5).
   - **Amended by G2474 (Q-1334, D-1979, W-598; the owner's O-938):** the declaration headers' walk leaves the later ranks' symbols in `laterHeaders`, which the later header steps and `BindBodyFunctionConstraints` walk; the order is unchanged.
+  - **Amended by R7-M456:** a document-local function's header and Constraints bind after the publication, by rank; the open paragraph on PLAN G2437 and the sentence that a root function's header and Constraints are declaration headers no longer hold.
 - **R7-M433 An inferred Type states its owned atom where no one else does: a binding or a Closure's carried binding beside no evidence, and a call's own slot that only a nested signature solves** (Middle, 2026-12-18; PLAN G2439, class 1, native leak; Major, an acceptance mover; `artifacts/units/route-a/design.md`; **amends R7-M310**, whose rule now covers an abstract Type's owned atom, **and R7-M422**, whose atom an inferred Type's walk did not relate) SPEC 15.6.1, 15.2.3, 5.2.2, 15.6.5, 15.8.2.
   - **Reason that no longer holds:** "the expression that formed the Type relates its atom" is false for a raw Borrow, which states nothing (5.2.2).
   - **Cause, two gates, three readers:** `FormsRelation` left owned atoms out, so `ref/P` was walked neither at a binding (`FormInferredType`), nor at a Closure's creation (`RelateCarriedAnchors`), nor as the solution of a call's own slot (`OwesSolution`); and `NextStored` took no atom step for an inferred Type.
@@ -35020,7 +35032,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Rejected:** the producer inside `AddConstraintPremises`, beside the identity facts: it walks every enclosing scope with one Subst, and 15.5's
     fact does not ask it. **Rejected:** a second loop in the retention (the measured form of 12-18): two copies of one rule.
   - **Open:** a nested function reads the where clauses of its enclosing signatures still as `Input`, as on dev, so there they tie a result
-    (`g2479/review/p/tn-w-i`; PLAN G2495). A conformance does not prove the where Types of its implementation (`ContractRelations.Owe`; PLAN G2485, `g2479/owe.md`), a leak of its own. `ag-fval-li` and `ag-hand-li`, the
+    (`g2479/review/p/tn-w-i`; PLAN G2495). A conformance does not prove the where Types of its implementation (`ContractRelations.Owe`; PLAN G2485, `g2479/owe.md`; closed by R7-M462), a leak of its own. `ag-fval-li` and `ag-hand-li`, the
     same Item as a Function value or handed on, stay accepted with `ag-item-li`.
 - **R7-M438 What is written into a lent storage stands in that storage, whatever Type the lender gives it** (Back; PLAN G2464, G2484;
   class 1, native use after free on dev; an acceptance mover, invalid accepted to rejected, with named valid ones; Q-1338, D-1993, W-605; 9461dc919 and
@@ -35333,6 +35345,176 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     - a clause in `Parts` per further position (a Tuple, an array, a payload): one more case of an open family, when `Holdings` already publishes the position;
     - reading each holder's content outside the layer's visit: a Tuple between the holder and the layer is keyed without the holder too, so the second holder's Tuple would still not be entered.
   - **Open:** G2472's 5.7 question ("of any Type") is not this unit's.
+- **R7-M450 A handed callable's record is read in its caller's scope** (Middle, 2026-12-19; PLAN G2606; class 1, native on dev; Q-1352, D-1997, W-607)
+  - **Rule (SPEC 8.2.3, 8.15.1; the Front's review agrees, `artifacts/units/premise-scope/review.md`):** a premise of a scope is asked only of a Type written in that scope's terms: a declared Type in its declaration's scope, before the substitution; its image in the scope that wrote the arguments. A substitution is applied once, to the declared Type, by the maker of the image; no reading applies one.
+  - **Reason.** A container's `T` is one Type in all its members, so no Type says whose terms it is in; only the use that forms the instance does. In `S<B>.h(.., p)`, called by a member of S<T>, h's `T.Item is i32` is true of B and says nothing of the caller's `T.Item`. The record of p, read under h's premises, said that nothing behind it is written, and safe code read a freed Array (`id-nat-i`, 91 for 7 at O0 and O2).
+  - **Owners.** `TyCtxt.InstanceScope` for the scope of a contract's instance, carried by the view in the record's key and by nothing else; `RecordOf` hands it to its three producers. `StorageInstance`, `ItemType` and whoever takes a requirement's declared part for the image (PLAN G2602, after this).
+  - **Removes:** `definition` from the path of a record (`ContractRetains`, `Record`, `RecordFrame`, `InstanceRetention`, `ErasedRetention`): a second source of the scope that no key held. The handing callee chooses Origins alone (`Host`).
+  - **Rejected:** one member that answers for a Type alone (`T` is the same Type in both members; `AdmittedScope` guesses from the lexical scope); a clause for Copy, or for a container's own `T`, at the reader.
+  - **Order.** G2602 lands after this: alone it accepts `id-im-b-i` (h's `T is B`), which dev ends in InternalInvariant_Kd.
+  - **Open, by reading only:** a pair layer of an instance is read in the visible callee's scope (Binding.OriginPremises.cs, the readers of `environment.At`, and `StoredMeetAt(image, from)`). Five programs reach the place and get the right verdict (`scope/p/pk-*`); no wrong one is known.
+- **R7-M451 A callee's Type identity is one Type in the caller's view** (Middle, 2026-12-19; Q-1352; PLAN G2515, G2516; class 1; D-1997, W-607)
+  - **Rule (SPEC 8.2.3, 15.6.4):** the two images of a substituted identity, read in the instantiated view (`RetentionForm`), have equal Origins at each same place (`AddConstraintPremises`, `ConformanceArguments`); an abstract Type has no places, since identical projections identify no arguments.
+  - An owned atom whose Type has a form in that view is related to the form (`AddFormPremises`), asked of each node, so no list of facts is read. A former of Types below the signature (G2447 c2) names the atom of what it forms.
+  - Both relations are of rule `Associated`, as the Types that a where clause names (R7-M435): they say what a position may keep, never that its value is an argument's, so the untie test (`TieLeavesOut`) leaves them out and every tie is as before (`ut-pj-i` refused, `c-opt-t`, `c-arr-t` accepted). When PLAN G2587 deletes the untie, this bullet goes with it.
+  - **Rejected:** forming the images in place of the atoms, or dropping the meets (opens five programs of 15.2.3's law); a walk over the caller's facts (misses families); entering the relations under rule `Identity`, with the untie test following them (opens `ut-pj-i`, `ut-two-i`; native 77 for 5) or leaving the whole rule out (refuses `acc-opt-v`, `c-opt-t`, `c-arr-t`, whose written twins are accepted).
+  - **Valid programs lost (class 3; the owner's O-985 (A)):** a Tuple where the argument names one place's Origin and another place could hold it, as its written twin on dev (`gv-mx-ex`, `go-mix-nc`, `o-mx2-t`).
+    Six more (the owner's O-992 (A); PLAN G2639): a callee states `I.Item is ref/i32 during a` and is handed the same `I.Item` for another parameter (`g2447/p/mk-itm-h-{hs,s,t}-t-1-v-{bnd,fun}`,
+    smallest `g2515/mk18/p/or-gen-v`); the call with its Types written out is refused on dev as well (`or-fill-v`).
+    And a requirement's `T is (X, ..)` with X abstract and not Copy at a generic caller, the value gone before the write (the same answer; eight programs, `g2515/nc/p/nc-base-v`).
+- **R7-M452 A call writes nothing behind a part that the use's premises make Copy** (Middle, 2026-12-19; Q-1352; PLAN G2560; class 3; D-1997, W-607)
+  - **Rule (SPEC 3.5, 15.6.4 route 2):** route 2 writes storage behind an abstract part "since its binding may hold an exclusive reference with Origins of its own". In a Copy value every exclusive layer lies below a shared borrow, through which nothing is written, or past a raw layer, which adds no reach (5.2.1); a struct that stores `uniq`, `Loan<uniq/T>` or `raw/T during self` is not Copy (3.5.2, 15.3.5, 5.7). So a Copy part hides no storage that a call may write. The part's own slot stays a position and keeps what is written there.
+  - **Owner:** the storage walk (`StorageWalk`, `CopyPart`), the one place that meets the part itself. Its evidence is the part's premise rows (`FirstRows`, `RowsRefine`): an abstract Type is Copy only by a premise (R7-M224), so no Type is formed, no record added, and a limited reading leaves the part as it was. The premise is asked in the scope that wrote the part (R7-M450), so a callable has one verdict where it is called and where it is handed.
+  - **Supersedes one sentence of BU-225:** "It applies two dev readings at by-value parts (the Middle's N6): route 2 for a Copy abstract Type, ...". That half was dev's reading, and BU-225 gives no SPEC reason for it; the other half (a writer of a projection's base) stands. Two expected rows of G963 move with it: the declared record of a by-value Copy `T.Box` (none: its slot is the callee's own copy; `uniq/T.Box` keeps `own {0 Content, 1 Value}`) and `projRawArgCopyFnBad` (accepted).
+  - **Rejected:** the condition at `AddErasedRelations` (an atom holds the carrier alone: opens `cp-pj-i`, `cp-pjt-i`, `cp-fld-i`); `ProveCopy` as the evidence (forms the part, `AnalysisLimit_Kd` on `limit`, `limit-n`); the callee's scope in `Retains` (called and handed differ: `slot-own-v`, `slot-call-v`); the handing callee's scope in a handed record (opens `sc-fv-i`, `sc-rq-i`, `sc-pj-i`, `sc-im-i`).
+- **R7-M454 The domain of an applied associated Type is a relation of the signature that writes it** (Back, 2026-12-19; PLAN G2498, G2583, G2585, G2586 close; class 1, native use after free on dev; an
+  acceptance mover; the owner's O-951 (A), 「使う側がいつも条件を確かめる」; amends R4-M137 and BU-260 for projections; 2f47d33eb, 0525f71e9) SPEC 8.5.4, 15.3.4, 15.3.6, 15.6.1, 15.6.4.
+  - **Rule.** `StateDomains` (Binding.OriginDeclarations.cs) forms the relation once, beside the signature's clauses (`OriginDeclaration.Relations`, flag `Domain`), from the inputs, the assumed result and the where
+    clause's Types. Every reader of a clause then has it: the body assumes it; a call, a Function Item's value call and its comparison, a conformance, an override and a nested signature owe it; a record keeps by it.
+  - **Why.** A substitution can bind the application to a Type that names none of its Origins (`View(a, b) is i32`). A use that reads the condition from the instantiated Type sees nothing, and the
+    program reads freed storage (91 for 7). No other part of a Type loses its condition so: a borrow layer, a declared Type's clauses and a Field's published conditions stay visible.
+  - **A nested signature's inputs count as outside it:** each use proves the condition, wherever the application stands among them, and the body assumes it. Its result keeps the strict rule of R4-M162. A Field or a Case
+    payload publishes such an application as its Type's formation. `NestedPart` and `CountsOutside` are the one position rule; `ClauseObligationPart` asks it where a body writes such a Type (a local's Type, a Closure's
+    inputs and result), so a condition on a per-call Origin must follow from the inputs that quantify it.
+  - **One premise rule, `OriginPremiseRule.Domain`** (a new member; `PremiseRule` gives it in every walk: own, enclosing, a Type's formation). The untie (`TieLeavesOut`) and SPEC 15.5's fact (`LendingLeavesOut`)
+    leave it out; every other reader follows it. Why one: two walks gave it two rules, and 21 invalid programs opened. **Temporary:** Domain leaves `LendingLeavesOut` when PLAN G2431 lands (`lv-dom-v`, valid, waits).
+  - **A call's solve** reads the relation as an input's well-formedness, not as a clause: as a clause it shortened an invariant Constraint argument and lost `w-marks2-ov`.
+  - **A Function Item's Type states no clause:** its function's relations are owed at each call and each comparison.
+  - **Rejected.** Each reader reads the written Type beside the instantiated one: G2583's, G2585's and G2586's prototypes did so for the retention closure, the walk and three consumers; together they closed 54 of the 69
+    invalid route programs (this rule 65; the other four are valid by O-967 (N)), and G2586's lost 35 valid ones, since a consumer asked the clause of a solution that was not made for it. Owing it only where the
+    declaration hands the callable out (two verdicts for one contract, `q-take-v` and `q-taket`). A flag that tells the enclosing walk whose computation it serves. Reading the domain in 15.5 as a clause now (opens `lk-*-d-i`, G2490).
+  - **Price (the owner's answer to `artifacts/units/g2485/owner-q-price-ja.md`, O-986 (A)):** 15 programs, each written by the unit or its reviews, that declare a callable no call could validly use; each has a way out, in most a written `origin q outlives w`.
+    **And one shape more (the owner's O-994, found by K's newer-program run and `artifacts/units/g2242/c2/from-w607.md` (j)):** a conformance that states the application in a Function Type, `Self is Mark<(X.(KV).View(q, w)) -> i32>`, without the
+    condition in its Type (`artifacts/units/b-w606/s607/p/mg-refn-{call,form,only,res}-v`, UnprovenOriginRelation_Kd 16:13). By 8.6.1 the condition is the conformance's. Way out: `origin q outlives w` in the Type (`mg-refn-*-out-v`). PLAN G2242's second commit gives it back.
+- **R7-M462 A conformance proves the Types that its implementation's where clause names** (Back, 2026-12-18; PLAN G2485 closes; class 1; 4ac9acde2) SPEC 8.6.3, 15.3.7. `ContractRelations.Owe` judges them as
+  the implementation's inputs, before its result (`ComparisonFailureKind.WhereType`, a new member). A comparison at a conformance reads the Constraints of the conformance's own scope, so a `when` proves them. A call and a Function
+  Item proved them already (`RequireWhereTypes`).
+- **R7-M463 The call solve asks each operand of a meet once** (Back, 2026-12-19; PLAN G2485, G2624; behaviour-preserving; ec613a686) SPEC 15.2.2, 15.6.1. `Conditional`'s question, a value read in the fixed point against the meet
+  so far (both joins), is asked by the meet's operands at the use, each request once per solve (`OriginInference.Proofs`), as `ProvesByParts` asks it. **Why:** asked whole, each reading's new meet became a node of the session's graph
+  and its operands were asked again (`s-call` d128: 457 s). **Rejected:** a domain row as a Bound (loses `w-marks2-ov`, or a polarity switch); meeting only the unproven operands (changes the solution's spelling).
+- **R7-M455 What an associated projection hides is storage of its own** (Back, 2026-12-19; PLAN G2484's projection half; Q-1364; class 1, native
+  use after free on dev; an acceptance mover, invalid accepted to rejected, with two named valid ones; M's review ACCEPT,
+  `artifacts/units/g2484r/review-m/review-r2.md`) SPEC 15.2.3 (Unresolved projections), 15.6.4 route 2. Amends R4-M52 as amended, R4-M154
+  (Revision 3), BU-225 and R7-M429.
+  - **Rule.** A use's binding of `F.Pl(a, q)` names Origins of OwnedOrigins(F), a and q. So the storage that `F.Pl(a, q)` hides has one node
+    (`ReachedNode`), apart from F's: it may hold what the parts of its subject and Contract reference hide (`Input`) and a value of each Origin
+    argument, per-call ones included (`Input` in an erased callee's computation, whose implementation writes there; `Handed` in a visible
+    contract's, where the gate alone follows it, since a visible body writes there only through a callable it is handed). F's own hidden storage
+    gains nothing. `HiddenParts` is the one walk that says which parts have a node: a carrier, or an associated projection with Origin arguments.
+  - **Two readers.** The Abstract positions (`AbstractPositions`) and what a handed callable's result lends (`LendRelations`, through
+    `HiddenNodes`) name the node wherever the storage walk meets the projection: its own position, a Tuple, an Option, a Field, a payload, a
+    nested struct, a base, a Closure's capture.
+  - **`LendRelations` returns on a record that is a Limit:** it states no row, and the contract is that limit (`Compose`).
+  - **Rejected.** Positions for erased writers only (c1: the erased mode chose, and a visible forwarder stayed open). The Origin arguments related
+    to F's node (r1a: F's own storage then kept them, four valid programs were lost, and a Field was missed). The node without
+    `LendRelations` (lead n: storage lent as the projection stayed open, `lr-*`, 6 natives).
+  - **Moves (Q13), on c1058ab64:** of 672 programs (`g2484r/land/cells-672.tsv`) 74 invalid ones closed, 50 of which print freed memory (91) on dev 566f2013d at O0 and
+    O2; none opened, no valid one lost. Added records on refused programs: `pop-it-i`, `pop-ql-i` (right), `q3-od-v`, `q3-oth-v` (PLAN G419's).
+  - **Price (the owner's O-987 (A)).** `pr-var-v` and `pr-nil-v` (`g2484r/r2/p/`), valid by O-957 (K): a projection made from shared borrows alone is reached for reads
+    only, and A5 still writes what it hides (PLAN G419). Dev already refuses the same contract in its other spellings (`pr-fix-v`, `pr-fxn-v`, `pr-nvs-v`).
+    **And one shape more (the owner's O-993, found by W-606's sweep; six programs, `artifacts/units/g2515/review/p/x-s{2,4,8}-fa-{rq,vr}-wrt-v`, twins `g2484r/six/`):** a projection with an Origin argument that a premise gives a Tuple with an
+    abstract Copy Type, lent by `uniq` to an erased callee. Nothing may be written behind a Copy part (15.6.4 route 2), but `CopyPart` (R7-M452, PLAN G2560) asks the part's own Copy row alone; PLAN G2642 repairs it.
+  - **Generator row (the owner's O-929 (5)):** `g2484r/r2/gen.py`, shape x writer x {I, V, another Origin} (128), with `gen2.py` (24).
+  - **Open.** c2 (PLAN G2484). A premise that gives the projection an exclusive Type: `idn-p-i`, `idq-pos-i` (PLAN G2521).
+- **R7-M456 The functions declared in an executable body bind after the publication: first the root ones, then the nested ones** (Q-1365,
+  D-2001, 2026-12-19; Front, Binding; PLAN G2437, G2496; class 1, four native leaks closed; `artifacts/units/g2437/design.md` 2b; amends R7-M432
+  and BU-264) SPEC 6.1.1, 8.2.1, 15.3.2, 15.3.4, 22.4.1.
+  - **Rule.** A root function's body is its document's top-level statements, so its header and Constraints may name a top-level local, whose
+    initializer then binds. They bind after `PublishFormations`, the storage and the slots (`RootRank`), before any nested function's
+    (`BodyRank`). Dev's order of the functions is kept; only the root ones move behind the publication. No Container can see the move:
+    its lookup finds no document-local function (6.1.1).
+  - **The step of each rank is clause binding.** It keeps `BindConstraints`' state (`bindingConstraintTypes`), and what waits for the end of
+    clause binding (layer rows, object forms, an associated name's second judgment) waits for its end (`ClausesOpen`). What a Constraint
+    demands is no part of it and binds outside that state, at two edges: `OriginCandidate` (a name) and `BindHeader` (a set's own header);
+    `BindVariable` leaves the step (`bindingLaterClauses`) for what the local demands in turn.
+  - **A function's own premises come first** (SPEC 8.3.3 Limits; `ConstraintEnvironment.Declares`). What a header demanded before its rank's
+    expansion would supply is noted and filed right behind the expansion (`SupplyUse`, `SupplyHeld`, `suppliedRank`). It goes with C3, which
+    removes the syntax-triggered supply.
+  - **Removes** R7-M432's "Open (class 1, PLAN G2437)" paragraph, its sentence "a root function's header and Constraints are declaration
+    headers" and "projections normalized as they bind". `ClausesOpen` and `bindingLaterClauses` go with `clausesBindable` at R7-D2 d3.
+  - **Moves.** Refused now: `n3-box-i`, `n3-boxc-i`, `n4-blk-i`, `n4-asc-i` (native, O0 and O2) and the other
+    routes the design (section 2) lists. Accepted now: `r-n8-e4-nest-v` (lost by W-596), `c-asc-v`, `c-ann-v`, `c-hdc-roota-v`; 27 valid programs in all with G2497 (18 in the open units' lists, 9 in G2497's). Located limits again: `q-tw-child-w-nest-v`,
+    `q-tw-peek-cl-i-nest-v`, `r-ground-deepq-nest-l`.
+  - **Price** (the owner's O-971 (A)), a rule: a valid program that dev accepts goes to the located limit that its root spelling has on dev, where an omitted
+    result Origin over a direct pair input that mixes a borrow with another Semantics binds while the Constraints of its own rank are open and one of
+    them names a Contract of the program. 41 valid programs (the table of `g2437/owner-q-price-ja.md`), each accepted on dev and refused at the limit on the head, at the omitted `ref/i32`; 15 more go the same way at the analysis limit (12 of them eqspell respellings). A scope around whose premises are expanded narrows nothing (`AwaitsSupply`), so a Contract there costs
+    nothing: `14f-out-*` and a method of `struct S<T>` with `T is Mark` (`ms-str-v`). The invalid twins `14f-arg-*-i` keep their rejection, with the limit
+    in place of dev's `MissingOriginBinding_Kd` (Q13).
+  - **Named open form:** a function inside a nested function whose Constraint names a Contract (`ms-dep-v`): both are of one rank. Accepted on dev; the head gives the limit at 8:52.
+  - **Stays open:** G2497's residue (PLAN G2497: a read of a document-local function's Constraint before its step reached it is a located limit; `r-chainx-con-dep-v` stays accepted as on dev), and a function nested
+    in a nested one whose Constraint reads a parameter of the one around (`x-par-val-c-nest-v`). Both are valid programs that dev refuses too.
+  - **Within a step (PLAN G2497).** In each document-local Constraint step, the functions whose Constraints enter a body (EntersBody: an Origin name of a clause whose
+    lookup, OriginTargetOf, finds a body local, a local's set or a literal's environment still to be formed, or an input or set whose Type
+    is unbound and whose written Type's names do so in turn) bind their Constraints after the others, each half in declaration order with
+    its passes 0 and 2; a header's names do not count. A read of an unbound function Constraint before its step reached the function is
+    a located limit decided at the read (ComponentSite at the clause; PLAN G2497); one in binding keeps its path, and one unbound after its function's clauses are bound is a broken contract. OriginParts is the one decomposition of a written Origin node, read by BindOrigin, OriginDeclarations' discovery and EntersBody's walk. OriginTargetOf is FindOriginCandidate's
+    pure walk (one lookup, two readers); its answer is a new private representation (OriginTarget, OriginTargetKind), and
+    AheadOfEnvironment became EnvironmentPending (the query state, no formation): the not-started read is DeclQuery's QueryNotStarted
+    (the owner publishes the fact; BU-105's outside counts unchanged, DeclQuery.cs's row names its reader). A lookup demands a literal's
+    environment where the closure header already declared the entry (OriginTarget.Forms), as AheadOfEnvironment did. Rejected: a demand-driven Constraint query (r3's B2:
+    24 V lost; inside a trial it binds a body), reading an unbound Constraint as Unknown (Finality; keeps a Refuted overload), a second
+    evaluation of the call, moving the steps to the end of BindDeclarations, a syntactic "names an Origin" test, and the design's
+    "or header" half (`rv-hdr-only-after-v` stayed refused).
+  - Rejected: one step for root and nested functions (20966d681: 47 valid programs lost); a Constraint demanded with the header (6625501c6: a
+    false dependency on every overload, 54 lost); nesting levels (a function declared inside the demanded initializer is lost); the owed
+    row recorded and judged later (R7-M432 rejected the replay); a located `Unsupported_Kd` (it refuses valid programs).
+- **R7-M458 An implementation has one Origin of its own for each Origin of its original's contract, and its header is compared with that contract (InheritOrigins)** (Front, 2026-12-19; Q-1367, D-2003, W-606; PLAN G2589; class 1, native; Major;
+  SPEC 8.13.2, 6.4.1, 6.4.2 (3), 15.3.4, 15.3.7).
+  - **Rule.** The map from the original's Origins to an override's or a specialization's is one to one by construction: an input's omitted Origin is that input's own; an aggregate slot takes the header's slot at its place where that
+    stands for no other, else a new one; a name is the binder the header writes under it, else a binder of the implementation's own, a result-only one included. The inherited inputs, result, relations, replacements and an override's
+    inherited premises all read this map. An Origin that the header writes is compared, never mapped: every input and the result get their inherited contract and lose their preliminary Types before one is bound again, so a header's
+    reference to another input, a later one included, or to the result is read from that part's contract.
+  - **Reason.** Two Origins that the original quantifies apart were one in the body: an omitted name took the outer Origin of the first input whose Type mentions it (a pair layer dropped at `owner`; a name that a clause ties to a slot), and an
+    aggregate slot took whatever Origin the header writes at its place (`x: View during y`).
+  - **Replaces** the first-position search (MentionsOrigin), the result-only case (f46b24b57), InContract's clause for a specialization's original, and the premises' substitution of the base's slots alone.
+  - **Rejected.** Searching the instantiated pattern (leaves the tied names); the original's own binder in the implementation's body (a second contract in InContract; a direct base call's variables would be the body's fixed Origins); taking no
+    slot of the header's (loses `x: S.Item`, whose slot no syntax walk reaches); giving back a slot taken twice instead of fixing the order (accepts a wrong reference to a later input, refuses a right one).
+  - **Moves** (dev bb7bcf58f against the landing head, the unit's and the review's lists): 146 invalid programs refused, 21 valid gained, none lost. Other units: 4 invalid accepted (`g2447/review-f-r2/p/ov-clo-i`, `ov-fun-i`,
+    `ov-val-i`, `vw-ovr-i`: an override now reaches PLAN G2447's open hole) and 6 records of refused programs (`g2515/review/p/`).
+  - **Names (the owner's O-988, (A) and (A)).** An inherited name is in scope in the body whether or not the header writes it; a name that the header writes restates the original's at its position; an annotation that selects through a value or
+    a set (`x: View during w.source, y: View{w}`) writes no name and is compared as a contract, through a later input too (`oq-23-{o,s}-r`, accepted since this unit). Two names of one proven-equal Origin that a header swaps are still accepted: PLAN G2623.
+- **R7-M459 An object borrow lends the object, whichever view of it the reference is (PLAN G2617)** (Front for the Back, 2026-12-19; Q-1368, D-2004, W-606; class 1, native use after free in safe code; Major, an acceptance mover, invalid accepted to rejected; `83a3a81df`; `artifacts/units/obj-dispatch/`: labels.md, routes.md, cause.md, gen.py) SPEC 3.4.2, 6.4.5, 7.3.3, 9.6.1, 13.6.1, 15.6.2, 15.6.4. Amends R5-M49.
+  - **Rule.** `MirBuilder.Ref`, the one rule of every borrow, forms an `objref` or `objuniq` at a base view as the borrow of the whole payload in the view's Semantics and Origin, upcast to the view (`Cast` Upcast), so its Loan covers the derived Fields. A `ref/B` or `uniq/B` lends the base subobject as before (9.6.1). No call kind is read: a virtual, a nonvirtual and a direct base call, and the projected receiver of a default's copy, take the one rule.
+  - **Reason.** R5-M49 gave the whole payload to a dispatched virtual call alone, and left a nonvirtual and a direct base call the base subobject, with no reason. Their bodies reach the derived Fields: by a virtual call, by a returned view, by a function that is given the view. So `let r = o.look()`, `o.items = [..]`, `r` read the freed array (55 for 7, O0 and O2), and `o.both(o.items@uniq)` did so inside the call. SPEC 15.6.4 decides by the public contract, so what the body does is not asked.
+  - **Amends R5-M49:** its rule stands as the case of this one; its exceptions (a nonvirtual call, a direct base call) and `MirBuilder.Dispatched` are gone. Its two rejected forms stay rejected (a wider Loan in A5; the payload under the slot's view Type). R8-M9's amendment (PLAN G593) says that `Dispatched` keeps the structural `Agree`: obsolete, the base walk (`Lent`) reads `MirTypes.Agrees`.
+  - **Moves** (3,561 programs, every one of 158,654 with an open struct and an object-borrow receiver among them): 37 closed, 35 routes of the leak and 2 that are invalid by the letter only (`pr-view-i`, `pr-beside-i`: a base method with an `objref/Self` receiver that touches base Fields alone keeps the object too; the way out is a `ref/Self` receiver; no program of the corpora has the shape). No valid one moves. The reviewer's 94: 16 more closed, 5 of them new native routes (a Tuple Field, a Case payload, a default, the caller's Array), no valid one.
+  - **Rows.** `InheritedObjectCallTest.AnObjectReceiverOfABaseMethodLendsTheWholeObject` (14; 10 fail before: `land/rows.tsv`); the goldens `dispatch.mir`, `statics.mir` (a direct base call's receiver).
+  - **Rejected.** A summary of the body ("it dispatches"): against 15.6.4, and dispatch is not the only route. `Dispatched` for every receiver at the call assembly: the default copy's receiver and the next site would need it again.
+  - **Left.** PLAN G156 (an upcast of an exclusive reservation's holder) now stands for every `objuniq` base view; none is admitted today (PLAN G1117, G1722).
+- **R7-M461 An owner-only pair application names no identity class, and one that admits a borrow is a constructed member (PLAN G2593)** (Back, 2026-12-19; Q-1370, D-2006; class 2, the compiler did not end on valid and invalid programs; an acceptance mover that only accepts more; `artifacts/units/g2593/design.md`; M's review, ACCEPT)
+  SPEC 8.2.3 (the pair row, the cycle row), 13.5.5. Supersedes R7-M25 in part and amends R7-M45.
+  - **Rule.** `IdentityClasses.Scanned` reads each member of a class as `Constructs` classifies it: an owner-only `s/T` is its target, a member of the same class, so it is neither the class's name nor its Member; any other original `s/T` is both a candidate for the name and a constructed member.
+    Then a form is a pair layer only where a borrow is admitted and its target is a proper part, so every walk "below every layer" ends within the Type's height (`MirBuilder.FollowTo`, `ClassForm`).
+  - **Why.** `W is s/T` with `s is owner` gives the class {T, `s/T`, W}. The name went by Kind, and the original `s/T` sorts before T, so T's form was `s/T`, a pair layer with T below it, whose form is `s/T` again: MIR building did not end and its memory grew until the process died. With W declared first the same test left the
+    pair layer out of the Member: `Holder<W, s/T>` refused what `Holder<s/T, W>` accepts.
+  - **Rejected:** a depth limit, or a clause in `FollowTo` (its contract, a step to a part of the Type, is right; the Type that it was given was not); a Kind order of its own for the scan.
+  - **Kept as a comment in `Scanned`:** no accepted class holds a pair application beside another constructed member (`W is s/T` with `W is ref/U during o` is UnprovenConstraint_Kd at the premise). If that premise is ever accepted, the pair application must not be the Member: its Semantics are open.
+- **R7-M464 A failed atom of a clause's conjunction is a premise of the clause's subject; a reader of a failed premise rests on the
+  limit it rests on** (Front, 2026-12-18; PLAN G2437, the record commit 62885b2c2; amends R7-M63) SPEC 8.2.3,
+  8.5.2, 23.1.1, 23.1.2.
+  - **Rule.** The clause binder gives every failed atom of the requirement's conjunction the clause's bound subject: the whole
+    requirement, and each operand of `and` through parentheses (`WithSubject`, Binding.Constraints; R7-C3's conditions: a formed
+    subject, neither unresolved nor failed). It replaces the whole-requirement case. An atom under `not` or `or` is no fact of its own
+    and stays as bound. Each failed fact the environment holds of the clause (`AddConjuncts`) is then an Error row of its subject
+    (`RowKinds`), which every judgment of the subject consults: a body proof that reads it rests on it (`x3-cnj-v`).
+  - **Readers of a failed premise at the limit.** (a) A clause's Origin whose value's Type failed at the clause's demand rests on the
+    record that failure is (`ReportedRecord`: its own, or the one it rests on), not on the Type node that a header binds again with
+    its located limit. `FailureReported` is `ReportedRecord`'s test (one walk, `RestHolding`). (b) An associated Type's miss whose
+    search read a failed premise row that would have supplied the name reads the unsupported form that premise rests on
+    (`AssociatedSearch.Failed`, `FailedSupplier`): in any clause holding the fact, an atom through `and` and parentheses whose
+    Contract has the name (its own or inherited). (c) The premise judgment's cause (`FindConformanceDiagnosticCause`, B6).
+  - **Moves** (Q13; dev 4bb46f279 against dev + this commit, 31,060 programs): 30 programs, records removed only, no acceptance
+    move, no record added. Valid, now the limit alone: `fm-par-{fun,clo,mth,req}-*-v` (the owner's InvalidConstraint_Kd),
+    `fm-cls-{fun,str}-prj-v` (X.Item's UnresolvedBinding_Kd), the conjunct forms (`x2-cnj-v`, `x2-cnjr-v`, `x3-cnj-v`),
+    `cq-{lft,rgt}-str-v`, `fm-req-{str,enm,ctr}-*-v`. Invalid, a dependent record gone and the own one kept: `x3-cnjk-i` (UC),
+    `cq-*-str-i` (the clause's InvalidConstraint_Kd; the contradiction's record at the owner stays), `fm-req-{str,enm,ctr}-*-k`,
+    `x2-two-i` (X.Item's record; Nosuch's stays).
+  - **Rejected:** a capture that reads the clause syntax where no row exists (a consumer deciding what the rows publish); the first
+    clause alone (two failed clauses on one subject made the clause order decide); reading a premise that failed with a Language
+    error (its dependent record stays, a kept record; PLAN G2627).
+  - **Open:** PLAN G2627. One interned Error row stands for every failed clause of a subject: FailedSupplier scans them all, but
+    FindConformanceDiagnosticCause still reads PremiseUse's first clause, so the clause order can still decide the premise judgment's
+    cause, which at worst keeps the owner's record and never hides one.
 - **R7-M355 A call's result premise bounds its solve only under its Condition** (Back, 2026-12-14; PLAN G1945's call half, G2130; RS-6h c3 parts 2-3; Major, an acceptance mover; M's G2130 triage ruling 1 A and ruling 3, `artifacts/units/g2130/triage/m-ruling.md`; `artifacts/units/rs-6h/design.md` 2.2 c3). SPEC 15.6.5, 8.15.2, 15.6.4 step 3, 15.3.6. Amends R7-M354.
   - **Rule.** A result premise is a bound of the call's solve only under its Condition, stated in the call's terms. `BoundOrigins`' result arm passes `condition` to `OriginInference.Add` (which sets `Conditional`), and the solve passes `premise.Condition`; a conditional premise stays out of a solve without a frame (the callee's own walk states its Condition in the callee's terms), while the selected call's obligation (`FormResultPremises`) keeps it; `RemoveResultBounds` finds each bound by its ends and Condition (`OriginInference.IndexOf` gains a search start; `Add` keeps bounds with the same ends apart by Condition and widens one to a premise's cases).
   - **Why.** R7-M354 gave the result solve the call's pairs, so a premise read inside a slot's solution bounds the call's fresh Origin; the result arm added it with Condition 0, and a bound that exists only in a caller pair binder's borrow cases (SPEC 15.6.5) joined the meet of every case. Valid programs were newly rejected: SPEC 13.5.5's view / viewUniq example, Milestone28, PairFollowTest's peek, n and Collected, and the value call hcv-v.
@@ -35647,6 +35829,7 @@ edges; the call-region reading (FixedAtCall) stays.
     (BindOriginName's resting branch and the projection path), so the running frame rests on it whatever the name's lookup read; PLAN
     G2190 (a Capture symbol's lookup read nothing, so the Type an Origin is written in kept no cause and an anonymous literal's slot was
     neither typed nor failed: InternalInvariant_Kd). Closed by `claude/f-g2190`@499cfac01.
+  - **Amended by R7-M456:** the exception no longer concerns a Constraint, which binds once; a cycle through a Constraint rests on the local.
 - **R7-M366 A5's classes are split by the borrows on the binders the body's values depend on, and each class reads its valued
   regions over its own case set (B, F)** (Back and Middle, 2026-12-1x; RS-6b c2 (c2-0, c2a and its fourth and fifth commits), one
   landing and one Q row, Q-1257, D-1908; Major, an acceptance mover; ef5b77341 and f59c48323 (c2-0), 4a7145abc (c2a with rv4's R1
