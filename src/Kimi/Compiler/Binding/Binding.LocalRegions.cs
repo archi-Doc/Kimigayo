@@ -55,15 +55,15 @@ namespace Kimi.Compiler;
 // recorded bounds unless they bound that value (SPEC 15.3.6, 15.4.4, 15.6.5, 15.8.2; PLAN G2191): only a call's region, fixed at its call
 // or open (SourcesAreValue), is read by its sources, and SourcesValue is the one owner of its meet of its sources present in a case,
 // read through the table's call-fixed column (RegionValue, CandidateEntries) but for its direct readers: the view's ReadAt, step five's
-// CaseValue, ChainEnds and StrongestEnd's floor (every source, for a Binders step and a told end), RecordCarriedWithin, Retention's
-// BodyLocal and AddRegionMeet, and DEBUG's BindersCover; those sources are the region's candidate: the walk from a
+// CaseValue, ChainEnds and StrongestEnd's floor (every source, for a Binders step and a told end), RecordCarriedWithin, and Retention's
+// BodyLocal and AddRegionMeet; those sources are the region's candidate: the walk from a
 // call's region reads a met region whose value is published as that value, and follows any other met node's recorded bounds only where
 // they bound that node's own value, never a raw anchor's or a meet's own row, whose later bounds stay requirements (FollowsRow; the
 // owner's O-766 (B); PLAN G2164). A `let` region with no candidate and a raw anchor have no value of their own: a value reader keeps the
-// region itself. From any other start the walk is the chain read, which no value reader reads: 15.8.2's publication (FloorEnd's `let`
-// arm, PLAN G1982; StandingRead), AnchorSources, Retention's AddRegionMeet (an Origin with no value and no lower reading) and the body's
-// own chain judgments. Their root-scoped memos (regionPositions, positionReads) are cleared at each
-// root's query. Each bound and target holds the Condition of the Semantics
+// region itself. From any other start the walk is the chain read, which no value reader reads: 15.8.2's publication (StandingRead,
+// ReadPublishedEnd), AnchorSources, Retention's AddRegionMeet (an Origin with no value and no lower reading) and the body's own chain
+// judgments. Their root-scoped memos (regionPositions, positionReads) are cleared at each root's query.
+// Each bound and target holds the Condition of the Semantics
 // cases it exists in (R1), and Sources each source's minimal Conditions; a request (Table.Request) reads its cases (LowerEnds
 // of a `let` slot, ChainCandidate of a `var` region). A request names the borrows of its least case, never its non-borrows; RegionValue
 // and CandidateEntries clip it to the region's pair binders once where it enters (EveryBorrow), so the case with every pair binder
@@ -1184,8 +1184,8 @@ public sealed partial class Binding
 
     // PublishedEnd's one reading. Two case-free reads stay (review C3), each a region's sources' meet over every source where the table
     // gives no end: a lower row with neither a value nor a lower end there, and a region atom read in turn at that case with none
-    // (or Differs, as an operand): 15.8.2's "outlived by every source of the returned values". Removal: PLAN G1982 (a valueless region's
-    // published Origin).
+    // (or Differs, as an operand): 15.8.2's "outlived by every source of the returned values". With no source the region stays, and the
+    // result publishes its fixed Origin for it (PublishedOrigin; PLAN G1982).
     private (BoundOrigin? Value, bool Differs) ReadPublishedEnd(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
     {
         var (value, lowers) = this.FloorEnd(region, borrows);
@@ -1223,18 +1223,13 @@ public sealed partial class Binding
     // its lower bounds there (Lowers: its Floor's Reading, the row's polarity in that least case): its At over that case's up-set where it
     // does (a lower row's value is its floor there), else the meet of every entry of its Floor, present there or not (EveryEntry): every
     // upper entry of a `var` row, every published entry, every source of a row of the call-fixed column. A `let` region fixed with no
-    // candidate has no row (At none, 15.4.4): its sources' meet, all its values may hold (15.8.2; the publication member, removal PLAN
-    // G1982). At no borrow, every case: a published position's case-free reading (PositionValue). Null with no such Origin.
+    // candidate has no row and no floor (15.4.4): StandingRead publishes its sources before any end is read. At no borrow, every case: a
+    // published position's case-free reading (PositionValue). Null with no such Origin.
     private (BoundOrigin? Value, bool Lowers) FloorEnd(BoundOrigin region, BorrowPattern borrows)
     {
         if (region.Kind == OriginKind.Anchor)
         {
             throw new InvalidOperationException("A published position reads a region by its sources, never a raw anchor (InternalInvariant; D-1, BU-303, O-766 (B)).");
-        }
-
-        if (this.FixedWithNoCandidate(region))
-        {
-            return (this.SourcesValue(region, BorrowPattern.All), false);
         }
 
         var table = this.Table;
@@ -1451,8 +1446,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.8.2, 15.3.6 ("whose own candidate is read in turn"): `origin` where it is one region of `body` whose value a reader reads
-    // in turn, a region variable or a row of the call-fixed column (not a meet, nor a `let` region fixed with no candidate, which reads
-    // its sources, FloorEnd); else null. A region that is a value whole answers for it (`let q = o`, `return q` as `return o`): the one
+    // in turn, a region variable or a row of the call-fixed column (not a meet, nor a `let` region fixed with no candidate, whose sources
+    // StandingRead publishes); else null. A region that is a value whole answers for it (`let q = o`, `return q` as `return o`): the one
     // test of PublishedEnd's reading (ReadPublishedEnd, the whole value and each operand) and of LastInTurn.
     private BoundOrigin? RegionInTurn(BoundOrigin? origin, ExecutableBody body)
         => origin is { Kind: not OriginKind.Intersection } && RegionIn(origin, body) && !this.FixedWithNoCandidate(origin) ? origin : null;
@@ -1602,7 +1597,7 @@ public sealed partial class Binding
     // no lower reader's is a meet that names it in turn (StrongestEnd). Each result is read as a judging reader reads it, its receivers
     // resolved over its completion (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2), as stored values are raw:
     // so every reader of a value, the view's row 6, the oracle's and ValueIn's included, reads a classified Closure's receiver atoms by its
-    // receiver. Its gate is ReadsVarPath, with its three arms apart: FixedAtCall, then a published value, then none.
+    // receiver. Its gate is ReadsVarPath, with its three arms apart: the call-fixed column (SourcesAreValue), then a published value, then none.
     private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) RegionValue(BoundOrigin origin, (BorrowPattern Fixed, BorrowPattern Free)? request)
     {
         var region = this.Region(origin);

@@ -24,7 +24,7 @@ namespace Kimi.Compiler;
 // every input of its comparisons in any case (M's rs-6b ruling 11): its own bits (ChainBits), the binders the graph of its comparisons holds
 // in some cases only (PremiseCases), and the Binders of each end its walk gathers, kept or not, and of each region it reads in turn (the
 // closure, RS-6a c3-1c); for a row of the call-fixed column (SourcesAreValue), its sources' Conditions and, where a source has one, so that its floor
-// is proven, the lower row's form (C-a, rs-6g ruling 03:0x item 4): PremiseCases of the graph that compares them, and what it reads in turn;
+// is proven (C-a, rs-6g ruling 03:0x item 4), PremiseCases of the graph that compares them, whose ends add no bits of their own (RowBinders);
 // none for any other row, a raw anchor's, a meet's and a Borrow's Origin's included, with no row or with no answer yet: the Conditions
 // that computing At(region, ·) tests for presence, closed over what it reads in turn; a case-free read and a read whose cases Binders
 // does not key add none; each kind's part is one reader's read-set, changed in that reader's commit, and BindersCover checks it; PLAN
@@ -404,9 +404,11 @@ public sealed partial class Binding
     // review B1), none without pair binders; any other such row, as a row that may read its lower bounds, since a meet's reader may read its
     // chains in its place (OwnEnds: on that reader's cycle, or without a candidate in some case), its own bits (ChainBits, the Split included)
     // and the binders its comparisons' graph holds in some cases only (PremiseCases), every end its walk gathers in any case and what it reads
-    // in turn appended to `into` (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row of the call-fixed column (SourcesAreValue), and, where a
-    // source of it has one, PremiseCases of its sources' atoms, appended to `into`: its floor proof (OneValueAbove, of a source
-    // absent in some case alone) compares them and reads the regions among them in turn (C-a, rs-6g ruling 03:0x item 4); none for any
+    // in turn appended to `into` (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row of the call-fixed column
+    // (SourcesAreValue), and, where a source of it has one, PremiseCases of its sources' atoms, the ends that its floor proof compares
+    // (OneValueAbove, of a source absent in some case alone; C-a, rs-6g ruling 03:0x item 4). Those atoms, appended to `into`, add no bits of
+    // their own: the walk to the sources follows each region that has a candidate and reads a published one as its value, so a source that is
+    // followed here is a raw anchor or a `let` region without a candidate, whose rows have none. None for any
     // other row (whose At is none in every case: F's re-check R3; a meet, read as its operands in turn, and a Borrow's Origin, read as
     // itself: M's rs-6b ruling 7), with no row or with no answer yet. A frozen row of the library layer reads as any row of its kind.
     private BorrowPattern RowBinders(BoundOrigin origin, List<BoundOrigin> into)
@@ -478,8 +480,8 @@ public sealed partial class Binding
             => ReferenceEquals(a, b) || (a is { Kind: OriginKind.Intersection } && b is { Kind: OriginKind.Intersection } && a.Operands.SequenceEqual(b.Operands));
     }
 
-    // The reads of the region table (the contract above; design §1.4): a published value as the value, a region fixed at its call as its
-    // sources' meet in the case (SourcesValue), a `var` region as its rows.
+    // The reads of the region table (the contract above; design §1.4): a published value as the value, a row of the call-fixed column
+    // (SourcesAreValue) as its sources' meet where each case of the request proves it, else as itself, a `var` region as its rows.
     internal readonly struct RegionTable(Binding binding)
     {
         // The row of the request over the case set `cases` (CL's (Fixed, Free)): At, its value in its least case Fixed; Ceiling, its other
