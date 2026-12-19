@@ -197,13 +197,13 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5, 15.8.2: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
-    // put above it, itself among them (SourcesValue), as the published position reads it. A source above a meet alone is none of its operands': the
+    // put above it, or itself with none (SourcesInCase), as the published position reads it. A source above a meet alone is none of its operands': the
     // value's fit asks it (DECISIONS R7-M312).
     private BoundOrigin AnchorSources(BoundOrigin origin, ExecutableBody body)
     {
         if (origin.Kind != OriginKind.Intersection)
         {
-            return origin.Kind == OriginKind.Anchor && FormedIn(origin, body) && this.LetSources(origin, BorrowPattern.All, body) is { } sources ? sources : origin;
+            return origin.Kind == OriginKind.Anchor && FormedIn(origin, body) && this.SourcesInCase(origin, BorrowPattern.All, body) is { } sources ? sources : origin;
         }
 
         var image = new AnchorSourcesImage(this, body);
