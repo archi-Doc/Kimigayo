@@ -419,8 +419,8 @@ public sealed partial class Binding
         return new(meet, kind, ProjectionRole.None, region, byValue);
     }
 
-    // SPEC 15.3.4: a declaration atom is B's contract when its Declaration owns B's definition or a scope enclosing it; SPEC 8.13.2: a
-    // verified specialization keeps its original's call contract, so the original's atoms (an inherited result-only Origin) are its too.
+    // SPEC 15.3.4: a declaration atom is B's contract when its Declaration owns B's definition or a scope enclosing it. An implementation
+    // holds its inherited contract in atoms of its own (InheritOrigins).
     private bool InContract(Koto? declaration, ExecutableBody body)
     {
         if (this.BodyRoot(body) is not { } root)
@@ -436,6 +436,6 @@ public sealed partial class Binding
             }
         }
 
-        return ReferenceEquals(root, declaration) || (root is FunctionKoto function && ReferenceEquals(this.GetSpecializationOriginal(function), declaration));
+        return ReferenceEquals(root, declaration);
     }
 }

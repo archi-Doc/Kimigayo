@@ -222,7 +222,7 @@ internal sealed partial class MirBuilder
     {
         var reference = this.Reference(SemanticsKind.Uniq, destination);
         var reservation = this.Temp(reference, node);
-        this.Set(reservation, this.Ref(destination, reference, input: true), node);
+        this.Set(reservation, this.Ref(destination, reference, input: true, node), node);
         return this.body.Project(compilation.Types, reservation, MirProjectionKind.Deref, 0);
     }
 

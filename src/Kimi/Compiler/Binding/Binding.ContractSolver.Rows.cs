@@ -102,6 +102,10 @@ public sealed partial class Binding
         return false;
     }
 
+    // Whether a clause's proposition holds `fact` as itself or as a conjunct (a fact the environment holds of the clause, AddConjuncts).
+    private static bool HoldsConjunct(BoundConstraint? root, BoundConstraint fact)
+        => ReferenceEquals(root, fact) || (root?.Kind == ConstraintKind.And && (HoldsConjunct(root.Left, fact) || HoldsConjunct(root.Right, fact)));
+
     // The Alias column of a candidate reader's range (R7-C2c2 c2-3a). Rows whose Contract references are one Type in the request's
     // classes are one Contract (SPEC 8.2.3: `Getter<U>` and `Getter<S>` under `U is S`), by the canonical judge's Proven
     // (IdentityClasses.Same: decomposition and constructed members included; ClassKey is the supply's index of subjects, a key and no
@@ -568,16 +572,13 @@ public sealed partial class Binding
         var clauses = scope.Owner is FunctionKoto function ? function.TypeConstraints : scope.Owner is DeclarationContainerKoto container ? container.ConstraintNodes : [];
         for (var i = 0; i < clauses.Count; i++)
         {
-            if (clauses[i] is IsKoto clause && Contains(HirTables.Constraint(clause), fact))
+            if (clauses[i] is IsKoto clause && HoldsConjunct(HirTables.Constraint(clause), fact))
             {
                 return fact.Contract is { } contract ? ContractUse(clause.Right, contract) ?? clause : clause;
             }
         }
 
         return scope.Owner;
-
-        static bool Contains(BoundConstraint? root, BoundConstraint fact)
-            => ReferenceEquals(root, fact) || (root?.Kind == ConstraintKind.And && (Contains(root.Left, fact) || Contains(root.Right, fact)));
 
         // The requirement naming the premise's bound Contract reference (ContractReferenceOf: its Type, else its selection).
         Koto? ContractUse(Koto node, BindingSymbol contract)
