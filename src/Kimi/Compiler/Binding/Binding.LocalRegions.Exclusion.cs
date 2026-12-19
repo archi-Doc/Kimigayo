@@ -250,7 +250,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: removes from `bounds`, past `start`, the whole bounds of the variable whose members are exclusionMembers (a region, or the
-    // members of a case variable), each present under its Condition and read in `body` (RegionValueIn), that take no part in its candidate;
+    // members of a case variable), each present under its Condition and read in `body` (ReadTarget), that take no part in its candidate;
     // false where none does. Left out: each that takes no part for the earliest declared member ("variables solved as one take the earliest
     // declaration among them"; a meet takes part where one operand does, of which the others stay operands), where another bound stays in
     // each of its cases, or the variable is a `var` region (the contract above). The members are cleared.
@@ -266,7 +266,7 @@ public sealed partial class Binding
         var former = DeclaringPart(first.Binder!) ?? first.Binder!;
         for (var i = start; i < bounds.Count; i++)
         {
-            if (this.TakesNoPart(this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(bounds[i].Origin)), body, bounds[i].Condition), former, first.Body))
+            if (this.TakesNoPart(this.ReadTarget(bounds[i].Origin, body, bounds[i].Condition), former, first.Body))
             {
                 left.Add(i);
             }

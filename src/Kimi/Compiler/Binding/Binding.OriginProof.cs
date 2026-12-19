@@ -714,13 +714,15 @@ public sealed partial class Binding
     // value (ReadsAsValue), is gated at its close, once the value is published, by the same rule (ValuesProve; its comparison asked with no
     // required sides, as the row keeps none). Where the values do not prove it, the comparison's condition fails there, classed once by
     // ComparedRegionLimit's class (RegionLimit) over the row's ends, which the comparison read and lifted, an equality where the condition's
-    // other direction is a row too (`mirror`): a limit is recorded at the use as the comparison records one (RecordComparisonFacts), and
+    // other direction is a row too (obligationSet): a limit is recorded at the use as the comparison records one (RecordComparisonFacts), and
     // the condition's rows record no bound. Another failure keeps its rows, which the view judges at their place (A5's
     // UnprovenOriginRelation_Kd: the comparison's own kind, which needs its Types, is not formed again).
-    private bool ComparedRowHolds(in BindingObligation row, BoundOrigin? mirror)
+    private bool ComparedRowHolds(in BindingObligation row)
     {
-        if (!row.Compared || (this.ValuesProve(row.Longer!, row.Shorter!, row.Use, row.Condition, default) && (mirror is null || this.ValuesProve(row.Shorter!, row.Longer!, row.Use, row.Condition, default))) ||
-            !this.RegionLimit(row.Longer!, row.Shorter!, row.Shorter!, mirror, row.Use, default, row.Condition))
+        var (longer, shorter) = (row.Longer!, row.Shorter!);
+        var equality = row.Compared && this.obligationSet.Contains(new(row with { Longer = shorter, Shorter = longer }));
+        if (!row.Compared || (this.ValuesProve(longer, shorter, row.Use, row.Condition, default) && (!equality || this.ValuesProve(shorter, longer, row.Use, row.Condition, default))) ||
+            !this.RegionLimit(longer, shorter, shorter, equality ? longer : null, row.Use, default, row.Condition))
         {
             return true;
         }

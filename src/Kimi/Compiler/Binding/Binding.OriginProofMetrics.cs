@@ -98,8 +98,8 @@ internal sealed class OriginProofMetrics
     /// (O-799 (P), M's G2188 rulings 4.3 (6) and 8): zero is the contract, as <c>InTurn</c> reads such a region as its variable.</summary>
     internal long OpenPassVarReads { get; private set; }
 
-    /// <summary>Gets the members a <c>Pending</c> close published (<c>Binding.ClosePending</c>; M's G2188 ruling 12): linear in the waiting
-    /// regions, with no walk over the pass's regions.</summary>
+    /// <summary>Gets the members the <c>let</c> closes published (<c>Binding.ClosePending</c>, <c>RemovePublishedMembers</c>; M's G2188 ruling
+    /// 12): one per region, with no walk over the pass's regions.</summary>
     internal long CloseMembers { get; private set; }
 
     /// <summary>Gets the declaration judge's chain work (<c>TyCtxt.OriginChains.Work</c> of its graphs, PLAN G318): the core's only, as

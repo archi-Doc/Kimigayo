@@ -980,7 +980,8 @@ public sealed partial class Binding
         var published = this.PublishRegionValue(region, value, local);
         if (published.FixedBy == RegionFixing.Pending)
         {
-            this.pendingCloses[^1] = this.pendingCloses[^1] with { Fixed = local }; // its kind, at its publication (M's G2188 ruling 12)
+            var at = this.pendingIndex[region];
+            this.pendingCloses[at] = this.pendingCloses[at] with { Fixed = local }; // its kind, at its publication (M's G2188 ruling 12)
             return region;
         }
 

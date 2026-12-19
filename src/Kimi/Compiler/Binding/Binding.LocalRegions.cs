@@ -90,8 +90,8 @@ namespace Kimi.Compiler;
 // FixDeclaredRegions (R7-O2 A4-L) reads a local's declaration once its last bound is recorded (its fit, its Type's well-formedness, its
 // clauses, which it records itself as region bounds) and publishes each of a `let` local's regions with no value with its own
 // candidate, or leaves it without one; a sibling region that reads back to it stays that variable (FixWaiting; the owner's O-544 (b)).
-// It adds no obligation row. Where forming a value needs an answer not yet formed, an own `var` region read by its lower bounds or a
-// `Pending` region (ReadsUnanswered), the declaration's regions are fixed by its bounds with no value yet (RegionFixing.Pending: no later
+// It adds no obligation row. Where a reading set's values need an answer not yet formed, an own `var` region read by its lower bounds or a
+// `Pending` region (Unanswered), the set's regions are fixed by their declaration's bounds with no value yet (RegionFixing.Pending: no later
 // bound, no answer) and their close runs at the body's end with the body's other waiting ones, as one pass over its now complete
 // relations (CompletePendingCloses; the owner's O-799 (P), within O-758 (B): one candidate rule, two completion times).
 // Invariants: a value holds no region of its own body that publishes a value (each is read through once, when published), so a read at
@@ -211,12 +211,13 @@ public sealed partial class Binding
     // holds during its enclosing body's binding.
     private readonly Dictionary<(BoundOrigin Region, (BorrowPattern Fixed, BorrowPattern Free)? Request), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> nestedReads = new();
 
-    // SPEC 15.3.6, 15.4.4 (the owner's O-799 (P), within O-758 (B)): the `let` declarations whose close waits for their body's relations
-    // (RegionFixing.Pending: ReadsUnanswered), in declaration order, the declaration being fixed last while its close runs, each with the
-    // count of the pass's obligations when it closed (Rows: the body's later relations, re-recorded once its values are published). A body's
-    // entries are a suffix, as a nested body ends first; CompletePendingCloses closes them at their body's end. An entry left once
-    // every body is bound is a broken contract (CheckPendingCloses): each body ends in LeaveBody. Keyed by region (pendingIndex: a member's
-    // first entry, so a test of membership is one lookup, WaitedAt); both change only through AddPendingMember and RemovePendingMembers.
+    // SPEC 15.3.6, 15.4.4 (the owner's O-799 (P), within O-758 (B)): the `let` regions whose close waits for their body's relations
+    // (RegionFixing.Pending: Unanswered, PublishRegionValue), in formation order, the slots of the declaration being fixed last while its
+    // close runs, each with the count of the pass's obligations at its entry (Rows: the body's later relations, re-recorded once its value
+    // is published). A body's entries are a suffix, as a nested body ends first; CompletePendingCloses closes them at their body's end. An
+    // entry left once every body is bound is a broken contract (CheckPendingCloses): each body ends in LeaveBody. One entry per region,
+    // keyed by it (pendingIndex), so a test of membership is one lookup; both change only through AddPendingMember and
+    // RemovePublishedMembers.
     private readonly List<PendingMember> pendingCloses = new();
     private readonly Dictionary<BoundOrigin, int> pendingIndex = new(ReferenceEqualityComparer.Instance);
 
@@ -1469,7 +1470,7 @@ public sealed partial class Binding
     // 15.4.4). The one gate of a candidate's Binding-time reading: RegionValue, ValueIn's deferral fact,
     // SolvedStatic and the erasure's Final class (RegionLeaf) read it, and OutlivesCycles (ReadThrough), which reads a `var` region
     // without an answer as an atom: so a `let` declaration's close at the declaration (FixDeclaredRegions) reads a `var` region of its own
-    // body as itself (R7-O2 A4-L, F's B1), and a close that needs its value waits (ReadsUnanswered). A `Pending` region has no answer until
+    // body as itself (R7-O2 A4-L, F's B1), and a set that needs its value waits (Unanswered). A `Pending` region has no answer until
     // its close publishes it (O-799 (P)); a body whose relations are complete (completedBody, while CompletePendingCloses closes it)
     // bounds its own regions.
     private bool RegionBounded(BoundOrigin region)
@@ -2632,7 +2633,7 @@ public sealed partial class Binding
     // flattened.
     private void BoundEntries(BoundOrigin bound, BorrowPattern condition, Koto? body, List<RegionEntry> into)
     {
-        var resolved = this.ResolveReceiver(this.CompletedOrigin(bound));
+        var resolved = this.WaitingValue(this.ResolveReceiver(this.CompletedOrigin(bound)));
         Atoms(this.RegionValueIn(resolved, body, condition), condition, into);
         for (var a = 0; a < (resolved.Kind == OriginKind.Intersection ? resolved.Operands.Count : 1); a++)
         {
@@ -2822,8 +2823,6 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether `origin`, an atom or a meet's operand, is a waiting region (LowerEnds' C1: an atom on the reading cycle is not compared, and a
-    // strongest meet naming a waiting one is no candidate; a fellow off its case's cycle is published apart).
     // Whether `origin` is an own `var`-path region with an answer in a running close: one a body-end close admits (R1) and reads in turn (R3).
     private bool AnsweredVar(BoundOrigin origin)
         => this.Closing && origin.Kind != OriginKind.Intersection && VarRegion(origin) && this.regionVariables.ContainsKey(origin) && this.RegionBounded(origin);
@@ -2842,6 +2841,8 @@ public sealed partial class Binding
         return false;
     }
 
+    // Whether `origin`, an atom or a meet's operand, is a waiting region (LowerEnds' C1: an atom on the reading cycle is not compared, and a
+    // strongest meet naming a waiting one is no candidate; a fellow off its case's cycle is published apart).
     private bool NamesWaiting(BoundOrigin origin)
     {
         for (var k = 0; k < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); k++)
@@ -2964,18 +2965,21 @@ public sealed partial class Binding
         }
 
         var read = this.RegionValueIn(value, record.Body, BorrowPattern.None);
-        if (this.NamesPendingOutside(read, record.Body))
+        if (this.NamesPending(read, record.Body))
         {
             // O-799 (P) (M's G2188 ruling 12): a value read from a `Pending` region needs its choice, so the region waits as a member of the
-            // close that owns that region (pendingCloses: its value and evidence), published there once; its bound is recorded then.
+            // close that owns that region (pendingCloses: its value and evidence), published there once; its bound is recorded then. In a
+            // close none waits: a value holds no region of its own body that publishes, or will publish, a value.
+            if (this.Closing)
+            {
+                throw new InvalidOperationException("A value published at a close names a `Pending` region of its body (InternalInvariant; O-799 (P), G2188 ruling 12).");
+            }
+
             record.FixedBy = RegionFixing.Pending;
-            this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, value, evidence, null));
+            this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, value, this.WaitingValue(read), evidence, null));
             return record;
         }
 
-        // The producer's check (rescope2 §2): no published value names a `Pending` region of its body (LR's invariant: a value holds no
-        // region of its own body that publishes, or will publish, a value).
-        Debug.Assert(!this.NamesPending(read, record.Body), "A published value names a `Pending` region of its body (InternalInvariant; G2188 ruling 12).");
         var slots = read.Kind == OriginKind.Intersection ? this.Region(read.Operands[0])?.MeetTargets : this.Region(read)?.Targets;
         for (var i = (slots?.Count ?? 0) - 1; i >= 0 && ReferenceEquals(slots![i].Origin.Binder, region.Binder); i--)
         {
@@ -3053,7 +3057,7 @@ public sealed partial class Binding
             }
 
             var (atLonger, atShorter) = (WaitedAt(longer, r), WaitedAt(shorter, r));
-            if (!(atLonger || atShorter) || !this.ComparedRowHolds(row, Mirror(row)))
+            if (!(atLonger || atShorter) || !this.ComparedRowHolds(row))
             {
                 continue;
             }
@@ -3081,21 +3085,6 @@ public sealed partial class Binding
                     }
                 }
             }
-        }
-
-        // The other direction's longer end where a comparison's condition at `row`'s use is an equality, both of its directions rows.
-        BoundOrigin? Mirror(in BindingObligation row)
-        {
-            for (var m = this.pendingCloses[this.closeStart].Rows; row.Compared && m < this.obligations.Count; m++)
-            {
-                if (this.obligations[m] is { Compared: true } other && ReferenceEquals(other.Use, row.Use) &&
-                    ReferenceEquals(other.Longer, row.Shorter) && ReferenceEquals(other.Shorter, row.Longer))
-                {
-                    return row.Longer;
-                }
-            }
-
-            return null;
         }
 
         // Whether `origin`, or an operand of it, names a slot region of a declaration the running close fixes that waited when row `r` was
@@ -3194,48 +3183,70 @@ public sealed partial class Binding
         return region;
     }
 
-    // pendingCloses' one writer at its end: `member` appended, its region keyed to its first entry (a slot that waits again in its own
-    // publication keeps its declaration's entry and Rows).
+    // pendingCloses' one writer: `member` appended; a region already waiting is a broken contract (Add throws).
     private void AddPendingMember(PendingMember member)
     {
-        this.pendingIndex.TryAdd(member.Region, this.pendingCloses.Count);
+        this.pendingIndex.Add(member.Region, this.pendingCloses.Count);
         this.pendingCloses.Add(member);
     }
 
-    // pendingCloses' one remover: the entries from `start` on, and their keys.
-    private void RemovePendingMembers(int start)
+    // pendingCloses' one remover, at a close's end: the entries from `start` on whose regions it published; one that waits keeps its order.
+    private void RemovePublishedMembers(int start)
     {
+        var kept = start;
         for (var i = start; i < this.pendingCloses.Count; i++)
         {
-            if (this.pendingIndex.TryGetValue(this.pendingCloses[i].Region, out var at) && at == i)
+            var member = this.pendingCloses[i];
+            if (this.Region(member.Region) is { FixedBy: RegionFixing.Pending })
             {
-                this.pendingIndex.Remove(this.pendingCloses[i].Region);
+                this.pendingIndex[member.Region] = kept;
+                this.pendingCloses[kept++] = member;
+            }
+            else
+            {
+                this.OriginProofMetrics?.CloseMember();
+                this.pendingIndex.Remove(member.Region);
             }
         }
 
-        this.pendingCloses.RemoveRange(start, this.pendingCloses.Count - start);
+        this.pendingCloses.RemoveRange(kept, this.pendingCloses.Count - kept);
     }
 
     // A member of a `Pending` close (pendingCloses; M's G2188 ruling 12): a waiting region with the obligation count at its entry (Rows: the
     // body's later relations, replayed once it is published), its body, and, for a region minted from a `Pending` one in
-    // PublishRegionValue, its value and evidence (null for a declaration's slot, whose value FixWaiting chooses) and FixedRegion's local
-    // (its equality kind, FixedKind).
-    private readonly record struct PendingMember(BoundOrigin Region, int Rows, ExecutableBody Body, BoundOrigin? Value, Koto? Evidence, Koto? Fixed);
+    // PublishRegionValue, its value, the Origin a bound that names it reads until then (Read: names no mint, WaitingValue) and its evidence
+    // (null for a declaration's slot, whose value FixWaiting chooses) and FixedRegion's local (its equality kind, FixedKind).
+    private readonly record struct PendingMember(BoundOrigin Region, int Rows, ExecutableBody Body, BoundOrigin? Value, BoundOrigin? Read, Koto? Evidence, Koto? Fixed);
 
-    // F1's `Pending` test (ReadsUnanswered): `origin`, or an operand of it, is a `Pending` region of `body` outside the running close.
-    private bool NamesPendingOutside(BoundOrigin origin, Koto? body)
+    // SPEC 15.3.6 ("a bound that is that region is instead that candidate"): a bound read by its region's close, with each waiting region
+    // minted from a `Pending` one (PendingMember.Read), itself or a meet's operand, read as the value it waits to publish: the regions that
+    // value names, read in turn as any bound is. So a slot bounded by a mint needs no answer of the mint's at the body's end.
+    private BoundOrigin WaitingValue(BoundOrigin origin)
     {
-        for (var k = 0; k < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); k++)
+        if (this.pendingCloses.Count == 0)
         {
-            var atom = origin.Kind == OriginKind.Intersection ? origin.Operands[k] : origin;
-            if (this.NamesPending(atom, body) && !this.Waiting(atom))
-            {
-                return true;
-            }
+            return origin;
         }
 
-        return false;
+        var image = new WaitingValueImage(this);
+        return this.MeetImage(origin, ref image, out _);
     }
+
+    private readonly struct WaitingValueImage(Binding binding) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom)
+            => binding.pendingIndex.TryGetValue(atom, out var at) && binding.pendingCloses[at].Read is { } read ? read : atom;
+    }
+
+    // F1 (SPEC 15.3.6, 15.4.4; O-799 (P), M's G2188 ruling 17): whether a value formed from `atom`, an atom of a bound its set has visited
+    // (a lower bound where `lower`), needs an answer the close does not have. A lower reader compares its bounds by value, so an own `var`
+    // region read as an atom (no answer until its body's relations are complete: ReadThrough does not admit it); every reader reads a `let`
+    // region of its body through its value, so one that is `Pending` and not of an open set: an earlier declaration's, or a set of this one
+    // that waits. An upper reader keeps a `var` region as recorded and needs none. A nested body reads an enclosing `Pending` region as an
+    // enclosing region, fixed there with no answer yet (NoAnswer, the deferral fact), so a nested close never waits for another body (M's
+    // ruling 4.1).
+    private bool Unanswered(BoundOrigin atom, bool lower, Koto? body)
+        => (lower && this.OwnVarRegion(atom, body) && !this.ReadThrough(atom, body)) || (this.NamesPending(atom, body) && !this.Waiting(atom));
 
     // Whether `origin`, or an operand of it, is a `Pending` region of `body`.
     private bool NamesPending(BoundOrigin origin, Koto? body)
@@ -3293,7 +3304,7 @@ public sealed partial class Binding
         {
             if (SlotRegion(region) && ReferenceEquals(region.Binder, local) && this.Region(region) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Pending })
             {
-                this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, null, null, null));
+                this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, null, null, null, null));
             }
         }
 
@@ -3309,10 +3320,9 @@ public sealed partial class Binding
     // The close of the `let` declarations pendingCloses holds from `start` on (SPEC 15.3.6, 15.4.4; O-758 (B): one candidate rule, two
     // completion times; O-799 (P)): one reading-cycle pass over their waiting regions and local inputs. At a declaration it is that
     // declaration's alone; at its body's end (CompletePendingCloses) every waiting one of the body's, so a reading cycle through a `var`
-    // region and a later declaration is read in no order. Where forming a value needs an answer that has not formed (ReadsUnanswered),
-    // the declarations wait: their regions are fixed by their declarations' bounds (RegionFixing.Pending, which takes no later bound) and
-    // stay in pendingCloses; else each is published (FixWaiting) and leaves it. It is not reentrant: ReadThrough and Waiting read the
-    // per-close table (regionVariables) that this call fills and, at its end, removes (EndOutlivesRun).
+    // region and a later declaration is read in no order. A reading set whose values need an answer that has not formed (Unanswered) waits
+    // (HoldWaiting) and stays in pendingCloses; any other is published (FixWaiting) and leaves it. It is not reentrant: ReadThrough and
+    // Waiting read the per-close table (regionVariables) that this call fills and, at its end, removes (EndOutlivesRun).
     private void ClosePending(int start)
     {
         var (table, (members, variables, at), body) = (this.regionVariables, this.BeginOutlivesRun(), BodyOwner(this.pendingCloses[start].Region.Binder!));
@@ -3321,7 +3331,7 @@ public sealed partial class Binding
         {
             for (var i = start; i < this.pendingCloses.Count; i++)
             {
-                if (this.pendingCloses[i] is { Value: null, Region: var region } && this.Region(region) is { Published.IsEmpty: true })
+                if (this.pendingCloses[i] is { Value: null, Region: var region })
                 {
                     table.TryAdd(region, Unvisited);
                 }
@@ -3342,19 +3352,6 @@ public sealed partial class Binding
                 this.outlivesVariables[v] = this.WaitsInClose(v) ? this.outlivesVariables[v] with { Visit = -1 } : this.outlivesVariables[v];
             }
 
-            if (this.ReadsUnanswered(variables, body))
-            {
-                for (var i = start; i < this.pendingCloses.Count; i++)
-                {
-                    if (this.pendingCloses[i] is { Value: null, Region: var region } && table.ContainsKey(region))
-                    {
-                        this.WrittenRegion(region).FixedBy = RegionFixing.Pending;
-                    }
-                }
-
-                return;
-            }
-
             for (var i = start; i < this.pendingCloses.Count; i++)
             {
                 if (this.pendingCloses[i] is { Value: null, Region: var region } && table.TryGetValue(region, out var variable) && this.outlivesVariables[variable].Visit < 0)
@@ -3365,12 +3362,9 @@ public sealed partial class Binding
 
             // M's G2188 ruling 12 (rescope2 §1): each region minted from a `Pending` one waited in PublishRegionValue (a capture slot, a
             // Pattern layer, a Subject, FixedRegion's slot with its kind); now that every value it reads is published, it is published
-            // once, read through, in formation order (a mint of a mint after its source). None waits again: every region of the body is
-            // in a body-end close.
-            var end = this.pendingCloses.Count;
-            for (var i = start; i < end; i++)
+            // once, read through, in formation order. A declaration's close holds none: its pendingCloses are its slots alone.
+            for (var i = start; i < this.pendingCloses.Count; i++)
             {
-                this.OriginProofMetrics?.CloseMember();
                 if (this.pendingCloses[i] is { Value: { } value, Region: var region } mint)
                 {
                     var published = this.PublishRegionValue(region, value, mint.Evidence!);
@@ -3381,16 +3375,11 @@ public sealed partial class Binding
                 }
             }
 
-            if (this.pendingCloses.Count != end)
-            {
-                throw new InvalidOperationException("A region minted at a close waited again (InternalInvariant; O-799 (P), G2188 ruling 12).");
-            }
-
             // Once every value of the pass is chosen and published, so that no choice read a later relation: the body's later relations
             // over them, recorded from their own rows (RecordAfterClose).
             this.RecordAfterClose();
 
-            this.RemovePendingMembers(start);
+            this.RemovePublishedMembers(start);
         }
         finally
         {
@@ -3399,57 +3388,6 @@ public sealed partial class Binding
             this.waitingCandidates.Clear();
             this.waitingVisits = 0;
             this.EndOutlivesRun(members, variables, at);
-        }
-    }
-
-    // SPEC 15.3.6, 15.4.4 (O-799 (P)): whether forming a value of the variables created from `variables` on needs the answer of a region
-    // that has none yet: a member that reads its lower bounds compares them by value, so an own `var` region it reads as an atom (no answer
-    // until its body's relations are complete: ReadThrough does not admit it), and every value reads a `let` region of its body through its
-    // value, so an own `Pending` region outside this close. A nested body reads an enclosing `Pending` region as an enclosing region, fixed
-    // there with no answer yet (NoAnswer, the deferral fact), so a nested close never waits for another body (M's ruling 4.1). Each bound is read through a published `let` value (RegionValueIn), operand by operand. An
-    // upper reader keeps a `var` region as recorded and needs no answer. Rows alone; counted (CandidateSteps).
-    private bool ReadsUnanswered(int variables, Koto? body)
-    {
-        for (var v = variables; v < this.outlivesVariables.Count; v++)
-        {
-            var run = this.outlivesVariables[v];
-            for (var m = run.Start; m < run.Start + run.Count; m++)
-            {
-                var record = this.Region(this.outlivesMembers[m])!;
-                for (var i = 0; run.Lowers && i < record.Targets.Count; i++)
-                {
-                    if (Unanswered(record.Targets[i].Origin, true))
-                    {
-                        return true;
-                    }
-                }
-
-                for (var i = 0; run.Uppers && i < record.Parents.Count; i++)
-                {
-                    if (Unanswered(record.Parents[i].Origin, false))
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        return false;
-
-        bool Unanswered(BoundOrigin bound, bool lowers)
-        {
-            this.OriginProofMetrics?.CandidateStep();
-            var read = this.RegionValueIn(bound, body, BorrowPattern.None);
-            for (var k = 0; k < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); k++)
-            {
-                var atom = read.Kind == OriginKind.Intersection ? read.Operands[k] : read;
-                if ((lowers && this.OwnVarRegion(atom, body) && !this.ReadThrough(atom, body)) || this.NamesPendingOutside(atom, body))
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
     }
 
@@ -3494,11 +3432,13 @@ public sealed partial class Binding
     // (OutlivesVariable.Uppers) and the lower ones where it may read them (Lowers). The root closes the set: each member's candidate
     // (VarCandidate, each case variable read once) is read while every variable of the set is still waiting, so no member is read through
     // another variable's candidate and no slot order enters (C1, LowerEnds); a `let` member's candidate becomes the value its declaration
-    // fixes (LetCandidate), before any is published; and each variable is then published (PublishWaiting). Returns the low link.
-    private int FixWaiting(int variable, Koto? body)
+    // fixes (LetCandidate), before any is published; and each variable is then published (PublishWaiting). Where a bound the visits of the
+    // set read needs an answer that has not formed (Unanswered, the one reading of the bounds), the set waits instead (HoldWaiting; the
+    // owner's O-799 (P), M's G2188 ruling 17). Returns the low link and, of a visit in an open set, whether the set so far waits.
+    private (int Low, bool Waits) FixWaiting(int variable, Koto? body)
     {
         var (set, run, own) = (this.waitingSet, this.outlivesVariables[variable], this.waitingVisits++);
-        var (low, start) = (own, set.Count);
+        var (link, start) = ((Low: own, Waits: false), set.Count);
         this.outlivesVariables[variable] = run with { Visit = own };
         set.Add(variable);
         for (var m = run.Start; m < run.Start + run.Count; m++)
@@ -3506,18 +3446,24 @@ public sealed partial class Binding
             var record = this.Region(this.outlivesMembers[m])!;
             for (var i = 0; run.Uppers && i < record.Parents.Count; i++)
             {
-                low = this.VisitWaiting(this.outlivesMembers[m], record.Parents[i].Origin, record.Parents[i].Condition, body, low);
+                link = this.VisitWaiting(this.outlivesMembers[m], new(record.Parents[i].Origin, record.Parents[i].Condition), false, body, link);
             }
 
             for (var i = 0; run.Lowers && i < record.Targets.Count; i++)
             {
-                low = this.VisitWaiting(this.outlivesMembers[m], record.Targets[i].Origin, record.Targets[i].Condition, body, low);
+                link = this.VisitWaiting(this.outlivesMembers[m], record.Targets[i], true, body, link);
             }
         }
 
-        if (low != own)
+        if (link.Low != own)
         {
-            return low;
+            return link;
+        }
+
+        if (link.Waits)
+        {
+            this.HoldWaiting(start);
+            return (own, false);
         }
 
         while (this.waitingCandidates.Count < this.outlivesMembers.Count)
@@ -3547,7 +3493,28 @@ public sealed partial class Binding
         }
 
         set.RemoveRange(start, set.Count - start);
-        return own;
+        return (own, false);
+    }
+
+    // A closing set (FixWaiting) that needs an answer its declaration does not have: its variables close with no candidate, its `let` members
+    // `Pending`, fixed by the declaration's bounds (RegionFixing), until the body's end closes them (CompletePendingCloses). A later set that
+    // reads one waits too (Unanswered).
+    private void HoldWaiting(int start)
+    {
+        for (var k = start; k < this.waitingSet.Count; k++)
+        {
+            var run = this.outlivesVariables[this.waitingSet[k]];
+            this.outlivesVariables[this.waitingSet[k]] = run with { Visit = int.MaxValue };
+            for (var m = run.Start; m < run.Start + run.Count; m++)
+            {
+                if (!VarRegion(this.outlivesMembers[m]))
+                {
+                    this.WrittenRegion(this.outlivesMembers[m]).FixedBy = RegionFixing.Pending;
+                }
+            }
+        }
+
+        this.waitingSet.RemoveRange(start, this.waitingSet.Count - start);
     }
 
     // A closing set's variable (FixWaiting), closed. A `let` member is published with the value its declaration fixes (LetCandidate) once each
@@ -3741,52 +3708,44 @@ public sealed partial class Binding
         return this.OriginAtom(region.Binder!, OriginKind.Unbound, region.Slot);
     }
 
-    // FixWaiting's visit of one recorded bound, present under `condition`, read in every case at once (BoundEntries: its receivers
-    // resolved, a `let` region of `body` as its entries, a meet as its operands): each waiting variable whose member it names is visited,
-    // or, on the stack, lowers `low` to its visit (a closed one's, int.MaxValue, is above every visit; its own variable's its own). Returns
-    // the low link.
-    private int VisitWaiting(BoundOrigin member, BoundOrigin bound, BorrowPattern condition, Koto? body, int low)
+    // FixWaiting's visit of one recorded bound of `member`, a lower one where `lower`, read in every case at once (BoundEntries: its
+    // receivers resolved, a `let` region of `body` as its entries, a meet as its operands): each waiting variable whose member it names is
+    // visited, or, on the stack, lowers the link to its visit (a closed one's, int.MaxValue, is above every visit; its own variable's its
+    // own); and each atom, once visited, is asked for the answer a value formed from it needs (Unanswered). Returns the link.
+    private (int Low, bool Waits) VisitWaiting(BoundOrigin member, RegionEntry bound, bool lower, Koto? body, (int Low, bool Waits) link)
     {
         var (atoms, start) = (this.valueAtoms, this.valueAtoms.Count);
-        this.BoundEntries(bound, condition, body, atoms);
+        this.BoundEntries(bound.Origin, bound.Condition, body, atoms);
         var end = atoms.Count;
         for (var k = start; k < end; k++)
         {
             // R1 (O-799 (P)): an own `var` region with an answer, met first through a lower bound, joins the pass as its variables, which
-            // wait; at a declaration none has an answer (RegionBounded), so the close reads it as itself there or waits (ReadsUnanswered).
-            var whole = atoms[k].Origin;
-            for (var j = 0; j < (whole.Kind == OriginKind.Intersection ? whole.Operands.Count : 1); j++)
+            // wait; at a declaration none has an answer (RegionBounded), so a lower reader's set waits (Unanswered).
+            var atom = atoms[k].Origin;
+            if (this.OwnVarRegion(atom, body) && this.RegionBounded(atom) && !this.regionVariables.ContainsKey(atom))
             {
-                // A meet's operand only where it is such a region (a `let` fellow in a meet stays as at a declaration, O-544 (b)).
-                var atom = whole.Kind == OriginKind.Intersection ? whole.Operands[j] : whole;
-                var answered = this.OwnVarRegion(atom, body) && this.RegionBounded(atom);
-                if (whole.Kind == OriginKind.Intersection && !answered)
+                var first = this.outlivesVariables.Count;
+                this.OutlivesCycles(atom, body);
+                for (var v = first; v < this.outlivesVariables.Count; v++)
                 {
-                    continue;
-                }
-
-                if (answered && !this.regionVariables.ContainsKey(atom))
-                {
-                    var first = this.outlivesVariables.Count;
-                    this.OutlivesCycles(atom, body);
-                    for (var v = first; v < this.outlivesVariables.Count; v++)
-                    {
-                        this.outlivesVariables[v] = this.outlivesVariables[v] with { Visit = -1 };
-                    }
-                }
-
-                // R2 (SPEC 15.3.6's no-bound sentence; R7-M409, one owner): a `var` member's edge counts only where the bound takes part
-                // in its candidate, followed without passing the member (TakesPart).
-                if (this.regionVariables.TryGetValue(atom, out var variable) && (!VarRegion(member) || this.TakesPart(member, atom)))
-                {
-                    var visit = this.outlivesVariables[variable].Visit;
-                    low = Math.Min(low, visit < 0 ? this.FixWaiting(variable, body) : visit);
+                    this.outlivesVariables[v] = this.outlivesVariables[v] with { Visit = -1 };
                 }
             }
+
+            // R2 (SPEC 15.3.6's no-bound sentence; R7-M409, one owner): a `var` member's edge counts only where the bound takes part in its
+            // candidate, followed without passing the member (TakesPart).
+            if (this.regionVariables.TryGetValue(atom, out var variable) && (!VarRegion(member) || this.TakesPart(member, atom)))
+            {
+                var visit = this.outlivesVariables[variable].Visit;
+                var reached = visit < 0 ? this.FixWaiting(variable, body) : (Low: visit, Waits: false);
+                link = (Math.Min(link.Low, reached.Low), link.Waits || reached.Waits);
+            }
+
+            link.Waits = link.Waits || this.Unanswered(atom, lower, body);
         }
 
         atoms.RemoveRange(start, end - start);
-        return low;
+        return link;
     }
 
     // O25 (PLAN G949 S1-1, R): every row of the running part has its sources for the run's version, so no later pass forms a source
@@ -3851,7 +3810,8 @@ public sealed partial class Binding
         this.caseSets.Clear();
         this.caseBounds.Clear();
         this.endStack.Clear();
-        this.RemovePendingMembers(0); // a pass that threw (CheckPendingCloses is the bound pass's test)
+        this.pendingCloses.Clear(); // a pass that threw (CheckPendingCloses is the bound pass's test)
+        this.pendingIndex.Clear();
     }
 
     // O-799 (P): once every body of the pass is bound, no `let` close waits (each body binder called CompletePendingCloses).
