@@ -70,6 +70,9 @@ public sealed partial class MirBorrowsTest
 
         """;
 
+    // A Closure that gives what it kept and keeps another value: the signature and the read of the kept one.
+    private const string StoresIn = "(e: ref/i32 during w) -> ref/V during w\n        let old = ";
+
     // An Origin-free holder of z's Loan: Hd's `u64` Field.
     private const string OriginFreeHolder = "struct Hd {a}\n    public let r: ref/i32 during a\n    public let n: u64\n    public init(r: ref/i32 during a, n: u64)\n        self.r = r\n        self.n = n\n";
 
@@ -128,6 +131,29 @@ public sealed partial class MirBorrowsTest
     [InlineData("func see<T>(t: ref/T) -> i32 => 1\nfunc app<F, U>(f: F) -> U\n    F is Callable<owner, () -> U>\n    return f@move()\nfunc g() -> i32\n    var m: i32 = 1\n    var n: i32 = 2\n    let p = m@ref\n    var w = n@uniq\n    let k = func [p, w@move] ()\n        w@follow = 3\n        return p\n    let r = app(k@move)\n    let z9 = see(r)\n    m = 5\n    return z9\n", "")] // s1-ownu-v
     public void AnOwnerBoundBorrowsItsValueForASharedOrExclusiveBody(string source, string expected)
         => Assert.Equal(expected, Records(source + "public func main() => ()\n"));
+
+    // SPEC 15.8.2, 15.6.4 ("including storage reached through a Closure's captures"; BU-60; PLAN G2464): a Closure's environment bindings are
+    // Fields of its receiver with their own declared Types, so what a handed callable gives (f from a bound, m from a requirement) stays in the
+    // capture the body stores it in, as in a method's Field, and the next call reads it: a `var` capture (clo-prm-var, read by a result and by a
+    // write), a Tuple in one (clo-prm-tup), what a `uniq` capture refers to (clo-prm-unq), a requirement's result (clo-req-var), a held
+    // Closure's own capture (prm-hvar) and what its `uniq` capture refers to (prm-hunq), a Consuming body's (prm-own). The write of y before
+    // the next read is invalid, after the last one valid. Fail-before on b4641cfdf: each invalid row accepted, its native reading freed memory.
+    [Theory]
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c = func [f@ref, var s0] " + StoresIn + "s0\n        s0 = f(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-prm-var-res
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = (o, 1)\n    var c = func [f@ref, var s0] " + StoresIn + "s0.0\n        s0.0 = f(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-prm-tup-res
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c = func [f@ref, s0@uniq] " + StoresIn + "s0@follow\n        s0@follow = f(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-prm-unq-res
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var t1 = o\n    var t2 = o\n    var c = func [f@ref, var s0] (e: ref/i32 during w, out: uniq/(ref/V during w)) -> ()\n        let old = s0\n        s0 = f(e)\n        out@follow = old", "c(y@follow@ref, t1@uniq)", "c(z, t2@uniq)", "t2")] // clo-prm-var-out
+    [InlineData("F is Mk<V>", "var s0 = o\n    var c = func [f@ref, var s0] " + StoresIn + "s0\n        s0 = f.mk(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-req-var-res
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c1 = func [f@ref, var s0] " + StoresIn + "s0\n        s0 = f(e)\n        return old\n    var c = func [var c1@move] (e: ref/i32 during w) -> ref/V during w => c1(e)", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // prm-hvar
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c1 = func [f@ref, s0@uniq] " + StoresIn + "s0@follow\n        s0@follow = f(e)\n        return old\n    var c = func [var c1@move] (e: ref/i32 during w) -> ref/V during w => c1(e)", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // prm-hunq
+    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    let t = Tk.init()\n    let c = func [f@ref, s0@uniq, t@move] (e: ref/i32 during w) -> ()\n        s0@follow = f(e)\n        eat(t@move)", "c@move(y@follow@ref)", "let r2 = s0", "r2")] // prm-own
+    public void AClosuresEnvironmentKeepsWhatAHandedCallableGives(string premise, string body, string first, string next, string read)
+    {
+        var head = "contract Mk<V>\n    func mk(self: ref/Self, e: ref/i32 during q) -> ref/V during q\nstruct Tk\n    public init() => ()\nfunc eat(t: Tk) => ()\n" +
+            $"func g<V, F>(f: F, z: ref/i32 during w, o: ref/V during w, y: uniq/i32 during w, p: (ref/V) -> i32) -> i32\n    V is Owned\n    {premise}\n    {body}\n    {first}\n";
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records($"{head}    y@follow = 5\n    {next}\n    return p({read})\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records($"{head}    {next}\n    let s = p({read})\n    y@follow = 5\n    return s\npublic func main() => ()\n"));
+    }
 
     // SPEC 15.6.4 ("including storage reached through a Closure's captures", "for calls that the callee's body may make through a callable
     // the call hands it", "through its result or its writes", "These rules compose through any number of such calls"; G2401's Rule E): a
@@ -323,6 +349,97 @@ public sealed partial class MirBorrowsTest
     [InlineData("struct Table\n    public var slots: [4 of i32]\n    public init() => self.slots = [0, 0, 0, 0]\n    public func place(self: uniq/Self, index: ref/i32) -> uniq/i32 => self.slots[index@follow]@uniq\nfunc heldPlace()\n    var table = Table.init()\n    var index: i32 = 1\n    let place = table.place(index@ref)\n    index = 2\n    place@follow = 7\n")] // spec-heldplace-v
     public void ASharedInputOrAnOriginFreePlaceLendsNothing(string source)
         => Assert.Equal(string.Empty, Records(source + "public func main() => ()\n"));
+
+    // The lent-place family's declarations: Hr's borrow forms no ref/i32 in a body; At lends *s as a ref/G place (Ao in an Option, Ou through
+    // an output), Mk as what a P hides, through which Pu writes.
+    private const string Lenders = "struct Hr\n    internal var q: raw/i32\n    public init(q: raw/i32) => self.q = q\n" +
+        "contract At<G>\n    G is Owned\n    func at(self: ref/Self, s: uniq/(ref/i32 during a) during q) -> uniq/(ref/G during a) during q\n" +
+        "contract Id<G>\n    G is Owned\n    func id(self: ref/Self, s: uniq/(ref/G during a) during q) -> uniq/(ref/G during a) during q\n" +
+        "contract Ao<G>\n    G is Owned\n    func at(self: ref/Self, s: uniq/(ref/i32 during a) during q) -> Option<uniq/(ref/G during a) during q>\n" +
+        "contract Ou<G>\n    G is Owned\n    func at(self: ref/Self, s: uniq/(ref/i32 during a) during q, t: uniq/(Option<uniq/(ref/G during a) during q>)) -> ()\n" +
+        "contract Mk<X, P>\n    func mk(self: ref/Self, s: X) -> P\ncontract Pu<P, E>\n    func put(self: ref/Self, p: P, e: E) -> ()\n";
+
+    private const string LentS = "uniq/(ref/i32 during w) during u";
+
+    // The family's rows: type parameters, premises, callables by parameter name, and a body that writes what e refers to through what one lends of *s.
+    public static TheoryData<string, string, string, string> LentPlaceBodies => new()
+    {
+        { "G, F, M", "F is Callable<(ref/Hr) -> ref/G>\n    M is At<G>", "f:F m:M", "m.at(s@move)@follow = f(e)" }, // ln-*-dir
+        { "G, F, M", "F is Callable<(ref/Hr) -> ref/G>\n    M is Ao<G>", "f:F m:M", "match m.at(s@move)\n        .Some(let x) => x@follow = f(e)\n        .None => ()" }, // ln-*-opt
+        { "G, F, M", "F is Callable<(ref/Hr) -> ref/G>\n    M is Ou<G>", "f:F m:M", "var t: Option<uniq/(ref/G during w)> = .None\n    m.at(s@move, t@uniq)\n    match t@move\n        .Some(let x) => x@follow = f(e)\n        .None => ()" }, // ln-*-out
+        { "G, F, M, B", "F is Callable<(ref/Hr) -> ref/G>\n    M is At<G>\n    B is Id<G>", "f:F m:M b:B", "b.id(m.at(s@move))@follow = f(e)" }, // ln-*-chn
+        { "G, P, M, R", $"M is Mk<{LentS}, P>\n    R is Pu<P, ref/Hr during w>", "m:M r:R n:(P)->()", "r.put(m.mk(s@move), e)" }, // lb-*-own
+        { "G, F, P, M, B", $"F is Callable<(ref/Hr) -> ref/G>\n    M is Mk<{LentS}, P>\n    B is Mk<P, uniq/(ref/G during w) during u>", "f:F m:M b:B n:(P)->()", "b.mk(m.mk(s@move))@follow = f(e)" }, // lb-*-mid
+        { "G, M, R", "M is Ou<G>\n    R is Pu<uniq/(ref/G during w) during u, ref/Hr during w>", "m:M r:R", "var t: Option<uniq/(ref/G during w)> = .None\n    m.at(s@move, t@uniq)\n    match t@move\n        .Some(let x) => r.put(x, e)\n        .None => ()" }, // sl-*-wrt
+    };
+
+    // SPEC 15.6.4 (the lent place: "whatever the callee's body, or a callable it is handed, may write there, that argument's storage may hold";
+    // "These rules compose through any number of such calls"; the owner's O-838 (A)), 15.5 (PLAN G2484): what stands in the lent place stands in *s, whatever Type the lender gives it there (ref/G for *s's ref/i32):
+    // lent by the result, by value in it, through an output, through two callables, and as what an abstract result hides, so y's write while
+    // *s is live is invalid. With z's value in place of y's the program is valid. Fail-before on 209a83e99: each invalid row accepted
+    // (cells ln-fun-dir, -opt, -out, -chn, lb-fun-own, -mid; natives of all but -chn read freed memory).
+    [Theory]
+    [MemberData(nameof(LentPlaceBodies))]
+    public void ALentPlaceStandsInTheStorageLentWhateverItsType(string types, string premises, string callables, string body)
+    {
+        var pairs = callables.Split(' ').Select(static x => (Name: x[..x.IndexOf(':')], Type: x[(x.IndexOf(':') + 1)..].Replace("->", " -> "))).ToArray();
+        var hop = $"func hop<{types}>(s: {LentS}, e: ref/Hr during w, {string.Join(", ", pairs.Select(static x => $"{x.Name}: {(x.Type[0] == '(' ? string.Empty : "ref/")}{x.Type}"))}, g: (ref/G) -> ()) -> ()\n    G is Owned\n    {premises}\n    {body}\n";
+        var given = string.Join(", ", pairs.Select(static x => x.Name + (x.Type[0] == '(' ? "@move" : "@ref")));
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = h@move", Records(LentProgram(types, premises, pairs, hop, $"hop(s@move, y@follow@ref, {given}, g@move)")));
+        Assert.Equal(string.Empty, Records(LentProgram(types, premises, pairs, hop, $"hop(s@move, z, {given}, g@move)")));
+    }
+
+    // SPEC 15.6.4 (PLAN G2484): st puts z's borrow, which E hides from f, in a slot that f gives it, and f may then write x, or what a handed
+    // callable makes of x, through it into z's storage: n's write while z is read after is invalid. "Where it can hold, their Origins set
+    // aside, a value that such a read gives, a part that value holds by value or a borrow formed through it": z's storage holds no borrow of
+    // z, so z is free again when f returns (each row's second line; the `h` rows beside an input whose storage holds the same Type). "From
+    // which the callee's body may form that input": f builds an Option slot (`.None`) and forms a borrow slot from another input (g);
+    // without one no body calls st and z keeps nothing.
+    // Fail-before on 209a83e99: the invalid rows accepted; on 342db25a4: the valid ones refused.
+    [Theory]
+    [InlineData("Option<BORROW>", "", "", "n = 3\n    let r = z@follow", "ComparisonLoanConflict_Kd n = 3")] // sl-typ-opt-val
+    [InlineData("Option<BORROW>", "", "", "let r = z@follow\n    n = 3", "")]
+    [InlineData("Option<BORROW>", ", v: (TYPE) -> TYPE", ", gv", "n = 3\n    let r = z@follow", "ComparisonLoanConflict_Kd n = 3")] // st-opt-abs-gv
+    [InlineData("Option<BORROW>", ", v: (TYPE) -> TYPE", ", gv", "let r = z@follow\n    n = 3", "")]
+    [InlineData("Option<BORROW>", ", h: uniq/((TYPE, i32)) during a", ", t0@uniq", "n = 3\n    let r = z@follow", "ComparisonLoanConflict_Kd n = 3")] // sl-set-tue
+    [InlineData("Option<BORROW>", ", h: uniq/((TYPE, i32)) during a", ", t0@uniq", "let r = z@follow\n    n = 3", "")]
+    [InlineData("BORROW", ", g: BORROW", ", g0@uniq", "n = 3\n    let r = z@follow", "ComparisonLoanConflict_Kd n = 3")] // sl-typ-giv-val
+    [InlineData("BORROW", ", g: BORROW", ", g0@uniq", "let r = z@follow\n    n = 3", "")]
+    [InlineData("BORROW", "", "", "n = 3\n    let r = z@follow", "")] // sl-typ-bor-val
+    public void WhatACallablePutsInASlotLendsItsStorage(string slot, string callables, string arguments, string use, string expected)
+        => Assert.Equal(expected, Records(($"func st(p: uniq/(SLOT) during u, e: BORROW) -> ()\n    origin a outlives u\n    origin b outlives a\n    p@follow = {(slot == "BORROW" ? "e@move" : ".Some(e@move)")}\n" +
+            "func gv(v: TYPE) -> TYPE => v\n" +
+            $"func f<E>(x: TYPE, y: E, k: ref/i32 during a, set: (uniq/(SLOT), E) -> (){callables}) -> ()\n    origin b outlives a\n    _ = k\n" +
+            "public func main()\n    var n: i32 = 1\n    let w: i32 = 2\n    var z: ref/i32 = w@ref\n    var g0: ref/i32 = w@ref\n    var t0: (ref/i32, i32) = (w@ref, 1)\n" +
+            $"    f(n@ref, z@uniq, w@ref, st{arguments})\n    {use}\n").Replace("SLOT", slot).Replace("BORROW", "uniq/(TYPE) during a").Replace("TYPE", "ref/i32 during b")));
+
+    // SPEC 15.6.4 ("These rules compose through any number of such calls"; PLAN G2484): what is read through an argument stays where its own
+    // value cannot stand: r keeps y's borrow, which g copies from two reads below b beside an i32 (the first), and which rd returns from
+    // behind the T that hides it, where set put it (the second). Pins: each row has these records on 209a83e99 too.
+    [Theory]
+    [InlineData("func g<C>(b: uniq/((uniq/(ref/i32 during w) during u, i32)) during v, f: (ref/i32 during w) -> C) -> C => f(b@follow.0@follow)\nfunc id(x: ref/i32 during p) -> ref/i32 during p => x\n", "var a: ref/i32 = y@ref\n    var b = (a@uniq, 1)\n    let r = g(b@uniq, id)")]
+    [InlineData("func g<T, C>(e: ref/i32 during w, b: uniq/T, set: (uniq/T, ref/i32 during w) -> (), rd: (uniq/T) -> C) -> C\n    set(b, e)\n    return rd(b)\nfunc wr(h: uniq/(uniq/(ref/i32 during p) during o), v: ref/i32 during p) -> () => h@follow@follow = v\nfunc rd(h: uniq/(uniq/(ref/i32 during p) during o)) -> ref/i32 during p => h@follow@follow\n", "let o: i32 = 2\n    var a: ref/i32 = o@ref\n    var b = a@uniq\n    let r = g(y@ref, b@uniq, wr, rd)")]
+    public void AReadThroughAnArgumentKeepsWhatStandsDeeper(string declarations, string call)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd y = 3", Records($"{declarations}public func main()\n    var y: i32 = 1\n    {call}\n    y = 3\n    let s = r@follow\n"));
+        Assert.Equal(string.Empty, Records($"{declarations}public func main()\n    var y: i32 = 1\n    {call}\n    let s = r@follow\n    y = 3\n"));
+    }
+
+    // The same rows with the body in a Closure that captures the callables and s (SPEC 15.8.2; PLAN G2464): its bindings are read by their own
+    // Types, so only the lent place carries the write to *s. Refused on 209a83e99 too (a binding without a Type takes every lent place);
+    // accepted with the bindings' Types alone.
+    [Theory]
+    [MemberData(nameof(LentPlaceBodies))]
+    public void ALentPlaceStandsInTheStorageAClosureLends(string types, string premises, string callables, string body)
+    {
+        var pairs = callables.Split(' ').Select(static x => (Name: x[..x.IndexOf(':')], Type: x[(x.IndexOf(':') + 1)..].Replace("->", " -> "))).ToArray();
+        var closure = $"let c = func [{string.Concat(pairs.Where(static x => x.Type[0] != '(').Select(static x => x.Name + "@move, "))}s@move] (e: ref/Hr during w) -> ()\n        {body.Replace("\n", "\n    ")}\n    c@move";
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = h@move", Records(LentProgram(types, premises, pairs, string.Empty, $"{closure}(y@follow@ref)")));
+        Assert.Equal(string.Empty, Records(LentProgram(types, premises, pairs, string.Empty, $"{closure}(z)")));
+    }
+
+    private static string LentProgram(string types, string premises, (string Name, string Type)[] callables, string declarations, string use)
+        => $"{Lenders}{declarations}func k<{types}>(s: {LentS}, z: ref/Hr during w, y: uniq/Hr during w, h: Hr, {string.Join(", ", callables.Select(static x => $"{x.Name}: {x.Type}"))}, g: (ref/G) -> ()) -> ()\n    G is Owned\n    {premises}\n    {use}\n    y@follow = h@move\npublic func main() => ()\n";
 
     // k moves its pair-layer input d to g's s2/U, handing a Closure that owns a D<s2/U>{c} (G2423's twins).
     private const string SlotK = "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during e)) -> i32\n    s is owner or uniq\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, p, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n";
