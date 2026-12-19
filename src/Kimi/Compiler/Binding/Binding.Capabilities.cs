@@ -943,8 +943,8 @@ public sealed partial class Binding
         => type.Kind == BoundTypeKind.Function && type.Binder is { } binder ? this.ClosedSignature(type, binder) : type;
 
     // SPEC 15.2.3, 15.8.2 (DECISIONS BU-73): a callable signature is Owned when it is with its own per-call Origins closed to static: its
-    // direct inputs, its receiver, its call result (PerCallImages) and the fixed Origins that a Closure's inferred result publishes (SPEC
-    // 15.8.2: "a per-call Origin of the internal call contract"; FixedByResult); every other Origin it names is fixed. The closed signature is the
+    // direct inputs, its receiver, its call result and the fixed Origins that its inferred result publishes or takes from a Closure it calls
+    // (SPEC 15.8.2: "a per-call Origin of the internal call contract"; PerCallImages); every other Origin it names is fixed. The closed signature is the
     // part Owned judges, and a held Function Type's part of a borrow layer's well-formedness (StoredSignature, SPEC 15.6.1). A signature
     // nested in it is closed where its reader visits it as a part.
     private BoundType ClosedSignature(BoundType signature, Koto binder)

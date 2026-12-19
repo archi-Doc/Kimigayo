@@ -92,7 +92,8 @@ public partial class ClosureResultOriginTest
 
     // SPEC 15.2.3, 15.8.2 (M's g1982 ruling 19): a Closure's own signature is Owned with each of its per-call Origins at `static`, those that its
     // inferred result publishes, or names from another Closure's, with those of its inputs (own, in, in-raw, fwd, fwd2), while what it captures
-    // (in-cap) and what its call gives (fwd2-res) are still asked. A group's Field that holds such a Closure keeps its located limits (field).
+    // (in-cap), what its call gives (fwd2-res) and a region of the body that makes it, which its own header names (of, of-res), are still asked.
+    // A group's Field that holds such a Closure keeps its located limits (field).
     [Theory]
     [InlineData("own-v", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    hold(f)\n", "")]
     [InlineData("in-v", "func g()\n    let f = func [] (x: ref/i32) => (Inv.init(), V.init())\n    hold(f)\n", "")]
@@ -101,6 +102,8 @@ public partial class ClosureResultOriginTest
     [InlineData("fwd-v", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let k = func [f@move] () => f()\n    hold(k)\n", "")]
     [InlineData("fwd2-v", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let k = func [f@move] () => f()\n    let j = func [k@move] () => k()\n    hold(j)\n", "")]
     [InlineData("fwd2-res-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let k = func [f@move] () => f()\n    let j = func [k@move] () => k()\n    hold(j())\n", "UnprovenConstraint_Kd: hold(j())")]
+    [InlineData("of-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] (x: ref/i32 during m.s) -> i32 => 0\n    let o = f()\n    hold(o@move)\n", "UnprovenConstraint_Kd: hold(o@move)")]
+    [InlineData("of-res-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] () -> Option<C during m.s> => .None\n    let o = f()\n    hold(o@move)\n", "UnprovenConstraint_Kd: hold(o@move)")]
     [InlineData("field-lim", "group S\n    public let z: raw/i32 = null\n    public let mk = func [] (p: raw/i32)\n        unsafe => return (*p)@ref\nfunc g()\n    let t = S.mk\n", "Unsupported_Kd: public let z: raw/i32 = null | Unsupported_Kd: public let mk = func [] (p: raw/i32)")]
     public void AClosuresOwnSignatureIsOwnedWhateverItsResultPublishes(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
