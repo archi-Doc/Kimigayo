@@ -303,8 +303,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5: whether `meet`, an end of the open member list's variable in the case whose borrows are `borrows` (EndsIn) each operand of which is left
-    // out, has another choice there that takes part in the variable's candidate: an operand leads on, below itself, to a fixed or finite Origin, or to
-    // a meet that has a choice and is not left out either (Expand). An inner node that is left out leaves the ends below it ends of the variable; a
+    // out, has another choice there that takes part in the variable's candidate: an operand leads on, below itself, to a fixed or finite Origin, to a
+    // region without a candidate that is not left out (Meets), or to a meet that has a choice and is not left out either (Expand). An inner node that is left out leaves the ends below it ends of the variable; a
     // meet is no inner node, so what its operands lead to would be no bound at all.
     private bool LeadsOn(BoundOrigin meet, ExecutableBody body, BorrowPattern borrows)
     {
@@ -410,21 +410,23 @@ public sealed partial class Binding
     }
 
     // What `atom`, met in the case by `node` of `walk`, below a region read by its lower bounds (`below`) or to be read by its own row, is to it
-    // (NodeOf): an end reaches it, and a region that stands where one counts (ReachCase.Stands); else that one ends
-    // the way by its own row, and below leads on as an inner node (15.6.5); an inner node
+    // (NodeOf): an end reaches it, and a region that stands where one counts (ReachCase.Stands) or, below in LeadsOn's walk, where the open member
+    // list's variable does not leave it out (TakesNoPart: one declared before that variable, "gives itself as a choice", which stays a bound);
+    // else that one ends the way by its own row, and below leads on as an inner node (15.6.5); an inner node
     // leads on, "that other" and the starts that the walk does not pass apart; one that rests on a failure is none, so the failure's
     // record stands alone (23.1.2). A `var` region whose body still gives it bounds counts as reached: not all of them are known.
     private void Meets(ReachWalk walk, int node, BoundOrigin atom, bool below, ReachCase at, ExecutableBody body)
     {
         var (kind, stands) = (this.NodeOf(atom, body), this.Stands(atom, body));
-        if (kind == RelationNode.None || (stands && !below && !at.Stands) ||
+        var choice = stands && (at.Stands || (below && ReferenceEquals(walk, this.exclusionBelow) && !this.TakesNoPart(atom, this.exclusionFormer!, body)));
+        if (kind == RelationNode.None || (stands && !below && !choice) ||
             (at.Other < 0 ? this.exclusionMembers.Contains(atom) : this.caseMembers.GetValueOrDefault((atom, at.Borrows), -1) == at.Other) ||
             (ReferenceEquals(walk, this.exclusionOwn) && this.exclusionStarts.Contains(atom)))
         {
             return;
         }
 
-        if ((stands && at.Stands) || (!stands && (kind & RelationNode.End) != 0 && !((kind & RelationNode.Inner) != 0 && this.FixedAtCall(atom))) ||
+        if (choice || (!stands && (kind & RelationNode.End) != 0 && !((kind & RelationNode.Inner) != 0 && this.FixedAtCall(atom))) ||
             (RegionVariable(atom) && !this.RegionBounded(atom) && !this.Waiting(atom)))
         {
             walk.Reach(node);
