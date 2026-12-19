@@ -437,6 +437,37 @@ public partial class ClosureResultOriginTest
             $"            let o: Option<ref/i32 during z.s> = .None\n            return {result}\n    let g = f1@move()\n" +
             (call.Length == 0 ? string.Empty : $"    let r{call}\n") + "    return t\npublic func main() => ()\n"));
 
+    // SPEC 8.15.2, 15.8.2 (PLAN G2458): x3 outlives z.s, whose candidate stands, or the `let` region u.s itself, where s is ref alone. At an input the
+    // published Origin must outlive the region in each case that has the input, and where s is owner nothing relates x3 to it: a caller may not pass x3
+    // (accepted, the Closure handed it on as an Origin that outlives t: a read of freed storage). A source that every case has is published, and so is
+    // x3 at an input that exists where s is ref alone. A Closure that nobody calls is valid; at an invariant place no one Origin is right in both cases.
+    [Theory]
+    [InlineData("let u0: Option<D{u}> = .None|z.s) during u.s|u.s) during t", "s", "func [p1@move] (y: ref/i32 during z.s) -> ref/i32 during t => p1(y)", "g(x3)", "UnprovenOriginRelation_Kd x3")]
+    [InlineData("let u = (*p)@ref|z.s) during u|u) during t", "s", "func [p1@move] (y: ref/i32 during z.s) -> ref/i32 during t => p1(y)", "g(x3)", "UnprovenOriginRelation_Kd x3")]
+    [InlineData("let u = (*p)@ref|z.s) during u|u) during t", "ref", "func [p1@move] (y: ref/i32 during z.s) -> ref/i32 during t => p1(y)", "g(x3)", "")]
+    [InlineData("let u = (*p)@ref|z.s) during u|u) during t", "s", "zk@move", "", "")]
+    [InlineData("let u = (*p)@ref|z.s) during u|u) during t", "s", "func [] (y: Option<s/i32 during z.s>) -> i32 => 0", "g(v3)", "")]
+    [InlineData("let u = (*p)@ref|z.s) during u|u) during t", "s", "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", "", "Unsupported_Kd var zk: C{z} = hz@move")]
+    public void APublishedInputReadsTheSourcesThatEachOfItsCasesHas(string region, string source, string result, string call, string records)
+    {
+        var lines = region.Split('|');
+        Assert.Equal(records, Records("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+            $"func f<s/T>(hz: C, t: ref/i32, x3: ref/i32, v3: Option<s/i32 during x3>, w: Option<{source}/(ref/i32 during x3) during t>, giv: (ref/i32 during t) -> ref/i32 during t, p: raw/i32) -> ref/i32 during t\n" +
+            "    s is owner or ref\n    origin t outlives hz.s\n    let f1 = func [hz@move, giv@move, p] ()\n        unsafe\n            let keep = (*p)@ref\n            var zk: C{z} = hz@move\n" +
+            $"            {lines[0]}\n            let b0: Option<ref/(ref/i32 during {lines[1]}> = .None\n            let a1: Option<ref/(ref/i32 during {lines[2]}> = .None\n" +
+            $"            let q1: Option<{source}/(ref/i32 during x3) during z.s> = .None\n            let p1: (ref/i32 during z.s) -> ref/i32 during t = giv@move\n            return {result}\n" +
+            $"    let g = f1@move()\n{(call.Length == 0 ? string.Empty : $"    let r = {call}\n")}    return t\npublic func main() => ()\n"));
+    }
+
+    // As above, the `let` region u.s itself at the input: the same one rule.
+    [Fact]
+    public void APublishedInputOverALetRegionReadsTheSourcesThatEachOfItsCasesHas()
+        => Assert.Equal("UnprovenOriginRelation_Kd x3", Records("struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+            "func f<s/T>(t: ref/i32, x3: ref/i32, w: Option<s/(ref/i32 during x3) during t>, giv: (ref/i32 during t) -> ref/i32 during t) -> ref/i32 during t\n    s is owner or ref\n    let f1 = func [giv@move] ()\n" +
+            "        let u0: Option<D{u}> = .None\n        let q1: Option<s/(ref/i32 during x3) during u.s> = .None\n        let p1: (ref/i32 during u.s) -> ref/i32 during t = giv@move\n" +
+            "        return func [p1@move] (y: ref/i32 during u.s) -> ref/i32 during t => p1(y)\n    let g = f1@move()\n    return g(x3)\npublic func main() => ()\n"));
+
     // SPEC 15.3.6, 15.8.2 (PLAN G2255; the owner's O-824 (A)): z.s outlives hz.s and t. Where no premise orders the two, z.s has no candidate,
     // so an argument that outlives both is not proven to outlive it, and a result has no published Origin (the located limit). An equality
     // at the `var` fixes z.s (eq), and a premise that orders the two bounds gives it its candidate (t-long, hz-long; res-t-long, whose

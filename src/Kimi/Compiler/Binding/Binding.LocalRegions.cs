@@ -1079,15 +1079,15 @@ public sealed partial class Binding
         public BoundOrigin? Of(BoundOrigin atom) => binding.ValueAt(atom, borrows, at, body);
     }
 
-    // PositionValue's ValueIn of a part: a region part's value (case-free where `borrows` is null: its sources' meet where it publishes
-    // them, else its table's case-free value; else ValueAt in the case whose borrows are `borrows`), null where it has none; a fixed part
+    // PositionValue's ValueIn of a part: a region part's value (case-free where `borrows` is null: its sources' meet where that is its
+    // value, SourcesAreValue, else its table's case-free value; else ValueAt in the case whose borrows are `borrows`), null where it has none; a fixed part
     // itself, `static` where the body's view does not class it in a case (the meet's unit, DECISIONS R7-M265).
     private readonly struct PartValueImage(Binding binding, ExecutableBody body, BorrowPattern? borrows, OriginVariance at) : IOriginImage
     {
         public BoundOrigin? Of(BoundOrigin atom)
             => !RegionIn(atom, body) ? borrows is null || binding.ClassedIn(atom, body) ? atom : BoundOrigin.Static
                 : borrows is { } cases ? binding.ValueAt(atom, cases, at, body)
-                : binding.PublishesSources(atom) ? binding.SourcesValue(atom, BorrowPattern.All)
+                : binding.SourcesAreValue(atom) ? binding.SourcesValue(atom, BorrowPattern.All)
                 : binding.Table.CaseFreeValue(atom);
     }
 
