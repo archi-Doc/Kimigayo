@@ -506,8 +506,8 @@ public partial class CallableOriginForwardingTest
     // whose result relates Origins no clause relates (WeakerHead, LoneInputs) is also its declaration's record (R4-M162); its
     // well-formed form is the valid twin (c2b_c, t1j). Since H5 the MIR decides and publishes its records directly (DECISIONS R5-M184,
     // until A6's 2g-1): rv1's body relation is at its declaration, the MIR's span; on rejected programs (class 4, counted by code under
-    // Q13) a record at the annotation's written nested relation (e1n, e1f, e1fn; cz12 at the Closure's; Binding's, below). t1j_n's
-    // annotation has none: its inputs' a outlives b gives its meet, as t1j's (SPEC 15.3.4; PLAN G216 (b), G2414).
+    // Q13) a record at the annotation's written nested relation (e1n, e1f, e1fn; cz12 at the Closure's; Binding's, below). An annotation's
+    // result that its own inputs prove has none (t1j, t1j_n: `a outlives b` gives `a outlives (c and b)`; SPEC 15.3.4, PLAN G216 (b), G974, G2309, G2414).
     // A written nested relation of a per-call Origin is its nested signature's declaration row, Binding's UnprovenOriginRelation_Kd at
     // the written relation (R7-O3 U-O3; SPEC 15.3.4; each record's text occurs once in its program, so it is the exact span); from H5 until
     // U-O3 it was A5's located Unsupported_Kd there (F-a, H5's (e) list, the owner's O-2, PLAN G216 (b)).

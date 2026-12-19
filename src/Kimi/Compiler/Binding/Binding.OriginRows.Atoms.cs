@@ -243,7 +243,8 @@ public sealed partial class Binding
             case OriginKind.Static:
                 return new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.ConstraintSet:
-                // DECISIONS BU-100: fixed in every body; its callers prove every choice, so only `static` can carry it into one.
+                // DECISIONS BU-100: fixed in every body; its callers prove every choice, so only `static` can carry it into one. A Closure
+                // result's (PLAN G1982) is fixed outside the literal's body, whose check holds for every choice, `static` among them.
                 return new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.Parameter or OriginKind.Input:
                 return this.ForeignDeclarationAtom(atom, slice.Body) ? null : new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
@@ -384,7 +385,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 ("a fixed Origin contains every point of the body"): whether an Origin is fixed in `body` by a contract that encloses it or by
     // an enclosing body, a meet when each operand is. Not an Origin of a declaration that does not enclose `body` (ForeignDeclarationAtom) or a set's
-    // that its Constraint names, for which a caller may choose an Origin of `body`.
+    // that its Constraint names, for which a caller may choose an Origin of `body`; nor, conservatively, a Closure result's (FixedByResult).
     private bool FixedAround(BoundOrigin origin, ExecutableBody body)
     {
         for (var i = 0; i < origin.Operands.Count; i++)

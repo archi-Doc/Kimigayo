@@ -1153,14 +1153,19 @@ public sealed partial class Binding
     }
 
     // The one record of a Constraint proven Unknown (census #25): with the U fact its judgment left (TakeUnknownFact), the clause and its
-    // comparison's failing condition (design-r2 Amendments 4 and 5); without one, the constraint family's record (RecordConstraint) with
-    // the caller's proposition if any; a foreign fact is a broken contract. RequireConstraint, RequireUnproven and the direct sites that
-    // settle a clause list themselves (Enums, Specializations) record through it.
+    // comparison's failing condition (design-r2 Amendments 4 and 5), or the located Unsupported_Kd where the comparison is a limit; without
+    // one, the constraint family's record (RecordConstraint) with the caller's proposition if any; a foreign fact is a broken contract.
+    // RequireConstraint, RequireUnproven and the direct sites that settle a clause list themselves (Enums, Specializations) record through it.
     private BoundType? FailUnprovenConstraint(Koto use, CallableUnknown? fact, BindingState state, BoundConstraint? proposition = null)
     {
         if (!this.OwnFrame(use, fact?.Epoch))
         {
             return null;
+        }
+
+        if (fact?.Failure.Kind == ComparisonFailureKind.Limit)
+        {
+            return this.Fail(use, BindingFailure.Unsupported, state == BindingState.Unresolved);
         }
 
         if (fact is not { Clause: { } clause } || !fact.Failure.IsCondition)

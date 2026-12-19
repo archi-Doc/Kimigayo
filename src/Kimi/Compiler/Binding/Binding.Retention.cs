@@ -397,10 +397,10 @@ public sealed partial class Binding
     private static BindingSymbol? DeclaredTarget(FunctionKoto callee, Subst? types)
         => types?.Target ?? (BoundClosure.Of(callee) is null ? HirTables.Symbol(callee) : null);
 
-    // A fixed Origin of an erased signature (Revision 9): a carrier's hidden Origins (R4-M36), or an Origin neither `static` nor one of its
+    // A fixed Origin of an erased signature (Revision 9): a carrier's hidden Origins (R4-M36), or an Origin neither top (IsTop) nor one of its
     // per-call Origins, an input or parameter Origin its own syntax binds (`binder`, the signature's Binder; SPEC 8.10, 15.3.4).
     private static bool IsFixed(in RetentionAtom atom, Koto? binder)
-        => atom.Carrier is not null || (atom.Origin is { Kind: not OriginKind.Static } origin && (origin.Operands.Count != 0 || !NamesPerCall(origin, binder)));
+        => atom.Carrier is not null || (atom.Origin is { } origin && !IsTop(origin) && (origin.Operands.Count != 0 || !NamesPerCall(origin, binder)));
 
     // Whether an Origin is a per-call Origin of an erased signature or, at any depth, a meet of one (SPEC 15.4.3: an elided result's).
     private static bool NamesPerCall(BoundOrigin? origin, Koto? binder)
@@ -649,7 +649,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (type.Origin is { Kind: not OriginKind.Static } origin)
+        if (type.Origin is { } origin && !IsTop(origin))
         {
             this.retentionInstantiated.Add(origin);
         }
