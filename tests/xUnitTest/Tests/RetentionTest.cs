@@ -101,6 +101,11 @@ public sealed partial class RetentionTest
         "struct Hx {b}\n    public var p: uniq/Bx during b\n    public init(p: uniq/Bx during b) => self.p = p\n" +
         "struct Ho<T>\n    public var o: T\n    public init(o: T) => self.o = o@move\n";
 
+    // Holders of a raw pointer whose dependency a Loan Field of another Type states, and of storage another value owns (PLAN G2594).
+    private const string LoanHolders = "struct Wl {a}\n    internal let at: raw/Bx\n    internal let loan: Loan<uniq/i64 during a>\n" +
+        "struct Vl {a}\n    internal let at: raw/Bx\n    internal let loan: Loan<ref/i64 during a>\n" +
+        "struct Gl {a}\n    internal let peer: ref/Ar during a\n";
+
     private const string Cell = "struct Cell<T> {s}\n    var item: uniq/T during s\n";
 
     private const string HiddenWritableShapes = "struct Bx<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" +
@@ -413,7 +418,7 @@ public sealed partial class RetentionTest
     [InlineData("func f(m: uniq/i32, k: ref/Ar) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")] // so may owned raw storage
     [InlineData("func f(k: ref/Ar) -> uniq/Bx => $abort(\"x\")", "result {0 Value}")]
     [InlineData("func f(m: uniq/i32, k: ref/(obj/Ar)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")]
-    [InlineData("func f(m: uniq/i32 during a, k: ref/(ref/Ar during c) during a) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value, 1 Content}")]
+    [InlineData("func f(m: uniq/i32 during a, k: ref/(ref/Ar during c) during a) -> uniq/i32 during a => $abort(\"x\")", "result {0 Value, 1 Value}")] // also behind a reference in it (PLAN G2594; Content on 5c6d58142)
     [InlineData("func f(m: uniq/i32, k: objref/Shape) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")] // and what a derived object owns
     [InlineData("func f(m: uniq/i32, k: ref/(obj/Shape)) -> uniq/i32 => $abort(\"x\")", "result {0 Value, 1 Value}")]
     [InlineData("func f(m: uniq/i32, k: objref/Bx) -> uniq/i32 => $abort(\"x\")", "result {0 Value}")] // a Sealed Target shows its object whole
@@ -488,6 +493,37 @@ public sealed partial class RetentionTest
     [InlineData("w: uniq/(uniq/(rc/Bx) during b) during u, y: uniq/i32 during u) -> uniq/i32 during u", "result {0 Content, 1 Value}")] // over the handle's bytes
     public void AnExclusivePositionKeepsAReadOnlyWhereALayerCanHoldIt(string signature, string expected)
         => Assert.Equal(expected, Declared(Bind(SharedLayer + Lenders + "func f(" + signature + " => y\n"), "f").Split(", store")[0]);
+
+    // SPEC 15.3.5, 15.6.4 (PLAN G2594): a Loan Field stands for storage whose Places no Type shows, so a borrow of any Type given out during
+    // the borrow of its holder, wherever the holder is stored, may be one formed through that borrow: it keeps the holder's borrow (Value), in
+    // that borrow's mode, whatever the Loan's mode; so does an owning raw layer, also behind a safe reference or a handle (a lock's guard).
+    // Given the holder's own slot Origin it does not (SPEC 5.2.2: the author's). Fail-before on 5c6d58142: no row
+    // kept `0 Value`.
+    [Theory]
+    [InlineData("w: uniq/(Wl during a) during u) -> uniq/Bx during u", "result {0 Value}")] // the giver: a Bx is no i64
+    [InlineData("w: uniq/(Wl during a) during u) -> ref/Bx during u", "result {0 Value}")]
+    [InlineData("w: ref/(Wl during a) during u) -> ref/Bx during u", "result {0 Value}")]
+    [InlineData("w: uniq/(Vl during a) during u) -> ref/Bx during u", "result {0 Value}")] // Loan<ref/i64>
+    [InlineData("w: uniq/(Option<Wl during a>) during u) -> uniq/Bx during u", "result {0 Value}")] // the holder in a Case payload
+    [InlineData("w: uniq/((Wl during a, i32)) during u) -> uniq/Bx during u", "result {0 Value}")] // a Tuple
+    [InlineData("w: uniq/([2 of Wl during a]) during u) -> uniq/Bx during u", "result {0 Value}")] // an array
+    [InlineData("w: uniq/(Ho<Wl during a>) during u) -> uniq/Bx during u", "result {0 Value}")] // a generic holder
+    [InlineData("w: uniq/(obj/(Wl during a)) during u) -> uniq/Bx during u", "result {0 Value}")] // an obj payload
+    [InlineData("w: uniq/(Wl during a) during u) -> Option<uniq/Bx during u>", "result {0 Value}")] // the result in a Case payload
+    [InlineData("w: uniq/(Wl during a) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {0 Value, 1 Value}")] // the price
+    [InlineData("w: uniq/(Wl during a) during t, y: uniq/Bx during u) -> uniq/Bx during u", "result {1 Value}")] // its way out: an Origin of its own
+    [InlineData("w: ref/(Wl during a) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {0 Value, 1 Value}")] // a shared borrow of the holder, in its own mode
+    [InlineData("w: uniq/(Vl during a) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {0 Value, 1 Value}")] // a Loan of either mode
+    [InlineData("w: uniq/(Wl during a) during u, y: uniq/Bx during a) -> uniq/Bx during a", "result {1 Value}")] // the holder's slot Origin ties nothing to the holder
+    [InlineData("w: Wl during a, y: uniq/Bx during a) -> uniq/Bx during a", "result {1 Value}")] // nor from a holder by value
+    [InlineData("w: uniq/(Gl during a) during u) -> uniq/Bx during u", "result {0 Value}")] // an owning raw layer behind a reference: a guard
+    [InlineData("w: uniq/(Gl during a) during u) -> ref/Bx during u", "result {0 Value}")]
+    [InlineData("w: uniq/(rc/(Gl during a)) during u) -> uniq/Bx during u", "result {0 Value}")] // and behind a handle
+    [InlineData("w: uniq/(Gl during a) during t, y: uniq/Bx during u) -> uniq/Bx during u", "result {1 Value}")] // its way out
+    [InlineData("w: uniq/(ref/Array<i64> during a) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {1 Value}")] // a reference whose Type shows its Places
+    [InlineData("w: uniq/(UniqSlice<i64> during a) during u, y: uniq/Bx during u) -> uniq/Bx during u", "result {1 Value}")] // a view's Places are its elements
+    public void ALoanFieldTiesABorrowOfAnyTypeToTheBorrowOfItsHolder(string signature, string expected)
+        => Assert.Equal(expected, Declared(Bind(SharedLayer + Lenders + LoanHolders + "func f(" + signature + " => $abort(\"x\")\n"), "f").Split(", store")[0]);
 
     // The same rule at a position (SPEC 5.7 Calls: through `during self` a call may store what the holder's Type admits, an Origin bound):
     // a result whose `during self` storage `x` reaches by its Origin can hold `x`'s own value, so `make` keeps it by Value; without the

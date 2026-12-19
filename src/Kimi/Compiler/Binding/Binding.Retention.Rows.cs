@@ -491,7 +491,7 @@ public sealed partial class Binding
         foreach (var (storage, _, _, signature, _, _, _) in this.storagePositions)
         {
             // What the handed callables give a position outside a kept binding, by its declared Type (Bring).
-            var brought = this.Parametric(signature) ? [] : this.Bring(storage, storage == AbstractStorage ? null : signature, this.Excluded(storage, output));
+            var brought = this.Parametric(signature) ? [] : this.Bring(storage, storage == AbstractStorage ? null : signature, this.Excluded(storage, output), output);
             for (var i = 0; i < brought.Length; i++)
             {
                 kinds[storage][i] |= brought[i];
@@ -537,7 +537,7 @@ public sealed partial class Binding
         var run = this.HeldRun(bound, null, null, this.retentionViews.Instantiated.Cases, out _);
         var root = this.LayerReads(run); // The binding's root as a position of `bound` (KeepsRead): an exclusive borrow keeps a read only where it lends.
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
-        var brought = this.Bring(storage, hidden, this.Excluded(storage, excluded)); // What the handed callables give the binding's root, under the same bound.
+        var brought = this.Bring(storage, hidden, this.Excluded(storage, excluded), excluded); // What the handed callables give the binding's root, under the same bound.
         for (var i = 0; i < kinds.Length; i++)
         {
             // An input with sources takes its own value's row from the instantiated tests that Admits lets through (their Origin fits and

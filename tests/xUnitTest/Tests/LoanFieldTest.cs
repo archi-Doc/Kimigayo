@@ -91,6 +91,53 @@ public class LoanFieldTest
         Assert.Equal(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Assert.Single(DiagnosticCorpus.Check(source).Diagnostics).Code);
     }
 
+    // SPEC 15.6.4 (PLAN G2594): `rearm` gives its holder a new Loan and then a borrow formed through the holder, of a Type that no Type of the
+    // holder shows: the result keeps the holder's borrow and, through the holder, k2's Loan. Accepted on 5c6d58142, natively a read of k2's
+    // freed Array; the valid twin uses the result first.
+    [Theory]
+    [InlineData("    consume(k2@move)\n    inspect(r)\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("    inspect(r)\n    consume(k2@move)\n", null)]
+    public void ABorrowGivenOutThroughTheHolderKeepsWhatTheHolderHolds(string use, string? code)
+    {
+        var diagnostics = DiagnosticCorpus.Check(
+            "func inspect<T>(value: ref/T) => ()\nfunc consume<T>(value: T) => ()\nstruct Key\n    internal let p: raw/(Array<i64>)\n    public init() => self.p = null\n" +
+            "struct Window {a}\n    internal let at: raw/(Array<i64>)\n    internal let loan: Loan<uniq/Key during a>\n" +
+            "    public init(x: uniq/Key during a)\n        self.at = x@follow.p\n        self.loan = Loan.init(x)\n" +
+            "    public func items(self: uniq/Self) -> uniq/Array<i64> during self\n        unsafe => return (*self.at)@uniq\n" +
+            "func rearm(w: uniq/(Window during a) during u, y: uniq/Key during a) -> uniq/Array<i64> during u\n    w@follow = Window.init(y)\n    return w.items()\n" +
+            "public func main()\n    var k1 = Key.init()\n    var k2 = Key.init()\n    var w = Window.init(k1@uniq)\n    let r = rearm(w@uniq, k2@uniq)\n" + use).Diagnostics;
+        Assert.Equal(code, diagnostics.Length == 0 ? null : Assert.Single(diagnostics).Code);
+    }
+
+    // SPEC 15.6.4 ("also behind a borrow or handle", PLAN G2594): a guard holds its lock's storage only behind a shared layer, a reference or a
+    // Loan Field, and lends it through `uniq/Self`: the tie is the borrow of the guard, in its mode, so two lends never live together. Accepted on
+    // 5c6d58142 (safe code then wrote what the other lend read). A lend through `ref/Self` is tied shared, and two of them live together.
+    [Theory]
+    [InlineData("ref/Mutex during s", "m", "let x = g.value()\n    let y = g.value()\n    x@follow = 3\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("ref/Mutex during s", "m", "let x = g.value()\n    x@follow = 3\n    let y = g.value()\n    y@follow = 4\n", null)]
+    [InlineData("ref/Mutex during s", "m", "let x = g.value()\n    end(g@move)\n    x@follow = 3\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("ref/Mutex during s", "m", "let x = g.look()\n    let y = g.look()\n    end(x@follow + y@follow)\n    end(g@move)\n", null)]
+    [InlineData("ref/Mutex during s", "m", "let x = g.look()\n    let y = g.value()\n    end(x@follow)\n", nameof(DiagnosticCode.CallActivationConflict_Kd))]
+    [InlineData("Loan<ref/Mutex during s>", "Loan.init(m)", "let x = g.value()\n    let y = g.value()\n    x@follow = 3\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("Loan<ref/Mutex during s>", "Loan.init(m)", "let x = g.value()\n    x@follow = 3\n    let y = g.value()\n    y@follow = 4\n", null)]
+    public void AGuardsLendIsTiedToTheBorrowOfTheGuard(string field, string initial, string use, string? code)
+    {
+        var diagnostics = DiagnosticCorpus.Check(
+            "func end<T>(value: T) => ()\nstruct Mutex\n    internal let data: raw/i64 during self\n    public init() => self.data = null\n" +
+            $"struct Guard {{s}}\n    internal let mutex: {field}\n    internal let at: raw/i64\n    public init(m: ref/Mutex during s)\n        self.at = m.data@raw/u8@raw/i64\n        self.mutex = {initial}\n" +
+            "    public func value(self: uniq/Self) -> uniq/i64 during self\n        unsafe => return (*self.at)@uniq\n" +
+            "    public func look(self: ref/Self) -> ref/i64 during self\n        unsafe => return (*self.at)@ref\n" +
+            "public func main()\n    let m = Mutex.init()\n    var g = Guard.init(m@ref)\n    " + use).Diagnostics;
+        Assert.Equal(code, diagnostics.Length == 0 ? null : Assert.Single(diagnostics).Code);
+    }
+
+    // SPEC 15.6.4, 22.9.1 (PLAN G2594): an adapter holding a Loan Field, handed on to a requirement by a call's own borrow of it, keeps no
+    // borrow of itself in itself (Bring's own-value gate): a pointer is no part of its own pointee unless an Origin says so.
+    [Fact]
+    public void AnAdapterHandedOnKeepsNoBorrowOfItself()
+        => Assert.Empty(DiagnosticCorpus.Check(
+            "public func main()\n    var buffer = Text.heap(8)\n    var w = Text.writer(buffer@uniq)\n    _ = (w@uniq).write(5)\n    _ = (w@uniq).write(6)\n    let text = \"a\\(1)\"\n").Diagnostics);
+
     // Loan<T> is Copy exactly when T is Copy, so only a shared Loan Field admits a Copy holder.
     [Theory]
     [InlineData("ref", true)]
