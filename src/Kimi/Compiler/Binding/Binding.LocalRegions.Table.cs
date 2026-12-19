@@ -29,8 +29,11 @@ namespace Kimi.Compiler;
 // the table per region per key (T6, binderRows; RS-6b c2a rv4 R2), its value the per-read closure's: each stored row equals that closure
 // for its own region under that region's own body (M's rs-6b ruling 18.2);
 // CaseFreeValue(region) the case-free value (D1), temporary until RS-4b and RS-6.
-// The rows: the private RegionValue's requests (requestRows: (region, case set) to (Value, Every, Lowers)), each completed upper
-// case variable's meet written as its members' request rows (EndCaseSets' harvest), the floors (floorRows: (region, least case)
+// The rows: the private RegionValue's requests (requestRows: (region, case set) to (Value, Every, Lowers)), keyed by the partition rule:
+// the row of a least case reading its upper bounds is a function of the region and that least case, so it is kept once at the partition's
+// key (region, CaseSet(Fixed & the region's pair binders, None)) and every request with that least case reads it there, whatever its Free;
+// a least case reading its lower bounds, whose value reads Free, and the case-free request keep a row per request; each completed upper
+// case variable's meet written as its members' request rows at the partition's key (EndCaseSets' harvest), the floors (floorRows: (region, least case)
 // to a range of floorBlocks, the reading and the meet), StrongestEnd's rows (strongestRows: (region, borrows) to (End, Read)), the
 // kept walk (Chains: endIndex, endSets, keptEnds), Binders' rows (binderRows, T6: region to its Binders), the body-time entries of the
 // reading-cycle partition (cycleWalk; RS-4b R1), the kept outlives variables (outlivesKept), ValueIn's reads
@@ -187,8 +190,8 @@ public sealed partial class Binding
     }
 
     // EndCaseSets' harvest (T1a): each completed set of the range from `start` that reads its upper bounds writes its meet as the request row
-    // of each member that is a candidate region with an answer, over the up-set of the set's own case, as the member's own request computes
-    // it there (VarCandidate's
+    // of each member that is a candidate region with an answer, over the up-set of the set's own case (the partition's key), as the member's
+    // own request computes it there (VarCandidate's
     // upper arm, completed); a case variable is so solved once per (component, case). Only where the table holds.
     private void HarvestCaseSets(int start)
     {

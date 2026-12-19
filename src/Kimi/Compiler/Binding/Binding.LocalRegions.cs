@@ -63,8 +63,9 @@ namespace Kimi.Compiler;
 // cases it exists in (R1), and Sources each source's minimal Conditions; a request (Table.Request) reads its cases (LowerEnds
 // of a `let` slot, ChainCandidate of a `var` region). A request names the borrows of its least case, never its non-borrows; RegionValue
 // and CandidateEntries clip it to the region's pair binders once where it enters (EveryBorrow), so the case with every pair binder
-// an owner is None and every value below the entry is one key per case (an entry's own memo, nestedReads, keys the request before the
-// clip, and LetValue's CaseSet may pass All; the clipped value read below is the same). Cases and Conditions are BorrowPatterns, tested by its one
+// an owner is None and every value below the entry is one key per case (an entry's own memo, requestRows or nestedReads, keys a lower row
+// by the request before the clip and an upper row by its clipped least case, RegionTable's partition rule, and LetValue's CaseSet may pass
+// All; the clipped value read below is the same). Cases and Conditions are BorrowPatterns, tested by its one
 // presence test (PresentIn); the one complement is the cycle walk's key (All.Less(cycleConditions)). The entry rule (SPEC 15.6.5): a
 // conjunctive reading over the up-set of a request's case k judges each entry (o, c) at k | c (the join, its least case there).
 // An outlives cycle is one variable only in the cases whose bounds close it (CaseSet, the one membership test): a case request's upper
@@ -204,7 +205,8 @@ public sealed partial class Binding
     private readonly List<(BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> waitingCandidates = new();
     private readonly Dictionary<BoundOrigin, int> waitingMembers = new(ReferenceEqualityComparer.Instance);
 
-    // RegionValue's answers within its outermost open read (openReads), per region and request, which is all that a nested read depends on
+    // RegionValue's answers within its outermost open read (openReads), per region and request (an upper row per region and least case,
+    // RegionTable's partition rule), which is all that a nested read depends on
     // there; emptied with it. A diamond of meets read in turn costs its regions, not its paths. Read for a case request only where the
     // region table does not hold (requestRows serve it there). Kept until RS-4b (the owner's O-752 (A)): removed once a nested body's table
     // holds during its enclosing body's binding.
@@ -1556,10 +1558,19 @@ public sealed partial class Binding
             return default;
         }
 
+        // The memo key, RegionTable's partition rule: an upper row at its least case's key `least`, a lower or case-free row at its request's.
         var read = (origin, request);
         this.KeepTable();
         var kept = this.TableHolds();
-        if (kept ? this.requestRows.TryGetValue(read, out var ends) : this.nestedReads.TryGetValue(read, out ends))
+        var rows = kept ? this.requestRows : this.nestedReads;
+        if (rows.TryGetValue(read, out var ends))
+        {
+            return ends;
+        }
+
+        var mask = this.EveryBorrow(origin.Binder!);
+        var least = request is { } asked ? (origin, CaseSet(asked.Fixed & mask, BorrowPattern.None)) : read;
+        if (rows.TryGetValue(least, out ends) && !ends.Lowers)
         {
             return ends;
         }
@@ -1569,7 +1580,7 @@ public sealed partial class Binding
         try
         {
             this.OutlivesCycles(origin, body);
-            var (variable, mask) = (this.regionVariables[origin], this.EveryBorrow(origin.Binder!));
+            var variable = this.regionVariables[origin];
             var cases = request ?? CaseSet(this.EveryCase(origin, variable, body), BorrowPattern.None);
             var borrows = cases.Fixed & mask;
             ends = this.VarCandidate(origin, variable, body, (borrows, cases.Free));
@@ -1584,9 +1595,10 @@ public sealed partial class Binding
             }
 
             ends = (ends.Value is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Value)), ends.Every is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Every)), ends.Lowers);
+            var key = ends.Lowers ? read : least;
             if (kept && this.TableHolds() && this.tableAt == at)
             {
-                this.requestRows.TryAdd(read, ends);
+                this.requestRows.TryAdd(key, ends);
                 if (request is null && !ends.Lowers && !fellow)
                 {
                     // The upper bounds' meet is the case set's one value (CaseValue): each member whose own case-free read asks the same
@@ -1605,7 +1617,7 @@ public sealed partial class Binding
             }
             else
             {
-                this.nestedReads[read] = ends;
+                this.nestedReads[key] = ends;
             }
 
             return ends;
