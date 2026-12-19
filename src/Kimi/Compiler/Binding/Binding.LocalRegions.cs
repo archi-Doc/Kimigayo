@@ -3685,7 +3685,8 @@ public sealed partial class Binding
     // (OutlivesVariable.Uppers) and the lower ones where it may read them (Lowers). The root closes the set: each `let` member's candidate
     // (VarCandidate, each case variable read once) is read while every variable of the set is still waiting, so no member is read through
     // another variable's candidate and no slot order enters (C1, LowerEnds), and becomes the value its declaration
-    // fixes (LetCandidate), before any is published; a `var` member publishes none (O-799 (P), R1), so none is read for it; and each variable is then published (PublishWaiting). Where a bound the visits of the
+    // fixes (LetCandidate), before any is published; a `var` member publishes none (O-799 (P), R1), so none is read for it. Each variable is
+    // then published (PublishWaiting). Where a bound the visits of the
     // set read needs an answer that has not formed (Unanswered, the one reading of the bounds), the set waits instead (HoldWaiting; the
     // owner's O-799 (P), M's G2188 ruling 17). Returns the low link and, of a visit in an open set, whether the set so far waits.
     private (int Low, bool Waits) FixWaiting(int variable, Koto? body)

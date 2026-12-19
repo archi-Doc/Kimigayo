@@ -54,14 +54,15 @@ namespace Kimi.Compiler;
 // rows store completed Origins); once no body is being bound nothing else that a row reads changes. While a body is being bound it is also
 // that body (RegionBounded), the Origin state's version (the premises) and regionSteps, which moves at each other change of what a row
 // reads: a node bound (its Type, its failure), a region's positions or its fixing, a waiting region, a close's start and end and each visit
-// of it. It may move too often, never too seldom. KeepTable is the one clear point; DEBUG recomputes each hit (Recomputes). A row is written only under the key its read began at: each read (a run, a range of case sets,
-// a floor) takes tableAt at its start, after its KeepTable where it has one (a range UpperEntries or FixWaiting opens takes the current
+// of it. It may move too often, never too seldom. KeepTable is the one clear point; DEBUG recomputes each hit (Recomputes). A row is
+// written only under the key its read began at: each read (a run, a range of case sets, a floor) takes tableAt at its start, after its KeepTable where it has one (a range UpperEntries or FixWaiting opens takes the current
 // tableAt, which is the current key or none), and writes only where the table holds at that same key (TableHolds and tableAt unchanged).
 // Invariants: a row is written once per key and never changed; a row's value does not depend on which read filled it (no read cuts a ring
 // by the order of reading: the reading-cycle partition does, RS-4b R1); a value names no other region whose value names it back, at any
 // case; a call-fixed row's Value may be the region itself, read as that region (rs-6g ruling 03:0x B2). A published value is no row of the table:
 // it is read from LocalRegion.Published, its entries completed at each read (ResolveReceiver over CompletedOrigin), so a reader that keeps
-// it keeps it per key. A read of ValueIn keeps whether it set the deferral fact, and a hit sets it again (M6's one rule). A Floor span stays valid until the key moves: a floor's entries take one range of one block,
+// it keeps it per key. A read of ValueIn keeps whether it set the deferral fact, and a hit sets it again (M6's one rule). A Floor span
+// stays valid until the key moves: a floor's entries take one range of one block,
 // appended at the current key, never moved, and the blocks are reset (kept) at the first store at a new key or run; where the table does
 // not hold the same fill writes a scratch range, indexed by no row.
 // Prohibitions: no row read or written where TableHolds fails; no change of a fact that a row reads while a body is being bound that moves

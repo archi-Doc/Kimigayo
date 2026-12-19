@@ -549,6 +549,30 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(solves is [<= 176, <= 546], string.Join(' ', solves));
     }
 
+    // SPEC 15.3.6, 15.6.5 (RS-4b c3b; the owner's O-799 (P)): the diamond of n pairs below one `let` slot, z.s outlives (x0.s and y0.s), that its
+    // body's end closes: the close reads the rows of the region table at its own key, and a candidate for its `let` members alone. The case
+    // solves and the candidate steps grow linearly with n = 8 to 64 (asserted; every counter and the time are printed). Each size is valid.
+    [Fact(Timeout = 120000)]
+    public async Task ADiamondReadInACloseIsReadOnce()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = await Task.Run(() => sizes.Select(static n => Measured(CloseDiamond(n))).ToArray(), TestContext.Current.CancellationToken);
+        output.WriteLine($"close diamond, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 2.5, static x => x.CaseSolves, static x => x.CandidateSteps);
+    }
+
+    // SPEC 15.8.2, 15.3.6 (RS-4b c3b): n Closures of one body, each publishing a diamond of three pairs of its own regions, while that body is being
+    // bound and records each result's relation: a Closure's rows are read at one key, so the case solves grow linearly with n = 8 to 64 (asserted;
+    // every counter and the time are printed). Each size is valid.
+    [Fact]
+    public void EachPublishedClosureReadsItsOwnRowsOnce()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(static n => Measured(PublishedClosures(n))).ToArray();
+        output.WriteLine($"published closures, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 2.5, static x => x.CaseSolves, static x => x.CandidateSteps);
+    }
+
     // PLAN G1974 (SPEC 15.3.6, 15.4.4): a `let` region's declaration follows its bounds through its initializer's calls once, stopping at
     // an Origin or another local's region (Reaches): calls, one `let` over n nested calls, each waiting for the next, whose innermost
     // region nothing bounds, lets, n `let` locals each a waiting call over the last, the first with no candidate, and slots, one `let` whose
@@ -2247,16 +2271,41 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // APublishedDiamondOfRegionsIsReadOnce's program at n.
     private static string PublishedDiamond(int n)
+        => Pairs(new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func k(h: C, t: ref/i32) -> i32\n    origin h.s outlives t\n    let f = func [h@move] ()\n"), n, "h.s", "        ")
+            .Append("        let o: Option<ref/i32 during x0.s> = .None\n        return o\n    let g = f@move()\n    let e: Option<ref/i32 during t> = g\n    return 0\npublic func main() => ()\n").ToString();
+
+    // n + 1 pairs of sinks x{i}, y{i}, each above the meet of the next pair, the last above `below`.
+    private static StringBuilder Pairs(StringBuilder source, int n, string below, string indent)
     {
-        var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
-            "func k(h: C, t: ref/i32) -> i32\n    origin h.s outlives t\n    let f = func [h@move] ()\n");
         for (var i = n; i >= 0; i--)
         {
-            var below = i == n ? "h.s" : $"(x{i + 1}.s and y{i + 1}.s)";
-            source.Append(CultureInfo.InvariantCulture, $"        var k{i}: (Option<C{{x{i}}}>, Option<C{{y{i}}}>) = (.None, .None)\n            origin x{i}.s outlives {below}\n            origin y{i}.s outlives {below}\n");
+            var next = i == n ? below : $"(x{i + 1}.s and y{i + 1}.s)";
+            source.Append(CultureInfo.InvariantCulture, $"{indent}var k{i}: (Option<C{{x{i}}}>, Option<C{{y{i}}}>) = (.None, .None)\n{indent}    origin x{i}.s outlives {next}\n{indent}    origin y{i}.s outlives {next}\n");
         }
 
-        return source.Append("        let o: Option<ref/i32 during x0.s> = .None\n        return o\n    let g = f@move()\n    let e: Option<ref/i32 during t> = g\n    return 0\npublic func main() => ()\n").ToString();
+        return source;
+    }
+
+    // ADiamondReadInACloseIsReadOnce's program at n.
+    private static string CloseDiamond(int n)
+        => Pairs(new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func f(h: C, t: ref/i32) -> i32\n    origin h.s outlives t\n    var zk: C{zv} = h@move\n"), n, "zv.s", "    ")
+            .Append("    let g: Option<C{z}> = .None\n        origin z.s outlives (x0.s and y0.s)\n    let d = func [g@move] (a: ref/i32 during z.s) -> ref/i32 during t => a\n    return 0\npublic func main() => ()\n").ToString();
+
+    // EachPublishedClosureReadsItsOwnRowsOnce's program at n.
+    private static string PublishedClosures(int n)
+    {
+        var each = Enumerable.Range(0, n).ToArray();
+        var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc k(")
+            .AppendJoin(", ", each.Select(static j => $"h{j}: C")).Append(", t: ref/i32) -> i32\n").AppendJoin(string.Empty, each.Select(static j => $"    origin h{j}.s outlives t\n")).Append("    var w: ref/i32 = t\n");
+        foreach (var j in each)
+        {
+            Pairs(source.Append(CultureInfo.InvariantCulture, $"    let fn{j} = func [h{j}@move] ()\n"), 3, $"h{j}.s", "        ")
+                .Append(CultureInfo.InvariantCulture, $"        let o: Option<ref/i32 during x0.s> = .None\n        return o\n    let g{j} = fn{j}@move()\n    let e{j}: Option<ref/i32 during w> = g{j}\n");
+        }
+
+        return source.Append("    return 0\npublic func main() => ()\n").ToString();
     }
 
     // ALetOverNestedCallsIsFollowedOnce's program at n.

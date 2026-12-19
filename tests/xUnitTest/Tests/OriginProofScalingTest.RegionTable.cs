@@ -296,12 +296,11 @@ public partial class OriginProofScalingTest
             }
         }
 
-        // B2's `let` fix (design §3.2): no row is read under fixingLocal, as FixDeclaredRegions runs while its body is being bound, where the
-        // table does not hold by its first conjunct (TableContext asserts so in DEBUG); so no program reaches a held row there. The closest
-        // program, RS-2's pub-d1-v (valid; SPEC 15.6.5, 15.8.2): u's declaration is fixed by reading the published position of d, a classified
-        // Closure whose body holds the `var` regions y.s and w.s; its reads are the same in both orders.
+        // B2's `let` fix (RS-4b c3b): a `let` close reads rows at its own key, and none of them is read after it (the steps of the key). RS-2's
+        // pub-d1-v (valid; SPEC 15.6.5, 15.8.2): u's declaration is fixed by reading the published position of d, a classified Closure whose
+        // body holds the `var` regions y.s and w.s; its reads are the same in both orders.
         [Fact]
-        public void ALetsFixReadsNoRowOfAClassifiedClosure()
+        public void ALetsFixOverAClassifiedClosureLeavesEachReadAsItIs()
         {
             const string source = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
                 "func f<s/T>(t0: ref/i32, hq: C, z0: ref/i32) -> i32\n    s is owner or ref\n    origin hq.s outlives t0\n    let d = func [hq@move, z0] ()\n" +
