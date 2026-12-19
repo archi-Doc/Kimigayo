@@ -736,7 +736,8 @@ public sealed partial class Binding
 
         // SPEC 15.3.2, 15.6.1, 8.6.1 (PLAN G2242): the Origin conditions of the conformances that the formation of its stored Types uses as
         // evidence, in its own terms as its rows are (Binding.PublishEvidence, their one writer): owed where the Type is formed
-        // and assumed where it is assumed well formed, as every row of the one list (Binding.NextClause).
+        // and assumed where it is assumed well formed, as every row of the one list (Binding.NextClause). A signature's are those of its Relations that
+        // its written projections use (Binding.StateProjections): no part of its resolved Types shows them to a solve (CollectDeclaredRelations).
         internal ReadOnlySpan<OriginRelation> FormationEvidence => CollectionsMarshal.AsSpan(this.evidence);
 
         // Whether the declaration judge published its formation (PublishFormations ended, its one writer; false for every other owner):
@@ -855,6 +856,7 @@ public sealed partial class Binding
     // associated Type that a written Type applies (StateDomains: a signature's; a Field's among a nested signature's inputs, its container's
     // formation row, MoveFormationRows), no clause of the declaration: every reader takes it as one, but a call's solve takes it as the
     // well-formedness that it is (CollectDeclaredRelations). Evidence: a condition of a conformance (a path's OriginConditions, FormationEvidence, a
-    // signature's StateEvidence), which bounds a solve with the part that uses the conformance (BoundingEvidence) and fixes no slot.
+    // signature's StateEvidence), which bounds a solve with the part that uses the conformance (BoundingEvidence; a written projection's, with the
+    // clauses) and fixes no slot.
     internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, OriginPremiseRule? Rule = null);
 }

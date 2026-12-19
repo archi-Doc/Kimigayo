@@ -189,6 +189,7 @@ public sealed partial class Binding
 
             if (callable)
             {
+                this.NoteBound(callee); // A name's or a member's callee is bound here, not by BindNode.
                 return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind, expected, itemInstance, itemClasses);
             }
 

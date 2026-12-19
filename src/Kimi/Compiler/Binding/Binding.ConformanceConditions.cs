@@ -32,8 +32,9 @@ namespace Kimi.Compiler;
 //   path and else every path's; Given, by a Type that no declaration states (a Function Type's input), a single path's alone; Every, by a use
 //   of a definition whose choice is not published yet, each path's. A condition is a premise under its own rule
 //   (OriginPremiseRule.Evidence): it chooses no path (Remains) and no identity, and no applicability reads it.
-// - Temporary, until PLAN G2242's second commit's later parts and its third: a family's clause and a condition over its Origin, a signature's
-//   projection, and what a conformance's bodies use owe nothing.
+// - No Contract is named where a value is Copied (Binding.ConformanceConditions.Copies), and no resolved Type shows what a projection written in
+//   a declaration uses (Binding.ConformanceConditions.Projections).
+// - Temporary, until PLAN G2242's later parts: a family's clause and a condition over its Origin, and what a conformance's bodies use owe nothing.
 // - Must not: record or fail; decide by a declaration's kind what a use is (the sites call it).
 public sealed partial class Binding
 {
@@ -44,8 +45,9 @@ public sealed partial class Binding
     private readonly List<(BoundConstraint? Constraint, BoundType? Formed, EvidenceUse At, ExecutableBody Body)> earlyEvidence = new();
 
     // The Types whose formation's evidence the pass publishes (PublishEvidence): each part of a path's bindings and bound reference, with the
-    // path, and of the Types at a struct's or enum's formation roots, with that declaration, and the use it is read at.
-    private readonly List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part)> evidenceParts = new();
+    // path, and of the Types at a struct's or enum's formation roots, with that declaration, and the use it is read at; with Proven, not the
+    // part's formation but that atom, which the path's verification proves (AddCopyParts).
+    private readonly List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven)> evidenceParts = new();
 
     // Whether a Type's given conditions are being read (GivenEvidence): a proof that forms its Contract references rests on none of them.
     private bool readsGiven;
@@ -135,6 +137,8 @@ public sealed partial class Binding
         this.publishesConditions = null;
         this.holdsEvidence = true;
         this.earlyEvidence.Clear();
+        this.boundInBody.Clear();
+        this.writtenProjections.Clear();
     }
 
     // BindDeclarations' end (SPEC 8.6.1): the pass has published its columns and owed every atom it held; else a held owe would be owed
@@ -195,7 +199,12 @@ public sealed partial class Binding
         }
 
         this.publishesConditions = publishes;
-        if (publishes)
+        this.writtenProjections.Clear();
+        if (!publishes)
+        {
+            this.boundInBody.Clear();
+        }
+        else
         {
             this.originStateVersion++; // From here what is published is a premise (GivenEvidence), of the published fact too (PremisesProveStatic).
             this.staticPremises.Clear();
@@ -291,6 +300,8 @@ public sealed partial class Binding
             }
         }
 
+        this.AddCopyParts();
+        this.AddProjectionParts();
         var saved = this.EnterBody(ExecutableBody.Declarations);
         try
         {
@@ -300,8 +311,8 @@ public sealed partial class Binding
                 for (var i = 0; i < this.evidenceParts.Count; i++)
                 {
                     // Every second sweep runs backward, so a chain of holders ends in three, whatever way it is declared.
-                    var (path, owner, use, part) = this.evidenceParts[(sweep & 1) == 0 ? i : ^(i + 1)];
-                    grew |= this.PublishRows(path, owner, use, part);
+                    var (path, owner, use, part, proven) = this.evidenceParts[(sweep & 1) == 0 ? i : ^(i + 1)];
+                    grew |= this.PublishRows(path, owner, use, part, proven);
                 }
             }
 
@@ -312,6 +323,8 @@ public sealed partial class Binding
                     this.StateEvidence(node);
                 }
             }
+
+            this.StateProjections();
         }
         finally
         {
@@ -324,18 +337,19 @@ public sealed partial class Binding
         {
             if (path.OriginConditions.Count != 0)
             {
-                path.OriginConditions.RemoveAll(row => !ReferenceEquals(row.Syntax, path.Declaration) && HoldsEqual(this.FormingEvidence(path.Type.Declaration!), row.Longer, row.Shorter, row.Equality, row.Condition));
+                path.OriginConditions.RemoveAll(row => !ReferenceEquals(row.Syntax, path.Declaration) && HoldsEqual(this.FormingEvidence(path.Type.Declaration!, true), row.Longer, row.Shorter, row.Equality, row.Condition));
             }
         }
     }
 
     // Publishes for `path`, or else `owner`, what the formation of `part` at `use` (evidenceParts) owes there and is not held yet: a container's,
     // its formation's rows alone (FormationRow). Whether it added a row.
-    private bool PublishRows(BoundConformancePath? path, Koto owner, Koto use, BoundType part)
+    private bool PublishRows(BoundConformancePath? path, Koto owner, Koto use, BoundType part, BoundConstraint? proven)
     {
-        var rows = path?.OriginConditions ?? this.FormingEvidence(owner);
+        var rows = path?.OriginConditions ?? this.FormingEvidence(owner, owner is DeclarationContainerKoto);
         var count = rows.Count;
-        foreach (var row in this.FormationEvidence(part, new(this.ConstraintScope(use), use)))
+        var at = new EvidenceUse(this.ConstraintScope(use), use);
+        foreach (var row in proven is null ? this.FormationEvidence(part, at) : this.EvidenceOf([proven], at))
         {
             var (longer, shorter) = (this.OriginAtUse(row.Longer, use, row.Condition), this.OriginAtUse(row.Shorter, use, row.Condition));
             if ((UnboundAtom(longer) ?? UnboundAtom(shorter)) is null &&
@@ -382,18 +396,26 @@ public sealed partial class Binding
             this.AddEvidenceParts(null, signature, signature, WhereType(fact)); // Each use proves them (RequireWhereTypes).
         }
 
+        this.StateParts();
+    }
+
+    // States what the parts of a signature use (evidenceParts) among its clauses.
+    private void StateParts()
+    {
         for (var i = 0; i < this.evidenceParts.Count; i++)
         {
-            if (this.PublishRows(null, signature, signature, this.evidenceParts[i].Part))
+            var (path, owner, use, part, proven) = this.evidenceParts[i];
+            if (this.PublishRows(path, owner, use, part, proven))
             {
                 this.originStateVersion++; // A premise environment is versioned by the declarations' state.
             }
         }
     }
 
-    // Where `owner` publishes its evidence: a container in its own column (PublishEvidence), a signature among its clauses (StateEvidence).
-    private List<OriginRelation> FormingEvidence(Koto owner)
-        => this.FormationDeclaration(owner).Forming is var forming && owner is DeclarationContainerKoto ? forming.FormationEvidence : forming.Relations;
+    // Where `owner` publishes its evidence: a container in its own `column` (PublishEvidence), a signature among its clauses (StateEvidence), those of
+    // its written projections in its column too (StateProjections).
+    private List<OriginRelation> FormingEvidence(Koto owner, bool column)
+        => this.FormationDeclaration(owner).Forming is var forming && column ? forming.FormationEvidence : forming.Relations;
 
     // The parts of `type`, a Type whose formation's evidence `path` or else `owner` publishes, written or inferred at `use` (evidenceParts), but
     // where the definition there assumes it (AssumesFormation).
@@ -405,7 +427,7 @@ public sealed partial class Binding
             {
                 if (part.StoresOrigin && part.Symbol?.Declaration is DeclarationContainerKoto && this.SlotsBound(part))
                 {
-                    this.evidenceParts.Add((path, owner, use, part));
+                    this.evidenceParts.Add((path, owner, use, part, null));
                 }
             }
         }
@@ -438,12 +460,14 @@ public sealed partial class Binding
         }
     }
 
+    private BoundConstraint Proposition(BoundType type, BindingSymbol contract) => this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract));
+
     // Those of the conformance that proves `type is contract`.
     private void OweEvidence(BoundType type, BindingSymbol contract, BindingScope scope, Koto use)
     {
         if (this.publishesConditions != false && !type.OriginArguments.Contains(null!))
         {
-            this.OweEvidence(this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract)), scope, use);
+            this.OweEvidence(this.Proposition(type, contract), scope, use);
         }
     }
 
@@ -697,6 +721,12 @@ public sealed partial class Binding
     {
         if (contract.Contract is not { } shape || this.DeclarationFailed(contract.Declaration) || (!at.Given && this.PremiseRefines(type, contract, at.Scope)))
         {
+            return;
+        }
+
+        if (contract.Intrinsic == IntrinsicKind.Copy && !JudgedByDeclaration(type))
+        {
+            this.AddCopyRows(rows, type, contract, at);
             return;
         }
 

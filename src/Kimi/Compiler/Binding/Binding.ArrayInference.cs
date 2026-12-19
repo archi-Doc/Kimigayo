@@ -109,6 +109,7 @@ public sealed partial class Binding
             return null;
         }
 
+        this.OweCopy(element, fill);
         var type = this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length);
         return Complete(fill, type);
     }

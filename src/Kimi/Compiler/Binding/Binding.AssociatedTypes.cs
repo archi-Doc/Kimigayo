@@ -487,6 +487,10 @@ public sealed partial class Binding
         {
             this.OweEvidence(type, evidence, scope, syntax); // SPEC 8.6.1: a projection uses the conformance.
         }
+        else
+        {
+            this.writtenProjections.Add((syntax, type, evidence)); // Its declaration's contract publishes what it uses (StateProjections).
+        }
 
         var projection = this.ProjectionIdentity(type, associated, search.Reference, qualifier);
         this.PublishProjectionMember(syntax, associated);

@@ -20,6 +20,14 @@ public class ConformanceConditionTest
     private const string Op = "struct Op<T> {o}\n    public let v: ref/T during o\n";
     private const string OnS = "s: ref/S{t}";
 
+    // Ky<S{a, b}> is Copy by S{a, b} is K; Hd's Copy by that of its Field; Zi's projection `It` is i32, and its conformance needs `p outlives q`.
+    private const string Ky = "struct Ky<T>\n    Self is Copy when T is K\n    public let n: i32\n    public let v: raw/T\n    public func peek(self: ref/Self) -> i32 => self.n\n";
+    private const string OnKy = "s: Ky<S{t}>";
+    private const string Hd = "struct Hd {a, b}\n    Self is Copy\n    public let k: Ky<S{v}>\n        origin v.a == a\n        origin v.b == b\n    public let m: i32\n";
+    private const string Vw = "contract Vw\n    associate It\n    property item: Self.It has get\nstruct Sv {a, b}\n    Self is Vw\n    associate Vw.It is Ky<S{v}>\n        origin v.a == a\n        origin v.b == b\n    public let item: Ky<S{w}>\n        origin w.a == a\n        origin w.b == b\nfunc get<T>(t: ref/T) -> i32\n    T is Vw\n    let z = t.item\n    return 0\n";
+    private const string Zi = "contract Srt\n    associate It\n    associate Jt\nstruct Zi {p, q}\n    Self is Srt\n    associate Srt.It is i32\n    associate Srt.Jt is Option<ref/(ref/i32 during p) during q>\n    public let x: Option<ref/i32 during p>\n    public let y: Option<ref/i32 during q>\n";
+    private const string Uv = "x: ref/i32 during u, y: ref/i32 during v) -> ref/i32 during v\n    origin t.p == u\n    origin t.q == v\n    return x\n";
+
     // Types whose formation uses S{a, b} is K: by a Constraint (Bx, Bt over a generic St), through a Field (Fl) and through a Field's Field (W).
     private const string Bx = "struct Box<T>\n    T is K\n    public let v: Option<T>\n";
     private const string Fl = "struct Fl {c, d}\n    public let f: Option<Box<S{v}>>\n        origin v.a == c\n        origin v.b == d\n";
@@ -141,6 +149,20 @@ public class ConformanceConditionTest
     [InlineData("a Type that a premise identifies", S + "func gd<U>(u: ref/U) -> i32\n    U is K\n    return 0\n", OnS + ", u: ref/U", "    U is S{v}\n    origin v.a == p\n    origin v.b == q\n    return gd(u)\n", "gd(u)", "<U>")]
     [InlineData("a Closure's body", S + G, OnS, "    let c = func [s] () -> i32 => g(s)\n    return c()\n", "g(s)")]
     [InlineData("a written specification", K + "struct S {a, b}\n    Self is K\n    associate K.Item is Option<ref/(ref/i32 during a) during b>\n" + Fields + Members + G, OnS, "    return g(s)\n", "g(s)")] // the conformance's, never S's formation (O-820 (B'))
+    [InlineData("a Copy", S + Ky, OnKy, "    let c = s\n    return 0\n", "s")] // SPEC 3.5.2, 8.6.1 (the owner's O-828 (A)): no Contract is named where a value is Copied
+    [InlineData("an explicit Copy", S + Ky, OnKy, "    let c = s@copy\n    return 0\n", "s")]
+    [InlineData("a Copy out of a borrow", S + Ky, "s: ref/Ky<S{t}>", "    let c = s@follow\n    return 0\n", "s@follow")]
+    [InlineData("a Copy of a temporary", S + Ky + "func id<T>(t: T) -> T => t@move\n", OnKy, "    let c = id(s@move)@copy\n    return 0\n", "id(s@move)@copy")]
+    [InlineData("a Copy into a capture", S + Ky, OnKy, "    let c = func [s] () -> i32 => 0\n    return 0\n", "func [s] () -> i32 => 0")]
+    [InlineData("a Consuming call's Copy", S + Ky, OnKy, "    let c = func [s@move] () -> i32\n        let d = s@move\n        return d.n\n    return c()\n", "c")] // SPEC 7.7.3
+    [InlineData("a Closure's Copy", S + Ky, OnKy, "    let c = func [s@move] () -> i32 => 0\n    let d = c\n    return 0\n", "c")]
+    [InlineData("a Copy in a Closure's body", S + Ky, OnKy, "    let c = func [s@move] () -> i32\n        let d = s\n        return 0\n    return c()\n", "s")]
+    [InlineData("a Tuple's Copy", S + Ky, OnKy, "    let c = (s@move, 1)\n    let d = c\n    return 0\n", "c")]
+    [InlineData("a library Type's conditional Copy", S + Ky, "s: Option<Ky<S{t}>>", "    let c = s\n    return 0\n", "s")]
+    [InlineData("a fill", S + Ky, OnKy, "    let c = [3 of s@move]\n    return 0\n", "[3 of s@move]")]
+    [InlineData("a pair layer's owner case", S + Ky, "s: r/Ky<S{t}>, n: r/U", "    r is value or valueborrow\n    let c = s\n    return 0\n", "s", "<r/U>")]
+    [InlineData("a Copy that rests on a Field's", S + Ky + Hd, "s: Hd{t}", "    let c = s\n    return 0\n", "s")]
+    [InlineData("a standard getter's Copy", S + Ky + Vw, "s: Sv{t}", "    return get(s@ref)\n", "get(s@ref)")]
     public void EveryUseOfAConformanceOwesItsOriginConditions(string form, string declarations, string inputs, string body, string use, string slots = "")
     {
         foreach (var given in new[] { false, true })
@@ -850,4 +872,46 @@ public class ConformanceConditionTest
             OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd use(h)", null);
         }
     }
+
+    // SPEC 3.5, 13.4, 7.3, 15.1.6 (the owner's O-828: "an operation that needs no proof of the conditional Copy"): a Move, a borrow, an inspection and
+    // a Copy of another part owe nothing, nor does the declaration of a holder.
+    [Theory]
+    [InlineData("    let c = s@move\n    return c.n\n")]
+    [InlineData("    let c = s@ref\n    let d = c\n    return d.peek()\n")]
+    [InlineData("    let c = func [s@move] () -> i32 => s.n\n    return c()\n")]
+    [InlineData("    let c = s.v\n    let d = s.v\n    return s.n\n")]
+    public void WhatNeedsNoCopyOwesNothing(string body)
+        => OriginRelationDiagnosticTest.AssertRecords(body, $"{S}{Ky}{Hd}func k(p: ref/i32, q: ref/i32, {OnKy}) -> i32\n    origin t.a == p\n    origin t.b == q\n{body}", string.Empty, null);
+
+    // SPEC 8.5.2, 15.6.1, 15.6.4 step 3 "read before their projections are resolved" (PLAN G2242; `g2242/c3/p/d*`, `c2/r3/review/p/{c10,j12}-prhid-*`):
+    // a projection whose binding names no Origin of its subject (`It` is i32) is a use of the conformance in the contract that writes it. The
+    // definition assumes `u outlives v` (it returns x at v), and each use owes it.
+    [Theory]
+    [InlineData("a parameter", "func f(w: (Zi{t}).(Srt).It, " + Uv, "f(1, x, y)")]
+    [InlineData("an input of a nested signature", "func f(g: ((Zi{t}).(Srt).It) -> i32, " + Uv, "f(func [] (w: i32) -> i32 => w, x, y)")]
+    [InlineData("a where clause", "func f<T>(w: T, x: ref/i32 during u, y: ref/i32 during v) -> ref/i32 during v\n    T is (Zi{t}).(Srt).It\n    origin t.p == u\n    origin t.q == v\n    return x\n", "f(1, x, y)")]
+    [InlineData("a result", "func f(x: ref/i32 during u, y: ref/i32 during v) -> ((Zi{t}).(Srt).It, ref/i32 during v)\n    origin t.p == u\n    origin t.q == v\n    return (1, x)\n", "f(x, y).1")]
+    [InlineData("a Field", "struct Hp {a, b}\n    public let w: (Zi{t}).(Srt).It\n        origin t.p == a\n        origin t.q == b\n    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\nfunc f(h: Option<Hp{t}>, x: ref/i32 during u, y: ref/i32 during v) -> ref/i32 during v\n    origin t.a == u\n    origin t.b == v\n    return x\n", "f(.None, x, y)")]
+    [InlineData("a binding", "contract Oc\n    associate Ob\nstruct Bn {a, b}\n    Self is Oc\n    associate Oc.Ob is (Zi{t}).(Srt).It\n        origin t.p == a\n        origin t.q == b\n    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\nstruct Nd<T>\n    T is Oc\n    public let v: Option<T>\nfunc f(h: Option<Nd<Bn{t}>>, x: ref/i32 during u, y: ref/i32 during v) -> ref/i32 during v\n    origin t.a == u\n    origin t.b == v\n    return x\n", "f(.None, x, y)")]
+    [InlineData("a getter's result", "struct Cp {a, b}\n    public let x: Option<ref/i32 during a>\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = .Some(x)\n        self.y = y\n    public computed c: ((Zi{t}).(Srt).It, ref/i32 during b)\n        origin t.p == a\n        origin t.q == b\n        get() -> (i32, ref/i32 during b) => (1, self.y)\n", "Cp.init(x, y).c.1", "Cp.init(x, y)")]
+    [InlineData("the subject's own formation", "struct Nx<T>\n    T is Srt\n    Self is Srt\n    associate Srt.It is i32\n    associate Srt.Jt is i32\n    public let v: Option<T>\nfunc f(w: Nx<Zi{t}>.(Srt).It, " + Uv, "f(1, x, y)")]
+    public void AWrittenProjectionIsAUseOfItsConformance(string form, string declarations, string call, string owed = "")
+    {
+        foreach (var given in new[] { string.Empty, "    origin p outlives q\n" })
+        {
+            OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", $"{Zi}{declarations}func esc(x: ref/i32 during p, y: ref/i32 during q) -> ref/i32 during q\n{given}    return {call}\n", given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd " + (owed.Length == 0 ? call : owed), null);
+        }
+
+        // SPEC 15.6.4 step 3, 10.8: an Origin of the callee's own signature takes the condition as a bound, so v is the meet of p and q here; the
+        // Origins of a getter's receiver are the construction's, which that call has fixed.
+        var records = owed.Length == 0 ? string.Empty : "UnprovenOriginRelation_Kd " + owed;
+        OriginRelationDiagnosticTest.AssertRecords(form, $"{Zi}{declarations}func esc(x: ref/i32 during p, y: ref/i32 during q) -> i32\n    let r = {call}\n    return r@follow\n", records, null);
+    }
+
+    // SPEC 15.3.4: a nested signature's result is a Type of the declaration that contains it, which proves what its projection uses.
+    [Theory]
+    [InlineData("", "UnprovenOriginRelation_Kd (Zi{t}).(Srt).It")]
+    [InlineData("    origin u outlives v\n", "")]
+    public void AProjectionInANestedResultIsProvenWhereItIsWritten(string given, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(given, $"{Zi}func f(g: (i32) -> (Zi{{t}}).(Srt).It, x: ref/i32 during u, y: ref/i32 during v) -> i32\n    origin t.p == u\n    origin t.q == v\n{given}    return 0\n", records, null);
 }

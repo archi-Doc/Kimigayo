@@ -732,6 +732,18 @@ public sealed partial class Binding
             }
         }
 
+        // SPEC 15.6.4 step 3, 10.8 (O-831 (B); PLAN G2242): a conformance's condition that a written projection uses (StateProjections), which no part
+        // of the resolved signature shows, shortens the callee's own Origins and never fails the solve; one on a Type argument's bounds none.
+        foreach (var relation in declaration.FormationEvidence)
+        {
+            var (longer, shorter) = (Project(relation.Longer), Project(relation.Shorter));
+            if (!HoldsOwnedAtom(longer) && !HoldsOwnedAtom(shorter))
+            {
+                inference.Source = (0, relation.Syntax, relation.Equality);
+                this.BoundOrigins(inference, (longer, false, shorter, false), result: false, relation.Condition);
+            }
+        }
+
         inference.Source = default;
 
         BoundOrigin Project(BoundOrigin origin) => declaringType?.Symbol is { } owner ?
