@@ -487,6 +487,17 @@ public sealed partial class RetentionTest
     public void AConjunctionPairKeepsNoBorrowFormedThroughASharedLayer(string w, string expected)
         => Assert.Equal([expected], Calls(Bind(Bu + $"func f<W, X>(w: W, o: uniq/X) => ()\nfunc g(w: {w}, o: uniq/(uniq/i32 during q)) => f(w, o)\n"), "f"));
 
+    // SPEC 15.6.4, 5.2.2 (PLAN G2594): a relation that only the call's solved Origins decide (a pair) asks for what the Types show: a borrow formed in
+    // storage that no Type shows is kept where the contract states that its position lies within the borrow of the holder, so `same`, whose Type
+    // parameter is the holder's borrow, keeps nothing of that borrow in the holder, as its written twin does. Fail-first: the first row's store had
+    // `if {0 Value: p > a}`.
+    [Theory]
+    [InlineData("func f<X>(x: X) -> X => x@move\n", "uniq/(Vl during a) during p", "result {0 Value}, store 0: own {0 Content}, reached {}")]
+    [InlineData("func f(x: uniq/(Vl during a) during p) -> uniq/(Vl during a) during p => x@move\n", "uniq/(Vl during a) during p", "result {0 Value}, store 0: own {0 Content}, reached {}")]
+    [InlineData("func f(x: uniq/(Vl during a) during a) -> uniq/(Vl during a) during a => x@move\n", "uniq/(Vl during a) during a", "result {0 Value}, store 0: own {0 Value}, reached {}")] // one Origin, stated
+    public void APairAsksForWhatTheTypesShow(string callee, string input, string expected)
+        => Assert.Equal([expected], Calls(Bind(SharedLayer + Lenders + LoanHolders + callee + $"func g(w: {input}) => _ = f(w@move)\n"), "f"));
+
     // A part Binding did not bind holds any (DECISIONS BU-36), past a shared layer too.
     [Fact]
     public void AnUnboundPartMayLendToAnExclusivePosition()
