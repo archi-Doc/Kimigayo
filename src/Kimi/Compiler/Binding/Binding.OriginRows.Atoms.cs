@@ -204,8 +204,7 @@ public sealed partial class Binding
     // An atom's index in the slice's table, classed and given its part on its first appearance, as the unit of part `unit` names it (a
     // row's, or for an atom MIR reads its own); a class no precedence row gives, or a Dependent one, is a broken contract (BrokenContract),
     // checked before the atom is stored; in an incomplete compilation an atom no row classes rests on a Binding failure and is Dependent.
-    // An owned atom, a projection's included, is classed as any declaration's atom (O-757 C1; a row over a projection's atom that
-    // RelateProjections consumes never reaches a view).
+    // An owned atom, a projection's included, is classed as any declaration's atom (O-757 C1).
     private int InternAtom(OriginRowSet slice, BoundOrigin atom, Koto site, byte unit)
     {
         atom = this.CompletedOrigin(atom); // R7-O2 O2-F: a deferred slot's atom Final proved enters the view as its completion.

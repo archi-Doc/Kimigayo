@@ -478,6 +478,11 @@ public sealed partial class Binding
     // graph and A5 judge case by case (rule B). Each caller passes the case its judgment holds; none chooses one.
     internal BoundOrigin RegionValueAtUse(BoundOrigin origin, Koto use, BorrowPattern least)
     {
+        if (this.regionValues != 0 && origin.Projection is { } projection)
+        {
+            return this.ProjectionAtom(this.RegionValuesAt(projection, use)); // SPEC 8.2.3 (PLAN G2414): the atom of the projection as it is read there.
+        }
+
         if (this.regionValues == 0 || origin.Kind is not (OriginKind.Inference or OriginKind.Intersection))
         {
             return origin;

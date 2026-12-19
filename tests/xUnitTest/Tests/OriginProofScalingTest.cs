@@ -1103,8 +1103,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.2.3 (PLAN G2264, its design section 8): a chain of n nested projections `P.(C<ref/i32 during y>).N` ... `.N` below a layer, in
-    // an input, in the result, in a `var` whose omitted layer Origin is a region, whose row is replaced by its parts' rows level by level
-    // (RetainParts), and at a call whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct
+    // an input, in the result, in a `var` whose omitted layer Origin is a region, whose row keeps the atom whole (PLAN G2422), and at a call
+    // whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct
     // projection (OwnedOrigin's one atom per abstract Type, O-757 C1: the projection atoms interned at the program's binders), beside a
     // constant of the callee's own (8, 16, 32); the well-formed parts the same at every size, as a projection is its atom alone and no
     // level's parts are asked (O-757 C1; one per level before); and the rows the same at every size (a level's parts are rows already
