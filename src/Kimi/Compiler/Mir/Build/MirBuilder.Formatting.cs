@@ -406,7 +406,7 @@ internal sealed partial class MirBuilder
             return MirOperand.Move(secured);
         }
 
-        return expected is { Semantics: SemanticsKind.Ref } ? this.Temporary(expected, this.Ref(secured, expected, input: true), node)
+        return expected is { Semantics: SemanticsKind.Ref } ? this.Temporary(expected, this.Ref(secured, expected, input: true, node), node)
             : this.Reborrowed(secured, this.body.TypeOf(secured), expected, input: true, node, into: null);
     }
 }
