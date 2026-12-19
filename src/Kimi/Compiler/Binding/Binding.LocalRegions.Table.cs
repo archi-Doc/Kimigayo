@@ -40,9 +40,9 @@ namespace Kimi.Compiler;
 // to a range of floorBlocks, the reading and the meet), StrongestEnd's rows (strongestRows: (region, borrows) to (End, Read)), the
 // kept walk (Chains: endIndex, endSets, keptEnds), Binders' rows (binderRows, T6: region to its Binders), the body-time entries of the
 // reading-cycle partition (cycleWalk; RS-4b R1), the kept outlives variables (outlivesKept), ValueIn's reads
-// (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased) and the exclusion's
+// (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased), the published
 // positions' reads (positionValues: PositionValue's answer per origin, body, variance and weakest cases; publishedRows: PublishedEnd's per
-// region of a body and case), the exclusion's
+// region of a body and case) and the exclusion's
 // check (leftRows: (member, borrows) to whether the member's case variable there leaves out a bound recorded on the member; written by
 // LeavesOut alone, for every member of the set at its run's key; the predicate's answer over the rows, which no candidate's formation
 // writes and no candidate reads; PLAN G2420). A solver call's
@@ -53,9 +53,8 @@ namespace Kimi.Compiler;
 // and every write of every row. The key (RegionTableKey) is the region graph's version, the published values and the completed defaults (the
 // rows store completed Origins); once no body is being bound nothing else that a row reads changes. While a body is being bound it is also
 // that body (RegionBounded), the Origin state's version (the premises) and regionSteps, which moves at each other change of what a row
-// reads: a node bound (its Type, its failure), a region's fixing, a waiting region, a close's start and end and each visit of it. So a key that
-// comes again is a new one, and the steps may move too often, never too seldom. KeepTable is the one clear point; DEBUG recomputes each hit
-// (Recomputes). A row is written only under the key its read began at: each read (a run, a range of case sets,
+// reads: a node bound (its Type, its failure), a region's positions or its fixing, a waiting region, a close's start and end and each visit
+// of it. It may move too often, never too seldom. KeepTable is the one clear point; DEBUG recomputes each hit (Recomputes). A row is written only under the key its read began at: each read (a run, a range of case sets,
 // a floor) takes tableAt at its start, after its KeepTable where it has one (a range UpperEntries or FixWaiting opens takes the current
 // tableAt, which is the current key or none), and writes only where the table holds at that same key (TableHolds and tableAt unchanged).
 // Invariants: a row is written once per key and never changed; a row's value does not depend on which read filled it (no read cuts a ring
@@ -557,8 +556,8 @@ public sealed partial class Binding
 
     // The key of the table's rows (Validity, above): the region graph's version, the published values and the completed defaults; while a
     // body is being bound also that body, the Origin state's version and the steps that change what a row reads and move none of these
-    // (regionSteps: a node bound, AfterNode; a region fixed or waiting, PublishRegionValue, FixAtCall, AddPendingMember; a close's start and
-    // end and each change of a variable's visit, WaitsAt).
+    // (regionSteps: a node bound, BindAndAdaptNode; a region's positions, JoinRow; a region fixed or waiting, PublishRegionValue, FixAtCall,
+    // AddPendingMember; a close's start and end, ClosePending, and each change of a variable's visit there, WaitsAt).
     private readonly record struct RegionTableKey(int Version, int Values, int Defaults, ExecutableBody Body, int State, int Steps);
 
     // A floor (RegionTable.Floor): its entries, valid until the key moves, the reading of the request's least case and the floor's meet.

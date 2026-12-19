@@ -4200,6 +4200,7 @@ public sealed partial class Binding
         {
             EnsureWritable(region);
             region.Row = joined;
+            this.regionSteps++;
         }
     }
 
