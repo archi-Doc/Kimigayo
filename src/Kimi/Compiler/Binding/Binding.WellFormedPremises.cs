@@ -195,8 +195,9 @@ public sealed partial class Binding
 
         internal readonly Koto? Definition => this.definition;
 
-        // SPEC 15.6.1, 15.6.4 step 3: the walk read for the Types it meets in place of their relations: each part above the layers, but one that
-        // is the argument part beside it, whose formation was owed where the argument's Type was formed.
+        // SPEC 15.6.1, 15.6.4 step 3: the walk read for the Types it meets in place of their relations: each part but one of a
+        // held Function Type's signature, whose inputs are that signature's premises and whose result is judged where it occurs (15.3.4), and
+        // one that is the argument part beside it, whose formation was owed where the argument's Type was formed.
         internal readonly FormedParts Parts => new(this);
 
         // Whether the argument's Type is the evidence itself (a call's bounds, a body's inferred Type), not a Type the use's fit relates:
@@ -243,7 +244,7 @@ public sealed partial class Binding
                 {
                     this.EnterComponent(ref frame, step - 1);
                 }
-                else if (!ReferenceEquals(frame.Type, frame.Argument))
+                else if (!ReferenceEquals(frame.Type, frame.Argument) && !frame.Signature)
                 {
                     part = frame.Type;
                     return true;

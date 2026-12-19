@@ -293,17 +293,20 @@ public class ConformanceConditionTest
         }
     }
 
-    // SPEC 15.3.5 "computed once per declaration": a use of the last of n holders reads the one condition that each of them hands on once, and
-    // a use of a holder of n Types reads each of theirs once (EvidencePathWork), whatever the order of the declarations.
+    // SPEC 15.3.5 "computed once per declaration ..., never by expanding instantiations": the publication reads each conformance that a
+    // formation uses once a sweep (EvidencePathWork), in as many sweeps for 8 holders as for 32, whatever the order of the declarations, and a
+    // use of the last reads the one relation that each hands on; so does a chain whose every holder stores the next at two Type arguments,
+    // which reaches 2^n instances (`g2242/c2/scale/dag`).
     [Fact]
-    public void AFormationHoldsEachAtomOnce()
+    public void AFormationPublishesEachConditionOnce()
     {
         foreach (var n in new[] { 8, 32 })
         {
             string[] chain = [Fl.Replace("Fl ", "H0 ", StringComparison.Ordinal), .. Enumerable.Range(1, n).Select(static i => $"struct H{i} {{c, d}}\n    public let g: Option<H{i - 1}{{h}}>\n        origin h.c == c\n        origin h.d == d\n")];
-            Assert.Equal(1, Work(string.Concat(chain), $"H{n}"));
-            Assert.Equal(1, Work(string.Concat(chain.Reverse()), $"H{n}"));
-            Assert.Equal(n, Work("struct Wd {c, d}\n" + string.Concat(Enumerable.Range(0, n).Select(static i => $"    public let f{i}: Option<Box<St<[{i + 1} of i32]>{{v{i}}}>>\n        origin v{i}.a == c\n        origin v{i}.b == d\n")), "Wd"));
+            Assert.Equal(4, Work(string.Concat(chain), $"H{n}")); // Two sweeps of H0's and Qh's.
+            Assert.Equal(6, Work(string.Concat(chain.Reverse()), $"H{n}"));
+            Assert.Equal((2 * n) + 2, Work("struct Wd {c, d}\n" + string.Concat(Enumerable.Range(0, n).Select(static i => $"    public let f{i}: Option<Box<St<[{i + 1} of i32]>{{v{i}}}>>\n        origin v{i}.a == c\n        origin v{i}.b == d\n")), "Wd"));
+            Assert.Equal(2, Work(string.Concat(Enumerable.Range(1, n).Select(static i => $"struct T{i}<T> {{c, d}}\n" + string.Concat(new[] { "Option<T>", "(T, T)" }.Select((x, k) => $"    public let g{k}: Option<{(i == 1 ? "Qh" : $"T{i - 1}")}<{x}>{{h{k}}}>\n        origin h{k}.c == c\n        origin h{k}.d == d\n")))), $"T{n}<i32>"));
         }
 
         static int Work(string declarations, string type)
@@ -312,6 +315,23 @@ public class ConformanceConditionTest
             Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.EvidencePathWork;
         }
+    }
+
+    // SPEC 8.6.1 "A declaration that publishes these obligations publishes their conjunction", 8.9.2 (O-829 (D), gap 1; `g2242/c2/p/tp-*`): a
+    // formation that uses a conformance of two paths publishes what its own premises leave of both, or nothing where one has nothing left, and
+    // no use chooses again; the same Type judged at the use itself needs one path alone.
+    [Theory]
+    [InlineData("D{u}", "", "p outlives q", "UnprovenOriginRelation_Kd Option<D{u}>")]
+    [InlineData("D{u}", "", "q outlives p", "UnprovenOriginRelation_Kd Option<D{u}>")]
+    [InlineData("D{u}", "", "p == q", "")]
+    [InlineData("D{u}", "    origin c outlives d\n", "p outlives q", "")]
+    [InlineData("Bp<Op<Tw{u}>>", "", "p outlives q", "")]
+    public void AFormationFixesTheConditionsOfSeveralPaths(string type, string clause, string given, string records)
+    {
+        var (longer, shorter) = type == "D{u}" ? ("c", "d") : ("a", "b");
+        var source = "contract A1\n    associate X1\ncontract A2\n    associate X2\nstruct Tw {a, b}\n    Self is A1\n    associate A1.X1 is Option<ref/(ref/i32 during a) during b>\n    Self is A2\n    associate A2.X2 is Option<ref/(ref/i32 during b) during a>\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\ncontract P\ncontract P1: P\ncontract P2: P\nstruct Op<T>\n    Self is P1 when T is A1\n    Self is P2 when T is A2\n    public let v: Option<T>\nstruct Bp<T>\n    T is P\n    public let v: Option<T>\n" +
+            $"struct D {{c, d}}\n{clause}    public let f: Option<Bp<Op<Tw{{v}}>>>\n        origin v.a == c\n        origin v.b == d\nfunc k(p: ref/i32, q: ref/i32) -> i32\n    origin {given}\n    let w: Option<{type}> = .None\n        origin u.{longer} == p\n        origin u.{shorter} == q\n    return 0\n";
+        OriginRelationDiagnosticTest.AssertRecords($"{type} {clause} {given}", source, records, null);
     }
 
     // SPEC 15.3.5 "computed once per declaration ..., never by expanding instantiations. Each is the least fixed point", 8.3.3: a formation that
@@ -353,6 +373,20 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 15.6.4 step 3, 10.8, 15.6.1 (M's ruling `g2242/c2/m-ruling-step3.md`, 12-19; `form-sig-call`, `sigcall-nl`, `res`, `deflt`, `resfl`,
+    // `ctor-own`, `case-own`, `slotbox`): an Origin of the callee's own signature takes a conformance's conditions as bounds, so with p and q
+    // unrelated h's Origin of q is their meet; a Type argument of the call is solved without them and checked.
+    [Theory]
+    [InlineData("an input", "func h(w: Option<Box<S{t}>>, p: ref/i32, q: ref/i32) -> i32\n    origin t.a == p\n    origin t.b == q\n    return 0\n", "h(.None, p, q)", "")]
+    [InlineData("a default", "func h(p: ref/i32, q: ref/i32, w: Option<Box<S{t}>> = .None) -> i32\n    origin t.a == p\n    origin t.b == q\n    return 0\n", "h(p, q)", "")]
+    [InlineData("a result", "func h(p: ref/i32, q: ref/i32) -> Option<Box<S{t}>>\n    origin t.a == p\n    origin t.b == q\n    return .None\n", "h(p, q)", "")]
+    [InlineData("a result's Field", Fl + "func h(p: ref/i32, q: ref/i32) -> Option<Fl{t}>\n    origin t.c == p\n    origin t.d == q\n    return .None\n", "h(p, q)", "")]
+    [InlineData("a construction", "struct Dc {c, d}\n    public let r: ref/i32 during c\n    public let s: ref/i32 during d\n    public let f: Option<Box<S{v}>>\n        origin v.a == c\n        origin v.b == d\n    public init(r: ref/i32 during c, s: ref/i32 during d)\n        self.r = r\n        self.s = s\n        self.f = .None\n", "Dc.init(p, q)", "")]
+    [InlineData("a Case", "enum En {c, d}\n    Two(ref/i32 during c, ref/i32 during d)\n    Bx(Option<Box<S{v}>>)\n        origin v.a == c\n        origin v.b == d\n", "En.Two(p, q)", "")]
+    [InlineData("a Type argument of the call", "func h<T>(s: ref/T, w: Option<Box<T>>) -> i32\n    T is K\n    return 0\n", "h(s, .None)", "UnprovenOriginRelation_Kd .None; UnprovenOriginRelation_Kd h(s, .None)")] // Box<T>'s formation at the argument, T's Constraint at the call
+    public void ACalleesOwnOriginsTakeTheConditionsAsBounds(string form, string callee, string call, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, $"{S}{Bx}{callee}func k(p: ref/i32, q: ref/i32, s: ref/S{{u}}) -> i32\n    origin u.a == p\n    origin u.b == q\n    let w = {call}\n    return 0\n", records, null);
+
     // SPEC 8.6.1 "also publishes the substituted Origin conditions of every other conformance that its verification uses as evidence": the
     // conformances that a binding's or the bound reference's Types use (`g2242/p/cyc-two`, `g2242/c2/p/confarg`).
     [Theory]
@@ -385,6 +419,7 @@ public class ConformanceConditionTest
     [InlineData("where-and-v", "", "", "    return 0\ncontract Mr\n    func r(self: ref/Self) -> i32\nfunc bk<W>(x: ref/W, p: ref/i32, q: ref/i32) -> i32\n    W is Mr and Hold<Box<S{t}>>\n    origin t.a == p\n    origin t.b == q\n    return 0\n", "")]
     [InlineData("fldread-v", "", "", "    let y = w.f@ref\n    match w.f@ref\n        .Some(let x) => return 1\n        .None => return 0\n", "")]
     [InlineData("pass-v", "", "", "    let y = w\n    return h(p, q, y)\nfunc h(p: ref/i32, q: ref/i32, w: ref/Fl{u}) -> i32\n    origin u.c == p\n    origin u.d == q\n    return 0\n", "")]
+    [InlineData("layfn-v", "    public let g: Option<ref/((Option<Box<S{z}>>) -> i32) during d>\n        origin z.a == d\n        origin z.b == c\n", "", "    let y: Option<Fl{v}> = .None\n        origin v.c == static\n        origin v.d == q\n    return 0\n", "")]
     [InlineData("fnres-i", "    public let g: () -> Option<Box<S{z}>>\n        origin z.a == c\n        origin z.b == d\n", "", "    return 0\n", "UnprovenOriginRelation_Kd Option<Box<S{z}>>")]
     public void WhatADefinitionAssumesOwesNothing(string form, string head, string members, string body, string records)
     {
@@ -394,10 +429,13 @@ public class ConformanceConditionTest
 
     // SPEC 8.6.1, 11.6 (PLAN G2242, G2426): an inferred stored Property's initializer binds with its header, which the publication's own
     // inputs may demand, so before the pass publishes its conformances' conditions; what it owes is owed at the publication, as in any body
-    // (`g2242/c2/p/sp-fld-i`, I, accepted on dev 4bb46f279; `sp-fld-v`, V; labelled before their cells).
+    // (`g2242/c2/p/sp-fld-i`, I, accepted on dev 4bb46f279; `sp-fld-v`, V; labelled before their cells), by a call's Constraint or by the
+    // formation of a Type that it writes (`hold-fl-i`, `hold-fl-v`).
     [Theory]
     [InlineData("sp-fld-i", "p", "UnprovenOriginRelation_Kd A.tag<S during p>()")]
     [InlineData("sp-fld-v", "static", "")]
-    public void AnInferredPropertysInitializerOwesTheConditionsItUses(string form, string origin, string records)
-        => OriginRelationDiagnosticTest.AssertRecords(form, "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct S {a}\n    Self is K\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during static>\n        return .None\ngroup A\n    public func tag<T>() -> i32\n        T is K\n        return 0\nstruct H {p}\n    public let r: ref/i32 during p\n    public let n = A.tag<S during " + origin + ">()\n    public init(r: ref/i32 during p) => self.r = r\n", records, null);
+    [InlineData("hold-fl-i", "p", "UnprovenOriginRelation_Kd Hl during p", "Hl")]
+    [InlineData("hold-fl-v", "static", "", "Hl")]
+    public void AnInferredPropertysInitializerOwesTheConditionsItUses(string form, string origin, string records, string type = "S")
+        => OriginRelationDiagnosticTest.AssertRecords(form, "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct S {a}\n    Self is K\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during static>\n        return .None\nstruct Hl {c}\n    public let f: Option<Box<S during c>>\n" + Bx + "group A\n    public func tag<T>() -> i32\n" + (type == "S" ? "        T is K\n" : string.Empty) + "        return 0\nstruct H {p}\n    public let r: ref/i32 during p\n    public let n = A.tag<" + type + " during " + origin + ">()\n    public init(r: ref/i32 during p) => self.r = r\n", records, null);
 }

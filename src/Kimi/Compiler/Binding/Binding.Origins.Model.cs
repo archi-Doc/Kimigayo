@@ -602,8 +602,8 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 // - Outputs: `Resolves`, `Substitution`, `Substitutions` and `SubstitutionPairs` (ResolveOrigin follows them; a function's inherited
 //   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`;
 //   `Set`; a struct's or enum's `FormationRows`, the rows of its stored Types, its base included, the declaration judge publishes
-//   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)), and its `FormationEvidence`, the conformance atoms that their
-//   formation uses (SPEC 15.6.1; PLAN G2242). Each is the state as the formation left it, with no judgment.
+//   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)), and its `FormationEvidence`, the conditions of the conformances
+//   that their formation uses, a function's those of its signature's Types (SPEC 15.6.1; PublishEvidence; PLAN G2242). Each is the state as the formation left it, with no judgment.
 // - A failed clause's answers (SPEC 15.3.3, 23.1.2; H11b-0 B1): a clause that does not bind fails itself, never its owner or the
 //   declaration's other clauses. A failed clause's bound Origins (the formation's FailedClauses)
 //   are no premise or obligation anywhere and name only the slots it leaves Unbound (RestsOnFailedClause). Every other
@@ -625,7 +625,7 @@ public sealed partial class Binding
         private readonly List<PendingOriginSlot> pending = new(2);
         private readonly List<OriginRelation> relations = new(2);
         private List<OriginRelation>? formation;
-        private List<FormationAtom>? evidence;
+        private List<OriginRelation>? evidence;
         private bool published;
         private BindingScope? scope;
 
@@ -676,9 +676,11 @@ public sealed partial class Binding
         // owner and before the declaration judge publishes it.
         internal ReadOnlySpan<OriginRelation> FormationRows => CollectionsMarshal.AsSpan(this.formation);
 
-        // SPEC 15.3.2, 15.6.1 (PLAN G2242): the conformance atoms that the formation of its stored Types uses as evidence, beside its rows:
-        // owed where the Type is formed (Binding.OweFormation), never assumed.
-        internal ReadOnlySpan<FormationAtom> FormationEvidence => CollectionsMarshal.AsSpan(this.evidence);
+        // SPEC 15.3.2, 15.6.1, 8.6.1 (PLAN G2242): the Origin conditions of the conformances that the formation of its stored Types uses as
+        // evidence, in its own terms as its rows are (Binding.PublishEvidence, their one writer): owed where the Type is formed
+        // (Binding.OweFormation), never a premise, and a bound of a construction's own Origins alone. A function's, those of its signature's Types,
+        // bounds its own Origins at a call (Binding.CollectDeclaredRelations; SPEC 15.6.4 step 3).
+        internal ReadOnlySpan<OriginRelation> FormationEvidence => CollectionsMarshal.AsSpan(this.evidence);
 
         // Whether the declaration judge published its formation (PublishFormations ended, its one writer; false for every other owner):
         // before it the formation is no premise (rule W, DECISIONS R7-M422), which its two premise readers test (ExtractOriginPremises' own
@@ -732,7 +734,7 @@ public sealed partial class Binding
 
             internal List<OriginRelation> FormationRows => declaration.formation ??= new(2);
 
-            internal List<FormationAtom> FormationEvidence => declaration.evidence ??= new(2);
+            internal List<OriginRelation> FormationEvidence => declaration.evidence ??= new(2);
 
             internal ref bool Published => ref declaration.published;
         }
@@ -749,31 +751,4 @@ public sealed partial class Binding
     // A clause (Syntax its OriginRelationKoto, every case) or a formation row (Syntax the stored Type's layer node, Condition its Semantics
     // cases in its declaration's pair binders, SPEC 15.6.5).
     internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default);
-
-    // An evidence atom of a formation (FormationEvidence), in its owner's terms, or of a Type at an occurrence (Binding.FormationAtoms): a
-    // Constraint of the Type itself, or, with `From`, the atom of the Type's own formation that it instantiates (SPEC 15.3.2).
-    internal readonly record struct FormationAtom(BoundConstraint Atom, FormationPlace? From);
-
-    // The place of an atom in `Holder`'s FormationEvidence, which only grows during a pass.
-    internal readonly record struct FormationPlace(OriginDeclaration Holder, int At)
-    {
-        // SPEC 15.3.5, 8.3.3: whether `atom`, an instance of the atom here, enters `owner`'s formation again where it entered twice before,
-        // taller each time: a formation that its own occurrence grows (`S<(T, T)>` stored in S<T>), which rests there, since a fixed point
-        // never expands instantiations. One whose heights stop growing ends by itself: a formation holds each atom once.
-        internal bool Grows(BoundConstraint atom, OriginDeclaration owner)
-        {
-            var (height, entries) = (Height(atom), 0);
-            for (FormationPlace? place = this; place is var (holder, at); place = holder.FormationEvidence[at].From)
-            {
-                if (ReferenceEquals(holder, owner) && Height(holder.FormationEvidence[at].Atom) is var held && held < height)
-                {
-                    (height, entries) = (held, entries + 1);
-                }
-            }
-
-            return entries > 1;
-
-            static int Height(BoundConstraint atom) => Math.Max(atom.Subject!.Height, atom.Contract!.Type?.Height ?? 0);
-        }
-    }
 }

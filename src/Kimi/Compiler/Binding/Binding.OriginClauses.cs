@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -17,8 +16,8 @@ namespace Kimi.Compiler;
 //   through R4-M118's chain rule for a row with an Unbound end (Binding.OriginClauses.Chains.cs; DECISIONS BU-62).
 // - Inputs: the completed Origin declarations, the pass's obligations, the pass's nodes with their FormedTypes rows' frames, and the proof
 //   and relation judge (Binding.OriginProof.cs, JudgeDeclarationPosition).
-// - Outputs: a struct's or enum's formation (OriginDeclaration.FormationRows and FormationEvidence, its one writer), its where clauses'
-//   Types included: a declaration's where clause writes Types whose well-formedness is part of its public well-formedness (SPEC 15.3.3, 15.3.7, 8.15.1;
+// - Outputs: a struct's or enum's formation (OriginDeclaration.FormationRows, its one writer), its where clauses' Types included: a
+//   declaration's where clause writes Types whose well-formedness is part of its public well-formedness (SPEC 15.3.3, 15.3.7, 8.15.1;
 //   owner O-789 (P)), a function's premises beside its signature Types (ExtractOriginPremises), Origin relation records (RecordOrigin;
 //   a declaration row's and a chain's through PublishCallRelations), a row with an
 //   Unbound end resting on its atom's failed cause (UnboundCause; rule W, no failure), or the located Unsupported limit where the atom
@@ -297,7 +296,7 @@ public sealed partial class Binding
 
     // The Origin declaration that carries `owner`'s formation: a struct or enum with no clause and no Origin set has none yet
     // (PrepareOriginDeclarations), so it is made and completed empty by the formation's own steps, as BindTypeOriginContracts does.
-    private OriginDeclaration.Formation FormationDeclaration(Koto owner)
+    private OriginDeclaration FormationDeclaration(Koto owner)
     {
         var declaration = this.OriginDeclarationFor(owner);
         if (!declaration.Completed)
@@ -313,24 +312,17 @@ public sealed partial class Binding
             }
         }
 
-        return declaration.Forming;
+        return declaration;
     }
 
     // Moves each declaration row of a formation root (FormationOwner) whose ends are declaration atoms, neither Unbound, and that is its
     // owner's formation row (FormationRow) from the obligations into the owner's formation, unless the premises at its use entail it (the
     // owner's public premises, R1: its clauses and its containers', never a formation not yet published, rule W). Its Syntax is the clause
     // it substitutes, else its layer, the related location of a use's record. A compiler-managed representation's own rule joins its
-    // formation the same way. So do the conformance atoms that the Types at its roots use (SPEC 15.6.1, 15.3.2, "the substituted Origin
-    // well-formedness conditions that a stored Type itself publishes"): the owes the walk held there (earlyEvidence) leave the hold for its
-    // FormationEvidence, a set, less one that its own occurrence grows (FormationPlace.Grows). Whether a formation grew, by a row or an atom,
-    // since a holder's rows and atoms read its stored Types' formations.
+    // formation the same way.
+    // Whether a formation grew.
     private bool MoveFormationRows()
     {
-        if (this.openSelections != 0)
-        {
-            throw new InvalidOperationException("A formation took its rows and evidence while a selection query was open, whose rollback counts what is held (InternalInvariant; PLAN G2242).");
-        }
-
         var (remaining, grew) = (0, false);
         var session = this.OpenPremiseSession();
         try
@@ -382,26 +374,6 @@ public sealed partial class Binding
         }
 
         this.obligations.RemoveRange(remaining, this.obligations.Count - remaining);
-        remaining = 0;
-        for (var i = 0; i < this.earlyEvidence.Count; i++)
-        {
-            var held = this.earlyEvidence[i];
-            if (FormationOwner(held.Use) is not { } owner)
-            {
-                this.earlyEvidence[remaining++] = held;
-            }
-            else if (!owner.Conformance && held.From?.Grows(held.Constraint, this.OriginDeclarationFor(owner.Declaration)) != true)
-            {
-                var evidence = this.FormationDeclaration(owner.Declaration).FormationEvidence;
-                if (!HoldsAtom(CollectionsMarshal.AsSpan(evidence), held.Constraint))
-                {
-                    evidence.Add(new(held.Constraint, held.From));
-                    grew = true;
-                }
-            }
-        }
-
-        this.earlyEvidence.RemoveRange(remaining, this.earlyEvidence.Count - remaining);
         return grew;
 
         // The row joins `owner`'s formation unless its premises entail it or the formation holds it.
@@ -412,7 +384,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            var rows = this.FormationDeclaration(owner).FormationRows;
+            var rows = this.FormationDeclaration(owner).Forming.FormationRows;
             if (this.Holds(rows, longer, shorter, row))
             {
                 return false;
