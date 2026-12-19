@@ -1056,15 +1056,11 @@ public sealed partial class Binding
     private BoundOrigin? OperandAt(BoundOrigin operand, BorrowPattern borrows)
         => this.SourcesAreValue(operand) ? this.SourcesValue(operand, borrows) : this.Table.At(operand, CaseSet(borrows, BorrowPattern.None));
 
-    // `origin`, a meet that `region` outlives, with each operand as its value in the case (OperandAt), read in turn.
+    // SPEC 15.6.5 ("as one Origin, the regions it names read in turn"): `origin`, a meet that `region` outlives, with each operand followed in the
+    // body as its value in the case (OperandAt), at every level, so that no region with a candidate is left in it. Each Origin is read once, so
+    // the reading ends whatever the values name; one without a value, or that its value names, stays, and `origin` itself where no operand has
+    // one (R7-M447: an unchanged meet forms none).
     private BoundOrigin OperandsAt(BoundOrigin origin, BoundOrigin region, BorrowPattern borrows)
-        => this.ReadInTurn(origin, region.Body, borrows, static (binding, at, operand) => binding.OperandAt(operand, at));
-
-    // SPEC 15.6.5 ("as one Origin, the regions it names read in turn"): `origin`, a meet, with each operand followed in `body` as the value that
-    // `read` gives it with `state`, at every level, so that no region with a candidate is left in it. Each Origin is read once, so the reading ends
-    // whatever the values name; one without a value, or that its value names, stays, and `origin` itself where no operand has one (R7-M447: an
-    // unchanged meet forms none). `read` is static, so no delegate is formed per call.
-    private BoundOrigin ReadInTurn<TState>(BoundOrigin origin, ExecutableBody body, TState state, Func<Binding, TState, BoundOrigin, BoundOrigin?> read)
     {
         var (scratch, meet, changed) = (this.RentRegionScratch(), BoundOrigin.Static, false);
         try
@@ -1073,7 +1069,7 @@ public sealed partial class Binding
             AddAtoms(work, origin);
             for (var i = 0; i < work.Count; i++)
             {
-                if (FollowedIn(work[i], body) && read(this, state, work[i]) is { } value && !HoldsOrigin(value, work[i]))
+                if (FollowedIn(work[i], region.Body) && this.OperandAt(work[i], borrows) is { } value && !HoldsOrigin(value, work[i]))
                 {
                     for (var j = 0; !changed && j < i; j++)
                     {
