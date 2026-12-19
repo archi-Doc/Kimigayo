@@ -202,15 +202,16 @@ public sealed partial class Binding
     // implementation, SPEC 15.6.4) under the Type or Contract reference that declares it (null for a Function value and a destruction, which
     // state none), the relations its own Constraints supply where a call's substitution names it (AddConstraintPremises; SPEC 15.6.4,
     // o757 2c-R: a requirement's, a virtual's), and the relations of its fixed Origins (AddErasedRelations, JoinLent), which make the
-    // premises of `use`, the calling definition, redundant except for its pair layers' admitted cases. The declaring Type's own formation
-    // does not enter: a virtual's comes with its receiver's, and a Contract reference's relates fixed Origins alone, which JoinLent joins.
+    // premises of `scope`, the one its Types are read under (TyCtxt.InstanceScope), redundant except for its pair layers' admitted cases.
+    // The declaring Type's own formation does not enter: a virtual's comes with its receiver's, and a Contract reference's relates fixed
+    // Origins alone, which JoinLent joins.
     // Its implementation is unknown, so any abstract part of its outputs may hold each raw source's own value (rule 3, the owner's
     // reading of SPEC 15.6.4; DECISIONS BU-66).
     // `bounds`: the Function parts its Types hand it (TyCtxt.InstanceParts, Declared null: no declaration states them), whose subjects
     // (TyCtxt.HandedSubjects) begin the computation's; it has no premise walk (HandedSignatures). `cases`: the view's cases its
     // instantiated inputs and result are read in; it has no declared Type, so its kept reading's are [].
     internal CallRetention RetainsErased(
-        Koto use,
+        BindingScope scope,
         ReadOnlySpan<BoundType> inputs,
         BoundType result,
         in ErasedCallee callee,
@@ -228,7 +229,7 @@ public sealed partial class Binding
                 this.DeclareSignature(HirTables.Symbol(declaration), inputs, result); // Read by the atom walk alone (RetentionAtom.Own).
             }
 
-            environment = this.BeginRetention(use, null, inputs, result);
+            environment = this.BeginRetention(scope.Owner, null, inputs, result);
             this.retentionDeclared.Clear();
             this.OwnPremises(environment, null, inputs, result, null);
             this.HandedPremises(environment, callee.Binder, bounds);

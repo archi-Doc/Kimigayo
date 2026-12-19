@@ -96,6 +96,12 @@ public sealed partial class RetentionTest
     internal const string Beyond = Box + "struct X\n    public var t: Option<rc/T>\n    public var f: MISSING\nstruct T\n    public var x: Option<rc/X>\n" +
         "    public var y: " + Box64 + "\nfunc ft(t: uniq/T, p: raw/i32) => ()\nfunc fx(x: uniq/X, p: raw/i32) => ()\n";
 
+    // HandedItem's caller with a T whose Item holds an exclusive reference.
+    private const string HandedItemCaller = "struct W {k, u}\n    origin k outlives u\n    Self is Put<ref/i32 during k>\n    let p: uniq/(ref/i32 during k) during u\n" +
+        "    public init(p: uniq/(ref/i32 during k) during u) => self.p = p@move\n    public func put(self: Self, v: ref/i32 during k) => self.p@follow = v\n" +
+        "struct C<X>\n    Self is I\n    associate Item is X\n    public init() => ()\nfunc go<X>(x: X, b: uniq/i32 during c)\n    X is Put<ref/i32 during c>\n" +
+        "    let o = S<C<X>>.init()\n    o.bad(x@move, b)\nfunc m2(b: uniq/i32 during c, cell: uniq/(ref/i32 during c) during u) => go(W.init(cell), b)\n";
+
     // The holders of G2375's rows: an exclusive layer at a Field (Hd's i64, Hx's Bx) and at a Type argument's Field (Ho).
     private const string Lenders = "struct Hd {b}\n    public var p: uniq/i64 during b\n    public init(p: uniq/i64 during b) => self.p = p\n" +
         "struct Hx {b}\n    public var p: uniq/Bx during b\n    public init(p: uniq/Bx during b) => self.p = p\n" +
@@ -1756,6 +1762,24 @@ public sealed partial class RetentionTest
         Assert.Equal($"result {{0 Content, 1 Value, 2 Value}}, store 1: own {{}}, {every}, store 2: own {{}}, {every}", Show(abstractF));
     }
 
+    // SPEC 8.2.3, 8.15.1, 15.6.4 route 2 (PLAN G2606; class 1): what a call hands its callee is written in the caller's terms, so a clause of
+    // the callee, which speaks of the callee's own T, says nothing of it. bad's `T.Item` may hold an exclusive reference, whatever h's
+    // `T.Item is i32` says of S<B>, so `set` may write v behind x and x keeps the Loan of b; nothing is kept where b is written first.
+    // Fail-before on 5c6d58142: the handed Item's record was read under h's premises and the first row accepted (native 91 for 7).
+    // The last row is the whole valid program, with a T whose Item holds one.
+    [Theory]
+    [InlineData("", "        b@follow = 5\n", "", "ComparisonLoanConflict_Kd b@follow = 5")]
+    [InlineData("        b@follow = 5\n", "", "", "")]
+    [InlineData("        b@follow = 5\n", "", HandedItemCaller, "")]
+    public void AHandedItemIsReadInItsCallersScope(string before, string after, string caller, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records(HandedItem("T.Item is i32", before, after) + caller + "public func main() => ()\n"));
+
+    // The same by h's `T is B`: the call is not accepted (InternalInvariant_Kd), but its record still keeps nothing, since the Item's Types are
+    // formed under h's premise before the record reads them (PLAN G2602, open; then the record is `T.Item is i32`'s, store 1 keeping v).
+    [Fact]
+    public void AHandedItemsTypesAreStillFormedInTheHandingCalleesScope()
+        => Assert.Equal([string.Empty], Calls(Bind(HandedItem("T is B", string.Empty, "        b@follow = 5\n")), "h"));
+
     // SPEC 15.6.4 ("where the result of such a callable, or a part of it, may be an exclusive borrow formed within an input's storage,
     // that storage keeps whatever the body or a handed callable may write there", O-838 (A)), 15.3.5 (PLAN G2304; T3, design 3.1, 3.2):
     // a slot-like erased `at` handed at `uniq/S` lends s's storage through its result's `uniq` layer, so rc's store 2 keeps v (1 Value)
@@ -3247,6 +3271,15 @@ public sealed partial class RetentionTest
             "struct Slot\n    var data: raw/u8\n    public init() => self.data = null\n    public func put(self: uniq/Self, p: raw/u8) => self.data = p\n";
         return MirBorrowsTest.Records(shapes + form + "public func main() => ()\n");
     }
+
+    // S<T>'s bad hands h, at S<B> whose Item is i32 (`clause`, h's own), an Item over its own `T.Item`, which is no i32; `before` and
+    // `after` are bad's lines around the call.
+    private static string HandedItem(string clause, string before, string after)
+        => "contract I\n    associate Item\nstruct B\n    Self is I\n    associate Item is i32\n    public init() => ()\ncontract Put<E>\n    func put(self: Self, v: E)\n" +
+            "struct Wr<X, E>\n    X is Put<E>\n    public init() => ()\n    public func w(x: X, v: E) => x@move.put(v@move)\nstruct S<T>\n    T is I\n    public init() => ()\n" +
+            $"    public func h<V, E, F>(self: ref/Self, x: V, v: E, set: F)\n        {clause}\n        F is Callable<(V, E) -> ()>\n        set(x@move, v@move)\n" +
+            "    public func bad(self: ref/Self, x: T.Item, b: uniq/i32 during c)\n        T.Item is Put<ref/i32 during c>\n        let s = S<B>.init()\n" +
+            $"        let p = Wr<T.Item, ref/i32 during c>.w\n{before}        s.h(x@move, b@follow@ref, p)\n{after}";
 
     private static Compilation Bind(string source)
     {
