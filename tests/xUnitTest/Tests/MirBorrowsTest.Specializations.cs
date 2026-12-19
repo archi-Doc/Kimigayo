@@ -311,6 +311,17 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records(program + "public func main() => ()\n"));
     }
 
+    // A premise that would fix the Container's own slot at the key holds for no open instance of the Container (SPEC 8.13.2): the header is refused
+    // and its body reads no W as the key's Type, so a part that both statements name W is one open part.
+    [Fact]
+    public void ASpecializationsPremiseFixesNoSlotOfItsContainer()
+        => Assert.Equal(
+            "UnprovenConstraint_Kd set<Cu>(self: uniq/Self, o: ref/i32 during q) => self.f = Give.first; TypeMismatch_Kd Give.first",
+            Records(OpenPart + "struct Give\n    public func first(y: ref/i32 during q, w: ref/i32 during q) -> ref/i32 during q => y\n" +
+                "struct Cont<W> {q}\n    public var f: (ref/i32 during q, W) -> W\n    public init(f: (ref/i32 during q, W) -> W) => self.f = f@move\n" +
+                "    public func set<V>(self: uniq/Self, o: ref/i32 during q)\n        V is Lends\n        V.(Lends).X(q) is W\n        ()\n" +
+                "    specialize func set<Cu>(self: uniq/Self, o: ref/i32 during q) => self.f = Give.first\npublic func main() => ()\n"));
+
     // A virtual function that did not bind states no signature: its own records stand alone (no fault, SPEC 23.1.2).
     [Fact]
     public void ASpecializationsObjectWithAnUnboundVirtualKeepsItsRecords()
