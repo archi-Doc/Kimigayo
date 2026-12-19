@@ -53,6 +53,14 @@ public sealed partial class Binding
     private static CallSubstitution SubstitutionOf(FunctionKoto function, CallPlan call)
         => SubstitutionOf(function, call.DeclaringType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins);
 
+    // The substitution of `type`'s own declaration at its occurrence: its Type arguments and its Origins (OccurrenceOrigins, whose one Origin
+    // of a Borrow's `single` holds), no call's.
+    private static CallSubstitution OccurrenceOf(BoundType type, Span<BoundOrigin> single)
+    {
+        var declaration = type.Symbol!.Declaration;
+        return new(declaration, (BoundType[])type.Components, default, OccurrenceOrigins(type, single)) { SlotOwner = declaration };
+    }
+
     // R7-M153: an interned substitution's, the one builder from a Subst (StorageInstance, InstanceLength): its target owns the slots, its
     // Origin binder (an accessor's) the Origins and inputs, and its target's chain (TyCtxt.Chain) numbers the columns past its own.
     private CallSubstitution SubstitutionOf(Subst subst)

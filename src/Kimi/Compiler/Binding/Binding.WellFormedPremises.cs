@@ -24,7 +24,7 @@ namespace Kimi.Compiler;
 // pattern is the Type at the use, in one set of terms), the Type it stands for at the use (the pattern itself or its substitution, never
 // the class form of the use's view: under an identity premise that form has another shape than the pattern; PLAN G2227) and the table
 // that form was read in (ClassForm's `classes`: a selected call's; none where no form was read), the argument's own Type beside it, the
-// subject (WellFormedSubject, with the definition for a result), the use, and the Callable comparison the walk is made in, its solve's
+// subject (WellFormedSubject, with the definition whose signature it is of, if any), the use, and the Callable comparison the walk is made in, its solve's
 // bounds included, whose scope gives a pair layer's cases (RelationScope; default outside one).
 // Output: WellFormedPremise items, a stored relation or a clause; the entries consume them (Binding.ResultPremises.cs): a whole-contract
 // comparison proves each (Prove, Instance), a call's inference bounds by each or drops it again, and a selected call obliges each.
@@ -400,12 +400,20 @@ public sealed partial class Binding
 
         // SPEC 15.6.1, 15.6.4 step 3, 8.6.1 (DECISIONS R7-M460; PLAN G2242): the conditions of the conformances that the part's formation uses as
         // evidence, the last of its Type's clauses (NextClause): what the use owes; for the bounds of a solve what the pattern gives, in the
-        // callee's terms, since a condition on a Type argument's Origins bounds none of its Origins (O-831 (B)). Before the pass publishes them, a
-        // declaration's comparison owes none: a conformance is verified again after the bodies (ValidateConformances).
+        // callee's terms, since a condition on a Type argument's Origins bounds none of its Origins (O-831 (B)). Those of a part that the
+        // definition writes are its clauses (StateEvidence), owed with its others and chosen by no use again; a slot's solution is the use's.
+        // Before the pass publishes them, a declaration's comparison owes none: a conformance is verified again after the bodies
+        // (ValidateConformances).
         private readonly List<OriginRelation>? Evidence(BoundType? pattern, BoundType type)
-            => this.subject == WellFormedSubject.Bounds ? pattern is null ? null : this.binding.GivenEvidence(pattern, this.use)?.FindAll(static x => !HoldsOwnedAtom(x.Longer) && !HoldsOwnedAtom(x.Shorter))
-                : InComparison(this.comparison) && !this.binding.formingBody.IsBody && this.binding.publishesConditions is null ? null
-                : this.binding.OwedEvidence(type, this.use);
+        {
+            if (this.subject == WellFormedSubject.Bounds)
+            {
+                return pattern is null ? null : this.binding.BoundingEvidence(pattern, this.definition ?? this.pairs.Binder, this.use);
+            }
+
+            var (stated, published) = (pattern is not null && this.definition is not null, this.binding.publishesConditions is not null);
+            return (published ? stated : InComparison(this.comparison) && !this.binding.formingBody.IsBody) ? null : this.binding.OwedEvidence(type, this.use, stated);
+        }
 
         // One step of a part above a borrow layer: its Type's next clause, in the pattern part's terms (the same clause of the pattern
         // part; none inside a slot's solution) and the use's, unless a comparison's definition proves it without its result premise, then
@@ -638,11 +646,11 @@ public sealed partial class Binding
         private readonly bool SameAtUse(BoundOrigin a, BoundOrigin b, BorrowPattern condition)
             => ReferenceEquals(this.binding.OriginAtUse(a, this.use, this.comparison, condition), this.binding.OriginAtUse(b, this.use, this.comparison, condition));
 
-        // Whether the result's definition proves the relation, in its own terms, without the rule Result (SPEC 15.6.1: no premise proves
+        // Whether a result's definition proves the relation, in its own terms, without the rule Result (SPEC 15.6.1: no premise proves
         // itself; RR-1 c2 design 5 point 2): its own result premise and an enclosing function's, whose row is then owed at the use inside
         // that function. A Closure's result is no premise: nothing is set aside.
         private readonly bool DefinitionProves(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-            => this.definition is { } definition && this.binding.ProvesOriginOutlives(
+            => this.subject != WellFormedSubject.Input && this.definition is { } definition && this.binding.ProvesOriginOutlives(
                 longer, shorter, definition, this.binding.formingBody, default(CallableInstance), condition, AssumesResult(definition) ? OriginPremiseRules.Of(OriginPremiseRule.Result) : default);
 
         private void Push(in WellFormedFrame frame)

@@ -695,6 +695,7 @@ public sealed partial class Binding
             // (bounds are optional; FormOwnClauses judges it).
             // A conformance's condition bounds the slots as a well-formedness does and fixes none; one on a Type parameter's Origins bounds none
             // (SPEC 15.6.4 step 3, O-831 (B); PLAN G2242).
+            var occurrence = OccurrenceOf(type, [BoundOrigin.Static]);
             var cursor = this.GivenClauses(self, call);
             while (this.NextClause(self, ref cursor, call, out var clause))
             {
@@ -713,10 +714,10 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var (longer, shorter) = (this.OwnedMeet(clause.Longer, type, call), this.OwnedMeet(clause.Shorter, type, call));
+                var (longer, shorter) = (this.OwnedMeet(clause.Longer, occurrence, call), this.OwnedMeet(clause.Shorter, occurrence, call));
                 AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
                 var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.OwnedImage(clause.Longer, type, call, ref slots)) is { } image)
+                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.OwnedImage(clause.Longer, occurrence, call, ref slots)) is { } image)
                 {
                     this.ownerBounds.Add((image, false, shorter, default));
                 }
@@ -737,7 +738,10 @@ public sealed partial class Binding
             {
                 foreach (var relation in declared.Relations)
                 {
-                    AddStaticClause(this.staticClauses, relation.Longer, relation.Shorter, relation.Equality, relation.Syntax);
+                    if (relation.Rule != OriginPremiseRule.Evidence)
+                    {
+                        AddStaticClause(this.staticClauses, relation.Longer, relation.Shorter, relation.Equality, relation.Syntax);
+                    }
                 }
             }
 

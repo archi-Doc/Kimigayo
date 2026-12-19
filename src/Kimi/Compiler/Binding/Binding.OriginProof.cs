@@ -211,9 +211,10 @@ public sealed partial class Binding
         return false;
     }
 
-    // A cursor before the first of a Type's clauses (NextClause), the declared relations and formation rows alone: a Function Item's Type states none (SPEC 15.6.1, 15.6.4 step 3): its function's relations are
-    // conditions of each call of it and of each comparison (FormCallClauses, OweClauses), over per-call Origins that no Type fixes.
-    private static ClauseCursor ClausesOf(BoundType type) => new(type.Kind == BoundTypeKind.FunctionItem ? null : type.Symbol?.Declaration, 0, 0);
+    // A cursor before the first of a Type's clauses (NextClause), the declared relations and formation rows alone: a Function Item's and a
+    // Closure's Type state none (SPEC 15.6.1, 15.6.4 step 3): its function's relations are conditions of each call of it and of each
+    // comparison (FormCallClauses, OweClauses), over per-call Origins that no Type fixes.
+    private static ClauseCursor ClausesOf(BoundType type) => new(type.Kind is BoundTypeKind.FunctionItem or BoundTypeKind.Closure ? null : type.Symbol?.Declaration, 0, 0);
 
     // Whether a use of `type` may owe a clause (NextClause): its Origin arguments are complete, so a slot left open (an omitted Origin that
     // a construction or an annotation binds later, SPEC 10.8, 15.4.4) owes nothing here and its clauses are owed where it is bound, and it
@@ -852,20 +853,22 @@ public sealed partial class Binding
     // the instantiated well-formedness of 15.6.4 step 3: an upper bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed
     // value. Its readers: NextClause and a path's conditions at a Type (PathConditions).
     private bool RelationAt(BoundType type, in OriginRelation relation, int slot, Koto use, out OriginRelation image, out int next)
+        => this.RelationAt(OccurrenceOf(type, [BoundOrigin.Static]), relation, slot, use, out image, out next);
+
+    // The same image under any occurrence of a declaration: a Type's (OccurrenceOf), or a use of a callable, whose clauses and published
+    // conditions (StateEvidence) its call, its comparison and a reading of its contract take under its substitution.
+    private bool RelationAt(in CallSubstitution occurrence, in OriginRelation relation, int slot, Koto use, out OriginRelation image, out int next)
     {
         image = default;
         next = 0;
-        if (this.FormationCase(type, relation, use) is not { } condition)
+        if (this.FormationCase(occurrence, relation, use) is not { } condition)
         {
             return false;
         }
 
-        Span<BoundOrigin> single = [BoundOrigin.Static];
-        var (binder, types) = (type.Symbol!.Declaration, (BoundType[])type.Components);
-        var arguments = OccurrenceOrigins(type, single);
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var longer = this.SubstituteStoredOrigin(relation.Longer, binder, arguments, types: types);
-        var owned = relation.Equality ? this.OwnedMeet(longer, type, use) : this.OwnedImage(longer, type, use, ref slots);
+        var longer = this.Substitute(relation.Longer, occurrence);
+        var owned = relation.Equality ? this.OwnedMeet(longer, occurrence, use) : this.OwnedImage(longer, occurrence, use, ref slots);
         next = slot < (slots?.Count ?? 0) ? slot + 1 : 0;
         if (slot == 0 && owned is null)
         {
@@ -875,7 +878,7 @@ public sealed partial class Binding
         image = relation with
         {
             Longer = slot == 0 ? owned! : slots![slot - 1].Slot,
-            Shorter = this.OwnedMeet(this.SubstituteStoredOrigin(relation.Shorter, binder, arguments, types: types), type, use),
+            Shorter = this.OwnedMeet(this.Substitute(relation.Shorter, occurrence), occurrence, use),
             Condition = slot == 0 ? condition : condition | slots![slot - 1].Case,
         };
         return true;
@@ -998,6 +1001,34 @@ public sealed partial class Binding
     // The place of a reader in the list of a Type's clauses (NextClause): the declaration and its row to read next, the pair-slot operand of
     // the row before it to state next (1 for the first; 0 for none), and the conditions read after the last declaration.
     private record struct ClauseCursor(Koto? Declaration, int Next, int Slot, List<OriginRelation>? Evidence = null);
+
+    // The images of `relations`, published over a declaration, at `occurrence` of it (RelationAt), each pair slot after its row.
+    private ref struct RelationImages(Binding binding, CallSubstitution occurrence, ReadOnlySpan<OriginRelation> relations, Koto use)
+    {
+        private readonly CallSubstitution occurrence = occurrence;
+        private readonly ReadOnlySpan<OriginRelation> relations = relations;
+        private int next;
+        private int slot;
+
+        public OriginRelation Current { get; private set; }
+
+        public readonly RelationImages GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            while (this.slot != 0 || this.next < this.relations.Length)
+            {
+                var relation = this.relations[this.slot == 0 ? this.next++ : this.next - 1];
+                if (binding.RelationAt(this.occurrence, relation, this.slot, use, out var image, out this.slot))
+                {
+                    this.Current = image;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 
     // The fit's leaf of HoldsResting: one conjunct's ordinary answer at the fit's use (FitConjunct).
     private readonly struct FitLeaf(Binding binding, Koto use, CallableInstance comparison) : IOriginConjunct

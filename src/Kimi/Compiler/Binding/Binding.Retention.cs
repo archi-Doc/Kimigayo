@@ -737,11 +737,10 @@ public sealed partial class Binding
             return;
         }
 
-        var substitution = SubstitutionOf(binder, types?.Declaring, default, default);
-        foreach (var relation in declaration.Relations)
+        var substitution = types is null ? SubstitutionOf(binder, null, default, default) : SubstitutionOf(binder, types.Declaring, types.Types, types.Lengths);
+        foreach (var row in new RelationImages(this, substitution, declaration.Relations, environment.Use))
         {
-            var longer = this.Substitute(relation.Longer, substitution);
-            this.AddPremise(environment, longer, this.Substitute(relation.Shorter, substitution), relation.Equality, PremiseRule(relation.Rule, OriginPremiseRule.Declaration), BorrowPattern.None);
+            this.AddPremise(environment, row.Longer, row.Shorter, row.Equality, PremiseRule(row.Rule, OriginPremiseRule.Declaration), row.Condition);
         }
     }
 

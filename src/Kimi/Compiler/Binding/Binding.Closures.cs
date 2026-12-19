@@ -409,6 +409,7 @@ public sealed partial class Binding
 
         // Formed once the header's inputs and Origin declaration are complete: its proof reads the signature's own inputs.
         symbol.Type = this.FormNestedResult(symbol.Type, function.ReturnType);
+        this.StateEvidence(function);
     }
 
     // DeclQueryKind.Environment (SPEC 7.7.1, 7.7.2, 15.3.4; PLAN G230-H (i), F's G230H-6): what a literal's body reads of its literal,
@@ -788,6 +789,7 @@ public sealed partial class Binding
             if (open.Input(i) && function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred)
             {
                 this.ParameterSymbol(function, i).Type = HirTables.TypeOf(inferred);
+                this.StateEvidence(function); // As its header states those of its other inputs.
             }
         }
 

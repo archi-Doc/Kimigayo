@@ -206,7 +206,7 @@ public sealed partial class Binding
             premise.Outer is { } outer && !HoldsOwnedAtom(outer) ? this.AtCall(outer, owner) : premise.Substituted, premise.Outer is null || HoldsOwnedAtom(premise.Outer));
 
     // A pattern end of a result premise as a member's call sees it: the container's stored Origins are the receiver Type `owner`'s
-    // arguments, and a pair's `o` its Type argument's slot, as the call's declared relations are (SubstituteClauseOrigin).
+    // arguments, and a pair's `o` its Type argument's slot, as the call's declared relations are (FormCallClauses).
     private BoundOrigin AtCall(BoundOrigin end, BoundType? owner)
         => owner?.Symbol is not { } container ? end
             : this.SubstituteStoredOrigin(end, container.Declaration, (BoundOrigin[])owner.OriginArguments, types: (BoundType[])owner.Components);
@@ -315,7 +315,8 @@ public sealed partial class Binding
     // RequireResultPremises, and a value call whose result names its Closure's call result Origin (ValueCallResult).
     private void FormResultPremises(FunctionKoto function, BoundType pattern, BoundType result, IdentityClasses? classes, Koto use, in CallSubstitution pairs)
     {
-        foreach (var premise in new WellFormedPremises(this, pattern, pairs, result, classes, null, WellFormedSubject.CallResult, CalleeDefinition(function), use, default))
+        var definition = CalleeDefinition(function);
+        foreach (var premise in new WellFormedPremises(this, pattern, pairs, result, classes, null, WellFormedSubject.CallResult, AssumesResult(definition) ? definition : null, use, default))
         {
             if (premise.Clause is { } clause)
             {
@@ -571,13 +572,13 @@ public sealed partial class Binding
     // structure, SPEC 5.7's raw-layer rules, a located limit, or its conversion's contract: a Function value's, ConvertFunctionValue,
     // whose relations are records beside it, RecordOrigin) is no instance of its parameter, so its well-formedness, read from its
     // supplied Type, would rest on that failure (SPEC 23.1.2), as a premise over a variable `solved`, the call's solve, marked does
-    // (OriginInference.Marked).
-    private void RequireInputPremises(Koto at, BoundType pattern, in CallSubstitution pairs, BoundType parameter, BoundType? supplied, Contribution contribution, OriginInference? solved)
+    // (OriginInference.Marked). `definition`: the callee, which states what its signature's Types use as evidence (StateEvidence).
+    private void RequireInputPremises(Koto at, BoundType pattern, in CallSubstitution pairs, BoundType parameter, BoundType? supplied, Contribution contribution, Koto? definition, OriginInference? solved)
     {
         if (parameter.StoresOrigin && (supplied is null || (supplied.StoresOrigin && at.BindingFailure == BindingFailure.None)))
         {
             var actual = contribution == Contribution.Evidence ? supplied : null;
-            foreach (var premise in new WellFormedPremises(this, pattern, pairs, parameter, null, actual, WellFormedSubject.Input, null, at, default))
+            foreach (var premise in new WellFormedPremises(this, pattern, pairs, parameter, null, actual, WellFormedSubject.Input, definition, at, default))
             {
                 if (solved is not null && ((premise.Longer is { } longer && solved.ReadsMarked(longer)) || (premise.Outer is { } outer && solved.ReadsMarked(outer))))
                 {
@@ -606,7 +607,7 @@ public sealed partial class Binding
             if (WhereType(fact) is { } type && this.Substitute(self is null ? type : this.ContractType(type, scope, self, normalize: false), substitution) is { } instance)
             {
                 var pattern = this.ContractType(this.CallMemberPattern(type, substitution.Declaring), scope, self, normalize: false);
-                this.RequireInputPremises(use, pattern, substitution, this.ContractType(instance, scope, self), null, Contribution.Signature, solved);
+                this.RequireInputPremises(use, pattern, substitution, this.ContractType(instance, scope, self), null, Contribution.Signature, callee, solved);
             }
         }
     }

@@ -214,63 +214,6 @@ public sealed partial class Binding
         return origin;
     }
 
-    /// <summary>Gets an end of a formation row at an occurrence of its Type in every Semantics case (SPEC 15.2.3, 15.3.6, 15.6.1; O-757 (A),
-    /// G2134's stop 1): <see cref="OwnedImage"/>'s end with each pair slot it states apart met back, since a meet holds only where each
-    /// operand does. The meet of no Origin is <c>static</c>, its identity: its readers (a shorter end, an equality's ends, a join) read a
-    /// meet, never a set.</summary>
-    /// <param name="origin">The end, already substituted through the occurrence's Origin and pair arguments.</param>
-    /// <param name="type">The occurrence.</param>
-    /// <param name="use">The use, whose binders give a pair slot's case.</param>
-    /// <returns>The end at the occurrence.</returns>
-    internal BoundOrigin OwnedMeet(BoundOrigin origin, BoundType type, Koto use)
-    {
-        var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var meet = this.OwnedImage(origin, type, use, ref slots);
-        for (var i = 0; i < (slots?.Count ?? 0); i++)
-        {
-            meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
-        }
-
-        return meet ?? BoundOrigin.Static;
-    }
-
-    /// <summary>Gets an end of a formation row at an occurrence of its Type, per Semantics case (SPEC 15.2.3, 15.6.1, 8.1.1, 8.1.2; O-757
-    /// (A); DECISIONS R7-M&lt;m&gt; S6): an owned atom of a Type parameter of the occurrence's declaration stands for OwnedOrigins of that
-    /// parameter's Type argument there, the Origins the argument stores (<see cref="StoredMeet"/>), each pair slot that only its binder's
-    /// borrow cases hold stated apart with those cases, at any depth, the rest met; an identity occurrence (the Type's own
-    /// <c>SelfType</c>) and every other Origin keep the end; a meet is rebuilt operand by operand. An empty owned image is no Origin, never
-    /// <c>static</c> (SPEC 15.6.1, 15.3.6; o757 ruling 39.3): an operand with none is left out of the meet, and an end with none is null.</summary>
-    /// <param name="origin">The end, already substituted through the occurrence's Origin and pair arguments.</param>
-    /// <param name="type">The occurrence.</param>
-    /// <param name="use">The use, whose binders give a pair slot's case.</param>
-    /// <param name="slots">Receives each pair slot stated apart, with its binder's borrow cases; made at the first.</param>
-    /// <returns>The end at the occurrence, in every case of its row; null where it holds no Origin.</returns>
-    internal BoundOrigin? OwnedImage(BoundOrigin origin, BoundType type, Koto use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
-    {
-        if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
-        {
-            var result = (BoundOrigin?)null;
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (this.OwnedImage(origin.Operands[i], type, use, ref slots) is { } operand)
-                {
-                    result = result is null ? operand : this.Meet(result, operand);
-                }
-            }
-
-            return result;
-        }
-
-        if (origin.OwnedType is not { } owned || type.Symbol?.Declaration is not { } declaration ||
-            this.SubstituteType(owned, declaration, (BoundType[])type.Components, origins: (BoundOrigin[])type.OriginArguments) is not { } substituted ||
-            ReferenceEquals(substituted, owned) || this.CompleteProjections(substituted, declaration) is not { } image)
-        {
-            return origin; // A projection the completion leaves with no Type rests on that failure's record.
-        }
-
-        return this.StoredMeetAt(image, use, ref slots);
-    }
-
     /// <summary>Gets the outer-Origin slot of a pair occurrence (SPEC 8.1.2): its annotation, the own slot of an application
     /// <c>s/U</c> (which never copies <c>W</c>'s outer Origin and may have none), or, for the original <c>s/T</c>, <c>W</c>'s own
     /// outer Origin <c>o</c>.</summary>
@@ -638,39 +581,86 @@ public sealed partial class Binding
         return meet;
     }
 
-    // SPEC 15.6.5, 8.15.2 (O-757 (A)): a formation row's Semantics cases at an occurrence of its Type, in the use's binders. Its Condition
-    // names pair binders of its declaration (their Bits at its own layer, `row.Syntax`); the Type argument each binder has at the
-    // occurrence (Selecting) selects them: a pair layer that binder's Bit at `use` (PairSlotCondition: All for one the use does not
-    // number, which a premise never uses and a bound never reads), and any other Type every case where it takes a borrow (TakesBorrow). A
-    // binder the Type's schema does not list keeps no bit. Null where an argument selects no borrow case, so the row never applies. A
+    // An end of a formation row at an occurrence of its declaration in every Semantics case (SPEC 15.2.3, 15.3.6, 15.6.1; O-757 (A), G2134's
+    // stop 1): OwnedImage's end with each pair slot it states apart met back, since a meet holds only where each operand does. The meet of no
+    // Origin is `static`, its identity: its readers (a shorter end, an equality's ends, a join) read a meet, never a set.
+    private BoundOrigin OwnedMeet(BoundOrigin origin, in CallSubstitution occurrence, Koto use)
+    {
+        var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
+        var meet = this.OwnedImage(origin, occurrence, use, ref slots);
+        for (var i = 0; i < (slots?.Count ?? 0); i++)
+        {
+            meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
+        }
+
+        return meet ?? BoundOrigin.Static;
+    }
+
+    // An end of a formation row at an occurrence of its declaration, already substituted through the occurrence's Origin and pair arguments, per
+    // Semantics case (SPEC 15.2.3, 15.6.1, 8.1.1, 8.1.2; O-757 (A); DECISIONS R7-M422 S6): an owned atom of a Type parameter of the
+    // declaration stands for OwnedOrigins of that parameter's Type argument there, the Origins the argument stores (StoredMeet), each pair
+    // slot that only its binder's borrow cases hold stated apart with those cases in `slots` (made at the first), at any depth, the rest met;
+    // an identity occurrence (the Type's own SelfType) and every other Origin keep the end; a meet is rebuilt operand by operand. An empty
+    // owned image is no Origin, never `static` (SPEC 15.6.1, 15.3.6; o757 ruling 39.3): an operand with none is left out of the meet, and an
+    // end with none is null. `use`: its binders give a pair slot's case.
+    private BoundOrigin? OwnedImage(BoundOrigin origin, in CallSubstitution occurrence, Koto use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
+    {
+        if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
+        {
+            var result = (BoundOrigin?)null;
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (this.OwnedImage(origin.Operands[i], occurrence, use, ref slots) is { } operand)
+                {
+                    result = result is null ? operand : this.Meet(result, operand);
+                }
+            }
+
+            return result;
+        }
+
+        if (origin.OwnedType is not { } owned || this.Substitute(owned, occurrence) is not { } substituted ||
+            ReferenceEquals(substituted, owned) || this.CompleteProjections(substituted, occurrence.Binder) is not { } image)
+        {
+            return origin; // A projection the completion leaves with no Type rests on that failure's record.
+        }
+
+        return this.StoredMeetAt(image, use, ref slots);
+    }
+
+    // SPEC 15.6.5, 8.15.2 (O-757 (A)): a formation row's Semantics cases at an occurrence of its declaration, in the use's binders. Its Condition
+    // names pair binders of its declaration (their Bits at its own layer, `row.Syntax`; a conformance's condition names its conformance's
+    // clause there, so the declaration's); the Type argument each binder has at the occurrence (CallSubstitution.Slot) selects them: a
+    // pair layer that binder's Bit at `use` (PairSlotCondition: All for one the use does not number, which a premise never uses and a
+    // bound never reads), and any other Type every case where it takes a borrow (TakesBorrow). A binder the occurrence does not bind keeps no bit. Null where an argument selects no borrow case, so the row never applies. A
     // declared clause holds in every case (None).
-    private BorrowPattern? FormationCase(BoundType type, in OriginRelation row, Koto use)
+    private BorrowPattern? FormationCase(in CallSubstitution occurrence, in OriginRelation row, Koto use)
     {
         if (row.Condition.IsNone)
         {
             return BorrowPattern.None;
         }
 
-        var schema = type.Symbol!.Schema!;
         var binders = this.RentBinders();
         try
         {
-            this.PairBinders(row.Syntax, binders);
+            this.PairBinders(row.Rule == OriginPremiseRule.Evidence ? occurrence.Binder : row.Syntax, binders);
             var condition = BorrowPattern.None;
             for (var i = 0; i < binders.Count; i++)
             {
-                var ordinal = binders[i].Bit.IsNone || !binders[i].Bit.PresentIn(row.Condition) ? -1 : PairOrdinal(schema, binders[i].Target.WholeType!);
-                if (ordinal < 0)
+                ReadOnlySpan<BoundType?> column = default;
+                var slot = binders[i].Bit.IsNone || !binders[i].Bit.PresentIn(row.Condition) ? -1 : occurrence.Slot(binders[i].Target, out column, out _);
+                if (slot < 0)
                 {
                     continue;
                 }
 
-                var argument = Selecting(schema, ordinal, type);
+                var argument = (slot < column.Length ? column[slot] : null) ?? binders[i].Target.WholeType!;
                 var at = new UseScope(use);
-                BorrowPattern? slot = TryPairLayer(argument, out _, out _) ? this.PairSlotCondition(argument, ref at, default) : this.TakesBorrow(argument) ? BorrowPattern.None : null;
-                if (slot is not { } bit || bit == BorrowPattern.All)
+                BorrowPattern? selected = TryPairLayer(argument, out _, out _) ? this.PairSlotCondition(argument, ref at, default) : this.TakesBorrow(argument) ? BorrowPattern.None : null;
+                if (selected is not { } bit || bit == BorrowPattern.All)
                 {
-                    return slot; // No borrow case, or a binder the use does not number (PairSlotCondition's contract).
+                    return selected; // No borrow case, or a binder the use does not number (PairSlotCondition's contract).
                 }
 
                 condition |= bit;

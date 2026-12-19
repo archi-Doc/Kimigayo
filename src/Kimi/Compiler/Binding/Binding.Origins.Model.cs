@@ -669,7 +669,8 @@ public sealed partial class Binding
         // region slots a local's declaration fixes (FixDeclaredRegions).
         internal SubstitutionList SubstitutionPairs => new(this.replacements);
 
-        // The clauses that bound, in order, each failed one aside: empty before completion, which adds them one by one.
+        // The clauses that bound, in order, each failed one aside: empty before completion, which adds them one by one. A signature's domains
+        // (StateDomains) and the conditions of the conformances that its Types use as evidence (StateEvidence) follow them, each under its rule.
         internal ReadOnlySpan<OriginRelation> Relations => CollectionsMarshal.AsSpan(this.relations);
 
         // A struct's or enum's published well-formedness beside its clauses, in its own terms (PublishFormations): empty for every other
@@ -752,7 +753,7 @@ public sealed partial class Binding
     // `Rule`: the rule that every premise walk enters the row under, where the row has one of its own (null: the walk's). Domain: a condition of an
     // associated Type that a written Type applies (StateDomains: a signature's; a Field's among a nested signature's inputs, its container's
     // formation row, MoveFormationRows), no clause of the declaration: every reader takes it as one, but a call's solve takes it as the
-    // well-formedness that it is (CollectDeclaredRelations). Evidence: a condition of a conformance (a path's OriginConditions, FormationEvidence),
-    // which bounds a solve as a well-formedness does and fixes no slot.
+    // well-formedness that it is (CollectDeclaredRelations). Evidence: a condition of a conformance (a path's OriginConditions, FormationEvidence, a
+    // signature's StateEvidence), which bounds a solve with the part that uses the conformance (BoundingEvidence) and fixes no slot.
     internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, OriginPremiseRule? Rule = null);
 }

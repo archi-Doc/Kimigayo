@@ -98,7 +98,7 @@ public sealed partial class Binding
             {
                 // The parameter's pattern as the candidate reads it, the receiver's too (DECISIONS BU-99).
                 var pattern = i < argumentCount ? solution.Rows[i].Pattern : solution.Pattern(this.ParameterOf(solution.Signature, receiver.ParameterIndex)!);
-                this.RequireInputPremises(at, pattern!, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, solved);
+                this.RequireInputPremises(at, pattern!, solution.Pairs, parameter, adapted, i < argumentCount ? this.OwnContribution(at) : Contribution.Evidence, selected, solved);
             }
             else if (i < argumentCount && operations[i] is { Source: { } whole, ParameterType: { } type })
             {
@@ -116,11 +116,12 @@ public sealed partial class Binding
 
         foreach (var argument in defaults)
         {
-            this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, solved);
+            this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, selected, solved);
         }
 
         this.RequireWhereTypes(call, selected, solution.Pairs, solution.Scope, solution.Self, solved);
-        this.FormCallClauses(call, selected, solution.Signature, operations, solution.Origins, solution.Inputs, solution.DeclaringType, solved);
+        var pairs = solution.Pairs;
+        this.FormCallClauses(call, selected, solution.Signature, operations, SubstitutionOf(OriginBinder(selected), solution.DeclaringType, pairs.Types, pairs.Lengths, solution.Origins, solution.Inputs), solved);
         this.CollectFitBounds(operations, argumentCount);
     }
 
@@ -187,16 +188,16 @@ public sealed partial class Binding
     // SPEC 15.3.3, 15.6.1, 15.6.4 step 3: the declared relations of a selected call, or of a value call's named callee (ValueCalls),
     // as rows of the body (FormBodyRelation), which A5 judges: each substituted clause of the callee's at the first input whose parameter
     // names its longer Origin and a constructor's owner Type's clauses (FormOwnClauses).
-    // `operations` holds the arguments' and, last, the receiver's; `solved` is the call's solve, whose published Marked fact a clause over
-    // a marked variable rests on (rule W, SPEC 23.1.2).
-    private void FormCallClauses(InvocationKoto call, FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, BoundType? declaringType, OriginInference? solved)
+    // `operations` holds the arguments' and, last, the receiver's; `substitution`, the call's, of the callee's Origin binder (OriginBinder);
+    // `solved` is the call's solve, whose published Marked fact a clause over a marked variable rests on (rule W, SPEC 23.1.2).
+    private void FormCallClauses(InvocationKoto call, FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, in CallSubstitution substitution, OriginInference? solved)
     {
         var argumentCount = operations.Length - 1;
-        var binder = OriginBinder(selected);
-        if (this.originDeclarations.TryGetValue(binder, out var declaration))
+        if (this.originDeclarations.TryGetValue(substitution.Binder, out var declaration))
         {
-            foreach (var relation in declaration.Relations)
+            for (var i = 0; i < declaration.Relations.Length; i++)
             {
+                var relation = declaration.Relations[i];
                 if (solved is not null && (solved.ReadsMarked(relation.Longer) || solved.ReadsMarked(relation.Shorter)))
                 {
                     continue;
@@ -204,29 +205,20 @@ public sealed partial class Binding
 
                 // SPEC 15.6.1: a substituted clause is located at the first input whose parameter names its longer Origin.
                 var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
-                var longer = this.SubstituteClauseOrigin(relation.Longer, selected, origins, inputs, declaringType);
-                var shorter = this.SubstituteClauseOrigin(relation.Shorter, selected, origins, inputs, declaringType);
-                this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: relation.Equality, Clause: relation.Syntax));
+                foreach (var row in new RelationImages(this, substitution, declaration.Relations.Slice(i, 1), call))
+                {
+                    this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax, Condition: row.Condition));
+                }
             }
         }
 
         // SPEC 15.3.3, 15.6.4 step 3 (J2, PLAN G936): a constructor proves nothing of its owner Type's clauses, which are premises
         // inside the Type and obligations of each use, and it carries no result premises (CarriesResultPremises).
-        if (selected.IsConstructor && declaringType is not null)
+        if (selected.IsConstructor && substitution.Declaring is { } declaringType)
         {
             this.FormOwnClauses(declaringType, call);
         }
     }
-
-    // SPEC 15.6.4 step 3: an Origin of a callee's declared relation (an accessor's, its binder's) as a call substitutes it: the callee's
-    // own Origins and inputs, as many as the call gives, and the declaring Type's stored slots, in one pass (Binding.CallSubstitution).
-    private BoundOrigin SubstituteClauseOrigin(
-        BoundOrigin origin,
-        FunctionKoto selected,
-        ReadOnlySpan<BoundOrigin> origins,
-        ReadOnlySpan<BoundOrigin> inputs,
-        BoundType? declaringType)
-        => this.Substitute(origin, SubstitutionOf(OriginBinder(selected), declaringType, default, default, origins, inputs));
 
     // The receiver (index == argumentCount) or argument whose adapted Type is fitted to its completed parameter Type; a selected input's
     // located limits are judged first (JudgeSelectedInput): a Borrow of a static root fails it, its relations (SPEC 11.8, a fit to static)

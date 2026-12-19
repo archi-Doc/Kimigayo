@@ -357,6 +357,11 @@ public sealed partial class Binding
 
         foreach (var relation in declaration.Relations)
         {
+            if (relation.Rule == OriginPremiseRule.Evidence)
+            {
+                continue; // It bounds with the well-formedness of the part that uses the conformance (BoundingEvidence).
+            }
+
             inference.Source = (0, relation.Syntax, relation.Equality);
             var longer = Project(relation.Longer);
             var shorter = Project(relation.Shorter);
