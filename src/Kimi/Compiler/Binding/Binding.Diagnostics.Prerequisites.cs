@@ -1183,8 +1183,8 @@ public sealed partial class Binding
         /// <summary>Gets a query after Binding's pass.</summary>
         internal static QuerySite AfterPass => default;
 
-        /// <summary>Gets the judgment's node, the use whose judgment needs the answer, at which its Types are read (Binding.JudgedUse, PLAN
-        /// G2582); null for Nested and AfterPass, a scope inside a judgment whose inputs are read.</summary>
+        /// <summary>Gets the judgment's node, the use whose judgment needs the answer, at which its clauses are read (Binding.JudgedUse, PLAN
+        /// G2582); null for Nested and AfterPass, a scope inside a judgment whose clause is read.</summary>
         internal Koto? Node { get; }
 
         /// <summary>The judgment at a node.</summary>

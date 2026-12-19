@@ -24,7 +24,7 @@ namespace Kimi.Compiler;
 //   solve folded stays spelled at the trial, until PLAN G834's per-case call solve and PLAN G1208); InfersOwner holds only while a
 //   constructor's trial infers its owner's slots (10.8.1); the declared signature stays the trial's part until C2 (b) (PLAN G375).
 // - Every verdict is judged at its call (PLAN G2582): CandidateBindings.Use (the trial's call, the obligation's node) or CheckCallTypes'
-//   site is the site of each judgment it makes, at which its Types are read (JudgedUse).
+//   site is the site of each judgment it makes, at which its clauses are read (JudgedUse).
 // - Prohibitions: no record and no failure is written here; no second copy of the conjunction (the Final check as its own copy, BU-136);
 //   CandidateBindings holds no verdict, and no judgment but step 5's conjunction reads it.
 public sealed partial class Binding

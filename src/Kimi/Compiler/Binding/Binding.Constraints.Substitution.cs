@@ -80,10 +80,10 @@ public sealed partial class Binding
         }
     }
 
-    // PLAN G2582 (SPEC 15.6.5, 15.3.4, 8.2.3): the node at which a Constraint judgment in `scope` opened at `site` reads what it judges
-    // (RegionValuesAt: CheckConstraints its substituted clauses, CheckTypeConstraints its Type, ProveMemberConditions the declaring Type),
-    // as every judgment at a use reads its Types: the site's node where it lies in the body the scope judges (BodyOwner of JudgedAt). None
-    // at a site without a node (Nested, AfterPass: the enclosing judgment's inputs are read), and none at a function's own check (a
+    // PLAN G2582 (SPEC 15.6.5, 15.3.4, 8.2.3): the node at which a Constraint judgment in `scope` opened at `site` reads each clause it
+    // judges, once substituted (RegionValuesAt: CheckConstraints, a formation's clause lists included; ProveConditionalPremises), as every
+    // judgment at a use reads its Types: the site's node where it lies in the body the scope judges (BodyOwner of JudgedAt). None
+    // at a site without a node (Nested, AfterPass: the enclosing judgment's clause is read), and none at a function's own check (a
     // specialization's included), whose node lies in the enclosing body while its premises may name that body's regions (15.3.4), or in
     // the signature of a function without a body. Access's check of a signature projection, at the function, is such a check: a
     // signature names a region itself (15.3.4). A bodied function's signature nodes pass the test and still read nothing, since no
@@ -102,17 +102,13 @@ public sealed partial class Binding
         return inBody ? node : null;
     }
 
-    // The Type a judgment in `scope` opened at `site` judges: read at its JudgedUse, none read where it carries no Origin.
-    private BoundType JudgedType(BoundType type, BindingScope scope, QuerySite site)
-        => type.CarriesAnyOrigin && this.JudgedUse(scope, site) is { } use ? this.RegionValuesAt(type, use) : type;
-
     // With `skipUnresolved`, a clause whose judgment needs an unbound slot, and that is not otherwise refuted, is not judged (SPEC 10.8):
     // it contributes Proven, so only the clauses that can be judged decide. Each substituted clause is read at the site's node
     // (JudgedUse), the use whose judgment needs the answer; the clause fact keeps the clause as written (SPEC 8.2.3).
     private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, BoundType? self = null, bool incomplete = false, bool skipUnresolved = false)
     {
         var binder = substitution.Binder;
-        var use = this.JudgedUse(scope, site);
+        var use = clauses.Count == 0 ? null : this.JudgedUse(scope, site);
         this.BeginProof(site); // A clause list is one conjunction (DECISIONS BU-22).
         var result = ConstraintProof.Proven;
         ClauseFact? best = null;

@@ -87,7 +87,10 @@ public sealed partial class Binding
 
     // SPEC 15.6.5, 15.3.4, 8.2.3 (PLAN G2582): a clause as a judgment at `use` reads it: each of its Types (the subject, the required
     // Type, the Contract reference's Type, an operand's) as RegionValuesAt reads a Type, all in one query of rewrittenParts, begun only
-    // where a part names a local region; the same clause, not interned again, where no Type changes.
+    // where a part names a local region; the same clause, not interned again, where no Type changes. An atom reads every Type or none:
+    // one over a contract part that may name a local region (RegionalContract) stays as written, since that part keeps its own Origins
+    // and the atom's proof compares it with the other parts at any depth (evidence of a conformance rests on its instance's own clauses,
+    // SPEC 8.6.3), where one Origin read two ways would differ from itself.
     internal BoundConstraint RegionValuesAt(BoundConstraint constraint, Koto use)
     {
         var query = 0u; // Begun at the first part that names a local region (RegionValuesClause).
@@ -166,13 +169,9 @@ public sealed partial class Binding
     private BoundOrigin? RegionCarrier(BoundOrigin? expression, BoundOrigin origin, Koto use)
         => expression is not null && this.OriginAtUse(expression, use, BorrowPattern.None) is var read && this.RegionContains(read, origin) ? read : null;
 
-    private bool LocalRegionPart(BoundType type, uint query)
+    // Whether an Origin of the Type's own layer, a raw one's included, or of its Origin parts is a local region or a pending atom.
+    private bool LocalRegionAt(BoundType type)
     {
-        if (!type.CarriesAnyOrigin || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
-        {
-            return false;
-        }
-
         if ((type.Origin ?? type.RawOrigin) is { } origin && HasLocalRegion(origin))
         {
             return true;
@@ -187,6 +186,22 @@ public sealed partial class Binding
             }
         }
 
+        return false;
+    }
+
+    private bool LocalRegionPart(BoundType type, uint query)
+    {
+        if (!type.CarriesAnyOrigin || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
+        {
+            return false;
+        }
+
+        if (this.LocalRegionAt(type))
+        {
+            return true;
+        }
+
+        var parts = this.PartsOf(type);
         for (var i = 0; i < parts.Types.Count; i++)
         {
             if (this.FirstVisit(parts.Types[i], query) && this.LocalRegionPart(parts.Types[i], query))
@@ -391,23 +406,66 @@ public sealed partial class Binding
             return constraint;
         }
 
+        var stated = constraint.RequiredType;
         var reference = constraint.Contract?.Type is not null ? this.ContractReferenceType(constraint.Contract) : null;
-        var readSubject = Read(subject, ref query);
-        var required = constraint.RequiredType is { } stated ? Read(stated, ref query) : null;
-        var readReference = reference is null ? null : Read(reference, ref query);
+        if (!(Names(subject) || Names(stated) || Names(reference)) || this.RegionalContract(subject) || this.RegionalContract(stated) || this.RegionalContract(reference))
+        {
+            return constraint;
+        }
+
+        query = query != 0 ? query : this.rewrittenParts.Begin(this.storageVersion);
+        var readSubject = this.RegionValuesPart(subject, use, query);
+        var required = stated is null ? null : this.RegionValuesPart(stated, use, query);
+        var readReference = reference is null ? null : this.RegionValuesPart(reference, use, query);
         return ReferenceEquals(readSubject, subject) && ReferenceEquals(required, constraint.RequiredType) && ReferenceEquals(readReference, reference) ? constraint
             : this.InternConstraint(new(constraint.Kind, readSubject, required, ReferenceEquals(readReference, reference) ? constraint.Contract : this.BoundContractReference(readReference!), constraint.Mask));
 
-        BoundType Read(BoundType type, ref uint query)
-        {
-            if (!type.CarriesAnyOrigin || !this.HasLocalRegion(type))
-            {
-                return type;
-            }
+        bool Names(BoundType? type) => type is { CarriesAnyOrigin: true } && this.HasLocalRegion(type);
+    }
 
-            query = query != 0 ? query : this.rewrittenParts.Begin(this.storageVersion);
-            return this.RegionValuesPart(type, use, query);
+    // Whether a part of the Type that RegionValuesPart keeps as written may name a local region (PLAN G2582): a Function or Function Item
+    // part over one at any depth, or a nested definition's Type (BoundType.ContainsNested), whose own signature may.
+    private bool RegionalContract(BoundType? type)
+    {
+        if (type is null or { CarriesAnyOrigin: false, ContainsNested: false })
+        {
+            return false;
         }
+
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return type.ContainsNested || this.RegionalContractPart(type, false, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
+
+    private bool RegionalContractPart(BoundType type, bool contract, uint query)
+    {
+        if (!type.CarriesAnyOrigin)
+        {
+            return false;
+        }
+
+        contract |= type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem;
+        if (contract && this.LocalRegionAt(type))
+        {
+            return true;
+        }
+
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Types.Count; i++)
+        {
+            if (this.FirstVisit(parts.Types[i], query, (byte)(contract ? 2 : 1)) && this.RegionalContractPart(parts.Types[i], contract, query))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // SPEC 15.3.6, 15.8.2, 8.15.2 (DECISIONS: G570, R7-M249, R7-M251): a Closure's result with the regions of its own body resolved: each

@@ -181,6 +181,11 @@ public class ConstraintBindingTest
 
     // PLAN G2582's programs: a top-level `let` local w2 over the Borrow of `one`, and the statement printing the call's result.
     private const string W2 = "let one: i32 = 1\nlet w2 = one@ref\n";
+    private const string RunsItem = "struct Rs<F, A>\n    F is Callable<(A) -> i32>\n    public let g: Option<F>\n    public init(f: F, x: A)\n        let n0 = f(x@move)\n        self.g = .None\n";
+    private const string CalledTb = "struct Tb<F, A>\n    F is Callable<(A) -> i32>\n    public let g: Option<F>\n    public let a: Option<A>\n    public init()\n        self.g = .None\n        self.a = .None\n";
+    private const string MarkedTb = "contract Mark\nstruct Tb<F, A>\n    Self is Mark\n    F is Callable<(A) -> i32>\n    public let g: Option<F>\n    public let a: Option<A>\n    public init()\n        self.g = .None\n        self.a = .None\n";
+    private const string MarkWrap = "struct Wr<T>\n    T is Mark\n    public let t: Option<T>\n    public init() => self.t = .None\n";
+    private const string PrintF = "public func main()\n    let one: i32 = 1\n    Console.writeLine(\"\\(f(one@ref))\")\n";
     private const string PrintW = "Console.writeLine(\"\\(w)\")\n";
 
     // The owner's O-44: a conformance reads no signature's formation, so a declaration that fails after the bodies keeps its own record and fails
@@ -947,7 +952,11 @@ public class ConstraintBindingTest
     // stays at the call (not-only-i: the refuted negation leaves no candidate, Q13). The controls were accepted before and stay so: an
     // array literal's and an explicit Type argument's unread evidence (design §5 (e)), a join over a parameter's value, and a nested
     // function's own check (acc2-sigb-v, a control: its signature projection, which needs its premise `origin w2 outlives q`, is judged at
-    // the function, a declaration node, which reads nothing).
+    // the function, a declaration node, which reads nothing). From ow-item-uniq-v on (accepted before, SPEC 8.6.3): a contract part (a
+    // Function Type, a Closure, a body function's Item) keeps its own Origins, so the Type that holds it beside a part naming the same
+    // `let` local h is never read before its clauses are substituted (an inferred owner, a written Type, a call's result, a declaring
+    // Type), and a clause over such a Type reads none of it (its evidence rests on the instance's own clause or condition, in-occ and
+    // cm-occ); each I twin names r, unrelated to h's value q.
     [Theory]
     [InlineData(W2 + "let w = pick(Option<ref/i32 during w2>.None)\nfunc pick<V>(v: Option<V>) -> i32\n    V is (ref/i32 during w2)\n    return 0\n" + PrintW, "")] // top-opt-v
     [InlineData(W2 + "let w = pick(Option<ref/i32 during w2>.None)\nfunc pick<V>(v: Option<V>) -> i32\n    V is (ref/i32 during static)\n    return 0\n" + PrintW, "UnprovenConstraint_Kd 3:9")] // top-opt-i
@@ -981,6 +990,19 @@ public class ConstraintBindingTest
     [InlineData(W2 + "let w = pick<ref/i32 during w2>(Option<ref/i32 during w2>.None)\nfunc pick<V>(v: Option<V>) -> i32\n    V is (ref/i32 during w2)\n    return 0\n" + PrintW, "")] // exp-opt-v
     [InlineData("func g(p: ref/i32) -> i32\n    let c: bool = true\n    let w2 = p\n    func pick<V>(v: V) -> i32\n        V is (ref/i32 during p)\n        return 0\n    return pick(if c => w2 else => w2)\nlet one: i32 = 1\nConsole.writeLine(\"\\(g(one@ref))\")\n", "")] // join-val-v
     [InlineData("contract C\n    associate Item\nstruct S<T> {h}\n    Self is C\n    associate Item is i32\n    public let d: ref/T during h\nfunc g(p: ref/i32) -> i32\n    let one: i32 = 1\n    let w2 = one@ref\n    func k(x: ref/i32 during q, c: (S<ref/i32 during w2> during q).Item) -> i32\n        origin w2 outlives q\n        return c\n    return k(w2, 1)\nlet n: i32 = 1\nConsole.writeLine(\"\\(g(n@ref))\")\n", "")] // acc2-sigb-v
+    [InlineData(RunsItem + "func f(q: ref/i32) -> i32\n    let h: ref/i32 = q\n    var t: ref/i32 during h = q\n    func u(o: uniq/(ref/i32 during h)) -> i32 => 0\n    let s = Rs.init(u, t@uniq)\n    return 0\n" + PrintF, "")] // ow-item-uniq-v
+    [InlineData(RunsItem + "func f(q: ref/i32) -> i32\n    return g(q, q)\nfunc g(q: ref/i32, r: ref/i32) -> i32\n    let h: ref/i32 = q\n    var t: ref/i32 during r = r\n    func u(o: uniq/(ref/i32 during h)) -> i32 => 0\n    let s = Rs.init(u, t@uniq)\n    return 0\n" + PrintF, "UnprovenConstraint_Kd 13:21")] // ow-item-uniq-i
+    [InlineData(RunsItem + "func f(q: ref/i32) -> i32\n    let h: ref/i32 = q\n    var t: ref/i32 during h = q\n    let s = Rs.init(func [] (o: uniq/(ref/i32 during h)) -> i32 => 0, t@uniq)\n    return 0\n" + PrintF, "")] // ow-lit-uniq-v
+    [InlineData(CalledTb + "func f(q: ref/i32) -> i32\n    let h: ref/i32 = q\n    let e: Option<Tb<(uniq/(ref/i32 during h)) -> i32, uniq/(ref/i32 during h)>> = .None\n    return 0\n" + PrintF, "")] // oc-fty-uniq-v
+    [InlineData(CalledTb + "func f(q: ref/i32) -> i32\n    return g(q, q)\nfunc g(q: ref/i32, r: ref/i32) -> i32\n    let h: ref/i32 = q\n    let e: Option<Tb<(uniq/(ref/i32 during h)) -> i32, uniq/(ref/i32 during r)>> = .None\n    return 0\n" + PrintF, "UnprovenConstraint_Kd 12:19")] // oc-fty-uniq-i
+    [InlineData(CalledTb + "func mk<F, A>(f: F, x: A) -> Option<Tb<F, A>>\n    F is Callable<(A) -> i32>\n    return .None\nfunc f(q: ref/i32) -> i32\n    let h: ref/i32 = q\n    var t: ref/i32 during h = q\n    func u(o: uniq/(ref/i32 during h)) -> i32 => 0\n    let s = mk(u, t@uniq)\n    return 0\n" + PrintF, "")] // rs-item-uniq-v
+    [InlineData(CalledTb + "func mk<F, A>(f: F, x: A) -> Option<Tb<F, A>>\n    F is Callable<(A) -> i32>\n    return .None\nfunc f(q: ref/i32) -> i32\n    return g(q, q)\nfunc g(q: ref/i32, r: ref/i32) -> i32\n    let h: ref/i32 = q\n    var t: ref/i32 during r = r\n    func u(o: uniq/(ref/i32 during h)) -> i32 => 0\n    let s = mk(u, t@uniq)\n    return 0\n" + PrintF, "UnprovenConstraint_Kd 17:16")] // rs-item-uniq-i
+    [InlineData("contract Go\nstruct Tb<F, A>\n    public let g: Option<F>\n    public let a: Option<A>\n    public init()\n        self.g = .None\n        self.a = .None\n    Self is Go when F is Callable<(A) -> i32>\n        public func go(self: ref/Self) -> i32 => 0\nfunc f(q: ref/i32) -> i32\n    let h: ref/i32 = q\n    let e: Tb<(uniq/(ref/i32 during h)) -> i32, uniq/(ref/i32 during h)> = Tb<(uniq/(ref/i32 during h)) -> i32, uniq/(ref/i32 during h)>.init()\n    return e.go()\n" + PrintF, "")] // mc-fn-uniq-v
+    [InlineData("contract Go\nstruct Tb<F, A>\n    public let g: Option<F>\n    public let a: Option<A>\n    public init()\n        self.g = .None\n        self.a = .None\n    Self is Go when F is Callable<(A) -> i32>\n        public func go(self: ref/Self) -> i32 => 0\nfunc f(q: ref/i32) -> i32\n    return g(q, q)\nfunc g(q: ref/i32, r: ref/i32) -> i32\n    let h: ref/i32 = q\n    let e: Tb<(uniq/(ref/i32 during h)) -> i32, uniq/(ref/i32 during r)> = Tb<(uniq/(ref/i32 during h)) -> i32, uniq/(ref/i32 during r)>.init()\n    return e.go()\n" + PrintF, "UnprovenConstraint_Kd 15:12")] // mc-fn-uniq-i
+    [InlineData(MarkedTb + MarkWrap + "func f(q: ref/i32) -> i32\n    let h: ref/i32 = q\n    let e: Option<Wr<Tb<(uniq/(ref/i32 during h)) -> i32, uniq/(ref/i32 during h)>>> = .None\n    return 0\n" + PrintF, "")] // in-occ-uniq-v
+    [InlineData(MarkedTb + MarkWrap + "func f(q: ref/i32) -> i32\n    return g(q, q)\nfunc g(q: ref/i32, r: ref/i32) -> i32\n    let h: ref/i32 = q\n    let e: Option<Wr<Tb<(uniq/(ref/i32 during h)) -> i32, uniq/(ref/i32 during r)>>> = .None\n    return 0\n" + PrintF, "UnprovenConstraint_Kd 18:19 | UnprovenConstraint_Kd 18:22")] // in-occ-uniq-i
+    [InlineData("contract Mark\nstruct Tb<F, A>\n    public let g: Option<F>\n    public let a: Option<A>\n    public init()\n        self.g = .None\n        self.a = .None\n    Self is Mark when F is Callable<(A) -> i32>\n" + MarkWrap + "func f(q: ref/i32) -> i32\n    let h: ref/i32 = q\n    let e: Option<Wr<Tb<(uniq/(ref/i32 during h)) -> i32, uniq/(ref/i32 during h)>>> = .None\n    return 0\n" + PrintF, "")] // cm-occ-uniq-v
+    [InlineData("contract Mark\nstruct Tb<F, A>\n    public let g: Option<F>\n    public let a: Option<A>\n    public init()\n        self.g = .None\n        self.a = .None\n    Self is Mark when F is Callable<(A) -> i32>\n" + MarkWrap + "func f(q: ref/i32) -> i32\n    return g(q, q)\nfunc g(q: ref/i32, r: ref/i32) -> i32\n    let h: ref/i32 = q\n    let e: Option<Wr<Tb<(uniq/(ref/i32 during h)) -> i32, uniq/(ref/i32 during r)>>> = .None\n    return 0\n" + PrintF, "UnprovenConstraint_Kd 17:19")] // cm-occ-uniq-i
     public void AJudgmentAtAUseReadsItsBodysLetRegions(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
 
