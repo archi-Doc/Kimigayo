@@ -121,7 +121,7 @@ internal sealed partial class MirBuilder
                 this.Logical(destination, (BinaryKoto)node);
                 break;
             case HirOp.Borrow: // SPEC 13.5.6, 5.4: the operand's Place borrowed as the node's Type says, or its address.
-                this.Set(destination, this.Ref(this.Place(Child(node), input), TypeOf(node), input), node);
+                this.Set(destination, this.Ref(this.Place(Child(node), input), TypeOf(node), input, node), node);
                 break;
             case HirOp.Convert:
                 this.Convert(destination, (ConversionKoto)node, TypeOf(node), input);
