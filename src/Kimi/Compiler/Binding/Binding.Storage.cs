@@ -677,8 +677,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.4: an atom's image under a substitution of `binder`'s slots, null where it has none. A declared slot takes its
     // argument, a pair's outer Origin `o` (a negative slot) its Type argument's when they are given (SPEC 8.1.1, 8.1.2), an input, a
-    // reserved atom or a Closure result's fixed Origin its per-call image. Whether an atom is substituted is this image's existence, never what the image names: in the
-    // binder's own body an image is often one of the binder's own atoms (PLAN G458).
+    // reserved atom or a Closure result's fixed Origin its per-call image. Whether an atom is substituted is this image's existence, never what
+    // the image names: in the binder's own body an image is often one of the binder's own atoms (PLAN G458).
     private BoundOrigin? SlotImage(BoundOrigin origin, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, ReadOnlySpan<BoundType?> types)
     {
         if (images.Argument(origin) is { } valueArgument)
