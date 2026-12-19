@@ -1652,6 +1652,34 @@ public sealed partial class RetentionTest
         Assert.Equal(string.Empty, MirBorrowsTest.Records(source.Replace(write, string.Empty, StringComparison.Ordinal)));
     }
 
+    // SPEC 8.2.3, 15.2.3, 15.6.4 (PLAN G2447; class 1; `artifacts/units/g2447/`): a retention reads each stored part in the view of the scope in
+    // whose terms it is written (Binding.InView), so a Field of `T.(HasItem).Item`, which the caller's premise makes a reference, holds what a
+    // call or a constructor puts there, and the Origin that only the form names is an occurrence of the value (StoredForms). Each row is refused
+    // where the write stands before the last read and accepted after it. Fail-before: every row's first form was accepted.
+    [Theory]
+    [InlineData("func g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let h = H<W>.init(b@follow@ref)\n", "h")] // e8-prm, native
+    [InlineData("func pick<T>(k: ref/H<T> during q, o: ref/i32 during a) -> ref/i32 during a\n    T is HasItem\n    T.(HasItem).Item is ref/i32 during a\n    return k@follow.x\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let h = H<W>.init(b@follow@ref)\n    let r = pick<W>(h@ref, o)\n", "r")] // e2-prm, native: the argument is o; only the form names its Origin
+    [InlineData("func pass<T>(k: ref/H<T> during q) -> T.(HasItem).Item\n    T is HasItem\n    T.(HasItem).Item is Copy\n    return k@follow.x\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let h = H<W>.init(b@follow@ref)\n    let r = pass<W>(h@ref)\n", "r")] // ec-prm, native: pass knows no reference
+    [InlineData("func fill<T, U>(h: uniq/H<T>, v: U)\n    T is HasItem\n    T.(HasItem).Item is U\n    h@follow.x = v@move\nfunc run<T, V, F>(h: uniq/H<T>, v: V, f: F)\n    T is HasItem\n    F is Callable<(uniq/H<T>, V) -> ()>\n    f(h@follow@uniq, v@move)\nfunc mid<T, V, F>(h: uniq/H<T>, v: V, f: F)\n    T is HasItem\n    F is Callable<(uniq/H<T>, V) -> ()>\n    run(h@follow@uniq, v@move, f@move)\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h = H<W>.init(o)\n    mid(h@uniq, b@follow@ref, fill<W, ref/i32 during c>)\n", "h")] // hi-itm-prm, native: the write is a handed Item's, two callables down (cy-hnd)
+    [InlineData("struct S<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\n    public func seek<K>(self: uniq/Self, key: K) => ()\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h = S<W>.init(o)\n    h@uniq.seek(b@follow@ref)\n", "h")] // ls-mth-prm: the receiver fixes the container's parameter
+    public void AStoredPartIsReadInItsView(string source, string read)
+    {
+        const string Prelude = "contract HasItem\n    associate Item\nstruct H<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\nfunc see<Q>(x: ref/Q) => ()\n";
+        Assert.Equal("ComparisonLoanConflict_Kd b@follow = 2", MirBorrowsTest.Records($"{Prelude}{source}    b@follow = 2\n    see({read}@ref)\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Prelude}{source}    see({read}@ref)\n    b@follow = 2\npublic func main() => ()\n"));
+    }
+
+    // The same rule where the form says what the part cannot hold (SPEC 15.6.4; PLAN G2447; class 3), or whose terms it is in: an i32 Field holds
+    // no exclusive borrow, so `o` is all that `r` keeps (`e1-prm`, refused before); one Type of two members is each member's own (`tw-a`: m2's
+    // premise alone makes the Field a reference); and the called function's own T, which states no identity, stays its own (`ls-inf-prm`, O-360 (a),
+    // DECISIONS BU-231: accepted before and after).
+    [Theory]
+    [InlineData("func pick<T>(k: ref/H<T> during q, o: uniq/i64 during q) -> uniq/i64 during q\n    T is HasItem\n    T.(HasItem).Item is i32\n    return o\nfunc g<W>(h: uniq/H<W>, n: H<W>, o: uniq/i64) -> i64\n    W is HasItem\n    W.(HasItem).Item is i32\n    let r = pick<W>(h@follow@ref, o)\n    h@follow = n@move\n    return r@follow\n", "")] // e1-prm-v
+    [InlineData("struct S<X>\n    func m1(self: ref/Self, b: uniq/i32) -> i32\n        X is HasItem\n        X.(HasItem).Item is i32\n        var h: H<X> = H<X>.init(b@follow)\n        b@follow = 2\n        return h.x\n    func m2(self: ref/Self, b: uniq/i32 during c, y: ref/i32 during c) -> i32\n        X is HasItem\n        X.(HasItem).Item is ref/i32 during c\n        var h: H<X> = H<X>.init(b@follow@ref)\n        b@follow = 3\n        return h.x@follow\n", "ComparisonLoanConflict_Kd b@follow = 3")] // tw-a-i
+    [InlineData("func keep<T, U>(h: uniq/H<T>, v: U)\n    T is HasItem\n    return\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c) -> i32\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h: H<W> = H<W>.init(o)\n    keep(h@uniq, b@follow@ref)\n    b@follow = 2\n    return h.x@follow\n", "")] // ls-inf-prm-v
+    public void AStoredPartsFormIsItsScopes(string source, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records("contract HasItem\n    associate Item\nstruct H<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\n" + source + "public func main() => ()\n"));
+
     // SPEC 15.2.3, 8.2.3 (PLAN G2515): reading a projection as its form drops none of its relations: its atom stays what its subject bounds
     // (the first three, refused before and after, the last three their valid twins), identical projections relate no Origin arguments
     // (`fa-dec`) and an identity that the caller alone knows makes a callee's storage hold nothing (`lc2-noT`).

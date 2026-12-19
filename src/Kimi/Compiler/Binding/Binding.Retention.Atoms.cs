@@ -17,6 +17,11 @@ public sealed partial class Binding
     // there (DECISIONS BU-66, A2): Value (a Tuple element, a Field, a Type argument), the input's sources joined; reused.
     private readonly List<(int Input, RetentionKind? Kind)> retentionRawSources = new();
 
+    // The stored parts that the instantiated view forms, as their declarations' instances state them, and the depth of the walk over them
+    // (StoredForms), per computation.
+    private readonly List<BoundType> retentionStoredParts = new();
+    private int retentionStoredDepth;
+
     // SPEC 15.8.2, 7.7.3 (DECISIONS R4-M148, Z4-M): a Closure contract's input 0, its call receiver: `R/Env during ρ`, R the `receiver`
     // the callee's Type admits (its one reader, TyCtxt.Retains, passes TyCtxt.ClosureReceiverIn of it: a view's case Type its case's),
     // Env the callee's Closure Type, whose environment the walk reads as the body sees it (TyCtxt.ClosureEnvironment), and ρ its receiver
@@ -263,6 +268,44 @@ public sealed partial class Binding
         {
             this.StoredRawSources(type, null, null, below);
         }
+
+        if (!inside && type.HasAbstractPart && (AdtDef.IsStruct(type) || AdtDef.IsEnum(type)) && this.retentionViews.Instantiated.Premises is { } premises && HasTypeIdentity(premises))
+        {
+            this.StoredForms(type, below with { Signature = Below(at.Signature, null) }, variance);
+        }
+    }
+
+    // SPEC 15.2.3, 8.2.3 (PLAN G2447): the Origins that a value's stored parts name only in the form the view gives them: no Origin or Type
+    // argument of the value's Type shows them, as it shows those of a part that is written out. Each is an occurrence of the input or the result
+    // at the holder's own position (a Field or payload lies at the value's address), and each part so formed is kept for its atom
+    // (retentionStoredParts), which AddFormPremises relates to the form. A part past StorageBound is the computation's subject.
+    private void StoredForms(BoundType type, in RetentionAtom at, OriginVariance variance)
+    {
+        if (this.retentionStoredDepth == StorageBound)
+        {
+            this.retentionPast.Add((type, this.retentionViews.Instantiated.Cases));
+            return;
+        }
+
+        this.retentionStoredDepth++;
+        var start = this.retentionHeld.Count;
+        this.StoredHoldings(type, null, this.retentionHeld);
+        for (var i = start; i < this.retentionHeld.Count; i++)
+        {
+            if (this.retentionHeld[i] is { Step: not HoldStep.Loan, Part: { HasAbstractPart: true } part })
+            {
+                var form = this.InView(part, this.retentionViews.Instantiated);
+                if (!ReferenceEquals(form, part))
+                {
+                    this.retentionStoredParts.Add(part);
+                }
+
+                this.RetentionWalk(form, at, variance, callable: false);
+            }
+        }
+
+        this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
+        this.retentionStoredDepth--;
     }
 
     // A raw layer input `at.Input` holds at a position past no shared layer, the one classification every reader of the raw sources reads
@@ -327,7 +370,7 @@ public sealed partial class Binding
     {
         var environment = this.types.ClosureEnvironment(closure);
         this.retentionLimit |= environment is null;
-        return environment ?? closure;
+        return environment is null ? closure : this.InView(environment, this.retentionViews.Instantiated); // A Type enters the walk here, its bindings with it.
     }
 
     // An Origin occurrence; a Function Type's per-call Origin, bound by its own syntax, belongs to no value of it (SPEC 15.3.4).

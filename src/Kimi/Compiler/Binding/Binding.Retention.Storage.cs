@@ -80,6 +80,21 @@ public sealed partial class Binding
     private readonly HashSet<(BoundType Type, bool Callable)> retentionOccurred = new();
     private readonly List<Hold> retentionHeld = new(); // HeldRun's runs, a stack: each caller reads its run and removes it.
 
+    // SPEC 8.2.3, 8.15.1, 8.15.2 (PLAN G2447): a Type as a retention view reads it, the one former: the form that the premises of the scope in
+    // whose terms it is written give it, then the view's cases. The instantiated reading's Types are written in the terms of the scope that
+    // wrote the instance's arguments (RetentionView.Premises, TyCtxt.InstanceScope's answer), the kept reading's in the callee's own (Viewed,
+    // which keeps two own abstract Types that a premise identifies apart). A Type is formed where it enters a walk, as an input, a result or a
+    // stored part; below it a component is read in the cases alone (RetentionType).
+    internal BoundType InView(BoundType type, RetentionView view)
+    {
+        if (view.Premises is { } premises && type.HasAbstractPart)
+        {
+            type = !view.Kept ? this.CallableContractType(type, premises) : HasTypeIdentity(premises) ? this.Viewed(type, out _)! : type;
+        }
+
+        return this.CaseType(type, view.Cases);
+    }
+
     // An abstract part a carrier stands for: a Type parameter that is no pair layer, or a pair's target (RetentionWalk's carriers).
     private static bool IsCarrier(BoundType type)
         => type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection && !TryPairLayer(type, out _, out _);
@@ -922,7 +937,7 @@ public sealed partial class Binding
         => this.AtomNode(environment, new(CallRetention.ResultOutput, null, Writable: false, null, carrier, null));
 
     // The producer of every retention walk's entries: a Type's entries (Holdings) as a run on retentionHeld, a stack: its caller reads it
-    // and removes it, each entry read in `view`'s cases (CaseEntries; its premises are FormRun's). At Binding's Limit, none, and false:
+    // and removes it, each entry read in `view` (ViewEntries). At Binding's Limit, none, and false:
     // the verdict of a struct's or enum's storage is asked here, its one reader (PLAN G1854). Pure in its parameters: it reads no
     // retentionViews and sets no retentionLimit.
     private HeldRange HeldRun(BoundType type, BoundType? written, BoundType? holder, RetentionView view, out bool complete)
@@ -930,7 +945,7 @@ public sealed partial class Binding
         var start = this.retentionHeld.Count;
         complete = !this.Holdings(type, written, holder, this.retentionHeld) || this.Readable(type, this.PrepareTypeStorage(type));
         this.retentionHeld.RemoveRange(start, complete ? 0 : this.retentionHeld.Count - start);
-        this.CaseEntries(this.retentionHeld, start, view.Cases);
+        this.ViewEntries(start, view);
         return new(start, this.retentionHeld.Count);
     }
 
@@ -963,15 +978,29 @@ public sealed partial class Binding
         return this.HeldRun(sees ?? type, written, holder, view, out complete);
     }
 
-    // HeldRun's sibling over a struct's or enum's stored entries (StoredHoldings), appended to retentionHeld and read in `view`'s
-    // cases (CaseEntries); false at Binding's Limit.
+    // HeldRun's sibling over a struct's or enum's stored entries (StoredHoldings), appended to retentionHeld and read in `view`
+    // (ViewEntries); false at Binding's Limit.
     private bool StoredRun(BoundType type, BoundType? holder, RetentionView view)
     {
         var start = this.retentionHeld.Count;
         this.StoredHoldings(type, holder, this.retentionHeld);
         var complete = this.Readable(type, this.PrepareTypeStorage(type));
-        this.CaseEntries(this.retentionHeld, start, view.Cases);
+        this.ViewEntries(start, view);
         return complete;
+    }
+
+    // A run's entries from `start` in `view` (HeldRun, StoredRun): each part as the view forms it (InView). An abstract entry's Part is the Type
+    // that was asked, read already; Written and Holder stay the declaration's.
+    private void ViewEntries(int start, RetentionView view)
+    {
+        this.CaseEntries(this.retentionHeld, start, view.Cases);
+        for (var i = start; view.Premises is not null && i < this.retentionHeld.Count; i++)
+        {
+            if (this.retentionHeld[i] is { Step: not HoldStep.Abstract, Part: { HasAbstractPart: true } part } entry)
+            {
+                this.retentionHeld[i] = entry with { Part = this.InView(part, view) };
+            }
+        }
     }
 
     // A component of a Type a computation's walk enters, read in the instance's view (the component loops' one reader; SPEC 8.15.2).

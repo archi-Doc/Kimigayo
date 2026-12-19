@@ -87,7 +87,7 @@ public sealed partial class Binding
         OriginPremiseEnvironment? environment = null;
         try
         {
-            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, null, view.Cases)), view);
+            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, null, view.Cases), kept: true), view);
             this.DeclareSignature(DeclaredTarget(callee, null), inputs, result);
             this.ResetRetention(callee);
             environment = this.RentRetention(use);

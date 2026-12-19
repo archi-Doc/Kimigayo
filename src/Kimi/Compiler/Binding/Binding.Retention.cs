@@ -109,8 +109,8 @@ public sealed partial class Binding
     // The views Identical judges in (SPEC 8.2.3: identity in the body the comparison stands in), set once per computation: the callee's
     // constraint scope for its kept reading (its declared Types: Parametric, OutputRetention.Handed), and for the instantiated one the
     // scope TyCtxt read the instance under, the one decision of whose premises the instance's Types are read under (TyCtxt.Retains:
-    // the calling definition's where the call brings an abstract part, else the callee's own; a Value callee's declaration's). None for
-    // an erased signature, which reads its Constraints through no view (AddConstraintPremises instantiates them). Each view also holds its
+    // the calling definition's where the call brings an abstract part, else the callee's own; a Value callee's declaration's). An erased
+    // signature declares no Type of its own, so its kept view has no premises. Each view also holds its
     // cases (RetentionView.Cases): Instantiated the instance's, Kept the callee's declared reading's ([] for a declared callee, R4-M246; a
     // Closure's, whose declared Types are its inputs, the instance's). Only Retains and RetainsErased set them, at their entry, from their
     // own argument; EndRetention resets them.
@@ -166,7 +166,7 @@ public sealed partial class Binding
         try
         {
             this.retentionPast.AddRange(this.types.HandedSubjects);
-            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases)), view);
+            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases), kept: true), view);
             this.DeclareSignature(target, inputs, result);
             environment = this.BeginRetention(use, callee, inputs, result);
             this.retentionParts.Clear();
@@ -233,7 +233,7 @@ public sealed partial class Binding
         {
             this.retentionDeclared.Clear();
             this.retentionPast.AddRange(this.types.HandedSubjects);
-            this.retentionViews = (new(null, []), new(null, cases));
+            this.retentionViews = (new(null, []), new(scope, cases));
             if (callee.Binder is FunctionKoto declaration)
             {
                 this.DeclareSignature(HirTables.Symbol(declaration), inputs, result); // Read by the atom walk alone (RetentionAtom.Own).
@@ -262,6 +262,7 @@ public sealed partial class Binding
                 this.JoinLent(environment, 0, callee.Binder, callee.Host, OriginPremiseRule.Input);
             }
 
+            this.AddFormPremises(environment);
             this.AddOwnedParts(environment);
             return this.RetentionRows(environment, nodes, inputs, result, null);
         }
@@ -544,6 +545,7 @@ public sealed partial class Binding
         this.retentionCarriers.Clear();
         this.retentionReachedNodes.Clear();
         this.retentionRawSources.Clear();
+        this.retentionStoredParts.Clear();
         this.retentionErased = false;
         this.retentionPositions.Clear();
         this.retentionStored.Clear();
@@ -565,6 +567,7 @@ public sealed partial class Binding
         this.retentionCarriers.Clear();
         this.retentionReachedNodes.Clear();
         this.retentionRawSources.Clear();
+        this.retentionStoredParts.Clear();
         this.retentionErased = false;
         this.retentionInstantiated.Clear();
         this.retentionDeclared.Clear();
@@ -926,10 +929,6 @@ public sealed partial class Binding
         }
     }
 
-    // A Type of the instance read in the computation's instantiated view, as the contract's own Types are (TyCtxt.Instance, then CaseType).
-    private BoundType RetentionForm(BoundType type)
-        => this.RetentionType(this.retentionViews.Instantiated.Premises is { } premises && type.HasAbstractPart ? this.CallableContractType(type, premises) : type);
-
     // SPEC 8.2.3, 15.2.3 (PLAN G2515): an abstract Type to which the instantiated view gives a form is that form, so its owned atom and what
     // the form stores outlive each other, as a written identity's sides do (IdentityPremises). The contract's positions name the form's
     // Origins, while an instantiated premise and the law of an unresolved projection (AddProjectionPremises) name the Type's atom. Asked of
@@ -943,12 +942,23 @@ public sealed partial class Binding
             return;
         }
 
+        foreach (var part in this.retentionStoredParts)
+        {
+            foreach (var stored in new StoredOrigins(this, part, ref environment.At, environment.Comparison))
+            {
+                if (stored.Origin is { } origin)
+                {
+                    this.PremiseNode(environment, origin); // The walks read the part in its form alone, so its atom enters the graph here.
+                }
+            }
+        }
+
         for (var node = 0; node < environment.Closure.NodeCount; node++)
         {
             this.AddProjectionPremises(environment);
             if (environment.Closure.Origin(node)?.OwnedType is { } type)
             {
-                var form = this.RetentionForm(type);
+                var form = this.InView(type, this.retentionViews.Instantiated);
                 this.AddMeetPremises(environment, node, form, [], OriginPremiseRule.Associated, premises.Owner); // A Type that is its own form adds no edge.
                 this.AddStoredPremises(environment, form, node, OriginPremiseRule.Associated);
             }
@@ -1507,9 +1517,12 @@ public sealed partial class Binding
     {
         private readonly PairCase[]? cases;
 
-        internal RetentionView(BindingScope? premises, PairCase[] cases) => (this.Premises, this.cases) = (premises, cases);
+        internal RetentionView(BindingScope? premises, PairCase[] cases, bool kept = false) => (this.Premises, this.cases, this.Kept) = (premises, cases, kept);
 
         internal BindingScope? Premises { get; }
+
+        /// <summary>Gets a value indicating whether it is the kept reading, whose Types are the callee's declared ones (Binding.InView).</summary>
+        internal bool Kept { get; }
 
         internal PairCase[] Cases => this.cases ?? throw new InvalidOperationException("A retention walk read the view's cases outside a computation (InternalInvariant).");
     }
