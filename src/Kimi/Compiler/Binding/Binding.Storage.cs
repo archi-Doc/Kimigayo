@@ -939,27 +939,27 @@ public sealed partial class Binding
     // names ρ) and the call result (Owned's closed signature images it to static, DECISIONS BU-73; a value call to its own call result
     // region, CallResultRegion, B1); a missing image keeps its atom.
     // A Closure Type's Origin arguments are the images of its definition's (DECISIONS R4-M159): `definition[i]` becomes `value[i]`.
-    // `closed`: whether the fixed Origins that a Closure's inferred result publishes read as `static` (ClosedSignature; FixedByResult).
+    // `published`: the image of the fixed Origins that a Closure's inferred result publishes (FixedByResult; ClosedSignature's `static`).
     private readonly ref struct PerCallImages(
         ReadOnlySpan<BoundOrigin> inputs,
         BoundOrigin? receiver,
         BoundOrigin? result,
         ReadOnlySpan<BoundOrigin> definition = default,
         ReadOnlySpan<BoundOrigin> value = default,
-        bool closed = false)
+        BoundOrigin? published = null)
     {
         private readonly ReadOnlySpan<BoundOrigin> definition = definition;
         private readonly ReadOnlySpan<BoundOrigin> value = value;
 
         internal ReadOnlySpan<BoundOrigin> Inputs { get; } = inputs;
 
-        internal bool IsEmpty => this.Inputs.IsEmpty && receiver is null && result is null && this.definition.IsEmpty && !closed;
+        internal bool IsEmpty => this.Inputs.IsEmpty && receiver is null && result is null && this.definition.IsEmpty && published is null;
 
         public static implicit operator PerCallImages(ReadOnlySpan<BoundOrigin> inputs) => new(inputs, null, null);
 
         public static implicit operator PerCallImages(Span<BoundOrigin> inputs) => new(inputs, null, null);
 
-        // The image of a definition's Origin argument, or of a closed signature's fixed Origin; null for any other atom.
+        // The image of a definition's Origin argument, or of a Closure result's fixed Origin; null for any other atom.
         internal BoundOrigin? Argument(BoundOrigin origin)
         {
             for (var i = 0; i < this.definition.Length; i++)
@@ -970,7 +970,7 @@ public sealed partial class Binding
                 }
             }
 
-            return closed && FixedByResult(origin) ? BoundOrigin.Static : null;
+            return FixedByResult(origin) ? published : null;
         }
 
         // The image of the binder's reserved atom at a Projection slot, null for any other slot.

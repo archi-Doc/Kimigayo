@@ -954,7 +954,7 @@ public sealed partial class Binding
         try
         {
             inputs.AsSpan(0, count).Fill(BoundOrigin.Static);
-            var images = new PerCallImages(inputs.AsSpan(0, count), BoundOrigin.Static, BoundOrigin.Static, closed: true);
+            var images = new PerCallImages(inputs.AsSpan(0, count), BoundOrigin.Static, BoundOrigin.Static, published: BoundOrigin.Static);
             return this.SubstituteSignature(signature, binder, images);
         }
         finally
