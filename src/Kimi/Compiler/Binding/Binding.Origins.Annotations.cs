@@ -58,16 +58,13 @@ public sealed partial class Binding
             return origin;
         }
 
-        var result = BoundOrigin.Static;
-        var changed = false;
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            var operand = this.CompletedOrigin(origin.Operands[i]);
-            changed |= !ReferenceEquals(operand, origin.Operands[i]);
-            result = this.Meet(result, operand);
-        }
+        var image = new CompletedImage(this);
+        return this.MeetImage(origin, ref image, out _);
+    }
 
-        return changed ? result : origin;
+    private readonly struct CompletedImage(Binding binding) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.CompletedOrigin(atom);
     }
 
     private static int InputCount(Koto owner) => owner is FunctionKoto f ? f.Parameters.Count : owner is PropertyAccessorKoto ? 2 : owner is FunctionTypeKoto t ? t.Parameters is TupleTypeKoto tuple ? tuple.ElementNodes.Count : 1 : 0;

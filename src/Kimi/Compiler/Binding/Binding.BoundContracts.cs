@@ -111,11 +111,11 @@ public sealed partial class Binding
     private static bool IsBinderSlot(CollisionTerm term)
         => term.Side != CollisionSide.None && term.Type.Kind == BoundTypeKind.Parameter;
 
-    // SPEC 8.2.3 Structure, the compared attributes a BoundType carries: the layer Origin, the Origin arguments, a fixed array's length and
-    // the length arguments, each one object on both sides (interned: equal constants are one object). UnifyConstructors' exactness.
+    // SPEC 8.2.3 Structure, the compared attributes a BoundType carries: the layer Origin and the Origin arguments, each one object on both
+    // sides, and its lengths Proven (LengthsAgree). UnifyConstructors' exactness.
     private static bool SameComparedAttributes(BoundType a, BoundType b)
     {
-        if (!ReferenceEquals(a.Origin, b.Origin) || !ReferenceEquals(a.LengthExpression, b.LengthExpression) || a.OriginArguments.Count != b.OriginArguments.Count)
+        if (!ReferenceEquals(a.Origin, b.Origin) || LengthsAgree(a, b) != ConstraintProof.Proven || a.OriginArguments.Count != b.OriginArguments.Count)
         {
             return false;
         }
@@ -123,14 +123,6 @@ public sealed partial class Binding
         for (var i = 0; i < a.OriginArguments.Count; i++)
         {
             if (!ReferenceEquals(a.OriginArguments[i], b.OriginArguments[i]))
-            {
-                return false;
-            }
-        }
-
-        for (var i = 0; i < a.LengthArguments.Length; i++)
-        {
-            if (!ReferenceEquals(a.LengthArguments[i], b.LengthArguments[i]))
             {
                 return false;
             }
@@ -826,23 +818,14 @@ public sealed partial class Binding
     {
         var a = left.Type;
         var b = right.Type;
-        if (a.Kind != b.Kind || a.Symbol != b.Symbol || a.Semantics != b.Semantics || a.Components.Count != b.Components.Count || a.LengthArguments.Length != b.LengthArguments.Length ||
-            (a.Kind == BoundTypeKind.Primitive && a.Name != b.Name) ||
-            (a.Kind == BoundTypeKind.FixedArray && a.LengthExpression is null && b.LengthExpression is null && a.Length != b.Length))
+        if (a.Kind != b.Kind || a.Symbol != b.Symbol || a.Semantics != b.Semantics || a.Components.Count != b.Components.Count ||
+            (a.Kind == BoundTypeKind.Primitive && a.Name != b.Name) || LengthsAgree(a, b) == ConstraintProof.Refuted)
         {
             return false;
         }
 
-        for (var i = 0; i < a.LengthArguments.Length; i++)
-        {
-            if (a.LengthArguments[i] is { IsConstant: true } x && b.LengthArguments[i] is { IsConstant: true } y && !ReferenceEquals(x, y))
-            {
-                return false;
-            }
-        }
-
         // SPEC 8.2.3 Compared attributes: equal heads whose compared attributes agree only by a premise (an Origin a == b, a length
-        // relation) are never Apart, and never one Type by the walk alone: not exact.
+        // relation) or are unproven (lengths LengthsAgree leaves Unknown) are never Apart, and never one Type by the walk alone: not exact.
         this.collisionExact = this.collisionExact && SameComparedAttributes(a, b);
         for (var i = 0; i < a.Components.Count; i++)
         {

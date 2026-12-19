@@ -149,6 +149,31 @@ public sealed partial class Binding
         return SameLengthSignature(a.Left, b.Left, aBinder, bBinder) && SameLengthSignature(a.Right, b.Right, aBinder, bBinder);
     }
 
+    // SPEC 8.2.3 (Compared attributes, Refuted), 4.4.2 (PLAN G1987): whether two Types' own lengths agree, a fixed array's and a Function
+    // Item's length arguments slot by slot: Proven where each pair is one normalized length (InternLength: one object; an array's constant
+    // its value), Refuted where two constants differ, else Unknown (unproven agreement is no disagreement). The length domain's one rule:
+    // the identity judge (IdentityClasses' SameHead, SameFamily, Decompose, Correspond) and 8.9.1's unifier (UnifyConstructors,
+    // SameComparedAttributes) read it.
+    private static ConstraintProof LengthsAgree(BoundType x, BoundType y)
+    {
+        if (!ReferenceEquals(x.LengthExpression, y.LengthExpression) || x.LengthArguments.Length != y.LengthArguments.Length)
+        {
+            return ConstraintProof.Unknown;
+        }
+
+        var proof = x.Length == y.Length ? ConstraintProof.Proven : ConstraintProof.Refuted;
+        for (var i = 0; i < x.LengthArguments.Length && proof != ConstraintProof.Refuted; i++)
+        {
+            var (a, b) = (x.LengthArguments[i], y.LengthArguments[i]);
+            if (!ReferenceEquals(a, b))
+            {
+                proof = a is { IsConstant: true } && b is { IsConstant: true } ? ConstraintProof.Refuted : ConstraintProof.Unknown;
+            }
+        }
+
+        return proof;
+    }
+
     private static bool TryLengthArithmetic(LengthOperation operation, BoundType type, UInt128 left, UInt128 right, out UInt128 value)
     {
         value = 0;

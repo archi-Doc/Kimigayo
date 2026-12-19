@@ -355,7 +355,7 @@ public sealed partial class Binding
                         }
 
                         this.AddObligation(new(BindingObligationKind.TypeFormation, syntax, BindingDeadline.Definition, inner));
-                        return this.types.Intern(BoundTypeKind.SemanticsApplication, parameter.Pair, SemanticsKind.Parameter, [inner]);
+                        return this.PairApplication(parameter.Pair!, inner, null);
                     }
 
                     inner = this.BindType(semantics.Type, scope, innerContext);
