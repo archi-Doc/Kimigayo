@@ -343,6 +343,20 @@ public class PairCaseTypeTest
     public void AClauseTimeResultDefaultReadsSettledAdmittedSets(string source, string records)
         => Assert.Equal(records, Records(source));
 
+    // SPEC 8.1.1, 8.15.1, 6.5.1, 23.1.1 (PLAN G2158): an argument `s/V` whose split differs by s's case is the located limit at a slot whose
+    // declaration reads the split, wherever its header keeps the reading Type: a Field, an enum payload (6.5.1: checked like a Field) or a
+    // conditional conformance's condition (8.8.1).
+    [Theory]
+    [InlineData("enum Box<s2/U>\n    s2 is owner or ref\n    A(U)\n    B\nfunc k<s/T>(z: s/T, x: Box<s/(ref/(ref/i32 during b) during a) during c>) -> ref/i32 during b\n    s is owner or ref\n    return match x@move\n        .A(let o) => o@follow\n        .B => $abort(\"no\")\n", "Unsupported_Kd 5:24")] // tcp-rd-i: I, fail-first: an enum payload is Box's only reader
+    [InlineData("enum Box<s2/U>\n    s2 is owner or ref\n    A(U)\n    B\nfunc k<s/T>(z: s/T, u: ref/(ref/i32 during b) during a) -> i32\n    s is owner or ref\n    let x: Box<s/(ref/(ref/i32 during b) during a)> = .A(u)\n    return 4\n", "Unsupported_Kd 7:12 | Unsupported_Kd 7:55")] // tc-con-i: I, fail-first: the same payload, read by a construction
+    [InlineData("struct Box<s2/U>\n    s2 is owner or ref\n    public let o: U\n    public init(v: U) => self.o = v@move\nfunc k<s/T>(z: s/T, x: Box<s/(ref/(ref/i32 during b) during a) during c>) -> ref/i32 during b\n    s is owner or ref\n    return x.o@follow\n", "Unsupported_Kd 5:24")] // tcf-rd-i: I, guard: the same Type as a Field
+    [InlineData("struct Box<s2/U>\n    s2 is owner or ref\n    public let n: i32\n    Self is Copy when U is Copy\n    public init() => self.n = 4\nfunc k<s/T>(z: s/T, b: Box<s/(ref/string during a) during c>) -> i32\n    s is owner or ref\n    let c = b\n    let d = b\n    return c.n + d.n\n", "Unsupported_Kd 6:24 | Unsupported_Kd 8:9 | Unsupported_Kd 9:9")] // cc-cp-i: I, fail-first: a conditional conformance's condition is the only reader
+    [InlineData("enum D<t/X> {r}\n    t is ref or uniq\n    A(Option<t/X during r>)\n    B\nfunc mk<s2/U>(d: s2/U, x: ref/i32 during w) -> D<s2/U>{c}\n    origin c.r == w\n    s2 is ref or uniq\n    return $abort(\"no\")\nfunc wr<Z>(z: ref/Z) -> i32 => 0\nfunc k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during e)) -> i32\n    s is owner or uniq\n    let h = mk(d@move, p)\n    return wr(h@ref)\n", "Unsupported_Kd 12:9 | Unsupported_Kd 12:13")] // cn-enum-v: V, the limit until the owner's case is a view of its own, fail-first: a payload applies the binder
+    [InlineData("enum Box<s2/U>\n    s2 is owner or ref\n    A(s2/U)\n    B\nfunc k<s/T>(z: s/T, x: Box<s/(ref/(ref/i32 during b) during a) during c>) -> i32\n    s is owner or ref\n    return match x@move\n        .A(let o) => 4\n        .B => 5\n", "")] // V, guard: a payload takes the argument whole
+    [InlineData("enum Box<s2/U>\n    s2 is owner or ref\n    A(U)\n    B\nfunc k<s/T>(z: s/T, x: Box<s/(ref/(ref/i32 during b) during a) during c>) -> ref/(ref/i32 during b) during a\n    s is ref\n    return match x@move\n        .A(let o) => o\n        .B => $abort(\"no\")\n", "")] // V, guard: one case, one split
+    public void ACaseDependentSplitIsLimitedWhereTheDeclarationReadsIt(string source, string records)
+        => Assert.Equal(records, Records(source));
+
     private static string Records(string source)
         => string.Join(" | ", DiagnosticCorpus.LocatedRecords(source + Main).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2))));
 

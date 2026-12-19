@@ -1239,9 +1239,11 @@ public sealed partial class Binding
     // LimitSplits' use: the node that holds a Type or a call, and the premise scope it is judged in.
     private readonly record struct SplitUse(Koto Node, BindingScope Scope);
 
-    // ReadsSlotSplit's walk over a declaration's syntax but its bodies, reading what Binding kept: a written Type's Type, which covers its
-    // syntax; a clause as bound; a declaration's symbol Type (a Field's, a function's result) and a function's parameters. A nested Type
-    // declaration has a fact of its own; a body (a function's, an accessor's, an initializer) is checked over its own binder in every case.
+    // ReadsSlotSplit's walk over a declaration's syntax but its bodies, reading what Binding kept: a written Type's Type at the node that
+    // forms it (FormedTypeRows), which covers its syntax; a clause as bound; a declaration's symbol Type (a Field's, a function's result) and
+    // a function's parameters. Every other node is entered, whatever Type completes it (an enum Case, its payloads and a conditional
+    // conformance complete with a placeholder). A nested Type declaration has a fact of its own; a body (a function's, an accessor's, an
+    // initializer) is checked over its own binder in every case.
     private sealed class SlotSplitHeader(Binding binding) : KotoVisitor
     {
         private Koto? declaration;
@@ -1261,15 +1263,9 @@ public sealed partial class Binding
                 return;
             }
 
-            if (node is not DeclarationKoto && HirTables.TypeOf(node) is { } written)
-            {
-                this.reads = binding.HoldsSlotSplit(written, this.slot!);
-                return;
-            }
-
-            this.reads = (node is DeclarationKoto && binding.HoldsSlotSplit(HirTables.Symbol(node)?.Type, this.slot!)) ||
+            this.reads = binding.HoldsSlotSplit(node is DeclarationKoto ? HirTables.Symbol(node)?.Type : HirTables.TypeOf(node), this.slot!) ||
                 (node is FunctionKoto function && binding.HoldsParameterSlotSplit(function, this.slot!));
-            if (!this.reads)
+            if (!this.reads && !FormedTypeRows.Contains(node))
             {
                 node.VisitChildren(this);
             }
