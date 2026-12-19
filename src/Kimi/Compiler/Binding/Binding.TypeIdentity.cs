@@ -306,12 +306,14 @@ public sealed partial class Binding
         return limited;
     }
 
-    // The Types of `type` with an abstract part (each once, appended to identityParts from `start`), among them its dependent abstract
-    // parts (a parameter or projection at any part, BoundType.IsAbstractType). It keeps no query state (a linear test over the Types
-    // met, a few), so a reading inside another walk's part query (visitedParts) leaves that query intact.
+    // The Types of `type` that take a form (BoundType.TakesForm; each once, appended to identityParts from `start`), among them its
+    // dependent abstract parts (a parameter or projection at any part, BoundType.IsAbstractType): the parts that FormParts forms, so
+    // the instance that a nested definition's Type is read in (TyCtxt.HeldInstance) beside the components (PLAN G2644). It keeps no
+    // query state (a linear test over the Types met, a few), so a reading inside another walk's part query (visitedParts) leaves that
+    // query intact.
     private void AddAbstractParts(BoundType? type, int start)
     {
-        if (type is not { HasAbstractPart: true } || this.identityParts.IndexOf(type, start, this.identityParts.Count - start) >= 0)
+        if (type is not { TakesForm: true } || this.identityParts.IndexOf(type, start, this.identityParts.Count - start) >= 0)
         {
             return;
         }
@@ -321,6 +323,8 @@ public sealed partial class Binding
         {
             this.AddAbstractParts(type.Components[i], start);
         }
+
+        this.AddAbstractParts(this.types.HeldInstance(type), start);
     }
 
     // Files a closed root for the publication (CloseRoot's one writer of the filing; G1406-11 C2, G1406-16 B1, C2) and returns the

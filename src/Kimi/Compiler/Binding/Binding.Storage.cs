@@ -220,11 +220,11 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3 (DECISIONS BU-50): the read form as a body in `scope` reads it (a member access, a constructor's `self.f` included, a
-    // Case payload's construction and pattern, a stored witness Field and its bridge): KeptType normalized there as a call's signature is
-    // (ContractType), so the use scope's premises complete a projection the storage keeps pending (`HAd<T>`'s `T.Output` is T under
-    // `T is PrimitiveInteger`).
+    // Case payload's construction and pattern, a stored witness Field and its bridge): KeptType as a call's signature is there
+    // (CallableContractType), so the use scope's premises complete a projection the storage keeps pending (`HAd<T>`'s `T.Output` is T
+    // under `T is PrimitiveInteger`) and give it their form (`En<T>`'s payload `T.Item` is `(i32, bool)` under `T.Item is (i32, bool)`).
     private BoundType? PartTypeIn(BoundType declared, BoundType owner, BindingScope scope)
-        => this.KeptType(declared, owner) is { } part ? this.ContractType(part, scope) : null;
+        => this.KeptType(declared, owner) is { } part ? this.CallableContractType(part, scope) : null;
 
     private BoundType? PartTypeIn(Koto syntax, BoundType owner, BindingScope scope)
         => WrittenType(syntax) is { } written ? this.PartTypeIn(written, owner, scope) : null;

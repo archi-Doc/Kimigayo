@@ -87,13 +87,15 @@ internal sealed partial class MirBuilder
     // SPEC 3.4.3, 13.5.5, 8.2: the Place of the target Type Binding names for a consumer, below the layers selection follows implicitly, or,
     // no target named (null), the value Place below every layer (TyCtxt.Layer's Value). Each step descends into a part of the Place's Type,
     // so the walk ends within the Type's height (IMPL A.4) and needs no count. A step's Type agrees with the target as it is: both are
-    // formed by the body's scope (Binding's operand terminal; the Place's Type, MirBody.AddLocal and MirBody.Selects, SPEC 8.2.3).
+    // formed by the body's scope (SPEC 8.2.3), the target here, only where there is a layer to compare (formed again, it stays), since Binding
+    // publishes a Type as written (a capture's `ref/Z`), and the Place's where it enters a Place (MirTypes.Premised).
     private MirPlace FollowTo(MirPlace place, BoundType? target)
     {
         var type = this.body.TypeOf(place);
         while (TyCtxt.Layer(type, out _, out _) is var kind and not HirPlaceKind.Value)
         {
             this.program.LayerWalkWork++;
+            target = MirTypes.Premised(compilation.Types, this.body, target);
             if (target is not null && MirTypes.Agree(compilation.Types, target, type))
             {
                 break;
@@ -178,9 +180,13 @@ internal sealed partial class MirBuilder
         return place;
     }
 
-    // A static's root of its symbol's Type, none where Binding failed it (PLAN G1073): a static of no Type holds no raw authority.
+    // A static's root of its symbol's Type as the body's scope makes it (SPEC 8.2.3), none where Binding failed it (PLAN G1073): a static
+    // of no Type holds no raw authority.
     private MirPlace StaticRoot(BindingSymbol symbol)
-        => this.body.Static(new(symbol, symbol.Type, Binding.Reassignable(symbol), MirTypes.HoldsRaw(compilation.Types, symbol.Type, this.walked)));
+    {
+        var type = MirTypes.Premised(compilation.Types, this.body, symbol.Type);
+        return this.body.Static(new(symbol, type, Binding.Reassignable(symbol), MirTypes.HoldsRaw(compilation.Types, type, this.walked)));
+    }
 
     // SPEC 6.2.2, 3.2: a stored Field or a Tuple element of the receiver's Place, which the receiver's Layers follow; a Tuple element at
     // the position its own plan row keeps (Folded).

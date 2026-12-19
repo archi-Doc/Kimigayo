@@ -133,6 +133,8 @@ public sealed partial class Binding
     //   Representative): a Type of a valid class forms as its class, its Member rebuilt over its components' forms, else its
     //   Representative as written; a Type of an erroneous or incomplete class stays as written (its premise error is the declaration's);
     //   a Type of no class, and a projection of a constructed subject (OfConstructed), is rebuilt over its parts' forms (FormParts).
+    //   Its domain is BoundType.TakesForm: a Type with an abstract part, or one that holds a nested definition's Type, whose instance is
+    //   a part that is formed and asked for (AddAbstractParts; PLAN G2644). Any other Type is its own form.
     // - Inputs: a Type and the scope of the judgment that reads the form, never a producer's.
     // - Outputs: the form and its Completion (ContractSolver's header; W7 replaced W2 with SubstituteIdentity): Complete without an
     //   identity premise in the view, else the table's (W7); a re-entered build (no table) answers the Type itself, Provisional, and
@@ -140,8 +142,9 @@ public sealed partial class Binding
     // - Readers (closed; ArchitectureRulesTest "Readers of a class's form"): the one intake of each judgment SPEC states over identical
     //   Types. J1, a proposition's identity (8.3.1): NormalizedForm (NormalizeProofConstraint's subject, required Type, Contract
     //   reference) and the Contract judge's entry ProveConformance (subject after MemberOf, Contract reference). J3, the Type relation at a use: the relation
-    //   walk's root with a use (RelationWalk.Fits), CallableContractType, and a failed fit's record (RecordMismatch: its structure
-    //   gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
+    //   walk's root with a use (RelationWalk.Fits), CallableContractType (a call's signature, and a stored part as a body in the use's
+    //   scope reads it: PartTypeIn, a Case payload's pattern included; PLAN G2644), and a failed fit's record (RecordMismatch: its
+    //   structure gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
     //   bound-slot branch, in SlotFrame.View. (ii), a use's binding input: BindAndAdaptNode (the expected and the bound Type, BU-72),
     //   BindVariableCore, a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
     //   PLAN G1240) and a join's common-Type sources (SelectCommonType's intake; PLAN G1226). The
@@ -188,24 +191,25 @@ public sealed partial class Binding
     // - Prohibitions: no form in a producer whose result another view reads (ContractTypeCore and ContractType*, StoredType and
     //   SelectedBindings, ResolveAssociated's stored binding but Exposure's inferred one, BindFunctionParts' declared signature,
     //   requirement instances); no form
-    //   at FixCallSlots, at a first binding or in a pattern; no reader outside the list (a missing comparison is found by its judgment,
+    //   at FixCallSlots, at a first binding or in the unifier's pattern (J4's written side; a match's pattern reads PartTypeIn);
+    //   no reader outside the list (a missing comparison is found by its judgment,
     //   never added as a site); no second comparison after a failed one, no mode or bool parameter, no per-form clause, no first-premise
     //   or premise-order choice. ClassForm does not read MemberOf's unresolved-operand gate: a fit compares Types, not closed worlds (N1).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion) => this.ClassForm(type, scope, out completion, out _);
 
-    // ClassForm with `classes`, the table the form was read in (none where the Type stays as written: no abstract part, no identity premise
+    // ClassForm with `classes`, the table the form was read in (none where the Type stays as written: it takes no form, no identity premise
     // or no table), in which a call's result premises read their subjects' Members (WellFormedPremises' input; PLAN G2227).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private BoundType ClassForm(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? classes)
     {
         completion = Completion.Complete;
         classes = null;
-        return type.HasAbstractPart && HasTypeIdentity(scope) ? this.AbstractClassForm(type, scope, out completion, out classes) : type;
+        return type.TakesForm && HasTypeIdentity(scope) ? this.AbstractClassForm(type, scope, out completion, out classes) : type;
     }
 
-    // ClassForm past its inlined domain test (F's C2 ruling 317 (3)): a Type with an abstract part in a view with an identity premise,
-    // in the view's classes.
+    // ClassForm past its inlined domain test (F's C2 ruling 317 (3)): a Type that takes a form in a view with an identity premise, in
+    // the view's classes.
     private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion, out IdentityClasses? classes)
     {
         if ((classes = this.ClassesOf(scope, [type], out completion)) is null)
@@ -222,7 +226,7 @@ public sealed partial class Binding
     // which has no Member; a class met again within one formation is the table's broken contract (InternalInvariant_Kd).
     private BoundType ClassForm(BoundType type, IdentityClasses classes)
     {
-        if (!type.HasAbstractPart)
+        if (!type.TakesForm)
         {
             return type;
         }

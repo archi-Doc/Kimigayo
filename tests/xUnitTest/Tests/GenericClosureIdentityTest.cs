@@ -15,6 +15,15 @@ public class GenericClosureIdentityTest
     private const string Identity = "func identity<length N>(value: [N of i32]) -> [N of i32]\n    let action = func [] (inner: [N of i32]) -> [N of i32] => inner\n    return action(value)\n";
     private const string Ok = "Console.writeLine(\"ok\")";
     private const string Main = "public func main()\n";
+    private const string HeldCall = "    public init() => ()\n    public var call = func [] (x: X, v: E) -> i32 => 7\n";
+
+    // Contracts whose supplies reach i32 in two steps (T.Next is Leaf, Leaf's Item is i32), the premises that make X i32 by both and by one, and a
+    // holder whose Closure names no parameter.
+    private const string Supplies = "contract HasItem\n    associate Item\ncontract Leaf: HasItem\n    Self.(HasItem).Item is i32\ncontract Ch\n    associate Next is Leaf\n";
+    private const string TwoSteps = "    T is Ch\n    T.(Ch).Next.(HasItem).Item is X\n";
+    private const string OneStep = "    T is Leaf\n    T.(HasItem).Item is X\n";
+    private const string OwnCall = "    public init() => ()\n    public var call = func [] (x: X) -> i32 => 7\n";
+    private const string Holder = "struct Bx<A>\n    public init() => ()\n    public var call = func [] (x: i32) -> i32 => x\n    public var o: Option<A> = .None\nfunc use<T, X>(a: uniq/Bx<X>, b: Bx<i32>) -> ()\n";
 
     // A Contract whose static requirement tells A (1) from B (2), and a struct whose stored Field initializer's Closure returns T's tag.
     private static readonly string[] Tagged =
@@ -247,6 +256,40 @@ public class GenericClosureIdentityTest
     [Fact]
     public void AFieldInitializersFunctionItemRunsInItsTypesInstance()
         => ScalarEmissionTest.EmitFixture("GenericClosureHeldItem", string.Join('\n', HeldItem) + "\n", "ok\n");
+
+    // SPEC 8.2.3, 6.1.3, 8.15.1 (PLAN G2644): a held Closure's components are its instance's Type arguments, its own frame's included, so a premise
+    // gives its Type another form (BoundType.TakesForm): under `X is E` the Closures of Hk<X, X> and Hk<X, E> are one Type, where no premise says so
+    // they are two; a capture's Type takes the form that a premise of its function gives it, and its Loan stays seen. Fail-before: each but the second
+    // row ended in InternalInvariant_Kd, which hid the conflict of the last two.
+    [Theory]
+    [InlineData("set-v", "struct Hk<X, E>\n    X is E\n" + HeldCall + "    public func set(self: uniq/Self, o: Hk<X, X>) -> () => self.call = o.call\n", "")]
+    [InlineData("set-i", "struct Hk<X, E>\n" + HeldCall + "    public func set(self: uniq/Self, o: Hk<X, X>) -> () => self.call = o.call\n", "TypeMismatch_Kd: public func set(self: uniq/Self, o: Hk<X, X>) -> () => self.call = o.call")]
+    [InlineData("tuple-v", "struct Hk<X, E>\n    X is E\n    public init() => ()\n    public let call = (func [] (x: X, v: E) -> i32 => 7, 1)\n", "")]
+    [InlineData("capture-v", "func use<X>(x: X) -> i32\n    X is ref/i32 during static\n    let k = func [x@ref] () -> i32\n        match x@follow\n            let v => return v@follow\n    return k()\n", "")]
+    [InlineData("capture-i", "func use<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is ref/i32 during static\n    let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", "ComparisonLoanConflict_Kd: func use<U>(x: ref/i32 during q, z: U) -> ref/i32 during q")]
+    [InlineData("capture-rc-i", "func use<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is rc/(Option<ref/i32 during static>)\n    let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", "ComparisonLoanConflict_Kd: func use<U>(x: ref/i32 during q, z: U) -> ref/i32 during q")]
+    public void APremiseFormsTheInstanceThatAClosureHolds(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
+
+    // SPEC 8.2.3, 8.3.2, 8.3.3 (PLAN G2644): a form rests on what the premises say of every part that it forms, also of the parts of the instance that a
+    // Closure holds (Binding.AddAbstractParts): the supply of a supplied premise is found only for a part that is asked for. So the Closure of a
+    // Type has the form that a Field of the same Type has ("field-v"). Fail-before: InternalInvariant_Kd at the initializer of each "own" row, at two
+    // steps also where the instance is formed and its parts are not asked for; the others are its counterparts.
+    [Theory]
+    [InlineData("own-v", "struct Hk<T, X>\n" + TwoSteps + OwnCall, "")]
+    [InlineData("own-one-v", "struct Hk<T, X>\n" + OneStep + OwnCall, "")]
+    [InlineData("own-set-v", "struct Hk<T, X>\n" + TwoSteps + OwnCall + "    public func set(self: uniq/Self, o: Hk<T, i32>) -> () => self.call = o.call\n", "")]
+    [InlineData("held-v", Holder + TwoSteps + "    a.call = b.call\n", "")]
+    [InlineData("held-one-v", Holder + OneStep + "    a.call = b.call\n", "")]
+    [InlineData("field-v", Holder + TwoSteps + "    a.o = b.o\n", "")]
+    [InlineData("held-i", Holder + "    T is Ch\n    a.call = b.call\n", "TypeMismatch_Kd: a.call = b.call")]
+    public void AClosuresFormAsksForThePartsOfItsInstance(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Supplies + program + "public func main() => ()\n", records);
+
+    // A premise's form run: the derived Type's base is Hk<X, X>, whose initializer's Closure is the base's of Hk<X, E>.
+    [Fact]
+    public void AClosureOfABasesInstanceRunsUnderItsPremise()
+        => ScalarEmissionTest.EmitFixture("GenericClosureHeldPremise", "open struct Hk<X, E>\n    X is E\n" + HeldCall + "struct Dv<X>: Hk<X, X>\n    public init() => ()\nlet k = Dv<i32>.init()\nConsole.writeLine(\"\\((k.call)(1, 2))\")\n", "7\n");
 
     [Trait("Purpose", "Allocation")]
     [Fact]

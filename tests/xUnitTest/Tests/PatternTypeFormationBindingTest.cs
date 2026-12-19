@@ -10,11 +10,72 @@ namespace XunitTest;
 
 public class PatternTypeFormationBindingTest
 {
+    private const string Payload = "contract HasItem\n    associate Item\nenum En<T>\n    T is HasItem\n    A(T.(HasItem).Item)\n    B\n";
+
+    // APayloadsFormKeepsItsLoan's programs: a payload that a requirement returned, with a write to what it borrows and a read of it, and one
+    // that the function stored.
+    private const string Returned = "func eat<T>(t: T) => ()\ncontract Src\n    associate Item\n    func at(self: ref/Self) -> Self.Item\ncontract Mk<T>\n    func mk(v: T) -> Self\nstruct Bo {a}\n    Self is Src\n    Self is Mk<ref/i32 during a>\n" +
+        "    associate Src.Item is ref/i32 during a\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func at(self: ref/Self) -> ref/i32 during a => self.v\n" +
+        "    public func mk(v: ref/i32 during a) -> Self => Self.init(v: v)\nenum Ep<T>\n    T is Src\n    Some(T.(Src).Item)\n    Nothing\nfunc use<V>(values: uniq/Array<i32> during b, x: ref/i32 during b)\n" +
+        "    V is Src\n    V.(Src).Item is ref/i32 during b\n    V is Mk<ref/i32 during b>\n    let v = V.mk(values@follow[0]@ref)\n    let p: Ep<V> = .Some(v.at())\n    var k = x\n    match p\n        .Some(let e) => k = e\n        .Nothing => ()\n    eat(v@move)\n";
+
+    private const string ReturnedWrite = "    values@follow = [77, 78]\n";
+    private const string ReturnedRead = "    Console.writeLine(\"\\(k@follow)\")\n";
+    private const string ReturnedRun = "func run(values: uniq/Array<i32> during b, x: ref/i32 during b) => use<Bo during b>(values, x)\npublic func main()\n    let one: i32 = 1\n    var values: Array<i32> = [5, 6]\n    run(values@uniq, one@ref)\n";
+    private const string Stored = Payload + "func use<T>(b: uniq/i32 during c) -> i32\n    T is HasItem\n    T.(HasItem).Item is ref/i32 during c\n    var s: i32 = 0\n    let e: En<T> = .A(b@follow@ref)\n    var k: ref/i32 during c = b@follow@ref\n" +
+        "    match e\n        .A(let v) => k = v@follow\n        _ => ()\n";
+
     // PLAN G464 (SPEC 15.6.1, 15.3.4): a pattern's Type holding a Function Type is formed without the nested signature, whose input is
     // its premise, so the plan is Proven (dev: UnprovenConstraint_Kd at each pattern and Unsupported_Kd at each arm of the Pending plan).
     [Theory]
     [InlineData("struct T {a}\n    origin a outlives static\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\nfunc host(s: ref/i32, o: Option<(Option<T during s>) -> i32>) -> i32\n    return match o\n        .Some(let f) => 0\n        .None => 1\n", "clean")] // c1p
     public void ANestedSignatureInAPatternTypeIsNotFormedThere(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
+
+    // SPEC 8.2.3, 14.8 (PLAN G2644): a payload's pattern and the Place below it read the payload's Type in the form that the function's premises give it
+    // (Binding.PartTypeIn, MirBuilder.FollowTo). Fail-before: InvalidPattern_Kd at each valid destructuring and at the Boolean literal, which is
+    // not exhaustive; InternalInvariant_Kd where a bound reference is followed.
+    [Theory]
+    [InlineData("tuple-v", "(i32, bool)", ".A((let a, true)) => return a@follow", "_", "")]
+    [InlineData("case-v", "Option<i32>", ".A(.Some(let w)) => return w@follow", "_", "")]
+    [InlineData("layer-v", "ref/(i32, bool) during q", ".A((let a, true)) => return a@follow", "_", "")]
+    [InlineData("follow-v", "ref/i32 during q", ".A(let v) => return v@follow@follow", "_", "")]
+    [InlineData("arity-i", "(i32, bool)", ".A((let a, _, _)) => return 1", "_", "InvalidPattern_Kd: .A((let a, _, _)) => return 1")]
+    [InlineData("cover-i", "bool", ".A(true) => return 1", ".B", "NonExhaustiveMatch_Kd: match x")]
+    public void APayloadIsMatchedInTheFormItsPremiseGives(string form, string item, string arm, string rest, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Payload + "func use<T>(x: En<T>, o: ref/i32 during q) -> i32\n    T is HasItem\n    T.(HasItem).Item is " + item + "\n    match x\n        " + arm + "\n        " + rest + " => return 0\npublic func main() => ()\n", records);
+
+    // A payload's form, run.
+    [Fact]
+    public void APayloadsFormIsMatchedAtRunTime()
+    {
+        const string Source = Payload + "struct It\n    Self is HasItem\n    associate HasItem.Item is (i32, bool)\n" +
+            "func use<T>(x: En<T>) -> i32\n    T is HasItem\n    T.(HasItem).Item is (i32, bool)\n    match x\n        .A((let a, true)) => return a@follow\n        _ => return 0\n" +
+            "func mk<T>(x: (i32, bool)) -> En<T>\n    T is HasItem\n    T.(HasItem).Item is (i32, bool)\n    return .A(x@move)\n" +
+            "let e = mk<It>((7, true))\nlet f = mk<It>((8, false))\nConsole.writeLine(\"\\(use<It>(e@move)) \\(use<It>(f@move))\")\n";
+        ScalarEmissionTest.EmitFixture("PatternPayloadPremise", Source, "7 0\n");
+    }
+
+    // SPEC 15.6.1, 15.6.4 (PLAN G2644): a reference taken out of such a payload keeps the Loan of what it was made from: what a requirement
+    // returns and what the function itself put there. Fail-before: InternalInvariant_Kd at the match, which hid the conflicts.
+    [Theory]
+    [InlineData("returned-i", Returned + ReturnedWrite + ReturnedRead + ReturnedRun, "ComparisonLoanConflict_Kd: values@follow = [77, 78]")]
+    [InlineData("stored-i", Stored + "    b@follow = 5\n    s = k@follow\n    return s\npublic func main() => ()\n", "ComparisonLoanConflict_Kd: b@follow = 5")]
+    [InlineData("stored-v", Stored + "    s = k@follow\n    b@follow = 5\n    return s\npublic func main() => ()\n", "")]
+    public void APayloadsFormKeepsItsLoan(string form, string program, string records) => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // The valid counterpart of "returned-i", run: the array's element is read before it is written.
+    [Fact]
+    public void APayloadsLoanIsReadAtRunTime() => ScalarEmissionTest.EmitFixture("PatternPayloadLoan", Returned + ReturnedRead + ReturnedWrite + ReturnedRun, "5\n");
+
+    // SPEC 8.2.3 (PLAN G2644): a static's Place has the form of its Type in the body that names it (MirBuilder.StaticRoot), so a static of a generic
+    // Type's group, not yet supported, is its one Unsupported_Kd, with the premise as where the form is written. Fail-before: InternalInvariant_Kd at
+    // each element read under a premise.
+    [Theory]
+    [InlineData("tuple", "    X is (i32, bool)\n", "X", "(3, true)", "hold.0")]
+    [InlineData("array", "    X is [2 of i32]\n", "X", "[3, 4]", "hold[0]")]
+    [InlineData("written", "", "(i32, bool)", "(3, true)", "hold.0")]
+    public void AGroupsStaticIsReadInTheFormItsPremiseGives(string form, string premise, string type, string value, string read)
+        => CompilationTestHelper.AssertRecordsAtLines(form, $"struct D<X>\n{premise}    public init() => ()\n    public group G\n        public let hold: {type} = {value}\n        public func get() -> i32 => {read}\npublic func main() => ()\n", $"Unsupported_Kd: public let hold: {type} = {value}");
 
     [Theory]
     [InlineData("Box<string>", "_")]

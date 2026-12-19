@@ -6,8 +6,8 @@
 // Input: published Types, their stored shapes, a body's identity premises (the compilation's TyCtxt.Premised, read through Premised), Binding's Copy and
 // Sealed proofs and the Type statements the operator domain composes (TyCtxt.HasBuiltinArithmetic, TyCtxt.OperatorCompares,
 // BoundType.IsPointer). Output: the destruction walk and the drop, observation, Loan-holding with what a call may write past a value
-// (its guard), raw, exclusivity, shared-layer, selection, view-start, premised (Premised: the one premising MIR reads, only an abstract
-// part), agreement, Never (IsNever), borrow-kind, pointer-cast, integer and
+// (its guard), raw, exclusivity, shared-layer, selection, view-start, premised (Premised: the one premising MIR reads, only of a Type
+// that takes a form), agreement, Never (IsNever), borrow-kind, pointer-cast, integer and
 // operator-domain facts (Operates, the operator table's domain, which the Backend's operator columns read too), and the pairing of the
 // arithmetic Contracts with MIR's operators (ArithmeticOperations, read by Contract through ArithmeticOperation).
 // Inline storage is traversed under each fact's documented bounds and Type rules; what destroying a value does is the one Destruction walk
@@ -235,13 +235,14 @@ internal static partial class MirTypes
         => IsArithmeticInteger(type) || ReferenceEquals(type, BoundType.Char) || type.IsPointer;
 
     // SPEC 8.2, 8.2.3: a Type as the body's identity premises make it (TyCtxt.Premised; itself in a body without a definition). A Type
-    // without an abstract part is its own, as premises change only abstract parts (the Contract environment's rewrite of its Origins alone
-    // is not applied: no reader's answer reads Origins, MirTypes.Agree ignores them). Read by MirBody's two points where a Type enters a
-    // Place (AddLocal and Selects), by Agrees, by IsNever (a call's published result) and by the validator's compared operand
-    // (MirValidator.Types, whose operands include Consts).
+    // that takes no form (BoundType.TakesForm) is its own, as premises change only abstract parts and the instance that a nested
+    // definition's Type holds (the Contract environment's rewrite of its Origins alone is not applied: no reader's answer reads Origins,
+    // MirTypes.Agree ignores them). Read by the three points where a Type enters a Place (MirBody.AddLocal, MirBody.Selects and
+    // MirBuilder.StaticRoot), by MirBuilder.FollowTo's target, by Agrees, by IsNever (a call's published result) and by the validator's
+    // compared operand (MirValidator.Types, whose operands include Consts).
     [return: NotNullIfNotNull(nameof(type))]
     internal static BoundType? Premised(TyCtxt types, MirBody body, BoundType? type)
-        => type is { HasAbstractPart: true } && body.Key.Decl is { } definition ? types.Premised(definition, type) : type;
+        => type is { TakesForm: true } && body.Key.Decl is { } definition ? types.Premised(definition, type) : type;
 
     // SPEC 3.1.3, 8.2.3: whether a Type is Never in the body: Never itself, or an abstract Type the body's identity premises make Never (T
     // under `T is Never`; only an abstract Type takes another's head, so a concrete Type is answered by the reference test alone and costs

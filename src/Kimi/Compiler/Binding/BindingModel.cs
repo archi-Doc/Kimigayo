@@ -1078,6 +1078,12 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <summary>Gets a value indicating whether this Type is abstract or has an abstract part, whose Loans its Origins do not show.</summary>
     internal bool HasAbstractPart => this.hasAbstractPart;
 
+    /// <summary>Gets a value indicating whether a scope's identity premises may give this Type another form (SPEC 8.2.3): it has an
+    /// abstract part, or holds a nested definition's Type, whose components are its instantiation's Type arguments, those of its own
+    /// frame (TyCtxt.OwnFrame) included, which <see cref="HasAbstractPart"/> does not count. The one gate of a form
+    /// (Binding.ClassForm and the parts it asks for, AddAbstractParts; the relation walk's root; MirTypes.Premised).</summary>
+    internal bool TakesForm => this.hasAbstractPart || this.containsNested;
+
     /// <summary>Gets the root of this Type's owned atom (Binding.OwnedOrigin; SPEC 15.2.3; DECISIONS R7-M&lt;r&gt;): this Type for a Type
     /// parameter, a pair target or a Contract's Self; a projection's subject's root (never its Contract reference's); else the first root
     /// among the Components in order; null where none is. Computed once at construction from the Components' roots, so a chain or a

@@ -3904,6 +3904,26 @@ public sealed partial class RetentionTest
         Assert.Equal(string.Empty, MirBorrowsTest.Records($"{head}b@follow = 5\n    {call}{(use.Length > 0 ? "    " + use : use)}public func main() => ()\n"));
     }
 
+    // The same of a Closure that a Type with such a premise holds (PLAN G2644 with G2618 and G2447): the Loan of b that its body may store lives on,
+    // also where the premise makes a parameter's Type a structure. Fail-before: InternalInvariant_Kd at the initializer, beside no conflict on
+    // 02ffd7b5d (G2618 gives a held Closure its definition's Types).
+    [Theory]
+    [InlineData("Y is (E, i32)", "T is Put<U>", "T, U, (U, i32)", "(mk(b@follow@ref), 1)")] // i-part-ci
+    [InlineData("Y is Pr<E>", "T is Put<U>", "T, U, Pr<U>", "Pr.init(mk(b@follow@ref))")] // vic-i
+    [InlineData("Y is E", "T is Put<V>\n    U is V", "T, V, U", "mk(b@follow@ref)")] // h-cal-i
+    [InlineData("Y is E", "T is Put<ref/i32 during c>", "T, ref/i32 during c, ref/i32 during c", "b@follow@ref")] // h-dir-i
+    [InlineData("Y is E", "T is Put<U>", "T, U, U", "mk(b@follow@ref)")] // h-one-i
+    [InlineData("Y is Option<Z>\n    Z is (E, i32)", "T is Put<U>", "T, U, Option<(U, i32)>, (U, i32)", "Option.Some((mk(b@follow@ref), 1))")] // a chain
+    public void AHeldClosureKeepsWhatItsPremisesShow(string premises, string bound, string arguments, string argument)
+    {
+        var chain = premises.Contains('Z', StringComparison.Ordinal) ? ", Z" : string.Empty;
+        var head = $"contract Put<E>\n    func put(self: Self, v: E)\nstruct Pr<A>\n    public var a: A\n    public init(a: A) => self.a = a@move\nstruct Hk<X, E, Y{chain}>\n    X is Put<E>\n    {premises}\n" +
+            $"    public init() => ()\n    public let call = func [] (x: X, y: Y) -> () => ()\nfunc go<T, U, V>(x: T, b: uniq/i32 during c, mk: (ref/i32 during c) -> U)\n    {bound}\n    ";
+        var call = $"(Hk<{arguments}>.init().call)(x@move, {argument})\n";
+        CompilationTestHelper.AssertRecordsAtLines(arguments + "-i", $"{head}{call}    b@follow = 5\npublic func main() => ()\n", "ComparisonLoanConflict_Kd: b@follow = 5");
+        CompilationTestHelper.AssertRecordsAtLines(arguments + "-v", $"{head}b@follow = 5\n    {call}public func main() => ()\n", string.Empty);
+    }
+
     // A function's own contract, with no call substitution.
     internal static string Declared(Compilation c, string name) => Show(c.Types.OwnRetains(Function(c, name).SymbolOf()!));
 
