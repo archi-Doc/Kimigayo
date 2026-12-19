@@ -227,7 +227,7 @@ public sealed partial class Binding
         {
             for (var type = parameter; this.BorrowReferent(type, out var origin, out _) is { } referent; type = referent)
             {
-                if (origin is { Kind: not OriginKind.Static } && !NamesPerCall(origin, binder) && !Held(type))
+                if (origin is not null && !IsTop(origin) && !NamesPerCall(origin, binder) && !Held(type))
                 {
                     return false;
                 }

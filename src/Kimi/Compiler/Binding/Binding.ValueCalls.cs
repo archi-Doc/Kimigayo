@@ -542,6 +542,13 @@ public sealed partial class Binding
         var instantiated = this.RentTypes(count);
         var inputCount = ownBinder is null ? 0 : InputOriginCount(ownBinder);
         var originCount = ownBinder is FunctionKoto function ? function.Origins.Count : 0;
+        if (originCount != 0 && ownBinder is FunctionKoto { IsAnonymous: true } literal)
+        {
+            // SPEC 15.8.2, 15.6.4 step 1: the fixed Origin of the literal's result as the parameter that this call solves (SolvedResultOrigins).
+            signature = this.SubstituteSignature(
+                signature, literal, new([], null, null, [this.FixedResultOrigin(literal)], [this.OriginAtom(literal, OriginKind.Parameter, 0, "call result")]));
+        }
+
         var argumentOrigins = this.originScratch.Rent(inputCount);
         var origins = this.originScratch.Rent(originCount);
         var rows = this.rowScratch.Rent(count);
@@ -804,8 +811,8 @@ public sealed partial class Binding
     // acquisition's Origin, and one naming its call result atom (P8's per-call result Origin, SPEC 15.8.2) takes this call's own call
     // result region in the calling body (CallResultRegion, B1; the region of a callee Origin no evidence supplies, 15.6.4, BU-104), each
     // image built only where the result names its atom; one naming another Closure's atom is a broken contract (F1's residue, R7-M53).
-    // That region's relations are the call's rows (RequireClause), so a result naming it is proven well formed here, as a named
-    // callee's is (FormResultPremises; 15.6.4 step 3, R7-M307).
+    // The relations of that region, and of an Origin parameter that the call solved (SolvedResultOrigins), are the call's rows (RequireClause), so
+    // a result naming one is proven well formed here, as a named callee's is (FormResultPremises; 15.6.4 step 3, R7-M307).
     private BoundType? ValueCallResult(
         InvocationKoto call,
         BoundType signature,
@@ -833,7 +840,7 @@ public sealed partial class Binding
         var images = new PerCallImages(inputs, image, resultImage);
         var imaged = this.LacksImage(result, ownBinder, origins, images)
             ? this.Fail(call, BindingFailure.Unsupported) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
-        if (resultImage is not null && imaged is not null)
+        if ((resultImage is not null || (closure is not null && !origins.IsEmpty)) && imaged is not null)
         {
             this.FormResultPremises(closure!, result, imaged, null, call, default);
         }

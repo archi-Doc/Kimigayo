@@ -1,0 +1,143 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+// What a Closure's inferred result publishes for a region of its body without a value: one fixed Origin with no premise, never `static` (SPEC
+// 15.8.2, 15.3.6, 15.2.3; PLAN G1982; Binding.FixedResultOrigin).
+public partial class ClosureResultOriginTest
+{
+    // Slots for a region: Inv, invariant; C, contravariant; D, two covariant ones, a outliving b. hold asks Owned.
+    private const string ValuelessSlots = "struct Inv {s}\n    public var f: Option<(ref/i32 during s) -> (ref/i32 during s)>\n    public init() => self.f = .None\n" +
+        "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+        "struct D {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n" +
+        "    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\n" +
+        "func hold<T>(x: T)\n    T is Owned\n    return\nfunc peek<T>(x: ref/T) -> i32 => 1\n";
+
+    // Below and InvBelow: a contravariant slot that a clause of the Type puts above a covariant, or an invariant, one.
+    private const string RelatedSlots = "struct Below {s, t}\n    origin s outlives t\n    public let a: Option<(ref/i32 during s) -> i32>\n    public let b: Option<ref/i32 during t>\n" +
+        "    public init()\n        self.a = .None\n        self.b = .None\n" +
+        "struct InvBelow {s, t}\n    origin s outlives t\n    public let a: Option<(ref/i32 during s) -> i32>\n    public let b: Option<Inv during t>\n" +
+        "    public init()\n        self.a = .None\n        self.b = .None\n";
+
+    // V, covariant, whose maker's result has a region without a source; run takes a maker as a Callable.
+    private const string ValuelessMaker = "struct V {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc mv() -> V during q => V.init()\n" +
+        "func run<R, F>(f: F) -> R\n    F is Callable<() -> R>\n    return f()\n";
+
+    // SPEC 15.3.6 ("never replaced by `static`"), 15.2.3 (M's g1982 ruling 8): no value whose Type names such a region is Owned, whatever its
+    // variance (none, inv, no; rel: two slots), also through a second Closure (nest), as a Callable's result (body), in a meet with an Origin
+    // equal to `static` (meet), held in an environment (env, 7.7.4; own-cap) and with a lower end, fixed, finite or of some Semantics cases
+    // alone (end, fin, case; 15.3.6, 8.15.2). Each was accepted through the `static` published before.
+    [Theory]
+    [InlineData("none-i", "func g()\n    let f = func [] ()\n        let o: Option<ref/i32> = .None\n        return o\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("inv-i", "func g()\n    let f = func [] () => Inv.init()\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("rel-i", "func g()\n    let f = func [] () => D.init(p: .None, q: .None)\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("no-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("nest-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let k = func [f@move] () => f()\n    hold(k())\n", "UnprovenConstraint_Kd: hold(k())")]
+    [InlineData("meet-i", "func g(q: ref/i32)\n    origin q outlives static\n    let f = func [q] ()\n        var mm: Option<C{m}> = .None\n        let r: Option<C during (m.s and q)> = .None\n        return r@move\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("env-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [mm@move] () -> i32 => 0\n    let h: () -> i32 = f()\n", "UnprovenConstraint_Kd: let h: () -> i32 = f()")]
+    [InlineData("own-cap-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let v = f()\n    let k = func [v@move] () => v@move\n    hold(k@move)\n", "UnprovenConstraint_Kd: hold(k@move)")]
+    [InlineData("body-i", "func g()\n    let f = func [] ()\n        var t = mv()\n        var w = mv()\n        let a: Option<Inv during t.s> = .None\n        let b: Option<Inv during w.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during w.s> = .None\n        return (a@move, b@move)\n    hold(run(f))\n", "UnprovenConstraint_Kd: hold(run(f))")]
+    [InlineData("end-i", "func g(n: ref/i32)\n    let f = func [n] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during n> = .None\n        return u@move\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("fin-i", "func g()\n    let f = func [] ()\n        let w: i32 = 1\n        let p = w@ref\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during p> = .None\n        return u@move\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    [InlineData("case-i", "func g<s/T>(x: s/T during o)\n    s is owner or ref\n    let f = func [] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<s/(ref/i32 during t.s) during o> = .None\n        return u@move\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
+    public void AResultWithARegionWithoutAValueIsNeverOwned(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
+
+    // SPEC 15.8.2, 15.3.5 (M's g1982 rulings 19, 20): the body holds with the fixed Origin at `static`, so it outlives every Origin, as `static`
+    // does: a covariant slot is taken at the Origin the caller needs (one, two, nest, make, rel), any slot at `static` (st, ret, fn, era,
+    // arg-st), and a clause of the Type holds wherever its shorter slot is taken (clause, at x; clause-st, stay) or the maker is handed on
+    // (body), whatever lower ends the region has (end, fin, case). No argument but one at `static` is proven to outlive it, whatever lower ends
+    // the argument outlives ("proving that an argument's Origin outlives each of those lower bounds does not establish that it outlives the
+    // region itself"), and it is asked where it is given (ret, arg, low, clause-arg), never at the call that makes the value.
+    [Theory]
+    [InlineData("one-v", "func g(x: ref/i32) -> V during x\n    let f = func [] () => V.init()\n    return f()\n", "")]
+    [InlineData("two-v", "func g(x: ref/i32, y: ref/i32) -> (V during x, V during y)\n    let f = func [] () => (V.init(), V.init())\n    return f()\n", "")]
+    [InlineData("nest-v", "func g(x: ref/i32) -> V during x\n    let f = func [] () => V.init()\n    let k = func [f@move] () => f()\n    return k()\n", "")]
+    [InlineData("make-v", "func make<T>(action: () -> T) -> T => action()\nfunc g(x: ref/i32) -> V during x\n    let f = func [] () => V.init()\n    let s = make(f)\n    let h: () -> V during x = f\n    return make(f)\n", "")]
+    [InlineData("rel-v", "func g(x: ref/i32, y: ref/i32) -> (Option<ref/i32 during x>, Option<ref/i32 during y>)\n    let f = func [] () => D.init(p: .None, q: .None)\n    let d = f()\n    return (d.p, d.q)\n", "")]
+    [InlineData("peek-v", "func g() -> i32\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let v = f()\n    return peek(v@ref) + peek(f()@ref)\n", "")]
+    [InlineData("st-v", "func g() -> Inv during static\n    let f = func [] () => Inv.init()\n    return f()\n", "")]
+    [InlineData("ret-v", "func g() -> Option<C during static>\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    return f()\n", "")]
+    [InlineData("fn-v", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let h: () -> Option<C during static> = f@move\n", "")]
+    [InlineData("era-v", "func g(z: ref/i32 during static) -> i32\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] (x: ref/i32 during m.s) -> i32 => 0\n    let h: (ref/i32 during static) -> i32 = f()\n    return h(z)\n", "")]
+    [InlineData("arg-st-v", "func g(z: ref/i32 during static) -> i32\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] (x: ref/i32 during m.s) -> i32 => 0\n    let h = f()\n    return h(z)\n", "")]
+    [InlineData("clause-v", "func g(x: ref/i32) -> Option<ref/i32 during x>\n    let f = func [] () => Below.init()\n    let v = f()\n    return v.b\n", "")]
+    [InlineData("clause-st-v", "func g() -> Option<ref/i32 during static>\n    let f = func [] () => Below.init()\n    return f().b\n", "")]
+    [InlineData("stay-v", "func g()\n    let f = func [] () => InvBelow.init()\n    let v = f()\n", "")]
+    [InlineData("body-v", "func g()\n    let f = func [] ()\n        var t = mv()\n        var w = mv()\n        let a: Option<Inv during t.s> = .None\n        let b: Option<Inv during w.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during w.s> = .None\n        return (a@move, b@move)\n    let v = run(f)\n", "")]
+    [InlineData("end-v", "func g(n: ref/i32)\n    let f = func [n] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during n> = .None\n        return u@move\n    let v = f()\n", "")]
+    [InlineData("fin-v", "func g() -> Option<Inv during static>\n    let f = func [] ()\n        let w: i32 = 1\n        let p = w@ref\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during p> = .None\n        return u@move\n    return f()\n", "")]
+    [InlineData("case-v", "func g<s/T>(x: s/T during o)\n    s is owner or ref\n    let f = func [] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<s/(ref/i32 during t.s) during o> = .None\n        return u@move\n    let v = f()\n", "")]
+    [InlineData("low-v", "func g(z: ref/i32 during static, hy: C) -> i32\n    let f = func [hy@move] ()\n        let ll: Option<C{l}> = .None\n        let e: Option<ref/(ref/i32 during l.s) during hy.s> = .None\n        return func [] (x: ref/i32 during l.s) -> i32 => 0\n    let h = f@move()\n    return h(z)\n", "")]
+    [InlineData("ret-i", "func g(a: ref/i32) -> Option<C during a>\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    return f()\n", "UnprovenOriginRelation_Kd: return f()")]
+    [InlineData("arg-i", "func g(a: ref/i32) -> i32\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] (x: ref/i32 during m.s) -> i32 => 0\n    let h = f()\n    return h(a)\n", "UnprovenOriginRelation_Kd: return h(a)")]
+    [InlineData("low-i", "func g(z: ref/i32, hy: C) -> i32\n    let f = func [hy@move] ()\n        let ll: Option<C{l}> = .None\n        let e: Option<ref/(ref/i32 during l.s) during hy.s> = .None\n        return func [] (x: ref/i32 during l.s) -> i32 => 0\n    let h = f@move()\n    return h(z)\n", "UnprovenOriginRelation_Kd: return h(z)")]
+    [InlineData("clause-arg-i", "func ap(c: ref/Below{k}, r: ref/i32 during k.s) -> i32 => 1\nfunc g(x: ref/i32) -> i32\n    let f = func [] () => Below.init()\n    let v = f()\n    return ap(v@ref, x)\n", "UnprovenOriginRelation_Kd: return ap(v@ref, x)")]
+    [InlineData("fown-v", "func g(a: ref/i32) -> ref/i32 during a\n    let mk = func [] ()\n        let h: (ref/i32) -> ref/i32 = func [] (x: ref/i32) -> ref/i32 => x\n        return h@move\n    let h = mk()\n    return h(a)\n", "")]
+    [InlineData("fown-i", "func g(a: ref/i32) -> ref/i32 during static\n    let mk = func [] ()\n        let h: (ref/i32) -> ref/i32 = func [] (x: ref/i32) -> ref/i32 => x\n        return h@move\n    let h = mk()\n    return h(a)\n", "UnprovenOriginRelation_Kd: return h(a)")]
+    public void TheFixedOriginOfAResultRelatesAsStaticDoes(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + RelatedSlots + program + "public func main() => ()\n", records);
+
+    // Temporary (M's g1982 rulings 22, 24, 25; removal: PLAN G1982, once PLAN G2433 and PLAN G2664 have landed): valid programs that keep the
+    // record they had, or lose Owned (inv-if). By SPEC 15.8.2 each call solves a region at an invariant position too, so x takes the result at x
+    // (SPEC's emptySink) and the local's region has `static` alone (inv-if); with a fixed lower end n it is n (end; 15.3.6). A Closure that is
+    // handed on is called at the Type that its reader has, which names the fixed Origin (else: by or_make).
+    // What both units close is refused by this Origin alone until then: a Closure that such a result gives, through which a callee stores a borrow
+    // of a, and then a write to a (keep; keep-end, with a lower end).
+    [Theory]
+    [InlineData("x-v", "func g(x: ref/i32) -> Inv during x\n    let f = func [] () => Inv.init()\n    return f()\n", "UnprovenOriginRelation_Kd: return f()")]
+    [InlineData("end-v", "func g(n: ref/i32) -> Option<Inv during n>\n    let f = func [n] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during n> = .None\n        return u@move\n    return f()\n", "UnprovenOriginRelation_Kd: return f()")]
+    [InlineData("inv-if-v", "func g(s: Inv during static, t: bool)\n    let mk = func [] () => Inv.init()\n    let v: Inv{m} = if t => s@move else => mk()\n    hold(v@move)\n", "UnprovenConstraint_Kd: hold(v@move)")]
+    [InlineData("else-v", "func or_make<T>(o: Option<T>, f: () -> T) -> T => match o@move\n    .Some(let v) => v@move\n    .None => f()\nfunc g(o: Option<V during static>)\n    let mk = func [] () => V.init()\n    let v = or_make(o@move, mk)\n    hold(v@move)\n", "UnprovenConstraint_Kd: hold(v@move)")]
+    [InlineData("keep-i", "func feed<F, A>(c: uniq/F, x: A)\n    F is Callable<uniq, (A) -> Option<A>>\n    _ = c(x@move)\nfunc g(n: ref/i32 during static)\n    let mk = func [] ()\n        var t = mv()\n        var last: Option<ref/i32 during t.s> = .None\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    var a: Array<i32> = [7, 8]\n    feed(c@uniq, a[0]@ref)\n    a = [1, 2, 3, 4]\n    _ = c(n)\n", "UnsatisfiedOriginRelation_Kd: var c = mk()")]
+    [InlineData("keep-end-i", "func feed<F, A>(c: uniq/F, x: A)\n    F is Callable<uniq, (A) -> Option<A>>\n    _ = c(x@move)\nfunc g(n: ref/i32 during static)\n    let l: i32 = 9\n    let m = l@ref\n    let mk = func [m] ()\n        var t = mv()\n        let e: Option<ref/(ref/i32 during t.s) during m> = .None\n        var last: Option<ref/i32 during t.s> = .None\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    var a: Array<i32> = [7, 8]\n    feed(c@uniq, a[0]@ref)\n    a = [1, 2, 3, 4]\n    _ = c(n)\n", "UnsatisfiedOriginRelation_Kd: var c = mk()")]
+    public void ARegionOfAResultIsNoPerCallOriginYet(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
+
+    // SPEC 15.8.2, 15.6.4 step 1, 15.3.5, 15.3.6 (M's g1982 ruling 27): a call of the Closure solves a region that its result names at covariant
+    // positions alone, as a named callee's. So it is no candidate of a local that also takes `static` data, in a join (if, match, var-if), by a
+    // later store (set, first), behind a generic call (gen) or in a job's environment (job), and an argument bounds it (arg). With no such data
+    // (only, call) there is no candidate at all, so nothing is Owned.
+    [Theory]
+    [InlineData("if-v", "func g(s: V during static, t: bool)\n    let mk = func [] () => V.init()\n    let v: V{m} = if t => s@move else => mk()\n    hold(v@move)\n", "")]
+    [InlineData("match-v", "func g(s: Option<V during static>)\n    let mk = func [] () => V.init()\n    let v: V{m} = match s@move\n        .Some(let w) => w@move\n        .None => mk()\n    hold(v@move)\n", "")]
+    [InlineData("var-if-v", "func g(s: V during static, t: bool)\n    let mk = func [] () => V.init()\n    var v: V{m} = if t => s@move else => mk()\n    hold(v@move)\n", "")]
+    [InlineData("set-v", "func g(s: V during static)\n    let mk = func [] () => V.init()\n    var v: V{m} = mk()\n    v = s@move\n    hold(v@move)\n", "")]
+    [InlineData("first-v", "func g(s: V during static)\n    let mk = func [] () => V.init()\n    var v: V{m} = s@move\n    v = mk()\n    hold(v@move)\n", "")]
+    [InlineData("gen-v", "func pickv<T>(t: bool, x: T, y: T) -> T => if t => x@move else => y@move\nfunc g(s: V during static)\n    let mk = func [] () => V.init()\n    let v = pickv(true, s@move, mk())\n    hold(v@move)\n", "")]
+    [InlineData("job-v", "func g(s: Option<Array<ref/i32 during static>>) -> () -> isize\n    let empty = func [] ()\n        let xs: Array<ref/i32> = []\n        return xs@move\n    let xs: Array<ref/i32> = match s@move\n        .Some(let v) => v@move\n        .None => empty()\n    let job: () -> isize = func [xs@move] () -> isize => xs.length\n    return job@move\n", "")]
+    [InlineData("arg-v", "func g(a: ref/i32, x: ref/i32) -> ref/i32 during x\n    origin a outlives x\n    let mk = func [x] ()\n        let n: Option<ref/i32> = .None\n        return D.init(p: n, q: .Some(x))\n    let t = mk()\n    let k = func [t] (z: ref/i32 during t.a) -> ref/i32 during t.b => z\n    return k(a)\n", "")]
+    [InlineData("only-i", "func g()\n    let mk = func [] () => V.init()\n    var v: V{m} = mk()\n    hold(v@move)\n", "UnprovenConstraint_Kd: hold(v@move)")]
+    [InlineData("call-i", "func g()\n    let mk = func [] () => V.init()\n    hold(mk())\n", "UnprovenConstraint_Kd: hold(mk())")]
+    public void ACallSolvesTheRegionOfACovariantResult(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
+
+    // SPEC 15.6.4, 15.8.2 (M's g1982 ruling 27): no Loan is held at the fixed Origin, so what a callee gives back over a callback's empty result
+    // keeps none of the callback's input (opt, tup); a callback that gives its input back does (src).
+    [Theory]
+    [InlineData("opt-v", "func app<T, R>(x: ref/T during q, f: (ref/T during q) -> R) -> R => f(x)\nfunc g()\n    var n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let o: Option<ref/i32> = .None\n        return o\n    let y = app(n@ref, f)\n    n = 2\n    _ = peek(y@ref)\n", "")]
+    [InlineData("tup-v", "func app<T, R>(x: ref/T during q, f: (ref/T during q) -> R) -> R => f(x)\nfunc g()\n    var n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let o: Option<ref/i32> = .None\n        return (1, o)\n    let y = app(n@ref, f)\n    n = 2\n    _ = peek(y@ref)\n", "")]
+    [InlineData("src-i", "func app<T, R>(x: ref/T during q, f: (ref/T during q) -> R) -> R => f(x)\nfunc g()\n    var n: i32 = 1\n    let f = func [] (x: ref/i32)\n        let o: Option<ref/i32> = .Some(x)\n        return o\n    let y = app(n@ref, f)\n    n = 2\n    _ = peek(y@ref)\n", "ComparisonLoanConflict_Kd: n = 2")]
+    public void NoLoanIsHeldAtTheFixedOriginOfAResult(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
+
+    // SPEC 15.2.3, 15.8.2 (M's g1982 ruling 19): a Closure's own signature is Owned with each of its per-call Origins at `static`, those that its
+    // inferred result publishes, or names from another Closure's, with those of its inputs (own, in, in-raw, fwd, fwd2), while what it captures
+    // (in-cap), what its call gives (fwd2-res) and a region of the body that makes it, which its own header names (of, of-res), are still asked.
+    // A group's Field that holds such a Closure keeps its located limits (field).
+    [Theory]
+    [InlineData("own-v", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    hold(f)\n", "")]
+    [InlineData("in-v", "func g()\n    let f = func [] (x: ref/i32) => (Inv.init(), V.init())\n    hold(f)\n", "")]
+    [InlineData("in-raw-v", "func g()\n    let f = func [] (p: raw/i32, x: ref/i32)\n        unsafe => return (*p)@ref\n    hold(f)\n", "")]
+    [InlineData("in-cap-i", "func g(n: ref/i32)\n    let f = func [n] (x: ref/i32)\n        let z = n\n        return Inv.init()\n    hold(f)\n", "UnprovenConstraint_Kd: hold(f)")]
+    [InlineData("fwd-v", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let k = func [f@move] () => f()\n    hold(k)\n", "")]
+    [InlineData("fwd2-v", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let k = func [f@move] () => f()\n    let j = func [k@move] () => k()\n    hold(j)\n", "")]
+    [InlineData("fwd2-res-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let k = func [f@move] () => f()\n    let j = func [k@move] () => k()\n    hold(j())\n", "UnprovenConstraint_Kd: hold(j())")]
+    [InlineData("of-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] (x: ref/i32 during m.s) -> i32 => 0\n    let o = f()\n    hold(o@move)\n", "UnprovenConstraint_Kd: hold(o@move)")]
+    [InlineData("of-res-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] () -> Option<C during m.s> => .None\n    let o = f()\n    hold(o@move)\n", "UnprovenConstraint_Kd: hold(o@move)")]
+    [InlineData("field-lim", "group S\n    public let z: raw/i32 = null\n    public let mk = func [] (p: raw/i32)\n        unsafe => return (*p)@ref\nfunc g()\n    let t = S.mk\n", "Unsupported_Kd: public let z: raw/i32 = null | Unsupported_Kd: public let mk = func [] (p: raw/i32)")]
+    public void AClosuresOwnSignatureIsOwnedWhateverItsResultPublishes(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
+}
