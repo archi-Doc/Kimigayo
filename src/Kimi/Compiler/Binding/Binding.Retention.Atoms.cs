@@ -293,7 +293,7 @@ public sealed partial class Binding
             return;
         }
 
-        var run = this.HeldRun(type, written, holder, this.retentionViews.Instantiated.Cases, out var complete);
+        var run = this.HeldRun(type, written, holder, this.retentionViews.Instantiated, out var complete);
         this.retentionLimit |= !complete;
         for (var i = run.Start; i < run.End; i++)
         {

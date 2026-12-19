@@ -33,7 +33,7 @@ public sealed partial class Binding
     private readonly List<(int Callable, BoundType Declared, bool Hidden, int Lift, RetentionKind[] Keep)> retentionArgs = new(); // Per callable and argument (a bound's receiver first, its parameter 0, whose record's input 0 lies Lift reads up), what the body may pass there; then per lent place, of one level, what may be written there (Hidden: in what the abstract Type Declared hides).
     private readonly List<(int Value, BoundType Part)> retentionBehind = new(); // The values without a declared Type that stand in what an input's abstract part Part hides.
     private readonly List<(int Callable, int Start)> retentionComposed = new(); // Per callable with a record: its list index, first argument.
-    private readonly Dictionary<(BoundType Type, BoundType? Other), (int Start, int Count, bool Cut)> retentionPartRuns = new(); // Parts, per Type (beside another) and computation.
+    private readonly Dictionary<(BoundType Type, RetentionView View, BoundType? Other), (int Start, int Count, bool Cut)> retentionPartRuns = new(); // Parts, per Type, view (beside another Type) and computation.
     private readonly List<StatedPart> retentionPartList = new();
     private readonly Dictionary<StatedPart, int> retentionPartDepths = new(); // Parts' walk: Enters' depths.
     private readonly List<BoundType> retentionSites = new(); // Sites' answer, reused.
@@ -350,7 +350,7 @@ public sealed partial class Binding
         for (var p = from; !given && p < from + count; p++)
         {
             var (held, reads, _, _, lends) = this.retentionPartList[p];
-            var run = this.BodyRun(held, null, null, this.retentionViews.Instantiated.Cases, out _);
+            var run = this.BodyRun(held, null, null, this.retentionViews.Instantiated, out _);
             var layer = this.Referent(run, out var exclusive);
             this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
             given = (reads == 0 && layer is null && (held.Kind is BoundTypeKind.Function or BoundTypeKind.Closure || NamedByOwnOrigins(held))) ||
@@ -574,8 +574,8 @@ public sealed partial class Binding
     // the Type itself, a part held by value at its holder's, one more past a borrow or a raw layer stating an Origin (Chain's level from the
     // second), nothing past a raw layer stating no Origin; `Lends`: no shared layer or ReadOnly payload lies above it. `Cut`: the walk left
     // a part past StorageBound; its reader names the subject.
-    // Keyed by the Type alone (M's C5): Sites reads an instance's Types in the instantiated view, every other reader a declared Type in
-    // the kept one.
+    // Keyed by the Type and the view: Sites reads an instance's Types in the instantiated view, every other reader a declared Type in the
+    // kept one, and one Type may be both (a callee's own `H<X>` at a caller that shares X), with other forms in each (FormRun).
     private (int Start, int Count, bool Cut) Parts(BoundType declared) => this.Parts(declared, this.retentionViews.Kept);
 
     // Beside another Type (`other`, read in `others`: the same part as another declaration states it), each part comes with its counterpart
@@ -583,7 +583,7 @@ public sealed partial class Binding
     // (StatedPlace.Inside), and where the two forms do not pair, none (TyCtxt.StatedParts, SPEC 8.13.2).
     private (int Start, int Count, bool Cut) Parts(BoundType declared, RetentionView view, BoundType? other = null, RetentionView others = default)
     {
-        if (this.retentionPartRuns.TryGetValue((declared, other), out var known))
+        if (this.retentionPartRuns.TryGetValue((declared, view, other), out var known))
         {
             return known;
         }
@@ -592,7 +592,7 @@ public sealed partial class Binding
         var start = this.retentionPartList.Count;
         Walk(new(declared, 0, other, other is null ? StatedPlace.None : StatedPlace.Writable, Lends: true), 0);
         known = (start, this.retentionPartList.Count - start, Past(this.retentionPartDepths, StorageBound));
-        this.retentionPartRuns.Add((declared, other), known);
+        this.retentionPartRuns.Add((declared, view, other), known);
         return known;
 
         void Walk(StatedPart at, int depth)

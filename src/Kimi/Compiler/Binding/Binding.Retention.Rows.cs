@@ -534,7 +534,7 @@ public sealed partial class Binding
         var kinds = this.retentionKinds[storage];
         var known = this.Hidden(hidden, kinds.Length);
         var reads = this.CanCarryLoan(bound) ? RetentionKind.Value | RetentionKind.Content | RetentionKind.Chain : RetentionKind.Value;
-        var run = this.HeldRun(bound, null, null, this.retentionViews.Instantiated.Cases, out _);
+        var run = this.HeldRun(bound, null, null, this.retentionViews.Instantiated, out _);
         var root = this.LayerReads(run); // The binding's root as a position of `bound` (KeepsRead): an exclusive borrow keeps a read only where it lends.
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         var brought = this.Bring(storage, hidden, this.Excluded(storage, excluded)); // What the handed callables give the binding's root, under the same bound.
@@ -668,7 +668,7 @@ public sealed partial class Binding
             this.retentionHoldParts.Add(type);
         }
 
-        var run = this.HeldRun(type, null, null, cases, out var whole);
+        var run = this.HeldRun(type, null, null, new(null, cases), out var whole);
         complete &= whole;
         whole &= this.retentionHoldSeen.Count <= StorageBound;
         for (var i = run.Start; whole && i < run.End; i++)
@@ -704,7 +704,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var run = this.HeldRun(type, null, null, cases, out var whole);
+        var run = this.HeldRun(type, null, null, new(null, cases), out var whole);
         complete &= whole;
         var carries = !whole;
         for (var i = run.Start; !carries && i < run.End; i++)
@@ -1282,7 +1282,7 @@ public sealed partial class Binding
             return Holding.None;
         }
 
-        var run = this.HeldRun(type, written, holder, this.retentionViews.Instantiated.Cases, out var complete);
+        var run = this.HeldRun(type, written, holder, this.retentionViews.Instantiated, out var complete);
         if (!complete)
         {
             this.retentionLimit = true;
@@ -1318,7 +1318,7 @@ public sealed partial class Binding
         var below = held == HeldIn.Storage && output == CallRetention.ResultOutput && refers ? HeldIn.Lent : held;
         if (type.Symbol?.LibraryDeclaration == KimiDeclarationId.UniqSlice)
         {
-            this.retentionLimit |= !this.StoredRun(type, holder, this.retentionViews.Instantiated.Cases); // Its raw Field, until U3b reads entries.
+            this.retentionLimit |= !this.StoredRun(type, holder, this.retentionViews.Instantiated); // Its raw Field, until U3b reads entries.
             run.End = this.retentionHeld.Count;
         }
 

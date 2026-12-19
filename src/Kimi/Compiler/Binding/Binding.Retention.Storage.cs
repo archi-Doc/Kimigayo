@@ -187,7 +187,7 @@ public sealed partial class Binding
         {
             if (!met)
             {
-                var past = this.BodyRun(type, at.Written, at.Holder, this.retentionViews.Instantiated.Cases, out _);
+                var past = this.BodyRun(type, at.Written, at.Holder, this.retentionViews.Instantiated, out _);
                 if (!this.Asks(at, past))
                 {
                     this.storageSeen.Remove(visit); // Past the bound, asking nothing (Asks): no state.
@@ -201,7 +201,7 @@ public sealed partial class Binding
 
         var layer = met ? seen.Layer : -1; // `seen` is read no more: the walk below inserts.
         var (named, bound) = (false, this.Parametric(at.Signature));
-        var run = this.BodyRun(type, at.Written, at.Holder, this.retentionViews.Instantiated.Cases, out var complete);
+        var run = this.BodyRun(type, at.Written, at.Holder, this.retentionViews.Instantiated, out var complete);
         this.retentionLimit |= !complete && at.Storage != NoStorage;
         var step = this.VisitStep(type, run); // Once per visit, before the position: Position, Reach and RawReach read it.
         var reads = at.Targets >= 0 ? this.Reads(type, run) : PositionReads.Any;
@@ -446,7 +446,7 @@ public sealed partial class Binding
     // array among them, is walked as any part, its content read past it (RawReach).
     private void Parts(OriginPremiseEnvironment environment, BoundType type, StorageAt at, HeldRange run)
     {
-        var declared = this.DeclaredRun(at.Signature, type, run, this.retentionViews.Kept.Cases);
+        var declared = this.DeclaredRun(at.Signature, type, run, this.retentionViews.Kept);
         for (var i = run.Start; i < run.End; i++)
         {
             var part = this.retentionHeld[i];
@@ -467,7 +467,7 @@ public sealed partial class Binding
             }
             else if (part.Step == HoldStep.Loan && part.Part is { } argument)
             {
-                var held = this.HeldRun(argument, null, null, this.retentionViews.Instantiated.Cases, out _);
+                var held = this.HeldRun(argument, null, null, this.retentionViews.Instantiated, out _);
                 var reads = this.LayerReads(held);
                 this.retentionHeld.RemoveRange(held.Start, held.End - held.Start);
                 this.Targets(environment, argument, at.Targets, at.Signature, reads);
@@ -548,7 +548,7 @@ public sealed partial class Binding
             return;
         }
 
-        var run = this.BodyRun(type, null, null, this.retentionViews.Instantiated.Cases, out _);
+        var run = this.BodyRun(type, null, null, this.retentionViews.Instantiated, out _);
         var leaf = true;
         for (var i = run.Start; i < run.End; i++)
         {
@@ -859,7 +859,7 @@ public sealed partial class Binding
     // admitting only borrows, a Slice or a UniqSlice).
     private bool Refers(BoundType type)
     {
-        var run = this.HeldRun(type, null, null, this.retentionViews.Instantiated.Cases, out _);
+        var run = this.HeldRun(type, null, null, this.retentionViews.Instantiated, out _);
         var refers = run.End > run.Start;
         for (var i = run.Start; refers && i < run.End; i++)
         {
@@ -922,15 +922,15 @@ public sealed partial class Binding
         => this.AtomNode(environment, new(CallRetention.ResultOutput, null, Writable: false, null, carrier, null));
 
     // The producer of every retention walk's entries: a Type's entries (Holdings) as a run on retentionHeld, a stack: its caller reads it
-    // and removes it, each entry read in the view `cases` (CaseEntries). At Binding's Limit, none, and false: the verdict of a struct's or
-    // enum's storage is asked here, its one reader (PLAN G1854). Pure in its parameters: it reads no retentionViews and sets no
-    // retentionLimit.
-    private HeldRange HeldRun(BoundType type, BoundType? written, BoundType? holder, ReadOnlySpan<PairCase> cases, out bool complete)
+    // and removes it, each entry read in `view`'s cases (CaseEntries; its premises are FormRun's). At Binding's Limit, none, and false:
+    // the verdict of a struct's or enum's storage is asked here, its one reader (PLAN G1854). Pure in its parameters: it reads no
+    // retentionViews and sets no retentionLimit.
+    private HeldRange HeldRun(BoundType type, BoundType? written, BoundType? holder, RetentionView view, out bool complete)
     {
         var start = this.retentionHeld.Count;
         complete = !this.Holdings(type, written, holder, this.retentionHeld) || this.Readable(type, this.PrepareTypeStorage(type));
         this.retentionHeld.RemoveRange(start, complete ? 0 : this.retentionHeld.Count - start);
-        this.CaseEntries(this.retentionHeld, start, cases);
+        this.CaseEntries(this.retentionHeld, start, view.Cases);
         return new(start, this.retentionHeld.Count);
     }
 
@@ -940,7 +940,7 @@ public sealed partial class Binding
     // Compose's links too.
     private HeldRange FormRun(BoundType type, RetentionView view, out bool complete)
     {
-        var run = this.HeldRun(type, null, null, view.Cases, out complete);
+        var run = this.HeldRun(type, null, null, view, out complete);
         if (view.Premises is { } premises)
         {
             this.PremiseForms(type, premises, this.retentionPremiseForms);
@@ -956,21 +956,21 @@ public sealed partial class Binding
     }
 
     // HeldRun of a value a contract reads as its body sees it (BodySees); a Closure whose environment does not substitute is the Limit.
-    private HeldRange BodyRun(BoundType type, BoundType? written, BoundType? holder, ReadOnlySpan<PairCase> cases, out bool complete)
+    private HeldRange BodyRun(BoundType type, BoundType? written, BoundType? holder, RetentionView view, out bool complete)
     {
         var sees = this.BodySees(type);
         this.retentionLimit |= sees is null;
-        return this.HeldRun(sees ?? type, written, holder, cases, out complete);
+        return this.HeldRun(sees ?? type, written, holder, view, out complete);
     }
 
-    // HeldRun's sibling over a struct's or enum's stored entries (StoredHoldings), appended to retentionHeld and read in `cases`
-    // (CaseEntries); false at Binding's Limit.
-    private bool StoredRun(BoundType type, BoundType? holder, ReadOnlySpan<PairCase> cases)
+    // HeldRun's sibling over a struct's or enum's stored entries (StoredHoldings), appended to retentionHeld and read in `view`'s
+    // cases (CaseEntries); false at Binding's Limit.
+    private bool StoredRun(BoundType type, BoundType? holder, RetentionView view)
     {
         var start = this.retentionHeld.Count;
         this.StoredHoldings(type, holder, this.retentionHeld);
         var complete = this.Readable(type, this.PrepareTypeStorage(type));
-        this.CaseEntries(this.retentionHeld, start, cases);
+        this.CaseEntries(this.retentionHeld, start, view.Cases);
         return complete;
     }
 

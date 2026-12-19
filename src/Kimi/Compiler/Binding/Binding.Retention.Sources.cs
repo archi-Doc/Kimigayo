@@ -281,7 +281,7 @@ public sealed partial class Binding
         }
 
         this.termWalks++;
-        var run = this.BodyRun(position, written, holder, view.Cases, out _);
+        var run = this.BodyRun(position, written, holder, view, out _);
         var borrows = false;
         if (this.Referent(run, out _) is { } target)
         {
@@ -354,7 +354,7 @@ public sealed partial class Binding
     // The referent entry of an exclusive position's layer (Lends, SPEC 15.5's lenders); null for a part Binding did not bind.
     private Hold? PositionReferent(BoundType position)
     {
-        var run = this.BodyRun(position, null, null, this.retentionViews.Instantiated.Cases, out _);
+        var run = this.BodyRun(position, null, null, this.retentionViews.Instantiated, out _);
         var target = this.Referent(run, out _);
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         return target;
@@ -399,7 +399,7 @@ public sealed partial class Binding
         }
 
         var type = this.retentionArguments[input];
-        var own = this.BodyRun(type, null, null, this.retentionViews.Instantiated.Cases, out _);
+        var own = this.BodyRun(type, null, null, this.retentionViews.Instantiated, out _);
         var layer = this.Referent(own, out var exclusive);
         this.retentionHeld.RemoveRange(own.Start, own.End - own.Start);
         var start = this.retentionLentLayers.Count;
@@ -554,7 +554,7 @@ public sealed partial class Binding
             return;
         }
 
-        var run = this.BodyRun(type, null, null, this.retentionViews.Instantiated.Cases, out var complete);
+        var run = this.BodyRun(type, null, null, this.retentionViews.Instantiated, out var complete);
         if (!complete)
         {
             this.retentionLentLayers.Add(new(LenderKind.Undecided, default, life, loan, raw));
@@ -671,7 +671,7 @@ public sealed partial class Binding
 
         this.termWalks++;
         var holds = asked.Part is { } shown && this.Fits(storage, shown);
-        var run = holds ? default : this.BodyRun(storage, null, null, view.Cases, out _);
+        var run = holds ? default : this.BodyRun(storage, null, null, view, out _);
         for (var i = run.Start; !holds && i < run.End; i++)
         {
             var part = this.retentionHeld[i];
