@@ -77,6 +77,7 @@ internal sealed partial class MirBorrows
             }
 
             this.Moves(rvalue.Start, rvalue.Count);
+            this.Given(state, statement.Place, value, rvalue); // MirBorrows.Inputs.
             var issue = rvalue.Kind is MirRvalueKind.Ref or MirRvalueKind.Storage || this.Reborrowing(statement) != MirRefKind.Raw;
             this.Store(state, statement.Place, value, own, issue);
         }
@@ -111,7 +112,7 @@ internal sealed partial class MirBorrows
     private void AddSlot(int slot, int value, int own, byte op, bool issue)
     {
         MirDataflow.Grow(ref this.entries, this.entryCount + 1);
-        this.entries[this.entryCount++] = new(slot, value, own, op, issue);
+        this.entries[this.entryCount++] = new(slot, op is Joined or JoinedThrough ? this.Loosened(value) : value, own, op, issue); // MirBorrows.Inputs.
         if (slot == Escaped)
         {
             this.eStores[this.planLocation] = this.sets.Union(this.sets.Union(this.eStores[this.planLocation], value), own);
@@ -159,7 +160,7 @@ internal sealed partial class MirBorrows
         var written = this.writeCount > 0 ? this.WriteStored(state, last < count - 1) : 0;
         foreach (var (target, _, _) in this.refs) // Every holder, whatever its mode.
         {
-            var arrived = this.Arrive(target, receiving, whole: false, through, value);
+            var arrived = this.Landed(target, pointer, this.Arrive(target, receiving, whole: false, through, value));
             this.AddSlot(target, arrived, this.Arrive(target, receiving, whole: false, through, own), JoinedThrough, issue);
             if (written != 0 && this.slotWrites[target] >= 0)
             {

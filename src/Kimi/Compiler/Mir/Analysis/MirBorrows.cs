@@ -29,6 +29,7 @@
 // - a Call's rows, a Closure callee's call receiver at the callee operand among them: MirBorrows.CallRows (R4-M148);
 // - rule W, its elements, indirect markers, escape holders and causes: MirBorrows.Causes (R4-M132).
 // - W's reading keys and their facts: MirBorrows.LayerKeys (PLAN G667b).
+// - a specialization's input markers, ι and the θ block, and their checks at its outputs: MirBorrows.Inputs (SPEC 8.13.2).
 // Invariants: a holder is a root local whose case Type may hold a Loan (MirTypes.HoldsLoans, a raw layer included), that is exposed
 // (MirBorrows.Loans' Exposed: a write A5 reads no store of may change it, whatever its Type) or that a store of the body gives a value read
 // from a holder (SPEC 15.6 Holders, whatever its Type; MirBorrows.Holders), or E, the storage the
@@ -38,8 +39,8 @@
 // which only a read a bound (the Case or the referent bound) empties reads, and reads whole where it holds Φ_B (MirBorrows.Holders' WriteSlots, WriteStored,
 // MirBorrows.Values' Read; SPEC 15.6 Holders' Case-payload sentence, the owner's O-383 (b); R4-M250); its state is two MirLoanSets nodes, Placed and Shared, whose union σ(h) every reader
 // reads (MirBorrows.States, R4-M160), of Loans, receiver entries and markers, of which only Loans conflict and only Loans, with their
-// indirect markers, an ending removes (Φ_E, Φ_W, Φ_N, Φ_B, which no value's set holds, the per-local markers of the role table, Marker, and rule W's indirect markers,
-// MirBorrows.Causes); Φ_W is always beside Φ_E, and only reads through a shared Loan drop it (MirBorrows.Reach, R4-M170); Φ_N is in
+// indirect markers, an ending removes (Φ_E, Φ_W, Φ_N, Φ_B, which no value's set holds, the per-local markers of the role table, Marker, the θ block
+// (MirBorrows.Inputs) and rule W's indirect markers, MirBorrows.Causes); Φ_W is always beside Φ_E, and only reads through a shared Loan drop it (MirBorrows.Reach, R4-M170); Φ_N is in
 // every state a call's W writes into a holder (MirBorrows.Calls' Deliver, route 1): Φ_N marks bytes A5 did not see formed, and with no
 // direct Loan they reach E (MirBorrows.Reach's ReachesE), while
 // a set naming nothing (null, or a raw value: SPEC 5, whose value carries no Loan and reaches no holder) reaches nothing. An
@@ -84,7 +85,9 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
     private MirProgram program = null!;
     private long view;
     private ulong views;
-    private int loanBase; // The element of Loan 0: after Φ_E to Φ_B and the per-local markers.
+    private int loanBase; // The element of Loan 0: after Φ_E to Φ_B, the per-local markers, the θ block and rule W's indirect markers.
+    private int carried; // The θ block's size k: θ_j, what a read through flagged input j carries (SPEC 15.6.4), is element Markers plus
+    // the locals plus j, after the per-local markers; 0 in a body without a specialization bound.
     private int escapedSet; // The set {Φ_E, Φ_W}, which a value that may refer to storage the body does not own carries where it is
     // formed, with its mode.
     private int readEscapedSet; // The set {Φ_E}: a value that reaches storage the body does not own for reads only, formed at a parameter
@@ -99,6 +102,7 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
     {
         None,
         Guard, // A guard candidate H's γ_H (E7): on the Loans issued into H; at H's EndBorrow a value that keeps it escapes (err(ended)).
+        Input, // A marked input's ι (MirBorrows.Inputs): on its entry value, carried as any element; checked at its outputs.
     }
 
     /// <summary>Gets the work of the runs (A3 6.2): the pre-pass's walks, transfers, both problems' slot joins, the holders of each point
@@ -115,6 +119,7 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
     private Marker MarkerOf(int local) => this.body.Locals[local].Role switch
     {
         MirLocalRole.GuardCandidate => Marker.Guard,
+        _ when this.carried > 0 && this.inputOf[local] >= 0 => Marker.Input,
         _ => Marker.None,
     };
 
