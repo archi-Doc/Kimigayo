@@ -2419,7 +2419,7 @@ public sealed partial class Binding
         var ends = (Value: this.CaseStrongest(member, variable, body, set), Every: default(BoundOrigin));
         if (ends.Value is { } lower)
         {
-            // Exact: each case's candidate outlives L_k, so the two are one Origin in every case, and Every is the one object a `let`
+            // Exact: L_k outlives each case's candidate, so it outlives the region in every case, and Every is the one object a `let`
             // member's publication compares (PLAN G1584 P1).
             var cases = new LetCases(this, member, variable, body, borrows, k, lower);
             var (all, exact) = this.RequestEnds(k, u, ref cases);
