@@ -16,9 +16,7 @@ public partial class CallOriginRelationTest
     // the comparison beside its layers, read in the requirement's own terms: the implementation that assumes the same of its own result
     // is compatible (-v), one whose result names `static` owes what they do not give (-i), at the result, below a
     // Tuple, with the requirement's own Type parameter, through a base's member, at a getter and a Property. A part the requirement writes
-    // as Self.Item gives none, so item-v's verdict is the conformance's (8.6.1 para 3) and item-i's binding gives nothing. Held: item-v is
-    // valid, accepted while S's formation took its binding's condition; that is K's since O-833 (A), and a required function's stored
-    // relations do not read it yet (ReadsConformingType; a named loss, O-678, PLAN G2242). r-pub-same keeps
+    // as Self.Item gives none, so item-v's verdict is the conformance's (8.6.1 para 3) and item-i's binding gives nothing; r-pub-same keeps
     // DECISIONS R7-M380's case (ruling 6: no premise in place of the conformance's). Labels from SPEC before any build's output:
     // `artifacts/units/o757/impl/c1/m/rf-read/labels.md` (G2228's rf-cf-v and rf-cf-i are OwnedOriginRoutes' rows). Fail first: result-v,
     // tuple-v and base-v were rejected.
@@ -36,7 +34,7 @@ public partial class CallOriginRelationTest
         { "getter-i", RequiredGetter("    property value: Option<Rf<T> during self> has get\n", "static"), "IncompatibleContractImplementation_Kd: Self is K<T>" },
         { "property-v", RequiredGetter("    property value: Option<Rf<T> during self>\n        get() -> Option<Rf<T> during self>\n", "self"), string.Empty },
         { "property-i", RequiredGetter("    property value: Option<Rf<T> during self>\n        get() -> Option<Rf<T> during self>\n", "static"), "IncompatibleContractImplementation_Kd: Self is K<T>" },
-        { "item-v", RequiredItem("a"), "IncompatibleContractImplementation_Kd: Self is K" }, // Held
+        { "item-v", RequiredItem("a"), string.Empty },
         { "item-i", RequiredItem("b"), "IncompatibleContractImplementation_Kd: Self is K" },
         { "r-pub-same-v", RequiredD + "contract K\n    associate Item\n    func give(self: ref/Self) -> Self.Item\n    func other(self: ref/Self) -> Option<D{t}>\n        origin t.a == self\n        origin t.b == self\nstruct S {a, b}\n    Self is K\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public func give(self: ref/Self) -> Option<D{r}>\n        origin r.a == a\n        origin r.b == b\n        return .None\n    public func other(self: ref/Self) -> Option<D{r}>\n        origin r.a == a\n        origin r.b == b\n        return .None\n", string.Empty },
     };

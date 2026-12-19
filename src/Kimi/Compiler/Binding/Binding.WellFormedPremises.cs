@@ -48,7 +48,7 @@ public sealed partial class Binding
 {
     // The pattern parts one enumeration met, and those one borrow layer's stored walk met, each beside its argument part, with the
     // substituted part it last met that pair with (DECISIONS BU-55, BU-132, R4-M164 U1e).
-    private readonly TypeMemo<(BoundType Pattern, BoundType? Argument, bool ByBinding), BoundType> wellFormedParts = new();
+    private readonly TypeMemo<(BoundType Pattern, BoundType? Argument), BoundType> wellFormedParts = new();
 
     // The enumerations' frame stacks: a consumer may begin another enumeration between the items of one.
     private readonly ScratchBuffers<WellFormedFrame> wellFormedFrames = new();
@@ -78,32 +78,32 @@ public sealed partial class Binding
     private static bool SameLayer(BoundType actual, BoundType result) => Shaped(actual, result) && actual.OriginArguments.Count == result.OriginArguments.Count;
 
     // Whether a query of an enumeration meets a pattern part beside these parts for the first time; a Type at the use that is a leaf, or
-    // stores no Origin, is cheaper to walk again than to record. A part that a pair's or a projection's binding formed is another meeting than
-    // the written one (WellFormedPremise.ByBinding): they read other premises, so neither stands for the other, whatever their order.
-    private static bool FirstMet(TypeMemo<(BoundType Pattern, BoundType? Argument, bool ByBinding), BoundType> parts, BoundType pattern, BoundType result, BoundType? actual, bool byBinding, uint query)
+    // stores no Origin, is cheaper to walk again than to record.
+    private static bool FirstMet(TypeMemo<(BoundType Pattern, BoundType? Argument), BoundType> parts, BoundType pattern, BoundType result, BoundType? actual, uint query)
     {
         if (result.Components.Count == 0 || !result.StoresOrigin)
         {
             return true;
         }
 
-        if (parts.TryGet((pattern, actual, byBinding), query, out var met) && ReferenceEquals(met, result))
+        if (parts.TryGet((pattern, actual), query, out var met) && ReferenceEquals(met, result))
         {
             return false;
         }
 
-        parts.Set((pattern, actual, byBinding), query, result);
+        parts.Set((pattern, actual), query, result);
         return true;
     }
 
     // A well-formedness premise: a relation a borrow layer stores, `Longer outlives Outer` in the pattern (none where the walk reads a
     // slot's solution) and `Value outlives Substituted` at the use, required in the Semantics cases Condition (None for every case), stored
-    // in Type; or a declared clause of Type (Clause), its ends in the same two pairs of terms, an equality where Equality. ByBinding: the part
-    // lies in what a pair's or a projection's binding formed (WellFormedFrame.ByBinding).
+    // in Type; or a declared clause of Type (Clause), its ends in the same two pairs of terms, an equality where Equality.
     private readonly record struct WellFormedPremise(
-        BoundOrigin? Longer, BoundOrigin? Outer, BoundOrigin Value, BoundOrigin Substituted, BorrowPattern Condition, BoundType Type, Koto? Clause, bool Equality, bool ByBinding)
+        BoundOrigin? Longer, BoundOrigin? Outer, BoundOrigin Value, BoundOrigin Substituted, BorrowPattern Condition, BoundType Type, Koto? Clause, bool Equality)
     {
         internal BoundType? Projection { get; init; } // The bound projection the stored end was read in (WellFormedFrame.Projection).
+
+        internal OriginPremiseRule? Rule { get; init; } // The clause's own (OriginRelation.Rule).
 
         // The stored end in the callee's terms, or null: an end read without a pattern end is the callee's where the bound projection names it
         // (Names). Only a call's solve asks (CallBound), whose binding still holds the callee's Origin; the walk itself names none,
@@ -122,13 +122,11 @@ public sealed partial class Binding
     // layer, the next of the clauses its Type adds (NextClause), and the same clause of the pattern part (PatternClauses).
     private record struct WellFormedFrame(BoundType? Pattern, BoundType Type, BoundType? Argument, bool Stored)
     {
-        internal (Koto? Declaration, int Next, int Slot) Clauses;
+        internal ClauseCursor Clauses;
 
-        internal (Koto? Declaration, int Next, int Slot) PatternClauses;
+        internal ClauseCursor PatternClauses;
 
         internal BoundType? Projection { get; init; } // The pattern's projection whose binding the part lies in (BoundSubject), or null.
-
-        internal bool ByBinding { get; init; } // Whether the part, or one above it, has its shape from the binding alone (FormedByBinding).
 
         internal bool Signature { get; init; } // Below a layer, whether the part lies in a held Function Type's signature.
 
@@ -186,7 +184,7 @@ public sealed partial class Binding
             this.session = binding.OpenPremiseSession();
             this.query = binding.wellFormedParts.Begin(binding.storageVersion);
             this.frames = binding.wellFormedFrames.Rent(16);
-            this.EnterPart(pattern, type, argument, OriginVariance.Covariant, projection: null, byBinding: false);
+            this.EnterPart(pattern, type, argument, OriginVariance.Covariant, projection: null);
         }
 
         public WellFormedPremise Current { readonly get; private set; }
@@ -291,9 +289,6 @@ public sealed partial class Binding
         // and its Contract reference (SPEC 15.2.3).
         private static int StoredParts(BoundType shape) => shape.Kind == BoundTypeKind.AssociatedProjection ? shape.Components.Count : PartCount(shape);
 
-        // Whether only the binding gives a pattern part its shape at the use (SPEC 8.1.2; WellFormedPremise.ByBinding).
-        private static bool FormedByBinding(BoundType? pattern, BoundType type) => pattern is not null && !IsSlot(pattern) && !Shaped(pattern, type);
-
         // SPEC 8.1.2, 15.6.4 step 3 (PLAN G2094, G2130): a pattern part beside its Type at the use `type`, as the walk reads it, in the callee
         // pattern's own terms: the call's binding first, then the structure. A pair occurrence with a slot of its own (OwnSlot) whose binder
         // the call binds is the Type that binding forms over the occurrence's own target (TryPairLayer: U, or the pair's T) and slot
@@ -337,10 +332,9 @@ public sealed partial class Binding
         // contributor's beside no argument, and beside an Evidence position's own Type the walk goes on over the slot's solution,
         // below a part that writes no Origin itself too (`Sink<T>`; PLAN G2228); a Type that stores no Origin, a nested Function Type and a
         // Type of another shape add nothing, and an argument of another shape covers every position.
-        private void EnterPart(BoundType? pattern, BoundType type, BoundType? argument, OriginVariance variance, BoundType? projection, bool byBinding)
+        private void EnterPart(BoundType? pattern, BoundType type, BoundType? argument, OriginVariance variance, BoundType? projection)
         {
             this.binding.OriginProofMetrics?.WellFormedPart();
-            byBinding |= FormedByBinding(pattern, type);
             pattern = this.PatternPart(pattern, type, ref projection, out var slot);
             var shape = pattern ?? type;
             if ((slot && (argument is null || this.ArgumentIsEvidence)) || !type.StoresOrigin || shape.Kind == BoundTypeKind.Function || !Shaped(shape, type))
@@ -355,10 +349,9 @@ public sealed partial class Binding
 
             // SPEC 8.5.4 (PLAN G2498): the domain of a projection that a declaration's pattern writes is that declaration's own relation
             // (StateDomains), which its use owes with its clauses; a solve reads it in both.
-            var covered = false;
-            var clauses = pattern is { Kind: BoundTypeKind.AssociatedProjection } && this.pairs.Binder is not null && this.subject != WellFormedSubject.Bounds
-                ? default : this.TypeClauses(type, argument, out covered);
-            this.Push(new(pattern, type, argument, Stored: false) { Projection = projection, Clauses = clauses, PatternClauses = clauses.Declaration is null || pattern is null ? default : ClausesOf(pattern), Variance = variance, ByBinding = byBinding, Covered = covered });
+            var stated = pattern is { Kind: BoundTypeKind.AssociatedProjection } && this.pairs.Binder is not null && this.subject != WellFormedSubject.Bounds;
+            var clauses = this.TypeClauses(pattern, type, argument, stated, out var covered);
+            this.Push(new(pattern, type, argument, Stored: false) { Projection = projection, Clauses = clauses, PatternClauses = clauses.Declaration is null || pattern is null ? default : ClausesOf(pattern), Variance = variance, Covered = covered });
         }
 
         // A part below a borrow layer: a layer stores every Origin its stored Type holds, a slot's solution included (SPEC 8.1.1, 15.3.7;
@@ -367,10 +360,9 @@ public sealed partial class Binding
         // the argument part beside them are read as StoredSignature gives them (DECISIONS BU-73's one reading, StoredOrigins' too), so each
         // use proves the part its definition assumes (SPEC 15.6.1, 15.6.4 step 3; PLAN G269 (C)), a whole-contract comparison too, over its
         // solution of the implementation's call Origins (SPEC 15.3.7; the owner's O-802 (A); PLAN G1337).
-        private void EnterStored(BoundType? pattern, BoundType type, BoundType? argument, bool signature, BoundType? projection, bool byBinding)
+        private void EnterStored(BoundType? pattern, BoundType type, BoundType? argument, bool signature, BoundType? projection)
         {
             this.binding.OriginProofMetrics?.WellFormedPart();
-            byBinding |= FormedByBinding(pattern, type);
             var held = type.Kind == BoundTypeKind.Function;
             type = this.binding.StoredSignature(type);
             pattern = this.PatternPart(pattern, type, ref projection, out _) is { } part ? this.binding.StoredSignature(part) : null;
@@ -386,18 +378,34 @@ public sealed partial class Binding
                 argument = null;
             }
 
-            this.Push(new(pattern, type, argument, Stored: true) { Projection = projection, Signature = signature || held, ByBinding = byBinding });
+            this.Push(new(pattern, type, argument, Stored: true) { Projection = projection, Signature = signature || held });
         }
 
         // The clauses a part's Type adds (SPEC 15.3.3, 15.6.1; NextClause), less those the argument part's own well-formedness covers: beside
         // the same Origin arguments (SameOriginArguments; `covered`), its declared relations and its containers' clauses, and its rows that
         // read its Type arguments (ReadsTypeArguments; NextPart asks FormationOf) only beside the same Type, its Type arguments included
-        // (O-866 (A)): `Rf<ref/i32 during a>{z}` owes `a outlives z` beside `Rf<ref/i32 during static>{z}`.
-        private readonly (Koto? Declaration, int Next, int Slot) TypeClauses(BoundType type, BoundType? argument, out bool covered)
+        // (O-866 (A)): `Rf<ref/i32 during a>{z}` owes `a outlives z` beside `Rf<ref/i32 during static>{z}`. The conditions of the conformances that its
+        // formation uses read its Type arguments too (Evidence). `stated`: its declaration states the rest (a projection's domain).
+        private readonly ClauseCursor TypeClauses(BoundType? pattern, BoundType type, BoundType? argument, bool stated, out bool covered)
         {
             covered = !this.ArgumentIsEvidence && SameOriginArguments(type, argument);
-            return !this.binding.StatesClauses(type) || (covered && (ReferenceEquals(type, argument) || !this.binding.ReadsTypeArguments(type))) ? default : ClausesOf(type);
+            if (covered && ReferenceEquals(type, argument))
+            {
+                return default;
+            }
+
+            var clauses = stated || !this.binding.StatesClauses(type) || (covered && !this.binding.ReadsTypeArguments(type)) ? default : ClausesOf(type);
+            return clauses with { Evidence = this.Evidence(pattern, type) };
         }
+
+        // SPEC 15.6.1, 15.6.4 step 3, 8.6.1 (DECISIONS R7-M460; PLAN G2242): the conditions of the conformances that the part's formation uses as
+        // evidence, the last of its Type's clauses (NextClause): what the use owes; for the bounds of a solve what the pattern gives, in the
+        // callee's terms, since a condition on a Type argument's Origins bounds none of its Origins (O-831 (B)). Before the pass publishes them, a
+        // declaration's comparison owes none: a conformance is verified again after the bodies (ValidateConformances).
+        private readonly List<OriginRelation>? Evidence(BoundType? pattern, BoundType type)
+            => this.subject == WellFormedSubject.Bounds ? pattern is null ? null : this.binding.GivenEvidence(pattern, this.use)?.FindAll(static x => !HoldsOwnedAtom(x.Longer) && !HoldsOwnedAtom(x.Shorter))
+                : InComparison(this.comparison) && !this.binding.formingBody.IsBody && this.binding.publishesConditions is null ? null
+                : this.binding.OwedEvidence(type, this.use);
 
         // One step of a part above a borrow layer: its Type's next clause, in the pattern part's terms (the same clause of the pattern
         // part; none inside a slot's solution) and the use's, unless a comparison's definition proves it without its result premise, then
@@ -414,6 +422,15 @@ public sealed partial class Binding
             var pattern = frame.Pattern;
             if (this.binding.NextClause(frame.Type, ref frame.Clauses, this.use, out var clause))
             {
+                if (clause.Rule == OriginPremiseRule.Evidence)
+                {
+                    // No premise of the definition proves it for the use (SPEC 15.6.1); as a bound it is the callee's, as a layer's relation is.
+                    this.Current = this.subject == WellFormedSubject.Bounds
+                        ? new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, null, clause.Equality) { Rule = clause.Rule }
+                        : new(null, null, clause.Longer, clause.Shorter, clause.Condition, frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule };
+                    return true;
+                }
+
                 if (frame.Covered && this.binding.FormationOf(frame.Clauses) is null)
                 {
                     return false; // A declared relation that the argument part's own well-formedness covers (TypeClauses).
@@ -426,7 +443,7 @@ public sealed partial class Binding
                 {
                     // A pair-slot clause's counterpart is the pattern part's row (S6): its longer end holds the owned atom whose image at
                     // the use the slot is an operand of, so its consumer reads the use's end (CallBound's HoldsOwnedAtom arm).
-                    frame.PatternClauses = (frame.Clauses.Declaration, frame.Clauses.Next - 1, 0);
+                    frame.PatternClauses = new(frame.Clauses.Declaration, frame.Clauses.Next - 1, 0);
                     own = this.binding.NextClause(pattern, ref frame.PatternClauses, this.use, out var stated) && frame.PatternClauses.Next == frame.Clauses.Next ? stated
                         : throw new InvalidOperationException($"The pattern `{pattern}` does not state the clause of `{frame.Type}` at its position (InternalInvariant; O-757).");
                 }
@@ -437,7 +454,7 @@ public sealed partial class Binding
                     return false;
                 }
 
-                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, clause.Syntax, clause.Equality, frame.ByBinding);
+                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, clause.Syntax, clause.Equality);
                 return true;
             }
 
@@ -462,7 +479,7 @@ public sealed partial class Binding
                         evidence = null;
                     }
 
-                    this.EnterStored(pattern is null ? null : Part(pattern, 0), formed.Target, evidence is null ? null : Part(evidence, 0), signature: false, frame.Projection, frame.ByBinding); // The frame moves.
+                    this.EnterStored(pattern is null ? null : Part(pattern, 0), formed.Target, evidence is null ? null : Part(evidence, 0), signature: false, frame.Projection); // The frame moves.
                 }
 
                 return false;
@@ -485,10 +502,10 @@ public sealed partial class Binding
 
             var argument = frame.Argument is null ? null : Part(frame.Argument, i);
             var type = Part(frame.Type, i);
-            if (FirstMet(this.binding.wellFormedParts, Part(shape, i), type, argument, frame.ByBinding, this.query))
+            if (FirstMet(this.binding.wellFormedParts, Part(shape, i), type, argument, this.query))
             {
                 var variance = argument is null ? default : ComposeVariance(frame.Variance, ComponentVariance(frame.Type, i, this.binding, this.use, this.comparison));
-                this.EnterPart(pattern is null ? null : Part(pattern, i), type, argument, variance, frame.Projection, frame.ByBinding); // The frame moves.
+                this.EnterPart(pattern is null ? null : Part(pattern, i), type, argument, variance, frame.Projection); // The frame moves.
             }
         }
 
@@ -562,9 +579,9 @@ public sealed partial class Binding
             {
                 var child = argument is null ? null : Part(argument, i);
                 var part = Part(type, i);
-                if (FirstMet(this.binding.wellFormedParts, Part(shape, i), part, child, frame.ByBinding, this.layer.Query))
+                if (FirstMet(this.binding.wellFormedParts, Part(shape, i), part, child, this.layer.Query))
                 {
-                    this.EnterStored(pattern is null ? null : Part(pattern, i), part, child, frame.Signature, frame.Projection, frame.ByBinding); // The frame moves.
+                    this.EnterStored(pattern is null ? null : Part(pattern, i), part, child, frame.Signature, frame.Projection); // The frame moves.
                 }
 
                 return false;
@@ -597,7 +614,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            this.Current = new(longer, this.layer.Outer, value, this.layer.Substituted, condition, frame.Type, null, Equality: false, frame.ByBinding) { Projection = frame.Projection };
+            this.Current = new(longer, this.layer.Outer, value, this.layer.Substituted, condition, frame.Type, null, Equality: false) { Projection = frame.Projection };
             return true;
         }
 

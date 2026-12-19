@@ -68,7 +68,7 @@ internal enum OriginPremiseRule : byte
     Handed,
 
     /// <summary>SPEC 15.6.1, 8.6.1 (PLAN G2242): the Origin conditions of the conformances that the Types a definition assumes use as evidence: a
-    /// function signature's, its own struct's or enum's formation's, a conformance's where it is verified (Binding.AddEvidencePremises). It ties
+    /// function signature's, its own struct's or enum's formation's, a conformance's where it is verified (Binding.GivenEvidence). It ties
     /// and lends nothing, as Domain, and it discharges no remaining condition of a conformance path, since the declaration that assumes it
     /// publishes it for conformance evidence (15.6.1, "Conditions of a conformance path"; Binding.Remains).</summary>
     Evidence,

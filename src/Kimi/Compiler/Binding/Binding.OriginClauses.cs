@@ -178,7 +178,7 @@ public sealed partial class Binding
         foreach (var held in rows)
         {
             if ((ReferenceEquals(held.Longer, longer) || (!equality && held.Longer.Kind == OriginKind.Intersection && held.Longer.Operands.Contains(longer))) &&
-                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone) && (domain || !held.Domain))
+                ReferenceEquals(held.Shorter, shorter) && held.Equality == equality && (held.Condition == condition || held.Condition.IsNone) && (domain || held.Rule != OriginPremiseRule.Domain))
             {
                 return true;
             }
@@ -391,7 +391,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition, row.Domain));
+            rows.Add(new(longer, shorter, row.Equality, row.Clause ?? row.Use, row.Condition, row.Domain ? OriginPremiseRule.Domain : null));
             this.originStateVersion++; // A premise environment is versioned by the declarations' state.
             return true;
         }

@@ -775,6 +775,20 @@ public sealed partial class Binding
 
         // A selection's solve never fails (SolveOriginInference with `select`); the payload walk and the Type-formation check judge it.
         this.CollectDeclaredRelations(inference, null);
+
+        // SPEC 15.6.4 step 3, 10.8 (PLAN G2242): what the enum's formation needs beside its clauses, its rows and the conditions of the conformances that
+        // it uses as evidence, shortens the construction's own Origins, as a struct's does (JoinOwnerBounds); one on a Type parameter's Origins
+        // bounds none (O-831 (B)). The construction owes the same list (FormOwnClauses).
+        var self = this.SelfType(HirTables.Symbol(inference.Binder)!);
+        var cursor = this.GivenClauses(self, solution.Call);
+        while (this.NextClause(self, ref cursor, solution.Call, out var clause))
+        {
+            if ((clause.Rule == OriginPremiseRule.Evidence || this.FormationOf(cursor) is not null) && !HoldsOwnedAtom(clause.Longer) && !HoldsOwnedAtom(clause.Shorter))
+            {
+                BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), result: false, clause.Condition);
+            }
+        }
+
         _ = this.SolveOriginInference(inference, solution.Origins, solution.Inputs, slotValues, select: true);
     }
 

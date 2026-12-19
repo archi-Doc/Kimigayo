@@ -6,7 +6,8 @@ namespace Kimi.Compiler;
 
 // The one enumeration of what a definition is given of one input (InputPremises; SPEC 15.6.1, 15.3.3, 8.1.1, 15.6.5; G2213).
 // Responsibility: the premises a body assumes of a well-formed input Type: each of its Types' clauses after substitution, in the
-// Semantics cases each holds in (NextClause; an equality one item; a formation row once published, AwaitsPublication), and each Origin
+// Semantics cases each holds in (NextClause; an equality one item; a formation row once published, AwaitsPublication; the conditions of the
+// conformances that its formation uses as evidence, GivenEvidence), and each Origin
 // stored below a well-formedness layer (WellFormedLayer: a borrow or Slice layer in
 // every case, a pair layer in its binder's borrow cases, SPEC 15.6.5; StoredOrigins) outliving that layer's Origin; each Type slot stored
 // there is one item, `OwnedOrigins(T)` outliving the layer's Origin. A nested Function Type adds none: its inputs' well-formedness is that
@@ -43,8 +44,8 @@ public sealed partial class Binding
             : null;
 
     // A premise of an input: `Longer outlives Shorter` (both ways where Equality), or `OwnedOrigins(Slot) outlives Shorter` for a Type
-    // slot stored below a layer, in the Semantics cases Condition (None for every case); Domain: a clause that is a domain (OriginRelation.Domain).
-    private readonly record struct InputPremise(BoundOrigin? Longer, BoundType? Slot, BoundOrigin Shorter, bool Equality, BorrowPattern Condition, bool Domain = false);
+    // slot stored below a layer, in the Semantics cases Condition (None for every case); Rule: a clause's own (OriginRelation.Rule).
+    private readonly record struct InputPremise(BoundOrigin? Longer, BoundType? Slot, BoundOrigin Shorter, bool Equality, BorrowPattern Condition, OriginPremiseRule? Rule = null);
 
     // A premise a Constraint gives a body (SPEC 15.2.3): every Origin in OwnedOrigins(Longer) outlives the meet of OwnedOrigins(Shorter),
     // `static` where Shorter is null. A Type at either end (PLAN G2278).
@@ -53,7 +54,7 @@ public sealed partial class Binding
     // A part of the walk: the next of its Type's clauses (Clauses) and the step it resumes at.
     private record struct InputFrame(BoundType Type)
     {
-        internal (Koto? Declaration, int Next, int Slot) Clauses;
+        internal ClauseCursor Clauses;
 
         internal int Step { get; set; }
     }
@@ -156,7 +157,7 @@ public sealed partial class Binding
                 frames.AsSpan(0, this.depth).CopyTo(this.frames);
             }
 
-            this.frames[this.depth++] = new(type) { Clauses = ClausesOf(type) };
+            this.frames[this.depth++] = new(type) { Clauses = this.binding.GivenClauses(type, this.at.Use) };
         }
 
         // One step of a part: its Type's next clause, then the stored walk of the layer it forms, then its parts (a pair layer's target,
@@ -168,7 +169,7 @@ public sealed partial class Binding
             {
                 if (!this.binding.AwaitsPublication(frame.Clauses))
                 {
-                    this.Current = new(clause.Longer, null, clause.Shorter, clause.Equality, clause.Condition, clause.Domain);
+                    this.Current = new(clause.Longer, null, clause.Shorter, clause.Equality, clause.Condition, clause.Rule);
                     return true;
                 }
             }

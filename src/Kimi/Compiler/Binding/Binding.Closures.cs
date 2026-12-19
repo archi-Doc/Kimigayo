@@ -408,7 +408,6 @@ public sealed partial class Binding
         }
 
         // Formed once the header's inputs and Origin declaration are complete: its proof reads the signature's own inputs.
-        this.PublishLiteralEvidence(function);
         symbol.Type = this.FormNestedResult(symbol.Type, function.ReturnType);
     }
 

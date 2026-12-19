@@ -888,7 +888,7 @@ public sealed partial class Binding
         foreach (var domain in this.domains)
         {
             var declaration = this.FormationDeclaration(signature);
-            declaration.Forming.Relations.Add(domain with { Longer = this.ResolveOrigin(domain.Longer, declaration), Shorter = this.ResolveOrigin(domain.Shorter, declaration), Domain = true });
+            declaration.Forming.Relations.Add(domain with { Longer = this.ResolveOrigin(domain.Longer, declaration), Shorter = this.ResolveOrigin(domain.Shorter, declaration), Rule = OriginPremiseRule.Domain });
             this.originStateVersion++;
         }
     }

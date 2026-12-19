@@ -211,10 +211,9 @@ public sealed partial class Binding
         return false;
     }
 
-    // A cursor before the first of a Type's clauses (NextClause): the row to read next, and the pair-slot operand of the row before it
-    // to state next (1 for the first; 0 for none). A Function Item's Type states none (SPEC 15.6.1, 15.6.4 step 3): its function's relations are
+    // A cursor before the first of a Type's clauses (NextClause), the declared relations and formation rows alone: a Function Item's Type states none (SPEC 15.6.1, 15.6.4 step 3): its function's relations are
     // conditions of each call of it and of each comparison (FormCallClauses, OweClauses), over per-call Origins that no Type fixes.
-    private static (Koto? Declaration, int Next, int Slot) ClausesOf(BoundType type) => (type.Kind == BoundTypeKind.FunctionItem ? null : type.Symbol?.Declaration, 0, 0);
+    private static ClauseCursor ClausesOf(BoundType type) => new(type.Kind == BoundTypeKind.FunctionItem ? null : type.Symbol?.Declaration, 0, 0);
 
     // Whether a use of `type` may owe a clause (NextClause): its Origin arguments are complete, so a slot left open (an omitted Origin that
     // a construction or an annotation binds later, SPEC 10.8, 15.4.4) owes nothing here and its clauses are owed where it is bound, and it
@@ -231,9 +230,9 @@ public sealed partial class Binding
 
     // The declaration of the clause NextClause last gave at `cursor` where that clause is a row of its formation (its rows after its
     // Relations), the one kind that reads the Type's Type arguments (ReadsTypeArguments); null for a declared relation, its own or a
-    // container's.
-    private OriginDeclaration? FormationOf(in (Koto? Declaration, int Next, int Slot) cursor)
-        => this.originDeclarations.TryGetValue(cursor.Declaration!, out var stated) && cursor.Next > stated.Relations.Length ? stated : null;
+    // container's, and for a conformance's condition.
+    private OriginDeclaration? FormationOf(in ClauseCursor cursor)
+        => cursor.Declaration is { } declaration && this.originDeclarations.TryGetValue(declaration, out var stated) && cursor.Next > stated.Relations.Length ? stated : null;
 
     // An end of a Callable comparison's condition, as the comparison reads it: resolved at the use with a region that its declaration
     // published as an inclusion kept as the slot (OriginAtUse with the comparison, O-363 (a)); the implementation's per-call inputs are its
@@ -807,10 +806,13 @@ public sealed partial class Binding
     // function's Item) has no container's clause; only the Type's own path head reads its declaration alone (HeadConditions, SPEC 8.2.3).
     // SPEC 15.3.2, 15.6.1, 8.5.4 (O-757 (A); DECISIONS R7-M422): after its own declaration's clauses, its formation (PublishFormations),
     // each read at the occurrence (RelationAt), its pair slots after the row (cursor.Slot). A container's formation is no condition of a
-    // nested Type's use.
-    private bool NextClause(BoundType type, ref (Koto? Declaration, int Next, int Slot) cursor, Koto use, out OriginRelation clause)
+    // nested Type's use. SPEC 15.6.1, 8.6.1 (O-820 (B'), O-826 (A); DECISIONS R7-M460; PLAN G2242): last, the Origin conditions of the
+    // conformances that the Type's formation uses as evidence (cursor.Evidence), already at the occurrence: what a well-formed Type gives where
+    // the reader assumes it (GivenEvidence), and what a use owes where the reader proves it (OwedEvidence). A reader that fixes a slot or decides
+    // applicability has none (ClausesOf; O-831 (B)).
+    private bool NextClause(BoundType type, ref ClauseCursor cursor, Koto use, out OriginRelation clause)
     {
-        for (; cursor.Declaration is { } declaration; cursor = (Enclosing(declaration), 0, 0))
+        for (; cursor.Declaration is { } declaration; cursor = cursor with { Declaration = Enclosing(declaration), Next = 0, Slot = 0 })
         {
             if (!this.originDeclarations.TryGetValue(declaration, out var stated) || !stated.Completed)
             {
@@ -821,15 +823,17 @@ public sealed partial class Binding
             while (cursor.Slot != 0 || cursor.Next < stated.Relations.Length + formation.Length)
             {
                 var (i, slot) = cursor.Slot == 0 ? (cursor.Next++, 0) : (cursor.Next - 1, cursor.Slot);
-                if (this.RelationAt(type, i < stated.Relations.Length ? stated.Relations[i] : formation[i - stated.Relations.Length], slot, use, out clause, out cursor.Slot))
+                var found = this.RelationAt(type, i < stated.Relations.Length ? stated.Relations[i] : formation[i - stated.Relations.Length], slot, use, out clause, out var next);
+                cursor.Slot = next;
+                if (found)
                 {
                     return true;
                 }
             }
         }
 
-        clause = default;
-        return false;
+        clause = cursor.Next < (cursor.Evidence?.Count ?? 0) ? cursor.Evidence![cursor.Next++] : default;
+        return clause.Syntax is not null;
 
         Koto? Enclosing(Koto declaration)
             => OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 && declaration is DeclarationContainerKoto { Parent: DeclarationContainerKoto { IsRoot: false } container } ? container : null;
@@ -933,9 +937,15 @@ public sealed partial class Binding
     private void ClauseObligationPart(BoundType type, Koto occurrence, uint query, byte at)
     {
         this.termWalks++;
-        var cursor = this.StatesClauses(type) && (at == Outside || CountsOutside(type, at)) ? ClausesOf(type) : default;
+        var cursor = at == Outside ? this.OwedClauses(type, occurrence) : this.StatesClauses(type) && CountsOutside(type, at) ? ClausesOf(type) : default;
         while (this.NextClause(type, ref cursor, occurrence, out var clause))
         {
+            if (clause.Rule == OriginPremiseRule.Evidence)
+            {
+                this.RequireClause(occurrence, clause);
+                continue;
+            }
+
             var (a, b) = (clause.Longer, clause.Shorter);
             var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: clause.Condition, Domain: at == NestedInput);
             if (!ReferenceEquals(a, b) &&
@@ -943,11 +953,6 @@ public sealed partial class Binding
             {
                 this.AddObligation(obligation);
             }
-        }
-
-        if (at == Outside)
-        {
-            this.OweFormation(type, occurrence); // A nested signature's inputs owe none here: each use of the callable proves them (SPEC 15.3.4).
         }
 
         if ((at != Outside || type.Kind == BoundTypeKind.Function) && !type.NamesAssociatedProjection)
@@ -989,6 +994,10 @@ public sealed partial class Binding
             }
         }
     }
+
+    // The place of a reader in the list of a Type's clauses (NextClause): the declaration and its row to read next, the pair-slot operand of
+    // the row before it to state next (1 for the first; 0 for none), and the conditions read after the last declaration.
+    private record struct ClauseCursor(Koto? Declaration, int Next, int Slot, List<OriginRelation>? Evidence = null);
 
     // The fit's leaf of HoldsResting: one conjunct's ordinary answer at the fit's use (FitConjunct).
     private readonly struct FitLeaf(Binding binding, Koto use, CallableInstance comparison) : IOriginConjunct

@@ -693,9 +693,21 @@ public sealed partial class Binding
             // slot apart in its binder's borrow cases, the only cases that store it (OwnedImage, as NextClause states the row at a use; SPEC
             // 8.1.1); as a static clause and an equality, the meet (OwnedMeet). A row of some Semantics cases is no bound and fixes no slot
             // (bounds are optional; FormOwnClauses judges it).
-            var cursor = ClausesOf(self);
+            // A conformance's condition bounds the slots as a well-formedness does and fixes none; one on a Type parameter's Origins bounds none
+            // (SPEC 15.6.4 step 3, O-831 (B); PLAN G2242).
+            var cursor = this.GivenClauses(self, call);
             while (this.NextClause(self, ref cursor, call, out var clause))
             {
+                if (clause.Rule == OriginPremiseRule.Evidence)
+                {
+                    if (!HoldsOwnedAtom(clause.Longer))
+                    {
+                        this.ownerBounds.Add((clause.Longer, false, clause.Shorter, clause.Condition));
+                    }
+
+                    continue;
+                }
+
                 if (!clause.Condition.IsNone)
                 {
                     continue;
@@ -720,22 +732,12 @@ public sealed partial class Binding
                 }
             }
 
-            // SPEC 15.3.6: the constructor's own relations are its call's, which fix the construction's slots as its Type's clauses do. What the
-            // conformances that its signature's Types, the constructed one among them, use as evidence need bounds the slots as in a
-            // function's solve (CollectDeclaredRelations; SPEC 15.6.4 step 3, PLAN G2242).
+            // SPEC 15.3.6: the constructor's own relations are its call's, which fix the construction's slots as its Type's clauses do.
             if (this.originDeclarations.TryGetValue(function, out var declared))
             {
                 foreach (var relation in declared.Relations)
                 {
                     AddStaticClause(this.staticClauses, relation.Longer, relation.Shorter, relation.Equality, relation.Syntax);
-                }
-
-                foreach (var row in declared.FormationEvidence)
-                {
-                    if (!HoldsOwnedAtom(row.Longer) && !QuantifiedBy(row.Longer, function))
-                    {
-                        this.ownerBounds.Add((row.Longer, false, row.Shorter, row.Condition));
-                    }
                 }
             }
 

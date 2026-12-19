@@ -729,9 +729,7 @@ public sealed partial class Binding
     }
 
     // The relations of `binder`'s contract, substituted as AddClausePremises states: its clauses, and the domains of the associated Types that
-    // its signature applies (StateDomains, PLAN G2498), each under PremiseRule, as an enclosing declaration's (AddDeclarationPremises), and what
-    // the conformances that its signature's Types use as evidence need (AddEvidencePremises): each call proves it, so a result may keep a
-    // Loan through it.
+    // its signature applies (StateDomains, PLAN G2498), each under PremiseRule, as an enclosing declaration's (AddDeclarationPremises).
     private void AddStatedPremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types)
     {
         if (binder is null || !this.originDeclarations.TryGetValue(binder, out var declaration) || !declaration.Completed)
@@ -743,19 +741,8 @@ public sealed partial class Binding
         foreach (var relation in declaration.Relations)
         {
             var longer = this.Substitute(relation.Longer, substitution);
-            this.AddPremise(environment, longer, this.Substitute(relation.Shorter, substitution), relation.Equality, PremiseRule(relation.Domain, OriginPremiseRule.Declaration), BorrowPattern.None);
+            this.AddPremise(environment, longer, this.Substitute(relation.Shorter, substitution), relation.Equality, PremiseRule(relation.Rule, OriginPremiseRule.Declaration), BorrowPattern.None);
         }
-
-        foreach (var row in declaration.FormationEvidence)
-        {
-            if (Node(row.Longer, substitution) is >= 0 and var longer && Node(row.Shorter, substitution) is >= 0 and var shorter)
-            {
-                AddPremiseEdge(environment, longer, shorter, OriginPremiseRule.Evidence, CaseSet(row.Condition, BorrowPattern.None));
-            }
-        }
-
-        // An end of a published condition (Binding.PublishEvidence): an abstract Type's owned atom as `types` instantiates it, as a Constraint's is.
-        int Node(BoundOrigin end, in CallSubstitution at) => end.OwnedType is { } type ? this.OwnedAtomNode(environment, type, binder, types) : this.PremiseNode(environment, this.Substitute(end, at));
     }
 
     // SPEC 15.8.2, 15.6.1, 15.6.4 (DECISIONS R7-M324): what a Closure contract's call receiver gives its body, so its retention: the
