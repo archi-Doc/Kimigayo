@@ -393,7 +393,7 @@ public sealed partial class Binding
     // of that input (KeepsRead); then the hold walk's kinds of that storage (`kept`, by storage), Chain over Content.
     // A position whose Origin the call's Subst brings can also hold a source whose fit relates such Origins the premises do not prove: the
     // conjunction (retentionPairs) of a pair per layer of the source's path the closure misses and the position (Conjunction) is the
-    // solved Origins' to judge (DECISIONS R4-M154, Revisions 2 and 10).
+    // solved Origins' to judge (DECISIONS R4-M154, Revisions 2 and 10), for what the Types show alone (Shows; PLAN G2594).
     private void Storages(
         OriginPremiseEnvironment environment,
         (int[] First, int[] Next, int[] SourceFirst, int[] SourceNext, int[] Marks) links,
@@ -481,7 +481,7 @@ public sealed partial class Binding
                 if (this.Admits(signature, found.Input) &&
                     this.Conjunction(environment, found, links.Marks, stamp, position) is var (start, count) && count > 0)
                 {
-                    this.Conjoined(storage, found.Input, start, count, this.CanHold(type, found));
+                    this.Conjoined(storage, found.Input, start, count, this.Shows(type, found));
                 }
             }
         }

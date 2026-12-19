@@ -642,7 +642,7 @@ public sealed partial class Binding
         if (this.BorrowReferent(borrow, out _, out var exclusive) is { } asked && this.BorrowReferent(value, out _, out var lends) is { } referent)
         {
             return Abstract(referent) ? (lends || !exclusive) && this.Identical(referent, asked, this.retentionViews.Kept)
-                : this.BorrowsFrom(borrow, referent, !lends, this.retentionViews.Kept);
+                : this.BorrowsFrom(borrow, this.Hides(referent, this.retentionViews.Kept) ? null : referent, !lends, this.retentionViews.Kept);
         }
 
         if (value.IsAbstract || place.IsAbstract)
@@ -681,9 +681,10 @@ public sealed partial class Binding
     // Each storage's gate (design-t 5.5): input i has Value where the Whole closure from one of its targets or positions reaches a source of i
     // whose whole path lasts it (Fitted) or the call's solved Origins still decide (Conjunction), and Content where the path ends before. Storages
     // asks both of its direct rows too, but under another closure and with CanHold, and keeps the pairs: the loops share those members alone.
-    // Content and Chain where it reaches an occurrence of i: what a read through i carries, "or in turn through a borrow so read" (SPEC 15.6.4);
-    // a carrier of an abstract Type Content alone, as that Type's own Origins are fixed outside the body, where nothing ends their Loans, and where
-    // the call fixes the Type they are occurrences. Gate adds the undecided sources' kinds. retentionOwnGates: whether a source of i so
+    // Content and Chain where it reaches an occurrence of i that states an Origin: what a read through i carries, "or in turn through a borrow so
+    // read" (SPEC 15.6.4); one that stands for an abstract Type's own value, its carrier or its owned atom (StatesOrigins), Content alone, as that
+    // Type's own Origins are fixed outside the body, where nothing ends their Loans, and where the call fixes the Type its Origins are stated.
+    // Gate adds the undecided sources' kinds. retentionOwnGates: whether a source of i so
     // reached is of i's own value, not one formed through it.
     private void Gates(OriginPremiseEnvironment environment, (int[] First, int[] Next, int[] SourceFirst, int[] SourceNext, int[] Marks) links)
     {
@@ -716,7 +717,7 @@ public sealed partial class Binding
                 {
                     var occurrence = this.retentionAtoms[atom];
                     gates[(storage * inputs) + occurrence.Input] |= occurrence.Kind is null ? RetentionKind.None
-                        : RetentionKind.Content | (occurrence.Carrier is null ? RetentionKind.Chain : RetentionKind.None);
+                        : RetentionKind.Content | (occurrence.Origin is { OwnedType: null } ? RetentionKind.Chain : RetentionKind.None);
                 }
 
                 for (var source = reached < links.SourceFirst.Length ? links.SourceFirst[reached] : -1; source >= 0; source = links.SourceNext[source])

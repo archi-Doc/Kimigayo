@@ -70,7 +70,7 @@ public sealed partial class Binding
         try
         {
             fits = Abstract(value) || (!lent && this.HoldsFrom(place, new(value, HoldStep.Inline, HoldContent.Its, HoldFlags.None, null, null), view))
-                || ((lent ? value : this.BorrowReferent(value, out _, out _)) is { } referent && this.BorrowsFrom(place, referent, shared: false, view));
+                || ((lent ? value : this.BorrowReferent(value, out _, out _)) is { } referent && this.BorrowsFrom(place, this.Hides(referent, view) ? null : referent, shared: false, view));
         }
         finally
         {

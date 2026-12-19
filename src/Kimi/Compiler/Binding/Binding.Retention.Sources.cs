@@ -259,21 +259,28 @@ public sealed partial class Binding
     // SPEC 15.6.4 read as (iii) (DECISIONS R4-M154): whether a position can hold a source's value: an abstract part, or a position of no
     // Type (Admitted), any value whose Origin reaches it; else a value of the input's own part, the Origin-erased Types one (a pair layer by
     // an admitted case; an abstract part, any Type an instance makes it, SPEC 15.3.5), or a borrow formed through the source's layer, the
-    // position a borrow whose referent's Type is one of the parts the layer's referent holds by value (any Type where the layer is a view
-    // that does not show its object whole, HoldContent.Owned: no referent, Holds' null).
+    // position a borrow whose referent's Type is one of the parts the layer's referent holds by value (Shows), or of any Type where the call may
+    // form it in storage whose Places no Type shows: the layer a view that does not show its object whole (HoldContent.Owned), or Hides.
     private bool CanHold(BoundType? position, in RetentionSource source)
-    {
-        if (position is null || Abstract(position) ||
-            (source.Own is { } own && (Abstract(own) || this.HoldsFrom(position, new(own, HoldStep.Inline, HoldContent.Its, HoldFlags.None, null, null), this.retentionViews.Instantiated))))
-        {
-            return true;
-        }
+        => this.Shows(position, source) || (source.Through is { } layer && (layer.Holds == HoldContent.Owned || this.Hides(layer.Part, this.retentionViews.Instantiated)) &&
+            this.BorrowsFrom(position!, null, source.Shared, this.retentionViews.Instantiated));
 
-        return source.Through is { } layer && this.BorrowsFrom(position, layer.Holds == HoldContent.Owned ? null : layer.Part, source.Shared, this.retentionViews.Instantiated);
-    }
+    // CanHold by what the Types show alone: the fit of a relation that only the call's solved Origins decide (Storages' pairs). A borrow formed in
+    // storage that no Type shows is tied only where the contract states that its position lies within the borrow of the holder (SPEC 15.6.4, 15.6.3):
+    // a pair asks whether the two Origins may be one, and at the holder's own slot Origin nothing ties such a borrow (SPEC 5.2.2; PLAN G2594). No
+    // body stores one by a relation that its contract does not state (SPEC 8.15.1), and what a handed callable states is its record's (Bring).
+    private bool Shows(BoundType? position, in RetentionSource source)
+        => position is null || Abstract(position) ||
+            (source.Own is { } own && (Abstract(own) || this.HoldsFrom(position, new(own, HoldStep.Inline, HoldContent.Its, HoldFlags.None, null, null), this.retentionViews.Instantiated))) ||
+            (source.Through is { } layer && this.BorrowsFrom(position, layer.Part, source.Shared, this.retentionViews.Instantiated));
 
-    // Whether a position, or a part it carries (Holds), is a borrow of a part a referent holds by value: one formed through a source's
-    // layer. Past a shared layer (`shared`, the source's) no exclusive borrow is formed (SPEC 15.6.2, 15.6.3), so a position exclusive in
+    // Whether a referent holds storage whose Places no Type shows (Holds' ask of no Part): a borrow formed there may be of any Type, in either mode
+    // and whatever layers lead to it, the Loan kept the borrow of the holder, in that borrow's mode (SPEC 15.6.4).
+    private bool Hides(BoundType? referent, RetentionView view)
+        => this.HoldsFrom(referent, new(null, HoldStep.Shared, HoldContent.Its, HoldFlags.None, null, null), view);
+
+    // Whether a position, or a part it carries (Holds), is a borrow of a part a referent holds by value (null: of any Type, Hides): one formed
+    // through a source's layer. Past a shared layer (`shared`, the source's) no exclusive borrow is formed (SPEC 15.6.2, 15.6.3), so a position exclusive in
     // every admitted case asks there for no part that the referent's Type shows, only for what may lend by an authority of its own (SPEC
     // 15.6.4 "a borrow the call forms within the argument's storage", 5.2.1 condition 3: a foreign import's pointer): raw storage the
     // referent owns, and what its Type does not show: an abstract part, a part Binding did not bind and the object behind a view of an
@@ -300,11 +307,8 @@ public sealed partial class Binding
         var borrows = false;
         if (this.Referent(run, out _) is { } target)
         {
-            // The layer's entry asks for a Place, or a view's run (Repeated), that a Type shows, by the path's authority; else for storage
-            // whose Places no Type shows (no Part), in either mode and whatever layers lead to it: the Loan kept is the borrow of the holder,
-            // in that borrow's mode (SPEC 15.6.4).
-            borrows = (!(shared && this.Steps(run, HoldStep.Exclusive)) && this.HoldsFrom(referent, target, view)) ||
-                this.HoldsFrom(referent, target with { Part = null }, view);
+            // The layer's entry asks for a Place, or a view's run (Repeated), that a Type shows, by the path's authority.
+            borrows = referent is null || (!(shared && this.Steps(run, HoldStep.Exclusive)) && this.HoldsFrom(referent, target, view));
         }
         else
         {
@@ -364,7 +368,7 @@ public sealed partial class Binding
                 // A referent Binding did not bind holds any (DECISIONS BU-36).
                 var lender = this.retentionLentLayers[i];
                 lends = (lender.Kind == LenderKind.Exclusive && (target is not { } referent || this.LayerHolds(referent, lender.Layer) || this.types.Punnable(referent.Part!) != Punning.No)) ||
-                    (target is { } hidden && lender.Whole is { } whole && this.HoldsFrom(lender.Layer.Part, hidden with { Part = null }, this.retentionViews.Instantiated) &&
+                    (target is not null && lender.Whole is { } whole && this.Hides(lender.Layer.Part, this.retentionViews.Instantiated) &&
                         this.OwnNodes(environment, position) is [var (own, _), ..] && this.Lasts(environment, lender with { Life = whole }, marks, stamp ??= this.Mark(environment, own, default, marks)));
             }
 

@@ -217,6 +217,21 @@ public class LoanFieldTest
         Assert.Empty(DiagnosticCorpus.Check(source + "inspect(r)\n    " + later + "\n").Diagnostics);
     }
 
+    // SPEC 15.6.4 (DECISIONS R7-M453, PLAN G2411, G2649): an abstract Type's own Origins are fixed outside the body that sees it abstract, so what a
+    // Closure's call gives of that Type carries no Loan on the local that the Closure captured by borrow, by either name of its value, the carrier or
+    // the owned atom. A result that states an Origin still does (SPEC's ownedCapture, the last row). Fail-first: the first four rows.
+    [Theory]
+    [InlineData("func g<K, F>(f: F, z: ref/i32, q: (K) -> i32) -> i32\n    F is Gv<K>\n    let c = func [f@ref] (e: ref/i32) -> K => f.give(e)\n    return q(c(z))\n", false)]
+    [InlineData("func g<K, F>(f: F, z: ref/i32, q: (K) -> i32) -> i32\n    K is Owned\n    F is Gv<K>\n    let c = func [f@ref] (e: ref/i32) -> K => f.give(e)\n    return q(c(z))\n", false)]
+    [InlineData("func g<K, F>(xs: ref/Array<i32>, f: F, q: (K) -> i32) -> i32\n    F is Gv<K>\n    let c = func [f@ref] (e: ref/i32) -> K => f.give(e)\n    var t = 0\n    for x in xs => t += q(c(x))\n    return t\n", false)]
+    [InlineData("func ho<K, F>(h: ref/(ref/F during a), e: ref/i32) -> K\n    F is Gv<K>\n    return h@follow.give(e)\nfunc g<K, F>(f: F, z: ref/i32, q: (K) -> i32) -> i32\n    F is Gv<K>\n    let r = f@ref\n    return q(ho(r@ref, z))\n", false)]
+    [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is Owned\n    let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", true)]
+    public void AnAbstractTypesOwnValueBringsNoChain(string function, bool conflicts)
+    {
+        var diagnostics = DiagnosticCorpus.Check("contract Gv<K>\n    func give(self: ref/Self, e: ref/i32) -> K\n" + function + "public func main() => ()\n").Diagnostics;
+        Assert.Equal(conflicts ? [nameof(DiagnosticCode.ComparisonLoanConflict_Kd)] : [], diagnostics.Select(x => x.Code));
+    }
+
     // The price of that rule (PLAN G2649): a valid program. `b` holds what the requirement reads three layers down and never the borrow of the local between,
     // but a record has one kind for a chain of reads, and it includes the first; so pointing that local elsewhere is refused while b lives.
     [Fact]
@@ -265,6 +280,54 @@ public class LoanFieldTest
             "    public func look(self: ref/Self) -> ref/i64 during self\n        unsafe => return (*self.at)@ref\n" +
             "public func main()\n    let m = Mutex.init()\n    var g = Guard.init(m@ref)\n    " + use).Diagnostics;
         Assert.Equal(code, diagnostics.Length == 0 ? null : Assert.Single(diagnostics).Code);
+    }
+
+    // SPEC 15.6 ("regions never keep a Loan live"), 15.6.4, 22.2.2 (PLAN G2594): a holder whose borrow goes into a call and comes back, in a value of
+    // the caller's choice, is free again once that value is done, wherever its Loan Field's Origin comes from: no call stores a borrow of the holder
+    // into the holder by a relation of Origins that no contract states. While the value is used, the holder stays borrowed. Each first row is
+    // fail-first: a ComparisonLoanConflict at the holder.
+    [Theory]
+    [InlineData("    for x in Kimi.Iteration.borrowing(it@uniq) => t += x@follow\n", null)]
+    [InlineData("    for x in Kimi.Iteration.borrowing(it@uniq)\n        _ = it.next()\n        t += x@follow\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("    let b = same(it@uniq)\n    _ = b.next()\n    _ = it.next()\n", null)]
+    [InlineData("    let b = same(it@uniq)\n    _ = it.next()\n    _ = b.next()\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("    match some(it@uniq)\n        .Some(let b) => _ = b.next()\n        .None => ()\n", null)] // in a Case payload
+    [InlineData("    let b = some(it@uniq)\n    _ = it.next()\n    inspect(b)\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("    let b = Hold.init(it@uniq).into()\n    _ = b.cur.next()\n", null)] // in a Field, through a method by value
+    [InlineData("    let b = Hold.init(it@uniq).into()\n    _ = it.next()\n    _ = b.cur.next()\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("    both(it@uniq, at@uniq)\n    _ = it.next()\n    _ = at.next()\n", null)] // two holders at one Type parameter
+    [InlineData("    let b = pick(it@uniq, at@uniq)\n    _ = it.next()\n    _ = b.next()\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    public void AHolderLentIntoACallIsFreeWhenWhatCameBackIsDone(string use, string? code)
+    {
+        var diagnostics = DiagnosticCorpus.Check(
+            "func inspect<T>(value: ref/T) => ()\nfunc same<X>(x: X) -> X => x@move\nfunc some<X>(x: X) -> Option<X> => .Some(x@move)\nfunc both<X>(x: X, y: X) => ()\nfunc pick<X>(x: X, y: X) -> X => y@move\n" +
+            "struct Hold<I> {s}\n    public var cur: uniq/I during s\n    public init(cur: uniq/I during s) => self.cur = cur@move\n    public func into(self: Self) -> Self => self@move\n" +
+            "func sum(xs: ref/Array<i32>) -> i32\n    var t = 0\n    var it = xs.iterate()\n    var at = xs.iterate()\n" + use + "    return t\npublic func main() => ()\n").Diagnostics;
+        Assert.Equal(code, diagnostics.Length == 0 ? null : diagnostics[0].Code);
+    }
+
+    // SPEC 15.6.4 (PLAN G2594): the same holder, a guard, through a handed callable: what it lends is tied to the guard's borrow, by the callable's record,
+    // and the guard is free once the lend is done. The last three rows state one Origin for the holder and its borrow: the holder keeps the borrow.
+    [Theory]
+    [InlineData("    let r = conv(g@uniq, give)\n    r@follow = 3\n    g.value()@follow = 4\n", false)] // fail-first
+    [InlineData("    let r = conv(g@uniq, give)\n    g.value()@follow = 4\n    r@follow = 3\n", true)]
+    [InlineData("    let r = Conv.init(give).go(g@uniq)\n    r@follow = 3\n    g.value()@follow = 4\n", false)] // fail-first
+    [InlineData("    let r = Conv.init(give).go(g@uniq)\n    g.value()@follow = 4\n    r@follow = 3\n", true)]
+    [InlineData("    var k = Knot.init(g@move)\n    tie(k@uniq)\n", false)]
+    [InlineData("    var k = Knot.init(g@move)\n    tie(k@uniq)\n    k.g.value()@follow = 4\n    inspect(k.slot@ref)\n", true)]
+    [InlineData("    var k = Knot.init(g@move)\n    act(k@uniq, tie)\n    k.g.value()@follow = 4\n    inspect(k.slot@ref)\n", true)]
+    public void AGuardLentThroughAHandedCallableIsTiedByTheCallablesRecord(string use, bool conflicts)
+    {
+        var diagnostics = DiagnosticCorpus.Check(
+            "func inspect<T>(value: ref/T) => ()\nstruct Mutex\n    internal let data: raw/i64 during self\n    public init() => self.data = null\n" +
+            "struct Guard {s}\n    internal let mutex: Loan<ref/Mutex during s>\n    internal let at: raw/i64\n    public init(m: ref/Mutex during s)\n        self.at = m.data@raw/u8@raw/i64\n        self.mutex = Loan.init(m)\n" +
+            "    public func value(self: uniq/Self) -> uniq/i64 during self\n        unsafe => return (*self.at)@uniq\n" +
+            "struct Knot {s}\n    public var g: Guard during s\n    public var slot: Option<uniq/i64 during s>\n    public init(g: Guard during s)\n        self.g = g@move\n        self.slot = .None\n" +
+            "func tie(k: uniq/(Knot during s) during s) => k.slot = .Some(k.g.value())\nfunc act<X>(x: X, f: (X) -> ()) => f(x@move)\n" +
+            "func give(g: uniq/(Guard during s) during u) -> uniq/i64 during u => g.value()\nfunc conv<X, Y>(x: X, f: (X) -> Y) -> Y => f(x@move)\n" +
+            "struct Conv<X, Y>\n    internal let f: (X) -> Y\n    public init(f: (X) -> Y) => self.f = f@move\n    public func go(self: ref/Self, x: X) -> Y => (self.f)(x@move)\n" +
+            "public func main()\n    let m = Mutex.init()\n    var g = Guard.init(m@ref)\n" + use).Diagnostics;
+        Assert.Equal(conflicts ? nameof(DiagnosticCode.ComparisonLoanConflict_Kd) : null, diagnostics.Length == 0 ? null : diagnostics[0].Code);
     }
 
     // SPEC 15.6.4, 22.9.1 (PLAN G2594): an adapter holding a Loan Field, handed on to a requirement by a call's own borrow of it, keeps no
