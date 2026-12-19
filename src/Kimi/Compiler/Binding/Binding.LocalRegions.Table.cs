@@ -12,7 +12,9 @@ namespace Kimi.Compiler;
 // Inputs: the region graph (LocalRegion rows, their bounds and targets), the premises of each case, the published values of `let` regions.
 // Outputs: the reads (RegionTable, Table): Request(region, cases) the row of the request over the case set `cases` (CL's one form (Fixed,
 // Free), RS-6b c2a: the up-set of the case k is CaseSet(k, None), a class's case set CaseSet(B, F)), At its value at its least case Fixed
-// (for a row reading its lower bounds, only where every case of the set has one), Ceiling an Origin proven in each case of the set to
+// (for a row reading its lower bounds, only where every case of the set has one; for a row of the call-fixed column, SourcesAreValue, its
+// sources' meet in Fixed where each case of the set proves it, OneValueAbove over the request, else the region itself, read as that
+// region: R7-M369, rs-6g ruling (i)), Ceiling an Origin proven in each case of the set to
 // outlive that case's value, Lowers whether its least case reads the lower bounds (the floor's reading); Floor(region, least) a
 // ReadOnlySpan over the row's write-once entries (CandidateEntries' fill), each case's value outliving the present meet of them, with the
 // reading and the floor's meet (none for a lower reading); Binders(region) the binders At(region, ·) depends on, and for an Origin its
@@ -21,16 +23,20 @@ namespace Kimi.Compiler;
 // and its members' bound Conditions, a fellow's that its floor keeps as itself included; for a row that may read its lower bounds, those of
 // every input of its comparisons in any case (M's rs-6b ruling 11): its own bits (ChainBits), the binders the graph of its comparisons holds
 // in some cases only (PremiseCases), and the Binders of each end its walk gathers, kept or not, and of each region it reads in turn (the
-// closure, RS-6a c3-1c); for a call's region, read by its sources (SourcesAreValue), its sources' Conditions; none for any other row, a
-// raw anchor's, a meet's and a Borrow's Origin's included, with no row or with no answer yet: the Conditions
+// closure, RS-6a c3-1c); for a row of the call-fixed column (SourcesAreValue), its sources' Conditions and, where a source has one, so that its floor
+// is proven, the lower row's form (C-a, rs-6g ruling 03:0x item 4): PremiseCases of the graph that compares them, and what it reads in turn;
+// none for any other row, a raw anchor's, a meet's and a Borrow's Origin's included, with no row or with no answer yet: the Conditions
 // that computing At(region, ·) tests for presence, closed over what it reads in turn; a case-free read and a read whose cases Binders
 // does not key add none; each kind's part is one reader's read-set, changed in that reader's commit, and BindersCover checks it; PLAN
-// G2191), a row of
+// G2191, R7-M376), a row of
 // the table per region per key (T6, binderRows; RS-6b c2a rv4 R2), its value the per-read closure's: each stored row equals that closure
 // for its own region under that region's own body (M's rs-6b ruling 18.2);
 // CaseFreeValue(region) the case-free value (D1), temporary until RS-4b and RS-6.
-// The rows: the private RegionValue's requests (requestRows: (region, case set) to (Value, Every, Lowers)), each completed upper
-// case variable's meet written as its members' request rows (EndCaseSets' harvest), the floors (floorRows: (region, least case)
+// The rows: the private RegionValue's requests (requestRows: (region, case set) to (Value, Every, Lowers)), keyed by the partition rule:
+// the row of a least case reading its upper bounds is a function of the region and that least case, so it is kept once at the partition's
+// key (region, CaseSet(Fixed & the region's pair binders, None)) and every request with that least case reads it there, whatever its Free;
+// a least case reading its lower bounds, whose value reads Free, and the case-free request keep a row per request; each completed upper
+// case variable's meet written as its members' request rows at the partition's key (EndCaseSets' harvest), the floors (floorRows: (region, least case)
 // to a range of floorBlocks, the reading and the meet), StrongestEnd's rows (strongestRows: (region, borrows) to (End, Read)), the
 // kept walk (Chains: endIndex, endSets, keptEnds), Binders' rows (binderRows, T6: region to its Binders), the body-time entries of the
 // reading-cycle partition (cycleWalk; RS-4b R1), the kept outlives variables (outlivesKept), ValueIn's reads
@@ -49,7 +55,8 @@ namespace Kimi.Compiler;
 // a floor) takes tableAt at its start, after its KeepTable where it has one (a range UpperEntries or FixWaiting opens takes the current
 // tableAt, which is the current key or none), and writes only where the table holds at that same key (TableHolds and tableAt unchanged).
 // Invariants: a row is written once per key and never changed; a row's value does not depend on which read filled it (no read cuts a ring
-// by the order of reading: the reading-cycle partition does, RS-4b R1); a value names no region whose value names it back, at any case. A published value is no row of the table:
+// by the order of reading: the reading-cycle partition does, RS-4b R1); a value names no other region whose value names it back, at any
+// case; a call-fixed row's Value may be the region itself, read as that region (rs-6g ruling 03:0x B2). A published value is no row of the table:
 // it is read from LocalRegion.Published, its entries completed at each read (ResolveReceiver over CompletedOrigin), so a reader that keeps
 // it keeps it per key. A read of ValueIn keeps whether it set the deferral fact, and a hit sets it again (M6's one rule), until RS-4b's
 // "no table yet" replaces the fact's arms. A Floor span stays valid until the key moves: a floor's entries take one range of one block,
@@ -188,8 +195,8 @@ public sealed partial class Binding
     }
 
     // EndCaseSets' harvest (T1a): each completed set of the range from `start` that reads its upper bounds writes its meet as the request row
-    // of each member that is a candidate region with an answer, over the up-set of the set's own case, as the member's own request computes
-    // it there (VarCandidate's
+    // of each member that is a candidate region with an answer, over the up-set of the set's own case (the partition's key), as the member's
+    // own request computes it there (VarCandidate's
     // upper arm, completed); a case variable is so solved once per (component, case). Only where the table holds.
     private void HarvestCaseSets(int start)
     {
@@ -397,7 +404,9 @@ public sealed partial class Binding
     // review B1), none without pair binders; any other such row, as a row that may read its lower bounds, since a meet's reader may read its
     // chains in its place (OwnEnds: on that reader's cycle, or without a candidate in some case), its own bits (ChainBits, the Split included)
     // and the binders its comparisons' graph holds in some cases only (PremiseCases), every end its walk gathers in any case and what it reads
-    // in turn appended to `into` (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any
+    // in turn appended to `into` (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row of the call-fixed column (SourcesAreValue), and, where a
+    // source of it has one, PremiseCases of its sources' atoms, appended to `into`: its floor proof (OneValueAbove, of a source
+    // absent in some case alone) compares them and reads the regions among them in turn (C-a, rs-6g ruling 03:0x item 4); none for any
     // other row (whose At is none in every case: F's re-check R3; a meet, read as its operands in turn, and a Borrow's Origin, read as
     // itself: M's rs-6b ruling 7), with no row or with no answer yet. A frozen row of the library layer reads as any row of its kind.
     private BorrowPattern RowBinders(BoundOrigin origin, List<BoundOrigin> into)
@@ -435,29 +444,29 @@ public sealed partial class Binding
         }
 
         var binders = BorrowPattern.None;
-        var entries = !region.Published.IsEmpty ? region.Published : this.SourcesRow(origin) ? this.LocalRegionSources(origin) : [];
-        foreach (var entry in entries)
+        var (column, first) = (region.Published.IsEmpty && this.SourcesAreValue(origin), into.Count);
+        foreach (var entry in column ? this.LocalRegionSources(origin) : region.Published)
         {
             binders |= entry.Condition;
+            if (column)
+            {
+                into.AddRange(entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands : [entry.Origin]);
+            }
         }
 
-        return binders;
+        return column && !binders.IsNone ? binders | (this.PremiseCases(origin, into, first) & this.PairMask(origin)) : binders;
     }
 
-    // The column's rows read by their sources (M's rs-6b ruling 7, one whitelist for RegionBinders and BindersCover): a call's region,
-    // fixed at its call or open, whose value is its sources' meet (SourcesAreValue, SourcesValue; PLAN G2191).
-    private bool SourcesRow(BoundOrigin origin) => this.SourcesAreValue(origin);
-
     // DEBUG (M's rulings 5.2 and rs-6a 6.2): Binders' check, recomputed over the request's cases: in each case k within the region's pair
-    // binders its value is its value at k's borrows on `binders`, At and, for a row read by its sources (SourcesRow), its sources' meet
-    // (SourcesValue), so neither differs on a binder outside them, which lie within the pair binders.
+    // binders its value over the up-set of k, and over k alone, is its value at k's borrows on `binders`, so neither differs on a binder
+    // outside them, which lie within the pair binders.
     private bool BindersCover(BoundOrigin origin, BorrowPattern binders)
     {
-        var (mask, k, sources) = (this.PairMask(origin), BorrowPattern.None, this.SourcesRow(origin));
+        var (mask, k) = (this.PairMask(origin), BorrowPattern.None);
         do
         {
             if (!Same(this.Table.At(origin, CaseSet(k, BorrowPattern.None)), this.Table.At(origin, CaseSet(k & binders, BorrowPattern.None))) ||
-                (sources && !Same(this.SourcesValue(origin, k), this.SourcesValue(origin, k & binders))))
+                !Same(this.OperandAt(origin, k), this.OperandAt(origin, k & binders)))
             {
                 return false;
             }

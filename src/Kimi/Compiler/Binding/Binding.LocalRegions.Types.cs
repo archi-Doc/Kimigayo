@@ -465,7 +465,7 @@ public sealed partial class Binding
         // the region, its other operands read in turn at each of its weakest cases as ValueAt reads them, is its exact value there (Same,
         // SameAt); a whole group that Differs is served by none (R7-M251's Differs fact at the place, tw-cm). The candidates are Resolve's
         // fold, then each Exact group's value (no third Origin is searched for, as in PositionValue). The fold stays where it serves, or
-        // where a comparison is over an unresolved value (dev's reading). Where it is shown to fail and every group at the place is Exact,
+        // where a comparison is over an unresolved value (PositionValue's case-free floor). Where it is shown to fail and every group at the place is Exact,
         // the first candidate not shown to fail decides: itself where it serves, so each slot there reads its group's value in every case
         // that has it (tw-p-n1), the fold where a comparison is unresolved. Null, the located limit (At), where every candidate fails, or
         // where a group there is not Exact (a covariant one, no answer, or one that Differs; O-676 (b), tw-pk-covwhole): the place has no
@@ -689,8 +689,8 @@ public sealed partial class Binding
         // region at its whole group's exact value at another weakest case, which the meet reads in the cases where that premise does not
         // hold (tw-meet-prem-w). At's OneOrigin makes such a place the located limit where no one Origin serves its groups or a group there
         // is not Exact, and publishes a group's value where one serves and every group there is Exact (R7-M276, O-676 (b); PLAN G1819).
-        // Judged is whether the meet is read case by case there (Exact or Differs); a meet left to dev's reading (a covariant one, Many, no
-        // answer) is not, and a region in one reads as an operand at every occurrence (OperandAt over Every, dev's reading), since its one
+        // Judged is whether the meet is read case by case there (Exact or Differs); a meet left to the case-free floor (a covariant one, Many,
+        // no answer) is not, and a region in one reads as an operand at every occurrence (OperandAt over Every, that floor), since its one
         // published Origin also serves that meet: its whole group's exact value would be its value there in cases its whole occurrences
         // never read (tw-m-covx).
         private (BoundOrigin? Limit, bool Judged) MeetAt(BoundOrigin origin, MeetPosition meet)
@@ -701,9 +701,9 @@ public sealed partial class Binding
 
         // `origin`, a region of the body that is a slot's whole Origin, read at `position`: its value there, or the located limit where its
         // values provably differ (PositionValue's Differs, RegionLimit; DECISIONS R7-M251), so the limit is at the region whose own read
-        // differs; an Exact value as it is (read in turn already, PositionValue's ValueAt; DECISIONS R7-M265), a region variable's dev
-        // reading as operands (OperandAt: dev's case-free value can name a region whose values the slot never reads, recheck-r4 C1), and
-        // a call's open region's sources' meet as it is (dev's in-turn reading).
+        // differs; an Exact value as it is (read in turn already, PositionValue's ValueAt; DECISIONS R7-M265), and any other value, its
+        // case-free floor or published end (FloorEnd), as operands (OperandAt: the case-free floor can name a region whose values the slot
+        // never reads, recheck-r4 C1).
         private BoundOrigin ResolveAt(BoundOrigin origin, RegionPosition position)
         {
             var (value, exact, differs) = binding.PositionValue(origin, position, body);
@@ -730,7 +730,7 @@ public sealed partial class Binding
     // none where one has no value there.
     private readonly struct KeyImage(Binding binding, BoundOrigin region, BoundOrigin x, BorrowPattern borrows, OriginVariance at, ExecutableBody body) : IOriginImage
     {
-        public BoundOrigin? Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? x : binding.ValueAt(atom, borrows, at, body);
+        public BoundOrigin? Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? x : binding.ValueAt(atom, CaseSet(borrows, BorrowPattern.None), at, body);
     }
 
     // LocalBorrowType's opening of `owner`'s Type: a `let` local opens each distinct part once (Query, its rewrittenParts query; 0 for a

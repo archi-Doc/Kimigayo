@@ -851,9 +851,13 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         output.WriteLine($"lower floor (every) u 1 to 6: {string.Join(' ', rows)}");
 
         // Each class's oracle Close fills Floor(x.r, B) once at its own B (RS-6b c2a, the class key; owner O-775): at most 2^u - 1 steps over the
-        // base's 2-fold-per-bit solve, so the steps grow at most 2-fold plus one per bit; the classes are capped by the view limit (64).
-        Assert.All(rows.Zip(rows.Skip(1)), x => Assert.True(
-            x.Second.CandidateSteps <= (2 * x.First.CandidateSteps) + 1 && x.Second.CaseSolves <= x.First.CaseSolves, string.Join(' ', rows)));
+        // base's 2-fold-per-bit solve, so the steps grow at most 2-fold plus one per bit; the classes are capped by the view limit (64). The steps
+        // are also capped at each u by those before RegionTable's partition rule, whose read saves one per program (owner O-790 (A)), and the
+        // 2-fold bound holds from u = 2.
+        long[] caps = [9, 19, 38, 74, 143, 277];
+        Assert.All(rows.Zip(rows.Skip(1)).Select(static (x, i) => (x.First, x.Second, Ratio: i > 0)), x => Assert.True(
+            (!x.Ratio || x.Second.CandidateSteps <= (2 * x.First.CandidateSteps) + 1) && x.Second.CaseSolves <= x.First.CaseSolves, string.Join(' ', rows)));
+        Assert.All(rows.Zip(caps), x => Assert.True(x.First.CandidateSteps <= x.Second, string.Join(' ', rows)));
         Assert.All(rows.Index(), x => Assert.True(x.Item.Requests <= (2 << x.Index) + (4 * (x.Index + 1)) + 7, string.Join(' ', rows)));
     }
 
