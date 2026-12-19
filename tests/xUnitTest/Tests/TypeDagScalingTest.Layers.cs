@@ -63,6 +63,29 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // PLAN G2593: a walk through n owned pairs identical with the next Tuple's element ends at each target, one form a step, so it is linear in
+    // the pairs (it did not end at the first before).
+    [Fact]
+    public void AWalkThroughOwnedPairsIsLinearInThePairs()
+    {
+        var work = new[] { 8, 16, 32 }.Select(Work).ToArray();
+        Assert.True(MirBorrowsTest.Grows(work, 2), string.Join(' ', work));
+
+        static long Work(int pairs)
+        {
+            var slots = string.Join(", ", Enumerable.Range(0, pairs).Select(static i => $"s{i}/T{i}, W{i}"));
+            var premises = string.Concat(Enumerable.Range(0, pairs).Select(i =>
+                $"    s{i} is owner\n    W{i} is s{i}/T{i}\n" + (i + 1 < pairs ? $"    T{i} is (W{i + 1}, i32)\n" : $"    T{i} is Give\n")));
+            var c = MirBuildTest.Compile("contract Give\n    func give(self: ref/Self) -> i32\n" +
+                $"func f<{slots}>(v: ref/W0) -> i32\n{premises}    return v{string.Concat(Enumerable.Repeat(".0", pairs - 1))}.give()\n" + LayerMain);
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            var program = c.BuildMir();
+            Assert.Empty(program.Findings);
+            Assert.Empty(program.Records(MirRecordClass.Construction));
+            return program.LayerWalkWork + c.Binding.TermWalkWork;
+        }
+    }
+
     // PLAN G348, DECISIONS BU-134: the recursive walks of a Type's components recurse once per level, so at most H deep, inside the
     // compile stack's margin. D13<i32>.Item has height H = 8,192 (TypeHeightLimitTest's doubling declarations) and D12<i32>.Item half
     // of it, which a borrow or a Function Type of it stays under: an annotated local (AddTypeClauseObligations), calls that take one by

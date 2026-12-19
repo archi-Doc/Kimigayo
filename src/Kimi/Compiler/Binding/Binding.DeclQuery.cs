@@ -167,6 +167,9 @@ public sealed partial class Binding
     // binding binds what was left with its parts.
     private bool HeaderRunningOrFailed(BindingSymbol symbol) => this.QueryState(symbol, DeclQueryKind.Signature) is DeclState.Running or DeclState.Error;
 
+    // Whether a query has not started this pass, read by a lookup that demands nothing (EnvironmentPending: OriginTargetOf's, PLAN G2497).
+    private bool QueryNotStarted(BindingSymbol symbol, DeclQueryKind kind) => this.QueryState(symbol, kind) == DeclState.NotStarted;
+
     // The library's symbols whose query states the freeze keeps (FreezeLibrary, in the library pass): every library symbol the layer
     // reaches (G949 ruling 200; s11-design 2.2 s1), each with its states as the library pass left them (a symbol no query takes keeps
     // NotStarted, as a kind that does not apply), so no program pass writes one: the `symbols` family's library rows (declarations and
