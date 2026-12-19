@@ -534,6 +534,10 @@ internal readonly struct CallableInstance
     // root comparison, which no comparison nested in it, exchanged or not, carries.
     internal BoundConformancePath? Conforming { get; init; }
 
+    // SPEC 15.3.7, 15.6.1 (PLAN G2242): what the required signature's Types, assumed well formed, use as conformance evidence: a
+    // premise of the rows that the implementation owes for its own Types (Binding.OweEvidence), the only request that has it.
+    internal List<Binding.OriginRelation>? Evidence { get; init; }
+
     // The row sink of the reader that built the query (see the type's contract); a nested comparison carries it.
     internal List<BindingObligation>? Rows { get; init; }
 
@@ -551,12 +555,12 @@ internal readonly struct CallableInstance
     // A signature that carries no Origin has no well-formedness, so it adds no node.
     internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.outer) : this.outer;
 
-    // Whether `other` is this comparison: the same required signature, binder, enclosing comparisons, scope, conformance, literal and row
-    // sink (without a boxing Equals).
+    // Whether `other` is this comparison: the same required signature, binder, enclosing comparisons, scope, conformance, literal, evidence
+    // and row sink (without a boxing Equals).
     internal bool Same(in CallableInstance other)
         => ReferenceEquals(this.expected, other.expected) &&
             ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && ReferenceEquals(this.Scope, other.Scope) &&
-            ReferenceEquals(this.Conforming, other.Conforming) && ReferenceEquals(this.Literal, other.Literal) && ReferenceEquals(this.Rows, other.Rows);
+            ReferenceEquals(this.Conforming, other.Conforming) && ReferenceEquals(this.Literal, other.Literal) && ReferenceEquals(this.Rows, other.Rows) && ReferenceEquals(this.Evidence, other.Evidence);
 
     // SPEC 15.3.7: whether the comparison quantifies `origin`, or an operand of it: an Origin that its required signature declares, or a
     // required per-call Origin, this comparison's or an enclosing one's (BoundOrigin.IsRigid); the implementation's own are replaced by
@@ -679,8 +683,9 @@ public sealed partial class Binding
 
         // SPEC 15.3.2, 15.6.1, 8.6.1 (PLAN G2242): the Origin conditions of the conformances that the formation of its stored Types uses as
         // evidence, in its own terms as its rows are (Binding.PublishEvidence, their one writer): owed where the Type is formed
-        // (Binding.OweFormation), never a premise, and a bound of a construction's own Origins alone. A function's, those of its signature's Types,
-        // bounds its own Origins at a call (Binding.CollectDeclaredRelations; SPEC 15.6.4 step 3).
+        // (Binding.OweFormation), a bound of a construction's own Origins, and a premise of its own Type's frames alone. A function's or an
+        // accessor's, those of its signature's Types (a Closure's, of its inputs: Binding.PublishLiteralEvidence), bounds its own Origins at a call (Binding.CollectDeclaredRelations; SPEC 15.6.4 step 3) and
+        // is a premise of its body (Binding.AddEvidencePremises).
         internal ReadOnlySpan<OriginRelation> FormationEvidence => CollectionsMarshal.AsSpan(this.evidence);
 
         // Whether the declaration judge published its formation (PublishFormations ended, its one writer; false for every other owner):

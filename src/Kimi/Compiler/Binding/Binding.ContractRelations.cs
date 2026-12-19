@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -21,7 +22,8 @@ namespace Kimi.Compiler;
 // members: RR-2 (calls), RR-3 (the premise side), RR-4 (bodies, formations). A required Function Type's result clauses are no premise
 // until RR-2 owes an instantiated result (G2234). A conformance's verification may rest on the conforming Type's well-formedness (its
 // declared clauses) and on the Origin conditions of the associated Types that the Contract declaring the requirement declares or
-// inherits, never a child's (8.6.1, O-820); another conformance of the Type gives nothing. Today only the result rows that no comparison
+// inherits, never a child's (8.6.1, O-820), what either uses as evidence included (OriginPremiseRule.Evidence); another conformance of the
+// Type gives nothing. Today only the result rows that no comparison
 // asked before RR-1 read them (ReadsConformingType). They become premises of every row of a conformance, and the choice of rows goes (C7),
 // when every use of a conformance as evidence owes its conditions (PLAN G2242) and every occurrence of a Type owes its clauses (PLAN
 // G2225). A root comparison (ContractFits, CompareCallableContracts) forms the implementation's signature (ComparedContract) and starts
@@ -37,8 +39,8 @@ public sealed partial class Binding
     // SPEC 15.3.7, the owner's (a): what a request made in a Callable comparison assumes beside the premises at its place: (1) the own
     // well-formedness of the comparison's required signature, a required definition's result clauses included (AddRequiredResultClauses),
     // and (2) of each enclosing comparison's; (3) where the request carries the
-    // conformance it judges (CallableInstance.Conforming), what that conformance's comparisons rest on (AddConformingPremises). No other
-    // request sees them.
+    // conformance it judges (CallableInstance.Conforming), what that conformance's comparisons rest on (AddConformingPremises); (4) where it
+    // carries the required signature's evidence (CallableInstance.Evidence), that. No other request sees them.
     private void Assume(OriginPremiseEnvironment environment, in CallableInstance comparison)
     {
         this.AddRequiredPremises(environment, comparison.Expected);
@@ -52,9 +54,11 @@ public sealed partial class Binding
         {
             this.AddConformingPremises(environment, conforming);
         }
+
+        this.AddEvidencePremises(environment, CollectionsMarshal.AsSpan(comparison.Evidence));
     }
 
-    // SPEC 15.3.6, 15.6.4 steps 2 and 3 (PLAN G2224; D-1922): (4) a call's region stands for the bounds that the call's waiting parts give its
+    // SPEC 15.3.6, 15.6.4 steps 2 and 3 (PLAN G2224; D-1922): (5) a call's region stands for the bounds that the call's waiting parts give its
     // variable (J2, SlotSolution.OpenWaited), and the comparison holds only where what it owes on that region does: the row it left for
     // the body to judge (LeavesBodyRows) is a premise of its later conditions. A region of a local is none (SPEC 15.6.1: no chain
     // through it proves a relation between fixed Origins). The rows are read at each request (the rows grow while the comparison runs),
@@ -141,7 +145,8 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 8.6.3, 15.3.3 (the owner's O-820, O-833 (A)): what a conformance's comparisons rest on beside the requirement: its Type's
     // declared clauses (R1), and the Origin conditions of its own associated-Type bindings, written or inferred, and of its bound reference's
-    // Type arguments (R4), which each use of it as evidence proves (its column; PLAN G2242, G2256); another conformance of the Type gives none. These are the bindings that the Contract declaring
+    // Type arguments (R4), which each use of it as evidence proves (its column; PLAN G2242, G2256), with what the Type's formation and these
+    // bindings use as evidence, as published (Evidence); another conformance of the Type gives none. These are the bindings that the Contract declaring
     // the requirement declares or inherits, never a child's: a path compares only what its own Contract declares (BoundContract.Declares;
     // an inherited requirement has the witness of the ancestor's path, CopyRequirementWitness) and stores that Contract's effective
     // bindings. So the path alone decides what is read here, and the environment's key, which holds it, needs no more. Every binding is
@@ -159,6 +164,12 @@ public sealed partial class Binding
         for (var i = 0; IsBoundContractReference(conformance.Contract) && i < conformance.Contract.Type!.Components.Count; i++)
         {
             this.AddTypePremises(environment, conformance.Contract.Type!.Components[i], OriginPremiseRule.Associated);
+        }
+
+        this.AddEvidencePremises(environment, CollectionsMarshal.AsSpan(conformance.OriginConditions));
+        if (this.originDeclarations.TryGetValue(conformance.Type.Declaration!, out var stated))
+        {
+            this.AddEvidencePremises(environment, stated.FormationEvidence);
         }
     }
 
@@ -417,13 +428,14 @@ public sealed partial class Binding
     // SPEC 15.3.7, 15.6.1 (RR-1 c2 design 1.2, 2.2 step 4): what the implementation `actual`, under its comparison's solution, owes once its
     // members fit (RelationWalk.FunctionFits), in this order: each input's well-formedness, the binder's declared clauses, the result's. A
     // definition's contract owes each input where its solve replaced an Origin of the required input (OweInput), its declared clauses
-    // (OweClauses), for a conformance the Types its where clause names, and its result premises (OweResult); a Function Type's owes its parts' own well-formedness (OweSignature). The first
-    // failure, default where every row is proven.
+    // (OweClauses), for a conformance the Types its where clause names, and its result premises (OweResult); a Function Type's owes its parts'
+    // own well-formedness (OweSignature). Last, either's parts owe what their formation uses as evidence (OweEvidence). The first failure,
+    // default where every row is proven.
     private ComparisonFailure Owe(in ComparedContract implementation, BoundType actual, in CallableInstance comparison, Koto use)
     {
         if (implementation.Definition is not { } function)
         {
-            return this.OweSignature(actual, comparison, use);
+            return this.OweSignature(actual, comparison, use) is { Kind: not ComparisonFailureKind.None } unformed ? unformed : this.OweEvidence(actual, comparison, use);
         }
 
         var (inputs, required) = (actual.Components[0], comparison.Expected!.Components[0]);
@@ -462,7 +474,67 @@ public sealed partial class Binding
             }
         }
 
-        return this.OweResult(function, implementation.Pairs, actual.Components[1], use, implementation.Conforming is { } conforming ? comparison with { Conforming = conforming } : comparison);
+        var judged = implementation.Conforming is { } conforming ? comparison with { Conforming = conforming } : comparison;
+        return this.OweResult(function, implementation.Pairs, actual.Components[1], use, judged) is { Kind: not ComparisonFailureKind.None } unformedResult ? unformedResult : this.OweEvidence(actual, judged, use);
+    }
+
+    // SPEC 15.3.7, 15.6.1, 8.6.1 (PLAN G2242): the Origin conditions of the conformances that the formation of the implementation's Types uses as
+    // evidence (PartsEvidence), which its body assumes (AddEvidencePremises), from what the required signature's Types use, whose
+    // well-formedness the comparison assumes (CallableInstance.Evidence). Before the pass publishes its conditions a declaration's comparison
+    // owes none: a conformance is verified again after the bodies (ValidateConformances), and a body's is held as its formations' are, for
+    // each part that is not the required one at its place (OweFormations).
+    // The comparison may prove an atom of another use's walk (a `when` condition on a callable, AddEvidenceRows), so it has its own walk.
+    private ComparisonFailure OweEvidence(BoundType actual, in CallableInstance comparison, Koto use)
+    {
+        if (this.publishesConditions == false || (this.publishesConditions is null && !this.formingBody.IsBody))
+        {
+            return default;
+        }
+
+        var enclosing = (this.evidenceRows, this.evidenceSupplies, this.evidenceRests);
+        (this.evidenceRows, this.evidenceSupplies) = (new(), new());
+        try
+        {
+            var (required, scope, count, judged) = (comparison.Expected!, comparison.Scope ?? this.ConstraintScope(use), actual.Components[0].Components.Count, comparison);
+            for (var i = 0; i <= count; i++)
+            {
+                var part = Part(actual, i);
+                if (this.publishesConditions is null)
+                {
+                    this.OweFormations(new WellFormedPremises(this, part, default, part, null, Part(required, i), WellFormedSubject.Input, null, use, comparison), use);
+                    continue;
+                }
+
+                foreach (var row in this.PartsEvidence(part, scope, use))
+                {
+                    if (judged.Evidence is null)
+                    {
+                        List<OriginRelation> given = [];
+                        for (var k = 0; k <= count; k++)
+                        {
+                            Join(given, this.PartsEvidence(Part(required, k), scope, use));
+                        }
+
+                        judged = judged with { Evidence = given };
+                    }
+
+                    if (!this.ComparedFit(row.Longer, row.Shorter, use, judged, row.Condition, row.Syntax))
+                    {
+                        return this.Owed(ComparisonFailureKind.WellFormedness, (row.Longer, row.Shorter, row.Condition), use, comparison) with { Part = i < count ? i : -1 };
+                    }
+                }
+            }
+
+            return default;
+        }
+        finally
+        {
+            (this.evidenceRows, this.evidenceSupplies, this.evidenceRests) = enclosing;
+        }
+
+        // A signature's input at `at`, or its result past them.
+        static BoundType Part(BoundType signature, int at)
+            => at < signature.Components[0].Components.Count ? signature.Components[0].Components[at] : signature.Components[1];
     }
 
     // RR-1 c2 design 1.2, 2.3: a root comparison after its solve (ContractFits, CompareCallableContracts): the walk's Function arm fits the

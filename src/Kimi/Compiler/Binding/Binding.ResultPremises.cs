@@ -640,7 +640,7 @@ public sealed partial class Binding
     // relation that the Type needs, as a written Type's occurrences do (AddTypeClauseObligations, RetainLayerOutlives): a Closure body that
     // carries the binding and a callee that takes it assume them (AddReceiverPremises; RequireInputPremises' Evidence), and a chain from a
     // fixed or finite Origin to a fixed one runs through them. Returns `type`, which no relation changes. A relation is a row at `value`,
-    // in the Semantics cases that its layer exists in, unless it is held (Held), both ends read at `value` (a `let` region and a region fixed
+    // in the Semantics cases that its layer exists in, unless it is held (HeldByValue), both ends read at `value` (a `let` region and a region fixed
     // at its call as its value):
     // - to an Origin fixed in the body, from an end that is no region of `owner`: the value's own, whose failure has its one record there;
     // - from a fixed Origin to no region of `owner`: the value states it. A fixed Origin above a `var`'s own region, as a held Function Type's
@@ -655,27 +655,35 @@ public sealed partial class Binding
     // region or an anchor of the body at an end, so it is a row whatever a fit says of it (FormBodyRelation (3)): AddObligation takes it, as
     // it takes a written Type's. `initializer`: an unannotated local's initializer Type, which `type` is part by part and which is well
     // formed, so it is the walk's argument (WellFormedPremises.ArgumentIsEvidence); null for a Pattern binding and a for slot, whose
-    // Type is not their value's.
+    // Type is not their value's. What the conformances that its parts' formation uses need is stated the same way (OweInferredFormation; PLAN G2242).
     private BoundType FormInferredType(BoundType type, Koto owner, Koto value, BoundType? initializer = null)
     {
-        if (type.FormsRelation && value.BindingFailure == BindingFailure.None)
+        if (value.BindingFailure != BindingFailure.None)
+        {
+            return type;
+        }
+
+        if (type.FormsRelation)
         {
             foreach (var premise in new WellFormedPremises(this, type, default, type, null, initializer, WellFormedSubject.InferredType, null, value, default))
             {
-                if (!Held(premise.Value, premise.Substituted) || (premise.Equality && !Held(premise.Substituted, premise.Value)))
+                if (!this.HeldByValue(premise.Value, premise.Substituted, owner, value) || (premise.Equality && !this.HeldByValue(premise.Substituted, premise.Value, owner, value)))
                 {
                     this.AddObligation(WellFormedRow(premise, value));
                 }
             }
         }
 
+        this.OweInferredFormation(type, owner, value);
         return type;
+    }
 
-        bool Held(BoundOrigin longer, BoundOrigin shorter)
-        {
-            var (read, end) = (Read(longer), Read(shorter));
-            return FixedIn(end, this.formingBody) ? !Own(read) : this.EndsAtAnchor(shorter, value) || (FixedIn(read, this.formingBody) && !Own(end)) || (BodyLocalIn(end, this.formingBody) && !HasAnchor(end));
-        }
+    // Whether a relation of the Type that `owner` takes from `value` is held, so stated elsewhere (FormInferredType's list): the one test of its
+    // rows and of its formation's evidence (OweInferredFormation).
+    private bool HeldByValue(BoundOrigin longer, BoundOrigin shorter, Koto owner, Koto value)
+    {
+        var (read, end) = (Read(longer), Read(shorter));
+        return FixedIn(end, this.formingBody) ? !Own(read) : this.EndsAtAnchor(shorter, value) || (FixedIn(read, this.formingBody) && !Own(end)) || (BodyLocalIn(end, this.formingBody) && !HasAnchor(end));
 
         bool Own(BoundOrigin origin) => SlotRegion(origin) && ReferenceEquals(origin.Binder, owner);
 

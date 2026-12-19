@@ -65,10 +65,11 @@ public sealed partial class Binding
             ReferenceEquals(header, previous) && HirTables.Symbol(property)?.Property is not null ? property.GetAccessor(PropertyAccessorKind.Get) : null;
 
     // Whether ExtractOriginPremises reads `node`, reached from its child `previous`: an associated requirement or application (R4), a
-    // signature (R2, R3; a computed or requirement Property's header reads its getter's) or a declaration whose clauses it reads (R1).
+    // conformance or an associated specification (AddConformancePremises), a signature (R2, R3; a computed or requirement Property's header
+    // reads its getter's) or a declaration whose clauses it reads (R1).
     private static bool PremiseFrame(Koto node, Koto? previous)
         => node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto or DeclarationContainerKoto || AssociatedHead(node) is OriginApplicationKoto ||
-            HeaderGetter(node, previous) is not null;
+            (node is IsKoto clause && ConformingDeclaration(clause) is not null) || HeaderGetter(node, previous) is not null;
 
     // The signature whose premises a request at `node` has: the innermost function (an anonymous one included), Function Type or
     // accessor at or above it; null at the top level.
@@ -656,6 +657,7 @@ public sealed partial class Binding
                 this.AddTypePremises(environment, formation, OriginPremiseRule.Associated);
             }
 
+            this.AddConformancePremises(environment, node);
             this.AddAssociatedRequirementPremises(environment, node);
             if ((node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto ? node : HeaderGetter(node, previous)) is { } signature)
             {
@@ -696,6 +698,11 @@ public sealed partial class Binding
                 if (node is DeclarationContainerKoto && own && declaration.FormationPublished)
                 {
                     this.AddDeclarationPremises(environment, declaration.FormationRows);
+                }
+
+                if (node is not DeclarationContainerKoto || own)
+                {
+                    this.AddEvidencePremises(environment, declaration.FormationEvidence);
                 }
             }
 
@@ -822,11 +829,41 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.1 "A definition may assume that the Types of its signature .. are well-formed" (PLAN G2242): what the conformances that they use as
+    // evidence need, a declaration's published rows (OriginDeclaration.FormationEvidence) or a conformance's (its column), once published, so
+    // that no publication rests on another's order (15.6.1, "Conditions of a conformance path").
+    private void AddEvidencePremises(OriginPremiseEnvironment environment, ReadOnlySpan<OriginRelation> rows)
+    {
+        for (var i = 0; this.publishesConditions == true && i < rows.Length; i++)
+        {
+            this.AddPremise(environment, rows[i].Longer, rows[i].Shorter, rows[i].Equality, OriginPremiseRule.Evidence, rows[i].Condition);
+        }
+    }
+
+    // SPEC 8.6.1, 8.5.4 (O-820 (B'); DECISIONS R7-M460): a conformance's verification assumes its conditions once published
+    // (PublishConformanceConditions), where its clause or one of its associated specifications `node` is judged: a specification's proof of
+    // 8.5.4's conditions and an application of a family that either writes (ValidateAssociatedApplications). A specification's are the
+    // column of each path whose Contract declares the specified identity, a parent Contract's under its own conformance alone.
+    private void AddConformancePremises(OriginPremiseEnvironment environment, Koto node)
+    {
+        if (this.publishesConditions != true || node is not IsKoto clause || ConformingDeclaration(clause) is not { } conforming)
+        {
+            return;
+        }
+
+        var identity = this.AssociatedIdentity(HirTables.TypeOf(clause.Left));
+        foreach (var path in this.impls.InPass.Paths)
+        {
+            if (ReferenceEquals(path.Type.Declaration, conforming) &&
+                (ReferenceEquals(path.Declaration, clause) || (identity is { } specified && path.Contract.Contract!.Declares(specified) && path.AssociatedStorage.ContainsKey(specified))))
+            {
+                this.AddEvidencePremises(environment, CollectionsMarshal.AsSpan(path.OriginConditions));
+            }
+        }
+    }
+
     // SPEC 8.5.4: an associated application's inherited formation and its requirement's clauses, substituted with its
-    // arguments; the requirement's own declaration is not a premise of itself. SPEC 8.6.1 (O-820 (B'); DECISIONS R7-M460): a
-    // specification's proof of 8.5.4's conditions is its conformance's verification, which assumes the conformance's conditions once
-    // published (PublishConformanceConditions): the column of each path whose Contract declares the specified identity, a parent
-    // Contract's under its own conformance alone.
+    // arguments; the requirement's own declaration is not a premise of itself.
     private void AddAssociatedRequirementPremises(OriginPremiseEnvironment environment, Koto node)
     {
         if (AssociatedHead(node) is not OriginApplicationKoto || HirTables.Symbol(node) is not { Kind: BindingSymbolKind.AssociatedType } associated ||
@@ -838,18 +875,6 @@ public sealed partial class Binding
         if (this.InheritedAssociatedFormation(node) is { } formation)
         {
             this.AddTypePremises(environment, formation, OriginPremiseRule.Associated);
-        }
-
-        if (this.publishesConditions == true && node is IsKoto clause && ConformingDeclaration(clause) is { } conforming &&
-            this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity)
-        {
-            foreach (var path in this.impls.InPass.Paths)
-            {
-                if (ReferenceEquals(path.Type.Declaration, conforming) && path.Contract.Contract!.Declares(identity) && path.AssociatedStorage.ContainsKey(identity))
-                {
-                    this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(path.OriginConditions));
-                }
-            }
         }
 
         if (!this.originDeclarations.TryGetValue(associated.Declaration, out var requirement) || !requirement.Completed)
@@ -1122,7 +1147,7 @@ public sealed partial class Binding
     private sealed class OriginPremiseSession
     {
         // The key of each environment the session took from Pool, in Pool's order.
-        private readonly List<(Koto Anchor, BoundType? Expected, Koto? ExpectedBinder, ComparisonPremises? Outer, BindingScope? Scope, BoundConformancePath? Conforming, FunctionKoto? Literal)> keys = new();
+        private readonly List<(Koto Anchor, BoundType? Expected, Koto? ExpectedBinder, ComparisonPremises? Outer, BindingScope? Scope, BoundConformancePath? Conforming, FunctionKoto? Literal, List<OriginRelation>? Evidence)> keys = new();
 
         internal List<OriginPremiseEnvironment> Pool { get; } = new();
 
@@ -1139,7 +1164,7 @@ public sealed partial class Binding
                 if (ReferenceEquals(this.keys[i].Anchor, anchor) &&
                     ReferenceEquals(this.keys[i].Expected, comparison.Expected) && ReferenceEquals(this.keys[i].ExpectedBinder, comparison.ExpectedBinder) && SameRequired(this.keys[i].Outer, comparison.Outer) &&
                     ReferenceEquals(this.keys[i].Scope, comparison.Scope) && ReferenceEquals(this.keys[i].Conforming, comparison.Conforming) &&
-                    ReferenceEquals(this.keys[i].Literal, comparison.Literal))
+                    ReferenceEquals(this.keys[i].Literal, comparison.Literal) && ReferenceEquals(this.keys[i].Evidence, comparison.Evidence))
                 {
                     return this.Pool[i];
                 }
@@ -1150,7 +1175,7 @@ public sealed partial class Binding
                 this.Pool.Add(new(shared: true));
             }
 
-            this.keys.Add((anchor, comparison.Expected, comparison.ExpectedBinder, comparison.Outer, comparison.Scope, comparison.Conforming, comparison.Literal));
+            this.keys.Add((anchor, comparison.Expected, comparison.ExpectedBinder, comparison.Outer, comparison.Scope, comparison.Conforming, comparison.Literal, comparison.Evidence));
             return this.Pool[this.keys.Count - 1];
 
             // Two enclosing chains are one key when their required signatures are, level by level: ExtractOriginPremises reads a chain

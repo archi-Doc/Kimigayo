@@ -1438,7 +1438,8 @@ public sealed partial class Binding
     // premises) at `owner`. It records no relation (SPEC 8.2.3: decomposition creates none), so it never rests on a raw anchor's top
     // reading (OriginPremiseRule.Anchor), a relation of the anchor's body that only a fit's row holds and no solver rule of 15.3.6 gives
     // (15.6.5; 15.2.3's example): two distinct raw Borrows never agree by being anchors (PLAN G2377); nor on any identity's own Origin
-    // image (OriginPremiseRule.Identity: SPEC 8.2.3 "never through that identity or what depends on it"; IdentityPremises). A "no" is
+    // image (OriginPremiseRule.Identity: SPEC 8.2.3 "never through that identity or what depends on it"; IdentityPremises), nor on what
+    // conformance evidence needs (OriginPremiseRule.Evidence: SPEC 8.6.1, these conditions take no part in identity or path selection). A "no" is
     // final once the declarations it read are complete and the premise environment can be rented; a "yes" only grows with the premises.
     private bool OriginOutlivesAt(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
     {
@@ -1478,7 +1479,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRules.Of(OriginPremiseRule.Anchor).With(OriginPremiseRule.Identity)) == OriginEntailment.Proven;
+        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRules.Of(OriginPremiseRule.Anchor).With(OriginPremiseRule.Identity).With(OriginPremiseRule.Evidence)) == OriginEntailment.Proven;
         provisional |= !holds && incomplete;
         return holds;
     }

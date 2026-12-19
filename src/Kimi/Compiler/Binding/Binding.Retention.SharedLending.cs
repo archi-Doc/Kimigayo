@@ -74,7 +74,7 @@ public sealed partial class Binding
     // Place of the layer's Type (PLAN G2490), so a domain reaches the fact only by a Type that applies it outside every nested signature, as
     // before it was a relation (PLAN G2498, G2485). Temporary: Domain leaves this set when G2431 lands (its lender fit reads the Origins, so a
     // written clause excuses no such lender, `ms-lk-x`), and a domain is then read here as a clause is (g2485 `lv-dom-v`, refused until then).
-    private static OriginPremiseRules LendingLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Handed).With(OriginPremiseRule.Domain);
+    private static OriginPremiseRules LendingLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Handed).With(OriginPremiseRule.Domain).With(OriginPremiseRule.Evidence);
 
     // SPEC 15.5's lending position (the census's one predicate): an exclusive layer (reads Exclusive) that the output gives write access to
     // (StorageAt.NoAccess false), naming an Origin.

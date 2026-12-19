@@ -66,13 +66,19 @@ internal enum OriginPremiseRule : byte
     /// relations, its joined fixed Origins and its edges to a carrier's reached storage), which an erased callee's own relations, R2's
     /// `Input`, are not: a retention computation's Own closure leaves them out, its Whole closure follows them.</summary>
     Handed,
+
+    /// <summary>SPEC 15.6.1, 8.6.1 (PLAN G2242): the Origin conditions of the conformances that the Types a definition assumes use as evidence: a
+    /// function signature's, its own struct's or enum's formation's, a conformance's where it is verified (Binding.AddEvidencePremises). It ties
+    /// and lends nothing, as Domain, and it discharges no remaining condition of a conformance path, since the declaration that assumes it
+    /// publishes it for conformance evidence (15.6.1, "Conditions of a conformance path"; Binding.Remains).</summary>
+    Evidence,
 }
 
 /// <summary>A set of premise rules: those a request may not rest on, as an edge or as a top seed (OriginPremiseClosure.Close's `excluded`;
 /// DECISIONS R7-M413). The empty set excludes none; Type identity's Origin attribute excludes Anchor and Identity, a definition's
 /// set-aside Result (WellFormedPremises.DefinitionProves), retention's untie test Associated, under which a reading of a contract also
 /// enters the Types its where clause names and the Origins that a Type identity makes equal (Binding.TieLeavesOut, AddWherePremises,
-/// AddFormPremises), and Domain, which SPEC 15.5's fact leaves out too (Binding.LendingLeavesOut).</summary>
+/// AddFormPremises), Domain and Evidence, which SPEC 15.5's fact leaves out too (Binding.LendingLeavesOut); Binding.Remains Evidence.</summary>
 /// <param name="Bits">One bit for each rule, at the rule's value.</param>
 internal readonly record struct OriginPremiseRules(ushort Bits)
 {
