@@ -21,6 +21,10 @@
     Bind is within. Every kernel's hot loop keeps the call shape it had (`shape.md`) but for one call at each real release, so the cost is the allocator's
     own allocate and release path. The prototype's O2 executables (before this release form) gain 3.4 to 4.2 KB of `.text` for a program that allocates small blocks and about
     34 KiB of `.bss` (design section 3); the runtime text is about 7x T-M44's in bytes.
+  - **Decision 28's memory gate: PASS** (12-19, five pairs at O2, W-605's joint f7f0e821e against dev 32f461e06;
+    `artifacts/benchmarks/memgate-w605-20261219-121131`): peak working set B/A 1.005 to 1.021 on every corpus kernel, at most +0.07 MiB; peak
+    commit up to +1.10 MiB (Array, Buffers, Dictionary, Strings, Tuples: the medium blocks' own 1 MiB area). The gate's script was lost and is
+    written again (`artifacts/units/kimialloc-a2/memgate/memory-gate.ps1`).
   - **The text:** `HeapRuntime.ll.in` is KimiAlloc's `Candidates/ThreadCacheA2.ll.in` at 3750cdbf8, with ` #0` on each of its 28
     definitions (the row's profile attributes, IMPL 21.3.1, 21.6.1; approved in O-952) and a three-line header; nothing else differs. A
     later upstream revision is copied the same way.
