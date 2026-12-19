@@ -1781,6 +1781,136 @@ public sealed partial class RetentionTest
         Assert.Equal(string.Empty, MirBorrowsTest.Records(source.Replace(write, string.Empty, StringComparison.Ordinal)));
     }
 
+    // SPEC 8.2.3, 15.2.3, 15.6.4 (PLAN G2447; class 1; `artifacts/units/g2447/`): a retention reads each stored part in the view of the scope in
+    // whose terms it is written (Binding.InView), so a Field of `T.(HasItem).Item`, which the caller's premise makes a reference, holds what a
+    // call or a constructor puts there, and the Origin that only the form names is an occurrence of the value (StoredForms). Each row is refused
+    // where the write stands before the last read and accepted after it. Fail-before: every row's first form was accepted.
+    [Theory]
+    [InlineData("func g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let h = H<W>.init(b@follow@ref)\n", "h")] // e8-prm, native
+    [InlineData("func pick<T>(k: ref/H<T> during q, o: ref/i32 during a) -> ref/i32 during a\n    T is HasItem\n    T.(HasItem).Item is ref/i32 during a\n    return k@follow.x\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let h = H<W>.init(b@follow@ref)\n    let r = pick<W>(h@ref, o)\n", "r")] // e2-prm, native: the argument is o; only the form names its Origin
+    [InlineData("func pass<T>(k: ref/H<T> during q) -> T.(HasItem).Item\n    T is HasItem\n    T.(HasItem).Item is Copy\n    return k@follow.x\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    let h = H<W>.init(b@follow@ref)\n    let r = pass<W>(h@ref)\n", "r")] // ec-prm, native: pass knows no reference
+    [InlineData("func fill<T, U>(h: uniq/H<T>, v: U)\n    T is HasItem\n    T.(HasItem).Item is U\n    h@follow.x = v@move\nfunc run<T, V, F>(h: uniq/H<T>, v: V, f: F)\n    T is HasItem\n    F is Callable<(uniq/H<T>, V) -> ()>\n    f(h@follow@uniq, v@move)\nfunc mid<T, V, F>(h: uniq/H<T>, v: V, f: F)\n    T is HasItem\n    F is Callable<(uniq/H<T>, V) -> ()>\n    run(h@follow@uniq, v@move, f@move)\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h = H<W>.init(o)\n    mid(h@uniq, b@follow@ref, fill<W, ref/i32 during c>)\n", "h")] // hi-itm-prm, native: the write is a handed Item's, two callables down (cy-hnd)
+    [InlineData("struct S<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\n    public func seek<K>(self: uniq/Self, key: K) => ()\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c)\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h = S<W>.init(o)\n    h@uniq.seek(b@follow@ref)\n", "h")] // ls-mth-prm: the receiver fixes the container's parameter
+    public void AStoredPartIsReadInItsView(string source, string read)
+    {
+        const string Prelude = "contract HasItem\n    associate Item\nstruct H<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\nfunc see<Q>(x: ref/Q) => ()\n";
+        Assert.Equal("ComparisonLoanConflict_Kd b@follow = 2", MirBorrowsTest.Records($"{Prelude}{source}    b@follow = 2\n    see({read}@ref)\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Prelude}{source}    see({read}@ref)\n    b@follow = 2\npublic func main() => ()\n"));
+    }
+
+    // The same rule where the form says what the part cannot hold (SPEC 15.6.4; PLAN G2447; class 3), or whose terms it is in: an i32 Field holds
+    // no exclusive borrow, so `o` is all that `r` keeps (`e1-prm`, refused before); one Type of two members is each member's own (`tw-a`: m2's
+    // premise alone makes the Field a reference); and the called function's own T, which states no identity, stays its own (`ls-inf-prm`, O-360 (a),
+    // DECISIONS BU-231: accepted before and after).
+    [Theory]
+    [InlineData("func pick<T>(k: ref/H<T> during q, o: uniq/i64 during q) -> uniq/i64 during q\n    T is HasItem\n    T.(HasItem).Item is i32\n    return o\nfunc g<W>(h: uniq/H<W>, n: H<W>, o: uniq/i64) -> i64\n    W is HasItem\n    W.(HasItem).Item is i32\n    let r = pick<W>(h@follow@ref, o)\n    h@follow = n@move\n    return r@follow\n", "")] // e1-prm-v
+    [InlineData("struct S<X>\n    func m1(self: ref/Self, b: uniq/i32) -> i32\n        X is HasItem\n        X.(HasItem).Item is i32\n        var h: H<X> = H<X>.init(b@follow)\n        b@follow = 2\n        return h.x\n    func m2(self: ref/Self, b: uniq/i32 during c, y: ref/i32 during c) -> i32\n        X is HasItem\n        X.(HasItem).Item is ref/i32 during c\n        var h: H<X> = H<X>.init(b@follow@ref)\n        b@follow = 3\n        return h.x@follow\n", "ComparisonLoanConflict_Kd b@follow = 3")] // tw-a-i
+    [InlineData("func keep<T, U>(h: uniq/H<T>, v: U)\n    T is HasItem\n    return\nfunc g<W>(b: uniq/i32 during c, o: ref/i32 during c) -> i32\n    W is HasItem\n    W.(HasItem).Item is ref/i32 during c\n    var h: H<W> = H<W>.init(o)\n    keep(h@uniq, b@follow@ref)\n    b@follow = 2\n    return h.x@follow\n", "")] // ls-inf-prm-v
+    public void AStoredPartsFormIsItsScopes(string source, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records("contract HasItem\n    associate Item\nstruct H<T>\n    T is HasItem\n    public var x: T.(HasItem).Item\n    public init(x: T.(HasItem).Item) => self.x = x@move\n" + source + "public func main() => ()\n"));
+
+    // SPEC 8.2.3, 15.6.4, 15.8.2 (PLAN G2447): a Closure's signature is read in its use's view as an erased callable's is, so a parameter W that
+    // the enclosing premise makes an exclusive reference takes the borrow (`cp-val-par`; fail-before, 2 for 1 native). The storage behind x0
+    // is the caller's, so the borrow of b lives as long as c: only the program without the write is accepted.
+    [Fact]
+    public void AClosuresSignatureIsReadInItsUsesView()
+    {
+        const string Program = "func g<W>(x0: W, b: uniq/i32 during c, o: ref/i32 during c) -> i32\n    W is uniq/(ref/i32 during c) during c\n    var x = x0@move\n" +
+            "    let f = func (s: W, v: ref/i32 during c) -> () => s@follow = v\n    f(x@follow@uniq, b@follow@ref)\n";
+        Assert.Equal("ComparisonLoanConflict_Kd b@follow = 2", MirBorrowsTest.Records($"{Program}    b@follow = 2\n    return x@follow@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{Program}    return x@follow@follow\npublic func main() => ()\n"));
+    }
+
+    // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521; class 1; `artifacts/units/g2521/`): the identities that a callee states give its instance's abstract
+    // Types their forms (Binding.CalleeFormsOf), whatever Origins the call solves: h's `T.(Fam).View(o1)` is another application than the caller's
+    // `W.(Fam).View(c)`, and h's own clause says what it holds. v may be stored where its Origin is the form's (KEPT is a), and is not where it is
+    // another (KEPT is z), though b is written before k is read. Fail-before: every row's first form was accepted (2 for 1, native).
+    [Theory]
+    [InlineData("func h<T>(k: uniq/(T.(Fam).View(o1)) during q, n: ref/i32 during o1, u: ref/i32 during a, v: ref/i32 during KEPT)\n    T is Fam\n    T.(Fam).View(o1) is ref/i32 during a\n    k@follow = u\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c)\n    W is Fam\n    W.(Fam).View(c) is ref/i32 during c\n    var k: W.(Fam).View(c) = s\n    h<W>(k@uniq, s, s, b@follow@ref)\n")] // val
+    [InlineData("func h<T>(k: uniq/(HF<T> during o1) during q, n: ref/i32 during o1, u: ref/i32 during a, v: ref/i32 during KEPT)\n    T is Fam\n    T.(Fam).View(o1) is ref/i32 during a\n    k@follow.x = u\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c)\n    W is Fam\n    W.(Fam).View(c) is ref/i32 during c\n    var k: HF<W> during c = HF<W>.init(s)\n    h<W>(k@uniq, s, s, b@follow@ref)\n")] // fld, put-fmw
+    [InlineData("func h<T, U>(k: uniq/(T.(Fam).View(o1)) during q, n: ref/i32 during o1, y: ref/i32 during z, m: ref/i32 during a, u: U.(Fam).View(a), v: U.(Fam).View(KEPT))\n    T is Fam\n    U is Fam\n    T.(Fam).View(o1) is U.(Fam).View(a)\n    k@follow = u@move\nfunc g<W, X>(s: ref/i32 during c, b: uniq/i32 during c)\n    W is Fam\n    X is Fam\n    W.(Fam).View(c) is ref/i32 during c\n    X.(Fam).View(c) is ref/i32 during c\n    var k: W.(Fam).View(c) = s\n    let p: X.(Fam).View(c) = s\n    let r: X.(Fam).View(c) = b@follow@ref\n    h<W, X>(k@uniq, s, s, s, p, r)\n")] // aba: the form is itself abstract, and the caller knows it
+    [InlineData("func st(k: uniq/(ref/i32 during x) during r, v: ref/i32 during x) => k@follow = v\nfunc h<T>(k: uniq/(HF<T> during o1) during q, n: ref/i32 during o1, u: ref/i32 during a, v: ref/i32 during KEPT, set: (uniq/(ref/i32 during a), ref/i32 during a) -> ())\n    T is Fam\n    T.(Fam).View(o1) is ref/i32 during a\n    set(k@follow.x@uniq, u)\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c)\n    W is Fam\n    W.(Fam).View(c) is ref/i32 during c\n    var k: HF<W> during c = HF<W>.init(s)\n    h<W>(k@uniq, s, s, b@follow@ref, st)\n")] // hfi: through a callable that h is handed
+    [InlineData("struct Op<T>\n    T is Fam\n    Self is Fam\n    associate Fam.View(o) is Option<T.(Fam).View(o)>\n    public init() => ()\nfunc h<T>(k: uniq/(T.(Fam).View(o1)) during q, n: ref/i32 during o1, u: ref/i32 during a, v: ref/i32 during KEPT)\n    T is Fam\n    T.(Fam).View(o1) is Option<ref/i32 during a>\n    k@follow = .Some(u)\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c)\n    W is Fam\n    W.(Fam).View(c) is ref/i32 during c\n    var k: Option<W.(Fam).View(c)> = .Some(s)\n    h<Op<W>>(k@uniq, s, s, b@follow@ref)\n")] // im-op: the instance of h's application is constructed, and the part below its constructor takes the form there
+    [InlineData("struct Op<T>\n    T is Fam\n    Self is Fam\n    associate Fam.View(o) is Option<T.(Fam).View(o)>\n    public init() => ()\nfunc h<T>(k: uniq/(HF<T> during o1) during q, n: ref/i32 during o1, u: ref/i32 during a, v: ref/i32 during KEPT)\n    T is Fam\n    T.(Fam).View(o1) is Option<ref/i32 during a>\n    k@follow.x = .Some(u)\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c)\n    W is Fam\n    W.(Fam).View(c) is ref/i32 during c\n    var k: HF<Op<W>> during c = HF<Op<W>>.init(.Some(s))\n    h<Op<W>>(k@uniq, s, s, b@follow@ref)\n")] // im-fld: the same in a Field of the family
+    public void ACalleesOwnIdentityFormsItsStorage(string source)
+    {
+        string Records(string kept) => MirBorrowsTest.Records("contract Fam\n    associate View(o)\nstruct HF<T> {o}\n    T is Fam\n    public var x: T.(Fam).View(o)\n    public init(x: T.(Fam).View(o)) => self.x = x@move\nfunc see<Q>(x: ref/Q) => ()\n" +
+            source.Replace("KEPT", kept, StringComparison.Ordinal) + "    b@follow = 2\n    see(k@ref)\npublic func main() => ()\n");
+        Assert.Equal(("ComparisonLoanConflict_Kd b@follow = 2", string.Empty), (Records("a"), Records("z")));
+    }
+
+    // SPEC 8.2.3, 15.6.4 step 3 (PLAN G2521; class 1): a callee's identities are those that its Contract premises supply too, at any depth: `T is
+    // Ny<X>`, whose Contract states `Self.(Nx).Next is SubF<X>`, makes `T.(Nx).Next.(Fam).View(o3)` X, and no scope lists that fact. Each first
+    // program may store b's borrow in k, each second one stores what s lends. Fail-before: every first program was accepted (2 for 5, native).
+    [Theory]
+    [InlineData("contract Fam\n    associate View(o)\nstruct Im {e}\n    Self is Fam\n    associate Fam.View(o) is ref/i32 during e\ncontract SubF<X>: Fam\n    associate Fam.View(o) is X\nstruct Zq {e}\n    Self is SubF<ref/i32 during e>\n    associate Fam.View(o) is ref/i32 during e\ncontract Nx\n    associate Next is Fam\ncontract Ny<X>: Nx\n    Self.(Nx).Next is SubF<X>\nstruct Zn {e}\n    Self is Ny<ref/i32 during e>\n    associate Nx.Next is Zq during e\nfunc h<T, U>(k: uniq/(U.(Fam).View(o1)) during q, n: ref/i32 during o1, u: T.(Nx).Next.(Fam).View(o3), v: T.(Nx).Next.(Fam).View(o3), n3: ref/i32 during o3)\n    U is Fam\n    T is Ny<U.(Fam).View(o1)>\n    k@follow = v@move\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c) -> i32\n    W is Fam\n    W.(Fam).View(c) is ref/i32 during c\n    var k: W.(Fam).View(c) = s\n    h<Zn during c, W>(k@uniq, s, s, b@follow@ref, s)\n    b@follow = 2\n    return k@follow\n", "contract Fam\n    associate View(o)\nstruct Im {e}\n    Self is Fam\n    associate Fam.View(o) is ref/i32 during e\ncontract SubF<X>: Fam\n    associate Fam.View(o) is X\nstruct Zq {e}\n    Self is SubF<ref/i32 during e>\n    associate Fam.View(o) is ref/i32 during e\ncontract Nx\n    associate Next is Fam\ncontract Ny<X>: Nx\n    Self.(Nx).Next is SubF<X>\nstruct Zn {e}\n    Self is Ny<ref/i32 during e>\n    associate Nx.Next is Zq during e\nfunc h<T, U>(k: uniq/(U.(Fam).View(o1)) during q, n: ref/i32 during o1, u: T.(Nx).Next.(Fam).View(o3), v: ref/i32 during z, n3: ref/i32 during o3)\n    U is Fam\n    T is Ny<U.(Fam).View(o1)>\n    k@follow = u@move\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c) -> i32\n    W is Fam\n    W.(Fam).View(c) is ref/i32 during c\n    var k: W.(Fam).View(c) = s\n    h<Zn during c, W>(k@uniq, s, s, b@follow@ref, s)\n    b@follow = 2\n    return k@follow\n")] // m-unni: an image stays abstract: only h knows that T's projection and U's are one
+    [InlineData("contract Fam\n    associate View(o)\nstruct Im {e}\n    Self is Fam\n    associate Fam.View(o) is ref/i32 during e\ncontract HasI\n    associate Item\ncontract Ith<X>: HasI\n    associate HasI.Item is X\nstruct Zi<T> {e}\n    Self is Ith<ref/i32 during e>\n    associate HasI.Item is ref/i32 during e\ncontract Nx\n    associate Next is HasI\ncontract Ny<X>: Nx\n    Self.(Nx).Next is Ith<X>\nstruct Zn<T> {e}\n    Self is Ny<ref/i32 during e>\n    associate Nx.Next is Zi<T> during e\nfunc h<T>(k: uniq/(T.(Nx).Next.(HasI).Item) during q, n: ref/i32 during o1, u: ref/i32 during a, v: ref/i32 during a)\n    T is Ny<ref/i32 during a>\n    k@follow = v\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c) -> i32\n    var k: ref/i32 during c = s\n    h<Zn<W> during c>(k@uniq, s, s, b@follow@ref)\n    b@follow = 2\n    return k@follow\n", "contract Fam\n    associate View(o)\nstruct Im {e}\n    Self is Fam\n    associate Fam.View(o) is ref/i32 during e\ncontract HasI\n    associate Item\ncontract Ith<X>: HasI\n    associate HasI.Item is X\nstruct Zi<T> {e}\n    Self is Ith<ref/i32 during e>\n    associate HasI.Item is ref/i32 during e\ncontract Nx\n    associate Next is HasI\ncontract Ny<X>: Nx\n    Self.(Nx).Next is Ith<X>\nstruct Zn<T> {e}\n    Self is Ny<ref/i32 during e>\n    associate Nx.Next is Zi<T> during e\nfunc h<T>(k: uniq/(T.(Nx).Next.(HasI).Item) during q, n: ref/i32 during o1, u: ref/i32 during a, v: ref/i32 during z)\n    T is Ny<ref/i32 during a>\n    k@follow = u\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c) -> i32\n    var k: ref/i32 during c = s\n    h<Zn<W> during c>(k@uniq, s, s, b@follow@ref)\n    b@follow = 2\n    return k@follow\n")] // y-niw: a constructed image: h's identity makes a and c one
+    public void ASuppliedIdentityFormsACalleesStorage(string stores, string keeps)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd b@follow = 2", MirBorrowsTest.Records($"{stores}public func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{keeps}public func main() => ()\n"));
+    }
+
+    // The same producer ends on a struct that grows in two ways (`gu-ref-v`): it reads no stored part of a Type past its storage's Limit, as the
+    // storage walks do (Readable), so the call is their Limit (2^32 Types before).
+    [Fact]
+    public void ASuppliedIdentityReadsAGrowingStructToItsLimit()
+        => Assert.Equal("OwnershipDepthLimit_Kd h<W>(k, b@follow@ref)", MirBorrowsTest.Records("contract Tw\n    associate A is Tw\n    associate C is Tw\n    associate Item\nstruct Gr<T>\n    T is Tw\n    public let e: T.(Tw).Item\n    let x: Option<obj/Gr<T.(Tw).A>>\n    let y: Option<obj/Gr<T.(Tw).C>>\nfunc h<T>(k: ref/Gr<T> during q, v: ref/i32 during a) -> i32\n    T is Tw\n    T.(Tw).A.(Tw).Item is ref/i32 during a\n    return 0\nfunc g<W>(k: ref/Gr<W> during q, b: uniq/i32 during c) -> i32\n    W is Tw\n    W.(Tw).A.(Tw).Item is ref/i32 during c\n    let r = h<W>(k, b@follow@ref)\n    b@follow = 2\n    return r\npublic func main() => ()\n"));
+
+    // A call whose instance is past its storage's Limit reads nothing of its declaration, in however many ways the declared Type grows (`3h-w4-v` of
+    // `artifacts/units/g2447/r4/review`): the walk of the callables it hands (HandedWork) is bounded by its depth alone, so it was the ways to the
+    // power of the levels within the bound.
+    [Fact]
+    public void AGrowingInstanceIsTheLimitBeforeItsDeclarationIsRead()
+    {
+        var work = new[] { 2, 3, 4 }.Select(Work).ToArray();
+        Assert.True(work[0] == work[1] && work[1] == work[2], string.Join(' ', work));
+
+        static int Work(int ways)
+        {
+            var each = Enumerable.Range(0, ways);
+            var c = MirBuildTest.Compile($"contract Tw\n{string.Concat(each.Select(static i => $"    associate A{i} is Tw\n"))}    associate Item\nstruct Gr<T>\n    T is Tw\n    public let e: T.(Tw).Item\n" +
+                $"{string.Concat(each.Select(static i => $"    let x{i}: Option<obj/Gr<T.(Tw).A{i}>>\n"))}func h<T>(k: ref/Gr<T> during q, v: ref/i32 during a) -> i32\n    T is Tw\n    T.(Tw).A0.(Tw).Item is ref/i32 during a\n    return 0\n" +
+                "func g<W>(k: ref/Gr<W> during q, b: ref/i32 during c) -> i32\n    W is Tw\n    W.(Tw).A0.(Tw).Item is ref/i32 during c\n    return h<W>(k, b)\npublic func main() => ()\n");
+            c.Analyze(); // The call's contract is read there.
+            Assert.Contains(c.Problems, static x => x.Code == DiagnosticCode.OwnershipDepthLimit_Kd);
+            return c.Types.HandedWork;
+        }
+    }
+
+    // The same rule where the family is an exclusive reference handed by value (`byv`), and its bound: h states no identity for its own
+    // `T.(Fam).View(o1)`, so it stores nothing there (`nid`, O-360 (a), DECISIONS BU-231: accepted before and after).
+    [Theory]
+    [InlineData("contract Ln\n    associate Pl(a, q)\n        origin a outlives q\nfunc h<T>(k: T.(Ln).Pl(a, o2), u: ref/i32 during a, v: ref/i32 during a, m: ref/i32 during o2)\n    T is Ln\n    T.(Ln).Pl(a, o2) is uniq/(ref/i32 during a) during o2\n    k@follow = v\nfunc g<W>(p: W.(Ln).Pl(c, d), s: ref/i32 during c, b: uniq/i32 during c, e: ref/i32 during d)\n    W is Ln\n    W.(Ln).Pl(c, d) is uniq/(ref/i32 during c) during d\n    origin c outlives d\n    h<W>(p@move, s, b@follow@ref, e)\n    b@follow = 2\n", "ComparisonLoanConflict_Kd b@follow = 2")] // byv-i
+    [InlineData("contract Fam\n    associate View(o)\nfunc h<T>(k: uniq/(T.(Fam).View(o1)) during q, u: ref/i32 during o1, v: ref/i32 during o1)\n    T is Fam\n    ()\nfunc g<W>(s: ref/i32 during c, b: uniq/i32 during c) -> i32\n    W is Fam\n    W.(Fam).View(c) is ref/i32 during c\n    var k: W.(Fam).View(c) = s\n    h<W>(k@uniq, s, b@follow@ref)\n    b@follow = 2\n    return k@follow\n", "")] // nid-i
+    public void AFamilysFormIsTheCalleesOwn(string source, string records) => Assert.Equal(records, MirBorrowsTest.Records(source + "public func main() => ()\n"));
+
+    // The same rule's cost (PLAN G2447, G2521): a callee of n identities at n Origins, and a struct of n Fields of one family, whose every part
+    // the view forms (n = 8, 16, 32, 64): the calls' retention computations, walk steps and closure steps (RetentionWork, TermWalkWork).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CalleeFormsTakeLinearWork(bool fields)
+    {
+        long Work(int n)
+        {
+            string Each(Func<int, string> one, string between = "") => string.Join(between, Enumerable.Range(0, n).Select(one));
+            var held = fields ? Each(static i => $"    public var x{i}: T.(Fam).View(o)\n") + $"    public init({Each(static i => $"x{i}: T.(Fam).View(o)", ", ")})\n" + Each(static i => $"        self.x{i} = x{i}@move\n")
+                : "    public var x0: T.(Fam).View(o)\n    public init(x0: T.(Fam).View(o)) => self.x0 = x0@move\n";
+            var callee = fields ? "func h<T>(k: uniq/(HF<T> during o1) during q, v: ref/i32 during a)\n    T is Fam\n    T.(Fam).View(o1) is ref/i32 during a\n    k@follow.x0 = v\n"
+                : $"func h<T>({Each(static i => $"k{i}: uniq/(HF<T> during o{i}) during q{i}, v{i}: ref/i32 during a{i}", ", ")})\n    T is Fam\n" + Each(static i => $"    T.(Fam).View(o{i}) is ref/i32 during a{i}\n") + Each(static i => $"    k{i}@follow.x0 = v{i}\n");
+            var caller = fields ? $"    var k: HF<W> during c = HF<W>.init({Each(static _ => "s", ", ")})\n    h<W>(k@uniq, b)\n"
+                : Each(static i => $"    var k{i}: HF<W> during c = HF<W>.init(s)\n") + $"    h<W>({Each(static i => $"k{i}@uniq, b", ", ")})\n";
+            var c = MirBuildTest.Compile($"contract Fam\n    associate View(o)\nstruct HF<T> {{o}}\n    T is Fam\n{held}{callee}func g<W>(s: ref/i32 during c, b: ref/i32 during c)\n    W is Fam\n    W.(Fam).View(c) is ref/i32 during c\n{caller}public func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            Assert.Empty(c.BuildMir().Findings);
+            return c.Binding.RetentionWork + c.Binding.TermWalkWork;
+        }
+
+        long[] work = [.. new[] { 8, 16, 32, 64 }.Select(Work)];
+        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work[..3], 2) && MirBorrowsTest.Grows(work[1..], 2), $"work {string.Join(", ", work)}");
+    }
+
     // SPEC 15.2.3, 8.2.3 (PLAN G2515): reading a projection as its form drops none of its relations: its atom stays what its subject bounds
     // (the first three, refused before and after, the last three their valid twins), identical projections relate no Origin arguments
     // (`fa-dec`) and an identity that the caller alone knows makes a callee's storage hold nothing (`lc2-noT`).
@@ -2120,8 +2250,9 @@ public sealed partial class RetentionTest
         Assert.True(c.Binding.HandedSignatures(run, declared, handed, [], []));
         var bound = handed.Single(static x => x.Instance is { Kind: BoundTypeKind.Parameter });
         var value = c.Types.SubstOf(Retentions(c, "run").Single().Call)!.Types.ToArray().Single(static x => x is { Kind: BoundTypeKind.Function })!;
-        var own = c.Types.RecordOf(bound with { Instance = value }, symbol, c.Binding.EffectPremises(symbol), []).Record!;
-        var abstractF = c.Types.RecordOf(bound, symbol, c.Binding.EffectPremises(symbol), []).Record!;
+        var view = new Binding.RetentionView(c.Binding.EffectPremises(symbol), []);
+        var own = c.Types.RecordOf(bound with { Instance = value }, symbol, view).Record!;
+        var abstractF = c.Types.RecordOf(bound, symbol, view).Record!;
         var every = "reached {0 Content, 1 Value, 2 Value}";
         Assert.Equal(string.Empty, Show(own));
         Assert.Equal($"result {{0 Content, 1 Value, 2 Value}}, store 1: own {{}}, {every}, store 2: own {{}}, {every}", Show(abstractF));
@@ -2657,7 +2788,7 @@ public sealed partial class RetentionTest
     public void StorageOperationsRetainTheirRawArguments(string path, string expected)
     {
         var c = Bind(string.Empty);
-        Assert.Equal(expected, Show(c.Types.Retains(LibrarySource.Symbol(c.Library, path), null, null, [])));
+        Assert.Equal(expected, Show(c.Types.OwnRetains(LibrarySource.Symbol(c.Library, path))));
     }
 
     // SPEC 15's S2-h2 (raw-c B1a; before, OQ-3 and DECISIONS R4-M116: a raw argument retained as a borrowed one): a raw layer is no
@@ -3063,7 +3194,7 @@ public sealed partial class RetentionTest
     public void AConsumingCallRetainsItsArgumentsCleanup()
     {
         var c = Bind(Writer + "func consumeW(x: Writer) => ()\nfunc consume<T>(x: T) => ()\nfunc at(w: Writer, v: Writer)\n    consumeW(w@move)\n    consume(v@move)\n");
-        var drop = Show(c.Types.Retains(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.IsDestructor).SymbolOf()!, null, null, []));
+        var drop = Show(c.Types.OwnRetains(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.IsDestructor).SymbolOf()!));
         Assert.Equal(string.Empty, drop);
         Assert.Equal([string.Empty, string.Empty], [.. Calls(c, "consumeW"), .. Calls(c, "consume")]);
     }
@@ -3317,7 +3448,7 @@ public sealed partial class RetentionTest
         var drop = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.IsDestructor).SymbolOf()!;
         var at = Function(c, "at").SymbolOf()!;
         var layer = c.Types.Signature(at, null, 0, out _)!.Components[0];
-        Assert.Equal((declared, declared), (Show(c.Types.Retains(drop, null, null, [])), Declared(c, "flush")));
+        Assert.Equal((declared, declared), (Show(c.Types.OwnRetains(drop)), Declared(c, "flush")));
         Assert.Equal((instance, instance), (Show(c.Types.Retains(drop, c.Types.Synthesized(drop, layer, [], []), at, [])), Calls(c, "flush").Single()));
     }
 
@@ -3329,7 +3460,7 @@ public sealed partial class RetentionTest
     {
         var c = Bind(string.Empty);
         var drops = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<FunctionKoto>().Where(static x => x.IsDestructor)
-            .Select(x => $"{x.Parent!.SymbolOf(c)!.Name}: {Show(c.Types.Retains(x.SymbolOf(c)!, null, null, []))}");
+            .Select(x => $"{x.Parent!.SymbolOf(c)!.Name}: {Show(c.Types.OwnRetains(x.SymbolOf(c)!))}");
         Assert.Equal(
             ["ArrayOwningIterator: store 0: own {0 Content}, reached {}", "DictionaryOwnedRemainder: store 0: own {0 Content}, reached {}", "FixedOwnedRemainder: store 0: own {0 Content}, reached {}", "HeapBuffer: "],
             drops);
@@ -3518,8 +3649,8 @@ public sealed partial class RetentionTest
         Assert.NotSame(c.Types.SubstOf(calls[0]), c.Types.SubstOf(calls[1]));
         Assert.Same(retentions[0], retentions[1]);
         Assert.NotSame(retentions[0], retentions[2]);
-        Assert.NotSame(retentions[0], c.Types.Retains(calls[0].Target, null, null, []));
-        Assert.Same(c.Types.Retains(calls[0].Target, null, null, []), c.Types.Retains(calls[0].Target, null, null, []));
+        Assert.NotSame(retentions[0], c.Types.OwnRetains(calls[0].Target));
+        Assert.Same(c.Types.OwnRetains(calls[0].Target), c.Types.OwnRetains(calls[0].Target));
         c.Binding.Bind(BindingMode.Final);
         Assert.Same(retentions[0], c.Types.Retains(calls[0].Target, c.Types.SubstOf(calls[0]), null, []));
     }
@@ -3621,7 +3752,7 @@ public sealed partial class RetentionTest
 
             _ = c.Types.Retains(drop, c.Types.Synthesized(drop, writer, [], []), null, []);
             _ = c.Types.RetainsErasedDestruction(part, gen, []);
-            _ = c.Types.Retains(kept, null, null, []);
+            _ = c.Types.OwnRetains(kept);
             layers.Clear();
             _ = c.Types.OwnLayers(c.Types.ErasedReceiverKey(part), [], layers);
             _ = c.Types.OwnLayers(layers[0].Past, [], layers);
@@ -3652,7 +3783,7 @@ public sealed partial class RetentionTest
             var c = Bind($"func f({inputs}) -> i32\n{clauses}    return 0\n");
             var metrics = new OriginProofMetrics();
             c.Binding.OriginProofMetrics = metrics;
-            var rows = c.Types.Retains(Function(c, "f").SymbolOf()!, null, null, []).Writes.ToArray().Sum(static x => x.Own.Kinds.ToArray().Zip(x.All.Kinds.ToArray()).Count(static y => (y.First | y.Second) != RetentionKind.None));
+            var rows = c.Types.OwnRetains(Function(c, "f").SymbolOf()!).Writes.ToArray().Sum(static x => x.Own.Kinds.ToArray().Zip(x.All.Kinds.ToArray()).Count(static y => (y.First | y.Second) != RetentionKind.None));
             Assert.Equal(size * (size + 1) / 2, rows);
             Assert.Equal((size, 0L), (metrics.Closures, metrics.BoundViolations));
             Assert.True(metrics.Insertions + metrics.Activations <= (2 * rows) + (4 * size), $"{metrics.Insertions + metrics.Activations} for {rows} rows at {size}");
@@ -3749,8 +3880,33 @@ public sealed partial class RetentionTest
         ScalarEmissionTest.EmitFixture("ProjectionFieldKeeps", Program.Replace("ELEMENT", "z"), "3\n");
     }
 
+    // SPEC 8.2.3, 15.6.4, 15.8.2 (PLAN G2643, the rule of G2447; class 1, native): two Types that a premise of the enclosing function makes one
+    // are one in a Closure's contract too, whichever of them its parameter, its result or its capture is written with (Binding.InView): the
+    // Loan of b lives on where b is written after the call; nothing is kept where b is written first. Fail-before on d13801783, which read
+    // them as written and gave each its own node: each first program was accepted.
+    [Theory]
+    [InlineData("<X, E, Y>(m: X, ", "Y", "X is Put<E>\n    Y is E\n    let g = func [] (m: X, y: Y) -> () => m@move.put(y@move)\n", "g(m@move, mk(b@follow@ref))\n", "")] // visn-i
+    [InlineData("<X, E, Y>(m: X, ", "Y", "X is Put<E>\n    Y is Pr<E>\n    let g = func [] (m: X, y: Y) -> () => m@move.put(y.a@move)\n", "g(m@move, mk(b@follow@ref))\n", "")] // vil-i: the form stores the part
+    [InlineData("<X, E, Y, Z>(m: X, ", "Y", "X is Put<E>\n    Y is Z\n    Z is E\n    let g = func [] (m: X, y: Y) -> () => m@move.put(y@move)\n", "g(m@move, mk(b@follow@ref))\n", "")] // a chain
+    [InlineData("<X, E, Y>(m: X, ", "Y", "X is Put<E>\n    Y is E\n    let h = Pr.init(func [] (m: X, y: Y) -> () => m@move.put(y@move))\n", "(h.a)(m@move, mk(b@follow@ref))\n", "")] // in a Field
+    [InlineData("<X, E, Y>(m: X, ", "Y", "X is Put<E>\n    Y is E\n    let g = func [] (m: X) => func [m@move] (y: Y) -> () => m@move.put(y@move)\n", "(g(m@move))(mk(b@follow@ref))\n", "")] // returned
+    [InlineData("<E, Y>(o: uniq/Y during d, ", "E", "Y is E\n    let g = func [] (y: uniq/Y, v: E) -> () => y@follow = v@move\n", "g(o, mk(b@follow@ref))\n", "")] // an exclusive parameter
+    [InlineData("<E, Y>(", "Y", "Y is E\n    let g = func [] (y: Y) -> E => y@move\n", "let r = g(mk(b@follow@ref))\n", "_ = r@move\n")] // the result
+    [InlineData("<E, Y>(", "E", "Y is E\n    let g = func [] (y: E) -> Y => y@move\n", "let r = g(mk(b@follow@ref))\n", "_ = r@move\n")] // the result written Y
+    [InlineData("<X, W>(m: W, ", "ref/i32 during c", "X is Put<ref/i32 during c>\n    W is X\n    let g = func [m@move] (y: ref/i32 during c) -> () => m@move.put(y)\n", "(g@move)(mk(b@follow@ref))\n", "")] // a capture, consumed
+    [InlineData("<W>(m: W, ", "ref/i32 during c", "W is uniq/(ref/i32 during c) during c\n    let g = func [m@move] (y: ref/i32 during c) -> () => m@follow = y\n", "(g@move)(mk(b@follow@ref))\n", "")] // a capture that the premise makes a layer
+    [InlineData("<X, W>(m: W, ", "ref/i32 during c", "X is Put<ref/i32 during c>\n    W is X\n", "ap(func [m@move] (y: ref/i32 during c) -> () => m@move.put(y), mk(b@follow@ref))\n", "")] // a capture, handed on
+    public void AClosuresTypesAreReadInTheViewOfTheirScope(string head, string made, string premises, string call, string use)
+    {
+        const string Types = "contract Put<E>\n    func put(self: Self, v: E)\nstruct Pr<A>\n    public var a: A\n    public init(a: A) => self.a = a@move\n" +
+            "func ap<F, A>(f: F, a: A)\n    F is Callable<owner, (A) -> ()>\n    (f@move)(a@move)\n";
+        head = $"{Types}func go{head}b: uniq/i32 during c, mk: (ref/i32 during c) -> {made})\n    {premises}    ";
+        Assert.Equal("ComparisonLoanConflict_Kd b@follow = 5", MirBorrowsTest.Records($"{head}{call}    b@follow = 5\n{(use.Length > 0 ? "    " + use : use)}public func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records($"{head}b@follow = 5\n    {call}{(use.Length > 0 ? "    " + use : use)}public func main() => ()\n"));
+    }
+
     // A function's own contract, with no call substitution.
-    internal static string Declared(Compilation c, string name) => Show(c.Types.Retains(Function(c, name).SymbolOf()!, null, null, []));
+    internal static string Declared(Compilation c, string name) => Show(c.Types.OwnRetains(Function(c, name).SymbolOf()!));
 
     // KV's family, whose domain is `a outlives b`; S0 binds it to i32; Hf's Field and Ef's payload apply it among a nested signature's inputs
     // (PLAN G2498, G2485).

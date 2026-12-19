@@ -451,7 +451,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 (o757 2c-R; PLAN G2278): `types` is the call's substitution where a retention reads a callee's own scopes (Retains,
     // RetainsErased), null where the scopes are read as written: each fact's Types are instantiated as the callee's inputs are (TyCtxt.Apply,
     // its own Origins kept), and an abstract side's atom by what its image stores (OwnedAtomNode), so the edges are the ones its body assumes.
-    // The two images of an identity are one Type there (SPEC 8.2.3; PLAN G2515), so read in the instantiated view (RetentionForm), as the
+    // Its identities are then those of the instantiated view (CalleeFormsOf: a Contract premise supplies more than its scopes list).
+    // The two images of an identity are one Type there (SPEC 8.2.3; PLAN G2515), so read in the instantiated view (InView), as the
     // contract's own Types are, they have equal Origins at each same place (ConformanceArguments), which the meets of what each side stores
     // do not say: `T is (X, ref/i32 during a)` at `(Y, ref/i32 during c)` makes a and c one. The meets stay: they name the atoms of the
     // images as substituted, from which the law of an unresolved projection goes on (AddFormPremises). Equal Origins say what a position
@@ -471,15 +472,32 @@ public sealed partial class Binding
             }
 
             this.AddContractFacts(environment, constraints, from, types, OriginPremiseRule.Declaration);
-            foreach (var fact in constraints.IdentityFacts)
+            for (var i = 0; types is null && i < constraints.IdentityFacts.Count; i++)
             {
-                this.IdentityPremises(environment, fact.Subject!, fact.RequiredType!, from, types);
-                this.IdentityPremises(environment, fact.RequiredType!, fact.Subject!, from, types);
-                if (types is not null && this.Instantiated(fact.Subject!, types) is { } subject && this.Instantiated(fact.RequiredType!, types) is { } required)
-                {
-                    this.ConformanceArguments(environment, this.RetentionForm(subject), this.RetentionForm(required), OriginPremiseRule.Associated);
-                }
+                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.IdentityFacts[i].RequiredType!);
+                this.IdentityPremises(environment, subject, required, from, null);
+                this.IdentityPremises(environment, required, subject, from, null);
             }
+        }
+
+        if (types is null || this.retentionViews.Instantiated is not { Callee: { } callee } view)
+        {
+            return;
+        }
+
+        foreach (var (type, form) in callee.Identities)
+        {
+            this.IdentityPremises(environment, type, form, from, callee.Types);
+            this.IdentityPremises(environment, form, type, from, callee.Types);
+            if (this.Instantiated(type, callee.Types) is { } image && this.Instantiated(form, callee.Types) is { } other)
+            {
+                this.ConformanceArguments(environment, this.InView(image, view), this.InView(other, view), OriginPremiseRule.Associated);
+            }
+        }
+
+        foreach (var past in callee.Past)
+        {
+            this.retentionPast.Add((this.Instantiated(past, callee.Types), view.Cases));
         }
     }
 

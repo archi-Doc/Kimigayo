@@ -138,6 +138,7 @@ public sealed partial class Binding
         this.retentionCarried.Clear();
         this.retentionHoldParts.Clear();
         this.retentionHoldSeen.Clear();
+        this.retentionApart.Clear();
         return carries;
 
         static bool Shared(BoundType parameter) => parameter is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.ObjRef };
@@ -531,7 +532,7 @@ public sealed partial class Binding
         var kinds = this.retentionKinds[storage];
         var known = this.Hidden(hidden, kinds.Length);
         var reads = this.CanCarryLoan(bound) ? RetentionKind.Value | RetentionKind.Content | RetentionKind.Chain : RetentionKind.Value;
-        var run = this.HeldRun(bound, null, null, this.retentionViews.Instantiated.Cases, out _);
+        var run = this.HeldRun(bound, null, null, this.retentionViews.Instantiated, out _);
         var root = this.LayerReads(run); // The binding's root as a position of `bound` (KeepsRead): an exclusive borrow keeps a read only where it lends.
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         var brought = this.Bring(storage, hidden, this.Excluded(storage, excluded), excluded); // What the handed callables give the binding's root, under the same bound.
@@ -642,7 +643,7 @@ public sealed partial class Binding
         {
             for (var i = 0; !holds && i < inputs; i++)
             {
-                holds = Abstract(parts[h]) || this.Fits(parts[h], parts[i]);
+                holds = Abstract(parts[h]) || this.Fits(parts[h], parts[i], default);
             }
         }
 
@@ -665,7 +666,7 @@ public sealed partial class Binding
             this.retentionHoldParts.Add(type);
         }
 
-        var run = this.HeldRun(type, null, null, cases, out var whole);
+        var run = this.HeldRun(type, null, null, new(null, cases), out var whole);
         complete &= whole;
         whole &= this.retentionHoldSeen.Count <= StorageBound;
         for (var i = run.Start; whole && i < run.End; i++)
@@ -701,7 +702,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var run = this.HeldRun(type, null, null, cases, out var whole);
+        var run = this.HeldRun(type, null, null, new(null, cases), out var whole);
         complete &= whole;
         var carries = !whole;
         for (var i = run.Start; !carries && i < run.End; i++)
@@ -746,7 +747,7 @@ public sealed partial class Binding
     // is decided by Fits alone (OneButForOrigins' own guard). A `hidden` that a body can give a form holding the Type by value counts as
     // the Type (InForm): its storage holds the value as that part.
     private bool Identical(BoundType declared, BoundType hidden, RetentionView view)
-        => this.Fits(declared, hidden) || (view.Premises is { } premises &&
+        => this.Fits(declared, hidden, view) || (view.Premises is { } premises &&
             (this.OneButForOrigins(declared, hidden, premises) || (hidden.IsAbstractType && this.CanCarryLoan(declared) && this.InForm(declared, hidden, premises, view))));
 
     // Whether a form of `whole` (FormRun) holds a value of `part`'s Type by value (HeldByValue, an rc or arc payload's included: SPEC
@@ -771,7 +772,7 @@ public sealed partial class Binding
             for (var i = run.Start; !found && i < run.End; i++)
             {
                 found = this.retentionHeld[i] is { Part: { } held } entry && this.HeldByValue(type, entry) &&
-                    (this.Fits(part, held) || this.OneButForOrigins(part, held, premises) || Walk(held));
+                    (this.Fits(part, held, view) || this.OneButForOrigins(part, held, premises) || Walk(held));
             }
 
             this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
@@ -889,7 +890,7 @@ public sealed partial class Binding
         foreach (var source in this.retentionSources)
         {
             if (source.Node < 0 && source.Input != excluded && (kinds[source.Input] & RetentionKind.Value) == 0 && type is not null &&
-                this.MayRetain(kinds, storage, source.Input) && this.Admits(signature, source.Input) && this.Fits(type, source.Own!))
+                this.MayRetain(kinds, storage, source.Input) && this.Admits(signature, source.Input) && this.Fits(type, source.Own!, this.retentionViews.Instantiated))
             {
                 kinds[source.Input] |= RetentionKind.Value;
             }
@@ -1296,7 +1297,7 @@ public sealed partial class Binding
             return Holding.None;
         }
 
-        var run = this.HeldRun(type, written, holder, this.retentionViews.Instantiated.Cases, out var complete);
+        var run = this.HeldRun(type, written, holder, this.retentionViews.Instantiated, out var complete);
         if (!complete)
         {
             this.retentionLimit = true;
@@ -1332,7 +1333,7 @@ public sealed partial class Binding
         var below = held == HeldIn.Storage && output == CallRetention.ResultOutput && refers ? HeldIn.Lent : held;
         if (type.Symbol?.LibraryDeclaration == KimiDeclarationId.UniqSlice)
         {
-            this.retentionLimit |= !this.StoredRun(type, holder, this.retentionViews.Instantiated.Cases); // Its raw Field, until U3b reads entries.
+            this.retentionLimit |= !this.StoredRun(type, holder, this.retentionViews.Instantiated); // Its raw Field, until U3b reads entries.
             run.End = this.retentionHeld.Count;
         }
 

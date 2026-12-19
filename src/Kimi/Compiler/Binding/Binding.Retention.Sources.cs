@@ -40,8 +40,8 @@ public sealed partial class Binding
     private readonly List<int> retentionPath = new();
     private readonly Dictionary<(int Path, int Layer), int> retentionPathIds = new(); // The paths walked, each by its prefix and last layer.
     private readonly Dictionary<BoundType, int> retentionParts = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(BoundType Type, Hold Asked, PairCase[] Cases, BindingScope? Premises), bool> retentionHoldAnswers = new(); // Holds' answers within one output's fits (HoldsFrom), per view, reused.
-    private readonly Dictionary<(BoundType Type, BoundType? Written, BoundType? Holder, BoundType? Referent, bool Shared, PairCase[] Cases, BindingScope? Premises), bool> retentionBorrowAnswers = new(); // Borrows', alike.
+    private readonly Dictionary<(BoundType Type, Hold Asked, RetentionView View), bool> retentionHoldAnswers = new(); // Holds' answers within one output's fits (HoldsFrom), per view, reused.
+    private readonly Dictionary<(BoundType Type, BoundType? Written, BoundType? Holder, BoundType? Referent, bool Shared, RetentionView View), bool> retentionBorrowAnswers = new(); // Borrows', alike.
     private readonly Dictionary<(BoundType Type, BoundType? Written, BoundType? Holder), int> retentionWalked = new(); // Borrows' states, once each, reused.
     private readonly Dictionary<(BoundType Type, HoldStep Reach), int> retentionReaches = new(); // WriteWalk's (Type, reach) depths, reused.
     private readonly List<WrittenPart> retentionWritten = new(); // WrittenParts' answer, reused.
@@ -285,7 +285,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (this.retentionBorrowAnswers.TryGetValue((position, written, holder, referent, shared, view.Cases, view.Premises), out var known))
+        if (this.retentionBorrowAnswers.TryGetValue((position, written, holder, referent, shared, view), out var known))
         {
             return known;
         }
@@ -296,7 +296,7 @@ public sealed partial class Binding
         }
 
         this.termWalks++;
-        var run = this.BodyRun(position, written, holder, view.Cases, out _);
+        var run = this.BodyRun(position, written, holder, view, out _);
         var borrows = false;
         if (this.Referent(run, out _) is { } target)
         {
@@ -319,7 +319,7 @@ public sealed partial class Binding
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         if (borrows)
         {
-            this.retentionBorrowAnswers[(position, written, holder, referent, shared, view.Cases, view.Premises)] = true; // A route to a borrow: a yes at every state on it.
+            this.retentionBorrowAnswers[(position, written, holder, referent, shared, view)] = true; // A route to a borrow: a yes at every state on it.
         }
 
         return borrows;
@@ -377,7 +377,7 @@ public sealed partial class Binding
     // The referent entry of an exclusive position's layer (Lends, SPEC 15.5's lenders); null for a part Binding did not bind.
     private Hold? PositionReferent(BoundType position)
     {
-        var run = this.BodyRun(position, null, null, this.retentionViews.Instantiated.Cases, out _);
+        var run = this.BodyRun(position, null, null, this.retentionViews.Instantiated, out _);
         var target = this.Referent(run, out _);
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         return target;
@@ -422,7 +422,7 @@ public sealed partial class Binding
         }
 
         var type = this.retentionArguments[input];
-        var own = this.BodyRun(type, null, null, this.retentionViews.Instantiated.Cases, out _);
+        var own = this.BodyRun(type, null, null, this.retentionViews.Instantiated, out _);
         var layer = this.Referent(own, out var exclusive);
         this.retentionHeld.RemoveRange(own.Start, own.End - own.Start);
         var start = this.retentionLentLayers.Count;
@@ -577,7 +577,7 @@ public sealed partial class Binding
             return;
         }
 
-        var run = this.BodyRun(type, null, null, this.retentionViews.Instantiated.Cases, out var complete);
+        var run = this.BodyRun(type, null, null, this.retentionViews.Instantiated, out var complete);
         if (!complete)
         {
             this.retentionLentLayers.Add(new(LenderKind.Undecided, default, life, loan, raw));
@@ -660,7 +660,7 @@ public sealed partial class Binding
 
         foreach (var (met, written, holder) in this.retentionWalked.Keys)
         {
-            this.retentionBorrowAnswers[(met, written, holder, referent, shared, view.Cases, view.Premises)] = false;
+            this.retentionBorrowAnswers[(met, written, holder, referent, shared, view)] = false;
         }
 
         return false;
@@ -685,7 +685,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (this.retentionHoldAnswers.TryGetValue((storage, asked, view.Cases, view.Premises), out var known))
+        if (this.retentionHoldAnswers.TryGetValue((storage, asked, view), out var known))
         {
             return known;
         }
@@ -696,8 +696,8 @@ public sealed partial class Binding
         }
 
         this.termWalks++;
-        var holds = asked.Part is { } shown && this.Fits(storage, shown);
-        var run = holds ? default : this.BodyRun(storage, null, null, view.Cases, out _);
+        var holds = asked.Part is { } shown && this.Fits(storage, shown, view);
+        var run = holds ? default : this.BodyRun(storage, null, null, view, out _);
         for (var i = run.Start; !holds && i < run.End; i++)
         {
             var part = this.retentionHeld[i];
@@ -710,7 +710,7 @@ public sealed partial class Binding
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
         if (holds)
         {
-            this.retentionHoldAnswers[(storage, asked, view.Cases, view.Premises)] = true; // A route to a fit: a yes at every route.
+            this.retentionHoldAnswers[(storage, asked, view)] = true; // A route to a fit: a yes at every route.
         }
 
         return holds;
@@ -729,7 +729,7 @@ public sealed partial class Binding
 
         foreach (var met in this.retentionParts.Keys)
         {
-            this.retentionHoldAnswers[(met, asked, view.Cases, view.Premises)] = false;
+            this.retentionHoldAnswers[(met, asked, view)] = false;
         }
 
         return false;
@@ -740,18 +740,16 @@ public sealed partial class Binding
     private bool PartHolds(in Hold part, in Hold asked, RetentionView view)
         => (part.Flags & HoldFlags.Empty) == 0 || asked.Step == HoldStep.Inline
             ? this.Holds(part.Part, asked, view)
-            : (asked.Flags & HoldFlags.Repeated) != 0 && part.Part is { } element && asked.Part is { } shown && this.Fits(element, shown);
+            : (asked.Flags & HoldFlags.Repeated) != 0 && part.Part is { } element && asked.Part is { } shown && this.Fits(element, shown, view);
 
-    // Whether a position's Type and a value's are one, Origins erased (TyCtxt.Erase), a pair layer by one of its admitted cases; at an
-    // erased callee (retentionErased) also where an instance may make them one (MayUnify, asked where either varies by instance): its
-    // implementation is compared where each abstract part and length is known (SPEC 15.6.4, 8.15.1; DECISIONS BU-66; PLAN G2295), so its
-    // `ref/U` may hold a borrow of an i32 and its `ref/[N of i32]` one of a `[2 of i32]`, its `ref/(U, i32)` none. An identity premise is
-    // read, as every erased callee's Types are premised in the calling definition's view (`E is Node`: Node never meets an i32); no other
-    // Constraint is: a `U is Copy` still meets a `string`. Retention's one Origins-erased Type test, Sites' too (a written storage's
-    // parts, Binding.Retention.Handed.cs), and MayHold's (CallMayCarry's filter, outside a computation, so without the MayUnify arm).
-    private bool Fits(BoundType position, BoundType value)
+    // Whether a position's Type and a value's are one, Origins erased (TyCtxt.Erase), a pair layer by one of its admitted cases; in a view
+    // whose abstract Types are not its declaration's own (ShownTypes.Instance) also where an admitted binding may make them one (MayBeOne,
+    // asked where either varies by instance; SPEC 15.6.4, 8.15.1; DECISIONS BU-66, R7-M<o981>): a `ref/U` may hold a borrow of an i32 and a
+    // `ref/[N of i32]` one of a `[2 of i32]`, a `ref/(U, i32)` none. Retention's one Origins-erased Type test, Sites' too (a written storage's
+    // parts, Binding.Retention.Handed.cs), and MayHold's (CallMayCarry's filter, outside a computation: a caller's reading).
+    private bool Fits(BoundType position, BoundType value, RetentionView view)
         => ReferenceEquals(this.types.Erase(position), this.types.Erase(value)) || this.CaseFits(position, value) || this.CaseFits(value, position) ||
-            (this.retentionErased && (position.VariesByInstance || value.VariesByInstance) && this.MayUnify(position, value));
+            (view.Whose == ShownTypes.Instance && (position.VariesByInstance || value.VariesByInstance) && this.MayBeOne(position, value, view.Premises));
 
     // Whether one admitted case of a pair layer (SPEC 8.1.1's table, Form) is another Type, Origins erased.
     private bool CaseFits(BoundType pair, BoundType other)

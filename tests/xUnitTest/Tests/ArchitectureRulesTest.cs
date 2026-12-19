@@ -424,11 +424,14 @@ public class ArchitectureRulesTest
         "Binding.ResultPropagation.cs:PartAwaits=1 kind",
         "Binding.ResultPropagation.cs:ResultCandidates=1 kind",
         "Binding.ResultPropagation.cs:SourcesAwait=1 kind",
+        "Binding.Retention.Atoms.cs:StoredForms=1 unchanged", // A stored part against the form that the view gives it (InView).
         "Binding.Retention.Declared.cs:Viewed=1 unchanged",
         "Binding.Retention.PlaceKeys.cs:OwnLayers=1 key", // PLAN G1575: a key's Type against its own erased-receiver mark (PlaceKey.ErasedPart), which key it is.
         "Binding.Retention.Rows.cs:Written=1 key",
         "Binding.Retention.Sources.cs:CaseFits=1 key",
         "Binding.Retention.Sources.cs:Fits=1 declared",
+        "Binding.Retention.Storage.cs:CalleeForm=2 unchanged",
+        "Binding.Retention.Storage.cs:CalleeFormsOf=2 sufficient", // One Type already; else each place of the two images is related.
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",

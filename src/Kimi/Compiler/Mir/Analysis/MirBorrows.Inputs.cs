@@ -200,7 +200,7 @@ internal sealed partial class MirBorrows
     // abstract, keeps none of the argument there (SPEC 8.13.2); any other implementation gives what the instance lets it.
     private int Handed(in MirTerminator call, int position, int output, int value)
         => this.InputMarks(value) != 0 && call.Callee is { Kind: MirCalleeKind.Fn, Symbol: { } callee } && position < call.Count
-            && this.Kept(types.Retains(callee, null, null, []), callee, MirCallee.Slot(callee, position), output) == Refused ? this.Unmarked(value) : value;
+            && this.Kept(types.OwnRetains(callee), callee, MirCallee.Slot(callee, position), output) == Refused ? this.Unmarked(value) : value;
 
     // How a declared contract's record keeps an input at an output: Permitted as a value, Refused nowhere; both where it depends on a pair or
     // a limit, or is what a read through the input carries, which the record does not tell from an Origin alone.

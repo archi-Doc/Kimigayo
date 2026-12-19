@@ -50,7 +50,7 @@ public sealed partial class Binding
 
     // SPEC 15.5's fact of an erased signature's own contract (an accessor requirement's, TyCtxt.SharedLending): RetainsErased's entry,
     // then the rows under its own premises (its clauses at its Binder under the Type or Contract reference that declares it). Its unknown
-    // implementation adds no may-fit (retentionErased stays unset): a fit that hides a row reads the shown fit alone (C1's must side).
+    // implementation adds no may-fit (ShownTypes.Own): a fit that hides a row reads the shown fit alone (C1's must side).
     internal SharedLendingFact SharedLendingErased(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result, in ErasedCallee callee)
     {
         OriginPremiseEnvironment? environment = null;
@@ -58,7 +58,7 @@ public sealed partial class Binding
         {
             this.retentionDeclared.Clear();
             this.retentionPast.Clear();
-            this.retentionViews = (new(null, []), new(null, []));
+            this.retentionViews = (new(null, [], ShownTypes.Own), new(null, [], ShownTypes.Own));
             this.ResetRetention(null, this.ConstraintScope(use));
             environment = this.RentRetention(use);
             return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Types, null, null, null));
@@ -87,7 +87,7 @@ public sealed partial class Binding
         OriginPremiseEnvironment? environment = null;
         try
         {
-            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, null, view.Cases)), view);
+            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, null, view.Cases), ShownTypes.Kept), new(view.Premises, view.Cases, ShownTypes.Own));
             this.DeclareSignature(callee, DeclaredTarget(callee, null), inputs);
             this.ResetRetention(callee, view.Premises);
             environment = this.RentRetention(use);
