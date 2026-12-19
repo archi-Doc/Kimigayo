@@ -1460,6 +1460,33 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.3.6, 15.6.5 (RegionTable's partition rule; RS-6g): n `var` regions a{i} in one outlives cycle, each also over its own p{i}, read
+    // by r.s's chain-end comparisons (StrongestEnd's LongerRead) as the operands of one meet end (meet: AtCase) or as n ends beside t (ends:
+    // ValueAt). The cycle's value, the meet of the n p{i}, is a function of its least case alone, so it is formed once per least case and every
+    // member's read takes it there, whatever its other cases: the meets formed grow linearly with n = 16, 32, 64, not as n^2 (once per member).
+    [Theory]
+    [InlineData("meet")]
+    [InlineData("ends")]
+    public void AnUpperCyclesMeetIsFormedOncePerLeastCase(string form)
+    {
+        var unions = new[] { 16, 32, 64 }.Select(n => CarriedMetrics(CycleEnds(form, n)).Unions).ToArray();
+        output.WriteLine($"{form}, n 16, 32, 64: meets formed {string.Join(", ", unions)}");
+        Assert.True(MirBorrowsTest.Grows(unions, 2), $"{form}: meets formed {string.Join(", ", unions)}");
+
+        static string CycleEnds(string form, int n)
+        {
+            var all = Enumerable.Range(0, n);
+            var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n")
+                .Append("func f(t: ref/i32").AppendJoin(string.Empty, all.Select(static i => $", p{i}: ref/i32")).Append(") -> i32\n")
+                .AppendJoin(string.Empty, all.Select(static i => $"    origin p{i} outlives t\n"))
+                .AppendJoin(string.Empty, all.Select(static i => i == 0 ? "    var a0 = p0\n" : $"    var a{i} = a{i - 1}\n    a{i} = p{i}\n"))
+                .Append(CultureInfo.InvariantCulture, $"    a0 = a{n - 1}\n    var rk: Option<C{{r}}> = .None\n");
+            source = form == "meet" ? source.Append("    let e: Option<ref/(ref/i32 during r.s) during (").AppendJoin(" and ", all.Select(static i => $"a{i}")).Append(" and t)> = .None\n")
+                : source.AppendJoin(string.Empty, all.Select(static i => $"    let e{i}: Option<ref/(ref/i32 during r.s) during (a{i} and t)> = .None\n"));
+            return source.Append("    let d = func [rk@move] (z: ref/i32 during r.s) -> ref/i32 during t => z\n    return 0\npublic func main() => ()\n").ToString();
+        }
+    }
+
     // A chain of n borrows, each of the one before: each local's Type has as many layers as its place in the chain and each layer one relation,
     // to the nearest layer below it (NextStored), so the parts of n locals grow as n^2. A `let` states no row, since its layers are a
     // local's Borrows; a `var` one for each pair of its own regions. The form withdrawn before R7-M310 took n^4 steps here. Rows counts the

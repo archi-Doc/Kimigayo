@@ -1712,8 +1712,11 @@ public sealed partial class Binding
     // a meet), with Condition 0, also where it has no candidate; `Opposite` that request's every-case end. A region RegionValue's gate
     // refuses (ReadsVarPath) reads its published entries alone, none without a value: one with no candidate (SPEC 15.3.6, 15.4.4, 15.6.5;
     // R7-M305, for every reader), or one with no answer yet (RS-4b R3's located Binding-time limit), as RegionValue reads it (R7-M352). The
-    // oracle (behind J2's gate, Reads) and PositionValue's parts (ReadPublishedEnd, ReadEntries) read it so.
-    private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into)
+    // oracle (behind J2's gate, Reads) and PositionValue's parts (ReadPublishedEnd, ReadEntries) read it so. For a row reading its upper
+    // bounds, `mates` gets each other member of its case variable whose own fill at `borrows` is this one (ReadsSetAt; SPEC 15.3.6: one
+    // variable, one candidate): the entries and their meet are read from that variable's set alone, in its one order. A row reading its
+    // lower bounds has none: what a region is told to outlive is its own (ToldEnds).
+    private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into, List<BoundOrigin> mates)
     {
         var region = this.Region(origin);
         if (region is { Published.IsEmpty: false })
@@ -1744,9 +1747,18 @@ public sealed partial class Binding
         try
         {
             this.OutlivesCycles(origin, body);
-            var (variable, sets) = (this.regionVariables[origin], this.caseSets.Count);
+            var (variable, sets, least) = (this.regionVariables[origin], this.caseSets.Count, borrows);
             borrows &= this.EveryBorrow(origin.Binder!);
-            var lowers = this.CaseLowers(this.CaseSet(origin, variable, body, borrows), variable, body);
+            var set = this.CaseSet(origin, variable, body, borrows);
+            var lowers = this.CaseLowers(set, variable, body);
+            for (var m = set; !lowers && m < this.caseSets.Count && this.caseSets[m].Set == set; m++)
+            {
+                if (this.caseSets[m].Member is var mate && !ReferenceEquals(mate, origin) && this.ReadsSetAt(mate, least, borrows))
+                {
+                    mates.Add(mate);
+                }
+            }
+
             this.EndCaseSets(sets, at);
             if (lowers)
             {

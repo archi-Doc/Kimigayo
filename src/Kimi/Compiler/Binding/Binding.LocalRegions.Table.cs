@@ -37,7 +37,9 @@ namespace Kimi.Compiler;
 // key (region, CaseSet(Fixed & the region's pair binders, None)) and every request with that least case reads it there, whatever its Free;
 // a least case reading its lower bounds, whose value reads Free, and the case-free request keep a row per request; each completed upper
 // case variable's meet written as its members' request rows at the partition's key (EndCaseSets' harvest), the floors (floorRows: (region, least case)
-// to a range of floorBlocks, the reading and the meet), StrongestEnd's rows (strongestRows: (region, borrows) to (End, Read)), the
+// to a range of floorBlocks, the reading and the meet; by the same partition rule an upper case variable's floor is filled once per least case
+// and written as the row of each member whose own fill reads that variable there, FloorOf's harvest, a lower one's is its region's own:
+// ToldEnds), StrongestEnd's rows (strongestRows: (region, borrows) to (End, Read)), the
 // kept walk (Chains: endIndex, endSets, keptEnds), Binders' rows (binderRows, T6: region to its Binders), the body-time entries of the
 // reading-cycle partition (cycleWalk; RS-4b R1), the kept outlives variables (outlivesKept), ValueIn's reads
 // (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased), the published
@@ -103,6 +105,9 @@ public sealed partial class Binding
     // A floor's fill (CandidateEntries' entries before they are copied into floorBlocks), one range per fill: not valueAtoms, whose ranges
     // the solver's steps open and remove inside the fill (StrongestEnd's ends, which ToldEnds' floor would be removed with).
     private readonly List<RegionEntry> floorAtoms = new();
+
+    // The regions whose row a floor's fill is (FloorOf's harvest), one range per fill: the region asked and the fill's mates.
+    private readonly List<BoundOrigin> floorMembers = new();
 
     // ValueIn's reads (T4), per (Origin, reading body, case): a DAG of regions is read in turn, so an unmemoized reading is exponential
     // in its depth; reused. The body is keyed by its SourceRef (R7-N5 B8; DECISIONS BU-220: one run's memo, within one numbering; a module's
@@ -256,7 +261,7 @@ public sealed partial class Binding
             for (var m = k; m < this.caseSets.Count && this.caseSets[m].Set == k; m++)
             {
                 var member = this.caseSets[m].Member;
-                if (this.ReadsVarPath(member, this.Region(member)) && (row.Borrows & this.EveryBorrow(member.Binder!)) == row.Borrows)
+                if (this.ReadsSetAt(member, row.Borrows, row.Borrows))
                 {
                     this.requestRows.TryAdd((member, CaseSet(row.Borrows, BorrowPattern.None)), (value, value, false));
                 }
@@ -264,8 +269,16 @@ public sealed partial class Binding
         }
     }
 
+    // The partition rule's member test, the one of both harvests (HarvestCaseSets, FloorOf's): whether `member`, of a case variable at
+    // `borrows`, reads that variable in its own request or fill at the borrows `least`: a candidate region with an answer, whose clip of
+    // `least` to its pair binders is `borrows`.
+    private bool ReadsSetAt(BoundOrigin member, BorrowPattern least, BorrowPattern borrows)
+        => this.ReadsVarPath(member, this.Region(member)) && (least & this.EveryBorrow(member.Binder!)) == borrows;
+
     // The floor of `region` in the request whose least case has the borrows `least` (T5): CandidateEntries' entries, reading and `Opposite`
     // (the meet, none for a lower reading, whose other end is the request's Ceiling), a row where the table holds, else a scratch range.
+    // The harvest (PLAN G2208): the fill is the row of each of its mates too, so an upper case variable's floor is filled once per least
+    // case, not once per member.
     private RegionFloor FloorOf(BoundOrigin region, BorrowPattern least)
     {
         var key = (region, least);
@@ -273,17 +286,25 @@ public sealed partial class Binding
         var (holds, at) = (this.TableHolds(), this.tableAt);
         if (!holds || !this.floorRows.TryGetValue(key, out var row))
         {
-            var start = this.floorAtoms.Count;
-            var (reading, opposite) = this.CandidateEntries(region, least, this.floorAtoms);
+            var (start, members) = (this.floorAtoms.Count, this.floorMembers.Count);
+            this.floorMembers.Add(region);
+            var (reading, opposite) = this.CandidateEntries(region, least, this.floorAtoms, this.floorMembers);
             row = (this.StoreFloor(start), reading, reading == OriginVariance.Contravariant ? null : opposite);
             this.floorAtoms.RemoveRange(start, this.floorAtoms.Count - start);
-            if (holds && this.TableHolds() && this.tableAt == at && !this.floorRows.TryAdd(key, row))
+            for (var m = members; m < this.floorMembers.Count && holds && this.TableHolds() && this.tableAt == at; m++)
             {
-                // The lookup missed at this key, so the row exists only if the fill read its own floor: no solver step reads a floor
-                // (Floor's readers are PositionValue's parts and the body's oracle, UniversalRelations, which the solver never opens: it
-                // reads no ValueIn or Owned, so no SolvedStatic), so that is a broken contract.
-                throw new InvalidOperationException("A floor's fill read that floor (InternalInvariant; RS-3: one floor per key between clears).");
+                if (!this.floorRows.TryAdd((this.floorMembers[m], least), row))
+                {
+                    // The lookup missed at this key, so the region's row exists only if the fill read its own floor: no solver step reads a
+                    // floor (Floor's readers are PositionValue's parts and the body's oracle, UniversalRelations, which the solver never
+                    // opens: it reads no ValueIn or Owned, so no SolvedStatic). A mate's exists only so, too: being mates is symmetric
+                    // (ReadsSetAt, over one set at one case), so the fill that wrote it would have written the region's. Both are a broken
+                    // contract.
+                    throw new InvalidOperationException("A floor's fill read that floor (InternalInvariant; RS-3: one floor per key between clears).");
+                }
             }
+
+            this.floorMembers.RemoveRange(members, this.floorMembers.Count - members);
         }
         else
         {
