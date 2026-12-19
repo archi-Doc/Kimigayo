@@ -136,10 +136,8 @@ public sealed partial class MirBorrowsTest
     // Fields of its receiver with their own declared Types, so what a handed callable gives (f from a bound, m from a requirement) stays in the
     // capture the body stores it in, as in a method's Field, and the next call reads it: a `var` capture (clo-prm-var, read by a result and by a
     // write), a Tuple in one (clo-prm-tup), what a `uniq` capture refers to (clo-prm-unq), a requirement's result (clo-req-var), a held
-    // Closure's own capture (prm-hvar) and what its `uniq` capture refers to (prm-hunq), a Consuming body's (prm-own). The write of y before
-    // the next read is invalid, after the last one valid. Fail-before on b4641cfdf: each invalid row accepted, its native reading freed memory.
-    // `falsely`: prm-hunq's records of f and s0 themselves, which its valid twin has too, are false (PLAN G2622): the `ref/F` that a held Closure
-    // captures without `var` takes nothing (SPEC 15.8.2), but reads as a storage for a borrow of F = i32, as its concrete twin's slot did before.
+    // Closure's own capture (prm-hvar), a Consuming body's (prm-own). The write of y before the next read is invalid, after the last one valid.
+    // Fail-before on b4641cfdf: each invalid row accepted, its native reading freed memory.
     [Theory]
     [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c = func [f@ref, var s0] " + StoresIn + "s0\n        s0 = f(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-prm-var-res
     [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = (o, 1)\n    var c = func [f@ref, var s0] " + StoresIn + "s0.0\n        s0.0 = f(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-prm-tup-res
@@ -147,16 +145,22 @@ public sealed partial class MirBorrowsTest
     [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var t1 = o\n    var t2 = o\n    var c = func [f@ref, var s0] (e: ref/i32 during w, out: uniq/(ref/V during w)) -> ()\n        let old = s0\n        s0 = f(e)\n        out@follow = old", "c(y@follow@ref, t1@uniq)", "c(z, t2@uniq)", "t2")] // clo-prm-var-out
     [InlineData("F is Mk<V>", "var s0 = o\n    var c = func [f@ref, var s0] " + StoresIn + "s0\n        s0 = f.mk(e)\n        return old", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // clo-req-var-res
     [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c1 = func [f@ref, var s0] " + StoresIn + "s0\n        s0 = f(e)\n        return old\n    var c = func [var c1@move] (e: ref/i32 during w) -> ref/V during w => c1(e)", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2")] // prm-hvar
-    [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    var c1 = func [f@ref, s0@uniq] " + StoresIn + "s0@follow\n        s0@follow = f(e)\n        return old\n    var c = func [var c1@move] (e: ref/i32 during w) -> ref/V during w => c1(e)", "let r = c(y@follow@ref)", "let r2 = c(z)", "r2", "ComparisonLoanConflict_Kd F; ComparisonLoanConflict_Kd var s0 = o; ")] // prm-hunq
     [InlineData("F is Callable<(ref/i32) -> ref/V>", "var s0 = o\n    let t = Tk.init()\n    let c = func [f@ref, s0@uniq, t@move] (e: ref/i32 during w) -> ()\n        s0@follow = f(e)\n        eat(t@move)", "c@move(y@follow@ref)", "let r2 = s0", "r2")] // prm-own
-    public void AClosuresEnvironmentKeepsWhatAHandedCallableGives(string premise, string body, string first, string next, string read, string falsely = "")
+    public void AClosuresEnvironmentKeepsWhatAHandedCallableGives(string premise, string body, string first, string next, string read)
     {
-        const string written = "ComparisonLoanConflict_Kd y@follow = 5";
-        var head = "contract Mk<V>\n    func mk(self: ref/Self, e: ref/i32 during q) -> ref/V during q\nstruct Tk\n    public init() => ()\nfunc eat(t: Tk) => ()\n" +
-            $"func g<V, F>(f: F, z: ref/i32 during w, o: ref/V during w, y: uniq/i32 during w, p: (ref/V) -> i32) -> i32\n    V is Owned\n    {premise}\n    {body}\n    {first}\n";
-        Assert.Equal(falsely + written, Records($"{head}    y@follow = 5\n    {next}\n    return p({read})\npublic func main() => ()\n"));
-        Assert.Equal(falsely.Length == 0 ? string.Empty : falsely + written, Records($"{head}    {next}\n    let s = p({read})\n    y@follow = 5\n    return s\npublic func main() => ()\n"));
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records(Captured(premise, body, first, $"y@follow = 5\n    {next}\n    return p({read})")));
+        Assert.Equal(string.Empty, Records(Captured(premise, body, first, $"{next}\n    let s = p({read})\n    y@follow = 5\n    return s")));
     }
+
+    // The same for what a held Closure's `uniq` capture refers to (prm-hunq): the write of y before the next read is invalid. Its valid twin is
+    // refused too, by false records of f and s0 (PLAN G2622, `hunq-v`), which this invalid half has beside its own.
+    [Fact]
+    public void AHeldClosuresUniqCaptureKeepsWhatAHandedCallableGives()
+        => Assert.Contains("ComparisonLoanConflict_Kd y@follow = 5", Records(Captured(
+            "F is Callable<(ref/i32) -> ref/V>",
+            "var s0 = o\n    var c1 = func [f@ref, s0@uniq] " + StoresIn + "s0@follow\n        s0@follow = f(e)\n        return old\n    var c = func [var c1@move] (e: ref/i32 during w) -> ref/V during w => c1(e)",
+            "let r = c(y@follow@ref)",
+            "y@follow = 5\n    let r2 = c(z)\n    return p(r2)")).Split("; "));
 
     // SPEC 15.6.4 ("including storage reached through a Closure's captures", "for calls that the callee's body may make through a callable
     // the call hands it", "through its result or its writes", "These rules compose through any number of such calls"; G2401's Rule E): a
@@ -467,4 +471,8 @@ public sealed partial class MirBorrowsTest
             "func put(h: uniq/(ref/i32 during a), v: ref/i32 during a) -> i32 => 0\n" +
             $"func g<s2/U, V, W, F>(x: uniq/(ref/i32 during w), d: s2/U, v: V, h: W, f: F) -> i32\n    origin c.r == w\n    s2 is {cases}\n" +
             $"    F is Callable<owner, ({input}, V, W) -> i32>\n    return 0\n{k}public func main() => ()\n"));
+
+    private static string Captured(string premise, string body, string first, string rest)
+        => "contract Mk<V>\n    func mk(self: ref/Self, e: ref/i32 during q) -> ref/V during q\nstruct Tk\n    public init() => ()\nfunc eat(t: Tk) => ()\n" +
+            $"func g<V, F>(f: F, z: ref/i32 during w, o: ref/V during w, y: uniq/i32 during w, p: (ref/V) -> i32) -> i32\n    V is Owned\n    {premise}\n    {body}\n    {first}\n    {rest}\npublic func main() => ()\n";
 }
