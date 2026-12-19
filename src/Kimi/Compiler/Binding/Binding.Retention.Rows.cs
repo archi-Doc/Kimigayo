@@ -133,6 +133,7 @@ public sealed partial class Binding
         this.retentionCarried.Clear();
         this.retentionHoldParts.Clear();
         this.retentionHoldSeen.Clear();
+        this.retentionApart.Clear();
         return carries;
 
         static bool Shared(BoundType parameter) => parameter is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.ObjRef };

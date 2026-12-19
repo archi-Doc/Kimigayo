@@ -557,6 +557,7 @@ public sealed partial class Binding
         this.retentionErased = false;
         this.retentionInstantiated.Clear();
         this.retentionDeclared.Clear();
+        this.retentionApart.Clear();
         this.retentionCarried.Clear(); // CanCarryLoan's walk holds no Type past its computation (KimiLibraryShapeTest).
         this.retentionHolders.Clear();
         this.retentionPast.Clear();

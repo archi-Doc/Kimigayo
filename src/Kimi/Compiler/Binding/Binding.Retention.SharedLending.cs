@@ -50,7 +50,7 @@ public sealed partial class Binding
 
     // SPEC 15.5's fact of an erased signature's own contract (an accessor requirement's, TyCtxt.SharedLending): RetainsErased's entry,
     // then the rows under its own premises (its clauses at its Binder under the Type or Contract reference that declares it). Its unknown
-    // implementation adds no may-fit (retentionErased stays unset): a fit that hides a row reads the shown fit alone (C1's must side).
+    // implementation adds no may-fit (RetentionView.Own): a fit that hides a row reads the shown fit alone (C1's must side).
     internal SharedLendingFact SharedLendingErased(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result, in ErasedCallee callee)
     {
         OriginPremiseEnvironment? environment = null;

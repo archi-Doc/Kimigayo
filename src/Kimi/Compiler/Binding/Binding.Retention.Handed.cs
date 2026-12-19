@@ -303,13 +303,11 @@ public sealed partial class Binding
     // gives, a part that value holds by value or a borrow formed through it"): a record's Content joins every read through an argument, so
     // per value and argument this says whether what stands one read through it can be, or lend, a part of the value's Type (Gives). Where it
     // cannot (true), an input's own value there gives what a read through it carries (GiveInto): a borrow that a callable puts in its output
-    // slot is no content of the storage it refers to. The instance's Types decide, compared as the callable's record is (retentionErased,
-    // Fits: its implementation sees each abstract part, BU-66), and only where the declared parameter, by whose reads the composition counts,
-    // hides nothing down to that read (what an abstract part hides may stand deeper).
+    // slot is no content of the storage it refers to. The instance's Types decide, compared as the callable's record is (Fits: its
+    // implementation sees each abstract part, BU-66), and only where the declared parameter, by whose reads the composition counts, hides
+    // nothing down to that read (what an abstract part hides may stand deeper).
     private void Bar()
     {
-        (var erased, this.retentionErased) = (this.retentionErased, true);
-        this.ForgetFits();
         foreach (var (_, k, row, stored) in this.retentionValues)
         {
             var bars = row is null || stored is null ? null : new bool[TyCtxt.Inputs(this.retentionHanded[k].Signature).Length];
@@ -322,9 +320,6 @@ public sealed partial class Binding
 
             this.retentionBars.Add(bars);
         }
-
-        this.retentionErased = erased;
-        this.ForgetFits();
 
         // Whether a parameter's part down to one read hides its Type (`into` null), or one at that read gives `into`.
         bool Shown(BoundType parameter, RetentionView view, int lift, BoundType? into)
@@ -358,13 +353,6 @@ public sealed partial class Binding
         }
 
         return given;
-    }
-
-    // Holds' and Borrows' answers hold for one reading of Fits (retentionErased).
-    private void ForgetFits()
-    {
-        this.retentionHoldAnswers.Clear();
-        this.retentionBorrowAnswers.Clear();
     }
 
     // SPEC 15.6.4, "through its writes" (design-t 13.1): the storages a handed callable's record says it may write through its parameter
