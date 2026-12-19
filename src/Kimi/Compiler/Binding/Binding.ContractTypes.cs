@@ -68,9 +68,38 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 8.2.3 (design-t 13.3, PLAN G2301): the Contract reference that the declared conformance of `self` which `reference`
     // selects states, at `self` (KnownConformance), with the conformance's associated-Type bindings in it; null where `self` declares none.
-    // The one reading of a handed requirement at a known Self: its record (TyCtxt.RecordOf) and the relation of its Contract arguments
-    // (Binding.ConformanceArguments).
+    // The one reading at a known Self of a handed requirement, its record (TyCtxt.RecordOf) and the relation of its Contract arguments
+    // (Binding.ConformanceArguments), and of an instance's projection (ConformProjections).
     internal BoundType? ConformanceReference(BoundType self, BoundType reference) => this.KnownConformance(self, reference)?.Reference;
+
+    // SPEC 8.6.1, 8.3.3 (PLAN G2535): the projections that the declared Type `type` writes, in the instance that the substitution query
+    // `query` forms (StorageInstance alone), each inner one first: on a Type with no abstract part (a Contract's Self is `self`) a
+    // projection is the binding of the conformance that proved its Constraint where the instance was made, so its image names that
+    // conformance's reference there (ConformanceReference) and is normalized. The substituted reference may name another Origin: a
+    // callee's own Origins stay its fresh regions (TyCtxt.ContractRetains) and a body Type holds its inference variables, while the Type
+    // arguments carry the call's solution; 8.2.3's selection compares Origins, so it selects none there. The image is the part's in the
+    // query's table, which the whole Type's substitution reads. A projection that only a Type argument holds is the caller's own Type and
+    // stays as the caller has it. A Type that writes no projection is not walked.
+    private void ConformProjections(BoundType type, in CallSubstitution substitution, uint query, BindingScope scope, BoundType? self)
+    {
+        if (!type.NamesAssociatedProjection || this.substitutedParts.TryGet(type, query, out _))
+        {
+            return;
+        }
+
+        var parts = this.PartsOf(type).Types;
+        for (var i = 0; i < parts.Count; i++)
+        {
+            this.ConformProjections(parts[i], substitution, query, scope, self);
+        }
+
+        if (this.Substitute(type, substitution, query) is { Kind: BoundTypeKind.AssociatedProjection } image &&
+            this.ContractType(image, scope, self, normalize: false) is { Components: [{ HasAbstractPart: false } subject, { HasAbstractPart: false } reference] } closed)
+        {
+            var conformed = this.types.Rebuild(closed, [subject, this.ConformanceReference(subject, reference) ?? reference], closed.Origin, (BoundOrigin[])closed.OriginArguments);
+            this.substitutedParts.Set(type, query, this.ContractType(conformed, scope));
+        }
+    }
 
     // SPEC 8.6.1, 8.2.3 (design-t 15.1, M's C12): the declared conformance of `self` that a handed requirement's Contract reference
     // `reference` selects, with its reference at `self` as ContractType forms it in the scope of `self`'s declaration (ConformanceInstance,

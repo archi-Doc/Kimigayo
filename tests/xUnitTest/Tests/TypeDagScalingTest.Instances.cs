@@ -218,6 +218,46 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // SPEC 8.6.1 (PLAN G2535; Binding.StorageInstance): the declared chain `Pn.(K<..P1.(K<ref/i32 during b>).Item..>).Item` at
+    // `Pi := Gr<Xi-1>`, whose i-th projection is the Tuple tree Xi of 2^i leaves, each naming the caller's Origin where the reference names
+    // b: each projection is read at its Self's conformance once, its inner one first, so the parts substituted grow by the same count a
+    // level and the parts normalized by the size of each level's value.
+    [Fact]
+    public void AnInstanceOfAProjectionChainFinishes()
+    {
+        var work = new[] { 8, 16, 32 }.Select(Work).ToArray();
+        var text = string.Join(' ', work);
+        TestContext.Current.TestOutputHelper?.WriteLine(text);
+        Assert.True(work[2].Substituted - work[1].Substituted <= 2.3 * (work[1].Substituted - work[0].Substituted), text);
+        Assert.True(work[2].Normalized <= 4.6 * work[1].Normalized, text);
+
+        static (int Substituted, int Normalized) Work(int n)
+        {
+            var (written, premises) = ("ref/i32 during b", string.Empty);
+            for (var i = 1; i <= n; i++)
+            {
+                premises += $"    P{i} is K<{written}>\n";
+                written = $"P{i}.(K<{written}>).Item";
+            }
+
+            var c = MirBuildTest.Compile("contract K<T>\n    associate Item\nstruct Gr<T>\n    Self is K<T>\n    associate Item is (T, T)\n" +
+                $"func f<{string.Join(", ", Enumerable.Range(1, n).Select(static i => $"P{i}"))}>(v: ref/i32 during b, x: {written})\n{premises}    return ()\nfunc g(v: ref/i32 during a, w: Gr<i32>) => ()\n");
+            var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().ToDictionary(static x => x.Name!);
+            var declared = functions["f"].Parameters[1].Type.TypeOf()!;
+            var (value, gr) = (functions["g"].Parameters[0].Type.TypeOf()!, functions["g"].Parameters[1].Type.TypeOf()!);
+            var arguments = new BoundType?[n];
+            for (var i = 0; i < n; i++)
+            {
+                arguments[i] = c.Types.Rebuild(gr, [value], null, []);
+                value = c.Types.Tuple([value, value]);
+            }
+
+            var (substituted, normalized) = (c.Binding.SubstitutedPartWork, c.Binding.ContractPartWork);
+            Assert.Same(value, c.Types.Apply(declared, c.Types.Synthesized(functions["f"].SymbolOf()!, null, arguments, [])).Type);
+            return (c.Binding.SubstitutedPartWork - substituted, c.Binding.ContractPartWork - normalized);
+        }
+    }
+
     // PLAN G309's bu90 N1 (G309-R F-7, design r3.1-5): a nested variance query on a DAG of Closure Types whose signatures share parts.
     // Q's Field Closure `k` is the shared Closure Type K; n Field Closures of P each return `q.k`, so each signature names K; two Field
     // Closures of R each return every one of them (the two outer Closures), and one Field Closure of T returns each of those (nested once

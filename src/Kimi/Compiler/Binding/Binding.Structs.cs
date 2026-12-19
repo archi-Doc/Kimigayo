@@ -84,16 +84,29 @@ public sealed partial class Binding
         return height > StorageHeightLimit ? StorageOutcome.Limit : rejected ? StorageOutcome.Rejected : StorageOutcome.Prepared;
     }
 
-    // A declared Type in the instance a substitution makes: its binder's slots and stored Origins substituted in one pass (PLAN G457),
-    // normalized in the binder's Constraint scope (a Contract's Self the conforming Type), its closures closed in the substitution; null
-    // where one of these steps does not complete. Its storage is not prepared.
+    // A declared Type in the instance a substitution makes: its binder's slots and stored Origins substituted in one pass (PLAN G457), its
+    // projections read at the conformances that proved their Constraints (ConformProjections), normalized in the binder's Constraint
+    // scope (a Contract's Self the conforming Type), its closures closed in the substitution; null where one of these steps does not
+    // complete. Its storage is not prepared.
     internal BoundType? StorageInstance(BoundType type, Subst subst)
     {
-        var binder = subst.Binder;
-        var result = this.Substitute(type, this.SubstitutionOf(subst));
+        var scope = this.ConstraintScope(subst.Binder);
+        var substitution = this.SubstitutionOf(subst);
+        var query = this.substitutedParts.Begin(this.storageVersion);
+        BoundType? result;
+        try
+        {
+            this.ConformProjections(type, substitution, query, scope, subst.Self);
+            result = this.Substitute(type, substitution, query);
+        }
+        finally
+        {
+            this.substitutedParts.End(query);
+        }
+
         if (result is not null)
         {
-            result = this.ContractType(result, this.ConstraintScope(binder), subst.Self);
+            result = this.ContractType(result, scope, subst.Self);
         }
 
         return result is null ? null : this.CloseNestedTypes(result, subst);
