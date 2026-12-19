@@ -43,18 +43,22 @@ public partial class ClosureResultOriginTest
     public void ACovariantRegionWithoutAValueIsAnOriginParameterOfTheResult(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
 
-    // Temporary (M's g1982 ruling 22; removal: PLAN G1982, once PLAN G2664 lands): an invariant region without a lower end, a parameter too by
-    // SPEC 15.8.2, is the fixed Origin with no premise. So the caller takes it at `static` alone (st, rel, stay) and never proves Owned of it
-    // (own, rel-own); at the call's x (x, SPEC's emptySink) it is valid and refused, as before this publication.
+    // Temporary (M's g1982 rulings 22, 24, 25; removal: PLAN G1982, once PLAN G2433 and PLAN G2664 have landed): an invariant region, a parameter
+    // too by SPEC 15.8.2, or its strongest fixed lower end (15.3.6), is the fixed Origin with no premise. So the caller takes it at `static`
+    // alone (st, stay, body) and never proves Owned of it (own, stay-own, body-own); at the call's x (x, SPEC's emptySink) and at its lower end n
+    // (end) it is valid and refused, as before this publication. An end gives no record where nobody takes the value (end-stay, case-stay).
     [Theory]
     [InlineData("st-v", "func g() -> Inv during static\n    let f = func [] () => Inv.init()\n    return f()\n", "")]
     [InlineData("own-i", "func g()\n    let f = func [] () => Inv.init()\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
     [InlineData("x-v", "func g(x: ref/i32) -> Inv during x\n    let f = func [] () => Inv.init()\n    return f()\n", "UnprovenOriginRelation_Kd: return f()")]
+    [InlineData("end-v", "func g(n: ref/i32) -> Option<Inv during n>\n    let f = func [n] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during n> = .None\n        return u@move\n    return f()\n", "UnprovenOriginRelation_Kd: return f()")]
+    [InlineData("end-stay-v", "func g(n: ref/i32, m: ref/i32)\n    let f = func [n, m] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e1: Option<ref/(ref/i32 during t.s) during n> = .None\n        let e2: Option<ref/(ref/i32 during t.s) during m> = .None\n        return u@move\n    let v = f()\n", "")]
+    [InlineData("case-stay-v", "func g<s/T>(x: s/T during o)\n    s is owner or ref\n    let f = func [] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<s/(ref/i32 during t.s) during o> = .None\n        return u@move\n    let v = f()\n", "")]
     [InlineData("stay-v", "func g()\n    let f = func [] () => InvBelow.init()\n    let v = f()\n", "")]
     [InlineData("stay-own-i", "func g()\n    let f = func [] () => InvBelow.init()\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
     [InlineData("body-v", "func run<R, F>(f: F) -> R\n    F is Callable<() -> R>\n    return f()\nfunc g()\n    let f = func [] ()\n        var t = mv()\n        var w = mv()\n        let a: Option<Inv during t.s> = .None\n        let b: Option<Inv during w.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during w.s> = .None\n        return (a@move, b@move)\n    let v = run(f)\n", "")]
     [InlineData("body-own-i", "func run<R, F>(f: F) -> R\n    F is Callable<() -> R>\n    return f()\nfunc g()\n    let f = func [] ()\n        var t = mv()\n        var w = mv()\n        let a: Option<Inv during t.s> = .None\n        let b: Option<Inv during w.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during w.s> = .None\n        return (a@move, b@move)\n    hold(run(f))\n", "UnprovenConstraint_Kd: hold(run(f))")]
-    public void AnInvariantRegionWithoutALowerEndIsTakenAtStaticAloneForNow(string form, string program, string records)
+    public void AnInvariantRegionIsTakenAtStaticAloneForNow(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + RelatedSlots + program + "public func main() => ()\n", records);
 
     // SPEC 15.8.2, 15.3.5 (M's g1982 rulings 19, 20): the body holds with the fixed Origin at `static`, so it outlives every Origin: a clause
@@ -109,45 +113,10 @@ public partial class ClosureResultOriginTest
     public void AContravariantRegionWithoutACandidateIsAFixedOriginWithNoPremise(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + program + "public func main() => ()\n", records);
 
-    // SPEC 15.3.6 (the invariant row: "else its lower bounds for the contravariant candidate"), 15.8.2 (M's g1982 ruling 7): an invariant region
-    // without an upper bound that gives it a value, which the body proves to outlive a fixed Origin, is published as its strongest fixed lower
-    // end (fix, ord), which outlives a finite one (fin-fix); ends of which none outlives every other give it no candidate, so it is the
-    // fixed Origin with no premise (two: nothing is asked of a value that stays; two-own: never `static`).
-    [Theory]
-    [InlineData("fix-v", "n: ref/i32", "n", "", "", "n", "")]
-    [InlineData("fix-i", "n: ref/i32, q: ref/i32", "n", "", "", "q", "UnprovenOriginRelation_Kd: return h()")]
-    [InlineData("ord-v", "n: ref/i32, m: ref/i32", "n, m", "    origin n outlives m\n", "        let e2: Option<ref/(ref/i32 during t.s) during m> = .None\n", "n", "")]
-    [InlineData("ord-i", "n: ref/i32, m: ref/i32", "n, m", "    origin n outlives m\n", "        let e2: Option<ref/(ref/i32 during t.s) during m> = .None\n", "m", "UnprovenOriginRelation_Kd: return h()")]
-    [InlineData("fin-fix-v", "n: ref/i32", "n", "", "        let w: i32 = 1\n        let p = w@ref\n        let e2: Option<ref/(ref/i32 during t.s) during p> = .None\n", "n", "")]
-    [InlineData("two-v", "n: ref/i32, m: ref/i32", "n, m", "", "        let e2: Option<ref/(ref/i32 during t.s) during m> = .None\n", "", "")]
-    [InlineData("two-i", "n: ref/i32, m: ref/i32", "n, m", "", "        let e2: Option<ref/(ref/i32 during t.s) during m> = .None\n", "n", "UnprovenOriginRelation_Kd: return h()")]
-    [InlineData("two-own-i", "n: ref/i32, m: ref/i32", "n, m", "", "        let e2: Option<ref/(ref/i32 during t.s) during m> = .None\n", "Owned", "UnprovenConstraint_Kd: hold(h())")]
-    public void AnInvariantRegionWithoutAValueIsItsStrongestFixedLowerEnd(string form, string inputs, string captures, string premise, string ends, string result, string records)
-        => AssertLowerEnds(form, $"({inputs})", captures, premise, "        let e1: Option<ref/(ref/i32 during t.s) during n> = .None\n" + ends, result, records);
-
-    // SPEC 15.3.6, 8.15.2, 15.6.1 (M's g1982 ruling 15): an end that a borrow layer gives only where s borrows is the strongest one in no case
-    // without it, so the region is published at an end that is the strongest in every case (same), else at the fixed Origin with no premise
-    // (end, two: nothing is asked of a value that stays), never at a parameter, which the case with the end asks to outlive it.
-    [Theory]
-    [InlineData("case-end-v", "x: s/T during o", "", "", "", "")]
-    [InlineData("case-end-own-i", "x: s/T during o", "", "", "Owned", "UnprovenConstraint_Kd: hold(h())")]
-    [InlineData("case-end-i", "x: s/T during o, q: ref/i32", "", "", "q", "UnprovenOriginRelation_Kd: return h()")]
-    [InlineData("case-two-v", "x: s/T during o, n: ref/i32", "n", "n", "", "")]
-    [InlineData("case-same-v", "x: s/T during o", "", "o", "o", "")]
-    public void AnEndOfSomeSemanticsCasesAloneIsNoEndOfTheResult(string form, string inputs, string captures, string every, string result, string records)
-        => AssertLowerEnds(
-            form,
-            $"<s/T>({inputs})",
-            captures,
-            "    s is owner or ref\n",
-            (every.Length == 0 ? string.Empty : $"        let e1: Option<ref/(ref/i32 during t.s) during {every}> = .None\n") + "        let e2: Option<s/(ref/i32 during t.s) during o> = .None\n",
-            result,
-            records);
-
     // SPEC 15.3.6 (a finite Origin is reached, so it is the candidate), 15.8.2 (M's g1982 ruling 14): an invariant region with a finite lower
     // end alone is the fixed Origin with no premise, which no caller takes at the Origin it needs (fin) and Owned never proves (fin-own). A `let`
     // local's whose declaration fixed no candidate keeps none whatever a later use names (15.4.4; M's g1982 ruling 17): its result is valid at
-    // `static` (let-st) and, once PLAN G2664 lands, at n (let).
+    // `static` (let-st) and, once the temporary row above goes, at n (let).
     [Theory]
     [InlineData("fin-i", "Option<Inv during n>", "        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during p> = .None\n        return u@move\n", "return h()", "UnprovenOriginRelation_Kd: return h()")]
     [InlineData("fin-own-i", "()", "        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during p> = .None\n        return u@move\n", "hold(h())", "UnprovenConstraint_Kd: hold(h())")]
@@ -158,13 +127,4 @@ public partial class ClosureResultOriginTest
             form,
             ValuelessSlots + ValuelessMaker + $"func g(n: ref/i32) -> {result}\n    let h = func [] ()\n        let w: i32 = 1\n        let p = w@ref\n{body}    {use}\npublic func main() => ()\n",
             records);
-
-    // h returns a value that names t.s at an invariant position and holds nothing; `ends` are the relations that put t.s above its lower ends.
-    private static void AssertLowerEnds(string form, string inputs, string captures, string premise, string ends, string result, string records)
-    {
-        var (declared, use) = result switch { "" => ("()", "let v = h()"), "Owned" => ("()", "hold(h())"), _ => ($"Option<Inv during {result}>", "return h()") };
-        var program = $"func g{inputs} -> {declared}\n{premise}    let h = func [{captures}] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n" +
-            $"{ends}        return u@move\n    {use}\n";
-        CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
-    }
 }
