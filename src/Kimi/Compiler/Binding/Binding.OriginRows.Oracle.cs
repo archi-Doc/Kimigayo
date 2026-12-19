@@ -457,9 +457,9 @@ public sealed partial class Binding
             var node = this.environment!.Closure.Node(region, out _);
             if (!own)
             {
-                // An enclosing region fixed at its call that an admitted value names (read in turn, SPEC 15.6.5): its value in `k` outlives
-                // it; its longer end stays its sources' (Outlives' source arm; R7-M225 for that end).
-                if (binding.Table.Request(region, cases).At is { } sources)
+                // An enclosing region fixed at its call that an admitted value names (read in turn, SPEC 15.6.5): its value in `k` alone (rs-6g
+                // RC1 (a)) outlives it; its longer end stays its sources' (Outlives' source arm; R7-M225 for that end).
+                if (binding.Table.Request(region, CaseSet(k, BorrowPattern.All)).At is { } sources)
                 {
                     this.ValueEdge(node, sources, false, cases);
                 }

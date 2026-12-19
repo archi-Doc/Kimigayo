@@ -43,7 +43,7 @@ namespace XunitTest;
 // tw-decl0 (Cb0's slot in every case) is accepted before R7-M265 (fail-first), and tw-f-many-v reads three weakest cases. A meet operand
 // the body's view does not class (a returned literal's own input) reads as `static`, which every key holding the meet meets again:
 // tw-c3-leak and tw-c3-leak-v were InternalInvariant_Kd before R7-M265 (fail-first), and tw-c3x-keyed-v (the meet at a covariant result)
-// keeps dev's reading.
+// reads the case-free floor (FloorEnd at no borrow).
 // A weakest case where the region has no value is read at the cases above it where its entries give it one, and a declared Origin
 // parameter no position reaches exists in every case (DECISIONS R7-M280; PLAN G1801 (3), (12); `artifacts/units/r5-case-g/design.md`):
 // i3-na2-inv-v (`b` where only s or only t borrows, one Origin by w1's and w2's premises) is accepted, and i12-bare-w-v (Bare's
