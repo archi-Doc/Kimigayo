@@ -201,8 +201,10 @@ public sealed partial class Binding
                 return;
         }
 
-        // A header is its declaration's, never the body that binds it lazily (SPEC 15.6.1; DECISIONS R4-M101 E3).
-        var saved = this.EnterBody(default);
+        // A header is its declaration's, never the body that binds it lazily (SPEC 15.6.1; DECISIONS R4-M101 E3), nor a later clause that
+        // introduces one of its sets (OriginCandidate's rule, PLAN G2437).
+        var (saved, clause) = (this.EnterBody(default), this.bindingConstraintTypes);
+        this.bindingConstraintTypes &= !this.clausesBindable;
         var inferring = this.inferringHeader;
         this.inferringHeader = symbol.Property is { IsStored: true, Declaration.TypeKoto: null }; // SPEC 11.6's walk (DemandContainedHeaders)
         try
@@ -228,7 +230,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.formingBody = saved;
+            (this.formingBody, this.bindingConstraintTypes) = (saved, clause);
             this.inferringHeader = inferring;
         }
     }

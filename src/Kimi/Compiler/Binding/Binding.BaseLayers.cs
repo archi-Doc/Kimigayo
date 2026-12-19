@@ -28,14 +28,25 @@ namespace Kimi.Compiler;
 //   DirectBase, Running at most once per struct on the stack, or BindType, resolvingTypes at most once per syntax.
 // - Removal: clausesBindable, notReadyReads, earlyReads and knownBases with their NodeColumns families EarlyReads and KnownBases,
 //   knownMode, secondRun, verifiedClause, StartRuns, VerifyEarlyReads, Bind's loop and the second PublishInheritedOptOuts go at R7-D2 d3
-//   (plan §5.0, conformances), when a conformance's specification is read by demand; clausesBindable's two RS-1c readers go with it
-//   (RetainLayerOutlives' deferredLayers and PairSlotCondition's assertion; DECISIONS R7-M348).
+//   (plan §5.0, conformances), when a conformance's specification is read by demand; ClausesOpen, with bindingLaterClauses, and its readers
+//   go with it (RetainLayerOutlives' deferredLayers, PairSlotCondition's assertion, PairSlotCases' Unsettled, the early object forms and
+//   AlsoAssociated's early read; DECISIONS R7-M348, PLAN G2437).
 // - Prohibited: a guard, depth bound or visited set in a reader; a judgment or a record here (ValidateBaseDeclaration owns them).
 public sealed partial class Binding
 {
     private readonly EarlyReadRows earlyReads;
     private readonly KnownBaseRows knownBases;
+    private readonly List<(BoundType Type, BindingSymbol Evidence, BindingScope Scope, Koto Use)> heldSupplies = new(); // SupplyUse, SupplyHeld.
     private bool clausesBindable;
+
+    private bool bindingLaterClauses; // BindBodyFunctionConstraints runs, outside a local that its clauses demand (BindVariable).
+    private int suppliedRank; // The last HeaderRank whose functions' own premises are expanded (BindBodyFunctionConstraints).
+
+    // Whether a scope's clauses are still being bound, so that a premise bound later may still reach an admitted set, a layer or an object
+    // form: before clausesBindable, or while a body's functions' bind after it (PLAN G2437), but for what a body forms (a literal's
+    // environment that such a clause demands).
+    private bool ClausesOpen => !this.clausesBindable || (this.bindingLaterClauses && !this.formingBody.IsBody);
+
     private int notReadyReads;
     private BindingMode? knownMode;
     private bool secondRun;

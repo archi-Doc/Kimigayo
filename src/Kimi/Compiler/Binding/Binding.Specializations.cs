@@ -412,7 +412,7 @@ public sealed partial class Binding
         }
 
         // SPEC 23.1.2: the first failed part of a header syntax that formed no Type; a header verdict reading it rests on its record.
-        Koto? FailedPart(Koto syntax) => HirTables.TypeOf(syntax) is null ? (this.failedSignaturePartVisitor ??= new()).Find(syntax, invalidState: true) : null;
+        Koto? FailedPart(Koto syntax) => HirTables.TypeOf(syntax) is null ? (this.failedSignaturePartVisitor ??= new()).Find(syntax, IsInvalid) : null;
 
         // SPEC 23.1.2 rule W: the header's verdict over a failed part (its placement Error, or an argument or input that formed no Type)
         // rests on that part and records nothing (RestOnPart: Invalid, no failure).
