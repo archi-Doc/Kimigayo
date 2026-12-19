@@ -690,7 +690,7 @@ public sealed partial class Binding
     // none where one has no value there.
     private readonly struct KeyImage(Binding binding, BoundOrigin region, BoundOrigin x, BorrowPattern borrows, OriginVariance at, ExecutableBody body) : IOriginImage
     {
-        public BoundOrigin? Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? x : binding.ValueAt(atom, borrows, at, body);
+        public BoundOrigin? Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? x : binding.ValueAt(atom, CaseSet(borrows, BorrowPattern.None), at, body);
     }
 
     // LocalBorrowType's opening of `owner`'s Type: a `let` local opens each distinct part once (Query, its rewrittenParts query; 0 for a

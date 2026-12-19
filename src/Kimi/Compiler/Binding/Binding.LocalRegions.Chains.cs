@@ -220,7 +220,7 @@ public sealed partial class Binding
         }
 
         var ceiling = this.FixedAtCall(least.End) ? least.Read! : least.End;
-        var value = ReferenceEquals(ceiling, least.End) || this.OneValueAbove(least.End, k, ceiling, least.End.Body) is true ? ceiling : least.End;
+        var value = ReferenceEquals(ceiling, least.End) || this.OneValueAbove(least.End, CaseSet(k, BorrowPattern.None), ceiling, least.End.Body) is true ? ceiling : least.End;
         var chains = new ChainCases(this, member, variable, body, borrows, k, least, ceiling);
         var (all, exact) = this.RequestEnds(k, u, ref chains);
         return !all ? (null, null, true) : (value, !exact ? null : ceiling.Kind == OriginKind.Intersection ? this.MeetCeiling(ceiling, least.Read!, member, u) : ceiling, true);
@@ -1041,7 +1041,7 @@ public sealed partial class Binding
 
             var limited = this.limitedRead;
             this.limitedRead = null;
-            var value = this.ValueAt(origin, borrows, OriginVariance.Contravariant, origin.Body);
+            var value = this.ValueAt(origin, CaseSet(borrows, BorrowPattern.None), OriginVariance.Contravariant, origin.Body);
             value = this.limitedRead is null ? value : null;
             this.limitedRead = limited;
             return value ?? origin;
