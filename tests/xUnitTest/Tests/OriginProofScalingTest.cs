@@ -1460,10 +1460,11 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 15.3.6, 15.6.5 (RegionTable's partition rule; RS-6g): n `var` regions a{i} in one outlives cycle, each also over its own p{i}, read
-    // by r.s's chain-end comparisons (StrongestEnd's LongerRead) as the operands of one meet end (meet: AtCase) or as n ends beside t (ends:
-    // ValueAt). The cycle's value, the meet of the n p{i}, is a function of its least case alone, so it is formed once per least case and every
-    // member's read takes it there, whatever its other cases: the meets formed grow linearly with n = 16, 32, 64, not as n^2 (once per member).
+    // SPEC 15.3.6, 15.6.5 (RegionTable's partition rule; RS-6g, PLAN G2208): n `var` regions a{i} in one outlives cycle, each also over its own
+    // p{i}, read by r.s's chain-end comparisons (StrongestEnd's LongerRead) as the operands of one meet end (meet) or as n ends beside t (ends).
+    // The cycle's value, the meet of the n p{i}, is a function of its least case alone, so each read takes the one meet formed there, whatever its
+    // other cases: the meets formed grow linearly with n = 16, 32, 64, not as n^2 (once per member). meet guards the floor that the body's oracle
+    // equates each member by (FloorOf's harvest), ends the read of each end's value, met whole (OperandsAt); both the readers before them.
     [Theory]
     [InlineData("meet")]
     [InlineData("ends")]
