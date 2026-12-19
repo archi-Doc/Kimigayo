@@ -179,8 +179,9 @@ internal sealed partial class InstanceCollector
                 : this.Intrinsic(program, item, subject, callee.Symbol!.Definition, this.In(item, subject, callee.Subst!.Types[0]!));
         }
 
-        var (subst, cause) = callee.Subst is { } inner && this.Set.Items[item].Representative is { } representative
-            ? this.types.Answered(inner, representative) : (callee.Subst, TyCtxt.Formation.Formed);
+        var called = callee.Subst is { } written ? this.types.AtStatic(written) : null;
+        var (subst, cause) = called is { } inner && this.Set.Items[item].Representative is { } representative
+            ? this.types.Answered(inner, representative) : (called, TyCtxt.Formation.Formed);
         if (!this.Formed(cause, item, body.Subject(call.Source), subject))
         {
             return -1;

@@ -187,7 +187,7 @@ internal sealed partial class InstanceCollector
     // (Uses); any other target is a broken contract.
     private int Compared(int item, SourceRef subject, in MirCallee callee, in RequirementTarget target)
     {
-        var template = callee.Subst!.Self!;
+        var template = this.types.AtStatic(callee.Subst!.Self!);
         if (target.Kind == RequirementTargetKind.Builtin)
         {
             this.uses.Clear();

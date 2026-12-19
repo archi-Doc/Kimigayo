@@ -213,7 +213,7 @@ internal sealed partial class InstanceCollector
     /// program alone has, so code generation, which runs on an accepted one, never meets it.</param>
     /// <returns>The Type in the instance, or null where the substitution does not form it or it has no Type.</returns>
     internal BoundType? TypeOf(int item, BoundType? type)
-        => type is not null && this.Set.Items[item].Representative is { } representative ? this.types.Apply(type, representative).Type : type;
+        => type is null ? null : this.Set.Items[item].Representative is { } representative ? this.types.Apply(this.types.AtStatic(type), representative).Type : this.types.AtStatic(type);
 
     /// <summary>Gets a length of an item's body in the item's instance (SPEC 4.4.1: a Length constant's value), TypeOf's rule for a length:
     /// the length itself for a closed item, else its instance under the representative (TyCtxt.InstanceLength).</summary>
@@ -324,10 +324,10 @@ internal sealed partial class InstanceCollector
     {
         if (type is null || this.Set.Items[item].Representative is not { } representative)
         {
-            return type;
+            return type is null ? null : this.types.AtStatic(type);
         }
 
-        var (instance, cause) = this.types.Answered(type, representative);
+        var (instance, cause) = this.types.Answered(this.types.AtStatic(type), representative);
         return this.Formed(cause, item, subject, subject) ? instance : null;
     }
 

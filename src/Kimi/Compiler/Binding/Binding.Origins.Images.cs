@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler.Parsing;
+
 namespace Kimi.Compiler;
 
 // An Origin's image under a per-atom map (SPEC 15.3.6; PLAN G2066): the one owner of "an Origin rebuilt operand by operand".
@@ -19,12 +21,55 @@ namespace Kimi.Compiler;
 // Prohibitions: no closure or boxed image (a struct, never a delegate); no operand filter, one whose empty selection is not `static`
 // (null, or kept apart from a kept `static`: PublishedBound, OwnedImage, ReadPublishedEnd); no seeded fold (OriginInference.Open's
 // fold from its Opened bound); no operand list out; no copy of the shortcut outside this owner.
+//
+// The static instance (AtStatic) is this map over a Type: the instance at which every Origin is `static` but the per-call
+// ones that a Function Type quantifies (StaticImage), each other part kept. It is a well-formed instance wherever the given one is, since
+// every relation of Origins holds at it, and it proves what any other instance of the same parts does: a judgment over an Origin is Proven
+// or Unknown, never Refuted (SPEC 8.2.3, 15.2.3). So it answers for every instance that differs in Origins alone (the instance collector's
+// representative, SPEC 8.3.3: an instance proves nothing again). Memoized by the Type, like the interning. Never an instance key, which
+// TyCtxt.Erase gives, and never read by a check of a body, whose relations are the question there.
 public sealed partial class Binding
 {
+    private readonly Dictionary<BoundType, BoundType> staticTypes = new();
+
     // What an image (MeetImage) makes of one atom of a meet: its image, or null where it has none (a partial map only).
     private interface IOriginImage
     {
         BoundOrigin? Of(BoundOrigin atom);
+    }
+
+    internal BoundType AtStatic(BoundType type)
+    {
+        if (!type.CarriesAnyOrigin && !type.ContainsNested)
+        {
+            return type; // A nested definition's context can name an Origin that its Type does not carry.
+        }
+
+        if (!this.staticTypes.TryGetValue(type, out var image))
+        {
+            this.staticTypes.Add(type, image = this.AtStaticParts(type));
+        }
+
+        return image;
+    }
+
+    private BoundType AtStaticParts(BoundType type)
+    {
+        var parts = this.PartsOf(type);
+        var (components, origins, image) = (new BoundType[parts.Types.Count], new BoundOrigin[parts.Origins.Count], default(StaticImage));
+        for (var i = 0; i < components.Length; i++)
+        {
+            components[i] = this.AtStatic(parts.Types[i]);
+        }
+
+        for (var i = 0; i < origins.Length; i++)
+        {
+            origins[i] = this.MeetImage(parts.Origins[i], ref image, out _);
+        }
+
+        var origin = (type.Origin ?? type.RawOrigin) is { } outer ? this.MeetImage(outer, ref image, out _) : null;
+        var own = this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count));
+        return type.InstanceContext is { } made && TyCtxt.HeldType(type) is null ? this.WithContext(own, this.types.AtStatic(made)) : this.RebuildParts(type, own, components, origins);
     }
 
     private BoundOrigin MeetImage<T>(BoundOrigin origin, ref T image, out bool none)
@@ -80,5 +125,11 @@ public sealed partial class Binding
         }
 
         return result;
+    }
+
+    // The per-call Origins that a Function Type quantifies (SPEC 8.10), which are its own in every instance; every other Origin is static.
+    private readonly struct StaticImage : IOriginImage
+    {
+        public BoundOrigin? Of(BoundOrigin atom) => atom is { Kind: OriginKind.Input, Binder: FunctionTypeKoto } ? atom : BoundOrigin.Static;
     }
 }

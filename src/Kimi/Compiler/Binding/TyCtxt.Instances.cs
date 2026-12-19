@@ -38,6 +38,7 @@ internal sealed partial class TyCtxt
     // Per Type and per substitution, the erased form, its own erasure included; erasure is structural, so like the interning they stay.
     private readonly Dictionary<BoundType, BoundType> erasedTypes = new();
     private readonly Dictionary<Subst, Subst> erasedSubsts = new();
+    private readonly Dictionary<Subst, Subst> staticSubsts = new();
     private BoundOrigin[] statics = []; // Every entry is BoundOrigin.Static.
 
     // SPEC 6.1.3, 8.15.1: whether a body keyed by the definition is generated per closed substitution of its own and its enclosing
@@ -71,6 +72,27 @@ internal sealed partial class TyCtxt
         }
 
         return erased;
+    }
+
+    // SPEC 8.3.3, 8.15.3: the Type at which every Origin is static (Binding.AtStatic), the instance collector's one form of the instances
+    // that differ in Origins alone, and the substitution of such Types, which binds no Origin: a Type at static names none of a binder's.
+    internal BoundType AtStatic(BoundType type) => binding.AtStatic(type);
+
+    internal Subst AtStatic(Subst subst)
+    {
+        if (!this.staticSubsts.TryGetValue(subst, out var image))
+        {
+            var types = new BoundType?[subst.Types.Length];
+            for (var i = 0; i < types.Length; i++)
+            {
+                types[i] = subst.Types[i] is { } type ? this.AtStatic(type) : null;
+            }
+
+            image = this.Intern(subst.Target, subst.Self is { } self ? this.AtStatic(self) : null, subst.Declaring is { } owner ? this.AtStatic(owner) : null, types, subst.Lengths, [], []);
+            this.staticSubsts.Add(subst, image);
+        }
+
+        return image;
     }
 
     // SPEC 6.1.3, 6.3.3 (DECISIONS BU-60): the nearest declaration enclosing a scope that has an instance, whose instance an instance of the

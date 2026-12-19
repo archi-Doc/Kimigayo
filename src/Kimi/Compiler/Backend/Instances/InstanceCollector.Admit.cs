@@ -101,7 +101,7 @@ internal sealed partial class InstanceCollector
             return -1; // Refused once, with its one record (DECISIONS R5-M170).
         }
 
-        var representative = erased is null ? null : subst;
+        var representative = erased is null ? null : this.types.AtStatic(subst!);
         if (representative is not null && !this.Instantiable(parent, target, representative, site))
         {
             return -1;
@@ -169,7 +169,7 @@ internal sealed partial class InstanceCollector
         this.Work++;
         return set.Add(new()
         {
-            Key = key, Representative = representative, RepresentativeType = type, BodyOrdinal = -1, Parent = parent, Growth = growth, Site = site,
+            Key = key, Representative = representative is null ? null : this.types.AtStatic(representative), RepresentativeType = this.types.AtStatic(type), BodyOrdinal = -1, Parent = parent, Growth = growth, Site = site,
         });
     }
 
@@ -194,7 +194,7 @@ internal sealed partial class InstanceCollector
             }
 
             var source = body.Locals[i].Source;
-            var (instance, cause) = this.types.Answered(local, representative);
+            var (instance, cause) = this.types.Answered(this.types.AtStatic(local), representative);
             if (!this.Formed(cause, parent, body.Subject(source), this.Subject(site, body, source)))
             {
                 return false;

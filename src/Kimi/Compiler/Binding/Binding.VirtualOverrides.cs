@@ -195,8 +195,11 @@ public sealed partial class Binding
 
         var original = slot.Original;
         var scope = this.ModuleScope(original);
+        var (origins, inputs) = (new BoundOrigin[CallOriginCount(original)], new BoundOrigin[InputOriginCount(original)]);
+        Array.Fill(origins, BoundOrigin.Static);
+        Array.Fill(inputs, BoundOrigin.Static);
         return CombineProof(
-            this.CheckConstraints(original.TypeConstraints, SubstitutionOf(original, slot.DeclaringType, [], default), scope, site),
+            this.CheckConstraints(original.TypeConstraints, SubstitutionOf(original, slot.DeclaringType, [], default, origins, inputs), scope, site),
             this.ProveMemberConditions(HirTables.Symbol(original)!, slot.DeclaringType, scope, site),
             true);
     }
