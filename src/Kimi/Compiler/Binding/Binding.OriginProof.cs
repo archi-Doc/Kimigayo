@@ -154,12 +154,10 @@ public sealed partial class Binding
     internal bool ComparedRegionLimit(BoundOrigin longer, BoundOrigin shorter, bool equality, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         (longer, shorter) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
-        var literal = comparison.LiteralAlone;
         var atShorter = this.ComparedAtRegion(longer, shorter, use, comparison, condition);
         var atLonger = equality && this.ComparedAtRegion(shorter, longer, use, comparison, condition);
-        return (atShorter || atLonger) && (atShorter || Proven(longer, shorter)) && (!equality || atLonger || Proven(shorter, longer));
-
-        bool Proven(BoundOrigin a, BoundOrigin b) => this.JudgeOriginRelation(a, b, use, this.formingBody, condition, literal) == OriginJudgment.Proven;
+        return (atShorter || atLonger) && (atShorter || this.JudgeCompared(longer, shorter, use, comparison, condition) == OriginJudgment.Proven) &&
+            (!equality || atLonger || this.JudgeCompared(shorter, longer, use, comparison, condition) == OriginJudgment.Proven);
     }
 
     // Whether `end` holds a region of the use's body that may lie inside the value a use reads for it (RegionValueAtUse): a value published
@@ -268,7 +266,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var judgment = this.JudgeOriginRelation(operand, bound, use, this.formingBody, condition, comparison.LiteralAlone);
+            var judgment = this.JudgeCompared(operand, bound, use, comparison, condition);
             if (!this.ClassedIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
             {
                 return false;
@@ -277,6 +275,11 @@ public sealed partial class Binding
 
         return true;
     }
+
+    // ComparedRegionLimit's one question to the relation judge (OJ4), of a whole direction or of a conjunct: what the body that forms the
+    // comparison answers for it from the literal's own side alone (LiteralAlone).
+    private OriginJudgment JudgeCompared(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
+        => this.JudgeOriginRelation(longer, shorter, use, this.formingBody, condition, comparison.LiteralAlone);
 
     // An end of a Callable comparison's condition, as the comparison reads it: resolved at the use with a region that its declaration
     // published as an inclusion kept as the slot (OriginAtUse with the comparison, O-363 (a)); the implementation's per-call inputs are its
