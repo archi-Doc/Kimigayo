@@ -1742,9 +1742,8 @@ public sealed partial class RetentionTest
             var each = Enumerable.Range(0, ways);
             var c = MirBuildTest.Compile($"contract Tw\n{string.Concat(each.Select(static i => $"    associate A{i} is Tw\n"))}    associate Item\nstruct Gr<T>\n    T is Tw\n    public let e: T.(Tw).Item\n" +
                 $"{string.Concat(each.Select(static i => $"    let x{i}: Option<obj/Gr<T.(Tw).A{i}>>\n"))}func h<T>(k: ref/Gr<T> during q, v: ref/i32 during a) -> i32\n    T is Tw\n    T.(Tw).A0.(Tw).Item is ref/i32 during a\n    return 0\n" +
-                "func g<W>(k: ref/Gr<W> during q, b: ref/i32 during c) -> i32\n    W is Tw\n    W.(Tw).A0.(Tw).Item is ref/i32 during c\n    return h<W>(k, b)\npublic func main() => ()\n");
-            c.Analyze(); // The call's contract is read there.
-            Assert.Contains(c.Problems, static x => x.Code == DiagnosticCode.OwnershipDepthLimit_Kd);
+                "func g<W>(k: ref/Gr<W> during q, b: uniq/i32 during c) -> i32\n    W is Tw\n    W.(Tw).A0.(Tw).Item is ref/i32 during c\n    let r = h<W>(k, b@follow@ref)\n    b@follow = 2\n    return r\npublic func main() => ()\n");
+            Assert.Contains(c.BuildMir().Problems.All.ToArray(), static x => x.Code == DiagnosticCode.OwnershipDepthLimit_Kd); // The call's contract is read there.
             return c.Types.HandedWork;
         }
     }
