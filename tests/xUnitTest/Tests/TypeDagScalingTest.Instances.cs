@@ -221,9 +221,11 @@ public partial class TypeDagScalingTest
     // SPEC 8.6.1 (PLAN G2535; Binding.StorageInstance): the declared chain `Pn.(K<..P1.(K<ref/i32 during b>).Item..>).Item` at
     // `Pi := Gr<Xi-1>`, whose i-th projection is the Tuple tree Xi of 2^i leaves, each naming the caller's Origin where the reference names
     // b: each projection is read at its Self's conformance once, its inner one first, so the parts substituted grow by the same count a
-    // level and the parts normalized by the size of each level's value.
-    [Fact]
-    public void AnInstanceOfAProjectionChainFinishes()
+    // level and the parts normalized by the size of each level's value; a chain without an Origin, which asks no conformance, the same.
+    [Theory]
+    [InlineData("ref/i32 during b")]
+    [InlineData("i32")]
+    public void AnInstanceOfAProjectionChainFinishes(string element)
     {
         var work = new[] { 8, 16, 32 }.Select(Work).ToArray();
         var text = string.Join(' ', work);
@@ -231,9 +233,9 @@ public partial class TypeDagScalingTest
         Assert.True(work[2].Substituted - work[1].Substituted <= 2.3 * (work[1].Substituted - work[0].Substituted), text);
         Assert.True(work[2].Normalized <= 4.6 * work[1].Normalized, text);
 
-        static (int Substituted, int Normalized) Work(int n)
+        (int Substituted, int Normalized) Work(int n)
         {
-            var (written, premises) = ("ref/i32 during b", string.Empty);
+            var (written, premises) = (element, string.Empty);
             for (var i = 1; i <= n; i++)
             {
                 premises += $"    P{i} is K<{written}>\n";
@@ -241,7 +243,7 @@ public partial class TypeDagScalingTest
             }
 
             var c = MirBuildTest.Compile("contract K<T>\n    associate Item\nstruct Gr<T>\n    Self is K<T>\n    associate Item is (T, T)\n" +
-                $"func f<{string.Join(", ", Enumerable.Range(1, n).Select(static i => $"P{i}"))}>(v: ref/i32 during b, x: {written})\n{premises}    return ()\nfunc g(v: ref/i32 during a, w: Gr<i32>) => ()\n");
+                $"func f<{string.Join(", ", Enumerable.Range(1, n).Select(static i => $"P{i}"))}>(v: {element}, x: {written})\n{premises}    return ()\nfunc g(v: {element}, w: Gr<i32>) => ()\n");
             var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().ToDictionary(static x => x.Name!);
             var declared = functions["f"].Parameters[1].Type.TypeOf()!;
             var (value, gr) = (functions["g"].Parameters[0].Type.TypeOf()!, functions["g"].Parameters[1].Type.TypeOf()!);

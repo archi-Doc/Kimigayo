@@ -77,9 +77,10 @@ public sealed partial class Binding
     // projection is the binding of the conformance that proved its Constraint where the instance was made, so its image names that
     // conformance's reference there (ConformanceReference) and is normalized. The substituted reference may name another Origin: a
     // callee's own Origins stay its fresh regions (TyCtxt.ContractRetains) and a body Type holds its inference variables, while the Type
-    // arguments carry the call's solution; 8.2.3's selection compares Origins, so it selects none there. The image is the part's in the
-    // query's table, which the whole Type's substitution reads. A projection that only a Type argument holds is the caller's own Type and
-    // stays as the caller has it. A Type that writes no projection is not walked.
+    // arguments carry the call's solution; 8.2.3's selection compares Origins, so it selects none there. A reference without an Origin, or
+    // one that no declared conformance selects (null), stays as it is. The image is the part's in the query's table, which the whole
+    // Type's substitution reads. A projection that only a Type argument holds is the caller's own Type and stays as the caller has it. A
+    // Type that writes no projection is not walked.
     private void ConformProjections(BoundType type, in CallSubstitution substitution, uint query, BindingScope scope, BoundType? self)
     {
         if (!type.NamesAssociatedProjection || this.substitutedParts.TryGet(type, query, out _))
@@ -96,8 +97,12 @@ public sealed partial class Binding
         if (this.Substitute(type, substitution, query) is { Kind: BoundTypeKind.AssociatedProjection } image &&
             this.ContractType(image, scope, self, normalize: false) is { Components: [{ HasAbstractPart: false } subject, { HasAbstractPart: false } reference] } closed)
         {
-            var conformed = this.types.Rebuild(closed, [subject, this.ConformanceReference(subject, reference) ?? reference], closed.Origin, (BoundOrigin[])closed.OriginArguments);
-            this.substitutedParts.Set(type, query, this.ContractType(conformed, scope));
+            if (reference.CarriesAnyOrigin && this.ConformanceReference(subject, reference) is { } conformed)
+            {
+                closed = this.types.Rebuild(closed, [subject, conformed], closed.Origin, (BoundOrigin[])closed.OriginArguments);
+            }
+
+            this.substitutedParts.Set(type, query, this.ContractType(closed, scope));
         }
     }
 

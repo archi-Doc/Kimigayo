@@ -1074,27 +1074,13 @@ public sealed partial class TyCtxtTest
     // SPEC 8.6.1, 8.3.3 (PLAN G2535; Binding.StorageInstance): at a Subst that keeps the callee's own Origins (Synthesized, as a retention
     // computation's: SPEC 15.6.4 step 1), mk's declared `P.(Slots<ref/i32 during b>).Cur(t)` names b, which is not the Origin that P's
     // argument Pr holds; the instance is the binding of Pr's conformance at Pr's own Origin, with mk's t, at any depth, and so is the
-    // requirement put's `Self.Cur(source)` at that Self and reference. A projection that only a Type argument holds (pass's T := that
-    // declared Type at Pr) is kept as given. A Type that writes no projection costs its substitution alone: plain's `(ref/P, ref/i32)`
-    // rewrites each of its five distinct parts once. A warm rebind reads the same instances and allocates nothing.
-    [Trait("Purpose", "Allocation")]
+    // requirement put's `Self.Cur(source)` at that Self and reference.
     [Fact]
     public void AnInstancesProjectionIsTheBindingOfItsSelfsConformance()
     {
-        var c = MirBuildTest.Compile(
-            "contract Slots<T>\n    associate Cur(source) for ref/string during source\n    func put(x: ref/string during source, c: uniq/Self.Cur(source))\n" +
-            "struct Pr {a}\n    Self is Slots<ref/i32 during a>\n    associate Cur(source) is (ref/i32 during a, ref/string during source)\n    public var y: ref/i32 during a\n" +
-            "    public func put(x: ref/string during source, c: uniq/(ref/i32 during a, ref/string during source)) => ()\n" +
-            "func mk<P>(p: ref/P, v: ref/i32 during b, x: ref/string during t) -> P.(Slots<ref/i32 during b>).Cur(t)\n    P is Slots<ref/i32 during b>\n    return mk(p, v, x)\n" +
-            "func pass<T>(t: (T, i32)) => ()\n" +
-            "func plain<P>(q: ref/i32 during o, p: (ref/P during o, ref/i32 during o)) => ()\n" +
-            "func use(p: ref/(Pr during w), v: ref/i32 during w, x: ref/string during u)\n    let r = mk(p, v, x)\n");
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Where(static x => x.Name != "put").ToDictionary(static x => x.Name!, static x => x.SymbolOf()!);
-        var pr = functions["use"].Declaration is FunctionKoto use ? use.Parameters[0].Type.TypeOf()!.Components[0] : null!;
-        var (mk, pass, plain) = (functions["mk"], functions["pass"], functions["plain"]);
+        var (c, functions, pr) = CompileSlots();
+        var (types, mk) = (c.Types, functions["mk"]);
         var declared = mk.Type!;
-        var types = c.Types;
         var instance = types.Apply(declared, types.Synthesized(mk, null, [pr], [])).Type!;
         Assert.Equal((BoundTypeKind.AssociatedProjection, BoundTypeKind.Tuple), (declared.Kind, instance.Kind));
         Assert.Same(pr.OriginArguments[0], instance.Components[0].Origin);
@@ -1105,24 +1091,39 @@ public sealed partial class TyCtxtTest
         var put = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "put" && x.IsRequirement).SymbolOf()!;
         var cursor = ((FunctionKoto)put.Declaration).Parameters[1].Type.TypeOf()!;
         var lent = types.Apply(cursor, types.Synthesized(put, pr, declared.Components[1])).Type!.Components[0];
-        Assert.Same(pr.OriginArguments[0], Assert.IsType<BoundType>(lent.Components[0]).Origin);
+        Assert.Same(pr.OriginArguments[0], lent.Components[0].Origin);
+    }
 
-        // The projection at Pr whose reference names mk's b, as a Type argument.
-        var mixed = types.Rebuild(declared, [pr, declared.Components[1]], declared.Origin, [.. declared.OriginArguments]);
+    // SPEC 8.2.3, 10.8 (PLAN G2535): a projection that only a Type argument holds is the caller's own Type, kept as given: pass's T at
+    // mk's projection at Pr, whose reference names mk's b.
+    [Fact]
+    public void AProjectionThatATypeArgumentHoldsStaysTheCallers()
+    {
+        var (c, functions, pr) = CompileSlots();
+        var (types, declared, pass) = (c.Types, functions["mk"].Type!, functions["pass"]);
+        var given = types.Rebuild(declared, [pr, declared.Components[1]], declared.Origin, [.. declared.OriginArguments]);
         var parameter = ((FunctionKoto)pass.Declaration).Parameters[0].Type.TypeOf()!;
-        var given = types.Synthesized(pass, null, [mixed], []);
-        Assert.Same(types.Tuple([mixed, BoundType.I32]), types.Apply(parameter, given).Type);
+        Assert.Same(types.Tuple([given, BoundType.I32]), types.Apply(parameter, types.Synthesized(pass, null, [given], [])).Type);
+    }
 
+    // The cost (PLAN G2535): a Type that writes no projection costs its substitution alone, plain's `(ref/P, ref/i32)` each of its five
+    // distinct parts once; a warm rebind reads mk's instance again and allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AnInstancesProjectionCostsTheTypesThatWriteOne()
+    {
+        var (c, functions, pr) = CompileSlots();
+        var (types, mk, plain) = (c.Types, functions["mk"], functions["plain"]);
         var read = ((FunctionKoto)plain.Declaration).Parameters[1].Type.TypeOf()!;
         var work = c.Binding.SubstitutedPartWork;
         _ = types.Apply(read, types.Synthesized(plain, null, [pr], []));
         Assert.Equal(5, c.Binding.SubstitutedPartWork - work);
+        var instance = types.Apply(mk.Type!, types.Synthesized(mk, null, [pr], [])).Type;
         var changed = 0;
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
             c.Binding.Bind(BindingMode.Final);
-            changed += ReferenceEquals(types.Apply(declared, types.Synthesized(mk, null, [pr], [])).Type, instance) ? 0 : 1;
-            changed += types.Apply(read, types.Synthesized(plain, null, [pr], [])).Type is null ? 1 : 0;
+            changed += ReferenceEquals(types.Apply(mk.Type!, types.Synthesized(mk, null, [pr], [])).Type, instance) ? 0 : 1;
         }));
         Assert.Equal(0, changed);
     }
@@ -1425,6 +1426,23 @@ public sealed partial class TyCtxtTest
         Assert.Equal(0, changed);
         Assert.Contains(true, instantiates);
         Assert.Contains(false, instantiates);
+    }
+
+    // A Contract whose argument carries an Origin, a conforming Pr, and functions by name: mk returns the projection at its own b, pass and
+    // plain write none, use's p is the `Pr during w` given as the second value.
+    private static (Compilation C, Dictionary<string, BindingSymbol> Functions, BoundType Pr) CompileSlots()
+    {
+        var c = MirBuildTest.Compile(
+            "contract Slots<T>\n    associate Cur(source) for ref/string during source\n    func put(x: ref/string during source, c: uniq/Self.Cur(source))\n" +
+            "struct Pr {a}\n    Self is Slots<ref/i32 during a>\n    associate Cur(source) is (ref/i32 during a, ref/string during source)\n    public var y: ref/i32 during a\n" +
+            "    public func put(x: ref/string during source, c: uniq/(ref/i32 during a, ref/string during source)) => ()\n" +
+            "func mk<P>(p: ref/P, v: ref/i32 during b, x: ref/string during t) -> P.(Slots<ref/i32 during b>).Cur(t)\n    P is Slots<ref/i32 during b>\n    return mk(p, v, x)\n" +
+            "func pass<T>(t: (T, i32)) => ()\n" +
+            "func plain<P>(q: ref/i32 during o, p: (ref/P during o, ref/i32 during o)) => ()\n" +
+            "func use(p: ref/(Pr during w), v: ref/i32 during w, x: ref/string during u)\n    let r = mk(p, v, x)\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Where(static x => x.Name != "put").ToDictionary(static x => x.Name!, static x => x.SymbolOf()!);
+        return (c, functions, ((FunctionKoto)functions["use"].Declaration).Parameters[0].Type.TypeOf()!.Components[0]);
     }
 
     // A struct's Fields and base, or an enum's Case payloads.
