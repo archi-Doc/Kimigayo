@@ -213,8 +213,7 @@ public class WrappingIntegerTest
         Assert.Contains("%safe", ir);
         Assert.Contains("%neg", ir);
         Assert.DoesNotContain("call { i32, i1 } @llvm.", ir); // The prelude declares the intrinsics; no body calls one.
-        Assert.DoesNotContain(" nsw ", ir);
-        Assert.DoesNotContain(" nuw ", ir);
+        GeneratedIr.Parse(ir).AssertNoArithmeticClaim();
     }
 
     [Fact]

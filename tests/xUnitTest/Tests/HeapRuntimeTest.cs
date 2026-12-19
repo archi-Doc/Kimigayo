@@ -6,8 +6,8 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>Kimi's allocator (IMPL 21.4.3; the Tatara plan's decision 23, B7r2) in executables: blocks of every class, their reuse
-/// after release, a region change, large runs, the alignment of every result, and the failures of the platform layer's pages.</summary>
+/// <summary>Kimi's allocator (IMPL 21.4.3; KimiAlloc's ThreadCacheA2, DECISIONS T-M72) in executables: blocks of every class, their
+/// reuse after release, large runs, the alignment of every result, and the failures of the platform layer's pages.</summary>
 public class HeapRuntimeTest
 {
     // The allocator program of design §5 row 14 (BlocksOfEveryClassAreAlignedAndReused, below), committed once as
@@ -16,21 +16,21 @@ public class HeapRuntimeTest
     // back, so overlapping blocks would fail.
     internal static readonly string AllocatorProgram = LinuxPair.Program("Heap", "Heap.kimi");
 
-    // Every class (2^k bytes with the 16-byte header, k = 5 to 18) by its smallest and largest payload, aligned and apart; their release
-    // and the class's LIFO reuse (the last released block first); each boundary pinned by the payloads one byte past it, which take another
-    // class and so neither released block (above the largest, the next class or, past 256 KiB, the smallest large run of 262,129 bytes;
-    // below the smallest, the class before). The classes carve 1,048,512 bytes of the first region, so five more
-    // 256 KiB blocks take two from their list and three from a new region. Large runs of 300 KiB and 1 MiB, Raw.allocate<u64>(n) for n =
-    // 0 to 40, and 10^5 Arrays of 1 to 300 bytes built and dropped (design §5 row 14).
+    // Every class (the 22 widths of a Slab's slots, 16 to 1,008 bytes; the medium blocks, 2 KiB << c with the 16-byte header, c = 0 to 7)
+    // by its smallest and largest payload, aligned and apart; their release and the class's LIFO reuse (the last released block first);
+    // each boundary pinned by the payloads one byte past it, which take another class and so neither released block (above the largest,
+    // the next class or, past 262,128 bytes, the smallest large run; below the smallest, the class before). Five 256 KiB blocks (two
+    // carved areas), large runs of 300 KiB and 1 MiB, Raw.allocate<u64>(n) for n = 0 to 40, and 10^5 Arrays of 1 to 300 bytes built and
+    // dropped (design §5 row 14). Fail-before: the power-of-two classes put 33 bytes in the class of 32, so `above` takes `d`.
     [Fact]
     public void BlocksOfEveryClassAreAlignedAndReused()
     {
         ScalarEmissionTest.EmitFixture("HeapRuntimeBlocks", AllocatorProgram, "heap ok\n");
     }
 
-    // SPEC 22.5.2: the layer has no pages, for a new region or for a large run: KIMI_E_ALLOC at the allocation, without an OS error. The
-    // adapter suite's mode 15 fakes the first region away under the runtime alone; these rows add the large run's path and the report at a
-    // program's allocating source location.
+    // SPEC 22.5.2: the layer has no pages, for a small block (its first request, the thread records' 64 KiB) or for a large run:
+    // KIMI_E_ALLOC at the allocation, without an OS error. The adapter suite's mode 15 refuses the first request under the runtime alone;
+    // these rows add the large run's path and the report at a program's allocating source location.
     [Theory]
     [InlineData("Region", 10)]
     [InlineData("Run", 307200)]
@@ -111,22 +111,25 @@ public class HeapRuntimeTest
             "HeapRuntimeRefusedRelease" + name, ir, string.Empty, 1, $"Hello.kimi:{line}:11: abort KIMI_E_FREE: Failed to free memory (win32=87)\n");
     }
 
-    // PLAN G1311 Revision 1: every path that calls the layer is unlikely. At O2 each inlined allocation and release still tests the
-    // template's `%small` (a class's block, not a large run) and the allocation its `%fits` (the current region, not a new one), and each
-    // such branch weights the small path's edge over the edge toward the layer, which has weight 1. The edge is read from the condition,
-    // since jump threading renames the blocks: the small path is the true edge, or the false edge when instcombine inverted the compare
-    // (`.not`) and swapped the weights. A loop allocates and releases blocks of 4^0 to 4^10 bytes, so no site's size is constant.
-    // Fail-before: the branches carry no weights.
+    // DECISIONS T-M44 as kept by T-M72: every path that leaves the thread's cache is unlikely. At O2 each inlined allocation and the
+    // release still test the template's `%is_small` (a Slab's slot, not a medium block or a large run), the allocation its `%found` (a
+    // block in the thread's active list; the medium allocation's own `%found` is weighted too but is not that test) and the release its
+    // `%has_room` (room in it), and each such branch weights the cached path's edge over the edge toward the refill, spill or other routine, which has weight 1.
+    // The edge is read from the condition, since jump threading renames the blocks: the cached path is the true edge, or the false edge
+    // when instcombine inverted the compare (`.not`) and swapped the weights. A loop allocates and releases blocks of 4^0 to 4^10 bytes,
+    // so no site's size is constant.
     [Fact]
-    public void PathsIntoTheLayerAreUnlikelyAtO2()
+    public void PathsLeavingTheCacheAreUnlikelyAtO2()
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
         var text = Optimized("var n: isize = 1\nwhile n < 2000000\n    let p = Raw.allocate<u8>(n)\n    unsafe => Raw.release(p)\n    n *= 4");
         var weights = Regex.Matches(text, @"^!(\d+) = !\{!""branch_weights""(?:, !""expected"")?, i32 (\d+), i32 (\d+)\}", RegexOptions.Multiline)
             .ToDictionary(static x => x.Groups[1].Value, static x => (First: long.Parse(x.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), Second: long.Parse(x.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture)));
-        var branches = Regex.Matches(text, @"\bbr i1 %((small|fits)(?:\.[\w.]*)?), label %[\w.$-]+, label %[\w.$-]+(.*)$", RegexOptions.Multiline);
-        Assert.True(branches.Count(static x => x.Groups[2].Value == "small") >= 2, "the allocation's and the release's small tests");
-        Assert.True(branches.Any(static x => x.Groups[2].Value == "fits"), "the allocation's region test");
+        var medium = Definitions(text).GetValueOrDefault("__kimi_heap_medium_allocate", string.Empty);
+        var branches = Regex.Matches(text, @"\bbr i1 %((is_small|found|has_room)(?:\.[\w.]*)?), label %[\w.$-]+, label %[\w.$-]+(.*)$", RegexOptions.Multiline);
+        Assert.True(branches.Count(static x => x.Groups[2].Value == "is_small") >= 2, "the allocation's and the release's small tests");
+        Assert.True(branches.Any(x => x.Groups[2].Value == "found" && !medium.Contains(x.Value, StringComparison.Ordinal)), "the allocation's cache test");
+        Assert.True(branches.Any(static x => x.Groups[2].Value == "has_room"), "the release's cache test");
         Assert.All(branches, x =>
         {
             var profile = Regex.Match(x.Groups[3].Value, @"!prof !(\d+)");
@@ -137,31 +140,34 @@ public class HeapRuntimeTest
         });
     }
 
-    // IMPL 21.4.3 as amended (PLAN G1311): the run path is two noinline routines, so at O2 the inlined allocation and release sites keep
-    // the small path only. A small and a large block's program through the product's O2: both routines stay defined and are called from
-    // another definition, the spare's globals appear in them alone, the pages' release (the inlined platform routine) is called in the
-    // return routine alone, and every other page request is a region's 1 MiB (the allocation's region path). Without noinline both fold
-    // into every site.
+    // DECISIONS T-M44 as kept by T-M72: the paths that reach the layer are the allocator's noinline routines, so at O2 the inlined
+    // allocation sites and the release keep the cached path only. A small, a medium and a large block's program through the product's O2:
+    // the refill, the spill, the medium and large allocation and the other release stay defined and are called from another definition,
+    // the spare run's global appears in the large routines alone, and no definition outside the allocator's own routines maps or releases
+    // pages. The release is noinline too, so __kimi_free inlines at its sites and is no longer defined. Fail-before: folded into
+    // __kimi_free, the release made it too costly to inline at O2 (cost 260 against 225), so every release site called __kimi_free.
     [Fact]
-    public void TheRunPathStaysOutOfLineAtO2()
+    public void ThePathsToTheLayerStayOutOfLineAtO2()
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        const string Source = "let small = Raw.allocate<u8>(48)\nlet large = Raw.allocate<u8>(307200)\nunsafe => Raw.release(small)\nunsafe => Raw.release(large)";
-        const string Take = "__kimi_heap_take_run";
-        const string Return = "__kimi_heap_return_run";
+        const string Source = "let small = Raw.allocate<u8>(48)\nlet medium = Raw.allocate<u8>(4000)\nlet large = Raw.allocate<u8>(307200)\n" +
+            "unsafe => Raw.release(small)\nunsafe => Raw.release(medium)\nunsafe => Raw.release(large)";
+        string[] routines = ["__kimi_heap_refill", "__kimi_heap_spill", "__kimi_heap_medium_allocate", "__kimi_heap_large_allocate", "__kimi_heap_other_release"];
         var definitions = Definitions(Optimized(Source));
-        foreach (var routine in (string[])[Take, Return])
+        foreach (var routine in routines)
         {
             Assert.Contains(routine, definitions.Keys);
             Assert.Contains(definitions, x => x.Key != routine && x.Value.Contains("@" + routine + "(", StringComparison.Ordinal));
         }
 
-        Assert.All(definitions.Where(static x => x.Key is not (Take or Return)), static x => Assert.DoesNotContain("@__kimi_heap_spare", x.Value, StringComparison.Ordinal));
-        Assert.Contains("@VirtualFree(", definitions[Return], StringComparison.Ordinal);
-        Assert.All(definitions.Where(static x => x.Key != Return), static x => Assert.DoesNotContain("@VirtualFree(", x.Value, StringComparison.Ordinal));
-        var requests = definitions.Where(static x => x.Key != Take).SelectMany(static x => x.Value.Split('\n')).Where(static x => x.Contains("@VirtualAlloc(", StringComparison.Ordinal)).ToArray();
-        Assert.NotEmpty(requests);
-        Assert.All(requests, static x => Assert.Contains("i64 1048576,", x, StringComparison.Ordinal));
+        Assert.All(
+            definitions.Where(static x => x.Key is not ("__kimi_heap_large_allocate" or "__kimi_heap_other_release")),
+            static x => Assert.DoesNotContain("@__kimi_heap_spare_run", x.Value, StringComparison.Ordinal));
+        Assert.All(
+            definitions.Where(static x => !x.Key.StartsWith("__kimi_heap_", StringComparison.Ordinal) || x.Key is "__kimi_heap_allocate" or "__kimi_heap_release"),
+            static x => Assert.DoesNotMatch(@"@Virtual(Alloc|Free)\(", x.Value));
+        Assert.DoesNotContain("__kimi_free", definitions.Keys);
+        Assert.Contains("__kimi_heap_release", definitions.Keys);
     }
 
     // A program's module after the product's O2 (Tatara's optimize, as NativeBuild calls it).
