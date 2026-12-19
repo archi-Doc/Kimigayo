@@ -145,6 +145,7 @@ public sealed partial class Binding
     // query, so a region's OccurrenceOf walk and its case passes run once per root and position. positionReads is kept until RS-4b (the
     // owner's O-752 (A)): removed once a nested body's table holds during its enclosing body's binding.
     private readonly Dictionary<BoundOrigin, RegionPosition> regionPositions = new(ReferenceEqualityComparer.Instance);
+    private BoundType? publishedType;
     private readonly Dictionary<(BoundOrigin, OriginVariance, BorrowPattern, bool), (BoundOrigin? Value, bool Exact, bool Differs)> positionReads = new();
 
     // PositionValue's Read: the weakest cases, each with its value once read; one range per Read, read by index and removed, as valueAtoms' ranges are; reused.
@@ -1172,29 +1173,39 @@ public sealed partial class Binding
                 else if (RegionIn(entry.Origin, body))
                 {
                     into[i] = default;
-                    var at = borrows | entry.Condition;
-                    if (!read.Add(entry) || (!this.ReadsVarPath(entry.Origin, this.Region(entry.Origin)) && this.ReadEntries(entry.Origin, entry.Condition, borrows, into)))
+                    if (!read.Add(entry))
                     {
                         continue;
                     }
 
-                    into.RemoveRange(from, into.Count - from);
-                    var (value, _, lowers) = this.Table.Request(entry.Origin, CaseSet(at, BorrowPattern.None));
-                    if (lowers && value is not null)
+                    var cases = CaseSet(borrows | entry.Condition, BorrowPattern.None);
+                    if (i == start && this.Table.Request(entry.Origin, cases) is (var value, _, true)
+                        && (value is not null || this.HasLowerEnds(entry.Origin, borrows) || this.Table.At(entry.Origin, CaseSet(BorrowPattern.All, BorrowPattern.None)) is not null))
                     {
-                        into.Add(new(value, entry.Condition));
+                        into[i] = new(value ?? entry.Origin, entry.Condition);
+                        if (value is not null)
+                        {
+                            into.Add(into[i]);
+                            into[i] = default;
+                        }
+
+                        continue;
                     }
-                    else if (lowers && (this.HasLowerEnds(entry.Origin, at) || this.Table.At(entry.Origin, CaseSet(BorrowPattern.All, BorrowPattern.None)) is not null))
+
+                    if (this.PositionOf(this.publishedType!, entry.Origin).Every.At is OriginVariance.Contravariant or OriginVariance.Invariant
+                        && this.ValueAt(entry.Origin, cases, OriginVariance.Contravariant, body) is { } taken)
                     {
-                        into[i] = entry;
+                        into.Add(new(taken, BorrowPattern.None));
                     }
-                    else
+
+                    if (this.Region(entry.Origin) is not { Published.IsEmpty: false } || !this.ReadEntries(entry.Origin, BorrowPattern.None, borrows, into))
                     {
                         this.BoundAtoms(entry.Origin, this.RegionBody(entry.Origin), into);
-                        for (var k = from; k < into.Count; k++)
-                        {
-                            into[k] = new(into[k].Origin, into[k].Condition | entry.Condition);
-                        }
+                    }
+
+                    for (var k = from; k < into.Count; k++)
+                    {
+                        into[k] = new(into[k].Origin, into[k].Condition | entry.Condition);
                     }
                 }
             }

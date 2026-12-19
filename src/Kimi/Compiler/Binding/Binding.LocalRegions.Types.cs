@@ -369,6 +369,7 @@ public sealed partial class Binding
         var query = this.rewrittenParts.Begin(this.storageVersion);
         this.regionPositions.Clear(); // positions and their reads are the root's (PositionOf, PositionValue)
         this.positionReads.Clear();
+        this.publishedType = type;
         try
         {
             return this.ResolveLocalResultOrigins(type, type, body, query);
