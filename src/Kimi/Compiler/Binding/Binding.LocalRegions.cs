@@ -582,10 +582,15 @@ public sealed partial class Binding
             return (meet, false, false);
         }
 
-        // Each weakest case's value and whether it is one above that case, a case with no value read at the cases above it (Above); then
-        // the value each other one equals in its own case.
+        // Each weakest case's value, where it is the value in every case that has the position; then the one that each other one equals in its
+        // own case. A failed input decides the position, whose image rests on that record (SPEC 23.1.2).
         (BoundOrigin? Value, bool Exact, bool Differs) Read()
         {
+            if (ValueIn(null) is { } failed && this.Rests(failed))
+            {
+                return (failed, false, false);
+            }
+
             var (reads, start, held) = (this.positionCases, this.positionCases.Count, this.limitedRead);
             try
             {
@@ -594,48 +599,29 @@ public sealed partial class Binding
                     reads.Add((every ? BorrowPattern.None : rest.Lowest, null));
                 }
 
-                var (differs, valued) = (false, false);
                 for (var k = start; k < reads.Count; k++)
                 {
                     this.limitedRead = null;
-                    var (value, one) = Weakest(reads[k].Case);
-                    var above = value is null && Above(reads[k].Case, start);
-                    if (this.limitedRead is not null)
+                    var value = ValueIn(CaseSet(reads[k].Case, BorrowPattern.None));
+                    if (value is null && this.limitedRead is null && !Valued(start))
                     {
-                        return (ValueIn(null), false, true); // a weakest case whose value has no end the position can name (ValueAt)
+                        return (null, false, count == 1 && position.At == OriginVariance.Invariant && this.LowerWithoutCandidate(origin, reads[k].Case, body));
                     }
 
-                    if (above)
+                    if (value is null || this.limitedRead is not null || !OneAbove(reads[k].Case, value))
                     {
-                        continue;
-                    }
-
-                    if (value is null || one is null)
-                    {
-                        return (ValueIn(null), false, value is null && count == 1 && position.At == OriginVariance.Invariant && this.LowerWithoutCandidate(origin, reads[k].Case, body));
+                        return (null, false, true);
                     }
 
                     reads[k] = (reads[k].Case, value);
-                    (differs, valued) = (differs || one is false, true);
                 }
 
-                if (differs || !valued)
-                {
-                    return (ValueIn(null), false, differs);
-                }
-
-                var unresolved = false;
                 for (var i = start; i < reads.Count; i++)
                 {
-                    var all = reads[i].Value is not null;
+                    var all = true;
                     for (var j = start; all && j < reads.Count; j++)
                     {
-                        if (reads[j].Value is { } other)
-                        {
-                            var same = this.SameAt(reads[i].Value!, other, Binder(), reads[j].Case);
-                            unresolved |= same is null;
-                            all = !unresolved && same is true;
-                        }
+                        all = this.SameAt(reads[i].Value!, reads[j].Value!, Binder(), reads[j].Case) is true;
                     }
 
                     if (all)
@@ -644,7 +630,7 @@ public sealed partial class Binding
                     }
                 }
 
-                return (ValueIn(null), false, !unresolved);
+                return (null, false, true);
             }
             finally
             {
@@ -653,22 +639,28 @@ public sealed partial class Binding
             }
         }
 
-        // A case with no value: the cases above it where the entries of each region part with no value there appear (AboveCases), added
-        // to Read's range from `start`. A part with a value there adds none, a lower row or one reading a lower row in turn included, so
-        // a meet with such a part is read per case (no program known: an Exact value is SPEC's in every case, a Differs O-656 (A)'s
-        // limit; DECISIONS R7-M280). False where a valueless part's row, or a region read in turn, reads its lower bounds, which keeps
-        // dev's reading.
-        bool Above(BorrowPattern borrows, int start)
+        // Whether some admitted case that has the position, one above a weakest case of Read's range from `start`, gives it a value.
+        bool Valued(int start)
         {
-            for (var i = 0; i < count; i++)
+            var (pattern, mask) = (BorrowPattern.None, this.EveryBorrow(Binder()));
+            if (!mask.WithinCaseBound)
             {
-                if (RegionIn(Part(i), body) && this.ValueAt(Part(i), borrows, position.At, body) is null && !this.AboveCases(Part(i), borrows, body, this.positionCases, start))
-                {
-                    return false;
-                }
+                return true; // the definition failed CheckCaseBound
             }
 
-            return true;
+            do
+            {
+                for (var i = start; i < this.positionCases.Count; i++)
+                {
+                    if (this.positionCases[i].Case.PresentIn(pattern) && ValueIn(CaseSet(pattern, BorrowPattern.All)) is not null)
+                    {
+                        return true;
+                    }
+                }
+            }
+            while (!(pattern = pattern.Next(mask)).IsNone);
+
+            return false;
         }
 
         BoundOrigin Part(int i) => origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
@@ -683,30 +675,26 @@ public sealed partial class Binding
         // operands (OriginPosition.CommonMeet) and meets that one again at each call, so the meet's value over the body's Origins
         // gives each slot SPEC's value (At; tw-c3-leak); no premise of the body names it, so SameIn and OneValueAbove read alike with
         // it or without it, and MeetAt reads only their flags.
-        BoundOrigin? ValueIn(BorrowPattern? borrows)
+        BoundOrigin? ValueIn((BorrowPattern Fixed, BorrowPattern Free)? cases)
         {
-            var image = new PartValueImage(this, body, borrows, position.At);
+            var image = new PartValueImage(this, body, cases, position.At);
             var value = this.MeetImage(origin, ref image, out var none);
             return none ? null : value;
         }
 
-        // The value at an occurrence's weakest case, the case whose borrows are `borrows` (ValueIn), and whether it is the value in every
-        // case containing that one: each region part's entries absent there outlive it (OneValueAbove; null, a comparison that would read
-        // an unresolved region, outweighs a false).
-        (BoundOrigin? Value, bool? One) Weakest(BorrowPattern borrows)
+        // Whether `value`, the value in the case whose borrows are `borrows`, is the value in every case containing that one: each region
+        // part's entries absent there outlive it (OneValueAbove).
+        bool OneAbove(BorrowPattern borrows, BoundOrigin value)
         {
-            if (ValueIn(borrows) is not { } value)
+            for (var i = 0; i < count; i++)
             {
-                return (null, null);
+                if (RegionIn(Part(i), body) && this.OneValueAbove(Part(i), borrows, value, body) is not true)
+                {
+                    return false;
+                }
             }
 
-            bool? one = true;
-            for (var i = 0; i < count && one is not null; i++)
-            {
-                one = !RegionIn(Part(i), body) ? one : this.OneValueAbove(Part(i), borrows, value, body) is { } above ? one & above : null;
-            }
-
-            return (value, one);
+            return true;
         }
 
         bool NoAnswer()
@@ -1045,20 +1033,21 @@ public sealed partial class Binding
         public BoundOrigin? Of(BoundOrigin atom) => binding.CarriedRead(atom);
     }
 
-    private readonly struct ValueAtImage(Binding binding, BorrowPattern borrows, OriginVariance at, ExecutableBody body) : IOriginImage
+    // SPEC 15.3.6: an operand without a candidate stays that region in the meet, as the bound was recorded.
+    private readonly struct ValueAtImage(Binding binding, (BorrowPattern Fixed, BorrowPattern Free) cases, OriginVariance at, ExecutableBody body) : IOriginImage
     {
-        public BoundOrigin? Of(BoundOrigin atom) => binding.ValueAt(atom, borrows, at, body);
+        public BoundOrigin? Of(BoundOrigin atom) => binding.ValueAt(atom, cases, at, body) ?? atom;
     }
 
     // PositionValue's ValueIn of a part: a region part's value (case-free where `borrows` is null: its sources' meet where it publishes
     // them, else its table's case-free value; else ValueAt in the case whose borrows are `borrows`), null where it has none; a fixed part
     // itself, `static` where the body's view does not class it in a case (the meet's unit, DECISIONS R7-M265).
-    private readonly struct PartValueImage(Binding binding, ExecutableBody body, BorrowPattern? borrows, OriginVariance at) : IOriginImage
+    private readonly struct PartValueImage(Binding binding, ExecutableBody body, (BorrowPattern Fixed, BorrowPattern Free)? cases, OriginVariance at) : IOriginImage
     {
         public BoundOrigin? Of(BoundOrigin atom)
-            => !RegionIn(atom, body) ? borrows is null || binding.ClassedIn(atom, body) ? atom : BoundOrigin.Static
-                : borrows is { } cases ? binding.ValueAt(atom, cases, at, body)
-                : binding.PublishesSources(atom) ? binding.SourcesValue(atom, BorrowPattern.All)
+            => !RegionIn(atom, body) ? cases is null || binding.ClassedIn(atom, body) ? atom : BoundOrigin.Static
+                : binding.FixedWithNoCandidate(atom) || (cases is null && binding.PublishesSources(atom)) ? binding.SourcesValue(atom, cases?.Fixed ?? BorrowPattern.All)
+                : cases is { } set ? binding.ValueAt(atom, set, at, body)
                 : binding.Table.CaseFreeValue(atom);
     }
 
@@ -1074,16 +1063,25 @@ public sealed partial class Binding
     // so no atom is mapped here: PositionValue's ValueIn reads a meet operand the view does not class); null where a region has no value
     // there. A value names no region whose value names it back, at any case, so the reads end. LongerRead reads a region fixed in
     // the body at its longer end, as a contravariant position does.
-    private BoundOrigin? ValueAt(BoundOrigin origin, BorrowPattern borrows, OriginVariance at, ExecutableBody body)
+    private BoundOrigin? ValueAt(BoundOrigin origin, (BorrowPattern Fixed, BorrowPattern Free) cases, OriginVariance at, ExecutableBody body)
     {
         if (origin.Kind == OriginKind.Intersection)
         {
-            var image = new ValueAtImage(this, borrows, at, body);
-            var value = this.MeetImage(origin, ref image, out var none);
-            return none ? null : value;
+            var image = new ValueAtImage(this, cases, at, body);
+            var value = this.MeetImage(origin, ref image, out _);
+            for (var i = 0; i < Math.Max(value.Operands.Count, 1); i++)
+            {
+                var atom = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
+                if (!RegionIn(atom, body) || this.FixedWithNoCandidate(atom))
+                {
+                    return value;
+                }
+            }
+
+            return null; // no operand has a candidate
         }
 
-        if (!RegionIn(origin, body))
+        if (!RegionIn(origin, body) || this.FixedWithNoCandidate(origin))
         {
             return origin;
         }
@@ -1091,19 +1089,18 @@ public sealed partial class Binding
         BoundOrigin? read;
         if (this.SourcesAreValue(origin))
         {
-            read = this.SourcesValue(origin, borrows);
+            read = this.SourcesValue(origin, cases.Fixed);
         }
         else
         {
-            // PositionValue's equality read covers the case's up-set; `top`: it has no case above this one (every pair binder a borrow).
-            var top = this.EveryBorrow(origin.Binder!).Less(borrows).IsNone;
-            var table = this.Table;
-            var (one, every, lowers) = table.Request(origin, CaseSet(borrows, BorrowPattern.None));
+            // PositionValue's equality read covers the set; `top`: its least case is its one case (every pair binder a borrow or fixed as none).
+            var top = (cases.Free & this.EveryBorrow(origin.Binder!)).IsNone;
+            var (one, every, _) = this.Table.Request(origin, cases);
             read = ReferenceEquals(one, every) || (at == OriginVariance.Contravariant && top) ? every : null;
-            this.limitedRead ??= (one is null ? lowers && !top && table.At(origin, CaseSet(BorrowPattern.All, BorrowPattern.None)) is not null : read is null) ? origin : null;
+            this.limitedRead ??= one is not null && read is null ? origin : null;
         }
 
-        return read is null ? null : this.ValueAt(read, borrows, at, body);
+        return read is null ? null : this.ValueAt(read, cases, at, body);
     }
 
     // SPEC 15.8.2, 15.3.6, 8.15.2 (the owner's O-726 (A); DECISIONS R7-M303): the Origin that a covariant position whose weakest case has the
@@ -1179,6 +1176,11 @@ public sealed partial class Binding
     // `every`); a published value is one entry. The solver is pure (PLAN G74), so the entries read stay as they are.
     private bool? OneValueAbove(BoundOrigin origin, BorrowPattern borrows, BoundOrigin value, ExecutableBody body)
     {
+        if (this.EveryBorrow(origin.Binder!).Less(borrows).IsNone)
+        {
+            return true; // no case above this one
+        }
+
         var entries = this.valueAtoms;
         var start = entries.Count;
         try
@@ -1285,58 +1287,18 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 15.6.5, 8.15.2 (DECISIONS R7-M280; PLAN G1801 (3)): PositionValue's cases above the one whose borrows are `borrows`,
-    // where `origin`, a region of `body`, has no value: `borrows` joined to the Condition of each entry read in turn (EntriesInTurn) that
-    // is absent there, added to `cases` from `start` once each. With no value in a case the region is an inferred region with no
-    // candidate there (15.3.6: never replaced by `static`), so a published slot requires nothing of it in that case (15.6.5: a chain with
-    // an inferred region at one end is not Refuted); its requirement lies in the cases where its entries give it a value: `b` where s is
-    // ref (tw-na-c-v), `b` and `d` where only s or only t is (i3-na2). Each added case holds one more Condition, so the cases end. False
-    // where `origin`'s row, or a region read in turn, reads its lower bounds (dev's reading; PLAN G1801 (4)).
-    private bool AboveCases(BoundOrigin origin, BorrowPattern borrows, ExecutableBody body, List<(BorrowPattern Case, BoundOrigin? Value)> cases, int start)
-    {
-        var (entries, first) = (this.valueAtoms, this.valueAtoms.Count);
-        try
-        {
-            if (this.EntriesInTurn(origin, borrows, body, entries) is not true)
-            {
-                return false;
-            }
-
-            for (var i = first; i < entries.Count; i++)
-            {
-                var at = borrows | entries[i].Condition;
-                var listed = at == borrows;
-                for (var k = start; !listed && k < cases.Count; k++)
-                {
-                    listed = cases[k].Case == at;
-                }
-
-                if (!listed)
-                {
-                    cases.Add((at, null));
-                }
-            }
-
-            return true;
-        }
-        finally
-        {
-            entries.RemoveRange(first, entries.Count - first);
-        }
-    }
-
     // The entries of `origin`, a region of a body, appended to `into` under `condition` joined to each one's: a call's open region's
     // sources (LocalRegionSources), a region variable's upper entries (CandidateEntries); false for a row reading its lower bounds.
     private bool ReadEntries(BoundOrigin origin, BorrowPattern condition, BorrowPattern borrows, List<RegionEntry> into)
     {
         var start = into.Count;
-        if (this.SourcesAreValue(origin))
+        if (this.PublishesSources(origin))
         {
             into.AddRange(this.ValueSources(origin));
         }
         else
         {
-            var floor = this.Table.Floor(origin, borrows);
+            var floor = this.Table.Floor(origin, borrows | condition);
             into.AddRange(floor.Entries);
             if (floor.Reading != OriginVariance.Covariant)
             {

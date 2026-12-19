@@ -712,7 +712,7 @@ public sealed partial class Binding
 
             var limited = this.limitedRead;
             this.limitedRead = null;
-            var value = this.ValueAt(origin, borrows, OriginVariance.Contravariant, origin.Body);
+            var value = this.ValueAt(origin, CaseSet(borrows, BorrowPattern.None), OriginVariance.Contravariant, origin.Body);
             value = this.limitedRead is null ? value : null;
             this.limitedRead = limited;
             return value ?? origin;

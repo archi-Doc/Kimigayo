@@ -453,7 +453,7 @@ public sealed partial class Binding
 
             if (place.CommonMeet is { } common && this.PositionValue(common, place.Position.Every, body) is ({ } exact, true, _))
             {
-                return exact;
+                return reading.OperandAt(exact, place.Position.Every);
             }
 
             return OneOrigin(region, place.Position) is { } one ? reading.With(named, region, one) : this.RegionLimit(region);
@@ -476,7 +476,7 @@ public sealed partial class Binding
         BoundOrigin? OneOrigin(BoundOrigin region, RegionPosition place)
         {
             var fold = reading.Resolve(region);
-            if (this.Rests(fold) || Serves(fold) is not false)
+            if (this.Rests(fold) || Serves(fold))
             {
                 return fold;
             }
@@ -507,12 +507,12 @@ public sealed partial class Binding
 
             return null;
 
-            BoundOrigin? Decides(BoundOrigin? x) => x is null ? null : Serves(x) switch { false => null, true => x, _ => fold };
+            BoundOrigin? Decides(BoundOrigin? x) => x is not null && Serves(x) ? x : null;
 
-            bool? Serves(BoundOrigin x)
+            bool Serves(BoundOrigin x)
             {
                 var serves = Exact(region, place) is { } own ? Same(x, region, own, place) : !this.PositionValue(region, place, body).Differs;
-                for (var meet = place.Meets; serves is not false && meet is not null; meet = meet.Next)
+                for (var meet = place.Meets; serves && meet is not null; meet = meet.Next)
                 {
                     if (Exact(meet.Meet, meet.Position) is { } value)
                     {
@@ -525,19 +525,19 @@ public sealed partial class Binding
 
             BoundOrigin? Exact(BoundOrigin key, RegionPosition group) => this.PositionValue(key, group, body) is ({ } value, true, _) ? value : null;
 
-            // Whether `key` with `x` for the region is `value` at each weakest case of its group (SameAt's three values joined).
-            bool? Same(BoundOrigin x, BoundOrigin key, BoundOrigin value, RegionPosition group)
+            // Whether `key` with `x` for the region is `value` at each weakest case of its group.
+            bool Same(BoundOrigin x, BoundOrigin key, BoundOrigin value, RegionPosition group)
             {
                 var (binders, zero) = this.WeakestCases(group.Pairs, body);
                 var same = zero ? In(BorrowPattern.None) : true;
-                for (var rest = binders; same is not false && !rest.IsNone; rest = rest.Less(rest.Lowest))
+                for (var rest = binders; same && !rest.IsNone; rest = rest.Less(rest.Lowest))
                 {
                     same &= In(rest.Lowest);
                 }
 
                 return same;
 
-                bool? In(BorrowPattern borrows) => KeyAt(key, x, borrows, group.At) is { } image ? this.SameAt(image, value, region.Binder!, borrows) : null;
+                bool In(BorrowPattern borrows) => KeyAt(key, x, borrows, group.At) is { } image && this.SameAt(image, value, region.Binder!, borrows) is true;
             }
 
             // `key` with `x` for the region in the case whose borrows are `borrows`, each other operand read in turn there (ValueAt, as an
@@ -609,16 +609,16 @@ public sealed partial class Binding
             var operand = position.At == OriginVariance.Unused && position.Meets is not null;
             for (var meet = position.Meets; meet is not null; meet = meet.Next)
             {
-                var (limit, judged) = this.MeetAt(origin, meet);
-                if (limit is not null)
+                var (_, exact, differs) = binding.PositionValue(meet.Meet, meet.Position, body);
+                if (differs && binding.PositionValue(origin, meet.Position, body).Differs)
                 {
-                    return limit;
+                    return binding.RegionLimit(origin);
                 }
 
-                operand |= !judged;
+                operand |= !exact;
             }
 
-            return operand ? this.OperandAt(origin, position.Every) : this.ResolveAt(origin, position);
+            return this.OperandAt(origin, operand ? position.Every : position);
         }
 
         // `origin`, an operand of a meet (a region Resolve reads as one, MeetAt's limits aside, or a region's value), read for a region at
@@ -632,8 +632,13 @@ public sealed partial class Binding
                 return binding.MeetImage(origin, ref image, out _);
             }
 
-            return !RegionIn(origin, body) || binding.PositionValue(origin, position, body).Value is not { } value ? origin
-                : this.OperandAt(value, position);
+            if (!RegionIn(origin, body))
+            {
+                return origin;
+            }
+
+            var (value, _, differs) = binding.PositionValue(origin, position, body);
+            return differs ? binding.RegionLimit(origin) : value is null ? origin : this.OperandAt(value, position);
         }
 
         // `origin`, a region `meet` names as an operand: the meet is those slots' Origin, judged case by case at its own occurrences
@@ -653,22 +658,12 @@ public sealed partial class Binding
         // answer) is not, and a region in one reads as an operand at every occurrence (OperandAt over Every, dev's reading), since its one
         // published Origin also serves that meet: its whole group's exact value would be its value there in cases its whole occurrences
         // never read (tw-m-covx).
-        private (BoundOrigin? Limit, bool Judged) MeetAt(BoundOrigin origin, MeetPosition meet)
-        {
-            var (_, exact, differs) = binding.PositionValue(meet.Meet, meet.Position, body);
-            return (differs && binding.PositionValue(origin, meet.Position, body).Differs ? binding.RegionLimit(origin) : null, exact || differs);
-        }
 
         // `origin`, a region of the body that is a slot's whole Origin, read at `position`: its value there, or the located limit where its
         // values provably differ (PositionValue's Differs, RegionLimit; DECISIONS R7-M251), so the limit is at the region whose own read
         // differs; an Exact value as it is (read in turn already, PositionValue's ValueAt; DECISIONS R7-M265), a region variable's dev
         // reading as operands (OperandAt: dev's case-free value can name a region whose values the slot never reads, recheck-r4 C1), and
         // a call's open region's sources' meet as it is (dev's in-turn reading).
-        private BoundOrigin ResolveAt(BoundOrigin origin, RegionPosition position)
-        {
-            var (value, exact, differs) = binding.PositionValue(origin, position, body);
-            return differs ? binding.RegionLimit(origin) : value is null ? origin : exact ? value : this.OperandAt(value, position);
-        }
     }
 
     private readonly struct WithOneImage(LocalResultReading reading, BoundOrigin region, BoundOrigin one) : IOriginImage
@@ -690,7 +685,7 @@ public sealed partial class Binding
     // none where one has no value there.
     private readonly struct KeyImage(Binding binding, BoundOrigin region, BoundOrigin x, BorrowPattern borrows, OriginVariance at, ExecutableBody body) : IOriginImage
     {
-        public BoundOrigin? Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? x : binding.ValueAt(atom, borrows, at, body);
+        public BoundOrigin? Of(BoundOrigin atom) => ReferenceEquals(atom, region) ? x : binding.ValueAt(atom, CaseSet(borrows, BorrowPattern.None), at, body);
     }
 
     // LocalBorrowType's opening of `owner`'s Type: a `let` local opens each distinct part once (Query, its rewrittenParts query; 0 for a
