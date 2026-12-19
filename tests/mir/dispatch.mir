@@ -46,14 +46,18 @@ fn area @28
   _0: i32 return @31
   _1: objref/Square arg self @29
   _2: i32 temp @33
-  _3: objref/Shape temp @35
+  _3: objref/Square temp @35
+  _4: objref/Shape temp @35
   bb0:
       StorageLive(_2) @33
       StorageLive(_3) @35
-    * _3 = &(*_1).base1: objref/Shape @35
-      _2 = area(move _3) -> bb1 @33
+    * _3 = &(*_1): objref/Square @35
+      StorageLive(_4) @35
+      _4 = move _3 as objref/Shape (Upcast) proven @35
+      _2 = area(move _4) -> bb1 @33
   bb1:
       _0 = Mul(move _2, copy (*_1).base1.0) @32
+      StorageDead(_4) @35
       StorageDead(_3) @35
       StorageDead(_2) @33
       StorageDead(_1) @29

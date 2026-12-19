@@ -84,7 +84,7 @@ internal sealed partial class MirBuilder
                 // for Origins (MirTypes.Agree; no identity premise, BU-72), Binding's name for the by-case Reborrow (its met slot), as
                 // Reborrowed types a stored `uniq`'s; else of the stored Type, as a Copy-only plan or a consumer without one takes it.
                 var named = expected is not null && MirTypes.Agree(compilation.Types, expected, type) ? expected : type;
-                if (this.ByCase(place, named, input) is not { } formed)
+                if (this.ByCase(place, named, input, node) is not { } formed)
                 {
                     return MirOperand.Copy(place);
                 }
@@ -117,7 +117,7 @@ internal sealed partial class MirBuilder
         }
 
         var reference = expected ?? this.Reference(adaptation == HirAdaptation.ExclusiveBorrow ? SemanticsKind.Uniq : SemanticsKind.Ref, place);
-        return this.Temporary(reference, this.Ref(place, reference, input), node, into);
+        return this.Temporary(reference, this.Ref(place, reference, input, node), node, into);
     }
 
     // SPEC 15.1.5, 15.6.3 (DECISIONS BU-27): a stored exclusive reference Reborrowed in its own mode, of the Type its consumer expects,
@@ -139,13 +139,13 @@ internal sealed partial class MirBuilder
             return MirOperand.Move(temp);
         }
 
-        return this.Temporary(expected, this.Ref(place, expected, input), node, into);
+        return this.Temporary(expected, this.Ref(place, expected, input, node), node, into);
     }
 
     // SPEC 8.14, 15.1.5: the rvalue a Place's acquisition by its pair layer's case forms where its Type decides the case: a PairAcquire
     // marked with the Reborrow its exclusive case makes (A3 E13 (4)) where the Type keeps a binder of the body, else a Reborrow of a Type
     // that is exclusive; none where the acquisition Copies the Place. Acquire and a default's copy (Inline) take it.
-    private MirRvalue? ByCase(MirPlace place, BoundType? type, bool input)
+    private MirRvalue? ByCase(MirPlace place, BoundType? type, bool input, Koto node)
     {
         if (MirCases.Binder(this.body, type) is var binder and >= 0)
         {
@@ -153,13 +153,30 @@ internal sealed partial class MirBuilder
                 MirRvalue.Acquire(this.body.AddOperand(MirOperand.PairAcquire(binder, place)), input ? MirRefKind.TwoPhaseUniq : MirRefKind.Uniq);
         }
 
-        return MirTypes.IsExclusive(type) ? this.Ref(place, type, input) : null;
+        return MirTypes.IsExclusive(type) ? this.Ref(place, type, input, node) : null;
     }
 
     // SPEC 13.5.6, 5.4: a reference of a Type to a Place, the one rule of every borrow: of the Place it lends (Lent), in its Type's mode
     // (MirTypes.RefKind; an exclusive reservation, a call's input or an update's destination, is two-phase); none of an Opaque temp.
-    private MirRvalue Ref(MirPlace place, BoundType? reference, bool input)
-        => this.Unlent(place, reference) ?? MirRvalue.Ref(MirTypes.RefKind(reference, input), this.Lent(place, reference), reference);
+    // SPEC 3.4.2, 6.4.5 (DECISIONS R7-M<g2617>): an object borrow lends the object, whichever view of it the reference is. A base view is the
+    // borrow of the whole payload, upcast (SPEC 13.6.1), so its Loan covers the derived Fields that the view's holder reaches.
+    private MirRvalue Ref(MirPlace place, BoundType? reference, bool input, Koto node)
+    {
+        if (this.Unlent(place, reference) is { } derived)
+        {
+            return derived;
+        }
+
+        var lent = this.Lent(place, reference, out var depth);
+        if (depth == 0 || !reference!.IsObjectBorrow)
+        {
+            return MirRvalue.Ref(MirTypes.RefKind(reference, input), this.Base(lent, depth), reference);
+        }
+
+        var whole = compilation.Types.Reference(reference.Semantics, this.body.TypeOf(lent)!, reference.Origin);
+        var borrowed = this.Temporary(whole, this.Ref(lent, whole, input, node), node);
+        return MirRvalue.Cast(MirCastKind.Upcast, this.body.AddOperand(borrowed), reference) with { Proven = true };
+    }
 
     // SPEC 23.1.2, 3.6 (DECISIONS R4-M149): an Opaque temp is no storage, so an rvalue of a Type that would lend a Place in one (a Ref, a
     // pair-case acquisition, a case adaptation, a view's Storage) is its consumer's derived value instead (DerivedValue); null for a Place
@@ -167,11 +184,12 @@ internal sealed partial class MirBuilder
     private MirRvalue? Unlent(MirPlace place, BoundType? type) => this.opaqueTemps.Contains(place.Root) ? this.DerivedValue(place, type) : null;
 
     // SPEC 13.5.6, 6.2.2: the Place a reference of a Type to a Place lends: the Place's layer whose Type is the reference's referent (an
-    // object borrow's payload, a reborrow's referent) or its base that is (a base view), as the body's premises make it (MirTypes.Agrees).
-    private MirPlace Lent(MirPlace place, BoundType? reference)
+    // object borrow's payload, a reborrow's referent), or the layer with a base that is (a base view; depth, its Base steps, else 0), as
+    // the body's premises make it (MirTypes.Agrees).
+    private MirPlace Lent(MirPlace place, BoundType? reference, out int depth)
     {
         var referent = reference?.Components is [var target] ? target : null;
-        var depth = 0;
+        depth = 0;
         place = referent is null ? place : this.FollowTo(place, referent);
         for (var layer = this.body.TypeOf(place); referent is not null && layer is not null && !MirTypes.Agrees(compilation.Types, this.body, referent, layer);
             layer = AdtDef.Base(compilation.Types, layer))
@@ -179,8 +197,12 @@ internal sealed partial class MirBuilder
             depth = AdtDef.Base(compilation.Types, layer) is null ? 0 : depth + 1;
         }
 
-        return depth == 0 ? place : this.body.Project(compilation.Types, place, MirProjectionKind.Base, depth);
+        return place;
     }
+
+    // The base of a struct Place `depth` Base steps up, itself at none.
+    private MirPlace Base(MirPlace place, int depth)
+        => depth == 0 ? place : this.body.Project(compilation.Types, place, MirProjectionKind.Base, depth);
 
     // An rvalue in a new temp of its Type, or in the place given where that has its Type, moved.
     private MirOperand Temporary(BoundType? type, in MirRvalue rvalue, Koto node, MirPlace? into = null)
@@ -196,7 +218,7 @@ internal sealed partial class MirBuilder
     {
         var view = this.Reference(semantics, place);
         var temp = this.Temp(view, node);
-        this.Set(temp, this.Ref(place, view, input: true), node);
+        this.Set(temp, this.Ref(place, view, input: true, node), node);
         return MirOperand.Move(temp);
     }
 
