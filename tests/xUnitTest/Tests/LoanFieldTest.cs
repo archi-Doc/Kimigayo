@@ -217,6 +217,21 @@ public class LoanFieldTest
         Assert.Empty(DiagnosticCorpus.Check(source + "inspect(r)\n    " + later + "\n").Diagnostics);
     }
 
+    // SPEC 15.6.4 (DECISIONS R7-M453, PLAN G2411, G2649): an abstract Type's own Origins are fixed outside the body that sees it abstract, so what a
+    // Closure's call gives of that Type carries no Loan on the local that the Closure captured by borrow, by either name of its value, the carrier or
+    // the owned atom. A result that states an Origin still does (SPEC's ownedCapture, the last row). Fail-first: the first four rows.
+    [Theory]
+    [InlineData("func g<K, F>(f: F, z: ref/i32, q: (K) -> i32) -> i32\n    F is Gv<K>\n    let c = func [f@ref] (e: ref/i32) -> K => f.give(e)\n    return q(c(z))\n", false)]
+    [InlineData("func g<K, F>(f: F, z: ref/i32, q: (K) -> i32) -> i32\n    K is Owned\n    F is Gv<K>\n    let c = func [f@ref] (e: ref/i32) -> K => f.give(e)\n    return q(c(z))\n", false)]
+    [InlineData("func g<K, F>(xs: ref/Array<i32>, f: F, q: (K) -> i32) -> i32\n    F is Gv<K>\n    let c = func [f@ref] (e: ref/i32) -> K => f.give(e)\n    var t = 0\n    for x in xs => t += q(c(x))\n    return t\n", false)]
+    [InlineData("func ho<K, F>(h: ref/(ref/F during a), e: ref/i32) -> K\n    F is Gv<K>\n    return h@follow.give(e)\nfunc g<K, F>(f: F, z: ref/i32, q: (K) -> i32) -> i32\n    F is Gv<K>\n    let r = f@ref\n    return q(ho(r@ref, z))\n", false)]
+    [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is Owned\n    let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", true)]
+    public void AnAbstractTypesOwnValueBringsNoChain(string function, bool conflicts)
+    {
+        var diagnostics = DiagnosticCorpus.Check("contract Gv<K>\n    func give(self: ref/Self, e: ref/i32) -> K\n" + function + "public func main() => ()\n").Diagnostics;
+        Assert.Equal(conflicts ? [nameof(DiagnosticCode.ComparisonLoanConflict_Kd)] : [], diagnostics.Select(x => x.Code));
+    }
+
     // The price of that rule (PLAN G2649): a valid program. `b` holds what the requirement reads three layers down and never the borrow of the local between,
     // but a record has one kind for a chain of reads, and it includes the first; so pointing that local elsewhere is refused while b lives.
     [Fact]
