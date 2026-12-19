@@ -2075,7 +2075,10 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 (the owner's O-725 (a): "a region that its declaration makes equal to a `var` local's region stays that region, an inferred
     // one"): the `var` region of `body` that the case variable at `set`, with a `let` slot in a close, is bounded by both ways there, whose
-    // value the variable has: its other bounds do not choose another, they are that region's (HandBounds); null with none. Once per set.
+    // value the variable has: its other bounds do not choose another, they are that region's (HandBounds); null with none. Each bound is read as
+    // every reader of one reads it (ReadTarget), so a slot that closed before as such a region's equal names that region, and one that waits in
+    // the same close reads as its own case variable's (the clause of a later slot is recorded on that slot alone: RecordBound). It ends: a
+    // set being read has none (Equal, set first). Once per set.
     private BoundOrigin? VarEqual(int set, Koto? body)
     {
         if (this.caseSets[set].Equal is { Read: true } known)
@@ -2084,14 +2087,16 @@ public sealed partial class Binding
         }
 
         var (borrows, slot, equal) = (this.caseSets[set].Borrows, false, default(BoundOrigin));
+        this.caseSets[set] = this.caseSets[set] with { Equal = (null, true) };
         for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
         {
             slot |= !VarRegion(this.caseSets[k].Member);
             foreach (var bound in this.Region(this.caseSets[k].Member)!.Parents)
             {
-                if (equal is null && bound.Condition.PresentIn(borrows) && this.OwnVarRegion(bound.Origin, body) && !this.DeclaredInput(bound.Origin) && Outlived(bound.Origin))
+                if (equal is null && bound.Condition.PresentIn(borrows) && Read(bound.Origin) is var read &&
+                    this.OwnVarRegion(read, body) && !this.DeclaredInput(read) && Outlived(read))
                 {
-                    equal = bound.Origin;
+                    equal = read;
                 }
             }
         }
@@ -2100,6 +2105,9 @@ public sealed partial class Binding
         this.caseSets[set] = this.caseSets[set] with { Equal = (equal, true) };
         return equal;
 
+        BoundOrigin Read(BoundOrigin origin)
+            => this.ReadTarget(origin, body, borrows) is var read && this.Waiting(read) && !VarRegion(read) ? this.VarEqual(this.CaseSet(read, this.regionVariables[read], body, borrows), body) ?? read : read;
+
         // Whether a member of the set is recorded to outlive `region` there.
         bool Outlived(BoundOrigin region)
         {
@@ -2107,7 +2115,7 @@ public sealed partial class Binding
             {
                 foreach (var target in this.Region(this.caseSets[k].Member)!.Targets)
                 {
-                    if (ReferenceEquals(target.Origin, region) && target.Condition.PresentIn(borrows))
+                    if (target.Condition.PresentIn(borrows) && ReferenceEquals(Read(target.Origin), region))
                     {
                         return true;
                     }
