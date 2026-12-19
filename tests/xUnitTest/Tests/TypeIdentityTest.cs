@@ -261,4 +261,24 @@ public partial class TypeIdentityTest
         var c = MinimalEmissionTest.Analyze(Pair + "let p = Pair<i32, i64>.init(1, 2)\nlet r = p.pick()");
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.NoApplicableOverload_Kd);
     }
+
+    // SPEC 8.2.3 Refuted, 8.10, 8.3.2: a known difference of heads refutes an identity, and a constructed Type that is no function refutes
+    // Callable, whatever Origins, unbound Type arguments or quantifiers the Types hold; a difference of Origins or of an unbound
+    // argument alone is Unknown (fail-before: UnprovenConstraint_Kd in each valid row).
+    [Theory]
+    [InlineData("ref/i64 during static", "func g(x: ref/i32 during a) -> i32 => no(x)", true)]
+    [InlineData("ref/i32 during static", "func g(x: ref/i32 during a) -> i32 => no(x)", false)]
+    [InlineData("Array<ref/i32 during static>", "func g(x: Option<ref/i32 during a>) -> i32 => no(x)", true)]
+    [InlineData("Option<ref/i32 during static>", "func g(x: Option<ref/i32 during a>) -> i32 => no(x)", false)]
+    [InlineData("(ref/i32) -> i64", "func g(x: (ref/i32) -> i32) -> i32 => no(x@move)", true)]
+    [InlineData("Array<i32>", "func g<V>(x: Option<V>) -> i32 => no(x@move)", true)]
+    [InlineData("Option<i32>", "func g<V>(x: Option<V>) -> i32 => no(x@move)", false)]
+    [InlineData("Callable<(i32) -> i32>", "func g<V>(x: Option<V>) -> i32 => no(x@move)", true)]
+    [InlineData("Callable<(i64) -> i64>", "func g(x: (i32, (ref/i32) -> i32)) -> i32 => no(x@move)", true)]
+    [InlineData("Callable<(i32) -> i32>", "func g<V>(x: V) -> i32 => no(x@move)", false)]
+    public void AKnownDifferenceOfHeadsRefutesWhateverTheTypesHold(string required, string caller, bool refuted)
+    {
+        var c = MinimalEmissionTest.Analyze($"func no<T>(v: T) -> i32\n    T is not {required}\n    return 3\n{caller}\npublic func main() => ()\n");
+        Assert.Equal(refuted ? [] : [DiagnosticCode.UnprovenConstraint_Kd], c.Binding.Issues.Select(static x => x.Code));
+    }
 }

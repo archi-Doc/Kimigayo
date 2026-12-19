@@ -47,6 +47,25 @@ public class VirtualConditionalDispatchTest(ITestOutputHelper output)
         Assert.Empty(ir.ToString());
     }
 
+    // SPEC 8.2.3, 15.2.3, 8.3.2: an unproven relation of Origins is Unknown, so no call proves the negation of a premise over one, and an
+    // instance, which reads its Origins as static, makes no slot's entry null that a call may reach (TyCtxt.Applies); heads that differ
+    // do prove it, whatever the Origins.
+    [Theory]
+    [InlineData("T is not Owned", false)]
+    [InlineData("T is not ref/i32 during static", false)]
+    [InlineData("T is not ref/i64 during static", true)]
+    public void ANegatedPremiseOverAnOriginIsNeverProvenAtACall(string premise, bool proven)
+    {
+        var c = MinimalEmissionTest.Analyze("open struct Sv<T>\n    public init() => ()\n    public virtual func put(self: objref/Self, v: T) -> i32\n" +
+            $"        {premise}\n        return 3\npublic func main()\n    var y: i32 = 5\n    let m = Sv<ref/i32>.init()@obj\n    let r = m.put(y@ref)\n");
+        Assert.Equal(proven ? [] : [DiagnosticCode.UnprovenConstraint_Kd], c.Binding.Issues.Select(static x => x.Code));
+        if (proven)
+        {
+            using var ir = new StringWriter();
+            Assert.True(c.Generate(ir), MinimalEmissionTest.Describe(c));
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

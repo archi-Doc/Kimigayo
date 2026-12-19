@@ -100,6 +100,14 @@ public sealed partial class Binding
     private static ConstraintProof PremiseJoin(bool premise, ConstraintProof proof)
         => !premise || proof == ConstraintProof.Error ? proof : proof == ConstraintProof.Refuted ? ConstraintProof.Error : CombineProof(ConstraintProof.Proven, proof, false);
 
+    // SPEC 8.3.3 (an instance repeats no judgment), 6.4.3, 8.8.2: the one reading of a condition in an instance, a Type with no abstract part
+    // read after the judgment that proved its use: only a structure that refutes it selects nothing; it holds otherwise. What is
+    // left Unknown there is a relation of Origins that the instance does not name (a Function Type's quantifier that the key drops, an
+    // Origin of the function around a Closure, DECISIONS R4-M159), which the use proved. It never chooses: a condition is
+    // positive (8.8.1) and tells no two conformances or paths of a Type apart (8.9.1, 8.9.2). Readers: the path of a requirement's witness
+    // (WitnessPath) and the existence of a virtual slot (VirtualApplicability).
+    private static ConstraintProof InstanceProof(ConstraintProof proof) => proof == ConstraintProof.Unknown ? ConstraintProof.Proven : proof;
+
     // SPEC 8.3.2's connectives (the owner's O-711 (A); DECISIONS R7-M286, Q13 rule W): an Error operand rests on a failure reported
     // elsewhere and is a wildcard, so in a conjunction a Refuted or Unknown operand fails under every repair of it and decides (its own
     // record stays, SPEC 23.1.2); beside a Proven operand, and in a disjunction (a repair could prove it), Error absorbs. The cost (O-711):
@@ -261,6 +269,13 @@ public sealed partial class Binding
 
             if (this.DependentType(subject) || this.DependentType(required))
             {
+                // SPEC 8.2.3 (Refuted), 8.3.2: a known difference refutes, whatever inputs the Types name. An Origin is never one here, a
+                // quantified one included, so both sides are erased, as the Callable arm's are.
+                if (this.IdentityRefuted(this.types.Erase(subject), this.types.Erase(required), scope, out read))
+                {
+                    return ConstraintProof.Refuted;
+                }
+
                 // G1406-11 C-a (SPEC 8.3.3): a Limited reading is refused; an erroneous class reads its error instead (IdentityProven),
                 // and its answer reads no table (IdentityRead, G1406-60).
                 this.ReadIdentityLimit(null, scope, read);
@@ -284,9 +299,9 @@ public sealed partial class Binding
             var signature = this.ClosureSignature(subject) ?? this.FunctionItemSignature(subject) ?? (subject.Kind == BoundTypeKind.Function ? subject : null);
             if (signature is null)
             {
-                if (!this.DependentType(subject))
+                if (!subject.IsAbstract)
                 {
-                    return ConstraintProof.Refuted;
+                    return ConstraintProof.Refuted; // SPEC 8.10: a constructed Type of another head is no callable, whatever it holds.
                 }
 
                 // G1406-65 12a (i) (SPEC 8.3.3): the judge's own Unknown reads the subject's reading, the one MemberOf formed above (a memo

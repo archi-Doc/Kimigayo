@@ -807,6 +807,8 @@ public class ConditionalConformanceBindingTest
     [Theory]
     [InlineData("T is Copy", "T is Owned")]
     [InlineData("T is i32", "T is string")]
+    [InlineData("T is (ref/i32) -> i32", "T is (ref/i32 during static) -> i32")] // What an instance's key does not tell apart (SPEC 8.10, 8.9.1 step 4).
+    [InlineData("T is Callable<(ref/i32) -> i32>", "T is ref/i32 during static")]
     public void DuplicateDirectDeclarationsAreRejectedRegardlessOfConditions(string a, string b)
     {
         var c = CompilationTestHelper.ParseSuccess($"contract C\nstruct S<T>\n    Self is C when {a}\n    Self is C when {b}");

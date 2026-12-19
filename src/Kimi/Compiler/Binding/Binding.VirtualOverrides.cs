@@ -185,17 +185,22 @@ public sealed partial class Binding
         return (this.IsRunning || this.Result != default) && this.virtualOverrides.TryGetValue(function, out result);
     }
 
-    // Closed descriptor bindings use the public premises, without assuming those premises from the body scope. The declaring Type is at static
-    // Origins (TyCtxt.Applies), and so are the original's own, which each call binds: the premises decide here whether the slot exists.
+    // SPEC 6.4.3: whether a slot exists for its declaring instance. Closed descriptor bindings use the public premises, without assuming those
+    // premises from the body scope: only where they are Refuted does it not exist (InstanceProof; each call proves them, its own Origins
+    // included); Unknown for an open declaring Type.
     internal ConstraintProof VirtualApplicability(VirtualSlot slot, QuerySite site)
     {
+        if (slot.DeclaringType.ContainsParameter)
+        {
+            return ConstraintProof.Unknown;
+        }
+
         var original = slot.Original;
         var scope = this.ModuleScope(original);
-        var substitution = SubstitutionOf(original, slot.DeclaringType, [], default, this.types.Statics(CallOriginCount(original)), this.types.Statics(InputOriginCount(original)));
-        return CombineProof(
-            this.CheckConstraints(original.TypeConstraints, substitution, scope, site),
+        return InstanceProof(CombineProof(
+            this.CheckConstraints(original.TypeConstraints, SubstitutionOf(original, slot.DeclaringType, [], default), scope, site),
             this.ProveMemberConditions(HirTables.Symbol(original)!, slot.DeclaringType, scope, site),
-            true);
+            true));
     }
 
     // Called by the common call-plan setter (CallPlan.Set) on the Binding its writer passes, including instantiated calls and Function Item

@@ -91,16 +91,40 @@ public sealed partial class Binding
     private BoundType? ConformanceWitness(BindingSymbol requirement, BoundType self, BindingSymbol contract, BindingScope scope, QuerySite site, out BoundWitness witness)
     {
         witness = default;
-        return this.ResolveConformance(self, contract, scope, site, out var path) == ConstraintProof.Proven && path is { IsVerified: true } &&
-            path.WitnessMap.TryGetValue(new(requirement, contract), out witness) && witness.Function is { ObjectCompatibility: ConstraintProof.Proven } function
+        return this.WitnessPath(self, contract, scope, site) is { } path && path.WitnessMap.TryGetValue(new(requirement, contract), out witness) && witness.Function is { ObjectCompatibility: ConstraintProof.Proven } function
             ? this.StoredType(function.DeclaringType, self) : null;
+    }
+
+    // SPEC 8.3.3, 8.6.1, 8.8.2: the verified path whose mapping a requirement runs on a Self that is not abstract. The Type and the reference
+    // select the conformance (SelectConformance), never its conditions: the call's check proved them, so on a Self with no abstract part
+    // they are read as in an instance (InstanceProof); on one with an abstract part the definition's premises prove them here, since a
+    // conformance that only a premise states has no known mapping (8.2.3, 8.11.3). Several paths of one conformance that may meet agree on
+    // its mapping (8.9.2, VerifyConformanceAgreement), so the first stands for them.
+    private BoundConformancePath? WitnessPath(BoundType self, BindingSymbol contract, BindingScope scope, QuerySite site)
+    {
+        if (this.SelectConformance(self, contract, scope, site, out _) is not { Invalid: false } identity)
+        {
+            return null;
+        }
+
+        var paths = this.impls.PathsOf(identity);
+        for (var i = 0; i < paths.Count; i++)
+        {
+            if (this.VerifyConformance(paths[i]) == ConstraintProof.Proven && this.PathEvidence(paths[i], self, scope, site) is var condition &&
+                (self.HasAbstractPart ? condition : InstanceProof(condition)) == ConstraintProof.Proven)
+            {
+                return paths[i];
+            }
+        }
+
+        return null;
     }
 
     // SPEC 11.9.2: the verified operation a conformance maps a Property requirement's accessor to, and the instance of the Type that
     // implements it. A standard witness is a member of the conforming Type itself, so only an accessor call can be inherited (OCC-X as above).
     private RequirementWitness PropertyRequirementWitness(BoundAccessor requirement, BoundType self, BindingSymbol? contract, BindingScope scope, QuerySite site)
     {
-        if (contract is null || this.ResolveConformance(self, contract, scope, site, out var path) != ConstraintProof.Proven || path is not { IsVerified: true } ||
+        if (contract is null || this.WitnessPath(self, contract, scope, site) is not { } path ||
             !path.PropertyWitnessMap.TryGetValue((new(requirement.Property.Symbol, contract), requirement.Kind), out var witness))
         {
             return default;

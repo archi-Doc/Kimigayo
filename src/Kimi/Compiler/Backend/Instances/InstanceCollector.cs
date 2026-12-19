@@ -67,8 +67,9 @@
 // operand and environment, Agrees' signature under a witness's substitution whose Self the call's composition made, Bodyless's intrinsic
 // row's Type argument, a part of the Item Type its site made).
 // Instance (SPEC 8.3.3): every Type and substitution the collector reads is at static Origins (TyCtxt.AtStatic), a body's own before a
-// representative applies, so every instance and representative is, and a question on one (a witness, a projection's binding, a slot's
-// premise) asks no relation of Origins: the definition's check or the use proved those, over regions no instance knows.
+// representative applies, so every instance and representative is, and what selects by Origins (a Contract reference, a projection's path)
+// selects as the use did. A condition that stays Unknown on one (a witness's, a slot's premise) holds: the definition's check or the use
+// proved it, over regions no instance knows (Binding.InstanceProof).
 // Admission (K 4.6, X19): a new key is admitted once; its representative is the first composed substitution or Type (KD3). A request of a
 // definition generic in its context whose substitution does not carry the instance it instantiates in
 // (CarriesInstance, the instance of its chain, TyCtxt.Chain, DECISIONS R7-M153: a Closure no instance closed, in its own identity: a

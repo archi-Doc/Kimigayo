@@ -23,11 +23,12 @@ namespace Kimi.Compiler;
 // fold from its Opened bound); no operand list out; no copy of the shortcut outside this owner.
 //
 // The static instance (AtStatic) is this map over a Type: the instance at which every Origin is `static` but the per-call ones that a
-// Function Type quantifies (StaticImage), each other part kept, a raw layer's owning mark too (TyCtxt.Rebuild). It is a well-formed instance
-// wherever the given one is, since every relation of Origins holds at it, and it proves what any other instance of the same parts does: a
-// judgment over an Origin is Proven or Unknown, never Refuted (SPEC 8.2.3, 15.2.3). So it answers for every instance that differs in Origins
-// alone (the instance collector's representative, SPEC 8.3.3: an instance proves nothing again). Memoized by the Type, like the interning.
-// Never an instance key, which TyCtxt.Erase gives, and never read by a check of a body, whose relations are the question there.
+// Function Type quantifies (StaticImage), each other part kept, a raw layer's owning mark too (TyCtxt.Rebuild). What selects by Origins, a
+// Contract reference's arguments, a projection's path head and a layout, reads at it as at every instance that differs in Origins alone, so it
+// stands for them (the instance collector's representative, SPEC 8.3.3). A condition it leaves Unknown was proved at the use (Binding.InstanceProof):
+// it does not reach an Origin of the function around a Closure that the Closure's signature names, no part of its Type (DECISIONS R4-M159).
+// Memoized by the Type, like the interning. Never an instance key, which TyCtxt.Erase gives, and never read by a check of a body, whose
+// relations are the question there.
 public sealed partial class Binding
 {
     private readonly Dictionary<BoundType, BoundType> staticTypes = new();

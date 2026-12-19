@@ -1312,11 +1312,87 @@ public sealed partial class InstanceCollectorTest
         "func layout(e: ref/Ky {u}, s: ref/(ref/i32 during t) during w)\n    origin u.c == t\n    origin u.d == w\n    use(e, s)\npublic func main() => ()\n",
         "Fn use [Ky]",
         "Fn eat [ref/ref/i32]")]
+    [InlineData(
+        "contract Shw\n    func sh(self: ref/Self) -> i32\nstruct Bc<T>\n    public init() => ()\n    Self is Shw when T is Owned\n        public func sh(self: ref/Self) -> i32 => 8\n" +
+        "group Gq\n    public func via<X>(x: X) -> i32\n        X is Shw\n        return x.sh()\nopen struct Sv<F>\n    public init() => ()\n    public virtual func put(self: objref/Self, f: ref/F) -> i32\n" +
+        "        F is Owned\n        return Gq.via(Bc<F>.init())\nfunc nw<F>(f: ref/F) -> obj/Sv<F> => Sv<F>.init()@obj\nfunc k(p: ref/i32 during a)\n" +
+        "    let c = func [] (x: Option<ref/i32 during a>) -> i32 => 2\n    let m = nw(c@ref)\npublic func main()\n    var y: i32 = 5\n    k(y@ref)\n",
+        "Fn put [Sv<closure (Option<ref/i32>) -> i32>]",
+        "Fn via [Bc<closure (Option<ref/i32>) -> i32>]")]
+    [InlineData(
+        "struct Cnt\n    Self is Iterator\n    var n: i32\n    public init() => self.n = 0\n    public func next(self: uniq/Self) -> Option<i32> => .None\n" +
+        "struct Map<I, F, R>\n    Self is Iterator when I is Iterator, F is Callable<(I.(Iterator).Item) -> R>\n        associate Iterator.Item is R\n" +
+        "        public func next(self: uniq/Self) -> Option<R>\n            match self.it.next()\n                .Some(let e) => return .Some((self.f)(e@move))\n" +
+        "                .None => return .None\n    var it: I\n    let f: F\n    let r: Option<R>\n    public init(it: I, f: F, r: Option<R>)\n        self.it = it@move\n" +
+        "        self.f = f@move\n        self.r = r@move\nfunc count<I>(it: uniq/I)\n    I is Iterator\n    let e = it.next()\nfunc k(p: ref/i32 during a)\n" +
+        "    let n: Option<ref/i32 during a> = .None\n    var m = Map.init(Cnt.init(), func [p] (x: i32) -> ref/i32 during a => p, n@move)\n    count(m@uniq)\n" +
+        "public func main()\n    let y: i32 = 5\n    k(y@ref)\n",
+        "Fn count [Map<Cnt, closure (i32) -> ref/i32, ref/i32>]",
+        "Fn next [Map<Cnt, closure (i32) -> ref/i32, ref/i32>]")]
     public void AnInstancesConformanceIsTheUsesWhateverItsOrigins(string source, string item, string target)
     {
         var (program, set) = Collect(source);
         Assert.Empty(program.Records(MirRecordClass.Collection));
         Assert.Contains(target, Targets(program, set, item));
+    }
+
+    // SPEC 8.3.3, 8.8.2, 8.10: a condition that the use proved selects the conformance in its instance, which proves nothing again: where the
+    // Closure's signature names an Origin of the function around it, which no argument of its Type holds (DECISIONS R4-M159), in the
+    // result, written or inferred, at any depth, as an input, under a Constraint of the Type, in a generic function, a nested Closure and a `uniq`
+    // call; through a property; nested in another conformance's condition; and for a conformance that a derived Type inherits.
+    [Theory]
+    [InlineData("<(i32) -> R>", "ref/i32 during a", "let c = func [p] (x: i32) -> ref/i32 during a => p")]
+    [InlineData("<(i32) -> R>", "ref/i32 during a", "let c = func [p] (x: i32) => p")]
+    [InlineData("<(i32) -> R>", "Option<ref/i32 during a>", "let c = func [p] (x: i32) -> Option<ref/i32 during a> => .Some(p)")]
+    [InlineData("<(i32) -> R>", "(ref/i32 during a, i32)", "let c = func [p] (x: i32) -> (ref/i32 during a, i32) => (p, x)")]
+    [InlineData("<(R) -> R>", "ref/i32 during a", "let c = func [] (x: ref/i32 during a) -> ref/i32 during a => x")]
+    [InlineData("<uniq, (i32) -> R>", "ref/i32 during a", "var q: i32 = 0\n    let c = func [p, var q] (x: i32) -> ref/i32 during a\n        q += 1\n        return p")]
+    public void AConditionThatTheUseProvedSelectsInItsInstance(string required, string result, string closure)
+    {
+        var run = "        public func run(self: ref/Self) -> i32 => 6\n";
+        var when = $"    Self is Run when F is Callable{required}\n";
+        (string Source, string Runs)[] forms =
+        [
+            (Source(when + run), "Fn run"),
+            (Source($"    F is Callable{required}\n    Self is Run\n" + run[4..]), "Fn run"),
+            (Source(when + "        public computed count: i32\n            get() -> i32 => 6\n", contract: "property count: i32 has get", call: "x.count"), "Getter count.Get"),
+            (Source(when.Replace("Run", "Mark", StringComparison.Ordinal), "Ou.init({0})", "contract Mark\nstruct Ou<X>\n    public let x: X\n    public init(x: X) => self.x = x@move\n    Self is Run when X is Mark\n" + run), "Fn run"),
+            (Source(when + run, "Dv.init(c@move, n@move)", "struct Dv<F, R> : Fx<F, R>\n    public init(f: F, k: Option<R>): base(f@move, k@move) => ()\n"), "Fn run"),
+        ];
+        foreach (var (source, runs) in forms)
+        {
+            foreach (var kept in new[] { source, source.Replace("func k(p: ref/i32", "func k<T>(p: ref/T", StringComparison.Ordinal).Replace("ref/i32 during a", "ref/T during a", StringComparison.Ordinal) })
+            {
+                var (program, set) = Collect(kept);
+                Assert.Empty(program.Records(MirRecordClass.Collection));
+                Assert.Contains(set.Items.ToArray().Select(x => Label(program, x)), x => x.StartsWith(runs, StringComparison.Ordinal));
+            }
+        }
+
+        string Source(string members, string made = "{0}", string more = "", string contract = "func run(self: ref/Self) -> i32", string call = "x.run()")
+            => $"contract Run\n    {contract}\nopen struct Fx<F, R>\n    public var f: F\n    public let k: Option<R>\n    public init(f: F, k: Option<R>)\n" +
+                $"        self.f = f@move\n        self.k = k@move\n{members}{more}func go<X>(x: ref/X) -> i32\n    X is Run\n    return {call}\n" +
+                $"func k(p: ref/i32 during a) -> i32\n    {closure}\n    let n: Option<{result}> = .None\n" +
+                $"    let m = {string.Format(null, made, "Fx.init(c@move, n@move)")}\n    return go(m@ref)\npublic func main()\n    let y: i32 = 5\n    let r = k(y@ref)\n";
+    }
+
+    // SPEC 8.10, 8.3.3, 6.4.3: two instances that differ by a Function Type's quantifier alone have one key, and the first formed, of either,
+    // represents both: the slot exists and its body's conformance is selected, since the premise that the first does not prove is never
+    // Refuted by what the key does not keep (fail-before: InternalInvariant_Kd in the slot's body, in both orders). A specialization is
+    // selected by the key (8.13.3), for both alike.
+    [Theory]
+    [InlineData("(ref/i32 during static) -> i32", "(ref/i32) -> i32")]
+    [InlineData("(ref/i32) -> i32", "(ref/i32 during static) -> i32")]
+    public void AnInstanceOfAQuantifierAloneIsItsKeys(string first, string second)
+    {
+        var (program, set) = Collect("contract Shw\n    func sh(self: ref/Self) -> i32\nstruct Bc<T>\n    public init() => ()\n" +
+            "    Self is Shw when T is Callable<(ref/i32) -> i32>\n        public func sh(self: ref/Self) -> i32 => 8\ngroup Gq\n    public func via<X>(x: X) -> i32\n        X is Shw\n        return x.sh()\n" +
+            "open struct Sv<F>\n    public init() => ()\n    public virtual func put(self: objref/Self) -> i32\n        F is Callable<(ref/i32) -> i32>\n" +
+            "        return Gq.via(Bc<F>.init())\nfunc dd<T>() -> i32 => 1\nspecialize func dd<(ref/i32) -> i32>() -> i32 => 2\nfunc gg<T>() -> i32 => dd<T>()\n" +
+            $"public func main()\n    let m = Sv<{first}>.init()@obj\n    let n = Sv<{second}>.init()@obj\n    let r = gg<{first}>() + gg<{second}>()\n");
+        Assert.Empty(program.Records(MirRecordClass.Collection));
+        Assert.Contains("Fn sh [Bc<(ref/i32) -> i32>]", Targets(program, set, "Fn via [Bc<(ref/i32) -> i32>]"));
+        Assert.Equal(["Fn dd"], Targets(program, set, "Fn gg [(ref/i32) -> i32]"));
     }
 
     // SPEC 23.1.2, 23.1.1 (DECISIONS BU-38): a part Binding rejected is a dependent, never a limit. A program whose instance, composed

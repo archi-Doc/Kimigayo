@@ -19,8 +19,10 @@
 // Invariants: true exactly when the definition or a declaration enclosing it on its scope chain has a Type, Semantics or length slot, even an
 // unused one (SPEC 6.1.3). A specialization declares no slot (SPEC 8.13.1), so one in a generic container, and every declaration nested in
 // it, is generic in the container's slots, its instance key holding the container's arguments (SPEC 8.13.3). Origin slots never count.
-// AtStatic: the instance of a Type or a substitution at static Origins (Binding.AtStatic), on which an instance's questions are asked; a
-// Function Type keeps the Origins it quantifies there, which Erase does not, so Erase alone is a key and Erase(AtStatic(T)) is Erase(T).
+// AtStatic: the instance of a Type or a substitution at static Origins (Binding.AtStatic), on which an instance's questions are asked.
+// Two maps, since each keeps what the other must drop: Erase is the key, so it drops a Function Type's quantifier and a raw layer's mark,
+// which tell no layout or body apart; AtStatic is the Type that a question reads, so it keeps both, which are parts of the Type's identity
+// (SPEC 8.10, 5.2). Erase(AtStatic(T)) is Erase(T).
 // Must not: decide by syntax what a declaration's schema publishes, write any state other than its memos and the interning, or prove
 // anything on an erased value (a proof reads a Function Type's quantifier). A held closure's context holds its Type's instance with its
 // Origins (HeldContext, O-560 (a)); its key is that context erased.
@@ -164,18 +166,6 @@ internal sealed partial class TyCtxt
     // a substitution.
     internal Subst? Erase(Subst subst) => this.Instantiates(subst.Target) ? this.EraseBindings(subst) : null;
 
-    // Count static Origins, from one array that only grows.
-    internal ReadOnlySpan<BoundOrigin> Statics(int count)
-    {
-        if (this.statics.Length < count)
-        {
-            this.statics = new BoundOrigin[Math.Max(count, this.statics.Length * 2)];
-            Array.Fill(this.statics, BoundOrigin.Static);
-        }
-
-        return this.statics.AsSpan(0, count);
-    }
-
     // Whether a Type's own Origin erases: a reference's or a Slice's, written or inferred, or any written one.
     private static bool HasOwnOrigin(BoundType type) => type.Origin is not null || type.Kind == BoundTypeKind.Slice ||
         (type.Kind == BoundTypeKind.Semantics && type.Semantics is SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq);
@@ -254,6 +244,18 @@ internal sealed partial class TyCtxt
         }
 
         return erased;
+    }
+
+    // Count static Origins, from one array that only grows.
+    private ReadOnlySpan<BoundOrigin> Statics(int count)
+    {
+        if (this.statics.Length < count)
+        {
+            this.statics = new BoundOrigin[Math.Max(count, this.statics.Length * 2)];
+            Array.Fill(this.statics, BoundOrigin.Static);
+        }
+
+        return this.statics.AsSpan(0, count);
     }
 }
 
