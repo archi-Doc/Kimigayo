@@ -96,7 +96,7 @@ public class ImplementationResultOriginTest(ITestOutputHelper output)
     [InlineData("a layer dropped under the input's own, valid", Pair + "x: ref/(s/i32 during b), z: ref/i32 during b" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 => z", null)]
     [InlineData("the result restated by the input", Pair + "x: s/(ref/i32 during c) during b, z: ref/i32 during b" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32 during x => x", "UnprovenOriginContract_Kd")]
     [InlineData("a claimed relation", Pair + "x: s/(ref/i32 during c) during b, z: ref/i32 during b" + AtOwner + "x: ref/i32, z: ref/i32) -> ref/i32\n        origin x outlives z\n        return z", "UnprovenOriginContract_Kd")]
-    [InlineData("a specialization", Special + "x", "UnprovenOriginRelation_Kd")]
+    [InlineData("a specialization", Special + "x", "Unsupported_Kd UnprovenOriginRelation_Kd")] // The limit: its retention bound at the original's abstract layer (R7-M448), a check of its own.
     [InlineData("a specialization, valid", Special + "z", null)]
     [InlineData("two tied names", TiedOverride + " => y", "UnprovenOriginRelation_Kd")]
     [InlineData("two tied names, the slot", TiedOverride + " => x.b", "UnprovenOriginRelation_Kd")]
@@ -118,7 +118,7 @@ public class ImplementationResultOriginTest(ITestOutputHelper output)
     public void AnImplementationKeepsEachOriginOfTheOriginalApart(string name, string source, string? expected)
     {
         var c = MinimalEmissionTest.Analyze(source + "\npublic func main() => ()");
-        Assert.True((expected is null ? [] : new[] { expected }).SequenceEqual(CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code)), name + ": " + MinimalEmissionTest.Describe(c));
+        Assert.True((expected?.Split(' ') ?? []).SequenceEqual(CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code)), name + ": " + MinimalEmissionTest.Describe(c));
     }
 
     private const string Give = "contract Give<X>\n    func give(self: ref/Self) -> X\nopen struct K<T>\n    public init() => ()\n    public virtual func m(self: objref/Self, k: ref/T, z: ref/i32 during c, y: ref/i32 during d) -> Option<ref/i32 during ";
