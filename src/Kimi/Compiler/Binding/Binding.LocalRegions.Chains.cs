@@ -165,6 +165,20 @@ public sealed partial class Binding
         }
     }
 
+    // Whether `origin`, or an operand of it, is followed in `body` (FollowedIn).
+    private static bool NamesFollowed(BoundOrigin origin, ExecutableBody body)
+    {
+        for (var i = 0; i < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); i++)
+        {
+            if (FollowedIn(origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin, body))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Whether `origin`, or an operand of it, is a region of `body`, whose value a comparison reads in turn.
     private static bool NamesBodyRegion(BoundOrigin origin, ExecutableBody body)
     {
@@ -1065,7 +1079,8 @@ public sealed partial class Binding
     // SPEC 15.6.5 ("as one Origin, the regions it names read in turn"): `origin`, a meet that `region` outlives, with each operand followed in the
     // body as its value in the case (OperandAt), at every level, so that no region with a candidate is left in it. Each Origin is read once, so
     // the reading ends whatever the values name; one without a value, or that its value names, stays, and `origin` itself where no operand has
-    // one (R7-M447: an unchanged meet forms none).
+    // one (R7-M447: an unchanged meet forms none). A value none of whose operands is followed is met whole, not operand by operand: n ends over
+    // one `var` cycle read its value, a meet of n Origins, n times (PLAN G2208).
     private BoundOrigin OperandsAt(BoundOrigin origin, BoundOrigin region, BorrowPattern borrows)
     {
         var (scratch, meet, changed) = (this.RentRegionScratch(), BoundOrigin.Static, false);
@@ -1083,7 +1098,14 @@ public sealed partial class Binding
                     }
 
                     changed = true;
-                    AddAtoms(work, value);
+                    if (NamesFollowed(value, region.Body))
+                    {
+                        AddAtoms(work, value);
+                    }
+                    else
+                    {
+                        meet = this.Meet(meet, value);
+                    }
                 }
                 else if (changed)
                 {
