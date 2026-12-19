@@ -1241,10 +1241,6 @@ public sealed partial class Binding
         // Whether an occurrence exists in the case whose borrows are `borrows`: some binder of it is a borrow there.
         internal bool In(BorrowPattern borrows) => this.Zero || !(this.Binders & borrows).IsNone;
 
-        // The borrows that every case having an occurrence has, so what is present there is present in each: the one binder's where one alone is
-        // a weakest case, else none.
-        internal BorrowPattern Common => this.Zero || !this.Binders.Less(this.Binders.Lowest).IsNone ? BorrowPattern.None : this.Binders;
-
         internal PositionCases Join(PositionCases other) => new(this.Binders | other.Binders, this.Zero || other.Zero);
     }
 
