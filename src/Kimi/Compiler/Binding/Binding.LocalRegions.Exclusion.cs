@@ -334,7 +334,7 @@ public sealed partial class Binding
     // list's variable leaves out (TakesNoPart); there a region that stands is met by its own row as an operand alone, and read as a start.
     private void Expand(ReachWalk walk, int node, (BoundOrigin Origin, bool Below, ReachCase At) met, bool start, ExecutableBody body)
     {
-        var (row, owner) = (this.Region(met.Origin), this.RegionBody(met.Origin));
+        var row = this.Region(met.Origin);
         this.OriginProofMetrics?.CandidateStep();
         if (row is null)
         {
@@ -346,28 +346,34 @@ public sealed partial class Binding
             (position != OriginVariance.Covariant && (row.Row != default || RegionVariable(met.Origin)) && !this.Bounded(met.Origin, body, met.At.Borrows))));
         for (var i = start || !lowers ? 0 : row.Parents.Count; i < row.Parents.Count + (lowers ? row.BelowCount : 0); i++)
         {
-            var upper = i < row.Parents.Count;
-            var (bound, condition) = upper ? (row.Parents[i].Origin, row.Parents[i].Condition) : (row.Below(i - row.Parents.Count).Origin, row.Below(i - row.Parents.Count).Condition);
-            if (!condition.PresentIn(met.At.Borrows))
-            {
-                continue;
-            }
+            this.ExpandBound(walk, node, met, row, i, start, body);
+        }
+    }
 
-            var read = this.ReadTarget(bound, owner, met.At.Borrows);
-            if (read.Kind != OriginKind.Intersection)
-            {
-                this.Meets(walk, node, read, !upper && !start, met.At, body);
-            }
-            else if (!upper)
-            {
-                var counts = ReferenceEquals(walk, this.exclusionBelow) && !this.TakesNoPart(read, this.exclusionFormer!, body);
-                this.MeetsChoices(walk, node, read, counts ? met.At with { Stands = true } : met.At, body);
-            }
+    // One bound of `row`, `met`'s, for Expand: the `i`-th of its upper bounds, then of its lower ones.
+    private void ExpandBound(ReachWalk walk, int node, (BoundOrigin Origin, bool Below, ReachCase At) met, LocalRegion row, int i, bool start, ExecutableBody body)
+    {
+        var upper = i < row.Parents.Count;
+        var bound = upper ? row.Parents[i].Entry : row.Below(i - row.Parents.Count);
+        if (!bound.Condition.PresentIn(met.At.Borrows))
+        {
+            return;
+        }
 
-            for (var k = 0; upper && k < read.Operands.Count; k++)
-            {
-                this.Meets(walk, node, read.Operands[k], false, met.At, body);
-            }
+        var read = this.ReadTarget(bound.Origin, this.RegionBody(met.Origin), met.At.Borrows);
+        if (read.Kind != OriginKind.Intersection)
+        {
+            this.Meets(walk, node, read, !upper && !start, met.At, body);
+        }
+        else if (!upper)
+        {
+            var counts = ReferenceEquals(walk, this.exclusionBelow) && !this.TakesNoPart(read, this.exclusionFormer!, body);
+            this.MeetsChoices(walk, node, read, counts ? met.At with { Stands = true } : met.At, body);
+        }
+
+        for (var k = 0; upper && k < read.Operands.Count; k++)
+        {
+            this.Meets(walk, node, read.Operands[k], false, met.At, body);
         }
     }
 
@@ -456,62 +462,22 @@ public sealed partial class Binding
             return known;
         }
 
-        var (work, above, cycle, bounded) = (this.exclusionCycleWork, this.exclusionAbove, this.exclusionCycle, false);
-        Debug.Assert(work.Count == 0 && above.Count == 0 && cycle.Count == 0, "Bounded's storage is free: no Bounded nests in another.");
-        try
+        var bounded = false;
+        this.CycleOf(region, body, borrows);
+        foreach (var member in this.exclusionCycle)
         {
-            Walk(region, true, above);
-            Walk(region, false, cycle);
-            foreach (var member in cycle)
+            foreach (var parent in this.Region(member)?.Parents ?? [])
             {
-                foreach (var parent in this.Region(member)!.Parents)
-                {
-                    bounded |= parent.Condition.PresentIn(borrows) && Leaves(parent.Origin);
-                }
-            }
-
-            foreach (var member in cycle)
-            {
-                this.exclusionBounded[(member, borrows)] = bounded;
-            }
-
-            return bounded;
-        }
-        finally
-        {
-            work.Clear();
-            above.Clear();
-            cycle.Clear();
-        }
-
-        // The regions of `body` with a row that `region` leads to over the bounds present in the case: upward over upper bounds (into `into`),
-        // a meet's operands, which lie above it as BoundAtoms reads them; else downward over lower ones among those upward, a meet one bound,
-        // never split (SPEC 15.3.6: "A meet on the right is never split"), so no member. A published `let` region is its value, no member.
-        void Walk(BoundOrigin start, bool up, HashSet<BoundOrigin> into)
-        {
-            into.Add(start);
-            work.Clear();
-            work.Add(start);
-            for (var w = 0; w < work.Count; w++)
-            {
-                this.OriginProofMetrics?.CandidateStep();
-                var row = this.Region(work[w])!;
-                for (var i = 0; i < (up ? row.Parents.Count : row.Targets.Count); i++)
-                {
-                    var (bound, condition) = up ? (row.Parents[i].Origin, row.Parents[i].Condition) : (row.Targets[i].Origin, row.Targets[i].Condition);
-                    var split = up && bound.Kind == OriginKind.Intersection;
-                    for (var k = 0; condition.PresentIn(borrows) && k < (split ? bound.Operands.Count : 1); k++)
-                    {
-                        var next = split ? bound.Operands[k] : bound;
-                        if (next.Kind == OriginKind.Inference && FollowedIn(next, body) && this.Region(next) is { Published.IsEmpty: true } &&
-                            !this.Stands(next, body) && (up || above.Contains(next)) && into.Add(next))
-                        {
-                            work.Add(next);
-                        }
-                    }
-                }
+                bounded |= parent.Condition.PresentIn(borrows) && Leaves(parent.Origin);
             }
         }
+
+        foreach (var member in this.exclusionCycle)
+        {
+            this.exclusionBounded[(member, borrows)] = bounded;
+        }
+
+        return bounded;
 
         // Whether `bound`, or an operand of it, each an upper bound (CaseBounds), is no member of the cycle.
         bool Leaves(BoundOrigin bound)
@@ -525,6 +491,44 @@ public sealed partial class Binding
             }
 
             return false;
+        }
+    }
+
+    // SPEC 15.3.6: the regions of `body` that `region` is one variable with in the case, itself first, in exclusionCycle until the next call: those that
+    // its upper bounds present there lead to (exclusionAbove) and that lead back to it. A meet above is its operands, as BoundAtoms reads them; one below is one
+    // bound, never split ("A meet on the right is never split"), so no member. A published `let` region is its value and one that stands no member.
+    private void CycleOf(BoundOrigin region, ExecutableBody body, BorrowPattern borrows)
+    {
+        this.exclusionAbove.Clear();
+        this.exclusionCycle.Clear();
+        Walk(true, this.exclusionAbove);
+        Walk(false, this.exclusionCycle);
+
+        void Walk(bool up, HashSet<BoundOrigin> into)
+        {
+            var work = this.exclusionCycleWork;
+            into.Add(region);
+            work.Clear();
+            work.Add(region);
+            for (var w = 0; w < work.Count; w++)
+            {
+                this.OriginProofMetrics?.CandidateStep();
+                var row = this.Region(work[w]);
+                for (var i = 0; i < ((up ? row?.Parents.Count : row?.Targets.Count) ?? 0); i++)
+                {
+                    var bound = up ? row!.Parents[i].Entry : row!.Targets[i];
+                    var split = up && bound.Origin.Kind == OriginKind.Intersection;
+                    for (var k = 0; bound.Condition.PresentIn(borrows) && k < (split ? bound.Origin.Operands.Count : 1); k++)
+                    {
+                        var next = split ? bound.Origin.Operands[k] : bound.Origin;
+                        if (next.Kind == OriginKind.Inference && FollowedIn(next, body) && this.Region(next) is { Published.IsEmpty: true } &&
+                            !this.Stands(next, body) && (up || this.exclusionAbove.Contains(next)) && into.Add(next))
+                        {
+                            work.Add(next);
+                        }
+                    }
+                }
+            }
         }
     }
 

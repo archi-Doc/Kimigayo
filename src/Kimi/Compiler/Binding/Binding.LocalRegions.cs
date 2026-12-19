@@ -24,7 +24,7 @@ namespace Kimi.Compiler;
 // Output (PLAN G492-a (ii); R7-O2 A1, A4-L): a `let` local's region has a value, the Origin its declaration fixes for the slot
 // (PublishRegionValue: an unwritten slot's, the initializer's Origin there, LocalBorrowType; a slot its written Type omits, the
 // candidate of SPEC 15.3.6's table over the bounds its declaration recorded, FixDeclaredRegions), also recorded as a bound of
-// the region, an inclusion (the value outlives the region), or none where those bounds reach nothing (Reaches): the region is then fixed
+// the region, an inclusion (the value outlives the region), or none where those bounds reach nothing (ValueReaches): the region is then fixed
 // with no candidate (FixedWithNoCandidate), whatever bound a later use records on it, and its own body reads the region itself; a
 // published value's regions take the bounds recorded on the region before (HandBounds; O-725 (a)), as InferLocalOrigins hands them on, and
 // each Origin that a region published as an inclusion is recorded to outlive after (RecordRegionTarget; PLAN G2255);
@@ -136,7 +136,7 @@ public sealed partial class Binding
     private readonly HashSet<BoundOrigin> regionVisited = new(ReferenceEqualityComparer.Instance);
     private readonly List<(Koto? Value, BoundOrigin? Parent)> regionEvidence = new();
 
-    // CompleteMeet's walk, apart from regionWork's: CallRegionComplete asks it inside the walks that use those (ChainsOf's, Reaches').
+    // CompleteMeet's walk, apart from regionWork's: CallRegionComplete asks it inside the walks that use those (ChainsOf's, ValueReaches').
     private readonly List<BoundOrigin> meetWork = new();
     private readonly HashSet<BoundOrigin> meetVisited = new(ReferenceEqualityComparer.Instance);
 
@@ -3063,7 +3063,7 @@ public sealed partial class Binding
     // What a `let` region's declaration fixes (SPEC 15.3.6: "a `let` local's region has only the candidate its declaration fixes"; 15.4.4),
     // once per binding of it: the region's value (RegionValueAtUse), `value` read through the earlier regions of the same body, also the
     // region's one bound so far (the bounds its declaration recorded on it before are those of the regions it names too, HandBounds); or,
-    // where `value` is null (a slot with no candidate, PublishWaiting, ResolveInitializerOrigins) or reaches nothing (Reaches), the region
+    // where `value` is null (a slot with no candidate, PublishWaiting, ResolveInitializerOrigins) or reaches nothing (ValueReaches), the region
     // with no value, fixed so (FixedWithNoCandidate), `value` its bound alone. One call region, or one meet, that reaches nothing is one
     // variable at each slot of the declaration (15.3.6: "equal and solved as one"; DECISIONS R7-M305): the first slot's region is the value
     // of every later one. A failed declaration fixes none: its record stands alone. A re-binding publishes the same region again (the same
@@ -3111,7 +3111,7 @@ public sealed partial class Binding
             }
         }
 
-        if (this.Reaches(region, read))
+        if (this.ValueReaches(region, read))
         {
             record.Publish(read);
             Debug.Assert(this.formingBody.IsBody, "A value is published only while a body is being bound (RS-3 R2).");
@@ -3357,7 +3357,7 @@ public sealed partial class Binding
     // body's to complete, PLAN G1526 P2b), one written before the declaration, so an earlier local's (a `let` Pattern binding or for slot
     // stores its construct's regions, FormBindingTypes), and so is the value of a region published already, whose own declaration
     // followed it, so a chain of `let` locals is followed once. Nearest first, each atom once, counted (CandidateSteps).
-    private bool Reaches(BoundOrigin region, BoundOrigin value)
+    private bool ValueReaches(BoundOrigin region, BoundOrigin value)
     {
         var work = this.regionWork;
         work.Clear();
@@ -4510,7 +4510,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"):
     // an open region of `call` that a relation of the call bounds from below alone, and that `input` names at a contravariant position, has
-    // the contravariant row, by which Reaches reads its Targets. A lower bound that a result or a clause gives makes none.
+    // the contravariant row, by which ValueReaches reads its Targets. A lower bound that a result or a clause gives makes none.
     private void LowerBoundRows(InvocationKoto call, BoundType? input)
     {
         foreach (var node in input is null ? [] : this.SummaryOf(input).Nodes)
@@ -4576,6 +4576,8 @@ public sealed partial class Binding
     // its Condition, the Semantics cases it exists in (SPEC 8.1.2, 15.3.1; the row's body binders, InBody; None: every case).
     internal readonly record struct RegionBound(BoundOrigin Origin, Koto Evidence, BorrowPattern Condition) : IRegionEntry<RegionBound>
     {
+        internal RegionEntry Entry => new(this.Origin, this.Condition);
+
         RegionBound IRegionEntry<RegionBound>.WithCondition(BorrowPattern condition) => this with { Condition = condition };
     }
 

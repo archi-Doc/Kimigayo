@@ -550,7 +550,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // PLAN G1974 (SPEC 15.3.6, 15.4.4): a `let` region's declaration follows its bounds through its initializer's calls once, stopping at
-    // an Origin or another local's region (Reaches): calls, one `let` over n nested calls, each waiting for the next, whose innermost
+    // an Origin or another local's region (ValueReaches): calls, one `let` over n nested calls, each waiting for the next, whose innermost
     // region nothing bounds, lets, n `let` locals each a waiting call over the last, the first with no candidate, and slots, one `let` whose
     // n slots are one call region of n waiting inputs, none bounded (one region: ValuedRegion). The regions read (CandidateSteps) grow
     // linearly with n (asserted; the counts and time are printed).
@@ -594,7 +594,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // PLAN G1974 (SPEC 15.3.6, 14.8.3; FormBindingTypes): nested, n held match Subjects, each a waiting call over the previous binding (`match
     // Option.Some(wait(.Some(t{i-1})))`), and arms, n guarded arms binding one held Subject. Each `let`-bound variable is one region of its
-    // construct, published once (the CandidateSteps that Reaches and PublishRegionValue take for it): `perMatch` steps per nested construct
+    // construct, published once (the CandidateSteps that ValueReaches and PublishRegionValue take for it): `perMatch` steps per nested construct
     // and `flat` for all the arms of one, at n = 8 to 64 (asserted; the counts and time are printed).
     [Theory]
     [InlineData("nested", 1, 0)]

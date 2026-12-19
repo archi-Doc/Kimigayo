@@ -960,10 +960,12 @@ public sealed partial class Binding
             AddClause(declaration.Relations[i]);
         }
 
+        Koto? read = null; // The slots of one Type use follow each other, and its clauses are the same for each.
         foreach (var pending in slots)
         {
-            if (Own(pending) is { } type)
+            if (!ReferenceEquals(pending.Use, read) && Own(pending) is { } type)
             {
+                read = pending.Use;
                 var cursor = ClausesOf(type);
                 while (this.NextClause(type, ref cursor, pending.Use, out var clause))
                 {
