@@ -642,7 +642,7 @@ public sealed partial class Binding
         if (this.BorrowReferent(borrow, out _, out var exclusive) is { } asked && this.BorrowReferent(value, out _, out var lends) is { } referent)
         {
             return Abstract(referent) ? (lends || !exclusive) && this.Identical(referent, asked, this.retentionViews.Kept)
-                : this.BorrowsFrom(borrow, this.Hides(referent, this.retentionViews.Kept) ? null : referent, !lends, this.retentionViews.Kept);
+                : this.BorrowsFrom(borrow, referent, !lends, this.retentionViews.Kept);
         }
 
         if (value.IsAbstract || place.IsAbstract)
