@@ -944,8 +944,7 @@ public sealed partial class Binding
 
     // SPEC 15.2.3, 15.8.2 (DECISIONS BU-73): a callable signature is Owned when it is with its own per-call Origins closed to static: its
     // direct inputs, its receiver, its call result (PerCallImages) and what a Closure's inferred result declares, each a per-call Origin of
-    // its own contract (SPEC 15.8.2): its Origin parameters and its fixed Origin with no premise (FixedResultOrigin), at which the body's
-    // values were fitted as `static` (FitResultSources); every other Origin it names is fixed. The closed signature is the
+    // its own contract (SPEC 15.8.2): its Origin parameters and its fixed Origins with no premise (BoundClosure.Fixes); every other Origin it names is fixed. The closed signature is the
     // part Owned judges, and a held Function Type's part of a borrow layer's well-formedness (StoredSignature, SPEC 15.6.1). A signature
     // nested in it is closed where its reader visits it as a part. A value of the result names the fixed Origin itself, never its image.
     private BoundType ClosedSignature(BoundType signature, Koto binder)
@@ -960,8 +959,8 @@ public sealed partial class Binding
         {
             inputs.AsSpan(0, count).Fill(BoundOrigin.Static);
             results.AsSpan(0, resultCount).Fill(BoundOrigin.Static);
-            ReadOnlySpan<BoundOrigin> free = literal is null ? [] : [this.FixedResultOrigin(literal)];
-            var images = new PerCallImages(inputs.AsSpan(0, count), BoundOrigin.Static, BoundOrigin.Static, free, [BoundOrigin.Static]);
+            var images = new PerCallImages(
+                inputs.AsSpan(0, count), BoundOrigin.Static, BoundOrigin.Static, published: literal is null ? null : HirTables.ClosureStorage(literal));
             return this.StoredOriginParts(signature, binder, results.AsSpan(0, resultCount), images, null, query);
         }
         finally

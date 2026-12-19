@@ -42,6 +42,7 @@ public sealed partial class Binding
         Receiver = 1,
         Foreign = 2,
         Result = 4,
+        Fixed = 8,
     }
 
     // What one formation of a value call's callee acquisition gives (FormValueCallee): formed; formed, lending the callee's or the handle's
@@ -135,7 +136,7 @@ public sealed partial class Binding
         if (node.Kind is not (OriginKind.Projection or OriginKind.Input or OriginKind.Parameter) ||
             node.Declaration is not FunctionKoto { IsAnonymous: true } binder)
         {
-            return CallAtoms.None;
+            return node.Kind == OriginKind.ConstraintSet && ReferenceEquals(node.Binder, closure) ? CallAtoms.Fixed : CallAtoms.None;
         }
 
         if (!ReferenceEquals(binder, closure))
@@ -209,7 +210,7 @@ public sealed partial class Binding
     }
 
     // The atoms of Closures a value call's result names in its Origin positions, raw layers included (SPEC 15.8.2, 5.7; DECISIONS R4-M152,
-    // R4-M159): its callee Closure's call receiver ρ and call result, each of which the call substitutes, and F1's residue, an atom of
+    // R4-M159): its callee Closure's call receiver ρ, call result and fixed Origin with no premise, which the call substitutes, and F1's residue, an atom of
     // another Closure that does not enclose the call, which no image reached (a broken contract, R7-M53): a Closure value returned from its
     // maker's call reads that call's images through its Type's Origin arguments (ClosureSignature), so only a value that reached the call
     // without passing its maker's call could still name one. The atoms of its Origin summary's Nodes and RawNodes
@@ -801,6 +802,10 @@ public sealed partial class Binding
     // image built only where the result names its atom; one naming another Closure's atom is a broken contract (F1's residue, R7-M53).
     // That region's relations are the call's rows (RequireClause), so a result naming it is proven well formed here, as a named
     // callee's is (FormResultPremises; 15.6.4 step 3, R7-M307).
+    // SPEC 15.6.4 step 1, 15.3.5, 15.8.2 (PLAN G1982): the fixed Origin with no premise, named at contravariant positions alone, is a fresh
+    // region of the call that outlives it: the same value, as a shorter input slot accepts more. So what must outlive the region must
+    // outlive that Origin, which nothing but `static` is proven to, while a relation that the result's Type states of it as its longer end,
+    // proven where the result was published (FitResultSources), starts at a region without a source and asks nothing here.
     private BoundType? ValueCallResult(
         InvocationKoto call,
         BoundType signature,
@@ -825,7 +830,15 @@ public sealed partial class Binding
 
         var image = (atoms & CallAtoms.Receiver) != 0 ? this.ReceiverImage(call, receiver, acquisition) : null;
         var resultImage = (atoms & CallAtoms.Result) != 0 ? this.CallResultRegion(call) : null;
-        var images = new PerCallImages(inputs, image, resultImage);
+        var fixedOrigin = (atoms & CallAtoms.Fixed) != 0 ? this.FixedResultOrigin(closure!) : null;
+        var fixedImage = fixedOrigin is not null && this.OccurrenceVariance(result, fixedOrigin, null, this) == OriginVariance.Contravariant
+            ? this.CallRegion(call, closure!.Origins.Count) : fixedOrigin;
+        var images = new PerCallImages(inputs, image, resultImage, fixedOrigin is null ? default : new(in fixedOrigin), fixedImage is null ? default : new(in fixedImage));
+        if (!ReferenceEquals(fixedImage, fixedOrigin))
+        {
+            this.AddObligation(new(BindingObligationKind.OriginOutlives, call, BindingDeadline.BodyOrigins, null, fixedImage, fixedOrigin));
+        }
+
         var imaged = this.LacksImage(result, ownBinder, origins, images)
             ? this.Fail(call, BindingFailure.Unsupported) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if (resultImage is not null && imaged is not null)

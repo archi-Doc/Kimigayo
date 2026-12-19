@@ -159,6 +159,19 @@ public sealed class BoundClosure
         return this.ResultOrigins.Count - 1;
     }
 
+    // SPEC 15.8.2 (PLAN G1982): whether the inferred result's publication put `origin`, a fixed Origin with no premise, in it: the literal's own
+    // (Binding.FixedResultOrigin) or that of a Closure whose result it names. The body's values were fitted with it as `static`.
+    internal bool Fixes(BoundOrigin origin)
+    {
+        var i = origin.Kind == OriginKind.ConstraintSet ? this.ResultRegions.Count - 1 : -1;
+        while (i >= 0 && !ReferenceEquals(this.ResultRegions[i].Fixed, origin))
+        {
+            i--;
+        }
+
+        return i >= 0;
+    }
+
     // The index of `region` in ResultRegions, -1 for none.
     internal int ResultIndex(BoundOrigin region)
     {

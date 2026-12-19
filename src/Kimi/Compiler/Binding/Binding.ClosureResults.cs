@@ -77,6 +77,8 @@ public sealed partial class Binding
     // - invariant, where the body proves it to outlive a fixed or finite Origin: its strongest lower end where that is fixed (15.3.6's
     //   invariant row, read from its lower bounds; PublishedLowerEnd), else that Origin, since no Origin outside the body is its candidate;
     // - any other: an Origin parameter of the signature, which each call solves.
+    // The fixed Origin with no premise that another Closure's result published, named by a value of this one, stays itself, and is as much
+    // an Origin of this inferred result (15.8.2; BoundClosure.Fixes).
     // It visits the parts that PublishedParts publishes, each distinct one once per query.
     private void NameResultRegions(FunctionKoto function, BoundClosure plan, ExecutableBody body, BoundType root, BoundType type, uint query)
     {
@@ -106,7 +108,16 @@ public sealed partial class Binding
             for (var i = 0; i < Math.Max(read.Operands.Count, 1); i++)
             {
                 var region = read.Kind == OriginKind.Intersection ? read.Operands[i] : read;
-                if (RegionIn(region, body) && plan.ResultIndex(region) < 0)
+                if (plan.ResultIndex(region) >= 0)
+                {
+                    continue;
+                }
+
+                if (region is { Kind: OriginKind.ConstraintSet, Binder: FunctionKoto { IsAnonymous: true } })
+                {
+                    plan.ResultRegions.Add(new(region, region, -1));
+                }
+                else if (RegionIn(region, body))
                 {
                     plan.ResultRegions.Add(this.OccurrenceVariance(root, node, null, this) switch
                     {
