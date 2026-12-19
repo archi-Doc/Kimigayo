@@ -291,6 +291,10 @@ public partial class OriginProofScalingTest
             Assert.Equal(Reads(Compiled(source), false), Reads(Compiled(source), true));
         }
 
+        // The local regions of b's program (its localRegions rows, read by reflection).
+        internal static BoundOrigin[] Regions(Binding b)
+            => ((Dictionary<BoundOrigin, Binding.LocalRegion>)typeof(Binding).GetField("localRegions", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(b)!).Keys.ToArray();
+
         // A program by its name: OriginProofScalingTest's at small sizes (Programs) or a named kind's.
         private static string Source(string program) => program switch
         {
@@ -447,9 +451,6 @@ public partial class OriginProofScalingTest
         // A call's region, fixed at its call or open (Binding.SourcesAreValue): the row kind read by its sources (PLAN G2191).
         private static bool CallRegion(Binding b, BoundOrigin region)
             => (bool)typeof(Binding).GetMethod("SourcesAreValue", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(b, [region])!;
-
-        private static BoundOrigin[] Regions(Binding b)
-            => ((Dictionary<BoundOrigin, Binding.LocalRegion>)typeof(Binding).GetField("localRegions", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(b)!).Keys.ToArray();
 
         // The reads of every (region, case) of c's own regions at Final, keyed by the region's place in the rows and the case; `reverse`: each
         // region's D1 first, then the reverse order; `only`: that region's alone.
