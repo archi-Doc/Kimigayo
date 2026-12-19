@@ -6,6 +6,15 @@ namespace XunitTest;
 
 public partial class LocalRegionInferenceTest
 {
+    // The lower-bound rows' types and function (G2458): C's slot is contravariant, D's covariant and V's invariant; z and a1 are fixed.
+    private const string LowerRows = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+        "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nstruct V {s}\n    public let both: (ref/i32 during s) -> ref/i32 during s\n" +
+        "    public init(both: (ref/i32 during s) -> ref/i32 during s) => self.both = both@move\nfunc f(z: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{x}> = .None\n    let b: Option<D{u}> = .None\n";
+
+    // cyc4: x.s > v.s > u.s > x.s, x.s > z; b's u.s is a `let` region without a candidate on the cycle.
+    private const string Cyc4 = "    var m: Option<C{v}> = .None\n    let r0: Option<ref/(ref/i32 during x.s) during v.s> = .None\n    let r1: Option<ref/(ref/i32 during v.s) during u.s> = .None\n" +
+        "    let r2: Option<ref/(ref/i32 during u.s) during x.s> = .None\n    let r3: Option<ref/(ref/i32 during x.s) during z> = .None\n";
+
     // SPEC 15.3.6's exclusion (PLAN G2267, O-815): a region without a candidate that a `let` declaration forms (a `.None` local's, a shared
     // raw Borrow's) is no bound in the candidate of a variable of that declaration or of an earlier one when its own bounds reach nothing:
     // an earlier `var` takes its candidate from the bounds left (ctl-none-v, cn-s-d-v, a Subject's cn-s-match-v; invariant, its lower ones:
@@ -77,4 +86,28 @@ public partial class LocalRegionInferenceTest
     [InlineData("z-x-sv-u-i", "func need<T>(t: T) -> ()\n    T is Owned\nfunc f(x: ref/i32, sv: ref/i32 during static, p: raw/i32, c: bool)\n    unsafe\n        let g = func [p, sv, c, x] ()\n            unsafe\n                let u = (*p)@ref\n                let m: ref/i32 during u = x\n                if c\n                    return sv\n                return m\n        need(g())\npublic func main() => ()\n", "UnprovenConstraint_Kd: need(g())")]
     public void AJoinsCovariantOriginLeavesOutAPartWithoutACandidate(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 15.3.6 ("followed without passing that other or the variable itself"; PLAN G2458): a lower bound that stands, u.s, takes part in
+    // the candidate of the variable whose regions its chains form one set with (ChainSet.Members), x.s and v.s through the cycle u.s closes
+    // (f-ruling 4), so its walk passes neither: u.s reaches nothing past them and is no bound, and the variable's candidate is z (cyc4-a-v,
+    // cyc4-c-v), never u.s (cyc4-b-i: d's record). Labels: `artifacts/units/g2199/rescope/labels-own.md`.
+    [Theory]
+    [InlineData("cyc4-a-v", Cyc4 + "    let d = func [m@move] (w: ref/i32 during z) -> ref/i32 during v.s => w\n", "")]
+    [InlineData("cyc4-b-i", Cyc4 + "    let d = func [m@move] (w: ref/i32 during u.s) -> ref/i32 during v.s => w\n", "UnprovenOriginRelation_Kd: let d = func [m@move] (w: ref/i32 during u.s) -> ref/i32 during v.s => w")]
+    [InlineData("cyc4-c-v", Cyc4 + "    let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w\n", "")]
+    public void ALowerBoundThatStandsPassesNoRegionOfItsVariable(string form, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, LowerRows + body + "    return 0\npublic func main() => ()\n", records);
+
+    // SPEC 15.3.6, 23.1.2 (PLAN G2458; design-k0k3 section 8): u.s's way leads to a region of a local whose declaration failed (c2's
+    // initializer, its clauses, its rows; d0's capture), which ends the way as no Origin reached: u.s is no bound, x.s = z and d holds, so the
+    // failure's record stands alone (res-*); an independent record at d stays beside it (res-find-i). Labels: `units/g2199/impl/labels.md`.
+    [Theory]
+    [InlineData("res-fail", "    let c2: Option<ref/(ref/i32 during u.s)> = nope()\n    let r0: Option<ref/(ref/i32 during x.s) during u.s> = .None\n    let r1: Option<ref/(ref/i32 during x.s) during z> = .None\n    let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w\n", "UnresolvedBinding_Kd: let c2: Option<ref/(ref/i32 during u.s)> = nope()")]
+    [InlineData("res-fail2", "    let c2: Option<D{k}> = nope()\n        origin k.s outlives u.s\n        origin u.s outlives k.s\n    let r0: Option<ref/(ref/i32 during k.s) during u.s> = .None\n    let r1: Option<ref/(ref/i32 during x.s) during u.s> = .None\n    let r2: Option<ref/(ref/i32 during x.s) during z> = .None\n    let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w\n", "UnresolvedBinding_Kd: let c2: Option<D{k}> = nope()")]
+    [InlineData("res-fail3", "    var c2: Option<D{k}> = nope()\n        origin k.s outlives u.s\n    let r0: Option<ref/(ref/i32 during u.s) during k.s> = .None\n    let r1: Option<ref/(ref/i32 during k.s) during u.s> = .None\n    let r2: Option<ref/(ref/i32 during x.s) during u.s> = .None\n    let r3: Option<ref/(ref/i32 during x.s) during z> = .None\n    let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w\n", "UnresolvedBinding_Kd: var c2: Option<D{k}> = nope()")]
+    [InlineData("res-decl", "    let e0: Option<ref/(ref/i32 during x.s) during u.s> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during z> = .None\n    let d0 = func [h] (w: ref/i32 during z) -> ref/i32 during x.s => w\n    let c2: ((ref/i32 during z) -> ref/i32 during x.s, Option<D{k}>, Option<C{k2}>) = (d0@move, .None, .None)\n        origin k.s outlives u.s\n        origin u.s outlives k2.s\n", "TransferRequired_Kd: let d0 = func [h] (w: ref/i32 during z) -> ref/i32 during x.s => w")]
+    [InlineData("res-decl2", "    let e0: Option<ref/(ref/i32 during x.s) during u.s> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during z> = .None\n    let c2: (Option<D{k}>, (ref/i32 during z) -> ref/i32 during x.s) = (.None, func [h] (w: ref/i32 during z) -> ref/i32 during x.s => w)\n        origin k.s outlives u.s\n        origin u.s outlives k.s\n", "TransferRequired_Kd: let c2: (Option<D{k}>, (ref/i32 during z) -> ref/i32 during x.s) = (.None, func [h] (w: ref/i32 during z) -> ref/i32 during x.s => w)")]
+    [InlineData("res-find-i", "    let c2: Option<ref/(ref/i32 during u.s)> = nope()\n    let r0: Option<ref/(ref/i32 during x.s) during u.s> = .None\n    let r1: Option<ref/(ref/i32 during x.s) during z> = .None\n    let d = func [h@move] (w: ref/i32 during a1) -> ref/i32 during x.s => w\n", "UnresolvedBinding_Kd: let c2: Option<ref/(ref/i32 during u.s)> = nope() | UnprovenOriginRelation_Kd: let d = func [h@move] (w: ref/i32 during a1) -> ref/i32 during x.s => w")]
+    public void AFailedLocalOnTheWayIsNoOriginReached(string form, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, LowerRows + body + "    return 0\npublic func main() => ()\n", records);
 }

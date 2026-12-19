@@ -205,6 +205,10 @@ internal sealed class OriginPremiseClosure
     /// request.</summary>
     internal ExecutableBody Body { get; set; }
 
+    /// <summary>Gets or sets the Binding whose equal fixed Origins share one node (Binding.EqualRaw; SPEC 15.6.5): a premise, a request's ends and
+    /// a meet's operands then name one node for them; null in a graph of no body.</summary>
+    internal Binding? Regions { get; set; }
+
     /// <summary>I2 and I3 against a target (SPEC 15.2.3, 15.6.5, 5.2.2): whether a top-like Origin, `static` or an anchor of the body,
     /// outlives a target that is at `static` where <paramref name="atStatic"/> (<see cref="AtStatic"/>): every one does but an exclusive
     /// anchor over a target at `static`. Close seeds by it, and the body's oracle reads an anchor its graph does not name by it.</summary>
@@ -276,6 +280,7 @@ internal sealed class OriginPremiseClosure
     /// <returns>The node.</returns>
     internal int Node(BoundOrigin origin, out bool added)
     {
+        origin = this.Regions?.EqualRaw(origin, this.Body) ?? origin;
         if (this.index.TryGetValue(origin, out var node))
         {
             added = false;
@@ -323,7 +328,7 @@ internal sealed class OriginPremiseClosure
     /// <param name="origin">The expression.</param>
     /// <param name="node">The node, when the graph names the expression.</param>
     /// <returns>Whether the graph names it.</returns>
-    internal bool TryNode(BoundOrigin origin, out int node) => this.index.TryGetValue(origin, out node);
+    internal bool TryNode(BoundOrigin origin, out int node) => this.index.TryGetValue(this.Regions?.EqualRaw(origin, this.Body) ?? origin, out node);
 
     /// <summary>Whether the last closure reached a node: it is entailed to outlive that closure's target (a body's oracle, 2a0-D §4).</summary>
     /// <param name="node">The node.</param>

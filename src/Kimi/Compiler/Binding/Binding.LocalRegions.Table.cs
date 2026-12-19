@@ -74,6 +74,9 @@ public sealed partial class Binding
     // The exclusion's check rows (above; Exclusion.cs, LeavesOut).
     private readonly Dictionary<(BoundOrigin Member, BorrowPattern Borrows), bool> leftRows = new();
 
+    // StandingCandidate by operand and case, kept as strongestRows.
+    private readonly Dictionary<(BoundOrigin Operand, BorrowPattern Borrows), BoundOrigin?> standingRows = new();
+
     // Binders' rows (T6; RegionBinders' fill).
     private readonly Dictionary<BoundOrigin, BorrowPattern> binderRows = new();
 
@@ -123,6 +126,7 @@ public sealed partial class Binding
         this.requestRows.Clear();
         this.strongestRows.Clear();
         this.leftRows.Clear();
+        this.standingRows.Clear();
         this.floorRows.Clear();
         this.valueInReads.Clear();
         this.binderRows.Clear();
@@ -137,6 +141,7 @@ public sealed partial class Binding
             this.endIndex.Clear();
             this.endSets.Clear();
             this.keptEnds.Clear();
+            this.endMembers.Clear();
         }
 
         var runs = this.outlivesVariables.Count == this.outlivesKept.Variables;

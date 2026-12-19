@@ -183,16 +183,17 @@ public sealed partial class Binding
     private readonly List<(BoundOrigin Member, BorrowPattern Joined)> caseWork = new();
     private readonly HashSet<(int, BorrowPattern)> caseReads = new();
 
-    // The one reading-cycle partition (ReadingCycle; O-758 (B), RS-4b R1) over the read edges present at a borrows, keyed by (variable,
-    // borrows): its preorder complemented while its visit is open, its set's root preorder once closed. Its nodes at each completion time:
+    // The one reading-cycle partition (ReadingCycle; O-758 (B), RS-4b R1) over the read edges present at a borrows, keyed by (region,
+    // borrows), one entry per member of a variable, as a variable's number is its run's and goes back with it (EndOutlivesRun; PLAN G2458):
+    // its preorder complemented while its visit is open, its set's root preorder once closed. Its nodes at each completion time:
     // a close's open variables (OpenInPass), kept for the close's members and cleared at the close's start and end (FixWaiting), as a
     // reader's case variables are kept for its range; at body time the variables of the body's regions with a candidate and an answer
     // (CycleNode), kept with the table (cleared at KeepTable's clear) and, where it does not hold, removed once read (cycleKeys: the
-    // body-time keys, a scratch use of the store, as their variables are truncated with the run). The visit's stack, and the Conditions of
+    // body-time keys, a scratch use of the store). The visit's stack, and the Conditions of
     // a close's edges followed (cycleConditions, below); reused.
-    private readonly Dictionary<(int, BorrowPattern), int> cycleWalk = new();
+    private readonly Dictionary<(BoundOrigin, BorrowPattern), int> cycleWalk = new();
     private readonly List<int> cycleStack = new();
-    private readonly List<(int, BorrowPattern)> cycleKeys = new();
+    private readonly List<(BoundOrigin, BorrowPattern)> cycleKeys = new();
 
     // The reading-cycle pass's scratch (FixWaiting, FixDeclaredRegions' pass, which is not reentrant): the visit's stack of the variables not
     // yet fixed (waitingSet), each member's two ends (VarCandidate: its candidate, its other end in every case) and direction at its
@@ -824,6 +825,12 @@ public sealed partial class Binding
     // local's annotation or initializer omitted, an alias of the bounds that solved it (ResolveInitializerOrigins), which a relation formed
     // before its solution names.
     private static bool FollowedIn(BoundOrigin origin, ExecutableBody body) => FollowedKind(origin) && !EnclosingAtom(origin, body);
+
+    // SPEC 15.3.6 ("an own relation of the local"): whether `bound`, recorded on `region`, comes from the local's Type, its well-formedness or a
+    // clause of it: not from the initializer, whose fit to a written Type is at the declaration itself, nor from a later use.
+    private static bool OwnRelation(in RegionBound bound, BoundOrigin region)
+        => region.Binder is VariableKoto local && !ReferenceEquals(bound.Evidence, local) && IsWithin(bound.Evidence, local) &&
+            !(local.InitializerKoto is { } initializer && IsWithin(bound.Evidence, initializer));
 
     // The kinds whose recorded relations are followed (FollowedIn) and whose readers may read them by their sources (RegionTable.Binders'
     // SourcesRow; M's rs-6b ruling 7): a region (Inference) or a raw anchor. A meet is read as its operands, any other Origin as itself.
@@ -2165,16 +2172,17 @@ public sealed partial class Binding
 
     // Whether `region`, an atom waiting in the closing set, is on the reading cycle of `variable` in the case whose borrows are `at`.
     private bool OnCycle(BoundOrigin region, int variable, Koto? body, BorrowPattern at)
-        => this.CycleSet(variable, body, at) is var cycle && this.regionVariables.TryGetValue(region, out var named) && named >= 0 && this.OpenInPass(named)
-            && this.cycleWalk.GetValueOrDefault((named, at), -1) == cycle;
+        => this.CycleSet(this.outlivesMembers[this.outlivesVariables[variable].Start], body, at) is var cycle && this.regionVariables.TryGetValue(region, out var named) && named >= 0
+            && this.OpenInPass(named) && this.cycleWalk.GetValueOrDefault((region, at), -1) == cycle;
 
-    // `variable`'s set in the close's partition at `borrows` (cycleWalk), walked from it first where no walk of the close reached it.
-    private int CycleSet(int variable, Koto? body, BorrowPattern borrows)
+    // The set of `member`, of a variable of the running run, in the partition at `borrows` (cycleWalk), walked from its variable first where
+    // no walk reached it.
+    private int CycleSet(BoundOrigin member, Koto? body, BorrowPattern borrows)
     {
-        if (!this.cycleWalk.TryGetValue((variable, borrows), out var cycle))
+        if (!this.cycleWalk.TryGetValue((member, borrows), out var cycle))
         {
-            this.ReadingCycle(variable, body, borrows);
-            cycle = this.cycleWalk[(variable, borrows)];
+            this.ReadingCycle(this.regionVariables[member], body, borrows);
+            cycle = this.cycleWalk[(member, borrows)];
         }
 
         return cycle;
@@ -2185,16 +2193,19 @@ public sealed partial class Binding
     // reading-cycle sets) where `variable` is one, else the body's (CycleNode). Each member's edges by its case variable's direction there
     // (CaseLowers, the one direction answer): its Parents where it reads its upper bounds; where it reads its lower bounds, a waiting
     // member's Targets, a `var` member's chain ends' meets (ChainsOf, kept ends that do not lie within it, LeadsUp: what EndsIn reads in
-    // turn), each present there read at `borrows` (ReadTarget). Each variable's set is its root's preorder in cycleWalk at `borrows`. Linear
+    // turn), each present there read at `borrows` (ReadTarget). Each member's set is its root's preorder in cycleWalk at `borrows`. Linear
     // in the edges it reaches; each member read is counted (CandidateSteps). Returns the low link.
     private int ReadingCycle(int variable, Koto? body, BorrowPattern borrows)
     {
         var (stack, own, run, pass) = (this.cycleStack, this.cycleWalk.Count, this.outlivesVariables[variable], this.OpenInPass(variable));
         var (low, at) = (own, stack.Count);
-        this.cycleWalk[(variable, borrows)] = ~own;
-        if (!pass)
+        for (var m = run.Start; m < run.Start + run.Count; m++)
         {
-            this.cycleKeys.Add((variable, borrows));
+            this.cycleWalk[(this.outlivesMembers[m], borrows)] = ~own;
+            if (!pass)
+            {
+                this.cycleKeys.Add((this.outlivesMembers[m], borrows));
+            }
         }
 
         stack.Add(variable);
@@ -2238,7 +2249,11 @@ public sealed partial class Binding
         {
             for (var k = at; k < stack.Count; k++)
             {
-                this.cycleWalk[(stack[k], borrows)] = own;
+                var closed = this.outlivesVariables[stack[k]];
+                for (var m = closed.Start; m < closed.Start + closed.Count; m++)
+                {
+                    this.cycleWalk[(this.outlivesMembers[m], borrows)] = own;
+                }
             }
 
             stack.RemoveRange(at, stack.Count - at);
@@ -2255,7 +2270,7 @@ public sealed partial class Binding
                 if (pass ? this.regionVariables.TryGetValue(atom, out var next) && next >= 0 && this.OpenInPass(next)
                     : this.CycleNode(atom, body) is { } node && (next = node) >= 0)
                 {
-                    var entry = this.cycleWalk.GetValueOrDefault((next, borrows), Unvisited);
+                    var entry = this.cycleWalk.GetValueOrDefault((atom, borrows), Unvisited);
                     low = entry >= 0 ? low : Math.Min(low, entry == Unvisited ? this.ReadingCycle(next, body, borrows) : ~entry);
                 }
             }
@@ -2289,13 +2304,13 @@ public sealed partial class Binding
                 return false;
             }
 
-            var cycle = this.CycleSet(root, body, borrows);
+            var cycle = this.CycleSet(region, body, borrows);
             if (cycle < 0)
             {
                 throw new InvalidOperationException("A reading-cycle read began inside an open walk of the same partition (InternalInvariant; RS-4b R1).");
             }
 
-            return node == root || this.cycleWalk.GetValueOrDefault((node, borrows), -1) == cycle;
+            return node == root || this.cycleWalk.GetValueOrDefault((atom, borrows), -1) == cycle;
         }
         finally
         {
@@ -2899,6 +2914,129 @@ public sealed partial class Binding
 
         this.RecordRegionBound(read, region, evidence, BorrowPattern.None, this.formingBody);
         return record;
+    }
+
+    // SPEC 15.3.6 (the owner's O-940 (A)): "where the upper bounds of a `var` local's covariant region, own relations aside, lead through upper
+    // bounds alone to the region of a shared Borrow of a raw Place ... and to no fixed or finite Origin, ... that region is in every rule a `let`
+    // local's region whose declaration fixed no candidate". So it is published as a `let` declaration publishes its regions
+    // (PublishRegionValue), and every reader reads both alike. At the start of the Final pass: each bound of the region is recorded, and no
+    // candidate is read yet. In the order of the rows, so a copy finds its source's answer; a body without such a Borrow asks nothing.
+    private void FixRawRegions()
+    {
+        var (saved, regions, bodies) = (this.formingBody, this.RentRegionScratch(), (HashSet<ExecutableBody>?)null);
+        foreach (var origin in this.localRegions.Keys)
+        {
+            if (origin is { Kind: OriginKind.Anchor, Exclusive: false } && this.Region(origin) is not null)
+            {
+                (bodies ??= new()).Add(origin.Body);
+            }
+            else if (SlotRegion(origin) && IsMutableDeclaration(origin.Binder) && this.Region(origin) is not null)
+            {
+                regions.Work.Add(origin);
+            }
+        }
+
+        var ended = bodies is null ? null : new HashSet<BoundOrigin>();
+        for (var i = 0; ended is not null && i < regions.Work.Count; i++)
+        {
+            if (bodies!.Contains(regions.Work[i].Body))
+            {
+                this.formingBody = regions.Work[i].Body;
+                this.FixRawRegion(regions.Work[i], ended);
+            }
+        }
+
+        this.formingBody = saved;
+        this.ReturnRegionScratch(regions);
+    }
+
+    // FixRawRegions' step: `region` published with its raw value (RawValue), and so each region that a `let` declaration made equal to it.
+    private void FixRawRegion(BoundOrigin region, HashSet<BoundOrigin> ended)
+    {
+        if (this.Region(region) is not { Published.IsEmpty: true } row || this.RawValue(region, row, ended) is not { } value)
+        {
+            return;
+        }
+
+        this.PublishRegionValue(region, value, region.Binder!);
+        for (var i = 0; i < row.BelowCount; i++)
+        {
+            if (this.Region(row.Below(i).Origin) is { Published: [var entry, ..] } equal && (ReferenceEquals(entry.Origin, region) || entry.Origin.Operands.Contains(region)))
+            {
+                var kept = (equal.Equality, equal.Merged);
+                this.PublishRegionValue(row.Below(i).Origin, entry.Origin, region.Binder!);
+                (equal.Equality, equal.Merged) = kept;
+            }
+        }
+    }
+
+    // What a `let` declaration would fix for `region`, whose row is `row`, where its upper bounds lead as FixRawRegions says in some Semantics
+    // case; null elsewhere: the meet of the raw Borrows' regions and the `let` regions without a candidate that they lead to there,
+    // and of its own relations' bounds ("Own relations then join"). Where a fixed or finite
+    // Origin is above it in another case, it is read so there too, which only refuses more (RS-7f: a value per case). A variable above it
+    // that leads to none of them, as one that a later use puts there, is no bound. A region with a published value leads where that value
+    // does. `ended`: the regions asked before whose bounds lead to a fixed or finite Origin in every case; this one joins them where its own do.
+    private BoundOrigin? RawValue(BoundOrigin region, LocalRegion row, HashSet<BoundOrigin> ended)
+    {
+        if (row.Row.Contravariant != default || row.Row.Covariant == default)
+        {
+            return null;
+        }
+
+        var work = new List<RegionEntry> { new(region, BorrowPattern.None) };
+        var (seen, reached, ends) = (new HashSet<RegionEntry>(), new List<RegionEntry>(), new List<BorrowPattern>());
+        for (var i = 0; i < work.Count; i++)
+        {
+            var (origin, condition) = work[i];
+            if (!seen.Add(work[i]))
+            {
+                continue;
+            }
+
+            this.OriginProofMetrics?.CandidateStep();
+            if (origin.Kind == OriginKind.Intersection)
+            {
+                work.AddRange(origin.Operands.Select(x => new RegionEntry(x, condition)));
+            }
+            else if (this.Stands(origin, region.Body))
+            {
+                reached.Add(work[i]);
+            }
+            else if (origin.Kind != OriginKind.Inference || !FollowedIn(origin, region.Body) || ended.Contains(origin))
+            {
+                if (condition.IsNone)
+                {
+                    ended.Add(region);
+                    return null;
+                }
+
+                ends.Add(condition);
+            }
+            else if (this.Region(origin) is { } at)
+            {
+                foreach (var entry in at.Published)
+                {
+                    work.Add(new(this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), condition | entry.Condition));
+                }
+
+                foreach (var bound in at.Published.IsEmpty ? at.Parents : [])
+                {
+                    if (!OwnRelation(bound, origin))
+                    {
+                        work.Add(new(this.ResolveReceiver(this.CompletedOrigin(bound.Origin)), condition | bound.Condition));
+                    }
+                }
+            }
+        }
+
+        reached.RemoveAll(x => ends.Exists(end => end.PresentIn(x.Condition)));
+        if (!reached.Exists(static x => x.Origin.Kind == OriginKind.Anchor))
+        {
+            return null;
+        }
+
+        var value = reached.Aggregate(BoundOrigin.Static, (met, x) => this.Meet(met, x.Origin));
+        return row.Parents.Where(x => OwnRelation(x, region)).Aggregate(value, (met, x) => this.Meet(met, this.ReadTarget(x.Origin, row.Body, BorrowPattern.None)));
     }
 
     // SPEC 15.3.6 ("Each variable's other bounds are then checked against its candidate"), 15.6.5 (the owner's O-725 (a)): from its

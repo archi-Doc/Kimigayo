@@ -433,17 +433,17 @@ public partial class OriginProofScalingTest
         }
 
         // The places in the rows of the regions `labels` name (Label), asserted to share one set of the partition's body-time entries
-        // (cycleWalk, kept with the table) at some borrow pattern: on one reading cycle in that case (RS-4b R1).
+        // (cycleWalk by member region, kept with the table; PLAN G2469) at some borrow pattern: on one reading cycle in that case (RS-4b R1).
         private static int[] OnOneReadingCycle(Compilation c, string[] labels)
         {
             var (b, flags) = (c.Binding, BindingFlags.Instance | BindingFlags.NonPublic);
-            var walk = (Dictionary<(int, BorrowPattern), int>)typeof(Binding).GetField("cycleWalk", flags)!.GetValue(b)!;
+            var walk = (Dictionary<(BoundOrigin, BorrowPattern), int>)typeof(Binding).GetField("cycleWalk", flags)!.GetValue(b)!;
             var variables = (Dictionary<BoundOrigin, int>)typeof(Binding).GetField("regionVariables", flags)!.GetValue(b)!;
             var regions = Regions(b);
             var places = labels.Select(name => Array.FindIndex(regions, x => Label(x) == name)).ToArray();
             var text = string.Join(", ", regions.Select(Label));
             Assert.True(places.All(x => x >= 0 && variables.ContainsKey(regions[x])), text);
-            var members = places.Select(x => variables[regions[x]]).ToArray();
+            var members = places.Select(x => regions[x]).ToArray();
             Assert.True(walk.Keys.Any(k => members.All(x => walk.TryGetValue((x, k.Item2), out var set) && set == walk[(members[0], k.Item2)])), text);
             return places;
         }

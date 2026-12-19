@@ -1156,11 +1156,146 @@ public sealed partial class MirOriginsTest
     [InlineData("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(t0: ref/i32, hr: C, hq: C, f0: ref/i32, g0: ref/i32) -> i32\n    origin hr.s outlives t0\n    origin f0 outlives t0\n    origin hr.s outlives hq.s\n    origin f0 outlives hq.s\n    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    let e1: Option<ref/(ref/i32 during y.s) during (x.s and f0)> = .None\n    let e2: Option<ref/(ref/i32 during x.s) during (y.s and g0)> = .None\n    let d = func [yk@move] (z: ref/i32 during y.s) -> ref/i32 during t0 => z\n    return 0\npublic func main() => ()\n", "")] // ring-ch-v: V (gained): y.s outlives (x.s and f0) with x.s on its cycle reads x.s as its chain end hr.s, so y.s = (hr.s and f0)
     [InlineData("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(t0: ref/i32, hr: C, hq: C, f0: ref/i32, g0: ref/i32) -> i32\n    origin f0 outlives t0\n    origin hr.s outlives hq.s\n    origin f0 outlives hq.s\n    var xk: C{x} = hr@move\n    var yk: C{y} = hq@move\n    let e1: Option<ref/(ref/i32 during y.s) during (x.s and f0)> = .None\n    let e2: Option<ref/(ref/i32 during x.s) during (y.s and g0)> = .None\n    let d = func [yk@move] (z: ref/i32 during y.s) -> ref/i32 during t0 => z\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 12:76")] // ring-ch-i: I: without `hr.s outlives t0`
     [InlineData("struct Sink {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(x: ref/i32, hz: Sink, hr: Sink, t: ref/i32, t2: ref/i32, p: ref/i32, q: ref/i32) -> ref/i32 during t2\n    origin p outlives hz.s\n    origin q outlives hz.s\n    origin hz.s outlives hr.s\n    origin t2 outlives hr.s\n    origin hz.s outlives t2\n    origin t outlives t2\n    origin p outlives t2\n    origin q outlives t2\n    origin x outlives t2\n    origin x outlives t\n    var zk: Sink{z} = hz@move\n    var rk: Sink{r} = hr@move\n    let e: Option<ref/(ref/i32 during r.s) during (z.s and t2)> = .None\n    let e5: Option<ref/(ref/i32 during z.s) during (p and q)> = .None\n    let e6: Option<ref/(ref/i32 during z.s) during (r.s and t)> = .None\n    let m: ref/i32 during (r.s and t) = x\n    let g = func [rk@move, m] () -> ref/i32 during t2 => m\n    return g()\npublic func main() => ()\n", "")] // told-ring-v: V (gained): r.s = (hz.s and t2), z.s read through its chain end hz.s, its candidate (p and q) cut
-    [InlineData("struct Sink {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(x: ref/i32, hz: Sink, hr: Sink, t: ref/i32, t2: ref/i32, p: ref/i32, q: ref/i32) -> ref/i32 during t2\n    origin p outlives hz.s\n    origin q outlives hz.s\n    origin hz.s outlives hr.s\n    origin t2 outlives hr.s\n    origin t outlives t2\n    origin p outlives t2\n    origin q outlives t2\n    origin x outlives t2\n    origin x outlives t\n    var zk: Sink{z} = hz@move\n    var rk: Sink{r} = hr@move\n    let e: Option<ref/(ref/i32 during r.s) during (z.s and t2)> = .None\n    let e5: Option<ref/(ref/i32 during z.s) during (p and q)> = .None\n    let e6: Option<ref/(ref/i32 during z.s) during (r.s and t)> = .None\n    let m: ref/i32 during (r.s and t) = x\n    let g = func [rk@move, m] () -> ref/i32 during t2 => m\n    return g()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 20:58")] // told-ring-i: I: without `hz.s outlives t2`; z.s's candidate read in turn would accept it
+    [InlineData("struct Sink {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(x: ref/i32, hz: Sink, hr: Sink, t: ref/i32, t2: ref/i32, p: ref/i32, q: ref/i32) -> ref/i32 during t2\n    origin p outlives hz.s\n    origin q outlives hz.s\n    origin hz.s outlives hr.s\n    origin t2 outlives hr.s\n    origin t outlives t2\n    origin p outlives t2\n    origin q outlives t2\n    origin x outlives t2\n    origin x outlives t\n    var zk: Sink{z} = hz@move\n    var rk: Sink{r} = hr@move\n    let e: Option<ref/(ref/i32 during r.s) during (z.s and t2)> = .None\n    let e5: Option<ref/(ref/i32 during z.s) during (p and q)> = .None\n    let e6: Option<ref/(ref/i32 during z.s) during (r.s and t)> = .None\n    let m: ref/i32 during (r.s and t) = x\n    let g = func [rk@move, m] () -> ref/i32 during t2 => m\n    return g()\npublic func main() => ()\n", "")] // told-ring-w: V (gained, the owner's O-942; PLAN G2458): told-ring-v without `hz.s outlives t2`: z.s's end (p and q) is a choice too, so r.s = (p and q and t2). It was I while that end was skipped
+    [InlineData("struct Sink {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(x: ref/i32, hz: Sink, hr: Sink, t: ref/i32, t2: ref/i32, p: ref/i32, q: ref/i32) -> ref/i32 during t2\n    origin p outlives hz.s\n    origin q outlives hz.s\n    origin hz.s outlives hr.s\n    origin t2 outlives hr.s\n    origin t outlives t2\n    origin q outlives t2\n    origin x outlives t2\n    origin x outlives t\n    var zk: Sink{z} = hz@move\n    var rk: Sink{r} = hr@move\n    let e: Option<ref/(ref/i32 during r.s) during (z.s and t2)> = .None\n    let e5: Option<ref/(ref/i32 during z.s) during (p and q)> = .None\n    let e6: Option<ref/(ref/i32 during z.s) during (r.s and t)> = .None\n    let m: ref/i32 during (r.s and t) = x\n    let g = func [rk@move, m] () -> ref/i32 during t2 => m\n    return g()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 19:58")] // told-ring-i: I: without `p outlives t2` too
     [InlineData("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(t0: ref/i32, hq: C, t: ref/i32, w: ref/i32) -> i32\n    origin hq.s outlives t0\n    origin t outlives t0\n    var yk: C{y} = hq@move\n    var pk: Option<C{p}> = .None\n    var rk: Option<C{r}> = .None\n    let e1: Option<ref/(ref/i32 during r.s) during (y.s and t)> = .None\n    let e2: Option<ref/(ref/i32 during p.s) during y.s> = .None\n    let e3: Option<ref/(ref/i32 during p.s) during (r.s and w)> = .None\n    let d = func [rk@move] (z: ref/i32 during r.s) -> ref/i32 during t0 => z\n    return 0\npublic func main() => ()\n", "")] // em-v: V (gained, an edge move): y.s names r.s only through its upper bound p.s, so it is off r.s's cycle and r.s = (hq.s and t)
     [InlineData("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(t0: ref/i32, hq: C, t: ref/i32, w: ref/i32) -> i32\n    origin hq.s outlives t0\n    var yk: C{y} = hq@move\n    var pk: Option<C{p}> = .None\n    var rk: Option<C{r}> = .None\n    let e1: Option<ref/(ref/i32 during r.s) during (y.s and t)> = .None\n    let e2: Option<ref/(ref/i32 during p.s) during y.s> = .None\n    let e3: Option<ref/(ref/i32 during p.s) during (r.s and w)> = .None\n    let d = func [rk@move] (z: ref/i32 during r.s) -> ref/i32 during t0 => z\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 12:76")] // em-i: I: without `t outlives t0`
     public void AMeetOperandOnTheReadingCycleIsReadThroughItsChainEnds(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
+
+    // PLAN G2469 (SPEC 15.3.6's reading cycle): the partition is kept by region, so what one run wrote for a variable's number is never read
+    // for another region that has the number later. Each program had another verdict, or none, in another order of its relations.
+    [Theory]
+    [InlineData("", "C q, C x, C v", "x.s > v.s and z; v.s > x.s and y; q.s > w1 and t2; x.s > q.s and y; x.s > z", "z", false)] // pt-dir-i: I: q.s is on no cycle: x.s has the bounds z and (w1 and t2 and y)
+    [InlineData("z outlives y", "C q, C x, C v", "x.s > v.s and z; v.s > x.s and y; q.s > w1 and t2; x.s > q.s and y; x.s > z", "z", true)] // pt-dir-v: V: z outlives both
+    [InlineData("", "C q, C x, C v", "q.s > w1 and t2; x.s > q.s and y; x.s > v.s and z; v.s > x.s and y; x.s > z", "z", false)] // pt-ord-i: I: pt-dir-i in another order
+    [InlineData("", "C q, C x, C v", "x.s > q.s and z; x.s > v.s and z; v.s > x.s and y; q.s > w1 and z; x.s > z", "z", true)] // so-v: V: each bound names z; this order faulted
+    [InlineData("", "C q, C x, C v", "x.s > v.s and z; v.s > x.s and y; q.s > w1 and z; x.s > q.s and z; x.s > z", "z", true)] // so-ord-v: V: so-v in another order
+    public void AReadingCycleIsNeverAnotherRegions(string premises, string regions, string relations, string reader, bool valid)
+        => Assert.Equal(valid ? [] : ["UnprovenOriginRelation_Kd"], LowerBounds(premises, regions, relations, reader));
+
+    // PLAN G2458 (SPEC 15.3.6: "a meet once for each choice of its operands"; 15.6.5: "An operand whose choices are being read, or the variable
+    // whose bounds are being read, gives none there"): a region's lower bounds are read once per choice of each operand that lies on its
+    // reading cycle or has no candidate, a meet end of the operand being one choice, read on (Choices).
+    [Theory]
+    [InlineData("", "C x, C v", "v.s > w1 and t2; v.s > x.s and t2; x.s > v.s and y; x.s > z", "z", false)] // cy-dir-i: I: v.s's end (w1 and t2) is a meet: x.s has the bounds z and (w1 and t2 and y)
+    [InlineData("z outlives y", "C x, C v", "v.s > w1 and t2; v.s > x.s and t2; x.s > v.s and y; x.s > z", "z", true)] // cy-dir-v: V: z outlives both
+    [InlineData("", "C x, C v", "v.s > w1 and t2; v.s > x.s and t2; x.s > v.s and y", "w1 and t2 and y", true)] // lo-dir-v: V: gained: the choice is the one bound
+    [InlineData("", "C x, C v, C p", "v.s > w1; v.s > x.s and t2; p.s > v.s and t2; x.s > p.s and y; x.s > z", "z", false)] // cy-far-i: I: the end behind a second operand
+    [InlineData("z outlives w1", "C x, C v, C p", "v.s > w1; v.s > x.s and t2; p.s > v.s and t2; x.s > p.s and y; x.s > z", "z", true)] // cy-far-v: V: its partner
+    [InlineData("", "C p, C x, C v", "p.s > w1 and t2; v.s > z; v.s > p.s and t2; p.s > v.s and t2; x.s > v.s and y; x.s > z", "z", false)] // of-w-i: I: x.s on no cycle, its operand on one
+    [InlineData("z outlives t2", "C p, C x, C v", "p.s > w1 and t2; v.s > z; v.s > p.s and t2; p.s > v.s and t2; x.s > v.s and y; x.s > z", "z", true)] // of-w-v: V: its partner
+    [InlineData("z outlives w1", "C x, C v, C q", "q.s > w1; q.s > w2; v.s > q.s and t2; v.s > x.s and t2; x.s > v.s and y; x.s > z", "z", false)] // en-in2-i: I: a meet in a meet, its inner operand with two ends
+    [InlineData("z outlives w1, z outlives w2", "C x, C v, C q", "q.s > w1; q.s > w2; v.s > q.s and t2; v.s > x.s and t2; x.s > v.s and y; x.s > z", "z", true)] // en-in2-v: V: its partner
+    [InlineData("", "C x, C v", "v.s > w1 and t2; v.s > z; v.s > x.s and t2; x.s > v.s and y; x.s > z", "z", false)] // en-fix-i: I: a meet end beside a fixed one
+    [InlineData("", "C x, C v, C n", "x.s > v.s and y; x.s > z; v.s > x.s and t2; v.s > n.s and t2", "z", true)] // ns-none-v: V: n.s has no end: its meet is no bound
+    [InlineData("z outlives w1", "C x, C v, C n", "x.s > v.s and y; x.s > z; v.s > x.s and t2; v.s > n.s and t2; n.s > w1; n.s > w2", "z", false)] // ns-two-i: I: n.s, off the cycle, has two ends and no candidate
+    [InlineData("z outlives w1, z outlives w2", "C x, C v, C n", "x.s > v.s and y; x.s > z; v.s > x.s and t2; v.s > n.s and t2; n.s > w1; n.s > w2", "z", true)] // ns-two-v: V: its partner
+    [InlineData("", "C x, C v, C n", "x.s > v.s and n.s and y; x.s > z; v.s > x.s and t2; v.s > w1 and t2", "z", true)] // on-off-v: V: one operand without an end, so the meet is no bound
+    [InlineData("z outlives t2", "C x, C v", "v.s > w1 and t2; v.s > w2 and t2; x.s > v.s and y; x.s > z", "z", true)] // un-two-v: V: gained: no region on a cycle, v.s over two unordered meets
+    [InlineData("", "C x, C v", "v.s > w1 and t2; v.s > w2 and t2; x.s > v.s and y; x.s > z", "z", false)] // un-two-i: I: its partner
+    [InlineData("", "C x, C v", "ref: v.s > w1 and t2; v.s > x.s and t2; x.s > v.s and y; x.s > z", "z", false)] // ca-meet-i: I: the end is there where s is ref
+    [InlineData("z outlives y", "C x, C v", "ref: v.s > w1 and t2; v.s > x.s and t2; x.s > v.s and y; x.s > z", "z", true)] // ca-meet-v: V: its partner
+    [InlineData("", "D v, C p, C x", "p.s > v.s; p.s > x.s and t2; x.s > v.s and y; x.s > z; ref: v.s > w1 and t2", "z", false)] // mx-meet-i: I: v.s reads its upper bounds, its end is there where s is ref
+    [InlineData("z outlives y", "D v, C p, C x", "p.s > v.s; p.s > x.s and t2; x.s > v.s and y; x.s > z; ref: v.s > w1 and t2", "z", true)] // mx-meet-v: V: its partner
+    [InlineData("", "C p, C v, C x", "x.s > z; x.s > p.s and y; v.s > x.s and w1; p.s > v.s and w1; v.s > x.s; x.s > t2", "z", false)] // I: s2-641: an end of v.s is x.s itself, which lies within its operand: reading it on never ended
+    [InlineData("", "C q, C p, C v, C x", "x.s > p.s and z; x.s > p.s; x.s > v.s; p.s > z; v.s > p.s; v.s > q.s and z; p.s > v.s and z; q.s > x.s and z; x.s > z", "z", true)] // V: s2-134: the same, and each end names z
+    [InlineData("", "C x, C v, let D u", "u.s > w1 and t2; v.s > u.s; v.s > x.s and t2; x.s > v.s and y; x.s > z", "z", false)] // I: en-letm-i: the end is a `let` region without a candidate
+    [InlineData("z outlives y", "C x, C v, let D u", "u.s > w1 and t2; v.s > u.s; v.s > x.s and t2; x.s > v.s and y; x.s > z", "z", true)] // V: en-letm-v: its partner
+    [InlineData("z outlives t2", "C x, let D u, C o, C v", "v.s > u.s; v.s > w1 and t2; v.s > o.s and t2; o.s > v.s and t3; o.s > w2 and t3; x.s > v.s and y; x.s > z", "z", true)] // letm-own-one-ret-no-Z-v: V: u.s, which outlives nothing, gives no choice
+    [InlineData("", "C x, let D u, C v", "v.s > u.s; u.s > w1 and t2; v.s > x.s and t2; x.s > v.s and y", "w1", false)] // I: v.s's candidate u.s is a choice beside its ends, so x.s has the bound (u.s and y) too
+    [InlineData("", "C x, let D u, C v", "v.s > u.s; v.s > x.s and t2; x.s > v.s and y; x.s > z", "z", true)] // V: u.s does not outlive v.s's bound (z and t2), so v.s has no candidate to give
+    [InlineData("", "C x, C v, let D u", "v.s > u.s; v.s > x.s and t2; x.s > v.s and y", "y", false)] // I: late-dir-one-ret-no-Y-i: u.s, of a later declaration, is no bound in v.s's candidate
+    [InlineData("", "let D l, C u, C q, C x", "u.s > q.s; q.s > l.s; x.s > y and u.s; x.s > l.s; q.s > x.s and z", "y", false)] // I: blet-0120: l.s is a bound of x.s beside (y and u.s), so x.s is l.s
+    [InlineData("", "let D l, C u, C q, C x", "u.s > q.s; q.s > l.s; x.s > y and u.s; x.s > l.s; q.s > x.s and z", "l.s", true)] // V: the same, read by that value
+    [InlineData("", "let D l, C x, C q, C u", "u.s > l.s and z; u.s > q.s and y; q.s > u.s and y; x.s > l.s and u.s; l.s > t2 and x.s; q.s > l.s", "l.s", false)] // I: blet-0661: x.s is (l.s and y): the choice (l.s and z) is another bound, so it has no candidate
+    [InlineData("", "let D l, C q, C x, C v", "x.s > v.s and q.s; v.s > q.s and y; l.s > t2; q.s > l.s; q.s > x.s and t2; x.s > q.s and l.s", "l.s", true)] // V: blet-0519: l.s is the candidate of q.s, so a choice of it, and (q.s and l.s) is a bound of x.s though it leads through l.s
+    [InlineData("t3 outlives t2, t3 outlives y", "let D l, C u, C x, C q", "u.s > q.s and u.s; q.s > t3 and q.s; x.s > u.s and y; u.s > l.s; l.s > z and t2; u.s > l.s and x.s; x.s > l.s and q.s", "t3", true)] // V: blet-0327: its bounds are ordered by the body's relations
+    [InlineData("", "C x, C v, C u", "u.s > w1; v.s > u.s and z; x.s > v.s and y; x.s > w1 and z and y", "y and z and w1", true)] // V: the value of v.s names u.s, read in turn: the two bounds are one
+    [InlineData("", "C x, C v, C u", "u.s > w1; v.s > u.s and z; x.s > v.s and y; x.s > w2 and z and y", "y", false)] // I: its partner, two bounds
+    public void AMeetIsReadOncePerChoiceOfItsOperands(string premises, string regions, string relations, string reader, bool valid)
+        => Assert.Equal(valid ? [] : ["UnprovenOriginRelation_Kd"], LowerBounds(premises, regions, relations, reader));
+
+    // SPEC 15.3.6 (the owner's O-940 (A)): a `var` local's region over a shared raw Borrow alone "is in every rule a `let` local's region whose
+    // declaration fixed no candidate", so the two spellings have one verdict; 15.6.5: it is the Borrow's region in a nested signature too.
+    [Theory]
+    [InlineData("v.s > ra; x.s > v.s and y; x.s > z", "z", false)] // I: raw-off-Z: v.s gives ra, so x.s has the bounds (ra and y) and z
+    [InlineData("x.s > ra and y", "y and ra", true)] // V: rdir-off-in-K: the one bound; the nested signature names the region that the candidate names
+    [InlineData("x.s > ra and y; x.s > y", "y and ra", false)] // I: rdir-off-in-K-x.y: x.s is y
+    [InlineData("ra > w1; x.s > ra and y", "y and ra", true)] // V: rdirup-off-in-K: a later use of ra gives it no candidate
+    [InlineData("ra > w1; x.s > ra and y; x.s > y", "y and ra", false)] // I: rdirup-off-in-K-x.y: x.s is y
+    [InlineData("v.s > ra; ra > w1 and t2; v.s > x.s and t2; x.s > v.s and y", "w1", false)] // I: vl-rawum-dir: ra is the candidate of v.s, so x.s is (ra and y)
+    [InlineData("v.s > ra; ra > w1 and t2; v.s > x.s and t2; x.s > v.s and y", "ra and y", true)] // V: the same, read by that value
+    [InlineData("v.s > ra; v.s > x.s and t2; x.s > v.s and y; x.s > z", "z", true)] // V: a-raw-dir-one-ret-no-Z: ra does not outlive the bound (z and t2) of v.s, which so has no candidate to give
+    [InlineData("x.s > ra; ra > x.s; x.s > z", "z", true)] // V: a cycle that a later use closes merges ra with no region
+    [InlineData("ra > z; v.s > ra and t2; x.s > w1 and v.s; x.s > ra", "w1", false)] // I: op-344: ra is a bound of x.s beside (w1 and v.s), so x.s is ra
+    [InlineData("ra > z; v.s > ra and t2; x.s > w1 and v.s; x.s > ra", "ra", true)] // V: the same, read by that value
+    [InlineData("x.s > ra; v.s > z and x.s", "w1", false)] // I: min-amix-0043: ra, of a later declaration, reaches nothing, so x.s has no bound (a fault before)
+    [InlineData("ra > y; x.s > ra; v.s > z and x.s", "ra", true)] // V: ra reaches y, so it is the bound of x.s
+    public void ARawBorrowsRegionIsReadAlikeBehindLetAndVar(string relations, string reader, bool valid)
+    {
+        foreach (var declared in new[] { "let", "var" })
+        {
+            var text = new StringBuilder(Q3Struct + "func f(y: ref/i32, z: ref/i32, w1: ref/i32, t2: ref/i32, p: raw/i32) -> i32\n    var hx: Option<C{x}> = .None\n    unsafe\n").Append($"        {declared} ra = (*p)@ref\n        var hv: Option<C{{v}}> = .None\n");
+            foreach (var (i, relation) in relations.Split("; ").Index())
+            {
+                var ends = relation.Split(" > ");
+                text.Append($"        let e{i}: Option<ref/(ref/i32 during {ends[0]}) during ({ends[1]})> = .None\n");
+            }
+
+            text.Append($"        let d = func [hx@move] (w: ref/i32 during ({reader})) -> ref/i32 during x.s => w\n    return 0\n").Append(Main);
+            Assert.Equal((declared, valid ? string.Empty : "UnprovenOriginRelation_Kd"), (declared, string.Join(' ', DiagnosticCorpus.LocatedRecords(text.ToString()).Select(static x => x.Split(' ', 2)[0]))));
+        }
+    }
+
+    // SPEC 15.3.6 ("each case keeps its own bounds"), 15.6.5 ("An operand that is an inferred region with a candidate ... also gives that candidate as
+    // a choice, as one Origin"): where s is owner q.s's one lower bound is ra, its candidate; where s is ref w3 is a second one, unordered, so q.s has
+    // no candidate over the up-set of owner. x.s's bound (q.s and w1) is (ra and w1) where s is owner, never dropped (StandingCandidate).
+    [Theory]
+    [InlineData("w3 outlives w1", "", "w3", true)] // V: r5-0819-ge0 (bpmix-0819-v's core): x.s is (ra and w1) where owner, (w3 and w1) where ref
+    [InlineData("z outlives w3", "x.s > z", "z", false)] // I: r5-0819-dropz: where owner (ra and w1) and z are unordered, so x.s has no candidate
+    [InlineData("z outlives w3; z outlives w1", "x.s > z", "z", true)] // V: z outlives w1, so x.s is z in both cases
+    public void AnOperandsCandidateInOneCaseIsGivenThoughALargerCaseHasNone(string premises, string relation, string reader, bool valid)
+    {
+        foreach (var declared in new[] { "let", "var" })
+        {
+            var text = new StringBuilder(Q3Struct + "func f<s/T>(z: ref/i32, w1: ref/i32, w3: ref/i32, p: raw/i32) -> i32\n    s is owner or ref\n");
+            foreach (var premise in premises.Split("; "))
+            {
+                text.Append($"    origin {premise}\n");
+            }
+
+            text.Append($"    unsafe\n        {declared} ra = (*p)@ref\n        var mq: Option<C{{q}}> = .None\n        var mx: Option<C{{x}}> = .None\n")
+                .Append("        let e0: Option<s/(ref/i32 during q.s) during w3> = .None\n        let e1: Option<ref/(ref/i32 during q.s) during ra> = .None\n")
+                .Append("        let e2: Option<ref/(ref/i32 during x.s) during (q.s and w1)> = .None\n");
+            if (relation.Length != 0)
+            {
+                var ends = relation.Split(" > ");
+                text.Append($"        let e3: Option<ref/(ref/i32 during {ends[0]}) during ({ends[1]})> = .None\n");
+            }
+
+            text.Append($"        let d = func [mx@move] (w: ref/i32 during {reader}) -> ref/i32 during x.s => w\n    return 0\n").Append(Main);
+            Assert.Equal((declared, valid ? string.Empty : "UnprovenOriginRelation_Kd"), (declared, string.Join(' ', DiagnosticCorpus.LocatedRecords(text.ToString()).Select(static x => x.Split(' ', 2)[0]))));
+        }
+    }
+
+    // SPEC 15.3.6 (the owner's O-940 (A)): the region stands with all that a `let` declaration would give it: the bound of an own relation of the
+    // local ("Own relations then join"), q, and a `let` region without a candidate, e's, beside the raw Borrow's.
+    [Theory]
+    [InlineData("", "LOCAL b: (Option<D{r}>, Option<ref/(ref/i32 during q) during r.s>) = (.Some(D.init((*p)@ref)), .None)", "r.s", false)] // re-own-i: I
+    [InlineData("    origin z outlives q\n", "LOCAL b: (Option<D{r}>, Option<ref/(ref/i32 during q) during r.s>) = (.Some(D.init((*p)@ref)), .None)", "r.s", true)] // V: z outlives q, so the region
+    [InlineData("", "let r = (*p)@ref\n        let e: Option<ref/i32> = .None\n        LOCAL u = g2(r, e)", "u", false)] // re-besidelet-i: I
+    public void ARawBorrowsRegionIsTheWholeValue(string premise, string declaration, string region, bool valid)
+    {
+        foreach (var declared in new[] { "let", "var" })
+        {
+            var source = Q3Struct + OneField + "func g2(a: ref/i32 during s, b: Option<ref/i32 during s>) -> ref/i32 during s => a\nfunc f(z: ref/i32, q: ref/i32, p: raw/i32) -> i32\n" + premise +
+                "    unsafe\n        " + declaration.Replace("LOCAL", declared, StringComparison.Ordinal) + "\n        var h: Option<C{x}> = .None\n" +
+                $"        let k1: Option<ref/(ref/i32 during x.s) during {region}> = .None\n        let k2: Option<ref/(ref/i32 during x.s) during z> = .None\n" +
+                "        let d = func [h@move] (v: ref/i32 during z) -> ref/i32 during x.s => v\n        return 0\n" + Main;
+            Assert.Equal((declared, valid ? string.Empty : "UnprovenOriginRelation_Kd"), (declared, string.Join(' ', DiagnosticCorpus.LocatedRecords(source).Select(static x => x.Split(' ', 2)[0]))));
+        }
+    }
 
     // (s2) at a call's region (m-s2-cond's s3-a2, V, and s3-a2-i, I): t's region q is mk's call region, bounded by p's `static` and,
     // where s is ref, x's slot o; g reads it through t as its candidate against r, which w's well-formedness gives o where s is ref. The
@@ -1276,6 +1411,35 @@ public sealed partial class MirOriginsTest
         var (many, _, _) = Judged(Chained(32, "    let w: Option<s0/(ref/i32 during p1) during p2> = .None\n", $"<{binders}>", cases), "f");
         Assert.Equal((1, 2), (one.Classes, many.Classes));
         Assert.True(many.Work <= (4 * one.Work) + 1024, $"work {one.Work}, {many.Work}");
+    }
+
+    // The Origin records of a body of `var` regions, `C x` at a callback's input (contravariant) and `D v` at a value (covariant), over
+    // `relations` in their order (`a > b and c`: a outlives the meet; `ref: ` where the pair's s is ref), whose Closure returns a value that
+    // lives during `reader` as one during x.s.
+    private static string[] LowerBounds(string premises, string regions, string relations, string reader)
+    {
+        var pair = relations.Contains("ref: ", StringComparison.Ordinal);
+        var text = new StringBuilder(Q3Struct + OneField).Append(pair ? "func f<s/T>(q: s/T, " : "func f(").Append("y: ref/i32, z: ref/i32, w1: ref/i32, w2: ref/i32, t2: ref/i32, t3: ref/i32) -> i32\n")
+            .Append(pair ? "    s is owner or ref\n" : string.Empty);
+        foreach (var premise in premises.Split(", ", StringSplitOptions.RemoveEmptyEntries))
+        {
+            text.Append($"    origin {premise}\n");
+        }
+
+        foreach (var region in regions.Split(", "))
+        {
+            var parts = region.Split(' ');
+            text.Append($"    {(parts.Length == 3 ? parts[0] : "var")} h{parts[^1]}: Option<{parts[^2]}{{{parts[^1]}}}> = .None\n");
+        }
+
+        foreach (var (i, relation) in relations.Split("; ").Index())
+        {
+            var (layer, ends) = relation.StartsWith("ref: ", StringComparison.Ordinal) ? ("s", relation[5..].Split(" > ")) : ("ref", relation.Split(" > "));
+            text.Append($"    let e{i}: Option<{layer}/(ref/i32 during {ends[0]}) during ({ends[1]})> = .None\n");
+        }
+
+        text.Append($"    let d = func [hx@move] (w: ref/i32 during ({reader})) -> ref/i32 during x.s => w\n    return 0\n").Append(Main);
+        return DiagnosticCorpus.LocatedRecords(text.ToString()).Select(static x => x.Split(' ', 2)[0]).ToArray();
     }
 
     // The Unknown problems of a program's own bodies: subject, ends and whether an Equality row failed both ways.

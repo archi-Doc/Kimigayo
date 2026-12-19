@@ -78,6 +78,7 @@ public sealed partial class Binding
         if (mode == BindingMode.Final)
         {
             this.formationCauses.Empty();
+            this.FixRawRegions(); // Every body is bound, and no candidate is read yet.
             for (var i = 0; i < this.nodes.Count; i++)
             {
                 if (ClosurePlan(this.nodes[i]) is { Published: true } plan)

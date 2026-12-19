@@ -63,7 +63,7 @@ public readonly record struct SlotCases(bool Unconditional, OrdinalSet Binders)
 /// <summary>A set of ordinals, such as the pair-slot ordinals of a <see cref="SlotCases"/>'s binders (DECISIONS BU-44), with no width
 /// limit: ordinals below 64 inline and the others in words beyond them, word i holding ordinals 64 + 64i to 127 + 64i. Sets compare by
 /// their members. Every operation on a set goes through these members; only the slot fixed point builds a set beyond 64 into a
-/// buffer, its slot's or a reused scratch one (<see cref="Union"/>).</summary>
+/// buffer, its slot's or a reused scratch one (<see cref="Union(OrdinalSet, ref ulong[], out bool)"/>).</summary>
 public readonly struct OrdinalSet : IEquatable<OrdinalSet>
 {
     private readonly ulong low;
@@ -164,17 +164,45 @@ public readonly struct OrdinalSet : IEquatable<OrdinalSet>
         return new(0, this.high);
     }
 
+    // Whether every member of `other` is one of this set's.
+    internal bool Contains(OrdinalSet other)
+    {
+        var missing = other.low & ~this.low;
+        for (var i = 0; missing == 0 && other.high is not null && i < other.high.Length; i++)
+        {
+            missing = other.high[i] & ~Word(this.high, i);
+        }
+
+        return missing == 0;
+    }
+
+    // This set with `ordinal` added where it is no member, without it where it is one; its words beyond 64 are its own.
+    internal OrdinalSet Toggle(int ordinal)
+    {
+        if (ordinal < 64)
+        {
+            return new(this.low ^ (1UL << ordinal), this.high);
+        }
+
+        var words = new ulong[Math.Max(this.high?.Length ?? 0, ((ordinal - 64) / 64) + 1)];
+        this.high?.CopyTo(words, 0);
+        words[(ordinal - 64) / 64] ^= 1UL << ((ordinal - 64) % 64);
+        return new(this.low, words);
+    }
+
+    // The union with `other`, in words of its own where it is neither.
+    internal OrdinalSet Union(OrdinalSet other)
+    {
+        ulong[]? words = null;
+        return this.Union(other, ref words, out _);
+    }
+
     // The union with `other`, whether `other` added a member; beyond 64 built into `buffer`, the caller's (a slot's own words, a scratch
     // one), reused and grown only when an ordinal needs a word it lacks. Each word is read before it is written, so either set may live
     // there; a set another holds is never written.
     internal OrdinalSet Union(OrdinalSet other, ref ulong[]? buffer, out bool added)
     {
-        added = (other.low & ~this.low) != 0;
-        for (var i = 0; !added && other.high is not null && i < other.high.Length; i++)
-        {
-            added = (other.high[i] & ~Word(this.high, i)) != 0;
-        }
-
+        added = !this.Contains(other);
         var words = Math.Max(this.high?.Length ?? 0, other.high?.Length ?? 0);
         if (!added || words == 0)
         {
