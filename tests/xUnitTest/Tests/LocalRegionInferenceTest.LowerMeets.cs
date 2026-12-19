@@ -87,7 +87,8 @@ public partial class LocalRegionInferenceTest
     // variable without one (hop*, ustlh) or to a later `let` region that reaches nothing (ustl), an invariant one's (inu; inus: its lower
     // candidate, a `let` region), in one case only (hopb, ringb), or a `let` region that one case leaves out (bndz); one with a candidate gives
     // that (ust, usth, oringw), but its own ends too on x.s's reading cycle, in each case that gives it others (bndc2). The chain may lead back to x.s or v.s itself, whose bounds are being read: that gives nothing (oring*), and the
-    // reading ends. Labels: `artifacts/units/rs-6a/c3-3/review-1219/labels_{a,b}.tsv`, `g2199/u1/chain/labels-ring.tsv`,
+    // reading ends. A meet each operand of which is a `let` region that takes no part takes none (all-ty), before x in
+    // declaration order it does (early2). Labels: `artifacts/units/rs-6a/c3-3/review-1219/labels_{a,b}.tsv`, `g2199/u1/chain/labels-ring.tsv`,
     // `g2199/u1/review-r7/c4/labels-c4.md`.
     [Theory]
     [InlineData("hopk-i", "C x, D v, C k", "k.s > v.s; x.s > (v.s and y)", "x.s", "y", false)]
@@ -113,6 +114,9 @@ public partial class LocalRegionInferenceTest
     [InlineData("bndz-v", "C x, D v0, let D u, D v", "u.s > v.s; s: v.s > v0.s; s: v0.s > v.s; r: v.s > a1; s: x.s > (v.s and a2); x.s > z; origin z outlives a1", "x.s", "z", true)]
     [InlineData("bndc2-i", "C x, D v, C p", "a1 > v.s; p.s > v.s; p.s > (x.s and a1); s: v.s > a2; x.s > (v.s and a2); x.s > z; origin a1 outlives a2", "x.s", "z", false)]
     [InlineData("bndc2-v", "C x, D v, C p", "a1 > v.s; p.s > v.s; p.s > (x.s and a1); s: v.s > a2; x.s > (v.s and a2); x.s > z; origin a1 outlives a2; origin z outlives a2", "x.s", "z", true)]
+    [InlineData("all-ty-v", "C x, let D t, let D u", "x.s > (t.s and u.s); x.s > z", "x.s", "z", true)]
+    [InlineData("all-ty-i", "C x, let D t, let D u", "x.s > (t.s and u.s); x.s > z; u.s > a1", "x.s", "z", false)]
+    [InlineData("early2-i", "let D t, let D u, C x", "x.s > (t.s and u.s); x.s > z", "x.s", "z", false)]
     [InlineData("oringw-v", "C x, D v, D w0", "w0.s > v.s; a1 > w0.s; v.s > (x.s and b1); x.s > (v.s and y)", "x.s", "a1", true)]
     [InlineData("inus-v", "C x, let D u, V v, D q", "q.s > v.s; v.s > u.s; x.s > (v.s and y)", "x.s", "y", true)]
     [InlineData("inus-i", "C x, let D u, V v, D q", "q.s > v.s; v.s > u.s; x.s > (v.s and y)", "x.s", "z", false)]
