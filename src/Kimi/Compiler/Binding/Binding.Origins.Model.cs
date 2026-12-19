@@ -461,8 +461,9 @@ public sealed class BoundOrigin
 /// DECISIONS R4-M113) is its record's location when that is not <c>Use</c>: a local annotation's fit at the local's initializer, a local
 /// clause at the initializer that supplies one of its ends (DIAGNOSTICS); <c>Use</c> still resolves the ends and gives the premises and the
 /// case mask. <c>Body</c> is the executable body Binding formed it in, none for a declaration's (Binding.ExecutableBodies.cs), part of its
-/// identity.</summary>
-public readonly record struct BindingObligation(BindingObligationKind Kind, Koto Use, BindingDeadline Deadline, BoundType? Type = null, BoundOrigin? Longer = null, BoundOrigin? Shorter = null, BoundLength? Length = null, bool Equality = false, Koto? Clause = null, bool WellFormed = false, OriginDischarge Discharge = OriginDischarge.Judgment, BorrowPattern Condition = default, Koto? FixedBy = null, Koto? Site = null)
+/// identity. <c>Domain</c>: the domain of an associated Type applied among a nested signature's inputs (SPEC 15.6.1; PLAN G2498, G2485), which a
+/// container's formation row keeps (OriginRelation.Domain); not in its key (ObligationKey).</summary>
+public readonly record struct BindingObligation(BindingObligationKind Kind, Koto Use, BindingDeadline Deadline, BoundType? Type = null, BoundOrigin? Longer = null, BoundOrigin? Shorter = null, BoundLength? Length = null, bool Equality = false, Koto? Clause = null, bool WellFormed = false, OriginDischarge Discharge = OriginDischarge.Judgment, BorrowPattern Condition = default, Koto? FixedBy = null, Koto? Site = null, bool Domain = false)
 {
     internal ExecutableBody Body { get; init; }
 
@@ -739,5 +740,9 @@ public sealed partial class Binding
 
     // A clause (Syntax its OriginRelationKoto, every case) or a formation row (Syntax the stored Type's layer node, Condition its Semantics
     // cases in its declaration's pair binders, SPEC 15.6.5).
-    internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default);
+    // `Domain`: a condition of an associated Type that a written Type applies (StateDomains: a signature's; a Field's among a nested signature's
+    // inputs, its container's formation row, MoveFormationRows), no clause of the declaration: every reader takes it as one, but a call's solve
+    // takes it as the well-formedness that it is (CollectDeclaredRelations), and every premise walk enters it under OriginPremiseRule.Domain
+    // (PremiseRule).
+    internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, bool Domain = false);
 }
