@@ -608,7 +608,7 @@ public sealed partial class Binding
                 this.storageTypes.Add(null);
             }
 
-            this.StorageWalk(environment, stored.Referent, at with { Storage = this.storageCarried.Find(x => x.Slot == at.Storage).Carried });
+            this.StorageWalk(environment, stored.Referent, at with { Storage = this.storageCarried.Find(x => x.Slot == at.Storage).Carried, NoAccess = true });
         }
     }
 

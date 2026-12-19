@@ -178,6 +178,41 @@ public sealed partial class RetentionTest
             $"struct Dr {{a, u}}\n    public let out: uniq/({type}) during u\n    public var x: ref/i32 during a\n    public init(out: uniq/({type}) during u, x: ref/i32 during a)\n        self.out = out@move\n        self.x = x\n    drop\n        ()\n" +
             $"public func main()\n    let w: i32 = 0\n    let z = w@ref\n    var y: i32 = 1\n    var s = {value}\n    var d = Dr.init(s@uniq, w@ref)\n    d.x = y@ref\n    consume(d@move)\n    y = 2\n    see(s@ref)\n"));
 
+    // SPEC 15.6.4 (PLAN G2641, class 1, native): a requirement's and a Function value's record too keep what an input holds by value beside the
+    // borrow of the slot it writes, shared or exclusive, whatever holds the two; a part that fits nothing in the slot leaves it usable.
+    [Theory]
+    [InlineData("(uniq/({0}) during u, {1})", "", "(s@uniq, {0})")]
+    [InlineData("Option<(uniq/({0}) during u, {1})>", "", ".Some((s@uniq, {0}))")]
+    [InlineData("Dr{{c}}", "    var h = Dr.init(s@uniq, {1})\n    h.x = {0}\n", "h@move")]
+    public void AnErasedCalleeKeepsWhatLiesBesideTheSlot(string type, string before, string argument)
+    {
+        const string Slot = "ref/(ref/i32 during a) during a";
+        string Of(string x, string value, string first) => MirBorrowsTest.Records($"func see<T>(t: ref/T) => ()\nstruct Dr {{a, u}}\n    public let out: uniq/({Slot}) during u\n    public var x: {x}\n" +
+            $"    public init(out: uniq/({Slot}) during u, x: {x})\n        self.out = out@move\n        self.x = x@move\ncontract Sink\n    func take(self: ref/Self, d: {string.Format(type, Slot, x)})\n" +
+            $"func use<K>(k: ref/K)\n    K is Sink\n    let w: i32 = 0\n    let z = w@ref\n    var o: i32 = 0\n    var y: i32 = 1\n    var s = z@ref\n{string.Format(before, value, first)}    k@follow.take({string.Format(argument, value)})\n    y = 2\n    see(s@ref)\npublic func main() => ()\n");
+        Assert.Contains("ComparisonLoanConflict_Kd y = 2", Of("ref/i32 during a", "y@ref", "w@ref"));
+        Assert.Contains("ComparisonLoanConflict_Kd y = 2", Of("uniq/i32 during a", "y@uniq", "o@uniq"));
+        Assert.Equal(string.Empty, Of("isize", "0", "1"));
+    }
+
+    [Fact]
+    public void AFunctionValueKeepsWhatLiesBesideTheSlot()
+    {
+        const string Slot = "ref/(ref/i32 during a) during a";
+        string Of(string x, string value) => MirBorrowsTest.Records($"func see<T>(t: ref/T) => ()\nfunc use(f: ((uniq/({Slot}) during u, {x})) -> (), s: uniq/({Slot}) during u, y: uniq/i32 during a)\n" +
+            $"    f((s@follow@uniq, {value}))\n    y@follow = 2\n    see(s@follow@ref)\npublic func main() => ()\n");
+        Assert.Contains("ComparisonLoanConflict_Kd y@follow = 2", Of("ref/i32 during a", "y@follow@ref"));
+        Assert.Equal(string.Empty, Of("isize", "0"));
+    }
+
+    // Two slots of one Type in one value (PLAN G2641, class 1, native): the first may keep a borrow of the second's Place.
+    [Fact]
+    public void AnErasedCalleeKeepsASecondSlotOfTheSameType()
+        => Assert.Contains("ComparisonLoanConflict_Kd d.n = 2", MirBorrowsTest.Records("func see<T>(t: ref/T) => ()\nstruct Nd {b}\n    public let r: ref/i32 during b\n    public init(r: ref/i32 during b) => self.r = r\n" +
+            "struct Cn {a}\n    public var s: ref/(Nd during a) during a\n    public var n: i32\n    public init(s: ref/(Nd during a) during a)\n        self.s = s\n        self.n = 1\n" +
+            "contract Sink\n    func take(self: ref/Self, d: (uniq/(Cn during a) during a, uniq/(Cn during a) during a))\n" +
+            "func use<K>(k: ref/K)\n    K is Sink\n    let w: i32 = 0\n    let e = Nd.init(w@ref)\n    var c = Cn.init(e@ref)\n    var d = Cn.init(e@ref)\n    k@follow.take((c@uniq, d@uniq))\n    d.n = 2\n    see(c@ref)\npublic func main() => ()\n"));
+
     private static string Ordered(string program, string first, string last, string indent)
         => MirBorrowsTest.Records($"func see<T>(t: ref/T) => ()\n{program}{indent}{first}\n{indent}{last}\npublic func main() => ()\n");
 

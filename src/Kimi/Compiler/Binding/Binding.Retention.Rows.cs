@@ -523,16 +523,18 @@ public sealed partial class Binding
 
     // Joins what the values stored in each slot carry (StoredWalk) into the slot's storage, its kinds and its pairs. Of `output`, the input it is
     // written through, the value alone: what a read through it gives is the storage's own content, which the slot's targets keep (Past). An
-    // erased callee's record gives not even that: its relations say what the implementation may relate, so at an abstract part every slot
-    // would keep its own borrow, also where the caller's region cannot outlive that part (SPEC 15.6.4's `lentPlace`: what `at` lends leaves
-    // z usable); a Function value that puts a borrow of the slot behind a shared layer of the slot's own value is PLAN G2641's rest.
+    // erased callee's record leaves out one value, an input that is itself the borrow of this slot (`s: uniq/S`): it would keep that by a
+    // relation that the implementation only may have, and an abstract part holds any value, so each open slot would keep itself, also where
+    // the caller's region cannot outlive that part (SPEC 15.6.4's `lentPlace`: what `at` lends leaves z usable; PLAN G2692). A borrow inside an
+    // input held by value is not left out: one Type there may stand for several borrows, each another slot's, and x may stand beside it.
     private void JoinCarried(int output)
     {
         foreach (var (slot, carried) in this.storageCarried)
         {
-            this.retentionKinds[carried][output] &= this.retentionErased ? RetentionKind.None : RetentionKind.Value;
+            var own = slot == OwnStorage && this.retentionErased && this.BorrowReferent(this.retentionArguments[output], out _, out _) is not null;
+            this.retentionKinds[carried][output] &= own ? RetentionKind.None : RetentionKind.Value;
             Join(this.retentionKinds[slot], this.retentionKinds[carried]);
-            this.retentionPairs.RemoveAll(x => x.Storage == carried && x.Input == output && this.retentionErased);
+            this.retentionPairs.RemoveAll(x => own && x.Storage == carried && x.Input == output);
             for (var p = 0; p < this.retentionPairs.Count; p++)
             {
                 this.retentionPairs[p] = this.retentionPairs[p].Storage == carried ? this.retentionPairs[p] with { Storage = slot } : this.retentionPairs[p];
