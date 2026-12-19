@@ -285,8 +285,8 @@ public sealed partial class Binding
     // can carry (RetentionRows). That subject carries exactly when a missing row can matter: such a row hands a callable, a Function,
     // which MayCarry counts as carrying, and the Type names a parameter (a Type rooted in none has no row), which it counts too, so the
     // holders decide. The walk refuses once while the pass produces (ReadIdentityLimit at `use`, G1406-18 C2): the contract's one walk
-    // that refuses. Then a declared callee's declared Types (`signature`, its declared inputs and result) and the callables found are
-    // viewed (DeclaredParts) and their Function parts listed; a Closure's own parts are listed as its instance shows them
+    // that refuses. Then the callee's declared Types (`signature`, its declared inputs and result) and the callables found are
+    // viewed (DeclaredParts) and their Function parts listed; a Closure's environment is listed as its instance shows it
     // (TyCtxt.InstanceParts). It returns its callables in `handed`, each in the callee's terms (Signature; Declared in its view: TyCtxt
     // instantiates the Signature, HandedInstances), and the subjects of its walks in `subjects`, both begun empty, which Retains takes
     // first (retentionPast), so a walk no computation followed (its `false`, or an instance that does not substitute) leaves none to the
@@ -461,9 +461,9 @@ public sealed partial class Binding
         this.Reach(callable);
     }
 
-    // The kept reading of what HandedSignatures found, before the computation opens (PLAN G2301): the declared Types of a callee whose
-    // declaration states them (DeclaredTarget; a Closure's own parts are still listed from its instance alone, TyCtxt.InstanceParts,
-    // Declared null: PLAN G2311), then each callable's Declared, each in the callee's view (ViewsDeclared: Viewed, SPEC 8.2.3; a part left
+    // The kept reading of what HandedSignatures found, before the computation opens (PLAN G2301): the callee's declared Types, a Closure's
+    // its definition's (PLAN G2618; its environment's parts are still listed from its instance alone, TyCtxt.InstanceParts, Declared null:
+    // PLAN G2311), then each callable's Declared, each in the callee's view (ViewsDeclared: Viewed, SPEC 8.2.3; a part left
     // unviewed past the bound is a subject, the declared Type, as Viewed publishes it), and the Function parts each holds (TyCtxt.HandedFunctions,
     // its parts past HandedBound subjects), each once in the list, in the callee's terms, which TyCtxt instantiates (HandedInstances). A
     // callable's own signature is no part of it.
@@ -472,7 +472,7 @@ public sealed partial class Binding
         var target = use is FunctionKoto callee ? DeclaredTarget(callee, null) : null;
         var views = this.ViewsDeclared(target, this.ConstraintScope(use));
         var bounds = handed.Count;
-        foreach (var type in target is null ? [] : signature)
+        foreach (var type in signature)
         {
             this.DeclaredPart(views ? this.ViewedDeclared(type, subjects, cases) : type, handed, subjects, cases);
         }
@@ -571,8 +571,8 @@ public sealed partial class Binding
 
     // The walked signature as its declaration writes it (retentionDeclared): its function's parameter Types and result without any
     // substitution (`target`: a call's target, else the callee's own symbol, also for a Value call of a Function Item, whose signature
-    // binds the generic's arguments; SPEC 7); none where the declaration's parameters are not the inputs. Each is taken in the declaring
-    // function's view where its premises identify Types (ViewsDeclared; Viewed, SPEC 8.2.3; Binding.Retention.Declared.cs): `value: T`
+    // binds the generic's arguments; SPEC 7); none where the declaration's parameters are not the inputs. Each of a function is taken in its
+    // own view where its premises identify Types (ViewsDeclared; Viewed, SPEC 8.2.3; Binding.Retention.Declared.cs): `value: T`
     // under `T is Option<V>` is an `Option<V>`; the subjects of that view are HandedSignatures' (DeclaredParts), which reads the same
     // declared Types before the computation. TyCtxt.Signature reads the declaration in place, so without such a premise this allocates
     // nothing. A Closure's (`target` null) are its definition's, after its call receiver, which no parameter declares: the one its input 0

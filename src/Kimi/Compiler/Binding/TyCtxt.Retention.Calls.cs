@@ -785,7 +785,7 @@ internal sealed partial class TyCtxt
     // SPEC 15.6.4 (PLAN G2301): the Function parts the Types of the instance hand the contract computed over them (HandedFunctions), added
     // to the list (retentionBounds) after its entries where no entry's Signature is the part, each once, Declared null: the parts of each
     // input (a Closure's call receiver first), of the result, of the declaring Type and of each entry's Signature. The body cannot call a
-    // part only the instance shows (`T := (A) -> B`) by its declaration, a Closure's own parts are listed here alone (PLAN G2311), and an
+    // part only the instance shows (`T := (A) -> B`) by its declaration, a Closure's environment is listed here alone (PLAN G2311), and an
     // erased signature's are its only entries (ErasedRetention). Each part HandedCallables left unentered past
     // HandedBound is a subject (retentionSubjects) in the instance's cases `cases`: every callable the list may lack there is a Function,
     // its own or one a held Closure there holds, which Binding.MayCarry counts as carrying. The list is complete before the computation opens (Binding.HandedPremises reads it).
