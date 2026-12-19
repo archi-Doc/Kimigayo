@@ -69,9 +69,9 @@ public sealed partial class Binding
         return kind;
     }
 
-    // What lets a composed row into a storage (design-t 5.5): Value and Chain where the gate has Value, Content where it has Content.
+    // What lets a composed row into a storage (design-t 5.5): Value and Chain where the gate has Value, else the gate's own Content and Chain.
     private static RetentionKind Allowed(RetentionKind gate)
-        => ((gate & RetentionKind.Value) != 0 ? RetentionKind.Value | RetentionKind.Chain : RetentionKind.None) | (gate & RetentionKind.Content);
+        => gate | ((gate & RetentionKind.Value) != 0 ? RetentionKind.Chain : RetentionKind.None);
 
     // Joins a row of what a value keeps into a row of an argument (Give's links), a vector at a time; whether it grew.
     private static bool JoinRow(Span<RetentionKind> into, ReadOnlySpan<RetentionKind> from)
@@ -666,7 +666,9 @@ public sealed partial class Binding
     }
 
     // Each storage's gate (design-t 5.5): input i has Value where the Whole closure from one of its targets or positions reaches a source of
-    // i, Content where it reaches an occurrence of i; Gate adds the undecided sources' kinds. retentionOwnGates: whether a source of i so
+    // i, Content and Chain where it reaches an occurrence of i: what a read through i carries, "or in turn through a borrow so read" (SPEC 15.6.4);
+    // a carrier of an abstract Type Content alone, as that Type's own Origins are fixed outside the body, where nothing ends their Loans, and where
+    // the call fixes the Type they are occurrences. Gate adds the undecided sources' kinds. retentionOwnGates: whether a source of i so
     // reached is of i's own value, not one formed through it.
     private void Gates(OriginPremiseEnvironment environment, (int[] First, int[] Next, int[] SourceFirst, int[] SourceNext, int[] Marks) links)
     {
@@ -696,7 +698,9 @@ public sealed partial class Binding
             {
                 for (var atom = reached < links.First.Length ? links.First[reached] : -1; atom >= 0; atom = links.Next[atom])
                 {
-                    gates[(storage * inputs) + this.retentionAtoms[atom].Input] |= this.retentionAtoms[atom].Kind is null ? RetentionKind.None : RetentionKind.Content;
+                    var occurrence = this.retentionAtoms[atom];
+                    gates[(storage * inputs) + occurrence.Input] |= occurrence.Kind is null ? RetentionKind.None
+                        : RetentionKind.Content | (occurrence.Carrier is null ? RetentionKind.Chain : RetentionKind.None);
                 }
 
                 for (var source = reached < links.SourceFirst.Length ? links.SourceFirst[reached] : -1; source >= 0; source = links.SourceNext[source])

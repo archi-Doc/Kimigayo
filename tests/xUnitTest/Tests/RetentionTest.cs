@@ -1205,11 +1205,12 @@ public sealed partial class RetentionTest
     }
 
     // SPEC 15.8.2, 15.6.4 (PLAN G2464): the receiver's storage keeps what f gives from e (`1 Value`), as a `var` binding's declared Type, ref/V, is
-    // f's result's; so the result, which may read that storage, is the same before and after.
+    // f's result's; so the result, which may read that storage, is the same before and after. What f gives lies two reads behind the Closure's
+    // borrow, "or in turn through a borrow so read", so the result keeps the chain (PLAN G2649; one read, Content, on 79e205953).
     [Fact]
     public void AClosuresStorageKeepsWhatAHandedCallableGives()
         => Assert.Equal(
-            ["result {0 Content, 1 Value}", "result {0 Content, 1 Value}, store 0: own {0 Content, 1 Value}, reached {}"], // f(e) in c's body, then c(z).
+            ["result {0 Content, 1 Value}", "result {0 Chain, 1 Value}, store 0: own {0 Content, 1 Value}, reached {}"], // f(e) in c's body, then c(z).
             ValueCalls(Bind("func g<V, F>(f: F, z: ref/i32 during w, o: ref/V during w) -> ref/V during w\n    V is Owned\n    F is Callable<(ref/i32) -> ref/V>\n    var s0 = o\n" +
                 "    var c = func [f@ref, var s0] (e: ref/i32 during w) -> ref/V during w\n        let old = s0\n        s0 = f(e)\n        return old\n    return c(z)\n")));
 
