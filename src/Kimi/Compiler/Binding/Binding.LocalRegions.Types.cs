@@ -369,6 +369,7 @@ public sealed partial class Binding
         var query = this.rewrittenParts.Begin(this.storageVersion);
         this.regionPositions.Clear(); // positions and their reads are the root's (PositionOf, PositionValue)
         this.positionReads.Clear();
+        this.publishedType = type;
         try
         {
             return this.ResolveLocalResultOrigins(type, type, body, query);
@@ -628,7 +629,7 @@ public sealed partial class Binding
 
         // SPEC 15.8.2, 8.15.2, 15.3.6 ("in every rule a `let` local's region"): `origin`, a region of the body at `position`, where it is a `let`
         // region without a candidate, or is solved from its lower bounds, itself or the region that is its whole value in turn, and its candidate
-        // stands (EachStands): an Origin of the body alone that no position can name. Its sources are published in its place:
+        // stands (EachStands): an Origin of the body alone that no position can name. Its sources are published in its place (SourcesInCase):
         // - at a covariant position the meet of every source ("outlived by every source", each admitted case's); what else its values may hold is
         //   judged by the fit, whose relation of the region to the published Origin leads from each of them;
         // - at a contravariant or invariant one an Origin is published only where it is right in every case that has the position, where it must outlive
@@ -644,14 +645,14 @@ public sealed partial class Binding
                 return null;
             }
 
-            var every = this.StandingSources(origin, BorrowPattern.All);
+            var every = binding.SourcesInCase(origin, BorrowPattern.All, body);
             if (position.At is not (OriginVariance.Contravariant or OriginVariance.Invariant))
             {
                 return every;
             }
 
             var cases = binding.WeakestCases(position.Pairs, body).Common;
-            var common = this.StandingSources(origin, cases);
+            var common = binding.SourcesInCase(origin, cases, body);
             return position.At == OriginVariance.Invariant && binding.SameAt(common ?? BoundOrigin.Static, every ?? BoundOrigin.Static, origin.Binder!, cases) is false
                 ? binding.RegionLimit(origin) : common is null ? origin : binding.Meet(common, origin);
         }
@@ -671,11 +672,6 @@ public sealed partial class Binding
                 : this.StandingRead(origin, position) is { } standing ? standing
                 : binding.PositionValue(origin, position, body).Value is { } value ? this.OperandAt(value, position) : origin;
         }
-
-        // StandingRead's sources present in the case whose borrows are `cases`, met; none where each stands: a shared raw Borrow "gives the published
-        // Origin no bound and is not judged against it" (SPEC 15.8.2).
-        private BoundOrigin? StandingSources(BoundOrigin origin, BorrowPattern cases)
-            => binding.SourcesValue(origin, cases) is { } sources && !binding.EachStands(sources, body) ? sources : null;
 
         // `origin`, a region `meet` names as an operand: the meet is those slots' Origin, judged case by case at its own occurrences
         // (PositionValue over the meet; K's (a) within O-656 (A), PLAN G1801 (14), DECISIONS R7-M254). Where its values provably differ,
