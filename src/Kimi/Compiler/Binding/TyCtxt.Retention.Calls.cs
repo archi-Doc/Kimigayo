@@ -707,7 +707,7 @@ internal sealed partial class TyCtxt
         }
 
         this.InstanceParts(inputs, signature.Components[1], null, held);
-        return binding.Retains(owner, inputs, signature.Components[1], null, HeldType(core), this.Records(core.Symbol!, scope, held), kept, new(scope, held));
+        return binding.Retains(owner, inputs, signature.Components[1], null, key.Types, HeldType(core), this.Records(core.Symbol!, scope, held), kept, new(scope, held));
     }
 
     // SPEC 15.6.4, O-840 (A) (PLAN G2301): the list of what the contract of `definition` hands its body (retentionBounds, complete:
@@ -762,7 +762,7 @@ internal sealed partial class TyCtxt
         }
 
         this.InstanceParts(inputs, result, types?.Declaring, held);
-        return binding.Retains(declaration, inputs, result, types, null, this.Records(callee, scope, held), [], new(scope, held));
+        return binding.Retains(declaration, inputs, result, types, types, null, this.Records(callee, scope, held), [], new(scope, held));
     }
 
     // SPEC 8.2.3, 8.15.1 (PLAN G986, G2278, G2606): a premise of a scope is asked only of a Type written in that scope's terms: a declared

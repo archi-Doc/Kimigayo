@@ -219,7 +219,7 @@ public sealed partial class Binding
 
                     foreach (var relation in originalDeclaration.Relations)
                     {
-                        inheritedDeclaration.Forming.Relations.Add(new(BindContractOrigin(relation.Longer), BindContractOrigin(relation.Shorter), relation.Equality, relation.Syntax));
+                        inheritedDeclaration.Forming.Relations.Add(relation with { Longer = BindContractOrigin(relation.Longer), Shorter = BindContractOrigin(relation.Shorter) });
                     }
                 }
             }
