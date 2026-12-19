@@ -700,6 +700,37 @@ internal static class Singles
                      return slot@follow
                 """,
         },
+        new("case-left", "a case variable's member bounded by a later `let` region without a candidate, the value read as the variable's candidate in a Closure (15.3.6: what is left out is checked against the candidate; PLAN G2420)")
+        {
+            Text = """
+                 struct D {s}
+                     public let v: ref/i32 during s
+                     public init(v: ref/i32 during s) => self.v = v
+                 func carry(z: ref/i32, x: ref/i32) -> ref/i32 during z
+                +    origin x outlives z
+                     var a = z
+                     let e: Option<D{u}> = .None
+                     let e2: Option<D{u2}> = .None
+                     var b = z
+                     let y0: ref/i32 during u2.s = x
+                     let y1: ref/i32 during u.s = y0
+                     a = b
+                     b = a
+                     b = y1
+                     let d = func [b] () -> ref/i32 during z => b
+                     return d()
+                 func outer(z: ref/i32) -> i32
+                     var n: Array<i32> = [7, 8, 9]
+                     let r = carry(z, n[0]@ref)
+                +    let s = r@follow
+                     n = [1, 2, 3, 4]
+                -    return r@follow
+                +    return s
+                 public func run() -> i32
+                     let one: i32 = 1
+                     return outer(one@ref)
+                """,
+        },
         new("letless-maker", "a maker's returned Closure over a `let` region of the maker's body with no candidate, outlived by its one source there (15.3.6, 15.6.5, 15.8.2; PLAN G2538): no Route returns a maker's Closure. The use and its write stand in carry, since the frame's Errors say nothing of the use")
         {
             Text = """

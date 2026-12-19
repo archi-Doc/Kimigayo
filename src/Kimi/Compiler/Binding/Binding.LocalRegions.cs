@@ -976,7 +976,7 @@ public sealed partial class Binding
     // over all its recorded bounds: a CandidateRegion, not fixed at its call (FixedAtCall: its value is its call's sources; a region fixed at
     // its call is never a CandidateRegion today, so the test states RegionValue's arm order), with an answer (NoAnswerYet: RS-4b R3's located
     // Binding-time limit). The one test of that path's readers: RegionValue's gate (its arms apart), the floor fill (CandidateEntries),
-    // PathRegions, ReadEnds, the case-set harvests (RegionValue's, EndCaseSets') and RowBinders.
+    // PathRegions, ReadEnds, the case-set harvests (RegionValue's, EndCaseSets'), RowBinders and the exclusion's check (LeavesOut).
     private bool ReadsVarPath(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
         => !this.FixedAtCall(origin) && CandidateRegion(origin, region) && !this.NoAnswerYet(origin);
 
@@ -1873,6 +1873,19 @@ public sealed partial class Binding
         return low;
     }
 
+    // The rows of the case variable at `set`, its members in order: a span of caseSets, which a nested read only appends past and truncates
+    // back, so the set's rows read the same through it until its caller's range ends (EndCaseSets).
+    private ReadOnlySpan<CaseMember> CaseRows(int set)
+    {
+        var end = set;
+        while (end < this.caseSets.Count && this.caseSets[end].Set == set)
+        {
+            end++;
+        }
+
+        return CollectionsMarshal.AsSpan(this.caseSets)[set..end];
+    }
+
     // Closes caseStack's range from `at` as one case variable at `borrows`: a row of caseSets per member, each keyed to the set's first.
     private void CloseCaseSet(int at, BorrowPattern borrows)
     {
@@ -1997,23 +2010,17 @@ public sealed partial class Binding
         return false;
     }
 
-    // The atoms of the bounds of each member of the case variable at `set` (BoundEntries, as BoundAtoms reads them, counted per member)
-    // of the whole bounds that take part in its candidate (LeaveOut), appended to `into`.
+    // The atoms of the bounds of each member of the case variable at `set` (BoundEntries, as BoundAtoms reads them, counted per member) of the
+    // whole bounds that take part in its candidate (CaseTaking), appended to `into`.
     private void CaseAtoms(int set, Koto? body, List<RegionEntry> into)
     {
         var start = into.Count;
         for (var k = set; k < this.caseSets.Count && this.caseSets[k].Set == set; k++)
         {
             this.OriginProofMetrics?.CandidateStep();
-            for (var i = 0; this.Region(this.caseSets[k].Member) is { } row && i < row.Parents.Count; i++)
-            {
-                into.Add(new(row.Parents[i].Origin, row.Parents[i].Condition));
-            }
-
-            this.exclusionMembers.Add(this.caseSets[k].Member);
         }
 
-        _ = this.LeaveOut(into, start, body);
+        this.CaseTaking(this.CaseRows(set), body, into);
         var end = into.Count;
         for (var i = start; i < end; i++)
         {

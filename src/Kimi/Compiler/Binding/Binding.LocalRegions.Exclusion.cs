@@ -12,30 +12,34 @@ namespace Kimi.Compiler;
 // - Responsibility: the one answer to whether a whole bound of a variable takes no part in that variable's candidate (TakesNoPart), and each
 //   former's use of it over the variable's upper bounds: the meet of two (CandidateMeet: a call's Origins, a construction's slots, an Origin
 //   an initializer omits, a join's covariant Origins, NamesCandidateless) and a region's bounds (LeaveOut: a case variable's whole bounds,
-//   CaseAtoms; a call's region read by its sources, ValueSources).
+//   CaseTaking, the one builder of that input, which the candidate (CaseAtoms) and the check of what it leaves out (LeavesOut) both read;
+//   a call's region read by its sources, ValueSources).
 // - Inputs: the region graph's recorded rows (Binding.LocalRegions.cs), a call's region's answer (CallRegionComplete, PLAN G2334: its value,
-//   no candidate, none yet), the declaration that forms the bound (FormingPart) and the one that the variable belongs to (DeclarationOf).
-// - Outputs: the bounds that take part; whether a region's reading may leave one out (ReadsShorter), a function of its rows.
+//   no candidate, none yet), the declaration that forms the bound (FormingPart) and the one that the variable belongs to (DeclarationOf);
+//   for the check, the case variable that a region's read takes at a case (LocalRegions' outlives run: OutlivesCycles, CaseSet, CaseRows).
+// - Outputs: the bounds that take part; whether a region's reading in a case may leave one out (ReadsShorter), a function of its rows, kept
+//   per member and case where the table holds (RegionTable's leftRows).
 // - Invariants: rows alone are read, never a candidate and never a proof, so no answer depends on the order of reading. Nothing is left out
 //   where nothing else remains: the variable is then that region, which has no candidate either (SPEC 15.6.5: "A region that the declaration
 //   makes equal to another inferred region remains that region"); a `var` region alone, whose declaration makes it equal to none, may be left
 //   with no bound, so no candidate. What is left out is checked against the candidate as every other bound is, by its own row: where the
 //   variable is fixed as the candidate the row's shorter end is that; where it stays a node of the body's chains, A5 relates the row's longer
-//   end to it (ReadsShorter; SPEC 15.6.5). The storage below is reused: no query of the component nests in another.
+//   end to it (ReadsShorter; SPEC 15.6.5), asking with the input the candidate read (CaseTaking over the region's case variable in A5's
+//   case; PLAN G2420). The storage below is reused: no query of the component nests in another.
 // - Prohibitions: no bound is left out where the value may be held (LocalRegionSources, RegionContains, Loans: all sources).
 public sealed partial class Binding
 {
     private readonly List<BoundOrigin> exclusionWork = new(); // LeadsToOrigin's walk, its starts first.
     private readonly HashSet<BoundOrigin> exclusionSeen = new(ReferenceEqualityComparer.Instance); // LeadsToOrigin's visited Origins.
     private readonly List<BoundOrigin> exclusionMembers = new(); // LeaveOut's variable, whose members a walk does not pass.
-    private readonly List<int> exclusionLeft = new(); // LeaveOut's bounds that take no part, by index.
+    private readonly List<int> exclusionLeft = new(); // LeaveOut's bounds that take no part, by index (complemented: kept), until the next LeaveOut.
 
-    // SPEC 15.3.6, 15.6.5 (O-747 (A); PLAN G2297, G2267): whether what a reader takes as the value of `origin`, a region of a body, may not be
-    // outlived by every Origin the body puts above the region, so that A5 relates each of the region's in-edges to that value (ReadMeetIn), as
-    // a meet's: its candidate leaves a bound out, a call's region fewer sources than it has (ValueSources), any other region one of the
-    // bounds recorded on it (LeaveOut). A function of the rows, so of no reader's order.
-    internal bool ReadsShorter(BoundOrigin origin)
-        => this.SourcesAreValue(origin) ? this.ValueSources(origin).Length < this.LocalRegionSources(origin).Length : RegionVariable(origin) && this.LeavesOut(origin);
+    // SPEC 15.3.6, 15.6.5 (O-747 (A); PLAN G2297, G2267, G2420): whether what a reader takes as the value of `origin`, a region of a body, in
+    // the case whose borrows are `borrows` (A5's class), may not be outlived by every Origin the body puts above the region, so that A5 relates
+    // each of the region's in-edges to that value (ReadMeetIn), as a meet's: its candidate leaves a bound out, a call's region fewer sources
+    // than it has (ValueSources), any other region one of the bounds recorded on it (LeavesOut). A function of the rows, so of no reader's order.
+    internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows)
+        => this.SourcesAreValue(origin) ? this.ValueSources(origin).Length < this.LocalRegionSources(origin).Length : RegionVariable(origin) && this.LeavesOut(origin, borrows);
 
     // SPEC 15.3.6: the declaration that `node` belongs to: itself where it declares a local (a local, a Pattern binding), else the nearest
     // one around it, within the innermost function: a local, whose initializer or Type holds it, or a Subject (a `match`'s Expression); null
@@ -159,11 +163,11 @@ public sealed partial class Binding
             ((declaration is null ? former.Span.Start < part.Span.End : declaration.Span.Start < part.Span.Start) && this.ReachesNothing(bound, body));
     }
 
-    // SPEC 15.3.6: whether `bound`, one recorded on `region`, takes part in the region's candidate, the region alone its variable (as LeavesOut
-    // asks): the outlives cycles' `always` (VisitOutlives), as a bound that takes no part bounds the variable in no case, and a raw Borrow's
-    // region beside a meet that names it, the strongest of the region's ends (MayBeCandidate; PLAN G2477). It asks TakesNoPart
-    // per atom, for the region alone, during an open cycle visit, where CaseAtoms asks for a case variable's earliest member on whole bounds;
-    // where the two differ, a bound read as taking part only withholds `always`'s lower bounds: a valid program lost at worst.
+    // SPEC 15.3.6: whether `bound`, one recorded on `region`, takes part in the region's candidate, the region alone its variable: the outlives
+    // cycles' `always` (VisitOutlives), as a bound that takes no part bounds the variable in no case, and a raw Borrow's region beside a meet
+    // that names it, the strongest of the region's ends (MayBeCandidate; PLAN G2477). It asks TakesNoPart per atom, for the region alone, during
+    // an open cycle visit, where CaseTaking asks for a case variable's earliest member on whole bounds; where the two differ, a bound read as
+    // taking part only withholds `always`'s lower bounds: a valid program lost at worst.
     private bool TakesPart(BoundOrigin region, BoundOrigin bound)
     {
         Debug.Assert(this.exclusionMembers.Count == 0, "TakesPart clears the shared member list: no other exclusion query is open (the contract's storage rule).");
@@ -264,7 +268,7 @@ public sealed partial class Binding
         var former = DeclaringPart(first.Binder!) ?? first.Binder!;
         for (var i = start; i < bounds.Count; i++)
         {
-            if (this.TakesNoPart(this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(bounds[i].Origin)), body, bounds[i].Condition), former, first.Body))
+            if (this.TakesNoPart(this.ReadTarget(bounds[i].Origin, body, bounds[i].Condition), former, first.Body))
             {
                 left.Add(i);
             }
@@ -300,20 +304,88 @@ public sealed partial class Binding
         return any;
     }
 
-    // Whether the candidate of `origin`, a region variable, leaves out one of the whole bounds recorded on it (LeaveOut, as CaseAtoms asks it,
-    // the region alone its variable).
-    private bool LeavesOut(BoundOrigin origin)
+    // SPEC 15.3.6: the exclusion's input for a variable, `members` (a case variable's rows, CaseRows): every whole bound recorded on each
+    // member, in order, appended to `into`, the members the variable; those that take no part removed (LeaveOut, their indices in
+    // exclusionLeft). The one builder of that input: the candidate (CaseAtoms) and the check of what it leaves out (LeavesOut) both read it,
+    // so the check never asks with other members than the candidate (PLAN G2420).
+    private void CaseTaking(ReadOnlySpan<CaseMember> members, Koto? body, List<RegionEntry> into)
     {
-        var (row, bounds, start) = (this.Region(origin), this.valueAtoms, this.valueAtoms.Count);
-        for (var i = 0; i < row?.Parents.Count; i++)
+        var start = into.Count;
+        foreach (var member in members)
         {
-            bounds.Add(new(row.Parents[i].Origin, row.Parents[i].Condition));
+            for (var i = 0; this.Region(member.Member) is { } row && i < row.Parents.Count; i++)
+            {
+                into.Add(new(row.Parents[i].Origin, row.Parents[i].Condition));
+            }
+
+            this.exclusionMembers.Add(member.Member);
         }
 
-        this.exclusionMembers.Add(origin);
-        var left = this.LeaveOut(bounds, start, this.RegionBody(origin));
-        bounds.RemoveRange(start, bounds.Count - start);
-        return left;
+        _ = this.LeaveOut(into, start, body);
+    }
+
+    // Whether the candidate of `origin`, a region variable, in the case whose borrows are `borrows` leaves out one of the whole bounds recorded
+    // on it: CaseTaking over the variable whose value the read takes there, its answer for every member kept where the table holds
+    // (leftRows), so a variable is read once per case. On the `var` path (ReadsVarPath, RegionValue's gate) that is its case variable, formed
+    // as RegionValue's read forms it (OutlivesCycles, CaseSet); any other region's value is fixed or none and no cycle is read through it, so
+    // it is its own variable. A region none of whose bounds reads as one without a candidate leaves none out (TakesNoPart's first test, in
+    // the region's own body, every member's: a cycle reads through the `var` regions of one body, ReadThrough), so it opens no run.
+    private bool LeavesOut(BoundOrigin origin, BorrowPattern borrows)
+    {
+        var (row, body, some) = (this.Region(origin), this.RegionBody(origin), false);
+        for (var i = 0; !some && i < row?.Parents.Count; i++)
+        {
+            some = this.Candidateless(this.ReadTarget(row.Parents[i].Origin, body, row.Parents[i].Condition), origin.Body);
+        }
+
+        if (!some)
+        {
+            return false;
+        }
+
+        borrows &= this.EveryBorrow(origin.Binder!);
+        this.KeepTable();
+        if (this.TableHolds() && this.leftRows.TryGetValue((origin, borrows), out var known))
+        {
+            return known;
+        }
+
+        var (bounds, start, sets, (members, variables, at)) = (this.valueAtoms, this.valueAtoms.Count, this.caseSets.Count, this.BeginOutlivesRun());
+        try
+        {
+            var (alone, path) = (new CaseMember(origin, borrows, 0), this.ReadsVarPath(origin, row));
+            if (path)
+            {
+                this.OutlivesCycles(origin, body);
+            }
+
+            var rows = path ? this.CaseRows(this.CaseSet(origin, this.regionVariables[origin], body, borrows)) : new ReadOnlySpan<CaseMember>(ref alone);
+            this.CaseTaking(rows, body, bounds);
+            var (left, from, p, keep) = (false, start, 0, this.TableHolds() && this.tableAt == at);
+            foreach (var member in rows)
+            {
+                var (to, leaves) = (from + (this.Region(member.Member)?.Parents.Count ?? 0), false);
+                for (; p < this.exclusionLeft.Count && (this.exclusionLeft[p] < 0 ? ~this.exclusionLeft[p] : this.exclusionLeft[p]) < to; p++)
+                {
+                    leaves |= this.exclusionLeft[p] >= 0;
+                }
+
+                if (keep)
+                {
+                    this.leftRows.TryAdd((member.Member, borrows), leaves);
+                }
+
+                (left, from) = (ReferenceEquals(member.Member, origin) ? leaves : left, to);
+            }
+
+            return left;
+        }
+        finally
+        {
+            bounds.RemoveRange(start, bounds.Count - start);
+            this.EndCaseSets(sets, at);
+            this.EndOutlivesRun(members, variables, at);
+        }
     }
 
     // SPEC 15.3.6, 15.6.4: the sources that a call's region's value is the meet of, the one list of them for every value reader (SourcesValue,

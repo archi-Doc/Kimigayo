@@ -33,8 +33,11 @@ namespace Kimi.Compiler;
 // case variable's meet written as its members' request rows (EndCaseSets' harvest), the floors (floorRows: (region, least case)
 // to a range of floorBlocks, the reading and the meet), StrongestEnd's rows (strongestRows: (region, borrows) to (End, Read)), the
 // kept walk (Chains: endIndex, endSets, keptEnds), Binders' rows (binderRows, T6: region to its Binders), the body-time entries of the
-// reading-cycle partition (cycleWalk; RS-4b R1), the kept outlives variables (outlivesKept) and ValueIn's reads
-// (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased). A solver call's
+// reading-cycle partition (cycleWalk; RS-4b R1), the kept outlives variables (outlivesKept), ValueIn's reads
+// (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased) and the exclusion's
+// check (leftRows: (member, borrows) to whether the member's case variable there leaves out a bound recorded on the member; written by
+// LeavesOut alone, for every member of the set at its run's key; the predicate's answer over the rows, which no candidate's formation
+// writes and no candidate reads; PLAN G2420). A solver call's
 // per-call scratch is no row: it is Binding's nested scratch (RentRegionScratch). The case-free value (D1) is the null request's row (M2's
 // one rule). The plan's "no table yet" (a null table where the body is being bound) is RS-4b's: in RS-3 a published value and a
 // call-fixed region's value are read through the same reads during their body's binding (ResultPremises' Read, ReadValueIn's own call
@@ -67,6 +70,9 @@ public sealed partial class Binding
     // The requests' rows (T2) and StrongestEnd's (T1b's strongest end), reused across runs.
     private readonly Dictionary<(BoundOrigin Region, (BorrowPattern Fixed, BorrowPattern Free)? Request), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> requestRows = new();
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows), (BoundOrigin? End, BoundOrigin? Read)> strongestRows = new();
+
+    // The exclusion's check rows (above; Exclusion.cs, LeavesOut).
+    private readonly Dictionary<(BoundOrigin Member, BorrowPattern Borrows), bool> leftRows = new();
 
     // Binders' rows (T6; RegionBinders' fill).
     private readonly Dictionary<BoundOrigin, BorrowPattern> binderRows = new();
@@ -116,6 +122,7 @@ public sealed partial class Binding
 
         this.requestRows.Clear();
         this.strongestRows.Clear();
+        this.leftRows.Clear();
         this.floorRows.Clear();
         this.valueInReads.Clear();
         this.binderRows.Clear();
