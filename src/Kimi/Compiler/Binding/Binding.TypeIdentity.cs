@@ -853,6 +853,12 @@ public sealed partial class Binding
     private bool OneButForOrigins(BoundType a, BoundType b, BindingScope scope)
         => HasTypeIdentity(scope) && (this.PremiseClassesOf(a, b, scope) is not { } classes || classes.Same(this.types.Erase(a), this.types.Erase(b)));
 
+    // The same question as a proof (PLAN G2648, part 1): one Type as written, their Origins set aside, or one class of the view's whole premises;
+    // a table being built or Limited proves nothing. Its one reader is One (Binding.Retention.Handed.Filled.cs) and leaves with it.
+    private bool ProvenButForOrigins(BoundType a, BoundType b, BindingScope scope)
+        => this.SameCompleteType(this.types.Erase(a), this.types.Erase(b)) ||
+            (HasTypeIdentity(scope) && this.PremiseClassesOf(a, b, scope) is { } classes && classes.Same(this.types.Erase(a), this.types.Erase(b)));
+
     // The constructed forms, Origins erased, that a body of the view can give a value of a declared Type in the same classes, appended to
     // `into`; none where the classes answer every pair (OneButForOrigins). Its one reader is FormRun (Binding.Retention.Storage.cs).
     private void PremiseForms(BoundType type, BindingScope scope, List<BoundType> into)

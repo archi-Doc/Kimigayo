@@ -5,11 +5,13 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Where a contract shows no value that can fill a place (PLAN G2648, part 1; DECISIONS R7-M480). Temporary: the owner's answer to part 2
-// removes this file with its calls, and every place that a callee declares as a borrow is then asked as the call binds it.
+// removes this file with its calls and StatedPlace.Cased, and every place that a callee declares as a borrow is then asked as the call binds it.
 // Responsibility: which places ask the bound reading (Links, Bring: Unfilled). At a place that a shown value fills, the body may hand on that value and
 //   do no harm, so the bound reading there has a price in ordinary programs; at one that none fills, a body that hands something on there hands on
 //   what only the code behind it can have formed.
-// Inputs: Compose's values and callables; the declared Origins under the callee's own premises.
+// The proof is the body's, which is checked once for every Semantics case that it admits (SPEC 8.15.2) and for every instance: a premise, a
+//   Type, a layer or a part that stands in some of them alone proves nothing (Proven, One, InEachCase, StatedPlace.Cased).
+// Inputs: Compose's values and callables, as the callee's body reads them.
 // Output: yes where no shown value is proven to fill the place. A value fills it only where SPEC forms the place's from what its Type
 //   shows (Fills), its Origin outlives the place's (Proven), and it is a part of an input, or of what a callable gives that the contract hands over
 //   and whose arguments the body can form (Fillable, the least fixpoint from the inputs); at a per-call Origin, which the body chooses, a callable
@@ -18,22 +20,23 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     private readonly HashSet<(int Callable, BoundOrigin? At)> retentionFillable = new(); // Fillable's answer: the callables of the list whose arguments are filled, those at their per-call Origins at At (null: at any).
-    private BoundType? retentionDeclaring; // The Type instance that states the callee, whose Origin slots its declared Types name (Retains), null for none.
+
+    private readonly Dictionary<(BoundOrigin Longer, BoundOrigin Shorter), bool> retentionProven = new(); // Proven's answers, per computation.
 
     // Whether the bound reading is asked at a place, a part as the call binds it beside its declared counterpart (Other), of the callable whose
     // per-call Origins `binder` binds (null: a position of the result, the one storage that shows no old value): the callee declares a borrow there (a place open by value takes its own
-    // open part alone, SPEC 8.13.2) that no shown value fills.
-    private bool Unfilled(OriginPremiseEnvironment environment, in StatedPart place, Koto? binder)
+    // open part alone; what a specialization without inputs gives there, SPEC 8.13.2, only R7-M477's located limit stops) that no shown value fills.
+    private bool Unfilled(in StatedPart place, Koto? binder)
         => (place.Place & StatedPlace.Inside) == 0 && (place.Other ?? place.Part) is var asked &&
-            this.BorrowReferent(this.PlaceBorrow(asked), out var origin, out _) is not null && !this.Filled(environment, asked, NamesPerCall(origin, binder) ? null : origin);
+            this.BorrowReferent(this.PlaceBorrow(asked), out var origin, out _) is not null && !this.Filled(asked, NamesPerCall(origin, binder) ? null : origin);
 
     // Whether a shown value fills a declared place at Origin `at` (null: at any, a place open by value or at a per-call Origin).
-    private bool Filled(OriginPremiseEnvironment environment, BoundType place, BoundOrigin? at)
+    private bool Filled(BoundType place, BoundOrigin? at)
         => this.Reaches(at, (part, chosen) => this.Fills(part, place) &&
-            (chosen || at is null || this.BorrowReferent(part.Part, out var own, out _) is null || own is null || this.Proven(environment, own, at)));
+            (chosen || at is null || this.BorrowReferent(this.PlaceBorrow(part.Part), out var own, out _) is null || own is null || this.Proven(own, at)));
 
     // Whether the body has a value of a Type, by value or behind a borrow, an exclusive access to it with nothing shared above it.
-    private bool Has(BoundType type, bool exclusive) => this.Reaches(null, (part, _) => (part.Lends || !exclusive) && this.Identical(part.Part, type, this.retentionViews.Kept));
+    private bool Has(BoundType type, bool exclusive) => this.Reaches(null, (part, _) => (part.Lends || !exclusive) && this.One(part.Part, type));
 
     // Whether a part that the contract shows its body passes a test: one of an input, or of what a filled callable gives, at `at` where its Origin is a
     // per-call one that the body chooses (`chosen`).
@@ -50,9 +53,9 @@ public sealed partial class Binding
             for (var p = from; p < from + count; p++)
             {
                 var part = this.retentionPartList[p];
-                _ = this.BorrowReferent(part.Part, out var own, out _);
+                _ = this.BorrowReferent(this.PlaceBorrow(part.Part), out var own, out _);
                 var chosen = callable >= 0 && NamesPerCall(own, this.retentionHanded[callable].Binder);
-                if ((callable < 0 || this.retentionFillable.Contains((callable, chosen ? at : null))) && test(part, chosen))
+                if ((part.Place & StatedPlace.Cased) == 0 && (callable < 0 || this.retentionFillable.Contains((callable, chosen ? at : null))) && test(part, chosen))
                 {
                     return true;
                 }
@@ -67,15 +70,30 @@ public sealed partial class Binding
     // borrow takes its own Type or one formed through it (13.5.5, 13.5.6, 4.8.1): `ref` and `uniq` a part that the referent shows, a whole object only
     // where it is Sealed; a view its own object, that of a handle there, or a base of either (13.6.1); a slice its own run, or one there. An exclusive
     // layer counts only where the body owns it, since what is formed through one behind a layer lasts that layer alone, and an exclusive place needs
-    // one with nothing shared between.
-    private bool Fills(in StatedPart part, BoundType place)
+    // one with nothing shared between. A pair layer gives, and takes, what each Semantics that it admits does.
+    private bool Fills(StatedPart part, BoundType place)
     {
-        var (value, reads, _, _, lends) = part;
-        var (owned, layer) = (reads == 0 && lends, this.PlaceBorrow(place));
-        var (asked, referent) = (this.BorrowReferent(layer, out _, out var exclusive), this.BorrowReferent(value, out _, out var writes));
-        if (this.Identical(value, place, this.retentionViews.Kept))
+        var value = part.Part;
+        var (owned, one) = (part.Reads == 0 && part.Lends, this.One(value, place));
+        if (one && (owned || (value.IsAbstract && this.CopyPart(value, this.retentionViews.Kept.Premises!))))
         {
-            return owned || (asked is null ? value.IsAbstract && this.CopyPart(value) : !writes && !exclusive);
+            return true;
+        }
+
+        if (TryPairLayer(value, out _, out var target))
+        {
+            return this.InEachCase(value, target, form => this.Fills(part with { Part = form }, place));
+        }
+
+        if (TryPairLayer(place, out _, out target))
+        {
+            return this.InEachCase(place, target, form => this.Fills(part, form));
+        }
+
+        var (asked, referent) = (this.BorrowReferent(place, out _, out var exclusive), this.BorrowReferent(value, out _, out var writes));
+        if (one)
+        {
+            return referent is not null && !writes;
         }
 
         if (asked is null || referent is null || (writes && !owned) || (exclusive && !writes))
@@ -84,15 +102,15 @@ public sealed partial class Binding
         }
 
         var shown = this.Parts(referent);
-        if (layer.Kind != BoundTypeKind.Semantics)
+        if (place.Kind != BoundTypeKind.Semantics)
         {
             return value.Kind != BoundTypeKind.Semantics ? Asked(referent) : Shown(Run);
         }
 
         var whole = (value.IsObjectBorrow && Object(referent)) || Shown(Handle);
-        return layer.IsObjectBorrow ? whole : Shown(Asked) && (!whole || this.ProveSealed(asked, this.retentionWriter!, QuerySite.Nested) == ConstraintProof.Proven);
+        return place.IsObjectBorrow ? whole : Shown(Asked) && (!whole || this.ProveSealed(asked, this.retentionViews.Kept.Premises!, QuerySite.Nested) == ConstraintProof.Proven);
 
-        bool Asked(BoundType type) => this.Identical(type, asked, this.retentionViews.Kept);
+        bool Asked(BoundType type) => this.One(type, asked);
 
         bool Run(BoundType type) => (TyCtxt.CoreContent(type) ?? (type.Kind is BoundTypeKind.Array or BoundTypeKind.FixedArray ? type.Components[0] : null)) is { } element && Asked(element);
 
@@ -101,12 +119,23 @@ public sealed partial class Binding
         bool Object(BoundType held) => Asked(held) || (asked.Symbol is { } target && this.DerivesFrom(held.Symbol, target) && Shown(Asked));
 
         bool Shown(Predicate<BoundType> test)
-            => this.retentionPartList.FindIndex(shown.Start, shown.Count, at => at.Reads == 0 && (at.Lends || !exclusive) && test(at.Part)) >= 0;
+            => this.retentionPartList.FindIndex(shown.Start, shown.Count, at => at.Reads == 0 && (at.Place & StatedPlace.Cased) == 0 && (at.Lends || !exclusive) && test(at.Part)) >= 0;
     }
+
+    // Whether a test holds of a pair layer over `target` in the form that each Semantics its binder admits gives it.
+    private bool InEachCase(BoundType pair, BoundType target, Func<BoundType, bool> test)
+    {
+        var (admitted, origin) = (this.LayerAdmitted(pair), this.OuterOrigin(pair));
+        return Array.TrueForAll(PairCases, semantics => (admitted & semantics.ToMask()) == 0 || test(this.Form(semantics, target, origin)));
+    }
+
+    // Whether two declared Types are one to the body, their Origins aside, in every case (the judge's ProvenButForOrigins), where Identical says that they may
+    // be: a pair layer in one case, a Type of which a form holds the other, a table being built.
+    private bool One(BoundType a, BoundType b) => this.ProvenButForOrigins(a, b, this.retentionViews.Kept.Premises!);
 
     // Which callables are filled (retentionFillable), at each Origin at which the contract or a callable that it hands declares a borrow: each that the
     // contract hands over, not one that only another takes (HandedOver), where each part that its arguments hold by value is given.
-    private void Fillable(OriginPremiseEnvironment environment)
+    private void Fillable()
     {
         if (!this.retentionBinds)
         {
@@ -155,9 +184,9 @@ public sealed partial class Binding
             for (var p = from; p < from + count; p++)
             {
                 var (part, reads, _, _, _) = this.retentionPartList[p];
-                var given = reads > 0 || (this.BorrowReferent(part, out var origin, out var exclusive) is { } referent
-                    ? (origin is null ? this.Has(referent, exclusive) : IsTop(origin) || this.Filled(environment, part, NamesPerCall(origin, binder) ? at : origin))
-                    : !part.IsAbstract || this.Filled(environment, part, null));
+                var given = reads > 0 || (this.BorrowReferent(this.PlaceBorrow(part), out var origin, out var exclusive) is { } referent
+                    ? (origin is null ? this.Has(referent, exclusive) : IsTop(origin) || this.Filled(part, NamesPerCall(origin, binder) ? at : origin))
+                    : !part.IsAbstract || this.Filled(part, null));
                 if (!given)
                 {
                     return false;
@@ -168,19 +197,15 @@ public sealed partial class Binding
         }
     }
 
-    // Whether the callee's own premises prove that one declared Origin outlives another, no relation of a callable that it is handed among them
-    // (OriginPremiseRule.Handed).
-    private bool Proven(OriginPremiseEnvironment environment, BoundOrigin longer, BoundOrigin shorter)
+    // Whether the body may read one declared Origin as outliving another: by the premises at its own declaration, in every case (EntailsOrigin, every
+    // proof's one question), never by this computation's graph, which holds what the instance and the callables it hands add (SPEC 15.6.4).
+    private bool Proven(BoundOrigin longer, BoundOrigin shorter)
     {
-        if (ReferenceEquals(longer, shorter))
+        if (!this.retentionProven.TryGetValue((longer, shorter), out var proven))
         {
-            return true;
+            this.retentionProven.Add((longer, shorter), proven = this.ProvesOriginOutlives(longer, shorter, this.retentionCallee!, default));
         }
 
-        environment.Instance = this.retentionDeclaring;
-        var (from, to) = (this.PremiseNode(environment, longer), this.PremiseNode(environment, shorter));
-        environment.Instance = null;
-        var marks = Reused(ref this.retentionWholeMarks, environment.Closure.NodeCount + 1);
-        return environment.Closure.Outlives(from, marks, this.Mark(environment, to, OriginPremiseRules.Of(OriginPremiseRule.Handed), marks));
+        return proven;
     }
 }

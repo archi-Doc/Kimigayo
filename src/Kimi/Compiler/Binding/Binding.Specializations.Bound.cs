@@ -212,14 +212,15 @@ internal enum StatedFit : byte
     Undecided = Refused | Permitted,
 }
 
-/// <summary>Where a stated part lies (Binding.Parts beside another Type): in storage that a holder of the value may write, and below a part that
-/// the other statement leaves open.</summary>
+/// <summary>Where a stated part lies (Binding.Parts beside another Type): in storage that a holder of the value may write, below a part that
+/// the other statement leaves open, and (Cased) below a pair layer as some of its Semantics cases alone show it (SPEC 8.15.2).</summary>
 [Flags]
 internal enum StatedPlace : byte
 {
     None = 0,
     Writable = 1,
     Inside = 2,
+    Cased = 4,
 }
 
 /// <summary>A part of a declared Type: its Type, how many reads lead to it (Binding.Parts), its counterpart in another statement of the Type (null:
