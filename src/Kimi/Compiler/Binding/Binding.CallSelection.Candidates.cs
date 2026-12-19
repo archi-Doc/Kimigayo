@@ -388,8 +388,7 @@ public sealed partial class Binding
     {
         var function = solution.Function;
         var declaringType = solution.DeclaringType;
-        if (expected is null ||
-            (function.IsConstructor && declaringType is not null ? this.SelfType(declaringType.Symbol!) : HirTables.Symbol(function)?.Type) is not { } returnPattern)
+        if (expected is null || this.ResultPattern(function) is not { } returnPattern)
         {
             return true;
         }
@@ -440,12 +439,18 @@ public sealed partial class Binding
         return structure;
     }
 
+    // SPEC 10.8, 10.8.1: the declared result a call's expected result is matched with: a construction's is its owner Type over the owner's
+    // slots, the same for every constructor. Read by the trial's fill (InferExpectedResult), the call contract (SPEC 7.4.4) and OwnerResultAt.
+    private BoundType? ResultPattern(FunctionKoto function)
+        => function.IsConstructor ? this.SelfType(HirTables.Symbol(CallSlotOwner(function))!) : HirTables.Symbol(function)?.Type;
+
     // SPEC 10.2.2 item 2, 10.8.1, 12.3.1 (PLAN G924; PLAN G1862): the Type a call's expected result is read as, the one reading of both
-    // call forms (InferExpectedResult, SolveValueCallOrigins): at an expected `ref/U` a result that is no borrow value (OwnerResult; a bare
-    // own slot as its evidence bound it, and while unbound a returned value, which U then fills) is the owner temporary of U, so the expected
-    // result is U (ExpectedTypeOf), which inverts nothing; a returned `ref/T` is matched against `ref/U`. The result's declared outer
-    // Semantics decides (SPEC 10.3 step 2): a declared `s/T` is a Semantics parameter's, matched against `ref/U` by structure (`T = U`,
-    // `s = ref`) whatever binder its sources fix. A value callee has no own slot (BindValueCall), so its bare-parameter result reads as itself.
+    // call forms (InferExpectedResult, SolveValueCallOrigins) and of the call contract (SameArgumentEvidence): at an expected `ref/U` a
+    // result that is no borrow value (OwnerResult; a bare own slot as its evidence bound it, and while unbound a returned value, which U
+    // then fills) is the owner temporary of U, so the expected result is U (ExpectedTypeOf), which inverts nothing; a returned `ref/T` is
+    // matched against `ref/U`. The result's declared outer Semantics decides (SPEC 10.3 step 2): a declared `s/T` is a Semantics
+    // parameter's, matched against `ref/U` by structure (`T = U`, `s = ref`) whatever binder its sources fix. A value callee has no own
+    // slot (BindValueCall), so its bare-parameter result reads as itself.
     private BoundType ExpectedResultRead(in SlotSolution solution, BoundType pattern, BoundType expected)
         => this.ExpectedTypeOf(expected) is var referent && !ReferenceEquals(referent, expected) &&
             OwnerResult(pattern is { Kind: BoundTypeKind.Parameter, IsPairLayer: false } ? solution.Type(pattern) ?? pattern : pattern) ? referent : expected;
@@ -912,7 +917,7 @@ public sealed partial class Binding
 
             solution.CompleteOperationTypes(operations);
 
-            var resultPattern = function.IsConstructor && declaringType is not null ? this.SelfType(declaringType.Symbol!) : HirTables.Symbol(function)!.Type;
+            var resultPattern = this.ResultPattern(function);
             var resultMark = this.unformedWrites;
             var result = resultPattern is not null ? solution.Type(resultPattern) : null;
             if (result is not null && !this.ProveTypeLengths(result, scope.Function))
