@@ -76,6 +76,24 @@ public partial class TypeIdentityTest
     public void AConditionsPremiseErrorIsOneRecord(string conformances, string records)
         => Assert.Equal(records, PremiseRecords("contract Flag\ncontract Mark\nstruct Either<A, B>\n" + conformances + "    var value: A\n"));
 
+    // PLAN G2546 (SPEC 8.2.3 Function Item row, 8.8.1): a condition `F is G` over two Function Items, in a view with an identity
+    // premise, is judged by their length arguments: constants that differ are Refuted (the conformance does not apply), the caller's
+    // two slots unproven; an ordinary record at the use, never an instance the check let through.
+    [Theory]
+    [InlineData("2", "3>, put<2", "NoApplicableOverload_Kd@21")]
+    [InlineData("2", "2>, put<(1 + 1)", "")]
+    [InlineData("N", "M>, put<N", "UnprovenConstraint_Kd@21")]
+    [InlineData("N", "N>, put<N", "")]
+    public void AConditionOverFunctionItemsComparesTheirLengths(string length, string items, string records)
+        => Assert.Equal(records, PremiseRecords(
+            "func put<length N>(a: uniq/[N of i32]) -> i32 => 0\ncontract Run<A>\n    func run(self: ref/Self, a: uniq/A) -> i32\n" +
+            "struct Duo<F, G, A>\n    Self is Run<A> when F is G, G is Callable<(uniq/A) -> i32>\n        public func run(self: ref/Self, a: uniq/A) -> i32 => (self.f)(a)\n" +
+            "    public let f: F\n    public let g: G\n    public let z: A\n    public init(f: F, g: G, z: A)\n        self.f = f@move\n        self.g = g@move\n        self.z = z@move\n" +
+            "func go<R, A>(r: ref/R, a: uniq/A) -> i32\n    R is Run<A>\n    return r.run(a)\n" +
+            $"func g<length N, length M, T>(t: T, a: uniq/[{length} of i32]) -> i32\n    T is i32\n    let z: [{length} of i32] = [{length} of 0]\n" +
+            $"    let d = Duo.init(put<{items}>, z@move)\n    return go(d@ref, a)\n" +
+            "func m() -> i32\n    var a: [2 of i32] = [1, 2]\n    return g<2, 3, i32>(5, a@uniq)\n"));
+
     // SPEC 8.8.2, 8.2.3 (G881b C1): a block member's conditions read its conformance's failure as the conformance's own proof does
     // (ReadFailedDeclaration). A premise error keeps the conformance's context, so a use judges the member's conditions as in a valid
     // view and keeps its own record: Refuted, the member is inapplicable (a call); Unknown, unproven (a requirement it implements). A

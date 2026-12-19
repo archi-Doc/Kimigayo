@@ -731,5 +731,28 @@ internal static class Singles
                      return outer(one@ref)
                 """,
         },
+        new("letless-maker", "a maker's returned Closure over a `let` region of the maker's body with no candidate, outlived by its one source there (15.3.6, 15.6.5, 15.8.2; PLAN G2538): no Route returns a maker's Closure. The use and its write stand in carry, since the frame's Errors say nothing of the use")
+        {
+            Text = """
+                 struct D9 {s}
+                     public let v: ref/i32 during s
+                     public init(v: ref/i32 during s) => self.v = v
+                 func carry(p: uniq/i32) -> i32
+                     let x = p@follow@ref
+                     let mk = func [x] ()
+                         let b: Option<D9{y}> = .None
+                         let k: ref/i32 during y.s = x
+                         return func [k] () -> i32 => k@follow
+                     let g = mk()
+                -    p@follow = 5
+                     let r = g()
+                +    p@follow = 5
+                     return r
+                 func outer() -> i32
+                     var short: i32 = 7
+                     return carry(short@uniq)
+                 public func run() -> i32 => outer()
+                """,
+        },
     ];
 }

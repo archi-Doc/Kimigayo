@@ -176,8 +176,8 @@ public sealed partial class Binding
             }
 
             var supplier = longer; // As formed (R4-M133): the adapter shows its Borrow (OriginRow.Supplier).
-            longer = this.CanonicalOrigin(this.OriginAtUse(longer, obligation));
-            shorter = this.CanonicalOrigin(this.OriginAtUse(shorter, obligation));
+            longer = this.OriginAtUse(longer, obligation);
+            shorter = this.OriginAtUse(shorter, obligation);
             if (!ReferenceEquals(longer, shorter))
             {
                 var source = obligation.Clause is not null ? OriginRowSource.Declared : obligation.WellFormed ? OriginRowSource.WellFormed : OriginRowSource.Fit;
@@ -213,7 +213,7 @@ public sealed partial class Binding
             {
                 foreach (var entry in row.Published)
                 {
-                    unit.Add(new(obligation.Site ?? obligation.Use, this.CanonicalOrigin(this.ResolveReceiver(this.CompletedOrigin(entry.Origin))), region, false, OriginRowSource.Fit, null, null, condition | entry.Condition, null, entry.Origin));
+                    unit.Add(new(obligation.Site ?? obligation.Use, this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), region, false, OriginRowSource.Fit, null, null, condition | entry.Condition, null, entry.Origin));
                 }
             }
         }

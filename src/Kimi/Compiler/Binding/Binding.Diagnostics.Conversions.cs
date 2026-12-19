@@ -38,16 +38,14 @@ public sealed partial class Binding
     // neither is a part of another operand's failure (SPEC 23.1.2).
     private BoundOrigin ContractEnd(BoundOrigin origin)
     {
-        BoundOrigin? end = null;
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            if (origin.Operands[i] is { Kind: not OriginKind.Unbound } operand)
-            {
-                end = end is null ? operand : this.Meet(end, operand);
-            }
-        }
+        var image = default(ContractEndImage);
+        return this.MeetImage(origin, ref image, out _) is { Kind: not OriginKind.Static } end ? end : origin;
+    }
 
-        return end ?? origin;
+    // ContractEnd's image of an operand: `static` where it is Unbound (Meet drops it), else itself.
+    private readonly struct ContractEndImage : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => atom.Kind == OriginKind.Unbound ? BoundOrigin.Static : atom;
     }
 
     // A failed erasure's outcome for its two Types (ErasesToFunction), if one was published in this pass.
