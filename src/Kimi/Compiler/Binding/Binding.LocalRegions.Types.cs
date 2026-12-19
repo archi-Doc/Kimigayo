@@ -429,19 +429,18 @@ public sealed partial class Binding
             this.originScratch.Return(arguments, clearArray: true);
         }
 
-        // `named`, the Origin at `part`'s place `argument` (an Origin argument in PartsOf's numbering, null for its own Origin), read at
-        // that place in `root` (SPEC 15.8.2: each Origin of the result is published per position; DECISIONS R7-M259): a region that no meet names at this place
-        // at its whole occurrences in `root` (OperandAt); else Resolve's fold, each region at its groups in `root`, so every limit is R7-M254's
-        // and a fold resting on a failure stays (Q13 rule W). Where a meet names a region at this place (OriginPosition, keyed by the place, never by `named`: another place of the part holding the
-        // same Origin is its own position), and the place's keys all hold one meet (CommonMeet: `named` itself where it is a meet, else
-        // the meet naming the region that every key holds; a meet in a returned literal's signature is such a key of the literal's
-        // argument), that meet's value where it is one Origin at the place's every occurrence (PositionValue's Exact, the proof ResolveAt
-        // publishes, read in turn there to the body's fixed Origins: a meet the part's Type images through a `let` region holds that
-        // region, whose value names the body's, tw-meet-arg; a per-call input of the literal the meet names reads as no bound, since each
-        // slot meets it again per call, tw-c3-leak; DECISIONS R7-M265): each key holds `named` and the meet, so each slot reads that value
-        // in every case that has it, whatever `named`'s values at other places of `root`. Elsewhere at such a place the region is read at
-        // its place (OneOrigin): `named` with the region at the place's one Origin, or the located limit where it has none (RegionLimit;
-        // DECISIONS R7-M251, R7-M276).
+        // `named`, the Origin at `part`'s place `argument` (an Origin argument in PartsOf's numbering, null for its own Origin), read at that place
+        // in `root` (SPEC 15.8.2: each Origin of the result is published per position; DECISIONS R7-M259): a region that no meet names at this place
+        // at its whole occurrences in `root` (OperandAt); else Resolve's fold, each region at its groups in `root`, so every limit is R7-M254's and a
+        // fold resting on a failure stays (Q13 rule W). Where a meet names a region at this place (OriginPosition, keyed by the place, never by
+        // `named`: another place of the part holding the same Origin is its own position), and the place's keys all hold one meet (CommonMeet:
+        // `named` itself where it is a meet, else the meet naming the region that every key holds; a meet in a returned literal's signature is such a
+        // key of the literal's argument), that meet's value where it is one Origin at the place's every occurrence (PositionValue's Exact, the proof
+        // OperandAt publishes, read in turn there to the body's fixed Origins: a meet the part's Type images through a `let` region holds that
+        // region, whose value names the body's, tw-meet-arg; a per-call input of the literal the meet names reads as no bound, since each slot meets
+        // it again per call, tw-c3-leak; DECISIONS R7-M265): each key holds `named` and the meet, so each slot reads that value in every case that
+        // has it, whatever `named`'s values at other places of `root`. Elsewhere at such a place the region is read at its place (OneOrigin): `named`
+        // with the region at the place's one Origin, or the located limit where it has none (RegionLimit; DECISIONS R7-M251, R7-M276).
         BoundOrigin At(BoundType part, int? argument, BoundOrigin named)
         {
             if (FirstRegion(named) is not { } region)

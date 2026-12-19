@@ -41,16 +41,14 @@ namespace Kimi.Compiler;
 // (CarriedIn) reads it so (the view's row 6, the body's oracle, StaticOrigin through ValueIn). CandidateEntries is RegionValue's
 // second reader, the fill of the table's floor (Floor): the same candidate as entries, and the meet of every upper entry, present or not,
 // is one member (EveryEntry). PositionValue reads a region of a Closure's body, or a meet of
-// regions (its operands' meet in each case, one above where each region operand is; R7-M254), at the Closure's published position
-// (LocalRegions.Types' Resolve; DECISIONS R7-M249, R7-M251, R7-M254): at a contravariant or invariant position, its values at its
-// occurrences' weakest cases (WeakestCases), at a covariant one an Origin it outlives in every case from each on (PublishedEnd; the
-// owner's O-726 (A)), as (Value, Exact, Differs): Exact where they are one Origin that is its value in every case
-// containing them, Differs where its values over fixed atoms provably differ by case or one has no end the position can name (ValueAt),
-// and dev's reading (the case-free value, CaseFreeValue, for a region variable,
-// SourcesValue over every source for a call's open region) elsewhere (any other position, Many, an unresolved comparison). Output also
-// (RegionLimit; PLAN G1584 P1, G1801; the owner's O-653 (A)): a region published at one Origin where none is exact in every case (a `let`
-// region whose case-free ends differ, a Closure's published slot whose values differ) is the located Unsupported_Kd at the region's binder
-// and the region's Unbound image, which rests on it. A region's value is RegionValue's, and a value reader never reads a region by its
+// regions (its operands' meet in each case; R7-M254), at the Closure's published position (LocalRegions.Types' OperandAt; DECISIONS
+// R7-M249, R7-M251, R7-M254, R7-M467): at a contravariant or invariant position, its values at its occurrences' weakest cases
+// (WeakestCases), at a covariant one an Origin it outlives in every case from each on (PublishedEnd; the owner's O-726 (A)), as (Value,
+// Exact, Differs): Exact where they are one Origin that is its value in every case that has the position, Differs where some case gives it
+// a value and no such Origin is shown, neither where no case gives it one. Output also (RegionLimit; PLAN G1584 P1, G1801, G2601; the
+// owner's O-653 (A)): a region published at one Origin where none is exact in every case (a `let` region whose case-free ends differ, a
+// Closure's published slot that Differs) is the located Unsupported_Kd at the region's binder and the region's Unbound image, which rests
+// on it. A region's value is RegionValue's, and a value reader never reads a region by its
 // recorded bounds unless they bound that value (SPEC 15.3.6, 15.4.4, 15.6.5, 15.8.2; PLAN G2191): only a call's region, fixed at its call
 // or open (SourcesAreValue), is read by its sources, and SourcesValue is the one owner of its meet of its sources present in a case, read
 // by Resolve, ValueAt, ReadEntries and OperandAt; those sources are the region's candidate: the walk from a
@@ -1077,16 +1075,15 @@ public sealed partial class Binding
         return read is null ? null : this.ValueAt(read, cases, at, body);
     }
 
-    // SPEC 15.8.2, 15.3.6, 8.15.2 (the owner's O-726 (A); DECISIONS R7-M303): the Origin that a covariant position whose weakest case has the
-    // borrows `borrows` publishes for `region`, a region variable of `body`: one that the region outlives in every case from that one on.
-    // Where it reads its lower bounds there, its value in the request; else the meet of every upper entry, present there
-    // or not. A region of the body named is read so in turn, and one with no value leaves the meet, or gives the meet of its sources where
-    // it has some; one that is the whole value answers for the region, its Differs too (`let q = o`, `return q` as `return o`). Differs, the
-    // located limit (ResolveAt, so only where the position names the region whole; an operand of a meet leaves
-    // it): some case has a candidate and no one Origin holds in all, or lower bounds and no candidate, where 15.8.2 does not say what is
-    // published. Null with no bound that gives one. A variable that reads its upper bounds in every case keeps the case-free value, the
-    // meet of every entry. Each region is read once per root and case (positionReads, as that position's one weakest case), so a diamond of
-    // regions costs its regions.
+    // SPEC 15.8.2, 15.3.6, 8.15.2 (the owner's O-726 (A); DECISIONS R7-M303): the Origin that a covariant position whose weakest case has the borrows
+    // `borrows` publishes for `region`, a region variable of `body`: one that the region outlives in every case from that one on. Where it reads its
+    // lower bounds there, its value in the request; else the meet of every upper entry, present there or not. A region of the body named is read so
+    // in turn, and one with no value leaves the meet, or gives the meet of its sources where it has some; one that is the whole value answers for the
+    // region, its Differs too (`let q = o`, `return q` as `return o`). Differs, the located limit (OperandAt, where the position names the region
+    // whole; an operand of a meet leaves it): some case has a candidate and no one Origin holds in all, or lower bounds and no candidate, where
+    // 15.8.2 does not say what is published. Null with no bound that gives one. A variable that reads its upper bounds in every case keeps the
+    // case-free value, the meet of every entry. Each region is read once per root and case (positionReads, as that position's one weakest case), so a
+    // diamond of regions costs its regions.
     private (BoundOrigin? Value, bool Differs) PublishedEnd(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
     {
         var key = (region, OriginVariance.Covariant, borrows, borrows.IsNone);
@@ -1291,9 +1288,9 @@ public sealed partial class Binding
         return false;
     }
 
-    // The entries of `origin`, a region of a body, appended to `into` under `condition` joined to each one's: a call's region's
-    // sources (LocalRegionSources), a `let` region without a candidate's recorded bounds (BoundAtoms), a region variable's upper entries
-    // (CandidateEntries) in the case that has `condition` too; false for a row reading its lower bounds there.
+    // The entries of `origin`, a region of a body, appended to `into` under `condition` joined to each one's: a call's region's sources
+    // (LocalRegionSources), a `let` region without a candidate's recorded bounds (BoundAtoms), a region variable's upper entries (CandidateEntries)
+    // in the case that has `condition` too; false for a row reading its lower bounds there.
     private bool ReadEntries(BoundOrigin origin, BorrowPattern condition, BorrowPattern borrows, List<RegionEntry> into)
     {
         var start = into.Count;
@@ -3281,7 +3278,7 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1, 15.3.6 (PLAN G1584 P1; DECISIONS R4-M118, R7-M251): a region published at one Origin where none is exact in every case (a
-    // `let` region whose case-free ends differ, PublishWaiting; a Closure's published slot whose values provably differ, ResolveAt, or
+    // `let` region whose case-free ends differ, PublishWaiting; a Closure's published slot that Differs, OperandAt, or
     // whose place has no single Origin for its groups, LocalRegions.Types' At, DECISIONS R7-M276), or a region whose chain end meets an
     // operand that offers no choice (CeilingRead: one reading its lower bounds with neither a ceiling nor a value; PLAN G2191):
     // the located Unsupported_Kd at its binder (a local's or a parameter's declaration, or the call forming an open region), recorded once

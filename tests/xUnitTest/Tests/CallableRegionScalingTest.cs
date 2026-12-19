@@ -235,7 +235,7 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
 
     // PLAN G1801 (14) (DECISIONS R7-M254): one callback input whose Origin is the meet of n `var` regions, at n = 16, 32, 64 (V: under
     // `origin o outlives static` each region is `static` in every case, so the meet is one Origin; g is unused). Each region's position is
-    // one walk of the root, its Closure argument through the signature (one meet group), so OccurrenceWork grows linearly in n. MeetAt's
+    // one walk of the root, its Closure argument through the signature (one meet group), so OccurrenceWork grows linearly in n. Resolve's
     // n reads of the meet share one memoized PositionValue (positionReads: the meet and its weakest cases), but each first checks the n
     // regions for an answer (NoAnswer, before the memo): O(n^2), which has no counter, so this row does not guard it.
     [Fact]
@@ -261,10 +261,9 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
 
     // PLAN G1801 (3) (DECISIONS R7-M280): a callback input naming a call's open region r of n sources, half under the binder s, during
     // b1..bh, and half under t, during d1..dh, at n = 8, 16, 32, 64 (V: each is `b1` by the clauses, so r is one Origin in every case that
-    // gives it a value; g is unused). r has no value in its weakest case, where neither borrows, so PositionValue reads the two cases above
-    // it (AboveCases), each proving the n/2 entries absent there once (OneValueAbove): k = 2 at every n, so the proof requests grow
-    // linearly in n. O-757 C1's owned atom adds a second conditional entry to r, so its `let` is the located limit (F-C's kind): a named
-    // loss, owner O-877 (4), regained by RegionSolution's per-case value; the counters are read beside it.
+    // gives it a value; g is unused). r has no value in its weakest case, where neither borrows, and one above it, so its `let` is the located
+    // limit (PLAN G2601); O-757 C1's owned atom made it one before (F-C's kind: a named loss, owner O-877 (4), regained by
+    // RegionSolution's per-case value). The proof requests, read beside it, grow linearly in n.
     [Fact]
     public void AValuelessCasesEntriesAreProvenOncePerCaseAbove()
     {
@@ -289,15 +288,13 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
 
     // PLAN G1801 (3) (DECISIONS R7-M280; design C1's meet axis): a callback input naming `(r1 and r2)`, two call regions whose sources lie
     // under disjoint binders, r1's under s1..sm during b and r2's under t1..tm during d, at m = 1, 2, 3 (2m binders, within CaseBound; V:
-    // w1 and w2 make `b == d`). Above expands only the part with no value at a case, so PositionValue reads
-    // k = (m + 1)^2 cases (the weakest, the m cases of each part above it, and the m^2 above those), each proving at most 2m entries absent
-    // once; SameIn runs at most k^2 times. So the proof requests grow at most as k^2 from one m to the next: within (16 / 9)^2 from m = 2
-    // to 3. From m = 2, O-757 C1's owned atom makes r1's and r2's `let` the located limit (F-C's kind): a named loss, owner O-877 (4),
-    // regained by RegionSolution's per-case value; the counters are read beside them.
+    // w1 and w2 make `b == d`). Each has a value in some cases alone, so its `let` is the located limit (PLAN G2601; from m = 2 on O-757
+    // C1's owned atom made it one before, F-C's kind: a named loss, owner O-877 (4), regained by RegionSolution's per-case value). The proof
+    // requests, read beside it, grow within (16 / 9)^2 from m = 2 to 3.
     [Fact]
     public void AMeetsValuelessPartsAreReadWithinTheirCases()
     {
-        var work = new[] { 1, 2, 3 }.Select(static m => Metrics(Source(m), m == 1 ? 0 : 2).Entries).ToArray();
+        var work = new[] { 1, 2, 3 }.Select(static m => Metrics(Source(m), 2).Entries).ToArray();
         var text = string.Join(' ', work);
         output.WriteLine(text);
         Assert.True(work[0] < work[1] && work[1] < work[2] && work[2] <= (16.0 / 9) * (16.0 / 9) * work[1], text);
