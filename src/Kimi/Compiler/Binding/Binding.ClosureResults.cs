@@ -25,6 +25,11 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    // SPEC 15.8.2, 15.6.4 step 1, 15.3.5 (PLAN G1982): the one Origin parameter of a literal, which writes none, whose inferred result names
+    // its fixed Origin at covariant positions alone (FixedResultOrigin). `C during X` is a `C during c` there for every c, so each call reads
+    // X as this parameter and solves it with its other Origins (BindValueCall): by the expected result, else a region of the call.
+    private static readonly List<string> SolvedResultOrigins = ["call result"];
+
     // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes, each Origin by PublishedOrigin; a Function Type component
     // keeps its own per-call Origins. A part's result depends on the part alone, so each distinct part is rewritten once per call
     // (rewrittenParts; DECISIONS BU-19, PLAN G309).
@@ -33,12 +38,15 @@ public sealed partial class Binding
         var query = this.rewrittenParts.Begin(this.storageVersion);
         try
         {
-            return this.PublishedParts(function, body, type, query);
+            type = this.PublishedParts(function, body, type, query);
         }
         finally
         {
             this.rewrittenParts.End(query);
         }
+
+        function.SetOrigins(this.OccurrenceVariance(type, this.FixedResultOrigin(function), null, this) == OriginVariance.Covariant ? SolvedResultOrigins : null);
+        return type;
     }
 
     // A component's result (PublishedResult); a leaf is cheaper to rewrite again than to record.

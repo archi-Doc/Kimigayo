@@ -542,6 +542,13 @@ public sealed partial class Binding
         var instantiated = this.RentTypes(count);
         var inputCount = ownBinder is null ? 0 : InputOriginCount(ownBinder);
         var originCount = ownBinder is FunctionKoto function ? function.Origins.Count : 0;
+        if (originCount != 0 && ownBinder is FunctionKoto { IsAnonymous: true } literal)
+        {
+            // SPEC 15.8.2, 15.6.4 step 1: the fixed Origin of the literal's result as the parameter that this call solves (SolvedResultOrigins).
+            signature = this.SubstituteSignature(
+                signature, literal, new([], null, null, [this.FixedResultOrigin(literal)], [this.OriginAtom(literal, OriginKind.Parameter, 0, "call result")]));
+        }
+
         var argumentOrigins = this.originScratch.Rent(inputCount);
         var origins = this.originScratch.Rent(originCount);
         var rows = this.rowScratch.Rent(count);
@@ -833,7 +840,7 @@ public sealed partial class Binding
         var images = new PerCallImages(inputs, image, resultImage);
         var imaged = this.LacksImage(result, ownBinder, origins, images)
             ? this.Fail(call, BindingFailure.Unsupported) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
-        if (resultImage is not null && imaged is not null)
+        if ((resultImage is not null || (closure is not null && !origins.IsEmpty)) && imaged is not null)
         {
             this.FormResultPremises(closure!, result, imaged, null, call, default);
         }
