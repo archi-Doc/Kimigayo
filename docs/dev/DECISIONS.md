@@ -1,3 +1,53 @@
+- **T-M72 Kimi's allocator is KimiAlloc's ThreadCacheA2** (Back, 2026-12-19; Q-1360, D-1995, W-605; Major; the owner's order of 12-18 21:5x,
+  `artifacts/units/k-owner/owner-instruction-20261218-allocator.md`, O-952 (A), `artifacts/units/k-owner/owner-answer-o952.md`, and the
+  acceptance of 12-19 below; design `artifacts/units/kimialloc-a2/design.md`, diagnosis `diagnosis.md`, review `review.md` there).
+  Amends IMPL 21.4.3. Supersedes T-M27's Algorithm and T-M44's run routines; keeps T-M44's rule of one
+  spare run and of unlikely, out-of-line paths to the layer, T-M61's allocation calls and T-M71's identity, whose caller it is.
+  - **An owner-approved exception to the native O2 run-time constraint** (AGENTS, Implementation Design). The owner, 12-19 09:1x, after
+    T-404 (`artifacts/units/k-owner/owner-decision-kimialloc-adopt-20261219.md`), verbatim:
+    「KimiAlloc（ThreadCacheA2）はマルチスレッド対応で、現在の単純なアロケーターより複雑な動作のため、パフォーマンス低下は許容します。採用して、差し替えてください。引継ぎ文書に記載してください。」
+    It covers the cost below and nothing else; a shorter hot path is a later improvement (PLAN G2596), not a gate.
+  - **Measured** (slot T-404, O2, the prototype with this release form 241a122c6 against dev 4bb46f279;
+    `artifacts/benchmarks/rp8w-kimialloc-f1-241a122c6-o2-20261219-082115`):
+
+    | Kernel | B/A | aligned B/A (A=A) | Reading |
+    | --- | --- | --- | --- |
+    | ArrayLiteral | 1.188 | 1.196 (0.988-1.011) | slower |
+    | SharedHandles | 1.084 | 1.107 (0.977-1.007) | slower |
+    | Strings | 1.009 | 1.012 (to 1.010) | slower, small |
+    | Array | 0.932 | 0.931 | faster |
+    | the other nine | 0.93-1.08 | within | within, or code placement |
+
+    Bind is within. Every kernel's hot loop keeps the call shape it had (`shape.md`) but for one call at each real release, so the cost is the allocator's
+    own allocate and release path. The prototype's O2 executables (before this release form) gain 3.4 to 4.2 KB of `.text` for a program that allocates small blocks and about
+    34 KiB of `.bss` (design section 3); the runtime text is about 7x T-M44's in bytes.
+  - **The text:** `HeapRuntime.ll.in` is KimiAlloc's `Candidates/ThreadCacheA2.ll.in` at 3750cdbf8, with ` #0` on each of its 28
+    definitions (the row's profile attributes, IMPL 21.3.1, 21.6.1; approved in O-952) and a three-line header; nothing else differs. A
+    later upstream revision is copied the same way.
+  - **Its tables:** `RuntimeAbi.HeapWidths` (MT_COMMON section 2's 22 widths) and four rows of `RuntimeAbi.Constants` at `{{class_of}}`,
+    `{{width}}`, `{{capacity}}` and `{{batch}}`, derived as KimiAlloc's Build.ps1 derives them.
+  - **The release stays out of line** (`RuntimeAbi.HeapRelease`: `Abi.Flags.OutOfLine`), so `__kimi_free` inlines at every site at O2, as
+    before: a real release is one call to the release, and a drop of no block none. A2's release, folded into its one caller, made
+    `__kimi_free` exceed O2's inline cost (260 against 225), so every site called it (T-401: SharedHandles 1.17).
+  - **Its readers:** the checking build's poison routine reads the kind in byte 0 of the block's page and `@__kimi_heap_width`
+    (`LlvmModuleText.Poison`); `GeneratedIr` accepts an unlabeled entry block in a runtime-text definition only.
+  - **Declarations:** the allocator declares `llvm.umin.i64`, `llvm.expect.i1`, `llvm.ctlz.i64`, `llvm.ptrmask.p0.i64`,
+    `llvm.memset.inline.p0.i64` and `llvm.x86.sse2.pause`, so no program part may declare them (T-M27's audit); the poison routine uses
+    its `ptrmask`.
+  - **Failures:** a small block's release can report `KIMI_E_FREE` when it hands an empty region to the layer, beside T-M44's runs. A
+    thread's first small block needs pages for its record too (64 KiB for 16 records, never returned) and reports `KIMI_E_ALLOC` without
+    them.
+  - **Premises:** x64 only (`llvm.x86.sse2.pause`): a non-x64 row needs the owner's spin wait. A2 holds its locks across
+    `__kimi_pages`, never across `__kimi_release_pages`: on x86_64-unknown-none a member run the runtime makes holds no heap block (T-M61),
+    and handlers never allocate or release (IMPL 21.6.9 rule 1). What this excludes: a platform's `mapPages`, called by the allocator, whose
+    unsafe code releases a small block handed over through a raw address can wait forever for a lock its own caller holds; safe code cannot
+    (a member reaches no static storage and cannot allocate). One thread reaches it on linux-x64 and x86_64-unknown-none (T-M71, PLAN G2390).
+  - **Rejected:** the release path `alwaysinline` (F2: `__kimi_heap_release`, `__kimi_free` and `__kimi_destroy_string`): the glue that
+    holds it no longer inlined, 8 of 13 kernels lost their call shape, T-402 read SharedHandles 1.32 and ArrayLiteral 1.20; a higher
+    inline threshold (it would change every function of every program); the tables in `RowConstants` (they are target-free); Build.ps1's
+    literal tables pasted into the template (an edit of A2 and a second copy); `#0` added by the expansion (a special case of the one
+    scan); labelling A2's entry blocks (an edit of A2 where the reader is ours); Tatara's emit applying every profile attribute (a
+    toolchain change, which optimize's inlining would not see); DG instead of A2 (the order links A2).
 - **T-M71 The platform layer's thread identity, `__kimi_thread_id`** (Back, 2026-12-17; PLAN G2387; Major, a Small diff; the owner's
   request, K's OWNER line of 12-17 00:35, `artifacts/units/thread-id/owner-request.md`, which approves the routine ahead of its caller;
   design `artifacts/units/thread-id/design.md`). Amends T-M30's routine set and T-M27's audit rows.
@@ -40,7 +90,7 @@
       - a new caller of `__kimi_thread_id` that an interrupt handler can reach (a handler may Abort).
     - The replacement value is linux-x64's thread pointer, which that unit's start sets (the libc-free start sets no FS, so `fs:0` is
       never read before it), or x86_64-unknown-none's per-CPU data address.
-  - **No caller yet:** the allocator that replaces `HeapRuntime.ll.in` (KimiAlloc) is the first caller. If that unit is withdrawn, the
+  - **No caller yet** (T-M72's allocator is the caller): the allocator that replaces `HeapRuntime.ll.in` (KimiAlloc) is the first caller. If that unit is withdrawn, the
     routine goes with it.
   - **Products:**
     - O2 code is unchanged, because default<O2> deletes the unreferenced internal definition. Measured (`thread-id/o2-compare.txt`): the O2 IR of
@@ -36077,7 +36127,7 @@ edges; the call-region reading (FixedAtCall) stays.
     like its test build (R5-M137). With it, two writes make storage that ended hold a fixed wrong value:
     - `FunctionCodegen.EndStorage`, at a local's `StorageDead`: 0xDD over its home, an alloca's or a pointer-passed argument's (the callee owns it, R5-M89). Nothing for a
       zero-sized local, or for a receiver (`MirLocalRole.Receiver`: storage another body makes and ends).
-    - `__kimi_heap_release` (`LlvmModuleText.Poison`, one insertion at its head and one routine): 0xCD over the payload; a class block (at most 256 KiB) then stays off its
+    - `__kimi_heap_release` (`LlvmModuleText.Poison`, one insertion at its head and one routine): 0xCD over the payload; a class block (T-M72: a slot or a medium block) (at most 256 KiB) then stays off its
       list for good. A larger run takes its ordinary path after the fill, which bounds what a loop of large blocks keeps, so a later run may reuse its pages.
   - **Amends R7-M175:** `StorageDead` generates nothing in every other build, whose text is byte-identical.
   - **Purpose:** A5 ends every Loan of a local at the same `StorageDead`, so a Borrow the checker lets outlive its storage reads -572662307 (a local) or -842150451 (the heap), or
@@ -37046,7 +37096,7 @@ current plan's prefix (R7-M* during R7).
     `__kimi_pages` `ptr (i64 bytes)`, null or a page-aligned readable and writable run of at least `bytes` at or above
     `UnmappedBound`; `__kimi_release_pages` `i64 (ptr, i64 bytes)`, -1 or the OS error; windows-x64 over `VirtualAlloc(null, bytes,
     MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)` and `VirtualFree(p, 0, MEM_RELEASE)` with `GetLastError`).
-  - **Algorithm:** single-threaded; three internal globals (14 list heads, the current region's next and end); a 16-byte header (word
+  - **Algorithm** (superseded by T-M72): single-threaded; three internal globals (14 list heads, the current region's next and end); a 16-byte header (word
     0 the class k or a large run's byte length, word 1 the free-list link) before the payload; `size = n + 16`; size ≤ 262,144: blocks
     of 2^k bytes, k = max(5, 64 − ctlz(size − 1)), 5..18 (32 B .. 256 KiB), popped LIFO from the class's list, else carved by bump
     from the current 1 MiB region, a new region mapped when the rest is too small (the rest abandoned); release pushes on the class's
@@ -37575,12 +37625,12 @@ current plan's prefix (R7-M* during R7).
     to the layer. A large block whose run has the spare's length takes it without the layer. A run above 1 MiB goes to the layer at its
     release, as before. Retained after release: at most one run of at most 1 MiB. A refused release reports at the release that hands a
     run to the layer (the run itself above 1 MiB, or the spare it replaces).
-  - **The run path out of line:** two template-internal `noinline` routines (`__kimi_heap_take_run`, `__kimi_heap_return_run`), so the
+  - **The run path out of line** (superseded by T-M72: A2's own noinline routines and the release): two template-internal `noinline` routines (`__kimi_heap_take_run`, `__kimi_heap_return_run`), so the
     inlined allocation and release sites keep the small path only. Each routine has one call site, so the inliner would fold it into
     every site (+4-5% on the small path, measured). `__kimi_heap_take_run` takes the run's page length and replaces only the layer's
     request; the large allocation keeps its own header store and its join `done`, so the class-list (pop) path's code is the code
     before G1311 (ruling 42).
-  - **Every path into the layer is unlikely:** the three branches that lead to the layer (`%small` in `__kimi_heap_allocate` and
+  - **Every path into the layer is unlikely** (kept by T-M72 with A2's branches): the three branches that lead to the layer (`%small` in `__kimi_heap_allocate` and
     `__kimi_heap_release`, `%fits` before the region refill) test `@llvm.expect.i1(<cond>, true)`; none inside the two routines. Without
     the hints the branches carry no weights, block placement put the run path between hot blocks at every inlined site, and G1311
     moved the hot blocks behind them: W-353 (O2 STOP) read Interpolation 1.038 and ArrayLiteral 1.016 aligned, 16 of 16 pairs above
