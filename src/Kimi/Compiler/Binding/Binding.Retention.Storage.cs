@@ -24,9 +24,10 @@ namespace Kimi.Compiler;
 // struct's Fields and base, an enum's payloads, a Closure's environment bindings and what a `during self` layer admits, Admitted; never
 // what lies past a raw layer stating no Origin, which is no borrow, SPEC 15.6.4), the layer of a borrow, pair or raw layer, an abstract
 // part and a callable. What a part hides (an abstract part's storage; what a value a `during self` layer's AnyOf content holds may refer
-// to) is the Abstract storage, written wherever an input's walk meets the part (StorageAt.HiddenWritable), whether or not the part is a
+// to) is the Abstract storage, written wherever an input's walk meets the part (HiddenWritable), whether or not the part is a
 // position (PLAN G963). Past an exclusive borrow, pair layer admitting one or UniqSlice lies another storage; past a shared one, what a
-// stored value brings (Content targets) but no position. Each state emits once and is walked
+// stored value brings (Content targets) but no position there: its parts are positions of a storage of their own, as the result's are (Whole,
+// StoredWalk; PLAN G2641). Each state emits once and is walked
 // from the shallowest depth it is met at (Enters), so the walk names every storage past the root within the bound, whatever route meets
 // a state first; a Type whose storage is past Binding's limits (a growing recursive Type) is the Limit. A state is StorageAt less the
 // layer above (BU-108): that layer decides only whether the next one joins a path (Related), and a layer left out is one the premise
@@ -74,6 +75,8 @@ public sealed partial class Binding
     private readonly Dictionary<BoundType, int> storageResultSeen = new(ReferenceEqualityComparer.Instance); // ResultLeaves' walk: the Types met, once each (value 0).
     private readonly List<(HoldAt At, int Storage)> storageHolds = new();
     private readonly List<BoundType> storageHidden = new();
+    private readonly List<(BoundType Referent, StorageAt At)> storageStored = new(); // Where the walk stopped at a shared layer of a value stored at a position (Past): StoredWalk goes on there.
+    private readonly List<(int Slot, int Carried)> storageCarried = new(); // Per storage that holds such a value, the one of what that value carries (StoredWalk), joined into it (Storages).
     private readonly List<(BoundType? Type, PairCase[] Cases)> retentionHolders = new(); // The holders the output walks name, per computation (HolderCarries): an Own root's Type, null for the Abstract storage, each with its view's cases.
     private readonly List<(int Node, bool States)> retentionOwnNodes = new();
     private readonly List<int> retentionOccurrences = new();
@@ -273,6 +276,10 @@ public sealed partial class Binding
         this.storageOwn.Clear();
         this.storageHolds.Clear();
         this.storageHidden.Clear();
+        this.storageStored.Clear();
+        this.storageCarried.Clear();
+        this.storageResultLeaves.Clear();
+        this.storageResultSeen.Clear();
     }
 
     // The storage walk from input j's value (DECISIONS R4-M154): the value itself is the callee's, not storage; what its first exclusive
@@ -349,17 +356,18 @@ public sealed partial class Binding
         this.retentionLimit |= !complete && at.Storage != NoStorage;
         var step = this.VisitStep(type, run); // Once per visit, before the position: Position, Reach and RawReach read it.
         var reads = at.Targets >= 0 ? this.Reads(type, run) : PositionReads.Any;
+        var whole = this.Whole(at.Storage);
         if (at.Targets >= 0)
         {
             named = this.Position(environment, type, at, step, reads);
-            if (at.Storage != ResultStorage && !bound)
+            if (!whole && !bound)
             {
                 this.storageHolds.Add((new(type, at.Written, at.Holder, at.Signature), at.Storage)); // A hidden binding's layers add no reach (SPEC 15.6.4).
             }
 
             // The root of a binding of the callee's kept Type in this storage; in the result's, where the result holds it by value or a
             // node names it (ResultLeaves: past its own borrow or raw layer the result lends a referent or pointee, K2).
-            if (bound && !at.Bound && (named || at.Storage != ResultStorage || this.storageResultSeen.ContainsKey(type)))
+            if (bound && !at.Bound && (named || !whole || this.storageResultSeen.ContainsKey(type)))
             {
                 this.storageBound.Add((at.Storage, at.Signature!, type));
             }
@@ -370,7 +378,7 @@ public sealed partial class Binding
         // of its own (SPEC 15.6.4 route 2; PLAN G963, DECISIONS BU-225). So the Abstract storage's positions; at a position the hold above
         // fills it with what a value stored there brings, elsewhere the part takes rule 3's fill alone (storageHidden): its own value is
         // not written. A part that the use's premises make Copy hides none (CopyPart).
-        var hides = at.HiddenWritable && Abstract(type) && !this.CopyPart(type);
+        var hides = this.HiddenWritable(at) && Abstract(type) && !this.CopyPart(type);
         if (hides)
         {
             this.AbstractPositions(environment, type);
@@ -381,14 +389,14 @@ public sealed partial class Binding
             this.storageHidden.Add(type);
         }
 
-        if (bound && !at.Bound)
+        if (bound && !at.Bound && !whole)
         {
             this.storageKept.Add(at.Signature!); // Entered at any position, written or not (a by-value input's part included).
         }
 
         at = at with { Bound = bound, Source = at.Source with { Shared = at.Source.Shared || (source && this.Steps(run, HoldStep.Shared)) } };
 
-        if (at.Targets >= 0 && !named && this.Leaf(type, run) && (at.Storage != ResultStorage || this.storageResultLeaves.Contains(type)))
+        if (at.Targets >= 0 && !named && this.Leaf(type, run) && (!whole || this.storageResultLeaves.Contains(type)))
         {
             this.storagePositions.Add((at.Storage, -1, type, at.Signature, RetentionUntie.None, reads, at.NoAccess)); // A part that names no Origin (PLAN G935 R1.2).
         }
@@ -536,7 +544,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var arguments = at.HiddenWritable ? AnyOfOrigins(this.retentionHeld[i].Holder!) : [];
+            var arguments = this.HiddenWritable(at) ? AnyOfOrigins(this.retentionHeld[i].Holder!) : [];
             for (var j = 0; j < arguments.Count; j++)
             {
                 var node = this.PremiseNode(environment, arguments[j]);
@@ -552,17 +560,18 @@ public sealed partial class Binding
     }
 
     // What a layer refers to. For the output fold: the storage past it where the call may write through it (the root from before the
-    // root), and the result's own past any layer (a result carries its whole Type); else, below a position (`targets`, its storage; -1
-    // below none), only what a value stored there brings. For the input fold: what a source goes through the layer to (Through, `layer`
-    // its node, -1 for none). The storage it walks past the layer, -1 for none.
+    // root), and a whole storage's own past any layer (Whole: a value carries its whole Type); else, below a position (`targets`, its storage;
+    // -1 below none), what a value stored there brings, whose parts StoredWalk walks. For the input fold: what a source goes through the
+    // layer to (Through, `layer` its node, -1 for none). The storage it walks past the layer, -1 for none.
     private int Past(OriginPremiseEnvironment environment, BoundType referent, int targets, bool written, int layer, StorageAt at)
     {
         var past = -1;
-        if (at.Storage != NoStorage && (written || at.Storage == ResultStorage))
+        var whole = this.Whole(at.Storage);
+        if (at.Storage != NoStorage && (written || whole))
         {
             past = at.Storage switch
             {
-                ResultStorage => ResultStorage,
+                _ when whole => at.Storage,
                 < 0 => OwnStorage,
                 _ => this.StorageOf(this.Parametric(at.Signature) ? at.Signature! : referent), // The callee's kept T: its own entry (PLAN G935 R1.2).
             };
@@ -577,11 +586,43 @@ public sealed partial class Binding
         else if (targets >= 0)
         {
             this.Targets(environment, referent, targets, at.Signature, PositionReads.Any);
+            this.storageStored.Add((referent, at));
         }
 
         this.Through(environment, referent, layer, at);
         return past;
     }
+
+    // What the values that a call stores at an output's positions carry past their shared layers (storageStored), for the rows alone
+    // (RetentionRows; PLAN G2641): per storage that holds one, a storage of its own, read as the result's is (Whole), since a stored value
+    // carries its whole Type as a result does (SPEC 15.6.4); Storages joins it into the slot's (JoinCarried). SPEC 15.5's rows need none: they
+    // ask what is lent exclusively, and past a shared layer nothing is.
+    private void StoredWalk(OriginPremiseEnvironment environment)
+    {
+        foreach (var stored in this.storageStored)
+        {
+            var at = stored.At;
+            if (!this.storageCarried.Exists(x => x.Slot == at.Storage))
+            {
+                this.storageCarried.Add((at.Storage, this.storageTypes.Count));
+                this.storageTypes.Add(null);
+            }
+
+            this.StorageWalk(environment, stored.Referent, at with { Storage = this.storageCarried.Find(x => x.Slot == at.Storage).Carried });
+        }
+    }
+
+    // Whether a storage is what a value carries, past every layer of its Type, and none of it storage that the call writes: the result's, or
+    // what the values stored in a slot carry (StoredWalk; the one storage of no Type past the fixed ones).
+    private bool Whole(int storage) => storage == ResultStorage || (storage > ResultStorage && this.storageTypes[storage] is null);
+
+    // Whether what a part hides (an abstract part's storage, what a value an AnyOf content holds may refer to) is storage the call may
+    // write: in every state of an output's walk from a storage the call writes (an input's, or the result's walked as an Own root,
+    // ResultWrites, kept for its Limit and `deep` reads alone until the main result walk publishes every bound root of the result:
+    // PLAN open issue, F's RC-F18 item 2), which meets none past a shared layer, whether or not the part is a position (SPEC 15.6.4 route 2;
+    // PLAN G963, DECISIONS BU-225); never in a whole storage's walk (Whole) or an input fold's. The atom walk states the same condition
+    // (RetentionAtom.HiddenWritable), and a handed callable's write test reads it per layer (HiddenWritableBelow, WriteWalk).
+    private bool HiddenWritable(in StorageAt at) => at.Storage != NoStorage && !this.Whole(at.Storage);
 
     // A value's parts held by value (StorageWalk; `run`, its entries; HeldByValue, which meets an rc or arc payload in the input fold only,
     // Reach), walked in the same state with the Type each part's declaration writes there and the instance holding it; a Type argument,
@@ -601,7 +642,7 @@ public sealed partial class Binding
                 {
                     Written = part.Written, Holder = holder, Depth = at.Depth + 1, Signature = signature, NoAccess = at.NoAccess || part.Step == HoldStep.Loan,
                 };
-                if (at.Storage > ResultStorage && this.Parametric(signature) && !this.Parametric(at.Signature))
+                if (at.Storage > ResultStorage && !this.Whole(at.Storage) && this.Parametric(signature) && !this.Parametric(at.Signature))
                 {
                     below = below with { Storage = this.StorageOf(signature!) }; // The T part of a mixed storage: its own entry (PLAN G935 R1.2).
                 }
@@ -1221,14 +1262,6 @@ public sealed partial class Binding
         int Storage, bool Writable, BoundType? Written, BoundType? Holder, int Depth, SourceAt Source, RetentionUntie Untie,
         BoundType? Signature = null, bool Bound = false, bool NoAccess = false)
     {
-        // Whether what a part hides (an abstract part's storage, what a value an AnyOf content holds may refer to) is storage the call may
-        // write: in every state of an output's walk from a storage the call writes (an input's, or the result's walked as an Own root,
-        // ResultWrites, kept for its Limit and `deep` reads alone until the main result walk publishes every bound root of the result:
-        // PLAN open issue, F's RC-F18 item 2), which meets none past a shared layer, whether or not the part is a position (SPEC 15.6.4 route 2; PLAN G963,
-        // DECISIONS BU-225); never in the result's own walk (ResultStorage) or an input fold's. The atom walk states the same condition
-        // (RetentionAtom.HiddenWritable), and a handed callable's write test reads it per layer (HiddenWritableBelow, WriteWalk).
-        internal bool HiddenWritable => this.Storage is not (NoStorage or ResultStorage);
-
         // The storage a visit in this state names positions and targets of: the written storage of an output's walk, whose state is
         // entered once; -1 for none.
         internal int Targets => this.Writable && this.Storage >= 0 ? this.Storage : -1;
