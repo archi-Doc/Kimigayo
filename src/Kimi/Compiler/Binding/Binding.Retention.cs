@@ -1024,12 +1024,14 @@ public sealed partial class Binding
     }
 
     // Whether each atom of `premise` has evidence that a record reads (AssumeEvidence): a declared conformance's Origin-free match
-    // (KnownConformance, exact by SPEC 8.9.1) or a built-in row (ImplTable.Builtin). A premise that is no Contract atom selects none.
+    // (KnownConformance, exact by SPEC 8.9.1), a built-in row (ImplTable.Builtin), or a capability that the Type's structure decides
+    // (IntrinsicContract.Judged), which gives none, so the path's other atoms stay (SPEC 8.6.1, 8.9.2; PLAN G2677). A premise that is no
+    // Contract atom selects none.
     private bool HasEvidence(BoundConstraint premise) => premise switch
     {
         { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => this.HasEvidence(left) && this.HasEvidence(right),
         { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } =>
-            this.KnownConformance(subject, this.ContractReferenceType(contract)) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
+            IntrinsicContract.Of(contract.Intrinsic).Judged || this.KnownConformance(subject, this.ContractReferenceType(contract)) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
         _ => true,
     };
 
