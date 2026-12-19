@@ -385,7 +385,7 @@ public sealed partial class Binding
         var upper = i < row.Parents.Count;
         var bound = upper ? row.Parents[i].Entry : row.Below(i - row.Parents.Count);
         walk.Binders |= bound.Own ? BorrowPattern.None : bound.Condition;
-        if (bound.Own || !bound.Condition.PresentIn(met.At.Borrows))
+        if (bound.Own || !bound.Condition.PresentIn(met.At.Borrows) || !this.SlotsAlone(bound.Through, met.At.Borrows))
         {
             return;
         }

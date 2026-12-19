@@ -81,6 +81,21 @@ public sealed partial class Binding
         return ReferenceEquals(read, held) ? meet : this.HeldAtomIn(slice, read, site);
     }
 
+    // SPEC 15.6.5 ("in its own body it is read as that candidate"), 8.15.2: a row's end in the class whose least case is `borrows`: the atom of the table's
+    // `end` with each `let` region of `body` that has a value per case, itself or an operand, read as its value there; `end` where none is.
+    internal int ReadCaseIn(ExecutableBody body, int end, BorrowPattern borrows, SourceRef site)
+    {
+        var slice = this.OriginRows(body);
+        var held = slice.Atoms[end].Atom;
+        var read = this.ResolveReceiver(this.CompletedOrigin(this.RegionValueIn(held, this.BodyFunction(slice.Body), borrows)));
+        if (slice.Layer.IsBody)
+        {
+            read = this.ResolveReceiver(this.CompletedOrigin(this.RegionValueIn(read, this.BodyFunction(slice.Layer), borrows)));
+        }
+
+        return ReferenceEquals(read, held) ? end : this.HeldAtomIn(slice, read, site);
+    }
+
     // SPEC 15.3.6, 15.6.5 (RS-6b rule 7, M's ruling 3.1; PLAN G2146): an atom's kind in the class of `body`'s views whose least case is
     // `borrows` and which agree with it on `fixedBinders` (RS-6b's (B, F), Close's name), with the value of an atom read by value there
     // (OriginAtomEntry.ByValue). A region of row 5 or 6 reads its value over the class's case set, At(region, CaseSet(B, F)) (Table.At, RS-6b
@@ -276,7 +291,7 @@ public sealed partial class Binding
         {
             // R7-M256 (amended; PLAN G1862; SPEC 15.3.6, 15.6.5): a region fixed at its call reads as its value in each class (ClassKindIn),
             // marked here; its kind where no value is read is its root's.
-            return new(atom, this.RootKind(atom, role), role, false, this.FixedAtCall(atom));
+            return new(atom, this.RootKind(atom, role), role, false, this.ReadByCase(atom, slice.Body));
         }
 
         // Row 6, the class left (ClassedIn): an enclosing body's atom, Fixed, whether it is a call region still forming (FormingCallRegion),
@@ -310,7 +325,7 @@ public sealed partial class Binding
         else
         {
             var kind = this.ClassAtomKind(value, slice, borrows, fixedBinders);
-            known = !this.FixedAtCall(entry.Atom) ? (kind == OriginAtomKind.Dependent ? kind : OriginAtomKind.Fixed, value)
+            known = !this.ReadByCase(entry.Atom, slice.Body) ? (kind == OriginAtomKind.Dependent ? kind : OriginAtomKind.Fixed, value)
                 : kind == OriginAtomKind.Fixed ? (kind, value) : (kind == OriginAtomKind.Finite ? OriginAtomKind.Inferred : kind, null);
         }
 

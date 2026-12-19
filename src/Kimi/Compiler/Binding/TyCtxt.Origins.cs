@@ -120,6 +120,9 @@ internal sealed partial class TyCtxt
     internal int ReadMeet(ExecutableBody body, int meet, BorrowPattern borrows, BorrowPattern fixedBinders, SourceRef site)
         => binding.ReadMeetIn(body, meet, borrows, fixedBinders, site);
 
+    // A row's end as a class reads it (Binding.ReadCaseIn).
+    internal int ReadCase(ExecutableBody body, int end, BorrowPattern borrows, SourceRef site) => binding.ReadCaseIn(body, end, borrows, site);
+
     // SPEC 15.3.6, 15.6.5 (PLAN G2297, G2267, G2420): whether what a reader takes as an atom's value in the case whose borrows are `borrows`
     // (A5's class) may be no end of everything above the atom (A5's meet law).
     internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows) => binding.ReadsShorter(origin, borrows);

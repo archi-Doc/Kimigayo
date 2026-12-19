@@ -6,7 +6,8 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler.Mir;
 
 // MirReport's merged view, which publication reads (R4-M11's merge across bodies; R6-check H3-2, design §2).
-// - Responsibility: one merged problem per code, subject, Reason and class (Merged), in the order of its first member; the class is a
+// - Responsibility: one merged problem per code, subject, Reason and class (Merged), an Origin problem's per use (its edge's row), whose
+//   members give the relation each Semantics case requires there (SPEC 23.1.2; Uses), in the order of its first member; the class is a
 //   record's MirRecordClass, or none for the analyses' problems, which merge across body ordinals and NoBody; each merged problem's
 //   members (Members), its facts (MergedFacts) and its Ordinal, its Reason's position among the merged problems of its code, subject and
 //   class (Q-R4-4); members naming two requirements add the InternalInvariant_Kd merged problem at the subject (a read cannot call Add).
@@ -25,6 +26,7 @@ internal sealed partial class MirReport
 {
     private readonly Dictionary<(DiagnosticCode Code, SourceRef Subject, MirReason Reason, MirRecordClass? Class), int> merges = new(); // Each key's.
     private readonly Dictionary<(DiagnosticCode Code, SourceRef Subject, MirRecordClass? Class), int> ordinals = new(); // Each next Ordinal.
+    private readonly Dictionary<(DiagnosticCode Code, SourceRef Subject, long Row, int Body), (int Merged, ulong Views)> uses = new(); // Each Origin problem's use.
     private readonly List<MergedProblem> merged = [];
     private readonly List<(int Start, int Count)> memberSpans = []; // Each merged problem's members.
     private readonly List<int> members = []; // The merged problems' members, by index in All.
@@ -81,18 +83,20 @@ internal sealed partial class MirReport
         var all = this.All;
         this.merges.Clear();
         this.ordinals.Clear();
+        this.uses.Clear();
         this.merged.Clear();
         this.memberSpans.Clear();
         this.owners.Clear();
         var defect = DiagnosticRequirement.Ownership(OwnershipRequirement.Internal);
-        foreach (ref readonly var problem in all)
+        for (var i = 0; i < all.Length; i++)
         {
-            var slot = this.Open(problem);
+            ref readonly var problem = ref all[i];
+            var slot = this.Open(problem, i);
             this.owners.Add(slot);
             CollectionsMarshal.AsSpan(this.memberSpans)[slot].Count++;
             if (CollectionsMarshal.AsSpan(this.merged)[slot].Requirement != problem.Requirement)
             {
-                this.Open(MirProblem.WithoutBody(DiagnosticCode.InternalInvariant_Kd, defect, problem.Subject));
+                this.Open(MirProblem.WithoutBody(DiagnosticCode.InternalInvariant_Kd, defect, problem.Subject), -1);
             }
         }
 
@@ -115,11 +119,21 @@ internal sealed partial class MirReport
     }
 
     // The merged problem of a problem's key, opened with the next Ordinal of its code, subject and class if the key has none.
-    private int Open(in MirProblem problem)
+    private int Open(in MirProblem problem, int at)
     {
         var recordClass = problem.RecordClass;
         ref var slot = ref CollectionsMarshal.GetValueRefOrAddDefault(
             this.merges, (problem.Code, problem.Subject, problem.Reason, recordClass), out var exists);
+        (DiagnosticCode, SourceRef, long, int)? use = problem.Reason is { Longer: not null, Equality: false } && at >= 0 && Edge(this.Facts(at)) is { } row
+            ? (problem.Code, problem.Subject, row, problem.Body) : null;
+        if (use is { } key)
+        {
+            // SPEC 23.1.2: the relations of one use in different cases are one problem; two in one case are two.
+            var held = this.uses.TryGetValue(key, out var known);
+            (slot, exists) = !exists && held && (known.Views & problem.Views) == 0 ? (known.Merged, true) : (slot, exists);
+            this.uses[key] = !held ? (exists ? slot : this.merged.Count, problem.Views) : known.Merged == slot && exists ? (slot, known.Views | problem.Views) : known;
+        }
+
         if (!exists)
         {
             ref var ordinal = ref CollectionsMarshal.GetValueRefOrAddDefault(this.ordinals, (problem.Code, problem.Subject, recordClass), out _);
@@ -129,6 +143,19 @@ internal sealed partial class MirReport
         }
 
         return slot;
+
+        static long? Edge(ReadOnlySpan<ProblemFact> facts)
+        {
+            foreach (var fact in facts)
+            {
+                if (fact.Kind == ProblemFactKind.Relation)
+                {
+                    return fact.Value;
+                }
+            }
+
+            return null;
+        }
     }
 
     // Each merged problem's facts: its first member's but their Cause tail, then, when every member is derived (R4-M132's rule over the
