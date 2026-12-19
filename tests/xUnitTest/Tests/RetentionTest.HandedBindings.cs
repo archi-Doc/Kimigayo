@@ -7,8 +7,8 @@ namespace XunitTest;
 /// <summary>What a caller counts through a callable that it hands over, where the callee's Types are open (SPEC 15.6.4: "by this section applied to
 /// that callable's instantiated signature"; the owner's O-926 (K), O-981 (1); PLAN G2648, part 1): the callee's body, checked once, may hand on what a
 /// function that it calls forms, whose specialization knows the open part. Each row is labelled from SPEC before any run and read in both orders: the
-/// write before the last use is the error, after it none. Fail-before on dfbcea921: every invalid program accepted, and, run natively there, each reads
-/// freed storage (91 for 5 at O0 and O2, `artifacts/units/g2648/impl/nat-base.tsv`).</summary>
+/// write before the last use is the error, after it none. Fail-before on dfbcea921: every invalid program accepted; run natively there, nearly all of
+/// the unit's programs read freed storage (91 for 5 at O0 and O2, `artifacts/units/g2648/impl/nat-base.tsv`, `nat-base2.tsv`).</summary>
 public sealed partial class RetentionTest
 {
     // What stands in a Box and behind a Cu, formed by a specialization of a function that shows neither.
