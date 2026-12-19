@@ -4648,6 +4648,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     the removal condition's "OriginArgumentVariance" reading is met through the signature walk. v1's UnprovenOriginRelation_Kd,
     which BU-73's reduction called correct, goes (CbOnlyView is contravariant).
   - Superseded in part by R7-M417 (Q-1316): the O3-B2 amendment's "A use's walk (`WellFormedPremises.EnterStored`) enters no held Function Type yet" now holds for no use, a whole-contract comparison included. Its reason, "the whole-contract comparison would not discharge the obligation", no longer holds: the comparison solves the implementation's per-call Origins and owes the held part, and l1v, e1v, b1v stay accepted. `OriginPremiseRule.HeldResult`, `OriginDischarge.HeldResult` and `AssumedResult` and the located limit (PLAN G1337) are gone.
+  - Amended by R7-M466: the closed signature also closes the fixed Origins that the Closure's inferred result publishes.
 - **BU-74 A recorded argument part's relation to its call is one published column, `ArgumentPart.Relation` (`CallRelation`)**
   (2026-11-01; PLAN G216 (a) Part 1 U1.6g3a and U1.6g3b; the owner's 「U1.6g3 をどうしますか？ 続ける」, 2026-10-31) The owner's rule: ArgumentKinds
   publishes a part's relation to its call as one fact, and no consumer infers that relation from BoundType or BindingState. G1b B4 (a
@@ -5445,6 +5446,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     - extending `InContract` to a set occurrence: it keeps `Parameter`'s second meaning;
     - completing the slot in `CompletePendingOrigins`: an unrelated set binds after its declaration completed, so it never
       reaches that step.
+  - Amended by R7-M466: the kind has a second producer, a Closure's inferred result, sound by the value's fit at `static`.
 
 - **BU-99 A position's Result is the stop at its slot, leaf rows bound the solve, and a position without evidence solves the
   callee's Origins it alone names** (2026-11-05; G216 (a) U2, the Position Rows proposal revision 3 §3 rule 3, §4-§6; the planning
@@ -30753,6 +30755,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - In that case a fixed Origin whose row enters the image is still judged against the call result atom through it (MeetNode splits
       the meet at its longer end): records SPEC does not give, beside the limit (rt-c6-use's `t outlives the closure's call result`;
       PLAN G1920, narrowed). The fit forms no chain from the call result atom through the image.
+  - Superseded in part by R7-M466: a position with no source publishes a fixed Origin with no premise, not `static`.
 - **R7-M278 A call's open region whose call recorded an upper bound on it is fixed at its call once the call's relations are formed, and reads as its value; a construction's own-slot regions are its call's; the expected result is evidence on both call forms, discovered by direction (PLAN G1862)** (Front, Binding; Major, an acceptance narrowing (Q17 class 1 fix); Q-1150, D-1788; SPEC 10.2.2, 10.8, 10.8.1, 12.3.1, 15.3.6, 15.4.4, 15.6.4 step 3, 15.6.5. Supersedes in part R7-M256; amends BU-223 D1c and its opening rule, BU-104 (twelfth amendment) and R7-M155.)
   - **Rule.** FixCallRegions marks, after a formed call's result premises (CA, PC, VC), each open region (`BoundOrigin.IsOpenStandIn`: a call
     region or a stand-in OpenOrigin mints, an annotated outer region included) that the call's formed Types name (result, declaring Type,
@@ -34044,6 +34047,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     again (invalid by O-822 (B)). c-before-v stays V (O-848). The valid-labelled programs refused are listed by form in
     `c56/owner-losses.md`. Still refused though V by O-848 (G2369 answers the construction slot "none yet"): x-ctor-lost and
     cn-r-slot-v~u0 (owner list, group 7).
+  - Renamed by R7-M466: `NamesOwnAnchor` is `NeverStatic`, which also answers for the fixed Origin of a Closure's inferred result.
 
 - **R7-M411 A join's covariant Origin and a Closure's result leave out a part without a candidate (`PlaceCandidate` through `CandidateMeet`; `NamesCandidateless`)**
   (Q-1282, D-1931, 2026-12-16; Front, Binding; PLAN G2267 commit 5; the owner's O-848 (V); f-ruling 8.1 to 8.4; Major, lands only with
@@ -35580,6 +35584,35 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     - **A slot or a second callable beside the lender, at one Origin:** `k-run-v` (a `uniq/T` beside a handed `(Slice<T>) -> C`), `m2-xo-gen-v` (a second callable gives what f is handed), `c2-twoqt-v`, `c2-twoq-v`. The written-out twins of `k-run-v` and `m2-xo-gen-v` are refused on dev already.
     - **A maker between the lender and the pair place, at s := owner:** `c3-ow-mk-v`, `c4-M-fb-v` (`mk: (ref/Array<ref/i32 during w> during q) -> s/(ref/i32 during w) during q`, then `f(mk(c))`). Dev accepts the written-out twin (`c3-ow-mkfix-v`): in that instance no borrow of the Array reaches f, but the contract is read with s open, where `ref` is
       admitted, so one contract serves both instances. Without the maker, or with `s is owner` alone, it stays valid.
+- **R7-M466 A region of a Closure's body that has no value is published as one fixed Origin with no premise, never as `static`** (Middle,
+  2026-12-19; PLAN G1982; Q-1373, D-2008; Major, an acceptance mover in both directions; M's rulings 8, 14, 22 and 24 to 29, `artifacts/units/g1982/m-ruling.md`) SPEC 15.8.2, 15.3.6, 15.3.5,
+  15.2.3. Supersedes "`static` with none" of R4-M126, "`static` where none" of R4-M152 P8 and "`static` stands where there is no source" of
+  R7-M277.
+  - **Rule.** Where a position of a Closure's inferred result names a region of the body that has no value, alone or as an operand of a meet, the
+    result publishes the literal's one fixed Origin X for it (`Binding.FixedResultOrigin`; in a meet beside the kept operands).
+    - X relates as the `static` published before did: it outlives every Origin, nothing but `static` is proven to outlive it, and no Loan is held at it
+      (`IsTop`, the one question of `OriginOutlives`, of the premise closure's top rule and of the retention's walks).
+    - X is never `static`: no value whose Type names it is `Owned` (`NeverStatic`, the rule of a raw Place's Borrow, R7-M410, whose `NamesOwnAnchor` it renames).
+    - **A Closure's own signature** is `Owned` with X closed to `static` beside its other per-call Origins (BU-73, `PerCallImages.Published`): its own X and one it takes from a Closure it calls. The X of a literal that encloses the Closure
+      is a region of the body that makes it, so it is fixed for the Closure and stays.
+    - **A call of the Closure solves X** where the result names it at covariant positions alone (`SolvedResultOrigins`, `BindValueCall`; 15.6.4 step 1): the call reads X as the literal's one Origin parameter and solves it in its one solve, by the expected result, else as a region of
+      the call without a bound. `C during X` is a `C during c` there for every c (15.3.5), and no store passes a covariant position. So the region is no candidate of a local that also takes `static` data (15.3.6), and one parameter for all the positions keeps a relation between two of them.
+      Where one position is not covariant nothing is imaged, and a Closure handed on as a Callable keeps X.
+      The call then answers as a named callee's does, its limits included: a `var` local whose Type is not written names the call's region, for which an inner body has no answer yet (`Unsupported_Kd`; PLAN G1982).
+  - **Why X may be top.** The fit proves that the returned value holds with X at `static`; SPEC 15.8.2's lower bounds are no requirement on the value. A caller proves nothing of X that fails at `static`, so one atom may stand for several regions and several calls.
+  - **Temporary: X at a caller where the result names it at an invariant position, or at positions of two variances, and X in a covariant result that is handed on as a Callable.** By SPEC 15.8.2 each call solves such an Origin, and at an invariant position a region with a fixed strongest lower end is that end (15.3.6). Both were built (1e0a8016f, 1099eec40) and reviewed, and they open a native read of freed storage:
+    what a callee writes through a Closure that such a result gives is lost at its caller (17 programs, `artifacts/units/maker-leak/g1982-17.md`). Dev's false `static` had hidden them. **Removal: PLAN G1982, once both PLAN G2433 (a Closure's own storage) and PLAN G2664 have landed.** Neither alone is enough (measured there).
+    Where every position is contravariant X is permanent: outliving the lower bounds does not establish outliving the region (15.8.2).
+  - **Amends BU-100,** which gets a second producer of `OriginKind.ConstraintSet`: `FixedResultOrigin`. Binder: the literal; Slot: 0; shown `the closure's call result`. BU-100's reason (a value names such an Origin only if a caller supplied one) does not cover it; its reason is the fit at `static` above.
+    The top rule reaches this producer's Origin alone, by its Binder.
+  - **Rejected.**
+    - `static` with a mark that `Owned` fails: the mark would have to follow the Origin through every Type.
+    - An Origin parameter published for a covariant region, instead of solving X at the call: it refused 13 valid programs that dev accepts, two related regions handed on through a Callable (`round8/p/rb-{cc,tc,ic}-*`, `rd-{ct,ci}-*`).
+    - X left in the result of a covariant call: a local that takes the empty result in one arm and `static` data in the other then names X in its candidate and is not `Owned` (14 valid programs, `review-r6/p/sw-*-c-v`, `sy-*-c-v`).
+    - A region formed beside the call's solve: it stays a bound of a `var` local's candidate (`round9/cells-sq.tsv`), where the solve takes the local's own region from the expected result, as at a named callee.
+    - A parameter at positions that are contravariant alone: the caller would choose it, so an argument would be accepted at any Origin.
+    - Leaving the region out of a meet, as before: the meet would prove `Owned` by its other operands alone.
+    - For X itself: a `Parameter` with a foreign Binder (a second meaning of the kind); a `Projection` (each call images it); a raw anchor (no class in the caller).
 - **R7-M470 At a caller, an abstract Type stands for every binding its premises admit (PLAN G2615 closes)** (Front, 2026-12-19; Q-1375, D-2010; class 1, 70 native reads of freed storage in safe code on dev; the owner's O-968 Q1 (a);
   Major, an acceptance mover with a price; `artifacts/units/o968-q1/design.md`, `attack/attack.md`, `review-impl/review.md`; a7d22be86, 15922eb21, 95aabaf52) SPEC 15.6.4, 8.15.1, 8.7.5, 8.1.1. **Supersedes R4-M154 rule 2** where it compares the
   Types "as they stand" at a callee the call fixes, and **the part of R7-M386** by which a named callee keeps that test. R7-M448 (a specialization's bound) stays whole.
