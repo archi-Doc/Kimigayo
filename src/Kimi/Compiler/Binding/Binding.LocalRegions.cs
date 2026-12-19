@@ -2390,9 +2390,8 @@ public sealed partial class Binding
     // binders & the Conditions of the Targets and of what the variable's membership, its direction and the bounds it
     // reads in turn depend on (no other bit changes a case). Each case is read as its case variable reads (CaseLowers): its strongest lower
     // bound (CaseStrongest) or its upper bounds' meet (CaseValue). Value: L_k, the strongest present in case k, where every case k | s has
-    // a candidate that outlives it (its own strongest lower bound does; its upper bounds' meet is proven to); null otherwise. Every: the
-    // candidate in every case k | s: L_k where it is proven to outlive each case's in that case, else the one of case k | u where it is
-    // proven to outlive each, L_k included; null otherwise. With u = 0 this is CaseStrongest at k, and Every is L_k. Once per set: two
+    // a candidate that outlives it (its own strongest lower bound does; its upper bounds' meet is proven to); null otherwise. Every: L_k
+    // where it is proven to outlive each case's in that case; null otherwise. With u = 0 this is CaseStrongest at k, and Every is L_k. Once per set: two
     // members of it are one variable in every case of the request.
     private (BoundOrigin? Value, BoundOrigin? Every) LowerEnds(BoundOrigin member, int variable, Koto? body, int set)
     {
@@ -2423,9 +2422,8 @@ public sealed partial class Binding
             // Exact: each case's candidate outlives L_k, so the two are one Origin in every case, and Every is the one object a `let`
             // member's publication compares (PLAN G1584 P1).
             var cases = new LetCases(this, member, variable, body, borrows, k, lower);
-            var top = u.IsNone ? (lower, lower) : cases.End(u);
-            var (all, _, every) = this.RequestEnds((lower, lower), top, top, k, u, ref cases);
-            ends = (all ? lower : null, all ? every.End : null);
+            var (all, exact) = this.RequestEnds(k, u, ref cases);
+            ends = (all ? lower : null, exact ? lower : null);
         }
 
         this.caseSets[set] = this.caseSets[set] with { Ends = ends };
@@ -2433,30 +2431,26 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.5, 8.15.2 (plan-r9 §5.3: a request over the cases above its least one; the owner's O-758, case interpretation): over
-    // the cases k | s for each non-empty s within u, k | u first (its candidate `top`), then descending (u less each step of Next ascending),
-    // stopping at the first case with no candidate: whether every case has one (All); whether the request's ceiling, read in that case
-    // (LeastIn), outlives each case's candidate there (Exact); and the candidate in every case: `least`, the candidate at k, where Exact, else
-    // `high`, k | u's as the fallback's one Origin, where it outlives each and `least` (Every); none otherwise. The one request loop of a `let`
-    // close (LowerEnds) and the walk (ChainCandidate), which read each case's candidate and compare two of them through `cases`; each caller
-    // reads `top` and `high` before it, in its own read order.
-    private (bool All, bool Exact, (BoundOrigin? End, BoundOrigin? Read) Every) RequestEnds<TCases>(
-        (BoundOrigin? End, BoundOrigin? Read) least, (BoundOrigin? End, BoundOrigin? Read) top, (BoundOrigin? End, BoundOrigin? Read) high, BorrowPattern k, BorrowPattern u, ref TCases cases)
+    // the cases k | s for each non-empty s within u, k | u first, then descending (u less each step of Next ascending), stopping at the first
+    // case with no candidate: whether every case has one (All), and whether the request's ceiling, read in that case (LeastIn), outlives each
+    // case's candidate there too (Exact). The one request loop of a `let` close (LowerEnds) and the walk (ChainCandidate), which read each
+    // case's candidate and compare two of them through `cases`.
+    private (bool All, bool Exact) RequestEnds<TCases>(BorrowPattern k, BorrowPattern u, ref TCases cases)
         where TCases : struct, IRequestCases
     {
-        var (exact, dominates) = (true, true);
+        var exact = true;
         for (var step = BorrowPattern.None; u.Less(step) is { IsNone: false } s; step = step.Next(u))
         {
-            var end = s == u ? top : cases.End(s);
+            var end = cases.End(s);
             if (end.End is null)
             {
-                return (false, false, default);
+                return (false, false);
             }
 
             exact = exact && cases.Outlives(cases.LeastIn(s), end, k | s);
-            dominates = dominates && (s == u || cases.Outlives(high, end, k | s));
         }
 
-        return (true, exact, exact ? least : dominates && cases.Outlives(high, least, k) ? high : default);
+        return (true, exact);
     }
 
     // The cases of a request (RequestEnds): the candidate of case k | s with what it is compared as, none where there is none; the request's

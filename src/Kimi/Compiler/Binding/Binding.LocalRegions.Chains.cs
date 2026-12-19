@@ -221,15 +221,14 @@ public sealed partial class Binding
             return (null, null, true);
         }
 
-        // RequestEnds and the mixed arm below visit the non-empty s within u from u down (u less each step of Next ascending), so the Every
-        // found first is the one of the largest such case, as before the type (RS-1 c3 keeps every loop's order). `high`: the top end as the
-        // one Origin the fallback proves above each case's end; `ceiling`, a row lookup, comes first, as the cases read it (LeastIn).
+        // `high`: the top end as the one Origin the fallback proves above each case's end; `ceiling`, a row lookup, comes first, as the cases
+        // read it (LeastIn).
         var ceiling = this.FixedAtCall(least.End) ? least.Read! : least.End;
         var chains = new ChainCases(this, member, variable, body, borrows, k, least, ceiling);
         var top = u.IsNone ? least : chains.End(u);
         var high = top.End is null || u.IsNone ? top : Ceiled(top, k | u);
         var value = ReferenceEquals(ceiling, least.End) || this.OneValueAbove(least.End, k, ceiling, least.End.Body) is true ? ceiling : least.End;
-        var (all, exact, every) = this.RequestEnds(least, top, high, k, u, ref chains);
+        var (all, exact) = this.RequestEnds(k, u, ref chains);
         if (!all)
         {
             return (null, null, true);
@@ -240,8 +239,8 @@ public sealed partial class Binding
             return (value, ceiling.Kind == OriginKind.Intersection ? this.CeilingRead(least.End, member, body, k) : ceiling, true);
         }
 
-        // Where the direction changes with the case, another case's candidate may be the one that outlives each.
-        var read = every.Read;
+        // Where the direction changes with the case, another case's candidate may be the one that outlives each, from u down.
+        var read = Dominates(high) && this.EndOutlives(high, least, member, k) ? high.Read : null;
         for (var step = BorrowPattern.None; run.Uppers && read is null && u.Less(step) is { IsNone: false } s; step = step.Next(u))
         {
             var end = Ceiled(chains.End(s), k | s);
