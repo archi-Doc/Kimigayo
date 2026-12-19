@@ -538,11 +538,15 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // SPEC 15.3.6, 15.8.2: a published region's end is read in turn over a diamond: n pairs of sinks, each above the meet of the next pair
     // (`origin x0.s outlives (x1.s and y1.s)`), x0.s published. Each region is read once, so 40 levels end at once. Valid.
+    // The strongest ends solved (CaseSolves) are those of the values read: at most 176 and 546 at n = 5 and 10. A floor filled for each region
+    // as well, which no published position needs of a row that reads its lower bounds (FloorEnd), made them 824 and 4,434.
     [Fact(Timeout = 120000)]
     public async Task APublishedDiamondOfRegionsIsReadOnce()
     {
         var records = await Task.Run(static () => CompilationTestHelper.RecordsAtLines(PublishedDiamond(40)), TestContext.Current.CancellationToken);
         Assert.Empty(records);
+        var solves = new[] { 5, 10 }.Select(static n => CarriedMetrics(PublishedDiamond(n)).CaseSolves).ToArray();
+        Assert.True(solves is [<= 176, <= 546], string.Join(' ', solves));
     }
 
     // PLAN G1974 (SPEC 15.3.6, 15.4.4): a `let` region's declaration follows its bounds through its initializer's calls once, stopping at
@@ -851,9 +855,13 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         output.WriteLine($"lower floor (every) u 1 to 6: {string.Join(' ', rows)}");
 
         // Each class's oracle Close fills Floor(x.r, B) once at its own B (RS-6b c2a, the class key; owner O-775): at most 2^u - 1 steps over the
-        // base's 2-fold-per-bit solve, so the steps grow at most 2-fold plus one per bit; the classes are capped by the view limit (64).
-        Assert.All(rows.Zip(rows.Skip(1)), x => Assert.True(
-            x.Second.CandidateSteps <= (2 * x.First.CandidateSteps) + 1 && x.Second.CaseSolves <= x.First.CaseSolves, string.Join(' ', rows)));
+        // base's 2-fold-per-bit solve, so the steps grow at most 2-fold plus one per bit; the classes are capped by the view limit (64). The steps
+        // are also capped at each u by those before RegionTable's partition rule, whose read saves one per program (owner O-790 (A)), and the
+        // 2-fold bound holds from u = 2.
+        long[] caps = [9, 19, 38, 74, 143, 277];
+        Assert.All(rows.Zip(rows.Skip(1)).Select(static (x, i) => (x.First, x.Second, Ratio: i > 0)), x => Assert.True(
+            (!x.Ratio || x.Second.CandidateSteps <= (2 * x.First.CandidateSteps) + 1) && x.Second.CaseSolves <= x.First.CaseSolves, string.Join(' ', rows)));
+        Assert.All(rows.Zip(caps), x => Assert.True(x.First.CandidateSteps <= x.Second, string.Join(' ', rows)));
         Assert.All(rows.Index(), x => Assert.True(x.Item.Requests <= (2 << x.Index) + (4 * (x.Index + 1)) + 7, string.Join(' ', rows)));
     }
 

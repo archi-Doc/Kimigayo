@@ -680,9 +680,10 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.4: the sources that a call's region's value is the meet of, the one list of them for every value reader (SourcesValue,
-    // ReadEntries, CandidateEntries, step five's CaseValue, Owned's OpensOnOwnAnchor): LocalRegionSources, those that take part (LeaveOut, into the row's own list,
-    // Taking); from any other start (an anchor, a `let` region without a candidate: all that its values may hold, 15.8.2) every source. Must
-    // not: be read for what a value may hold. The span is valid until the next read of the same region, which refills Taking.
+    // CandidateEntries (the column's fill, which ReadEntries reads through the Floor), step five's CaseValue, Owned's OpensOnOwnAnchor):
+    // LocalRegionSources, those that take part (LeaveOut, into the row's own list, Taking); from any other start (an anchor, a `let` region
+    // without a candidate: all that its values may hold, 15.8.2) every source. Must not: be read for what a value may hold. The span is
+    // valid until the next read of the same region, which refills Taking.
     private ReadOnlySpan<RegionEntry> ValueSources(BoundOrigin region)
     {
         var sources = this.LocalRegionSources(region);

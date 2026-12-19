@@ -1431,7 +1431,7 @@ public sealed partial class Binding
                 i = AddOutlives(atoms[i].Origin, i, ends) ? i + 1 : i;
             }
 
-            var (value, _, lowers) = this.Table.Request(origin, CaseSet(inCase, BorrowPattern.None));
+            var (value, _, lowers) = this.Table.Request(origin, CaseSet(inCase, BorrowPattern.All)); // per pattern: the case alone (rs-6g B3 (a))
             if (lowers)
             {
                 var (end, read) = this.StrongestEnd(origin, this.RegionBody(origin), inCase);
