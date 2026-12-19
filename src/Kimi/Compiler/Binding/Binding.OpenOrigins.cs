@@ -519,13 +519,8 @@ public sealed partial class Binding
 
         if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
         {
-            var result = this.OpenKnownOrigin(origin.Operands[0], binder, source, call);
-            for (var i = 1; i < origin.Operands.Count; i++)
-            {
-                result = this.Meet(result, this.OpenKnownOrigin(origin.Operands[i], binder, source, call));
-            }
-
-            return result;
+            var image = new OpenKnownImage(this, binder, source, call);
+            return this.MeetImage(origin, ref image, out _);
         }
 
         return origin;
@@ -737,16 +732,21 @@ public sealed partial class Binding
 
         if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
         {
-            var result = this.ReplaceOpenOrigin(origin.Operands[0], source, signature, fixedOnly);
-            for (var i = 1; i < origin.Operands.Count; i++)
-            {
-                result = this.Meet(result, this.ReplaceOpenOrigin(origin.Operands[i], source, signature, fixedOnly));
-            }
-
-            return result;
+            var image = new ReplacedOpenImage(this, source, signature, fixedOnly);
+            return this.MeetImage(origin, ref image, out _);
         }
 
         return origin;
+    }
+
+    private readonly struct OpenKnownImage(Binding binding, Koto? binder, Koto? source, Koto call) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.OpenKnownOrigin(atom, binder, source, call);
+    }
+
+    private readonly struct ReplacedOpenImage(Binding binding, Koto source, BoundType signature, bool fixedOnly) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.ReplaceOpenOrigin(atom, source, signature, fixedOnly);
     }
 
     /// <summary>The `openOrigins` family's one accessor (DECISIONS BU-220): a kept interner, a source's open regions (Inference atoms whose
