@@ -814,7 +814,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.5.4: an associated application's inherited formation and its requirement's clauses, substituted with its
-    // arguments; the requirement's own declaration is not a premise of itself. SPEC 8.6.1 (O-820 (B'); DECISIONS R7-M<g2242c2>): a
+    // arguments; the requirement's own declaration is not a premise of itself. SPEC 8.6.1 (O-820 (B'); DECISIONS R7-M460): a
     // specification's proof of 8.5.4's conditions is its conformance's verification, which assumes the conformance's conditions once
     // published (PublishConformanceConditions): the column of each path whose Contract declares the specified identity, a parent
     // Contract's under its own conformance alone.

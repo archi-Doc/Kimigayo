@@ -145,7 +145,7 @@ public sealed partial class Binding
         return container is StructKoto or EnumKoto && ReferenceEquals(type.Symbol?.Declaration, container) && ReferenceEquals(type, this.SelfType(type.Symbol!));
     }
 
-    // SPEC 15.3.3, 8.6.1 (O-820 (B'), O-833 (A); DECISIONS R7-M<g2242c2>): the column of every declared path of the pass, once its Types and
+    // SPEC 15.3.3, 8.6.1 (O-820 (B'), O-833 (A); DECISIONS R7-M460): the column of every declared path of the pass, once its Types and
     // premises are formed and before any body that the publication does not depend on; an owe before it (earlyEvidence) is owed here, in its
     // body. A path's column is the well-formedness of each of its bindings, written or inferred, and of each Type argument of its bound
     // reference, in every Semantics case: its own rows (FormationRow over the conforming declaration, as a formation's; a family's are its
@@ -245,7 +245,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.2, 15.3.5, 15.6.1, 8.6.1 (O-826 (A), O-829 (D); DECISIONS R7-M<g2242c2>): the Origin conditions of the conformances that a
+    // SPEC 15.3.2, 15.3.5, 15.6.1, 8.6.1 (O-826 (A), O-829 (D); DECISIONS R7-M460): the Origin conditions of the conformances that a
     // formation uses as evidence, published in its declaration's terms: a struct's or enum's (OriginDeclaration.FormationEvidence), those of
     // the Types at its formation roots, a declared path's (its column), those of its bindings and bound reference, and a function's, those of its
     // signature, which each call's solve takes as bounds of the callee's own Origins (CollectDeclaredRelations; SPEC 15.6.4 step 3). Each is the least set
@@ -368,7 +368,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.1, 15.3.2, 8.6.1 (the owner's O-826 (A); DECISIONS R7-M<g2242c2>): the conditions of the conformances that the formation of one
+    // SPEC 15.6.1, 15.3.2, 8.6.1 (the owner's O-826 (A); DECISIONS R7-M460): the conditions of the conformances that the formation of one
     // Type, `formed`, uses as evidence at `use` (FormationEvidence), owed as every use of a conformance is. Its callers are the sites that
     // owe the Type's own clauses, each for the parts whose clauses it owes: a written Type (AddTypeClauseObligations), a construction or a
     // written occurrence in an expression (FormOwnClauses), and a call's instantiated inputs, result and slot solutions (OweFormations). A

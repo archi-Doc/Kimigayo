@@ -91,7 +91,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.2, 8.5.4, 15.3.3, 8.15.1, 8.6.1 (O-757 (A), O-819 (B), O-789 (P), O-820 (B'), O-833 (A); DECISIONS R7-M422 L1,
-    // R7-M<g2242c2>): the root `node` is, with the struct or enum that declares it, which FormationRow's container walk reads. Its
+    // R7-M460): the root `node` is, with the struct or enum that declares it, which FormationRow's container walk reads. Its
     // formation's: a Type written directly as one of its Field's (instance storage) or payload's declared Types, as the requirement of one of
     // its where clauses or as its base. A conformance's (Conformance), whose own rows its column publishes (PublishConformanceConditions)
     // and no formation holds: a Type written as an associated specification, at the declaration's level or in a conditional conformance's
@@ -256,7 +256,7 @@ public sealed partial class Binding
     // nested Type's clauses and formation, AddTypeClauseObligations) over its own Origins (FormationRow): published, never judged.
     // NextClause enumerates it after the declared clauses, so every reader of that one enumeration proves it where the Type is formed and
     // assumes it where the Type is assumed well formed, the Type's own members (R1) included. SPEC 8.6.1 (O-820 (B'), O-833 (A); DECISIONS
-    // R7-M<g2242c2>): the same walk forms a conformance's roots, its associated specifications and its bound reference, whose own rows leave
+    // R7-M460): the same walk forms a conformance's roots, its associated specifications and its bound reference, whose own rows leave
     // the obligations, its column's (PublishConformanceConditions), never a formation's. A closed row and a family's stay this judge's
     // (JudgeDeclarationRows), as does a Field's or Case's attached clause (JudgeDeclaredRelation). Run after the
     // declaration headers and before every body (BindDeclarations; PLAN G2426); the walk repeats while a formation grew, since a holder's
@@ -349,7 +349,7 @@ public sealed partial class Binding
                 grew |= Publish(owner.Declaration, row, longer, shorter);
             }
 
-            // SPEC 22.1, 15.3.5, 15.3.2 (DECISIONS R7-M<g2242c2>): the own rule of a representation the compiler manages
+            // SPEC 22.1, 15.3.5, 15.3.2 (DECISIONS R7-M460): the own rule of a representation the compiler manages
             // (ManagesRepresentation) is its formation: the layer its Type forms at every occurrence (WellFormedLayer), each Origin stored
             // below it outliving the layer's Origin. Slice<T>{source} views `ref/T during source`; the others form no layer.
             foreach (var node in this.nodes)

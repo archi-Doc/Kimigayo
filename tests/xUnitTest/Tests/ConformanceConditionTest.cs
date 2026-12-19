@@ -272,7 +272,7 @@ public class ConformanceConditionTest
     public void WhatUsesNoEvidenceOwesNothing(string form, string declarations, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, declarations + "func k(p: ref/i32, q: ref/i32, s: ref/S{t}) -> i32\n    origin t.a == p\n    origin t.b == q\n" + body, records, null);
 
-    // SPEC 8.6.1 (O-833 (A), O-820 (B'); PLAN G2242 (7); DECISIONS R7-M<g2242c2>): the Origin conditions of a conformance's bound Contract
+    // SPEC 8.6.1 (O-833 (A), O-820 (B'); PLAN G2242 (7); DECISIONS R7-M460): the Origin conditions of a conformance's bound Contract
     // reference, its Type arguments', are the conformance's column and owed at each use, a fixed one as an abstract Type's owned atom: the
     // reference judges none of them, and a use that cannot prove one is refused at the call (conf-nog-v and conf-ref2-v, V, refused at the
     // reference before G2242's second commit).
@@ -296,7 +296,7 @@ public class ConformanceConditionTest
     public void AFamilysRowNamingNoParameterOfItIsOwedAtEachUse(string form, string origin, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, "contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U>\n    s is owner or uniq\n    Self is Peek\n    associate Peek.Item(a) is s/U during static\n    var item: s/T\nfunc gp<P>(p: ref/P) -> i32\n    P is Peek\n    return 0\nfunc f(h: ref/H<uniq/i32 during d, ref/string during " + origin + ">) -> i32\n    return gp(h)\n", records, null);
 
-    // SPEC 15.6.1, 15.3.2, 15.6.4 step 3 (the owner's O-826 (A); DECISIONS R7-M<g2242c2>; PLAN G2242 part (2); `g2242/p/form-*`, `enum-case`,
+    // SPEC 15.6.1, 15.3.2, 15.6.4 step 3 (the owner's O-826 (A); DECISIONS R7-M460; PLAN G2242 part (2); `g2242/p/form-*`, `enum-case`,
     // `g2242/c2/p/form-nl`, `nl2`, `nl-en`, `tall`, `sib`): a Type is well formed only where the conditions of the conformances that its
     // formation uses for its Constraints hold, its declaration's, its containers' and those its stored Types publish, at any depth, in any order of the declarations. Each local
     // forms `type` at (p, q), whose S{p, q} is K needs `p outlives q`.
