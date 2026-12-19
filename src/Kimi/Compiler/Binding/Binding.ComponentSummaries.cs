@@ -953,8 +953,8 @@ public sealed partial class Binding
 
     // A record place whose summary is unsupported (a projection family, the bound, the owner's option 2, a later step's reference with
     // no unique anti-substitution), or BU-22's located limit of another reader (a capability's unreadable instance or call signature; the
-    // written callee of a call whose step five a Semantics case's own premises leave Unknown, CheckCaseConstraints, G944); one
-    // Unsupported_Kd at Use.
+    // written callee of a call whose step five a Semantics case's own premises leave Unknown, CheckCaseConstraints, G944; a document-local
+    // function's clause read before its step's pass began, CheckConstraints, PLAN G2497); one Unsupported_Kd at Use.
     private sealed class ComponentSite(List<ComponentSite> needed) : ICheckCause
     {
         public Koto Use { get; set; } = null!;

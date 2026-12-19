@@ -32,7 +32,7 @@ internal sealed partial class MirBuilder
         var shape = HirTables.PlaceOf(node);
         if (input && shape is { Kind: HirPlaceKind.Value, Layers: > 0 } && Lending(node) is { } borrow)
         {
-            return this.FollowLayers(this.Lent(this.Place(Child(borrow), input), TypeOf(borrow)), shape.Layers - 1);
+            return this.FollowLayers(this.Lent(this.Place(Child(borrow), input), TypeOf(borrow), out _), shape.Layers - 1);
         }
 
         var place = shape.Kind switch
@@ -234,8 +234,7 @@ internal sealed partial class MirBuilder
             return null;
         }
 
-        var layerPlace = depth == 0 ? receiver : this.body.Project(compilation.Types, receiver, MirProjectionKind.Base, depth);
-        return this.body.Project(compilation.Types, layerPlace, MirProjectionKind.Field, index);
+        return this.body.Project(compilation.Types, this.Base(receiver, depth), MirProjectionKind.Field, index);
     }
 
     // SPEC 4.7.1: the referent of the reference that a subscript's selected call returns, which the selection's published expansion names;

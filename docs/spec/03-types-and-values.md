@@ -291,7 +291,7 @@ The **lending point** of a borrow is the storage it targets, and the Loan anchor
 - for an explicit `@ref`, `@ref/V`, `@uniq` or `@uniq/V`: the written Place itself, even when it stores a reference (the reference slot is borrowed);
 - for a Reborrow of a borrow value (implicit, bare, or written `@follow@ref` or `@follow@uniq`): its referent;
 - for an owned Place: the Place reached through standard Field, Tuple-element and array-element projections;
-- for an owned temporary: that temporary; for an object borrow: the object; for a followed payload: the payload; for a base projection: the base subobject.
+- for an owned temporary: that temporary; for an object borrow, also one projected to a base or upcast: the object; for a followed payload: the payload; for a value borrow projected to a base: the base subobject.
 
 An exclusive borrow requires its lending point to be exclusively writable under [§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition); a reference slot borrowed with `@uniq` follows the same root rules as an owned Place. Owners protected to keep the target valid are not part of the lending point ([§15.6.7](15-ownership-and-lifetime-analysis.md#1567-call-reservations)).
 
