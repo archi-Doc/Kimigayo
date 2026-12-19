@@ -12,7 +12,7 @@ namespace Kimi.Compiler;
 // (Holdings), which the fits read too; Binding.Retention.Rows.cs reads the storages into StorageRetentions.
 // Inputs: the contract's instantiated inputs and result, its premise environment's nodes (Binding.Retention.cs), and the stored parts
 // Binding's instances keep (Instance), with each raw layer's step its entry's (Holdings: StepOf).
-// Outputs: per walk, the storages (the root, Own; the Abstract one, what an abstract part hides, at each carrier's ReachedNode; one per
+// Outputs: per walk, the storages (the root, Own; the Abstract one, what an abstract part hides, at each hiding part's ReachedNode; one per
 // contract Type past an exclusive layer, keyed for its Origin-erased Type), each position's node and the Type its fit reads (Value
 // tests: the position's Type; no Type: any value) and its untie (R1, R2: the
 // walk's state, Writable, ReadOnly past a layer not written, None inside a `during self` storage, lowered by its own layer's step where
@@ -67,6 +67,7 @@ public sealed partial class Binding
     private readonly HashSet<int> storageBorrowed = new(); // The storages the walk entered past a borrow or pair layer (R's exclusion, Storages).
     private readonly HashSet<BoundType> storageResultLeaves = new(ReferenceEqualityComparer.Instance); // ResultLeaves' answer, per computation.
     private readonly List<(int Storage, int Node, BoundType? Type, BoundType? Signature, PositionReads Reads)> storageTargets = new(); // With the position's Type (KeepsRead; null where any) and the walked signature there (Admits).
+    private readonly List<PremiseRow> retentionCopyRows = new(); // CopyPart's rows, reused.
     private readonly List<(int Storage, BoundType Signature, BoundType Bound)> storageBound = new(); // The written roots of the kept abstract Type's bindings, by storage, with the Type the call binds it to there (HiddenKinds).
     private readonly HashSet<BoundType> storageKept = new(ReferenceEqualityComparer.Instance); // The kept abstract Types the output's walk met (Written's Handed).
     private readonly List<BoundType> storageOwn = new(); // The Own roots' Types the output's walk entered (Past), erased: Written's OwnTypes.
@@ -224,11 +225,11 @@ public sealed partial class Binding
         // part is a position or the callee's own value (a by-value input's part): its binding may hold an exclusive reference with Origins
         // of its own (SPEC 15.6.4 route 2; PLAN G963, DECISIONS BU-225). So the Abstract storage's positions; at a position the hold above
         // fills it with what a value stored there brings, elsewhere the part takes rule 3's fill alone (storageHidden): its own value is
-        // not written.
-        var hides = at.HiddenWritable && Abstract(type);
+        // not written. A part that the use's premises make Copy hides none (CopyPart).
+        var hides = at.HiddenWritable && Abstract(type) && !this.CopyPart(environment, type);
         if (hides)
         {
-            this.AbstractPositions(environment, type, type);
+            this.AbstractPositions(environment, type);
         }
 
         if (hides && at.Targets < 0)
@@ -256,6 +257,21 @@ public sealed partial class Binding
 
         this.Reach(environment, type, at, run, step, layer);
         this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
+    }
+
+    // Whether the premises of the use supply Copy for an abstract part (SPEC 3.5, 15.6.4 route 2; PLAN G2560). In a Copy value every exclusive
+    // layer lies below a shared borrow, through which nothing is written, or past a raw layer, which adds no reach, so the part reaches no
+    // storage that a call may write; its own slot stays a position. Asked of the part itself, never of the Type that carries it (a carrier
+    // that is Copy may have a projection that is not). An abstract part is Copy only by a premise, so its rows alone are read (FirstRows): no
+    // Type is formed, and a limit they were cut at leaves the part as it was. The premises are those the computation's Types are read under
+    // (TyCtxt.InstanceScope; PLAN G2606), the scope that wrote the part: the instantiated view's, or an erased signature's, which has no
+    // view, its environment's. So a callable gives one answer where it is called and where it is handed.
+    private bool CopyPart(OriginPremiseEnvironment environment, BoundType part)
+    {
+        var classes = this.FirstRows(part, this.retentionViews.Instantiated.Premises ?? environment.At.Scope(this), this.retentionCopyRows);
+        var copy = RowsRefine(this.retentionCopyRows, this.Library.Copy, classes);
+        this.retentionCopyRows.Clear();
+        return copy;
     }
 
     // What a Type's entries reach, by the first: a pair layer's one reading, until U3b reads its cases (G416 D2); what a borrow refers to
@@ -560,33 +576,71 @@ public sealed partial class Binding
         }
     }
 
-    // The storage an abstract part hides (the Abstract one), a position per carrier it names at that carrier's ReachedNode, which only an
-    // erased writer of the part reaches (AddErasedRelations; DECISIONS R4-M154, Revision 3).
-    private void AbstractPositions(OriginPremiseEnvironment environment, BoundType? type, BoundType position)
+    // The storage an abstract part hides (the Abstract one), a position per part that names it (HiddenParts) at that part's ReachedNode,
+    // which only an erased writer of the part or a projection's own sources reach (AddErasedRelations, ReachedNode; DECISIONS R4-M154,
+    // Revision 3).
+    private void AbstractPositions(OriginPremiseEnvironment environment, BoundType position)
+    {
+        var start = this.retentionHides.Count;
+        this.HiddenParts(position);
+        for (var i = start; i < this.retentionHides.Count; i++)
+        {
+            var node = this.ReachedNode(environment, this.retentionHides[i]);
+            this.storagePositions.Add((AbstractStorage, node, position, null, RetentionUntie.None, PositionReads.Any, false));
+            this.storageTargets.Add((AbstractStorage, node, null, null, PositionReads.Any));
+        }
+
+        this.retentionHides.RemoveRange(start, this.retentionHides.Count - start);
+    }
+
+    // The parts that name what an abstract part hides, onto retentionHides: a carrier, or an associated projection with Origin arguments,
+    // whose storage is its own (ReachedNode); of any other (a projection without, a pair layer), those of its components.
+    private void HiddenParts(BoundType? type)
     {
         if (type is null)
         {
             return;
         }
 
-        if (IsCarrier(type))
+        if (IsCarrier(type) || type is { Kind: BoundTypeKind.AssociatedProjection, OriginArguments.Count: > 0 })
         {
-            var node = this.ReachedNode(environment, type);
-            this.storagePositions.Add((AbstractStorage, node, position, null, RetentionUntie.None, PositionReads.Any, false));
-            this.storageTargets.Add((AbstractStorage, node, null, null, PositionReads.Any));
+            this.retentionHides.Add(type);
             return;
         }
 
         if (TryPairLayer(type, out _, out var target))
         {
-            this.AbstractPositions(environment, target, position);
+            this.HiddenParts(target);
             return;
         }
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            var part = this.RetentionType(type.Components[i]);
-            this.AbstractPositions(environment, part, position);
+            this.HiddenParts(this.RetentionType(type.Components[i]));
+        }
+    }
+
+    // The ReachedNodes of what a value of a Type hides at any part its walk meets through no shared layer (the Abstract positions an
+    // input's storage of that Type has), into `nodes`: what a handed callable's result lends (LendRelations); before the rows' walks, each
+    // of which begins its own storages, under the result's site.
+    private void HiddenNodes(OriginPremiseEnvironment environment, BoundType type, List<int> nodes)
+    {
+        nodes.Clear();
+        if (!type.HasAbstractPart)
+        {
+            return;
+        }
+
+        this.BeginStorages();
+        var site = this.OpenRetentionSite(this.retentionCallee, -1);
+        this.StorageWalk(environment, type, StorageAt.Output(OwnStorage, writable: true));
+        this.Restore(site);
+        foreach (var (storage, node, part, _, _, _, _) in this.storagePositions)
+        {
+            if (storage == AbstractStorage && part is not null)
+            {
+                nodes.Add(node);
+            }
         }
     }
 

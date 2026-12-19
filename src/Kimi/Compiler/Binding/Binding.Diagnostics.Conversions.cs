@@ -70,6 +70,7 @@ public sealed partial class Binding
         {
             ComparisonFailureKind.Clause => $"the clause '{failure.Clause}'",
             ComparisonFailureKind.ResultPremise => "the result's well-formedness",
+            ComparisonFailureKind.WhereType => "the well-formedness of a Type its where clause names",
             ComparisonFailureKind.WellFormedness => (member.Length == 0 ? "the " : member + "'s ") + (failure.Part < 0 ? "result" : $"{Ordinal(failure.Part + 1)} parameter") + "'s well-formedness",
             _ => member,
         };

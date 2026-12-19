@@ -7,6 +7,11 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    // Where a part of a written Type stands for an applied associated Type's domain (NestedPart).
+    private const byte Outside = 1;
+    private const byte NestedInput = 2;
+    private const byte NestedResult = 4;
+
     // Persist declaration storage across provisional/final binding passes. No environment is
     // allocated for declarations with neither written relations nor binding-set names.
     private readonly OriginDeclarationRows originDeclarations;
@@ -170,6 +175,15 @@ public sealed partial class Binding
         BoundTypeKind.FunctionItem or BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection => OriginVariance.Invariant,
         _ => OriginVariance.Covariant,
     };
+
+    // SPEC 15.6.1 (K's words, edit 1; PLAN G2498): where a part of a written Type stands, the one rule of both walks that read an applied
+    // associated Type's domain there (StateDomains for a signature, ClauseObligationPart for a written Type): component `i` of `type` met at
+    // `at` stands outside every nested signature (Outside), among the inputs of the innermost nested signature around it (NestedInput) or in
+    // a nested result (NestedResult). A domain counts as one outside at the first two (CountsOutside); in a nested result it is proven where
+    // it is written (SPEC 15.3.4).
+    private static byte NestedPart(BoundType type, int i, byte at) => type.Kind != BoundTypeKind.Function ? at : i == 0 ? NestedInput : NestedResult;
+
+    private static bool CountsOutside(BoundType type, byte at) => at != NestedResult && type.Kind == BoundTypeKind.AssociatedProjection;
 
     // SPEC 15.3.5: the variance of a Type's Origin part `index` (PartsOf's numbering), the one reading every relation, fit and walk takes:
     // a held Origin slot's by HeldSlotVariance (R7-P7b-2); a Closure Type's argument by its occurrences in its definition's signature
@@ -824,6 +838,69 @@ public sealed partial class Binding
 
         declaration.Forming.State = 3;
         this.originStateVersion++;
+    }
+
+    // SPEC 8.5.4, 15.6.1 (PLAN G2498): the domain of each associated Type that a signature's written Types apply (its inputs, the result its
+    // definition assumes, the Types its where clause names) is a relation of its contract beside its clauses, formed here once, in its own
+    // Origins, so that each reader of a clause assumes, proves, keeps and owes it as one, substituted as a relation: the binding that a
+    // use's Type arguments select need not name the Origins that it relates. One pass over the named signatures, after the headers and
+    // before any comparison, inheritance or body reads a relation; a Closure literal's parts stay abstract in the one body that forms it.
+    private void StateDomains()
+    {
+        for (var i = 0; i < this.nodes.Count; i++)
+        {
+            if (this.nodes[i] is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto)
+            {
+                this.StateDomains(this.nodes[i]);
+            }
+        }
+    }
+
+    // One signature's domains: once a use's substitution has resolved an application, no call of the callable can see its domain.
+    private void StateDomains(Koto signature)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion); // Each part once where it counts (bit 1) and once where not (bit 2).
+        try
+        {
+            for (var i = 0; i < InputCount(signature); i++)
+            {
+                State(this.BoundInputType(signature, i), Outside);
+            }
+
+            State(AssumedResult(signature), Outside);
+            if (this.scopes.GetValueOrDefault(signature)?.Constraints is { } clauses)
+            {
+                foreach (var fact in clauses.DirectFacts)
+                {
+                    State(WhereType(fact), Outside);
+                }
+            }
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+
+        void State(BoundType? type, byte at)
+        {
+            if (type is not { NamesAssociatedProjection: true } || !FirstVisit(this.visitedParts, type, query, at == NestedResult ? (byte)2 : (byte)1))
+            {
+                return;
+            }
+
+            var cursor = CountsOutside(type, at) && type.OriginArguments.Count != 0 ? ClausesOf(type) : default;
+            while (this.NextClause(type, ref cursor, signature, out var domain))
+            {
+                var declaration = this.FormationDeclaration(signature);
+                declaration.Forming.Relations.Add(domain with { Longer = this.ResolveOrigin(domain.Longer, declaration), Shorter = this.ResolveOrigin(domain.Shorter, declaration), Domain = true });
+                this.originStateVersion++;
+            }
+
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                State(type.Components[i], NestedPart(type, i, at));
+            }
+        }
     }
 
     // Equalities are substitutions before result defaulting. Revisit equations after each substitution so chains are independent of
