@@ -202,11 +202,11 @@ public sealed partial class Binding
     private readonly List<(BoundOrigin, BorrowPattern)> cycleKeys = new();
 
     // The reading-cycle pass's scratch (FixWaiting, FixDeclaredRegions' pass, which is not reentrant): the visit's stack of the variables not
-    // yet fixed (waitingSet), each member's two ends (VarCandidate: its candidate, its other end in every case) and direction at its
-    // outlivesMembers index, read at its set's close (waitingCandidates, grown at a close, emptied at the pass's end), the members a close
+    // yet fixed (waitingSet), the value each `let` member's declaration fixes (LetCandidate; null for a `var` member, which publishes none) at
+    // its outlivesMembers index, read at its set's close (waitingCandidates, grown at a close, emptied at the pass's end), the members a close
     // publishes (waitingMembers, PublishWaiting) and the visit counter (waitingVisits, below); reused.
     private readonly List<int> waitingSet = new();
-    private readonly List<(BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> waitingCandidates = new();
+    private readonly List<BoundOrigin?> waitingCandidates = new();
     private readonly Dictionary<BoundOrigin, int> waitingMembers = new(ReferenceEqualityComparer.Instance);
 
     // SPEC 15.3.6, 15.4.4 (the owner's O-799 (P), within O-758 (B)): the `let` regions whose close waits for their body's relations
@@ -3682,10 +3682,10 @@ public sealed partial class Binding
     // One waiting variable's visit in a close's reading-cycle pass (ClosePending; Tarjan's strongly connected sets over the
     // variables, the reading cycles): the variable is the root of a set of its own until a bound reaches below it. The visit follows the
     // bounds VarCandidate reads (SPEC 15.3.6) in some case, for every member: the upper bounds where the variable may read them
-    // (OutlivesVariable.Uppers) and the lower ones where it may read them (Lowers). The root closes the set: each member's candidate
+    // (OutlivesVariable.Uppers) and the lower ones where it may read them (Lowers). The root closes the set: each `let` member's candidate
     // (VarCandidate, each case variable read once) is read while every variable of the set is still waiting, so no member is read through
-    // another variable's candidate and no slot order enters (C1, LowerEnds); a `let` member's candidate becomes the value its declaration
-    // fixes (LetCandidate), before any is published; and each variable is then published (PublishWaiting). Where a bound the visits of the
+    // another variable's candidate and no slot order enters (C1, LowerEnds), and becomes the value its declaration
+    // fixes (LetCandidate), before any is published; a `var` member publishes none (O-799 (P), R1), so none is read for it; and each variable is then published (PublishWaiting). Where a bound the visits of the
     // set read needs an answer that has not formed (Unanswered, the one reading of the bounds), the set waits instead (HoldWaiting; the
     // owner's O-799 (P), M's G2188 ruling 17). Returns the low link and, of a visit in an open set, whether the set so far waits.
     private (int Low, bool Waits) FixWaiting(int variable, Koto? body)
@@ -3733,8 +3733,8 @@ public sealed partial class Binding
             for (var m = each.Start; m < each.Start + each.Count; m++)
             {
                 var member = this.outlivesMembers[m];
-                var candidate = this.VarCandidate(member, set[k], body, CaseSet(this.EveryCase(member, set[k], body), BorrowPattern.None));
-                this.waitingCandidates[m] = VarRegion(member) ? candidate : candidate with { Value = this.LetCandidate(member, set[k], body, candidate) };
+                this.waitingCandidates[m] = VarRegion(member) ? null
+                    : this.LetCandidate(member, set[k], body, this.VarCandidate(member, set[k], body, CaseSet(this.EveryCase(member, set[k], body), BorrowPattern.None)));
             }
         }
 
@@ -3787,7 +3787,7 @@ public sealed partial class Binding
         this.WaitsAt(variable, int.MaxValue);
         for (var m = run.Start; m < run.Start + run.Count; m++)
         {
-            for (var k = 0; !VarRegion(this.outlivesMembers[m]) && this.waitingCandidates[m].Value is { } candidate && k < (candidate.Kind == OriginKind.Intersection ? candidate.Operands.Count : 1); k++)
+            for (var k = 0; this.waitingCandidates[m] is { } candidate && k < (candidate.Kind == OriginKind.Intersection ? candidate.Operands.Count : 1); k++)
             {
                 if (this.regionVariables.TryGetValue(candidate.Kind == OriginKind.Intersection ? candidate.Operands[k] : candidate, out var named) && named >= 0)
                 {
@@ -3820,7 +3820,7 @@ public sealed partial class Binding
             }
 
             this.waitingMembers[member] = ~at;
-            var value = VarRegion(member) ? null : this.waitingCandidates[at].Value; // a `var` member publishes none (O-799 (P), R1)
+            var value = this.waitingCandidates[at];
             for (var k = 0; value is not null && k < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); k++)
             {
                 value = Publish(value.Kind == OriginKind.Intersection ? value.Operands[k] : value) ? value : this.RegionLimit(member);
