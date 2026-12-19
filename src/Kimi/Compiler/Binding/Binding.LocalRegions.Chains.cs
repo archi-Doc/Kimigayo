@@ -204,15 +204,13 @@ public sealed partial class Binding
     // R1 (a)). Value is an Origin the region outlives in every case of the request (PLAN G2175; SPEC 15.3.6, 15.6.5, 15.4.4): the end, or for an
     // end fixed at its call its k-read (its sources' meet at k, which a larger case only shortens) where each source absent at k is proven,
     // in its own case, to outlive it (OneValueAbove; SPEC 15.6.1: a premise some cases give holds in those; M's rs-6b ruling 25), else the
-    // end itself, read in turn at each case. Every: an Origin that outlives the region in every case of the request: the one of k or of
-    // k | u, or, where the direction changes with the case (so that a larger case need not have the longer one), of another case, proven to
-    // outlive each case's in that case (that Origin read by CeilingRead); null otherwise.
-    // Each such proof reads the Origin it publishes (RS-6b c2a rv4 R1): the one of k is L_k, the request's ceiling (its Value where floored:
-    // the end, or a call-fixed end's k-read), read in each case k | s (ReadEnd) above that case's end, published as itself, or for a meet
-    // as its CeilingRead over the up-set of k (RS-6a c3-3's temporary).
+    // end itself, read in turn at each case. Every: the request's exact ceiling, an Origin that outlives the region in every case of the request: the
+    // ceiling of the end at k, L_k (its Value where floored: the end, or a call-fixed end's k-read), where it is proven, read in each case
+    // k | s (ReadEnd), to outlive that case's end, and so the region there; a meet as its one read at k (MeetCeiling); none
+    // otherwise: no other case's end stands for the request. Each proof reads the Origin it publishes (RS-6b c2a rv4 R1).
     private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) ChainCandidate(BoundOrigin member, int variable, Koto? body, (BorrowPattern Fixed, BorrowPattern Free) cases)
     {
-        var (run, mask, borrows) = (this.outlivesVariables[variable], this.EveryBorrow(member.Binder!), cases.Fixed);
+        var (mask, borrows) = (this.EveryBorrow(member.Binder!), cases.Fixed);
         var k = borrows & mask;
         var u = (cases.Free & mask).IsNone ? BorrowPattern.None : this.RegionBinders(member) & cases.Free;
         var least = this.StrongestEnd(member, body, k);
@@ -221,51 +219,29 @@ public sealed partial class Binding
             return (null, null, true);
         }
 
-        // RequestEnds and the mixed arm below visit the non-empty s within u from u down (u less each step of Next ascending), so the Every
-        // found first is the one of the largest such case, as before the type (RS-1 c3 keeps every loop's order). `high`: the top end as the
-        // one Origin the fallback proves above each case's end; `ceiling`, a row lookup, comes first, as the cases read it (LeastIn).
         var ceiling = this.FixedAtCall(least.End) ? least.Read! : least.End;
-        var chains = new ChainCases(this, member, variable, body, borrows, k, least, ceiling);
-        var top = u.IsNone ? least : chains.End(u);
-        var high = top.End is null || u.IsNone ? top : Ceiled(top, k | u);
         var value = ReferenceEquals(ceiling, least.End) || this.OneValueAbove(least.End, k, ceiling, least.End.Body) is true ? ceiling : least.End;
-        var (all, exact, every) = this.RequestEnds(least, top, high, k, u, ref chains);
-        if (!all)
+        var chains = new ChainCases(this, member, variable, body, borrows, k, least, ceiling);
+        var (all, exact) = this.RequestEnds(k, u, ref chains);
+        return !all ? (null, null, true) : (value, !exact ? null : ceiling.Kind == OriginKind.Intersection ? this.MeetCeiling(ceiling, least.Read!, member, u) : ceiling, true);
+    }
+
+    // SPEC 15.3.6, 8.15.2: the ceiling of an exact request of `member` whose end is the meet `end`: `read`, its read at the least case (LongerRead), where
+    // each operand that it reads there has one value in every case of the request, those that add borrows of `u` (RegionTable.Binders, which
+    // covers what the operand names in turn), so that the region is `read` in each; none otherwise. The end itself is one too, but a nested
+    // body cannot read an open call's region that it names (cao-v), and a published position would read its operands in the weakest case alone.
+    [Transitional("RS-6a c3-4", Reason = "The end itself is the ceiling once a published position reads its entries in turn from each case on (PLAN G2601) and a nested body's oracle reads an open call's region without a source (PLAN G2678).")]
+    private BoundOrigin? MeetCeiling(BoundOrigin end, BoundOrigin read, BoundOrigin member, BorrowPattern u)
+    {
+        for (var i = 0; !u.IsNone && i < end.Operands.Count; i++)
         {
-            return (null, null, true);
-        }
-
-        if (exact)
-        {
-            return (value, ceiling.Kind == OriginKind.Intersection ? this.CeilingRead(least.End, member, body, k) : ceiling, true);
-        }
-
-        // Where the direction changes with the case, another case's candidate may be the one that outlives each.
-        var read = every.Read;
-        for (var step = BorrowPattern.None; run.Uppers && read is null && u.Less(step) is { IsNone: false } s; step = step.Next(u))
-        {
-            var end = Ceiled(chains.End(s), k | s);
-            read = this.EndOutlives(end, least, member, k) && Dominates(end) ? end.Read : null;
-        }
-
-        return (value, read, true);
-
-        // `end`, read in the case `c`, as the one Origin the fallback proves above each case's end (CeilingRead).
-        (BoundOrigin? End, BoundOrigin? Read) Ceiled((BoundOrigin? End, BoundOrigin? Read) end, BorrowPattern c)
-            => (end.End, this.CeilingRead(end.End!, member, body, c));
-
-        bool Dominates((BoundOrigin? End, BoundOrigin? Read) end)
-        {
-            for (var step = BorrowPattern.None; u.Less(step) is { IsNone: false } s; step = step.Next(u))
+            if (FollowedIn(end.Operands[i], member.Body) && !(this.RegionBinders(end.Operands[i]) & u).IsNone)
             {
-                if (!this.EndOutlives(end, chains.End(s), member, k | s))
-                {
-                    return false;
-                }
+                return null;
             }
-
-            return true;
         }
+
+        return read;
     }
 
     // A walk's cases (ChainCandidate) above k, `borrows & mask`, with `least` the strongest end at k and `ceiling` the request's ceiling: the
@@ -1036,7 +1012,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5 ("A fixed Origin contains every point of the body"): whether end `a` outlives end `b` in the case, each with its read (ReadEnd
-    // at the case; the fallback's one Origin on the left, CeilingRead): `a` is fixed in the region's body and `b` is finite there or a meet with
+    // at the case): `a` is fixed in the region's body and `b` is finite there or a meet with
     // a finite operand, or the case's premises or the body's relations prove it (OrderedInBody). The one comparison of two ends.
     private bool EndOutlives((BoundOrigin? End, BoundOrigin? Read) a, (BoundOrigin? End, BoundOrigin? Read) b, BoundOrigin region, BorrowPattern borrows)
         => (BodyLocalIn(b.End!, region.Body) && FixedIn(a.End!, region.Body)) ||
@@ -1076,21 +1052,15 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4 (PLAN G2191): the value of `operand`, a meet operand followed in the body, in the case whose borrows are `borrows`:
     // a call's region (SourcesAreValue) as its sources' meet there (SourcesValue, its value's owner, as ValueAt and RegionTable.Binders read
-    // it), any other as RegionTable.At reads it; null where it has none, so the reader keeps the operand. The one read of a meet's operand
-    // by LongerRead and CeilingRead.
+    // it), any other as RegionTable.At reads it; null where it has none, so the reader keeps the operand. The one read of a meet's operand.
     private BoundOrigin? OperandAt(BoundOrigin operand, BorrowPattern borrows)
         => this.SourcesAreValue(operand) ? this.SourcesValue(operand, borrows) : this.Table.At(operand, CaseSet(borrows, BorrowPattern.None));
 
-    // `origin`, a meet that `region` outlives, with each operand as its value in the case (OperandAt), read in turn.
+    // SPEC 15.6.5 ("as one Origin, the regions it names read in turn"): `origin`, a meet that `region` outlives, with each operand followed in the
+    // body as its value in the case (OperandAt), at every level, so that no region with a candidate is left in it. Each Origin is read once, so
+    // the reading ends whatever the values name; one without a value, or that its value names, stays, and `origin` itself where no operand has
+    // one (R7-M447: an unchanged meet forms none).
     private BoundOrigin OperandsAt(BoundOrigin origin, BoundOrigin region, BorrowPattern borrows)
-        => this.ReadInTurn(origin, region.Body, borrows, static (binding, at, operand) => binding.OperandAt(operand, at));
-
-    // SPEC 15.6.5 ("as one Origin, the regions it names read in turn"): `origin`, a meet, with each operand followed in `body` as the value that
-    // `read` gives it with `state`, at every level, so that no region with a candidate is left in it. Each Origin is read once, so the reading ends
-    // whatever the values name; one without a value, or that its value names, stays, and `origin` itself where no operand has one (R7-M447: an
-    // unchanged meet forms none). `read` is static, so no delegate is formed per call: OperandsAt's, and CeilingRead's until RS-6a c3-3 removes
-    // that reader.
-    private BoundOrigin ReadInTurn<TState>(BoundOrigin origin, ExecutableBody body, TState state, Func<Binding, TState, BoundOrigin, BoundOrigin?> read)
     {
         var (scratch, meet, changed) = (this.RentRegionScratch(), BoundOrigin.Static, false);
         try
@@ -1099,7 +1069,7 @@ public sealed partial class Binding
             AddAtoms(work, origin);
             for (var i = 0; i < work.Count; i++)
             {
-                if (FollowedIn(work[i], body) && read(this, state, work[i]) is { } value && !HoldsOrigin(value, work[i]))
+                if (FollowedIn(work[i], region.Body) && this.OperandAt(work[i], borrows) is { } value && !HoldsOrigin(value, work[i]))
                 {
                     for (var j = 0; !changed && j < i; j++)
                     {
@@ -1121,33 +1091,6 @@ public sealed partial class Binding
         {
             this.ReturnRegionScratch(scratch);
         }
-    }
-
-    // The second read of `end`, an end of `region` (design-c3 §7's temporary; M's rs-6a rulings 8.2 and 9.1), kept only for the one Origin
-    // ChainCandidate returns as Every and proves above each case's end, from the case whose borrows are `borrows` on: a meet with each
-    // operand followed in the body read by its request, as its ceiling where it reads its lower bounds and has one (RegionTable.Ceiling),
-    // else as its value there (OperandAt), in turn (ReadInTurn), itself where it has none; any other end as LongerRead reads it. An operand that
-    // reads its lower bounds with neither a ceiling nor a value offers the meet no choice (SPEC 15.3.6), which no common rule covers yet: the
-    // read is `region`'s located limit (RegionLimit; PLAN G2191), over which a judgment says Unknown, so it can refuse or not matter.
-    [Transitional("RS-6a c3-3", Reason = "It keeps the fallback's one Origin on today's ceiling until c3-3 removes the top fallback, the M_k loop and Dominates, c3-2's assertion its proof.")]
-    private BoundOrigin CeilingRead(BoundOrigin end, BoundOrigin region, Koto? body, BorrowPattern borrows)
-    {
-        if (end.Kind != OriginKind.Intersection)
-        {
-            return this.LongerRead(end, region, body, borrows);
-        }
-
-        return this.ReadInTurn(end, region.Body, (region, borrows), static (binding, s, operand) =>
-        {
-            var request = binding.Table.Request(operand, CaseSet(s.borrows, BorrowPattern.None));
-            var read = request is (_, { } ceiling, true) ? ceiling : binding.OperandAt(operand, s.borrows);
-            if (read is null && request is (null, null, true))
-            {
-                read = binding.RegionLimit(s.region); // Temporary (PLAN G2191): only the upper bounds' meet of a larger case names such an operand (EndsIn leaves none in an end); removed with RS-6a c3-3, the member's Transitional.
-            }
-
-            return read;
-        });
     }
 
     // SPEC 15.3.6 (`a outlives (a and b)`): whether `end`, a meet or a call's region, lies within `region` whatever its value is: an operand, or

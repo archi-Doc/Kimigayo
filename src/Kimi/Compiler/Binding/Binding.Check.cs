@@ -70,8 +70,7 @@ public sealed partial class Binding
     // Every failure the pass decides at its end, in the order the nodes were bound. At Final the captures that a Closure's creation Copied
     // are judged again (JudgeCopiedCaptures), then the Owned obligations, in the prologue (JudgeObligations' Owned kind, JudgeErasedOwned):
     // both read every region's candidate as complete, so a region bound recorded after them is a broken contract (R7-O2 A1+A2, the
-    // Front's D4). Then each Closure's carried walk is formed (CarriedRegions, which MIR's CarriedIn reads as formed): a located limit
-    // its reads reach (CeilingRead) is the pass's failure, recorded here.
+    // Front's D4).
     private void ProduceFailures(BindingMode mode)
     {
         var judged = -1;
@@ -90,14 +89,6 @@ public sealed partial class Binding
             this.JudgeObligations();
             this.JudgeSharedLending(); // SPEC 15.5: an Owned obligation of each contract, once every rejection of the pass is recorded.
             judged = this.regionVersion;
-
-            for (var i = 0; i < this.nodes.Count; i++)
-            {
-                if (ClosurePlan(this.nodes[i]) is { } plan)
-                {
-                    this.CarriedRegions(plan, this.nodes[i]);
-                }
-            }
 
             this.SettleSpecificationLinks();
             this.PublishNeededLimits();

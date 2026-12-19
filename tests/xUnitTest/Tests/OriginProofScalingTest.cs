@@ -813,23 +813,21 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // case (C{x}, contravariant) and, where s_i is ref, is outlived by q_i (Option<s_i/T_i during x.r>, covariant), and d carries x1 and
     // returns at t0 what is during x.r. Each size is valid: where every s_i is owner x.r reads its lower bound e.r; where some s_i is ref it
     // is invariant with an upper bound present, so its value is the meet of the q_i present; e.r outlives t0 and each q_i outlives e.r, so
-    // each case's value outlives t0. The request of the case with no borrow is neither exact (e.r does not outlive a meet of q_i) nor
-    // dominated (the meet of every q_i outlives no smaller meet), so ChainCandidate compares each case's end with the others' (its `every`
-    // search, up to 4^u comparisons; Dominates stops at the first case it fails). With the region table the search runs once per
-    // (region, case): the candidate steps and the proof requests grow at most 2-fold per bit and the strongest-end solves not at all
-    // (u = 1 to 6, asserted; every counter and the time are printed). RS-3 c1 tightened the steps and requests from its parent's 2.5-fold.
-    // RS-6a's per-case lower ceiling removes the search.
+    // each case's value outlives t0. The request of the case with no borrow is not exact (e.r does not outlive a meet of q_i), so it has no other
+    // end, and no case's end is compared with another case's (RS-6a c3-3 removed that search, which added a comparison per case). The proof requests
+    // are one per case beside a part linear in u, 2^u + 4u + 7, the candidate steps grow at most 2-fold per bit and the strongest-end solves not at
+    // all (u = 1 to 6, asserted; every counter and the time are printed).
     [Fact]
-    public void ALowerFloorNeitherExactNorDominatedSearchesTheCases()
+    public void ALowerFloorThatIsNotExactComparesEachCaseOnce()
     {
         var rows = Enumerable.Range(1, 6).Select(static u => Measured(EveryFloor(u))).ToArray();
         output.WriteLine($"lower floor (every) u 1 to 6: {string.Join(' ', rows)}");
 
         // Each class's oracle Close fills Floor(x.r, B) once at its own B (RS-6b c2a, the class key; owner O-775): at most 2^u - 1 steps over the
-        // base's 2-fold-per-bit search, so the steps grow at most 2-fold plus one per bit; the classes are capped by the view limit (64).
+        // base's 2-fold-per-bit solve, so the steps grow at most 2-fold plus one per bit; the classes are capped by the view limit (64).
         Assert.All(rows.Zip(rows.Skip(1)), x => Assert.True(
-            x.Second.CandidateSteps <= (2 * x.First.CandidateSteps) + 1 && x.Second.Requests <= 2 * x.First.Requests && x.Second.CaseSolves <= x.First.CaseSolves,
-            string.Join(' ', rows)));
+            x.Second.CandidateSteps <= (2 * x.First.CandidateSteps) + 1 && x.Second.CaseSolves <= x.First.CaseSolves, string.Join(' ', rows)));
+        Assert.All(rows.Index(), x => Assert.True(x.Item.Requests <= (2 << x.Index) + (4 * (x.Index + 1)) + 7, string.Join(' ', rows)));
     }
 
     // SPEC 15.3.6, 15.6.5 (PLAN G1667): n `var` regions under one pair binder, each a Callback's contravariant slot bounded below by the
@@ -1653,7 +1651,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append("    return chain(").AppendJoin(", ", Enumerable.Range(1, m).Select(static j => $".Some(w{j}), p")).Append(")\n").ToString();
     }
 
-    // ALowerFloorNeitherExactNorDominatedSearchesTheCases' program at u binders.
+    // ALowerFloorThatIsNotExactComparesEachCaseOnce's program at u binders.
     private static string EveryFloor(int u)
     {
         var binders = Enumerable.Range(0, u);
