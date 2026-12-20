@@ -37010,6 +37010,24 @@ edges; the call-region reading (FixedAtCall) stays.
   - **Rejected.** (a) Binding the pair slot at the trial to a partial `s/?` Type: a new representation every substituting phase reads. (b) Letting `CheckDefaulted` turn a Refuted clause into an inapplicable candidate after selection: 10.1 "Selection is never deferred or retried". (c) Reading `CallSlots.Selector(frame, slot)` inside `CheckConstraints`: the judging phase has the `CallSubstitution`, not the frame, so the frame's owner publishes the fact as a column every trial path already passes.
   - Moves counted (Q13): see the commit messages `claude/b-g2793-land` 73facdca7 and 3fefea39d (`artifacts/units/g2793/design.md` section 5; `docs.md` section 4 adds the Ready folders' `g2553/tw6/litrefty`).
 
+- **R7-M514 What a Borrow of a Place reaches is published with its row, and one function names the Borrow's Origin from it (G2807 C0)** (Front design, Back implementation, 2026-12-21; Q-1408, D-2039, W-619; design
+  `artifacts/units/g2807/design.md` §3.5 (r2.2 to r2.5) and its reviews `artifacts/units/g2807/review/review.md`; restructuring, behavior unchanged: every Origin, record and verdict is dev's). SPEC 10.2, 15.6.3, 15.6.5, 5.2.2.
+  - **Representation.** `ReachRow` (Own, Copy, Layers, Borrowed; public, beside `BoundPattern`) and `PlaceReach(BoundOrigin Origin, ReachRow Row)` (public): what a Borrow of a Place reaches, the Origin PlaceOrigins computes and the row
+    of the return arm that produced it. Own: reached through no borrow (a root's atom, a raw anchor, a temporary's, the helper's, the Subject Place's). Copy: 10.2's innermost shared layer with nothing exclusive below it. Layers: 10.2's
+    shared layer above an exclusive one (the meet; removal: the owner's answer on the 10.2 / 15.6.5 split, design §3.4). Borrowed: reached through a borrow (15.6.5): the containment, the bound of the Borrow's own region from C1 on.
+    `ReachRow` is no closed-vocabulary entry (the r2.3 re-read).
+  - **The entries publish it.** `PlaceOrigin`, `FollowOrigin`, `ReferentOrigin`, `PathReborrowOrigin`, `SlotOrigin`, `BorrowOrigin`, `PairOrigin`, `PreparedOrigin` and ArgumentParts' part overloads return a `PlaceReach`
+    (design §3.5.2's return-arm table); their names are kept. `ReferentWalk` is the one computation of `ReferentOrigin` and the new `LayersOrigin` (10.2's rows: the receiver through layers, a value call's callee, the in-place
+    read through layers); `ArgumentParts.FollowOrigin(in part)` is gone (its node-less branch is `LayersOrigin(in part)`'s).
+  - **One 10.2 table, read in two directions.** `ContainmentWalk.Row` with `InnerRow` (the walk, inside out; at a layer that meets an Origin) and `MeetLayer` (a Pattern step, outside in; a step with no layer Origin keeps the
+    reach, row included). `PatternReach.Reach : PlaceReach?`; SelectLayers' pair switch is `MeetLayer` with the Subject arm Own; **`BoundPattern.Dependency` is a `PlaceReach?`**.
+  - **One owner of the naming.** `BorrowRegion(in BorrowSite site, PlaceReach? reach)` (Binding.PlaceOrigins) names the Origin of the Borrow that `site` forms; `BorrowSite(Koto Node, bool Exclusive)` (private) is the Borrow: its
+    operand's node and the mode it is lent in (one local where that mode also feeds `LentOrigin`). Every Borrow site of design §3.5.4 calls it once; the walk (the element step), ElementRead's selection,
+    ExplicitAdaptations' object-creation input and ReachOf read `.Origin` and name nothing. In C0 its body is the reach's Origin for every row. C1 changes no Borrow site, only `BorrowRegion`'s body and the mint of design §3.5.5 (a Borrowed reach mints the Borrow's own region bounded by
+    `LentOrigin(containment, site.Exclusive)`), and then supersedes BU-27's naming sentence ("a Borrow reached through safe borrow layers is named by the meet").
+  - **Rejected:** S1 (pass the Borrow into the entries: a nullable Borrow steering the walk's and ElementRead's reads, or eight naming wrappers); S2's (Origin, Contained) pair (a bool where 10.2 needs four rows); keying the
+    later mint by (site, Semantics case) (two bounds at one site under AdaptationFamily's object cases).
+
 ## Tatara (adopted 2026-11-19)
 
 Entries of the [Tatara Implementation Plan](../archive/Changes/2026-11-19%20Tatara%20Implementation%20Plan.md) (the plan; its §2
