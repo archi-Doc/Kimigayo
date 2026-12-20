@@ -283,6 +283,26 @@ public sealed partial class RetentionTest
             "    func rec<K>(n: i32, s: uniq/(ref/i32 during e), k: K, h: (uniq/(ref/i32 during e), K) -> (), hk: (uniq/(ref/i32 during e), ref/i32 during a) -> (), p: uniq/i32 during a)\n" +
             $"        if n == 0\n            h(s@follow@uniq, k@move)\n            return ()\n{header}{indent}var loc: i32 = 3\n{indent}rec(0, s@follow@uniq, p@follow@ref, hk@move, nop, loc@uniq)\n{indent}p@follow = 2\n{last}    ()\npublic func main() => ()\n"));
 
+    // SPEC 15.2.3, 15.6.5 (PLAN G2692, class 1, native): OwnedOrigins of a projection whose Origin argument is a region of the calling body
+    // stands for that region, so it is no Origin fixed around the body: keep's result keeps n through it (k outlives z by the premise), in
+    // the body, for a `var` region, through a projection chain, and in a Closure and a function nested in the body.
+    [Theory]
+    [InlineData("", "let d", "P.(K).X(r.p)", "    ")]
+    [InlineData("", "var d", "P.(K).X(r.p)", "    ")]
+    [InlineData("", "let d", "P.(J).Y.(K).X(r.p)", "    ")]
+    [InlineData("    let g = func () -> ()\n", "let d", "P.(K).X(r.p)", "        ")]
+    [InlineData("    func g()\n", "let d", "P.(K).X(r.p)", "        ")]
+    public void AnOwnedAtomNamingARegionOfTheBodyIsNotFixedAroundIt(string header, string holder, string projection, string indent)
+    {
+        var program = "contract Has<E>\n    associate Z\ncontract K\n    associate X(step) is Has<ref/i32 during step>\ncontract J\n    associate Y is K\n" +
+            "struct D {p}\n    Self is Copy\n    public let v: ref/i32 during p\n    public init(v: ref/i32 during p) => self.v = v\n" +
+            "func keep<T>(x: Option<ref/T during z>, n: ref/i32 during k) -> ref/i32 during z\n    T is Has<ref/i32 during k>\n    return n\n" +
+            $"func f<P>()\n    P is K\n    P is J\n{header}{indent}var m: i32 = 1\n{indent}{holder}: D{{r}} = D.init(m@ref)\n" +
+            $"{indent}let w: Option<ref/{projection}> = .None\n{indent}let q = keep(w, d.v)\n";
+        Assert.Equal("ComparisonLoanConflict_Kd m = 2", Ordered(program, "m = 2", "see(q)", indent));
+        Assert.Equal(string.Empty, Ordered(program, "see(q)", "m = 2", indent));
+    }
+
     private static string Ordered(string program, string first, string last, string indent)
         => MirBorrowsTest.Records($"func see<T>(t: ref/T) => ()\n{program}{indent}{first}\n{indent}{last}\npublic func main() => ()\n");
 
