@@ -3198,10 +3198,11 @@ public sealed partial class Binding
     // in the pass, or a member of a variable that is not closed (at a set's close, the set's members). In OutlivesCycles a closed set's
     // members have no value yet but are not waiting: their variable is created fixed (Visit int.MaxValue), so an edge to them marks the
     // visit Bounded; the close then marks its variables waiting (FixDeclaredRegions), and a pass's admission a `var` variable.
-    // An existence question that reads it says so (reachWaits): a waiting step then ends its answers (KeepTable).
+    // An existence question that reads it says so (reachWaits, reachVisits: the rule in Binding.LocalRegions.Table.cs's Validity).
     private bool Waiting(BoundOrigin origin)
     {
         this.reachWaits |= this.reachOpen != 0;
+        this.reachVisits += this.reachOpen != 0 && this.outlivesStack.Count != 0 ? 1 : 0;
         return this.regionVariables.TryGetValue(origin, out var entry) && (entry < 0 || this.outlivesVariables[entry].Visit != int.MaxValue);
     }
 
@@ -3410,6 +3411,7 @@ public sealed partial class Binding
                 }
 
                 record.FixedBy = RegionFixing.Pending;
+                this.regionSteps++; // a region fixed (RegionTableKey.Steps), as HoldWaiting's
                 this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, value[0].Origin, this.WaitingValue(entries[i].Origin, record.Body), evidence, null));
                 entries.RemoveRange(start, entries.Count - start);
                 return record;
@@ -4024,7 +4026,7 @@ public sealed partial class Binding
             {
                 if (this.pendingCloses[i] is { Value: null, Region: var region })
                 {
-                    table.TryAdd(region, Unvisited);
+                    this.waitingSteps += table.TryAdd(region, Unvisited) ? 1 : 0; // a closing region waits (RegionTableKey.Waits)
                 }
             }
 

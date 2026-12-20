@@ -23,7 +23,7 @@ namespace Kimi.Compiler;
 //   per member and case where the table holds (RegionTable's leftRows); whether a region has a candidate by a side in a case (HasCandidateBy),
 //   kept as a row of the table too (reachRows), with the walk that answered it (reachExists, reachStanding), which KeepTable clears with the
 //   rows where no question of it is open (reachOpen), and the upper bounds a candidate reads by it (TakenBounds, the table's takenRows). They
-//   read a close's waiting only through Waiting and say whether they did (reachWaits), so a waiting step alone ends them only then (KeepTable).
+//   read a close's waiting only through Waiting, which says what they read (reachWaits, reachVisits; the rule: Table.cs's Validity).
 // - Invariants: rows alone are read, never a candidate and never a proof, so no answer depends on the order of reading; a query reads them in
 //   each admitted Semantics case apart (ReachesNothing), each region met by its own row there (Expand, Bounded), one read by its lower bounds by
 //   the ends below it (SPEC 15.3.6's "instead"). It answers whether something is reached, never what a region's ends are: those are Chains.cs's
@@ -47,17 +47,20 @@ public sealed partial class Binding
     private readonly ReachWalk exclusionBelow = new(); // LeadsOn's walk, kept as exclusionOpen: another choice counts, where LeadsToOrigin asks for an Origin.
     private readonly HashSet<BoundOrigin> exclusionMembers = new(); // LeaveOut's variable, whose members a walk does not pass where exclusionOther is null.
     private readonly List<BoundOrigin> exclusionRecorded = new(); // CaseTaking's members, one per whole bound: the one it is recorded on; else empty.
-    private readonly ReachWalk reachExists = new(); // HasCandidateBy's walk, kept with its answers (reachRows; KeepTable).
-    private readonly List<(int Node, BoundOrigin Atom, BoundOrigin At, BorrowPattern Borrows)> reachStanding = new(); // The regions that stand it met, each with the variable met at.
     private readonly List<int> exclusionLeft = new(); // LeaveOut's bounds that take no part, by index (complemented: kept), until the next LeaveOut.
     private readonly Dictionary<(BoundOrigin, BorrowPattern), bool> exclusionBounded = new(); // Bounded's answers per cycle member and case, kept as exclusionOpen.
     private readonly List<BoundOrigin> exclusionCycleWork = new(); // Bounded's walks over a met region's cycle in a case.
     private readonly HashSet<BoundOrigin> exclusionAbove = new(ReferenceEqualityComparer.Instance); // Bounded: what the region's upper bounds reach.
     private readonly HashSet<BoundOrigin> exclusionCycle = new(ReferenceEqualityComparer.Instance); // Bounded: the region's cycle in the case.
     private readonly List<BorrowPattern> leastCases = new(); // LeastCases' answers: each reader reads its own range by index and removes it, as runs nest.
+    private ReachWalk reachExists = new(); // HasCandidateBy's walk, kept with its answers (reachRows; KeepTable), a store of the table (ExistenceAside).
+    private List<(int Node, BoundOrigin Atom, BoundOrigin At, BorrowPattern Borrows)> reachStanding = new(); // The regions that stand it met, each with the variable met at.
+    private (ReachWalk Walk, List<(int Node, BoundOrigin Atom, BoundOrigin At, BorrowPattern Borrows)> Standing)? reachSpare; // DEBUG: the walk a check reads (ExistenceAside).
     private int reachAsked; // reachStanding's entries already asked.
     private int reachOpen; // HasCandidateBy's questions open, whose walk KeepTable does not clear.
     private bool reachWaits; // Whether a question read Waiting since the existence rows were cleared: a waiting step then ends them (KeepTable).
+    private int reachVisits; // Waiting's reads by open questions while a run's visit was open: a question that saw one stores no answer.
+    private int reachWalkVisits; // reachVisits where the walk was last cleared: a walk past it holds nodes no row may read.
     private Koto? exclusionFormer; // LeaveOut's former, which LeadsOn's walk asks TakesNoPart with.
     private BoundOrigin? exclusionOther; // "That other" of the bound asked: the member it is recorded on (exclusionRecorded); null: exclusionMembers in every case.
 
@@ -516,6 +519,29 @@ public sealed partial class Binding
     private bool IsOrigin(BoundOrigin atom, ExecutableBody body)
         => this.NodeOf(atom, body) is var kind && (kind & RelationNode.End) != 0 && !this.Stands(atom, body) && !((kind & RelationNode.Inner) != 0 && this.FixedAtCall(atom));
 
+    // DEBUG (Recomputes): the existence walk is a store of the table (M 12-21 00:58): a check with no question open reads an empty spare walk,
+    // and the walk, its standing regions and its facts come back as they were (PutExistenceBack). Under an open question, which holds indices
+    // into the walk, the check reads the walk as it stands (null).
+    private ExistenceAside? SetExistenceAside()
+    {
+        if (this.reachOpen != 0)
+        {
+            return null;
+        }
+
+        var (spare, aside) = (this.reachSpare ?? (new(), new()), new ExistenceAside(this.reachExists, this.reachStanding, this.reachAsked, this.reachWaits, this.reachVisits, this.reachWalkVisits));
+        (this.reachExists, this.reachStanding, this.reachAsked, this.reachWalkVisits) = (spare.Walk, spare.Standing, 0, this.reachVisits);
+        return aside;
+    }
+
+    private void PutExistenceBack(ExistenceAside aside)
+    {
+        this.reachExists.Clear();
+        this.reachStanding.Clear();
+        this.reachSpare = (this.reachExists, this.reachStanding);
+        (this.reachExists, this.reachStanding, this.reachAsked, this.reachWaits, this.reachVisits, this.reachWalkVisits) = (aside.Walk, aside.Standing, aside.Asked, aside.Waits, aside.Visits, aside.WalkVisits);
+    }
+
     // What the walks of the member list now closed, or of one query without one, kept.
     private void EndWalks()
     {
@@ -620,7 +646,7 @@ public sealed partial class Binding
         }
 
         this.KeepTable();
-        var began = this.tableAt;
+        var (began, visits) = (this.tableAt, this.reachVisits);
         if (this.TableHolds() && this.takenRows.TryGetValue(region, out var known))
         {
             Debug.Assert(this.ExclusionOpen || this.Recomputes(true, (region, known), static (b, s) => b.TakenBounds(s.region).SequenceEqual(CollectionsMarshal.AsSpan(s.known))), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
@@ -653,7 +679,7 @@ public sealed partial class Binding
             cases.RemoveRange(from, cases.Count - from);
         }
 
-        if (this.TableHolds() && this.tableAt == began)
+        if (this.reachVisits == visits && this.TableHolds() && this.tableAt == began)
         {
             this.takenRows[region] = taken;
         }
@@ -766,7 +792,8 @@ public sealed partial class Binding
 
         // Below, a region that stands is judged for the variable whose ends are read (ReachCase.For), so each asker walks its own way. So each is first asked
         // with every such region counting: that walk is one for all, and decides where it reaches nothing or has met none (Stood).
-        var (walk, question) = (this.reachExists, this.reachExists.Add(1));
+        Debug.Assert(this.reachOpen != 0 || this.reachWalkVisits == this.reachVisits, "The existence walk holds no node read while a run's visit was open (InternalInvariant; reachVisits).");
+        var (walk, question, visits, stack) = (this.reachExists, this.reachExists.Add(1), this.reachVisits, this.outlivesStack.Count);
         this.reachOpen++;
         this.ExpandSide(walk, question, (region, false, new ReachCase(borrows, -1, true)), lowers, region.Body);
         if (this.Answer(walk, question, region.Body) && walk.Stood)
@@ -786,9 +813,17 @@ public sealed partial class Binding
 
         this.reachOpen--;
         var has = walk.Reached(question);
-        if (this.TableHolds() && this.tableAt == began)
+        Debug.Assert(this.outlivesStack.Count == stack, "A question opens and closes no run's visit, so whether it read Waiting while one was open is its own (InternalInvariant; reachVisits).");
+        if (this.reachVisits == visits && this.TableHolds() && this.tableAt == began)
         {
             this.reachRows[key] = has;
+        }
+
+        if (this.reachOpen == 0 && this.reachWalkVisits != this.reachVisits)
+        {
+            (this.reachAsked, this.reachWalkVisits) = (0, this.reachVisits);
+            this.reachExists.Clear();
+            this.reachStanding.Clear();
         }
 
         return has;
@@ -994,6 +1029,9 @@ public sealed partial class Binding
         // The variable whose ends are read below it, in HasCandidateBy's walk: "that other" of a region that stands there (null: the region whose row holds the bound).
         public BoundOrigin? For { get; init; }
     }
+
+    // The existence walk and its facts, set aside while a check reads a spare walk (SetExistenceAside).
+    private readonly record struct ExistenceAside(ReachWalk Walk, List<(int Node, BoundOrigin Atom, BoundOrigin At, BorrowPattern Borrows)> Standing, int Asked, bool Waits, int Visits, int WalkVisits);
 
     // SPEC 15.3.6, 15.6.5: what is reached over the rows, as a least fixed point: a node is reached once `Need` of the nodes it waits for are, so
     // one that waits for itself alone never is. A region's node needs one bound, a meet's the choice of every operand that does not give itself, and one

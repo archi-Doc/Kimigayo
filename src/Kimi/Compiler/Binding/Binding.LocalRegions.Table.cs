@@ -57,9 +57,12 @@ namespace Kimi.Compiler;
 // rows store completed Origins); once no body is being bound nothing else that a row reads changes. While a body is being bound it is also
 // that body (RegionBounded), the Origin state's version (the premises) and two step counts, which move at each other change of what a row
 // reads, by what moved (M's revision, 12-21): the row steps (regionSteps: a node bound (its Type, its failure), a region's positions or its
-// fixing, a close's start and end) and the waiting steps (waitingSteps: a close's visit of a variable, WaitsAt, and a pending member,
-// AddPendingMember). Each store says which parts its rows read: every store reads both, but the existence rows and TakenBounds' lists,
+// fixing, a close's start and end) and the waiting steps (waitingSteps: a close's visit of a variable, WaitsAt; a pending member,
+// AddPendingMember; a closing region, ClosePending). Each store says which parts its rows read: every store reads both, but the existence rows and TakenBounds' lists,
 // which read the waiting only through Waiting and say whether they did (reachWaits): a waiting step alone leaves them where they did not.
+// A stored row reads only state its key versions: a run's adds, closes and removals of members (OutlivesCycles, EndOutlivesRun) are no
+// steps, as the run makes and undoes them, so an existence answer that read Waiting while a run's visit was open (reachVisits) is not
+// stored, and the walk that read it is not kept past its outermost question (M's ruling 12-21 00:5x).
 // It may move too often, never too seldom. KeepTable is the one clear point; DEBUG recomputes each hit (Recomputes). A row is
 // written only under the key its read began at: each read (a run, a range of case sets, a floor) takes tableAt at its start, after its
 // KeepTable where it has one (a range UpperEntries or FixWaiting opens takes the current tableAt, which is the current key or none), and
@@ -165,7 +168,7 @@ public sealed partial class Binding
 
         if (!reach && this.reachOpen == 0)
         {
-            (reach, this.reachAsked, this.reachWaits) = (true, 0, false);
+            (reach, this.reachAsked, this.reachWaits, this.reachWalkVisits) = (true, 0, false, this.reachVisits);
             this.reachExists.Clear();
             this.reachStanding.Clear();
         }
@@ -223,8 +226,10 @@ public sealed partial class Binding
 
     // DEBUG: the check of a hit, in every context: `row` is what its read answers now, over rows emptied first, so nothing that it reads
     // changed while its key stood; and the read left no other answer (the deferral fact). A hit inside a check reads a row as new as the
-    // check: every store is set aside (EachRowStore), the existence rows and TakenBounds' lists included. The walks (the Chains walk, the
-    // existence walk) and the kept variables stay: an open read holds indices into them. The check leaves the rows as it found them, so
+    // check: every store is set aside (EachRowStore), the existence rows and TakenBounds' lists included, and the existence walk with its
+    // facts where no question is open (SetExistenceAside). The Chains walk and the kept variables stay: an open read holds indices into them,
+    // as does an open question into the existence walk, whose facts the check then moves, so a Debug build may store fewer existence rows
+    // than a Release build. The check leaves the rows as it found them, so
     // the reads that hold them keep them: a check costs its own read, where emptied rows would make each later read of a shared row a solve
     // of its own and the checks inside it more of them (about n^4 over a chain of n regions: rs-6b's itc-*-s100 past 120 s, 47 s now).
     // A check allocates nothing once warm, so the warm allocation rows hold in a Debug build too: `read` is static over `state`, the site's
@@ -238,7 +243,7 @@ public sealed partial class Binding
             return true;
         }
 
-        var (held, fill) = (this.readsUnboundedRegion, this.floorFill);
+        var (held, fill, exists) = (this.readsUnboundedRegion, this.floorFill, this.SetExistenceAside());
         this.EachRowStore(default(SetRowsAside));
         this.recomputing = true;
         try
@@ -248,6 +253,11 @@ public sealed partial class Binding
         finally
         {
             this.EachRowStore(default(PutRowsBack));
+            if (exists is { } aside)
+            {
+                this.PutExistenceBack(aside);
+            }
+
             (this.floorFill, this.recomputing) = (fill, false);
         }
     }
@@ -613,7 +623,7 @@ public sealed partial class Binding
     // body is being bound also that body, the Origin state's version and the steps that change what a row reads and move none of these:
     // the row steps (Steps, regionSteps: a node bound, BindAndAdaptNode; a region's positions, JoinRow; a region fixed, PublishRegionValue,
     // FixAtCall, HoldWaiting; a close's start and end, ClosePending) and the waiting steps (Waits, waitingSteps: a change of a variable's visit
-    // in a close, WaitsAt; a pending member, AddPendingMember).
+    // in a close, WaitsAt; a pending member, AddPendingMember; a closing region, ClosePending).
     private readonly record struct RegionTableKey(int Version, int Values, int Defaults, ExecutableBody Body, int State, int Steps, int Waits);
 
     // A floor (RegionTable.Floor): its entries, valid until the key moves, the reading of the request's least case and the floor's meet.
