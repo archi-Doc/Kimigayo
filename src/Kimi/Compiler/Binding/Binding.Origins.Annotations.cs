@@ -391,7 +391,7 @@ public sealed partial class Binding
 
         if (result is not null)
         {
-            result = this.SlotAtUse(result, syntax);
+            result = this.SlotAtUse(this.InitializerSlot(result), syntax);
             HirTables.WriteState(syntax, BindingState.Resolved);
             HirTables.WriteMeaning(syntax, result);
         }

@@ -725,9 +725,14 @@ public sealed partial class Binding
         // The binding set the declaration holds under `label` (SPEC 15.3.4), whatever its completion's outcome.
         internal TypeSemanticsKoto? Set(string label) => this.sets.GetValueOrDefault(label);
 
+        // A local's open slots that its relations and its declared Types' clauses, taken together, make equal with no written equality (SPEC 15.3.6;
+        // CloseEqualities), which FixDeclaredRegions records as written ones.
+        internal List<(BoundOrigin Longer, BoundOrigin Shorter)> Equal { get; } = new();
+
         internal void Reset()
         {
             this.state = 0;
+            this.Equal.Clear();
             this.pendingFailure = null;
             this.failedClauses?.Clear();
             this.scope = null;
