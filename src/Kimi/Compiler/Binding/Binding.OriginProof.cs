@@ -907,7 +907,7 @@ public sealed partial class Binding
         var pending = this.InitializerDeclaration(local);
         if (this.formingBody == variable.Body)
         {
-            this.MeetInitializerBound(pending, variable, bound);
+            this.MeetInitializerBound(pending, variable, bound, use, condition);
         }
 
         this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, bound, variable, Condition: condition));

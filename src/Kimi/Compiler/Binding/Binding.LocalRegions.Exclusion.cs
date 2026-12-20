@@ -12,8 +12,10 @@ namespace Kimi.Compiler;
 // - Responsibility: the one answer to whether a whole bound of a variable takes no part in that variable's candidate (TakesNoPart), and each
 //   former's use of it over the variable's upper bounds: the meet of two (CandidateMeet: a call's Origins, a construction's slots, an Origin
 //   an initializer omits, a join's covariant Origins, NamesCandidateless) and a region's bounds (LeaveOut: a case variable's whole bounds,
-//   CaseTaking, the one builder of that input, which the candidate (CaseAtoms) and the check of what it leaves out (LeavesOut) both read;
-//   a call's region read by its sources, ValueSources), and over its lower ones, the regions that stand and the meets of them (EndsIn).
+//   CaseTaking, the one builder of that input, which the candidates (CaseAtoms, CaseStrongest) and the check of what one leaves out (LeavesOut) read;
+//   a call's region read by its sources, ValueSources), and over its lower ones, the regions that stand and the meets of them (EndsIn). And the one
+//   answer to whether a variable has a candidate in a case, by either side (HasCandidateBy), both questions "determined without own relations" (PLAN
+//   G2483; RegionBound.Own), and the upper bounds that its candidate reads by that answer (TakenBounds).
 // - Inputs: the region graph's recorded rows (Binding.LocalRegions.cs), a call's region's answer (CallRegionComplete, PLAN G2334: its value,
 //   no candidate, none yet), the declaration that forms the bound (FormingPart) and the one that the variable belongs to (DeclarationOf);
 //   for the check, the case variable that a region's read takes at a case (LocalRegions' outlives run: OutlivesCycles, CaseSet, CaseRows).
@@ -30,6 +32,9 @@ namespace Kimi.Compiler;
 //   end to it (ReadsShorter; SPEC 15.6.5), asking with the input the candidate read (CaseTaking over the region's case variable in A5's
 //   case; PLAN G2420). The storage below is reused: no query of the component nests in another; what a walk keeps for the
 //   next (exclusionOpen, exclusionBounded) lives as long as the open member list, or the one query without one (EndWalks).
+//   Existence is asked before the exclusion, never inside it: a case variable that an open member list forms ("that other", LeadsToOrigin's CaseSet) reads
+//   TakenBounds and the own edges (OwnEdge) too, safely only because "that other" is one of CaseTaking's members, whose variable has read its bounds, and the rows have not moved
+//   since, so each answer is kept (HasCandidateBy's assertion).
 // - Prohibitions: no bound is left out where the value may be held (LocalRegionSources, RegionContains, Loans: all sources).
 public sealed partial class Binding
 {
@@ -39,13 +44,26 @@ public sealed partial class Binding
     private readonly ReachWalk exclusionBelow = new(); // LeadsOn's walk, kept as exclusionOpen: another choice counts, where LeadsToOrigin asks for an Origin.
     private readonly HashSet<BoundOrigin> exclusionMembers = new(); // LeaveOut's variable, whose members a walk does not pass where exclusionOther is null.
     private readonly List<BoundOrigin> exclusionRecorded = new(); // CaseTaking's members, one per whole bound: the one it is recorded on; else empty.
+    private readonly ReachWalk reachExists = new(); // HasCandidateBy's walk, kept while the rows stand (reachAt).
+    private readonly List<(int Node, BoundOrigin Atom, BoundOrigin At, BorrowPattern Borrows)> reachStanding = new(); // The regions that stand it met, each with the variable met at.
+    private readonly Dictionary<(BoundOrigin Region, bool Lowers, BorrowPattern Borrows), bool> reachRows = new(); // HasCandidateBy's answers.
     private readonly List<int> exclusionLeft = new(); // LeaveOut's bounds that take no part, by index (complemented: kept), until the next LeaveOut.
     private readonly Dictionary<(BoundOrigin, BorrowPattern), bool> exclusionBounded = new(); // Bounded's answers per cycle member and case, kept as exclusionOpen.
     private readonly List<BoundOrigin> exclusionCycleWork = new(); // Bounded's walks over a met region's cycle in a case.
     private readonly HashSet<BoundOrigin> exclusionAbove = new(ReferenceEqualityComparer.Instance); // Bounded: what the region's upper bounds reach.
     private readonly HashSet<BoundOrigin> exclusionCycle = new(ReferenceEqualityComparer.Instance); // Bounded: the region's cycle in the case.
+    private readonly List<BorrowPattern> leastCases = new(); // LeastCases' answers: each reader reads its own range by index and removes it, as runs nest.
+    private (int Version, int Values, int Defaults, ExecutableBody Body) reachAt;
+    private int reachAsked; // reachStanding's entries already asked.
+    private int reachStamp; // Moves whenever the answers end: a row's kept bounds hold while theirs is it (LocalRegion.TakenAt).
     private Koto? exclusionFormer; // LeaveOut's former, which LeadsOn's walk asks TakesNoPart with.
     private BoundOrigin? exclusionOther; // "That other" of the bound asked: the member it is recorded on (exclusionRecorded); null: exclusionMembers in every case.
+
+    // A question LeastCases asks in each case: one of HasCandidateBy's answers, by value, so that no case allocates.
+    private interface ICaseAnswer
+    {
+        bool Has(Binding binding, BorrowPattern borrows);
+    }
 
     // SPEC 15.3.6, 15.6.5 (O-747 (A); PLAN G2297, G2267, G2420): whether what a reader takes as the value of `origin`, a region of a body, in
     // the case whose borrows are `borrows` (A5's class), may not be outlived by every Origin the body puts above the region, so that A5 relates
@@ -122,9 +140,15 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: the meet of a variable's upper bounds read so far, `candidate`, and one more whole bound `bound`, for a variable formed at
     // `former` in the body being bound: one that takes no part is left out beside one that does. The order of the bounds does not matter: the
-    // candidate read so far takes no part exactly where none of its bounds does.
-    private BoundOrigin CandidateMeet(BoundOrigin candidate, BoundOrigin bound, Koto former)
+    // candidate read so far takes no part exactly where none of its bounds does. A variable that no declaration forms (`former` none: a contract
+    // comparison's, 15.3.7) is none that the exclusion names, so every bound stays, a region without a candidate as that region.
+    private BoundOrigin CandidateMeet(BoundOrigin candidate, BoundOrigin bound, Koto? former)
     {
+        if (former is null)
+        {
+            return this.Meet(candidate, bound);
+        }
+
         var (first, second) = (this.TakesNoPart(candidate, former, this.formingBody), this.TakesNoPart(bound, former, this.formingBody));
         return first == second ? this.Meet(candidate, bound) : first ? bound : candidate;
     }
@@ -180,8 +204,8 @@ public sealed partial class Binding
             ((declaration is null ? former.Span.Start < part.Span.End : declaration.Span.Start < part.Span.Start) && this.ReachesNothing(bound, body));
     }
 
-    // SPEC 15.3.6: whether `bound`, one recorded on `region`, takes part in the region's candidate, the region alone its variable: the outlives
-    // cycles' `always` (VisitOutlives), as a bound that takes no part bounds the variable in no case. It asks TakesNoPart per atom, for the
+    // SPEC 15.3.6: whether `bound`, one recorded on `region`, takes part in the region's candidate, the region alone its variable: one condition of the
+    // outlives cycles' `always` (VisitOutlives), as a bound that takes no part bounds the variable in no case. It asks TakesNoPart per atom, for the
     // region alone, during an open cycle visit, where CaseTaking asks of whole bounds, that other a case variable in each case; where the two
     // differ, a bound read as taking part only withholds `always`'s lower bounds: a valid program lost at worst.
     private bool TakesPart(BoundOrigin region, BoundOrigin bound)
@@ -309,7 +333,7 @@ public sealed partial class Binding
     private bool LeadsOn(BoundOrigin meet, ExecutableBody body, BorrowPattern borrows)
     {
         var question = this.exclusionBelow.Add(1);
-        this.MeetsChoices(this.exclusionBelow, question, meet, new(borrows, -1, false), body);
+        this.MeetsChoices(this.exclusionBelow, question, meet, new(borrows, -1, false), meet, body);
         return this.Answer(this.exclusionBelow, question, body);
     }
 
@@ -327,14 +351,15 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("at each variable reached, only the bounds of the variable's own row"), 15.6.5: the bounds of the region `met`, in its case,
     // that `node` is reached through, each one enough: all of a start's, its lower ones and later uses' too; else those of its own row there
     // (RegionRow.At: a covariant one its upper bounds, a contravariant one its lower ones, an invariant or unplaced one its upper bounds where
-    // Bounded, else its lower ones). Below: met below a region read by its lower bounds, which "are instead" the ends that the body's relations
-    // lead to through the inner nodes of a chain, so it is read by its lower ones in turn, never by its own row. An upper bound that is a meet
-    // is each of its operands; a lower one is one bound, "once for each choice of its operands", and "a meet with an operand that has no choice
-    // gives none" (MeetsChoices). For LeadsOn's walk a choice that only stands counts too, where the meet is no bound that the open member
-    // list's variable leaves out (TakesNoPart); there a region that stands is met by its own row as an operand alone, and read as a start.
+    // Bounded, else its lower ones; for HasCandidateBy's walk both, as it uses the upper ones "for the covariant candidate, else" the lower).
+    // Below: met below a region read by its lower bounds, which "are instead" the ends that the body's relations lead to through the inner nodes
+    // of a chain, so it is read by its lower ones in turn, never by its own row. An upper bound that is a meet is each of its operands; a lower
+    // one is one bound, "once for each choice of its operands", and "a meet with an operand that has no choice gives none" (MeetsChoices). For
+    // LeadsOn's walk a choice that only stands counts too, where the meet is no bound that the open member list's variable leaves out
+    // (TakesNoPart); there a region that stands is met by its own row as an operand alone, and read as a start.
     private void Expand(ReachWalk walk, int node, (BoundOrigin Origin, bool Below, ReachCase At) met, bool start, ExecutableBody body)
     {
-        var (row, owner) = (this.Region(met.Origin), this.RegionBody(met.Origin));
+        var row = this.Region(met.Origin);
         this.OriginProofMetrics?.CandidateStep();
         if (row is null)
         {
@@ -342,32 +367,60 @@ public sealed partial class Binding
         }
 
         start |= !met.Below && this.Stands(met.Origin, body);
-        var lowers = start || met.Below || (row.Row.At(met.At.Borrows) is var position && (position == OriginVariance.Contravariant ||
-            (position != OriginVariance.Covariant && (row.Row != default || RegionVariable(met.Origin)) && !this.Bounded(met.Origin, body, met.At.Borrows))));
-        for (var i = start || !lowers ? 0 : row.Parents.Count; i < row.Parents.Count + (lowers ? row.BelowCount : 0); i++)
+        var (position, exists) = (row.Row.At(met.At.Borrows), ReferenceEquals(walk, this.reachExists));
+        var either = position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && (row.Row != default || RegionVariable(met.Origin));
+        var lowers = start || met.Below || position == OriginVariance.Contravariant || (either && (exists || !this.Bounded(met.Origin, body, met.At.Borrows)));
+        for (var i = start || !lowers || (exists && either && !met.Below) ? 0 : row.Parents.Count; i < row.Parents.Count + (lowers ? row.BelowCount : 0); i++)
         {
-            var upper = i < row.Parents.Count;
-            var (bound, condition) = upper ? (row.Parents[i].Origin, row.Parents[i].Condition) : (row.Below(i - row.Parents.Count).Origin, row.Below(i - row.Parents.Count).Condition);
-            if (!condition.PresentIn(met.At.Borrows))
-            {
-                continue;
-            }
+            this.ExpandBound(walk, node, met, row, i, start, body);
+        }
+    }
 
-            var read = this.ReadTarget(bound, owner, met.At.Borrows);
-            if (read.Kind != OriginKind.Intersection)
-            {
-                this.Meets(walk, node, read, !upper && !start, met.At, body);
-            }
-            else if (!upper)
-            {
-                var counts = ReferenceEquals(walk, this.exclusionBelow) && !this.TakesNoPart(read, this.exclusionFormer!, body);
-                this.MeetsChoices(walk, node, read, counts ? met.At with { Stands = true } : met.At, body);
-            }
+    // Expand for the one side asked of `met`, a start of HasCandidateBy's: its ordinary bounds there, whatever its row's direction, each variable met by its own row;
+    // below a `var` region its lower bounds' chains (15.3.6's "instead", "other than a `let` local's region"). A row one of whose bounds is an end itself answers
+    // alone: the reader that takes its bounds counts it.
+    private void ExpandSide(ReachWalk walk, int node, (BoundOrigin Origin, bool Below, ReachCase At) met, bool lowers, ExecutableBody body)
+    {
+        var row = this.Region(met.Origin)!;
+        for (var i = lowers ? row.Parents.Count : 0; !walk.Reached(node) && i < row.Parents.Count + (lowers ? row.BelowCount : 0); i++)
+        {
+            this.ExpandBound(walk, node, met, row, i, false, body);
+        }
 
-            for (var k = 0; upper && k < read.Operands.Count; k++)
-            {
-                this.Meets(walk, node, read.Operands[k], false, met.At, body);
-            }
+        if (!walk.Reached(node))
+        {
+            this.OriginProofMetrics?.CandidateStep();
+        }
+    }
+
+    // One bound of `row`, `met`'s, for Expand: the `i`-th of its upper bounds, then of its lower ones. An own relation is none (15.3.6: "Whether a variable has a
+    // candidate ..., and whether it is excluded as a bound, is determined without own relations").
+    private void ExpandBound(ReachWalk walk, int node, (BoundOrigin Origin, bool Below, ReachCase At) met, LocalRegion row, int i, bool start, ExecutableBody body)
+    {
+        var upper = i < row.Parents.Count;
+        var bound = upper ? row.Parents[i].Entry : row.Below(i - row.Parents.Count);
+        walk.Binders |= bound.Own ? BorrowPattern.None : bound.Condition;
+        if (bound.Own || !bound.Condition.PresentIn(met.At.Borrows) || !this.SlotsAlone(bound.Through, met.At.Borrows))
+        {
+            return;
+        }
+
+        var read = this.ReadTarget(bound.Origin, this.RegionBody(met.Origin), met.At.Borrows);
+        var below = !upper && !start && (met.Below || !SlotRegion(met.Origin) || VarRegion(met.Origin));
+        var at = ReferenceEquals(walk, this.reachExists) && met.At is { For: null, Stands: false } && below ? met.At with { For = met.Origin } : met.At;
+        if (read.Kind != OriginKind.Intersection)
+        {
+            this.Meets(walk, node, read, below, at, met.Origin, body);
+        }
+        else if (!upper)
+        {
+            var counts = ReferenceEquals(walk, this.exclusionBelow) && !this.TakesNoPart(read, this.exclusionFormer!, body);
+            this.MeetsChoices(walk, node, read, counts ? at with { Stands = true } : at, met.Origin, body);
+        }
+
+        for (var k = 0; upper && k < read.Operands.Count; k++)
+        {
+            this.Meets(walk, node, read.Operands[k], false, at, met.Origin, body);
         }
     }
 
@@ -376,9 +429,10 @@ public sealed partial class Binding
     // alone a candidate that only stands is not decided (15.3.6's order and its own exclusion form it), so LeadsToOrigin's walks count an operand with
     // no other choice as without one; LeadsOn's counts it as one that has ("also gives that candidate as a choice"), and reads each operand that
     // stands by all its bounds there, as LeadsToOrigin reads a start: it may only keep a bound, a valid program lost at worst.
-    private void MeetsChoices(ReachWalk walk, int node, BoundOrigin meet, ReachCase at, ExecutableBody body)
+    private void MeetsChoices(ReachWalk walk, int node, BoundOrigin meet, ReachCase at, BoundOrigin reader, ExecutableBody body)
     {
-        var (need, keeps) = (1, ReferenceEquals(walk, this.exclusionBelow));
+        var (need, exists) = (1, ReferenceEquals(walk, this.reachExists));
+        var keeps = exists || ReferenceEquals(walk, this.exclusionBelow);
         for (var k = 0; k < meet.Operands.Count; k++)
         {
             need += GivesItself(meet.Operands[k]) ? 0 : 1;
@@ -390,16 +444,16 @@ public sealed partial class Binding
         for (var k = 0; k < meet.Operands.Count; k++)
         {
             var operand = meet.Operands[k];
-            this.Meets(walk, one, operand, false, at, body);
-            this.Meets(walk, one, operand, true, at, body);
+            this.Meets(walk, one, operand, false, at, reader, body);
+            this.Meets(walk, one, operand, true, at, reader, body);
             if (!GivesItself(operand))
             {
                 var (choice, has) = (walk.Add(1), at with { Stands = keeps });
-                this.Meets(walk, choice, operand, false, has, body);
-                this.Meets(walk, choice, operand, true, has, body);
+                this.Meets(walk, choice, operand, false, has, reader, body);
+                this.Meets(walk, choice, operand, true, has, reader, body);
                 walk.Wait(choice, each);
             }
-            else if (keeps)
+            else if (keeps && !exists)
             {
                 walk.Wait(walk.Region(operand, false, at), one);
             }
@@ -415,9 +469,21 @@ public sealed partial class Binding
     // else that one ends the way by its own row, and below leads on as an inner node (15.6.5); an inner node
     // leads on, "that other" and the starts that the walk does not pass apart; one that rests on a failure is none, so the failure's
     // record stands alone (23.1.2). A `var` region whose body still gives it bounds counts as reached: not all of them are known.
-    private void Meets(ReachWalk walk, int node, BoundOrigin atom, bool below, ReachCase at, ExecutableBody body)
+    private void Meets(ReachWalk walk, int node, BoundOrigin atom, bool below, ReachCase at, BoundOrigin reader, ExecutableBody body)
     {
         var (kind, stands) = (this.NodeOf(atom, body), this.Stands(atom, body));
+        walk.Binders |= this.Region(atom) is { Row: var row } ? row.Covariant.Binders | row.Contravariant.Binders : BorrowPattern.None;
+        walk.Stood |= stands;
+        if (stands && !at.Stands && ReferenceEquals(walk, this.reachExists))
+        {
+            this.reachStanding.Add((node, atom, at.For ?? reader, at.Borrows)); // counts where the exclusion keeps it, which HasCandidateBy asks after the walk
+        }
+
+        if (kind == RelationNode.None && ReferenceEquals(walk, this.reachExists))
+        {
+            walk.Reach(node); // it rests on a failure, whose record stands alone (23.1.2)
+        }
+
         var choice = stands && (at.Stands || (below && ReferenceEquals(walk, this.exclusionBelow) && !this.TakesNoPart(atom, this.exclusionFormer!, body)));
         if (kind == RelationNode.None || (stands && !below && !choice) ||
             (at.Other < 0 ? this.exclusionMembers.Contains(atom) : this.caseMembers.GetValueOrDefault((atom, at.Borrows), -1) == at.Other) ||
@@ -426,7 +492,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (choice || (!stands && (kind & RelationNode.End) != 0 && !((kind & RelationNode.Inner) != 0 && this.FixedAtCall(atom))) ||
+        if (choice || this.IsOrigin(atom, body) ||
             (RegionVariable(atom) && !this.RegionBounded(atom) && !this.Waiting(atom)))
         {
             walk.Reach(node);
@@ -434,7 +500,16 @@ public sealed partial class Binding
         }
 
         walk.Wait(walk.Region(atom, below, at), node);
+        if (below && ReferenceEquals(walk, this.reachExists) && this.FixedAtCall(atom))
+        {
+            walk.Wait(walk.Region(atom, false, at), node); // read by its sources too (FloorEnd)
+        }
     }
+
+    // SPEC 15.3.6: whether `atom` is a "fixed or finite Origin ... or `static`" to `body`'s candidates: an end (NodeOf) that does not stand, and no region that
+    // a call fixed, which is read by its sources.
+    private bool IsOrigin(BoundOrigin atom, ExecutableBody body)
+        => this.NodeOf(atom, body) is var kind && (kind & RelationNode.End) != 0 && !this.Stands(atom, body) && !((kind & RelationNode.Inner) != 0 && this.FixedAtCall(atom));
 
     // What the walks of the member list now closed, or of one query without one, kept.
     private void EndWalks()
@@ -456,62 +531,22 @@ public sealed partial class Binding
             return known;
         }
 
-        var (work, above, cycle, bounded) = (this.exclusionCycleWork, this.exclusionAbove, this.exclusionCycle, false);
-        Debug.Assert(work.Count == 0 && above.Count == 0 && cycle.Count == 0, "Bounded's storage is free: no Bounded nests in another.");
-        try
+        var bounded = false;
+        this.CycleOf(region, body, borrows);
+        foreach (var member in this.exclusionCycle)
         {
-            Walk(region, true, above);
-            Walk(region, false, cycle);
-            foreach (var member in cycle)
+            foreach (var parent in CollectionsMarshal.AsSpan(this.Region(member)?.Parents))
             {
-                foreach (var parent in this.Region(member)!.Parents)
-                {
-                    bounded |= parent.Condition.PresentIn(borrows) && Leaves(parent.Origin);
-                }
-            }
-
-            foreach (var member in cycle)
-            {
-                this.exclusionBounded[(member, borrows)] = bounded;
-            }
-
-            return bounded;
-        }
-        finally
-        {
-            work.Clear();
-            above.Clear();
-            cycle.Clear();
-        }
-
-        // The regions of `body` with a row that `region` leads to over the bounds present in the case: upward over upper bounds (into `into`),
-        // a meet's operands, which lie above it as BoundAtoms reads them; else downward over lower ones among those upward, a meet one bound,
-        // never split (SPEC 15.3.6: "A meet on the right is never split"), so no member. A published `let` region is its value, no member.
-        void Walk(BoundOrigin start, bool up, HashSet<BoundOrigin> into)
-        {
-            into.Add(start);
-            work.Clear();
-            work.Add(start);
-            for (var w = 0; w < work.Count; w++)
-            {
-                this.OriginProofMetrics?.CandidateStep();
-                var row = this.Region(work[w])!;
-                for (var i = 0; i < (up ? row.Parents.Count : row.Targets.Count); i++)
-                {
-                    var (bound, condition) = up ? (row.Parents[i].Origin, row.Parents[i].Condition) : (row.Targets[i].Origin, row.Targets[i].Condition);
-                    var split = up && bound.Kind == OriginKind.Intersection;
-                    for (var k = 0; condition.PresentIn(borrows) && k < (split ? bound.Operands.Count : 1); k++)
-                    {
-                        var next = split ? bound.Operands[k] : bound;
-                        if (next.Kind == OriginKind.Inference && FollowedIn(next, body) && this.Region(next) is { Published.IsEmpty: true } &&
-                            !this.Stands(next, body) && (up || above.Contains(next)) && into.Add(next))
-                        {
-                            work.Add(next);
-                        }
-                    }
-                }
+                bounded |= !parent.Own && parent.Condition.PresentIn(borrows) && Leaves(parent.Origin);
             }
         }
+
+        foreach (var member in this.exclusionCycle)
+        {
+            this.exclusionBounded[(member, borrows)] = bounded;
+        }
+
+        return bounded;
 
         // Whether `bound`, or an operand of it, each an upper bound (CaseBounds), is no member of the cycle.
         bool Leaves(BoundOrigin bound)
@@ -526,6 +561,236 @@ public sealed partial class Binding
 
             return false;
         }
+    }
+
+    // SPEC 15.3.6: the regions of `body` that `region` is one variable with in the case by its ordinary relations, itself first, in exclusionCycle until the next call: those that
+    // its upper bounds present there lead to (exclusionAbove) and that lead back to it. A meet above is its operands, as BoundAtoms reads them; one below is one
+    // bound, never split ("A meet on the right is never split"), so no member. A published `let` region is its value and one that stands no member.
+    private void CycleOf(BoundOrigin region, ExecutableBody body, BorrowPattern borrows)
+    {
+        this.exclusionAbove.Clear();
+        this.exclusionCycle.Clear();
+        Walk(true, this.exclusionAbove);
+        Walk(false, this.exclusionCycle);
+
+        void Walk(bool up, HashSet<BoundOrigin> into)
+        {
+            var work = this.exclusionCycleWork;
+            into.Add(region);
+            work.Clear();
+            work.Add(region);
+            for (var w = 0; w < work.Count; w++)
+            {
+                this.OriginProofMetrics?.CandidateStep();
+                var row = this.Region(work[w]);
+                for (var i = 0; i < ((up ? row?.Parents.Count : row?.Targets.Count) ?? 0); i++)
+                {
+                    var bound = up ? row!.Parents[i].Entry : row!.Targets[i];
+                    var split = up && bound.Origin.Kind == OriginKind.Intersection;
+                    for (var k = 0; !bound.Own && bound.Condition.PresentIn(borrows) && k < (split ? bound.Origin.Operands.Count : 1); k++)
+                    {
+                        var next = split ? bound.Origin.Operands[k] : bound.Origin;
+                        if (next.Kind == OriginKind.Inference && FollowedIn(next, body) && this.Region(next) is { Published.IsEmpty: true } &&
+                            !this.Stands(next, body) && (up || this.exclusionAbove.Contains(next)) && into.Add(next))
+                        {
+                            work.Add(next);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // SPEC 15.3.6 ("Own relations then join the candidate's bounds of the same side"): the upper bounds of `region` that may form its candidate, the one read
+    // of them for every former of it: each ordinary one, and each own one from the least cases on where the region has a candidate by the ordinary ones
+    // (CandidateCases); none of a contravariant region, whose upper bounds only check the fit. The row's own list where none is own, else one kept on the row
+    // as the answers are (reachStamp), a new one at each fill, as a reader may hold the last one's span while it publishes another region (VisitWaiting):
+    // the one allocation, per fill of a row with an own bound.
+    private ReadOnlySpan<RegionBound> TakenBounds(BoundOrigin region)
+    {
+        var row = this.Region(region);
+        if (row is null || !row.Parents.Exists(static x => x.Own))
+        {
+            return row is null ? [] : CollectionsMarshal.AsSpan(row.Parents);
+        }
+
+        this.KeepExistence();
+        if (row.TakenAt == this.reachStamp)
+        {
+            return CollectionsMarshal.AsSpan(row.Taken);
+        }
+
+        var (taken, cases, count) = (new List<RegionBound>(row.Parents.Count), this.leastCases, row.Parents.Count);
+        for (var i = 0; i < count; i++)
+        {
+            if (!row.Parents[i].Own)
+            {
+                taken.Add(row.Parents[i]);
+            }
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            if (!row.Parents[i].Own || row.Row.At(BorrowPattern.All) == OriginVariance.Contravariant)
+            {
+                continue;
+            }
+
+            var (bound, from) = (row.Parents[i], cases.Count);
+            this.CandidateCases(region, bound.Condition, cases);
+            for (var k = from; k < cases.Count; k++)
+            {
+                taken.Add(bound with { Condition = cases[k] });
+            }
+
+            cases.RemoveRange(from, cases.Count - from);
+        }
+
+        (row.Taken, row.TakenAt) = (taken, this.reachStamp);
+        return CollectionsMarshal.AsSpan(taken);
+    }
+
+    // SPEC 15.3.6 ("such a cycle merges no variable without a candidate with another for candidate formation"): whether the own relation `longer outlives
+    // shorter`, of two regions, is an edge of the cycles in the case: each has a candidate there (HasCandidateByRow).
+    private bool OwnEdge(BoundOrigin longer, BoundOrigin shorter, BorrowPattern borrows)
+        => this.HasCandidateByRow(longer, borrows) && this.HasCandidateByRow(shorter, borrows);
+
+    // SPEC 15.3.6 ("an invariant one ... uses its upper bounds for the covariant candidate, else its lower bounds"): whether `region` has a candidate in the
+    // case by the side of its own row, an invariant or unplaced one by either (HasCandidateBy).
+    private bool HasCandidateByRow(BoundOrigin region, BorrowPattern borrows)
+        => this.Region(region) is { Row: var row } && row.At(borrows) is var at &&
+            ((at != OriginVariance.Contravariant && this.HasCandidateBy(region, false, borrows)) || (at != OriginVariance.Covariant && this.HasCandidateBy(region, true, borrows)));
+
+    // The least cases from `from` on where `region` has a candidate by its ordinary upper bounds (HasCandidateBy), appended to `into`.
+    private void CandidateCases(BoundOrigin region, BorrowPattern from, List<BorrowPattern> into)
+    {
+        if (this.CandidateLasts(region))
+        {
+            this.LeastCases(region, from, new UpperCandidate(region), into);
+        }
+    }
+
+    // The least cases from `from` on, of the binders in scope of `region`, where `has` holds, an answer of HasCandidateBy, appended to `into`: `from` alone
+    // where it holds there. A "no" changes only with a binder that the walk met, so no other case is asked, and none beyond the case bound (VaryingBinders).
+    private void LeastCases<T>(BoundOrigin region, BorrowPattern from, T has, List<BorrowPattern> into)
+        where T : struct, ICaseAnswer
+    {
+        var (start, every, step, within) = (into.Count, default(BorrowPattern?), BorrowPattern.None, BorrowPattern.None);
+        do
+        {
+            if (!Listed(from | step, false) && has.Has(this, from | step))
+            {
+                into.Add(from | step);
+            }
+
+            // A case that meets one binder more starts the cases again, each answer kept.
+            var met = this.reachExists.Binders.Less(from);
+            met = met.IsNone ? met : met & (every ??= this.VaryingBinders(Definition(region.Binder!)) ?? BorrowPattern.None);
+            (step, within) = ((met == within ? step : BorrowPattern.None).Next(met), met);
+        }
+        while (!step.IsNone && !Listed(from, true));
+
+        // Whether a case listed so far is `at` (exact), else present in it.
+        bool Listed(BorrowPattern at, bool exact)
+        {
+            for (var i = start; i < into.Count; i++)
+            {
+                if (exact ? into[i] == at : into[i].PresentIn(at))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // SPEC 15.3.6: whether `region`, where it has an own bound, has a candidate by its ordinary ones in the case with every borrow: in a larger case the
+    // exclusion may leave the bound out that gave the candidate, and the own bound would then stand alone. One that has none there takes no own bound, and
+    // has none, in any case: a valid program lost at worst. It asks the top case alone: where the candidate ends in one case and another bound brings it back
+    // in a larger one, the own bound still stands alone in the first (an invalid program accepted; the value per case, RS-7f c1b-2).
+    private bool CandidateLasts(BoundOrigin region)
+        => !this.Region(region)!.Parents.Exists(static x => x.Own) || this.HasCandidateBy(region, false, this.EveryBorrow(region.Binder!));
+
+    // SPEC 15.3.6: whether `atom`, a region that stands met as a bound of `region` in the case, is a bound there of the variable that `region` is by the ordinary
+    // relations: the regions of its cycle (CycleOf), whose earliest declaration the exclusion asks for (TakesNoPart).
+    private bool KeptBy(BoundOrigin region, BoundOrigin atom, BorrowPattern borrows)
+    {
+        this.CycleOf(region, region.Body, borrows);
+        var first = region;
+        foreach (var member in this.exclusionCycle)
+        {
+            this.exclusionMembers.Add(member);
+            first = member.Binder!.Span.Start < first.Binder!.Span.Start ? member : first;
+        }
+
+        var kept = !this.TakesNoPart(atom, DeclaringPart(first.Binder!) ?? first.Binder!, first.Body);
+        this.exclusionMembers.Clear();
+        this.EndWalks();
+        return kept;
+    }
+
+    // Ends what HasCandidateBy kept where the rows it holds for have moved: a bound recorded, an Origin completed, another body being bound (reachAt); a value
+    // published or a region fixed without one, and the pass's end, call EndExistence themselves (PublishRegionValue, ResetLocalRegions).
+    private void KeepExistence()
+    {
+        var now = (this.regionVersion, this.regionValues, this.completedDefaults, this.formingBody);
+        if (this.reachAt != now)
+        {
+            this.EndExistence();
+            this.reachAt = now;
+        }
+    }
+
+    private void EndExistence()
+    {
+        this.reachStamp++;
+        this.reachRows.Clear();
+        this.reachExists.Clear();
+        this.reachStanding.Clear();
+        this.reachAsked = 0;
+    }
+
+    // SPEC 15.8.2, 15.3.6: whether `origin`, a region variable at covariant positions, has no candidate by its upper bounds in the case with every borrow, so
+    // that a published position reads its sources (StandingRead).
+    private bool CovariantWithNoCandidate(BoundOrigin origin)
+        => this.Region(origin) is var row && CandidateRegion(origin, row) && row.Row.At(BorrowPattern.All) == OriginVariance.Covariant && !this.HasCandidateBy(origin, false, BorrowPattern.All);
+
+    // SPEC 15.3.6: whether the ordinary bounds of `region`'s own row on the side asked, present in the case whose borrows are `borrows`, each variable met
+    // read by its own row in turn, reach a fixed or finite Origin, or a region that stands and that the exclusion keeps as a bound of the variable
+    // it is met at: the one answer to "has a candidate" in a case, for both sides. An asker of the exclusion's walk (ExpandBound, Meets), which never asks
+    // the exclusion itself: each region that stands waits (reachStanding), and KeptBy is asked of it once the walk has ended without an Origin. The binders
+    // that the walk met (ReachWalk.Binders) are all that "no" depends on: a larger case only joins more regions to one variable, so KeptBy never turns to yes there.
+    private bool HasCandidateBy(BoundOrigin region, bool lowers, BorrowPattern borrows)
+    {
+        this.KeepExistence();
+        if (this.reachRows.TryGetValue((region, lowers, borrows), out var known))
+        {
+            return known;
+        }
+
+        Debug.Assert(this.exclusionMembers.Count == 0 && this.exclusionOther is null, "Existence is asked with no exclusion query open (the contract's storage rule).");
+
+        // Below, a region that stands is judged for the variable whose ends are read (ReachCase.For), so each asker walks its own way. So each is first asked
+        // with every such region counting: that walk is one for all, and decides where it reaches nothing or has met none (Stood).
+        var (walk, question) = (this.reachExists, this.reachExists.Add(1));
+        this.ExpandSide(walk, question, (region, false, new ReachCase(borrows, -1, true)), lowers, region.Body);
+        if (this.Answer(walk, question, region.Body) && walk.Stood)
+        {
+            question = walk.Add(1);
+            this.ExpandSide(walk, question, (region, false, new ReachCase(borrows, -1, false)), lowers, region.Body);
+        }
+
+        while (!this.Answer(walk, question, region.Body) && this.reachAsked < this.reachStanding.Count)
+        {
+            var (node, atom, at, inCase) = this.reachStanding[this.reachAsked++];
+            if (!walk.Reached(node) && this.KeptBy(at, atom, inCase))
+            {
+                walk.Reach(node);
+            }
+        }
+
+        return this.reachRows[(region, lowers, borrows)] = walk.Reached(question);
     }
 
     // SPEC 15.3.6: removes from `bounds`, past `tail`, the whole bounds of the variable whose members are exclusionMembers (a region, or the
@@ -591,25 +856,35 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: the exclusion's input for a variable, `members` (a case variable's rows, CaseRows): every whole bound recorded on each
-    // member, in order, appended to `into`, the members the variable, and the member kept as its "that other" where it has a case variable
-    // (CaseMember.Set); those that take no part removed (LeaveOut, their indices in exclusionLeft). The one builder of that input: the
-    // candidate (CaseAtoms) and the check of what it leaves out (LeavesOut) both read it, so the check never asks with other members than the
-    // candidate (PLAN G2420).
-    private void CaseTaking(ReadOnlySpan<CaseMember> members, Koto? body, List<RegionEntry> into)
+    // member on the side asked, in order, appended to `into`, the members the variable, and the member kept as its "that other" where it has a case
+    // variable (CaseMember.Set); those that take no part removed (LeaveOut, their indices in exclusionLeft). The one builder of that input: the
+    // candidates (CaseAtoms; CaseStrongest, a slot's lower side) and the check of what the upper one leaves out (LeavesOut) read it, so the check never
+    // asks with other members than the candidate (PLAN G2420).
+    private void CaseTaking(ReadOnlySpan<CaseMember> members, bool lowers, Koto? body, List<RegionEntry> into)
     {
         var start = into.Count;
         foreach (var member in members)
         {
-            for (var i = 0; this.Region(member.Member) is { } row && i < row.Parents.Count; i++)
+            var from = into.Count;
+            if (lowers)
             {
-                into.Add(new(row.Parents[i].Origin, row.Parents[i].Condition));
-                if (member.Set >= 0)
-                {
-                    this.exclusionRecorded.Add(member.Member);
-                }
+                into.AddRange(this.Region(member.Member)!.Targets);
             }
 
-            this.exclusionMembers.Add(member.Member);
+            foreach (var bound in lowers ? [] : this.TakenBounds(member.Member))
+            {
+                into.Add(bound.Entry);
+            }
+
+            for (; member.Set >= 0 && from < into.Count; from++)
+            {
+                this.exclusionRecorded.Add(member.Member);
+            }
+        }
+
+        foreach (var member in members)
+        {
+            this.exclusionMembers.Add(member.Member); // The member list opens once each member's bounds are read: existence is asked before the exclusion.
         }
 
         _ = this.LeaveOut(into, start, start, body, null);
@@ -638,7 +913,7 @@ public sealed partial class Binding
         this.KeepTable();
         if (this.TableHolds() && this.leftRows.TryGetValue((origin, borrows), out var known))
         {
-            Debug.Assert(this.Recomputes(known, () => this.LeavesOut(origin, borrows)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes(known, (origin, borrows), static (b, s) => b.LeavesOut(s.origin, s.borrows)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return known;
         }
 
@@ -652,11 +927,11 @@ public sealed partial class Binding
             }
 
             var rows = path ? this.CaseRows(this.CaseSet(origin, this.regionVariables[origin], body, borrows)) : new ReadOnlySpan<CaseMember>(ref alone);
-            this.CaseTaking(rows, body, bounds);
+            this.CaseTaking(rows, false, body, bounds);
             var (left, from, p, keep) = (false, start, 0, this.TableHolds() && this.tableAt == at);
             foreach (var member in rows)
             {
-                var (to, leaves) = (from + (this.Region(member.Member)?.Parents.Count ?? 0), false);
+                var (to, leaves) = (from + this.TakenBounds(member.Member).Length, false);
                 for (; p < this.exclusionLeft.Count && (this.exclusionLeft[p] < 0 ? ~this.exclusionLeft[p] : this.exclusionLeft[p]) < to; p++)
                 {
                     leaves |= this.exclusionLeft[p] >= 0;
@@ -699,9 +974,25 @@ public sealed partial class Binding
         return this.LeaveOut(row.Taking, 0, 0, this.RegionBody(region), null) ? CollectionsMarshal.AsSpan(row.Taking) : sources;
     }
 
+    // CandidateCases' question: whether `region` has a candidate by its ordinary upper bounds in the case (HasCandidateBy).
+    private readonly struct UpperCandidate(BoundOrigin region) : ICaseAnswer
+    {
+        public bool Has(Binding binding, BorrowPattern borrows) => binding.HasCandidateBy(region, false, borrows);
+    }
+
+    // BoundAtoms' question: whether the own relation `longer outlives shorter` is an edge of the cycles in the case (OwnEdge).
+    private readonly struct OwnEdgeIn(BoundOrigin longer, BoundOrigin shorter) : ICaseAnswer
+    {
+        public bool Has(Binding binding, BorrowPattern borrows) => binding.OwnEdge(longer, shorter, borrows);
+    }
+
     // A case as a walk reads it: its borrows, the set that "that other" is there (CaseSet), which it does not pass (-1: exclusionMembers), and
     // whether a region that stands counts as reached (MeetsChoices).
-    private readonly record struct ReachCase(BorrowPattern Borrows, int Other, bool Stands);
+    private readonly record struct ReachCase(BorrowPattern Borrows, int Other, bool Stands)
+    {
+        // The variable whose ends are read below it, in HasCandidateBy's walk: "that other" of a region that stands there (null: the region whose row holds the bound).
+        public BoundOrigin? For { get; init; }
+    }
 
     // SPEC 15.3.6, 15.6.5: what is reached over the rows, as a least fixed point: a node is reached once `Need` of the nodes it waits for are, so
     // one that waits for itself alone never is. A region's node needs one bound, a meet's the choice of every operand that does not give itself, and one
@@ -713,6 +1004,11 @@ public sealed partial class Binding
         private readonly List<(int To, int Next)> edges = new();
         private readonly Queue<(int Node, (BoundOrigin Origin, bool Below, ReachCase At) Met)> open = new();
         private readonly Stack<int> passing = new();
+
+        // The binders of the relations and positions met, present in their case or not: a walk of a case with no other of them a borrow reads the same.
+        internal BorrowPattern Binders { get; set; }
+
+        internal bool Stood { get; set; } // Whether a region that stands was met.
 
         internal bool Reached(int node) => this.nodes[node].Reached;
 
@@ -784,6 +1080,7 @@ public sealed partial class Binding
 
         internal void Clear()
         {
+            (this.Binders, this.Stood) = (BorrowPattern.None, false);
             this.regions.Clear();
             this.nodes.Clear();
             this.edges.Clear();
