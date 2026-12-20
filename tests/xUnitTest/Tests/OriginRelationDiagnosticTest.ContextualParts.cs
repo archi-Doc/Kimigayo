@@ -398,7 +398,7 @@ public partial class OriginRelationDiagnosticTest
         => AssertRecords(form, body, records, null);
 
     // SPEC 10.8 Solving, 10.5.1, 15.3.6, 10.2 row 2, 3.6 (PLAN G2789; the owner's O-1038 (B)): a temporary at a slot's position (a literal,
-    // a one-value join) is an argument checked against the expected Type, so its fit bounds the slot's solution as a binding does, as
+    // a Literal flow) is an argument checked against the expected Type, so its fit bounds the slot's solution as a binding does, as
     // `idr(1)`'s does: `tp2(n, 1)` at `tp2<T>(a: T, b: T)` solves T's Origin to the meet of n and the temporary, at a Tuple place, nested,
     // beside an Array binding, at a pair `s/U` (t02: a Constraint over s keeps J2's limit, PLAN G944, as for `idr(1)`), as a selection, in a
     // loop and in a nested call's argument (r5, r7). A result read past the statement meets the temporary's end (f09, f35 the selection's,
