@@ -1547,20 +1547,20 @@ public sealed partial class Binding
         {
             this.ReturnRegionScratch(scratch);
         }
-    }
 
-    // Whether an entry of `into` from `start` is an end SourcesAbove keeps (its final filter's test).
-    private static bool Reaches(List<RegionEntry> into, int start)
-    {
-        for (var i = start; i < into.Count; i++)
+        // Whether an entry of `entries` from `at` is an end the walk keeps (the final filter's test).
+        static bool Reaches(List<RegionEntry> entries, int at)
         {
-            if (into[i].Origin is { } origin && (origin.Kind != OriginKind.Inference || IsLocalRegion(origin)))
+            for (var k = at; k < entries.Count; k++)
             {
-                return true;
+                if (entries[k].Origin is { } origin && (origin.Kind != OriginKind.Inference || IsLocalRegion(origin)))
+                {
+                    return true;
+                }
             }
-        }
 
-        return false;
+            return false;
+        }
     }
 
     // Whether the reading of `entry`'s region (SourcesAbove, read already for the running root) names the region itself: it has no source of its own.
