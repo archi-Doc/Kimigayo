@@ -668,7 +668,9 @@ public sealed partial class Binding
 
         // `value`, met with each region part that stands (StandsIn), where `value` is its sources': no source's Origin is the value of a region without a
         // candidate (SPEC 15.3.6, "never replaced by `static`"), so the part stays an operand, for which AdmissibleSources puts the fixed Origin, and
-        // Owned fails there. The parts join after the comparisons above, which judge the sources.
+        // Owned fails there. The parts join after the comparisons above, which judge the sources. At a contravariant position this join is
+        // temporary (dev's contravariant keep, moved here): removed once PLAN G2769 (unit A) publishes the contravariant row by the joined SPEC
+        // text (artifacts/units/o1024/spec-review2.md, section 5).
         BoundOrigin WithStanding(BoundOrigin value)
         {
             for (var i = 0; i < count; i++)
