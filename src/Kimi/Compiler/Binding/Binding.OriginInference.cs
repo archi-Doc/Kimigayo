@@ -152,8 +152,14 @@ public sealed partial class Binding
         }
 
         var values = origin.Kind == OriginKind.Parameter ? origins : inputs;
-        return (uint)origin.Slot < (uint)values.Length ? values[origin.Slot] : null;
+        return values[VariableIndex(origin, values)];
     }
+
+    // An Origin parameter's or per-call input's index in its solve's span: every variable has a slot the span holds (IsVariable), so
+    // one outside it is a broken contract (PLAN G2758), as a slot variable's is (SlotVariableIndex).
+    private static int VariableIndex(BoundOrigin origin, ReadOnlySpan<BoundOrigin> values)
+        => (uint)origin.Slot < (uint)values.Length ? origin.Slot
+            : throw new InvalidOperationException("A variable of the call solve is read and written only within its span (InternalInvariant; OriginInference.IsVariable).");
 
     // SPEC 15.3.6: `value` is a covariant input bound of the callee's Origin `parameter` (CollectOriginInference's covariant row), in
     // the cases `condition` names (OriginInference.Bounds).
@@ -1214,10 +1220,7 @@ public sealed partial class Binding
             }
 
             var values = origin.Kind == OriginKind.Parameter ? origins : inputs;
-            if ((uint)origin.Slot < (uint)values.Length)
-            {
-                values[origin.Slot] = value!;
-            }
+            values[VariableIndex(origin, values)] = value!;
         }
 
         // A bound's other end as a bound of a variable: none when it reads a marked variable (G1128 R1.3 (i), G147 ruling 43 (4)): a
