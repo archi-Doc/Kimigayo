@@ -174,39 +174,49 @@ public sealed partial class Binding
     }
 
     // The stores read by a key of their own, which no open read holds an index of.
-    private void ClearRows()
+    private void ClearRows() => this.EachRowStore(default(ClearRowStore));
+
+    private void EachRowStore<TAct>(TAct act)
+        where TAct : struct, IRowStoreAct
     {
-        this.requestRows.Clear();
-        this.strongestRows.Clear();
-        this.leftRows.Clear();
-        this.standingRows.Clear();
-        this.floorRows.Clear();
-        this.valueInReads.Clear();
-        this.binderRows.Clear();
-        this.positionValues.Clear();
-        this.publishedRows.Clear();
+        act.On(this.requestRows);
+        act.On(this.strongestRows);
+        act.On(this.leftRows);
+        act.On(this.standingRows);
+        act.On(this.floorRows);
+        act.On(this.valueInReads);
+        act.On(this.binderRows);
+        act.On(this.positionValues);
+        act.On(this.publishedRows);
     }
 
     // DEBUG: the check of a hit, in every context: `row` is what its read answers now, over rows emptied first, so nothing that it reads
     // changed while its key stood; and the read left no other answer (the deferral fact). A hit inside a check reads a row as new as the
-    // check. The walks and the kept variables stay: an open read holds indices into them.
-    private bool Recomputes<T>(T row, Func<T> read)
+    // check. The walks and the kept variables stay: an open read holds indices into them. The check leaves the rows as it found them, so
+    // the reads that hold them keep them: a check costs its own read, where emptied rows would make each later read of a shared row a solve
+    // of its own and the checks inside it more of them (about n^4 over a chain of n regions: rs-6b's itc-*-s100 past 120 s, 47 s now).
+    // A check allocates nothing once warm, so the warm allocation rows hold in a Debug build too: `read` is static over `state`, the site's
+    // arguments (a capturing read would make every call of the site's method allocate its closure, a hit or not), and the rows are set aside
+    // in reused lists (SetRowsAside) and the floors' fill is put back with them: a check's floors would otherwise take a new range of
+    // floorBlocks at each check while the key stands.
+    private bool Recomputes<TState, T>(T row, TState state, Func<Binding, TState, T> read)
     {
         if (this.recomputing)
         {
             return true;
         }
 
-        var held = this.readsUnboundedRegion;
+        var (held, fill) = (this.readsUnboundedRegion, this.floorFill);
+        this.EachRowStore(default(SetRowsAside));
         this.recomputing = true;
         try
         {
-            this.ClearRows();
-            return EqualityComparer<T>.Default.Equals(row, read()) && this.readsUnboundedRegion == held;
+            return EqualityComparer<T>.Default.Equals(row, read(this, state)) && this.readsUnboundedRegion == held;
         }
         finally
         {
-            this.recomputing = false;
+            this.EachRowStore(default(PutRowsBack));
+            (this.floorFill, this.recomputing) = (fill, false);
         }
     }
 
@@ -220,7 +230,7 @@ public sealed partial class Binding
         var (key, at) = ((origin, body, request), this.tableAt);
         if (!this.valueInReads.TryGetValue(key, out var row))
         {
-            row = Fill();
+            row = Fill(this, (origin, function, request));
             if (this.TableHolds() && this.tableAt == at)
             {
                 this.valueInReads[key] = row;
@@ -228,18 +238,18 @@ public sealed partial class Binding
         }
         else
         {
-            Debug.Assert(this.Recomputes(row, Fill), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes(row, (origin, function, request), static (b, s) => Fill(b, s)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
         }
 
         this.readsUnboundedRegion |= row.Unbounded;
         return (row.Read, row.Cased);
 
-        (BoundOrigin Read, bool Unbounded, bool Cased) Fill()
+        static (BoundOrigin Read, bool Unbounded, bool Cased) Fill(Binding binding, (BoundOrigin Origin, Koto? Function, BorrowPattern Request) reading)
         {
-            var held = this.readsUnboundedRegion;
-            this.readsUnboundedRegion = false;
-            var (read, cased) = this.ReadValueIn(origin, function, request);
-            (var unbounded, this.readsUnboundedRegion) = (this.readsUnboundedRegion, held);
+            var held = binding.readsUnboundedRegion;
+            binding.readsUnboundedRegion = false;
+            var (read, cased) = binding.ReadValueIn(reading.Origin, reading.Function, reading.Request);
+            (var unbounded, binding.readsUnboundedRegion) = (binding.readsUnboundedRegion, held);
             return (read, unbounded, cased);
         }
     }
@@ -309,7 +319,7 @@ public sealed partial class Binding
         }
         else
         {
-            Debug.Assert(this.Recomputes((true, row.Reading, row.Meet), () => this.FloorOf(region, least) is var again ? (again.Entries.SequenceEqual(this.FloorEntries(row.Range)), again.Reading, again.Meet) : default), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes((true, row.Reading, row.Meet), (region, least, row.Range), static (b, s) => b.FloorOf(s.region, s.least) is var again ? (again.Entries.SequenceEqual(b.FloorEntries(s.Range)), again.Reading, again.Meet) : default), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
         }
 
         return new(this.FloorEntries(row.Range), row.Reading, row.Meet);
@@ -366,7 +376,7 @@ public sealed partial class Binding
         var (holds, at) = (this.TableHolds(), this.tableAt);
         if (holds && this.binderRows.TryGetValue(origin, out var known))
         {
-            Debug.Assert(this.Recomputes(known, () => this.RegionBinders(origin)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes(known, origin, static (b, s) => b.RegionBinders(s)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return known;
         }
 
@@ -470,6 +480,12 @@ public sealed partial class Binding
     // An Origin's pair binders (EveryBorrow of its binder; none without one).
     private BorrowPattern PairMask(BoundOrigin origin) => origin.Binder is { } binder ? this.EveryBorrow(binder) : BorrowPattern.None;
 
+    // The bits of a request's Free set `free` that change `region`'s row (RegionTable.Binders; no walk where no pair binder is among them),
+    // the one rule of which cases above its least one a request reads (RS-6g c1): a row that depends on no binder above its least case has
+    // one value in every case of the request (SPEC 15.6.5, 8.15.2), so the request is that case alone (ChainCandidate's u, OperandAbove).
+    private BorrowPattern RequestBinders(BoundOrigin region, BorrowPattern free)
+        => (free & this.PairMask(region)).IsNone ? BorrowPattern.None : this.RegionBinders(region) & free;
+
     // RegionBinders' step (RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2), by the row kind RegionValue reads, the bits of the facts its value
     // is read from: a published value, its entries' Conditions; a row reading its upper bounds alone, its run's (BoundConditions: what CaseSet
     // and CaseValue read in any case, so also the bounds of a fellow its floor keeps as itself, which a larger case reads in turn; F's c1
@@ -522,9 +538,9 @@ public sealed partial class Binding
         foreach (var entry in column ? this.LocalRegionSources(origin) : region.Published)
         {
             binders |= entry.Condition;
-            if (column)
+            for (var k = 0; column && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
             {
-                into.AddRange(entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands : [entry.Origin]);
+                into.Add(entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[k] : entry.Origin); // each atom, no list of one
             }
         }
 
@@ -596,4 +612,60 @@ public sealed partial class Binding
     // A node of RegionBinders' walk: its region, its own row's bits, the bits its completed successors add (its row, once its set is
     // complete), its low link, its next and end successor in the walk's edges, and whether its set is still open.
     private record struct BinderNode(BoundOrigin Region, BorrowPattern Own, BorrowPattern Rest, int Low, int Next, int End, bool Open);
+
+    // A deed on each row store (EachRowStore), generic over the store's Types so that no row is boxed.
+    private interface IRowStoreAct
+    {
+        void On<TKey, TValue>(Dictionary<TKey, TValue> store)
+            where TKey : notnull;
+    }
+
+    private readonly struct ClearRowStore : IRowStoreAct
+    {
+        public void On<TKey, TValue>(Dictionary<TKey, TValue> store)
+            where TKey : notnull => store.Clear();
+    }
+
+    // DEBUG (Recomputes): a store's rows set aside and the store emptied, then put back (PutRowsBack), in one list per store Type and
+    // thread (AsideRows), reused: a check is not re-entered, and no two stores share a Type (a list found holding rows is a broken contract).
+    private readonly struct SetRowsAside : IRowStoreAct
+    {
+        public void On<TKey, TValue>(Dictionary<TKey, TValue> store)
+            where TKey : notnull
+        {
+            var aside = AsideRows<TKey, TValue>.Rows;
+            if (aside.Count != 0)
+            {
+                throw new InvalidOperationException("Two row stores share a Type, or a check was re-entered (InternalInvariant; Recomputes).");
+            }
+
+            aside.AddRange(store);
+            store.Clear();
+        }
+    }
+
+    private readonly struct PutRowsBack : IRowStoreAct
+    {
+        public void On<TKey, TValue>(Dictionary<TKey, TValue> store)
+            where TKey : notnull
+        {
+            var aside = AsideRows<TKey, TValue>.Rows;
+            store.Clear();
+            foreach (var (key, value) in aside)
+            {
+                store.Add(key, value);
+            }
+
+            aside.Clear();
+        }
+    }
+
+    private static class AsideRows<TKey, TValue>
+        where TKey : notnull
+    {
+        [ThreadStatic]
+        private static List<KeyValuePair<TKey, TValue>>? rows;
+
+        internal static List<KeyValuePair<TKey, TValue>> Rows => rows ??= [];
+    }
 }

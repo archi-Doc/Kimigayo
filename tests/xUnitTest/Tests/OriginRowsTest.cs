@@ -65,7 +65,9 @@ public sealed partial class OriginRowsTest
     // SPEC 15.6.1: in the library, the milestones, the goldens and the accepting SPEC variants, each Origin row lies once in the slice of the
     // body Binding formed it in; Binding's declaration judge consumes a declaration's rows (DECISIONS BU-26), so none remains; every
     // body's slice builds, so no contract breaks (the view throws, BU-102), and no row names another declaration's universal atom (+cen: I-1's
-    // shape, closed by G216 (a) U3a-r, and a Value call's `null`, closed by PLAN G584, were its producers; neither occurs in them).
+    // shape, closed by G216 (a) U3a-r, and a Value call's `null`, closed by PLAN G584, were its producers; neither occurs in them). A row's
+    // ends are read as the view reads them, at the row's Condition (Binding.RowEndAtomIn): where a `let` region has a value per Semantics case
+    // (RS-7f c1b-2), a row whose two ends read as one Origin there is no row (golden/cases' wPartial, `w outlives x.a` where s is uniq).
     [Fact]
     public void EachCensusRowLiesOnceInTheSliceOfItsBody()
     {
@@ -81,8 +83,8 @@ public sealed partial class OriginRowsTest
             {
                 Assert.True(o.Body.IsBody, $"{name}: the declaration row at {o.Use} remains");
                 var slice = c.Types.OriginRows(o.Body);
-                var longer = Atom(c, o.Body, o.Longer!, o.Use);
-                var shorter = Atom(c, o.Body, o.Shorter!, o.Use);
+                var longer = slice.Atoms[c.Binding.RowEndAtomIn(o, o.Longer!)]; // as the row's producer read it, at its Condition
+                var shorter = slice.Atoms[c.Binding.RowEndAtomIn(o, o.Shorter!)];
                 var count = slice.Rows.Take(slice.LayerStart).Count(x => x.Site == SourceRef.Of(o.Site ?? o.Use) && slice.Atoms[x.Longer] == longer &&
                     slice.Atoms[x.Shorter] == shorter && x.Equality == o.Equality && ReferenceEquals(x.Destination, o.Type));
                 Assert.True(count == (ReferenceEquals(longer.Atom, shorter.Atom) ? 0 : 1), $"{name}: {count} rows at {o.Use}");

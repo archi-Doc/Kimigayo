@@ -531,7 +531,8 @@ public sealed partial class Binding
         {
             resolved = this.ResolvedAtUse(environment, origin);
             resolved = InComparison(environment.Comparison) ? this.EqualValue(resolved, environment.Use, BorrowPattern.None)
-                : environment.Closure.Body is { IsBody: true } body ? this.CompletedOrigin(this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.None))
+                : environment.Closure.Body is { IsBody: true } body && this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.None) is var read && ReferenceEquals(read, this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.All))
+                    ? this.CompletedOrigin(read)
                 : resolved;
             environment.Resolved.Add(origin, resolved);
         }

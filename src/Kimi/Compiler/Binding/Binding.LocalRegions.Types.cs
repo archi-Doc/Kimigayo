@@ -626,17 +626,18 @@ public sealed partial class Binding
         }
 
         // SPEC 15.8.2, 8.15.2, 15.3.6 ("in every rule a `let` local's region"): `origin`, a region of the body at `position`, where it is a `let`
-        // region without a candidate, or is solved from its lower bounds, itself or the region that is its whole value in turn, and its candidate
+        // region without a candidate, or a covariant `var` one (PLAN G2483), or is solved from its lower bounds, itself or the region that is its whole value in turn, and its candidate
         // stands (EachStands): an Origin of the body alone that no position can name. Its sources are published in its place:
         // - at a covariant position the meet of every source ("outlived by every source", each admitted case's); what else its values may hold is
         //   judged by the fit, whose relation of the region to the published Origin leads from each of them;
         // - at a contravariant or invariant one an Origin is published only where it is right in every case that has the position, where it must outlive
-        //   the region: the meet of the sources present in each (PositionCases.Common); with none, the region itself, as no Origin is known to outlive
-        //   it; at an invariant one, sources that give another Origin in some case alone are the located limit, as PositionValue's Differs.
+        //   the region: the meet of the sources present in each (PositionCases.Common) and of the region itself, which no source's Origin replaces
+        //   ("never replaced by `static`": AdmissibleSources puts the fixed Origin in its place, so Owned fails and nothing else is asked); at an
+        //   invariant one, sources that give another Origin in some case alone are the located limit, as PositionValue's Differs.
         // Null for any other region, and at any other position without a source, which read the candidate.
         internal BoundOrigin? StandingRead(BoundOrigin origin, RegionPosition position)
         {
-            if (!binding.Stands(origin, body) &&
+            if (!binding.Stands(origin, body) && !binding.CovariantWithNoCandidate(origin) &&
                 (binding.LastInTurn(origin, BorrowPattern.All, body) is not ({ } region, { } candidate) || !binding.EachStands(candidate, body) || !binding.ReadsLowers(region, BorrowPattern.All)))
             {
                 return null;
@@ -651,7 +652,7 @@ public sealed partial class Binding
             var cases = binding.WeakestCases(position.Pairs, body).Common;
             var common = this.StandingSources(origin, cases);
             return position.At == OriginVariance.Invariant && binding.SameAt(common ?? BoundOrigin.Static, every ?? BoundOrigin.Static, origin.Binder!, cases) is false
-                ? binding.RegionLimit(origin) : common ?? origin;
+                ? binding.RegionLimit(origin) : common is null ? origin : binding.Meet(common, origin);
         }
 
         // `origin`, an operand of a meet (a region Resolve reads as one, MeetAt's limits aside, or a region's value), read for a region at
@@ -740,9 +741,10 @@ public sealed partial class Binding
         internal uint Merged; // MarkMerged's visitedParts query, begun at the first part met again.
         private int slot = slot;
 
-        // A `let` region's value is the initializer's Origin at its slot (SPEC 15.3.6, 15.4.4: its one bound, fixed at the declaration).
+        // A `let` region's value is the initializer's Origin at its slot (SPEC 15.3.6, 15.4.4: its one bound, fixed at the declaration); an Origin
+        // the initializer omits that is a region of the local already (ResolveInitializerOrigins) stays that region.
         public BoundOrigin Origin(BoundOrigin initial, OriginVariance row)
-            => this.Query != 0 ? binding.ValuedRegion(owner, this.slot--, RegionRow.Of(row), initial, value) : binding.LocalRegionSlot(owner, this.slot--, RegionRow.Of(row));
+            => SlotRegion(initial) && ReferenceEquals(initial.Binder, owner) ? initial : this.Query != 0 ? binding.ValuedRegion(owner, this.slot--, RegionRow.Of(row), initial, value) : binding.LocalRegionSlot(owner, this.slot--, RegionRow.Of(row));
 
         public BoundType Part(BoundType current, OriginVariance variance)
         {

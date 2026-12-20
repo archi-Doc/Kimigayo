@@ -297,9 +297,9 @@ public sealed class CommandExecutionTest : IDisposable
     // The process's own words reach their command unchanged (IMPL 20.3, 20.3.1, 20.3.2; PLAN G1603): Kimi.exe started with the row's
     // words as its argument list reads each as delivered, never joined into a text and split again, so a word holding ',', a brace, an
     // apostrophe, a backslash before a quote or an apostrophe, or '|' is one word: a path the selection resolves, --Target's value, the
-    // native build's pair and input (its failure on standard output by its protocol). <dir> is the test folder; a word ending in
-    // Lib.kimiproj names a library in its folder, one ending in .kimi a source in its folder. Each row: the exit code and a text of the
-    // process's output.
+    // native build's pair and input (its failure on standard output by its protocol; a project, since an implicit one needs a host with a
+    // target). <dir> is the test folder; a word ending in Lib.kimiproj names a library in its folder. Each row: the exit code and a text of
+    // the process's output.
     [Theory]
     [InlineData(0, "Project: Lib (Lib.kimiproj)", "check", "<dir>/lib/Lib.kimiproj")]
     [InlineData(0, "Project: Lib (Lib.kimiproj)", "check", "<dir>/p,1/Lib.kimiproj")]
@@ -308,7 +308,7 @@ public sealed class CommandExecutionTest : IDisposable
     [InlineData(0, "Project: Lib (Lib.kimiproj)", "check", "<dir>/x\\'q/Lib.kimiproj")]
     [InlineData(1, "Target: a\\\"b", "check", "<dir>/lib/Lib.kimiproj", "--Target", "a\\\"b")]
     [InlineData(1, "Target: a|b", "check", "<dir>/lib/Lib.kimiproj", "--Target", "a|b")]
-    [InlineData(1, "[\"Failure\",", "build", "--Native", "<dir>/n,1/missing.link.json", "<dir>/n,1/Hello.kimi")]
+    [InlineData(1, "[\"Failure\",", "build", "--Native", "<dir>/n,1/missing.link.json", "<dir>/n,1/Lib.kimiproj")]
     public async Task TheProcesssWordsReachTheirCommandUnchanged(int exit, string text, params string[] words)
     {
         words = [.. words.Select(x => x.Replace("<dir>", this.directory, StringComparison.Ordinal))];
@@ -317,11 +317,6 @@ public sealed class CommandExecutionTest : IDisposable
             if (word.EndsWith("Lib.kimiproj", StringComparison.Ordinal))
             {
                 TataraCommandTest.WriteLibrary(Path.GetDirectoryName(word)!);
-            }
-            else if (word.EndsWith(".kimi", StringComparison.Ordinal))
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(word)!);
-                File.WriteAllText(word, "::Kimi.Console.writeLine(\"Hello\")");
             }
         }
 
@@ -884,7 +879,7 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("", 0, "", "Kimi (<version>) by archi-Doc")]
         [InlineData("version", 0, "", "Kimi (<version>) by archi-Doc")]
         [InlineData("--Version --Target x", 0, "", "Kimi (<version>) by archi-Doc")]
-        [InlineData("build --Native <dir>/missing.link.json <dir>/Hello.kimi", 1, "", "[\"Failure\",")]
+        [InlineData("build --Native <dir>/missing.link.json <hello>", 1, "", "[\"Failure\",")]
         public async Task AReportIsWrittenToStandardErrorAndAProductToStandardOutput(string line, int expected, string report, string product)
         {
             Assert.SkipUnless(!line.Contains("--no-build", StringComparison.Ordinal) || TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
