@@ -275,9 +275,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4, 15.6.5's Closure sentence (PLAN G450, G1544, G936): whether `origin` is, or has as a meet operand, a call's
     // region still forming, whose bounds the waiting part gives after selection: in a nested body only its own body's rows decide a
-    // relation over it (the view's row 6, EnclosingCallRegion; A5's nested-body limit), no region is carried in turn through a value
-    // naming it (CarriedRegions) and the body's oracle does not equate that value (UniversalRelations.Reads), so that no premise proves
-    // what the limit leaves open, until G936's late solve. A call region that a `let` declaration or its call fixed (LocalRegion.FixedBy)
+    // relation over it (the view's row 6, EnclosingCallRegion; A5's nested-body limit). A value that names it is read as recorded, with
+    // it as an Origin without a premise (CarriedRegions, PathRegions, CandidateEntries, the body's oracle; PLAN G2678): what such a value
+    // outlives holds whatever the region becomes. A call region that a `let` declaration or its call fixed (LocalRegion.FixedBy)
     // is not one, whatever bounds it records: a Closure body that carries it reads it through the sources of its recorded bounds, and a
     // failing chain there is its own record. Nor is a call's slot variable (IsSlotVariable, PLAN G2342): its solve is complete, so one it
     // left without a value is 15.3.6's local region, an inferred region of the body that no waiting part bounds after selection (15.6.5;
@@ -505,8 +505,8 @@ public sealed partial class Binding
     // CarriedIn's walk, the plan's Walk, formed where the region-graph version moved since it was (WalkVersion, cleared first), read only
     // once no body is being bound: each region its Closure's
     // own entries name (BoundClosure.Carried, the capture formation's fact) that the walk admits (AdmittedEntry), at read time, when every
-    // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue), unless that value names a
-    // call region still forming (FormingCallRegion); each region once, with the cases that carry it. Each borrow pattern is its own walk
+    // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue); each region once, with
+    // the cases that carry it. Each borrow pattern is its own walk
     // (SPEC 8.15.2, 8.1.2), its requests the pattern's borrows alone, as StaticOrigin's are: the regions own entries name there, under
     // their Conditions, then those that each one's candidate in that case names and those on the path to it there (PathRegions; the
     // owner's O-730 (A)); a lower row's candidate is replaced above a case, so a walk's cases are no up-set.
@@ -540,7 +540,7 @@ public sealed partial class Binding
                 path.RemoveRange(start, path.Count - start);
                 this.PathRegions(region, varying.IsNone ? BorrowPattern.All : borrows, path);
                 var value = varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, CaseSet(borrows, BorrowPattern.None));
-                for (var j = 0; value is not null && !this.FormingCallRegion(value) && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
+                for (var j = 0; value is not null && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
                 {
                     var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
                     if (RegionVariable(atom))
