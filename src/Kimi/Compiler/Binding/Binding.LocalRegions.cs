@@ -1196,6 +1196,24 @@ public sealed partial class Binding
         try
         {
             this.SourcesAbove(new(region, BorrowPattern.None), borrows, body, entries);
+            if (R3Anchor)
+            {
+                // Probe (e), switch KIMI_R3_ANC=1: beside another end, a raw anchor the body formed gives the published Origin no bound (15.8.2).
+                var other = false;
+                for (var i = start; i < entries.Count && !other; i++)
+                {
+                    other = !(entries[i].Origin.Kind == OriginKind.Anchor && FormedIn(entries[i].Origin, body));
+                }
+
+                for (var i = entries.Count - 1; other && i >= start; i--)
+                {
+                    if (entries[i].Origin.Kind == OriginKind.Anchor && FormedIn(entries[i].Origin, body))
+                    {
+                        entries.RemoveAt(i);
+                    }
+                }
+            }
+
             var r3 = this.EveryEntry(CollectionsMarshal.AsSpan(entries)[start..]);
             TraceR3($"RPE {TO(region)} borrows={borrows} -> {TO(r3)}");
             return (r3, false);
