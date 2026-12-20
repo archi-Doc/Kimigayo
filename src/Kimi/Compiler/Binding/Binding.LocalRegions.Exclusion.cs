@@ -52,11 +52,18 @@ public sealed partial class Binding
     private readonly List<BoundOrigin> exclusionCycleWork = new(); // Bounded's walks over a met region's cycle in a case.
     private readonly HashSet<BoundOrigin> exclusionAbove = new(ReferenceEqualityComparer.Instance); // Bounded: what the region's upper bounds reach.
     private readonly HashSet<BoundOrigin> exclusionCycle = new(ReferenceEqualityComparer.Instance); // Bounded: the region's cycle in the case.
+    private readonly List<BorrowPattern> leastCases = new(); // LeastCases' answers: each reader reads its own range by index and removes it, as runs nest.
     private (int Version, int Values, int Defaults, ExecutableBody Body) reachAt;
     private int reachAsked; // reachStanding's entries already asked.
     private int reachStamp; // Moves whenever the answers end: a row's kept bounds hold while theirs is it (LocalRegion.TakenAt).
     private Koto? exclusionFormer; // LeaveOut's former, which LeadsOn's walk asks TakesNoPart with.
     private BoundOrigin? exclusionOther; // "That other" of the bound asked: the member it is recorded on (exclusionRecorded); null: exclusionMembers in every case.
+
+    // A question LeastCases asks in each case: one of HasCandidateBy's answers, by value, so that no case allocates.
+    private interface ICaseAnswer
+    {
+        bool Has(Binding binding, BorrowPattern borrows);
+    }
 
     // SPEC 15.3.6, 15.6.5 (O-747 (A); PLAN G2297, G2267, G2420): whether what a reader takes as the value of `origin`, a region of a body, in
     // the case whose borrows are `borrows` (A5's class), may not be outlived by every Origin the body puts above the region, so that A5 relates
@@ -522,7 +529,7 @@ public sealed partial class Binding
         this.CycleOf(region, body, borrows);
         foreach (var member in this.exclusionCycle)
         {
-            foreach (var parent in this.Region(member)?.Parents ?? [])
+            foreach (var parent in CollectionsMarshal.AsSpan(this.Region(member)?.Parents))
             {
                 bounded |= !parent.Own && parent.Condition.PresentIn(borrows) && Leaves(parent.Origin);
             }
@@ -591,7 +598,8 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("Own relations then join the candidate's bounds of the same side"): the upper bounds of `region` that may form its candidate, the one read
     // of them for every former of it: each ordinary one, and each own one from the least cases on where the region has a candidate by the ordinary ones
     // (CandidateCases); none of a contravariant region, whose upper bounds only check the fit. The row's own list where none is own, else one kept on the row
-    // as the answers are (reachStamp), a new one at each fill, as a reader may hold the last one's span while it publishes another region (VisitWaiting).
+    // as the answers are (reachStamp), a new one at each fill, as a reader may hold the last one's span while it publishes another region (VisitWaiting):
+    // the one allocation, per fill of a row with an own bound.
     private ReadOnlySpan<RegionBound> TakenBounds(BoundOrigin region)
     {
         var row = this.Region(region);
@@ -606,10 +614,30 @@ public sealed partial class Binding
             return CollectionsMarshal.AsSpan(row.Taken);
         }
 
-        var taken = row.Parents.FindAll(static x => !x.Own);
-        foreach (var bound in row.Parents.FindAll(static x => x.Own))
+        var (taken, cases, count) = (new List<RegionBound>(row.Parents.Count), this.leastCases, row.Parents.Count);
+        for (var i = 0; i < count; i++)
         {
-            taken.AddRange(row.Row.At(BorrowPattern.All) == OriginVariance.Contravariant ? [] : this.CandidateCases(region, bound.Condition).Select(x => bound with { Condition = x }));
+            if (!row.Parents[i].Own)
+            {
+                taken.Add(row.Parents[i]);
+            }
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            if (!row.Parents[i].Own || row.Row.At(BorrowPattern.All) == OriginVariance.Contravariant)
+            {
+                continue;
+            }
+
+            var (bound, from) = (row.Parents[i], cases.Count);
+            this.CandidateCases(region, bound.Condition, cases);
+            for (var k = from; k < cases.Count; k++)
+            {
+                taken.Add(bound with { Condition = cases[k] });
+            }
+
+            cases.RemoveRange(from, cases.Count - from);
         }
 
         (row.Taken, row.TakenAt) = (taken, this.reachStamp);
@@ -627,20 +655,26 @@ public sealed partial class Binding
         => this.Region(region) is { Row: var row } && row.At(borrows) is var at &&
             ((at != OriginVariance.Contravariant && this.HasCandidateBy(region, false, borrows)) || (at != OriginVariance.Covariant && this.HasCandidateBy(region, true, borrows)));
 
-    // The least cases from `from` on where `region` has a candidate by its ordinary upper bounds (HasCandidateBy).
-    private List<BorrowPattern> CandidateCases(BoundOrigin region, BorrowPattern from)
-        => this.CandidateLasts(region) ? this.LeastCases(region, from, at => this.HasCandidateBy(region, false, at)) : [];
-
-    // The least cases from `from` on, of the binders in scope of `region`, where `has` holds, an answer of HasCandidateBy: `from` alone where it holds there.
-    // A "no" changes only with a binder that the walk met, so no other case is asked, and none beyond the case bound (VaryingBinders).
-    private List<BorrowPattern> LeastCases(BoundOrigin region, BorrowPattern from, Func<BorrowPattern, bool> has)
+    // The least cases from `from` on where `region` has a candidate by its ordinary upper bounds (HasCandidateBy), appended to `into`.
+    private void CandidateCases(BoundOrigin region, BorrowPattern from, List<BorrowPattern> into)
     {
-        var (cases, every, step, within) = (new List<BorrowPattern>(), default(BorrowPattern?), BorrowPattern.None, BorrowPattern.None);
+        if (this.CandidateLasts(region))
+        {
+            this.LeastCases(region, from, new UpperCandidate(region), into);
+        }
+    }
+
+    // The least cases from `from` on, of the binders in scope of `region`, where `has` holds, an answer of HasCandidateBy, appended to `into`: `from` alone
+    // where it holds there. A "no" changes only with a binder that the walk met, so no other case is asked, and none beyond the case bound (VaryingBinders).
+    private void LeastCases<T>(BoundOrigin region, BorrowPattern from, T has, List<BorrowPattern> into)
+        where T : struct, ICaseAnswer
+    {
+        var (start, every, step, within) = (into.Count, default(BorrowPattern?), BorrowPattern.None, BorrowPattern.None);
         do
         {
-            if (!cases.Exists(x => x.PresentIn(from | step)) && has(from | step))
+            if (!Listed(from | step, false) && has.Has(this, from | step))
             {
-                cases.Add(from | step);
+                into.Add(from | step);
             }
 
             // A case that meets one binder more starts the cases again, each answer kept.
@@ -648,8 +682,21 @@ public sealed partial class Binding
             met = met.IsNone ? met : met & (every ??= this.VaryingBinders(Definition(region.Binder!)) ?? BorrowPattern.None);
             (step, within) = ((met == within ? step : BorrowPattern.None).Next(met), met);
         }
-        while (!step.IsNone && !cases.Contains(from));
-        return cases;
+        while (!step.IsNone && !Listed(from, true));
+
+        // Whether a case listed so far is `at` (exact), else present in it.
+        bool Listed(BorrowPattern at, bool exact)
+        {
+            for (var i = start; i < into.Count; i++)
+            {
+                if (exact ? into[i] == at : into[i].PresentIn(at))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     // SPEC 15.3.6: whether `region`, where it has an own bound, has a candidate by its ordinary ones in the case with every borrow: in a larger case the
@@ -813,7 +860,11 @@ public sealed partial class Binding
         foreach (var member in members)
         {
             var from = into.Count;
-            into.AddRange(lowers ? this.Region(member.Member)!.Targets : []);
+            if (lowers)
+            {
+                into.AddRange(this.Region(member.Member)!.Targets);
+            }
+
             foreach (var bound in lowers ? [] : this.TakenBounds(member.Member))
             {
                 into.Add(bound.Entry);
@@ -914,6 +965,18 @@ public sealed partial class Binding
         row.Taking.AddRange(sources);
         this.exclusionMembers.Add(region);
         return this.LeaveOut(row.Taking, 0, 0, this.RegionBody(region), null) ? CollectionsMarshal.AsSpan(row.Taking) : sources;
+    }
+
+    // CandidateCases' question: whether `region` has a candidate by its ordinary upper bounds in the case (HasCandidateBy).
+    private readonly struct UpperCandidate(BoundOrigin region) : ICaseAnswer
+    {
+        public bool Has(Binding binding, BorrowPattern borrows) => binding.HasCandidateBy(region, false, borrows);
+    }
+
+    // BoundAtoms' question: whether the own relation `longer outlives shorter` is an edge of the cycles in the case (OwnEdge).
+    private readonly struct OwnEdgeIn(BoundOrigin longer, BoundOrigin shorter) : ICaseAnswer
+    {
+        public bool Has(Binding binding, BorrowPattern borrows) => binding.OwnEdge(longer, shorter, borrows);
     }
 
     // A case as a walk reads it: its borrows, the set that "that other" is there (CaseSet), which it does not pass (-1: exclusionMembers), and

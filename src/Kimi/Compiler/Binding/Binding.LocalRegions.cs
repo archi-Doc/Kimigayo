@@ -2239,10 +2239,14 @@ public sealed partial class Binding
 
             for (var k = set; k < last; k++)
             {
-                foreach (var at in this.CandidateCases(this.caseSets[k].Member, borrows | into[i].Condition))
+                var (cases, from) = (this.leastCases, this.leastCases.Count);
+                this.CandidateCases(this.caseSets[k].Member, borrows | into[i].Condition, cases);
+                for (var (c, count) = (from, cases.Count); c < count; c++)
                 {
-                    this.BoundEntries(into[i].Origin, at == (borrows | into[i].Condition) ? into[i].Condition : at, body, into);
+                    this.BoundEntries(into[i].Origin, cases[c] == (borrows | into[i].Condition) ? into[i].Condition : cases[c], body, into);
                 }
+
+                cases.RemoveRange(from, cases.Count - from);
             }
         }
 
@@ -2253,15 +2257,37 @@ public sealed partial class Binding
     // region"): whether `bound`, a call's region or a meet of them, is an ordinary bound of a slot outside the case variable at `set` too (SlotsBelow).
     private bool SharedBound(BoundOrigin bound, int set)
     {
-        if (!IsCallRegion(bound) && !(bound.Kind == OriginKind.Intersection && bound.Operands.All(IsCallRegion)))
+        for (var i = 0; bound.Kind == OriginKind.Intersection && i < bound.Operands.Count; i++)
+        {
+            if (!IsCallRegion(bound.Operands[i]))
+            {
+                return false;
+            }
+        }
+
+        if (bound.Kind != OriginKind.Intersection && !IsCallRegion(bound))
         {
             return false;
         }
 
-        foreach (var entry in this.SlotsBelow(bound) ?? [])
+        foreach (var entry in CollectionsMarshal.AsSpan(this.SlotsBelow(bound)))
         {
             if (SlotRegion(entry.Origin) && this.caseMembers.GetValueOrDefault((entry.Origin, this.caseSets[set].Borrows), -1) != set &&
-                this.Region(entry.Origin)!.Parents.Exists(x => !x.Own && ReferenceEquals(x.Origin, bound)))
+                this.OrdinaryBound(entry.Origin, bound))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether `bound` is an ordinary (not own) recorded bound of `region` (LocalRegion.Parents).
+    private bool OrdinaryBound(BoundOrigin region, BoundOrigin bound)
+    {
+        foreach (var parent in CollectionsMarshal.AsSpan(this.Region(region)?.Parents))
+        {
+            if (!parent.Own && ReferenceEquals(parent.Origin, bound))
             {
                 return true;
             }
@@ -2851,7 +2877,7 @@ public sealed partial class Binding
     private void BoundAtoms(BoundOrigin region, Koto? body, List<RegionEntry> into)
     {
         this.OriginProofMetrics?.CandidateStep();
-        foreach (var bound in this.Region(region)?.Parents ?? [])
+        foreach (var bound in CollectionsMarshal.AsSpan(this.Region(region)?.Parents))
         {
             var start = into.Count;
             this.BoundEntries(bound.Origin, bound.Condition, body, into);
@@ -2861,7 +2887,14 @@ public sealed partial class Binding
                 var (atom, condition) = (into[i].Origin, into[i].Condition);
                 if (this.ReadThrough(atom, body) && this.OwnEdge(atom, region, this.EveryBorrow(region.Binder!)))
                 {
-                    into.AddRange(this.LeastCases(region, condition, at => this.OwnEdge(atom, region, at)).Select(at => new RegionEntry(atom, at) { Own = true }));
+                    var (cases, from) = (this.leastCases, this.leastCases.Count);
+                    this.LeastCases(region, condition, new OwnEdgeIn(atom, region), cases);
+                    for (var k = from; k < cases.Count; k++)
+                    {
+                        into.Add(new RegionEntry(atom, cases[k]) { Own = true });
+                    }
+
+                    cases.RemoveRange(from, cases.Count - from);
                 }
             }
 
@@ -3240,7 +3273,7 @@ public sealed partial class Binding
         {
             this.OriginProofMetrics?.CandidateStep();
             var earlier = slots[i].Origin;
-            if (!ReferenceEquals(earlier, region) && this.FixedWithNoCandidate(earlier) && this.Region(earlier)!.Parents.Exists(x => !x.Own && ReferenceEquals(x.Origin, read)))
+            if (!ReferenceEquals(earlier, region) && this.FixedWithNoCandidate(earlier) && this.OrdinaryBound(earlier, read))
             {
                 read = earlier;
                 break;
@@ -3388,7 +3421,12 @@ public sealed partial class Binding
         }
 
         var value = reached.Aggregate(BoundOrigin.Static, (met, x) => this.Meet(met, x.Origin));
-        return row.Parents.Where(static x => x.Own).Aggregate(value, (met, x) => this.Meet(met, this.ReadTarget(x.Origin, row.Body, BorrowPattern.None)));
+        foreach (var parent in CollectionsMarshal.AsSpan(row.Parents))
+        {
+            value = parent.Own ? this.Meet(value, this.ReadTarget(parent.Origin, row.Body, BorrowPattern.None)) : value;
+        }
+
+        return value;
     }
 
     // SPEC 15.3.6 ("Each variable's other bounds are then checked against its candidate"), 15.6.5 (the owner's O-725 (a)): from its

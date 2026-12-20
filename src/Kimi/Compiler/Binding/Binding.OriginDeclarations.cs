@@ -979,7 +979,7 @@ public sealed partial class Binding
 
         if (declaration.IsLocal)
         {
-            CloseEqualities(this.staticClauses, start, declaration.Equal, this.OriginProofMetrics);
+            this.CloseEqualities(this.staticClauses, start, declaration.Equal);
         }
 
         CloseStatics(this.statics, this.staticClauses, start);
