@@ -1412,7 +1412,7 @@ public sealed partial class Binding
     // A region whose own reading reaches no source, a raw anchor among them, is its own end, itself, its per-call Origin, beside what an argument brings
     // there (read after that decision, never as its source): 15.8.2 publishes a region at a position of the result that has no source, "alone or as an
     // operand of a meet", as one per-call Origin, which ClosureResults' AdmissibleSources gives a region of the body still named. The walk decides it
-    // once, after its own reading, and a walk that meets such a region keeps it where that reading names it (OwnEnd). An anchor's walk decides none:
+    // once, after its own reading, and a walk that meets such a region keeps it where that reading names it (EndsItself). An anchor's walk decides none:
     // a region above an anchor is what stands above it, and one that leads nothing gives nothing (15.6.5, 15.8.2; `l9-one-v`, `l9-cyc-v`).
     // What stands above a raw anchor is, wherever the walk starts, the anchor's own walk: the bounds that lead there as recorded, no candidate due on
     // the way. That is dev's AnchorSources reading ("the meet of the sources that the body's relations put above it"), one reading of an anchor for
@@ -1497,7 +1497,7 @@ public sealed partial class Binding
                     }
                     else if (FollowedIn(entry.Origin, body))
                     {
-                        into[i] = entry.Origin.Kind == OriginKind.Inference && !this.OwnEnd(entry, borrows) ? default : entry;
+                        into[i] = entry.Origin.Kind == OriginKind.Inference && !this.EndsItself(entry, borrows) ? default : entry;
                         if (!read.Add(entry))
                         {
                             continue;
@@ -1506,7 +1506,7 @@ public sealed partial class Binding
                         if (from.Origin.Kind != OriginKind.Anchor && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open.Count < 0))
                         {
                             this.ReadAbove(entry, borrows, body, into); // its Conditions joined, its ends read
-                            into[i] = entry.Origin.Kind == OriginKind.Inference && !this.OwnEnd(entry, borrows) ? default : entry;
+                            into[i] = entry.Origin.Kind == OriginKind.Inference && !this.EndsItself(entry, borrows) ? default : entry;
                             var fresh = at; // each once, as a region met twice on the way is read once
                             for (var k = at; k < into.Count; k++)
                             {
@@ -1604,7 +1604,7 @@ public sealed partial class Binding
     }
 
     // Whether the reading of `entry`'s region (SourcesAbove, read already for the running root) names the region itself: it has no source of its own.
-    private bool OwnEnd(RegionEntry entry, BorrowPattern borrows)
+    private bool EndsItself(RegionEntry entry, BorrowPattern borrows)
         => this.sourcesAbove.TryGetValue((entry, borrows), out var known) && known.Count > 0 && CollectionsMarshal.AsSpan(this.sourceReadings).Slice(known.Start, known.Count).Contains(entry);
 
     // SPEC 15.8.2, 15.3.6: the meet of the sources above `region` present in the case whose borrows are `borrows` (SourcesAbove), what a published
