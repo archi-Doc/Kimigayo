@@ -169,22 +169,26 @@ public sealed partial class Binding
     }
 
     // The stores read by a key of their own, which no open read holds an index of.
-    private void ClearRows()
+    private void ClearRows() => this.EachRowStore(static x => x.Clear());
+
+    private void EachRowStore(Action<System.Collections.IDictionary> act)
     {
-        this.requestRows.Clear();
-        this.strongestRows.Clear();
-        this.leftRows.Clear();
-        this.standingRows.Clear();
-        this.floorRows.Clear();
-        this.valueInReads.Clear();
-        this.binderRows.Clear();
-        this.positionValues.Clear();
-        this.publishedRows.Clear();
+        act(this.requestRows);
+        act(this.strongestRows);
+        act(this.leftRows);
+        act(this.standingRows);
+        act(this.floorRows);
+        act(this.valueInReads);
+        act(this.binderRows);
+        act(this.positionValues);
+        act(this.publishedRows);
     }
 
     // DEBUG: the check of a hit, in every context: `row` is what its read answers now, over rows emptied first, so nothing that it reads
     // changed while its key stood; and the read left no other answer (the deferral fact). A hit inside a check reads a row as new as the
-    // check. The walks and the kept variables stay: an open read holds indices into them.
+    // check. The walks and the kept variables stay: an open read holds indices into them. The check leaves the rows as it found them, so
+    // the reads that hold them keep them: a check costs its own read, where emptied rows would make each later read of a shared row a solve
+    // of its own and the checks inside it more of them (about n^4 over a chain of n regions: rs-6b's itc-*-s100 past 120 s, 47 s now).
     private bool Recomputes<T>(T row, Func<T> read)
     {
         if (this.recomputing)
@@ -192,7 +196,12 @@ public sealed partial class Binding
             return true;
         }
 
-        var held = this.readsUnboundedRegion;
+        var (held, rows) = (this.readsUnboundedRegion, new List<(System.Collections.IDictionary Store, System.Collections.DictionaryEntry[] Rows)>());
+        this.EachRowStore(x =>
+        {
+            rows.Add((x, new System.Collections.DictionaryEntry[x.Count]));
+            x.CopyTo(rows[^1].Rows, 0);
+        });
         this.recomputing = true;
         try
         {
@@ -201,6 +210,15 @@ public sealed partial class Binding
         }
         finally
         {
+            foreach (var (store, kept) in rows)
+            {
+                store.Clear();
+                foreach (var entry in kept)
+                {
+                    store.Add(entry.Key, entry.Value);
+                }
+            }
+
             this.recomputing = false;
         }
     }

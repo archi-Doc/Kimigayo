@@ -3573,6 +3573,7 @@ public sealed partial class Binding
     // Waiting read the per-close table (regionVariables) that this call fills and, at its end, removes (EndOutlivesRun).
     private void ClosePending(int start)
     {
+        Debug.Assert(this.formingBody.IsBody, "A close runs only while its body is being bound: the key names its steps there alone (RegionTableKey).");
         this.regionSteps++; // no row of before is read in the close, nor one of it after (below)
         var (table, (members, variables, at), body) = (this.regionVariables, this.BeginOutlivesRun(), BodyOwner(this.pendingCloses[start].Region.Binder!));
         this.closeStart = start;
