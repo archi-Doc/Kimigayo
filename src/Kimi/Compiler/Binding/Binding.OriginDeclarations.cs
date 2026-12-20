@@ -960,10 +960,12 @@ public sealed partial class Binding
             AddClause(declaration.Relations[i]);
         }
 
+        Koto? read = null; // The slots of one Type use follow each other, and its clauses are the same for each.
         foreach (var pending in slots)
         {
-            if (Own(pending) is { } type)
+            if (!ReferenceEquals(pending.Use, read) && Own(pending) is { } type)
             {
+                read = pending.Use;
                 var cursor = ClausesOf(type);
                 while (this.NextClause(type, ref cursor, pending.Use, out var clause))
                 {
@@ -973,6 +975,11 @@ public sealed partial class Binding
                     }
                 }
             }
+        }
+
+        if (declaration.IsLocal)
+        {
+            this.CloseEqualities(this.staticClauses, start, declaration.Equal);
         }
 
         CloseStatics(this.statics, this.staticClauses, start);
@@ -1010,7 +1017,7 @@ public sealed partial class Binding
                 StaticEnd(end.Operands[i]);
             }
 
-            var read = end.Binder is { } binder ? this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.None) : end;
+            var read = end.Binder is { } binder && !ReferenceEquals(this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.None), end) ? this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.All) : end;
             if (!ReferenceEquals(read, end))
             {
                 this.staticClauses.Add((end, read, null));
@@ -1240,6 +1247,10 @@ public sealed partial class Binding
     {
         // Whether an occurrence exists in the case whose borrows are `borrows`: some binder of it is a borrow there.
         internal bool In(BorrowPattern borrows) => this.Zero || !(this.Binders & borrows).IsNone;
+
+        // The borrows that every case having an occurrence has, so what is present there is present in each: the one binder's where one alone is
+        // a weakest case, else none.
+        internal BorrowPattern Common => this.Zero || !this.Binders.Less(this.Binders.Lowest).IsNone ? BorrowPattern.None : this.Binders;
 
         internal PositionCases Join(PositionCases other) => new(this.Binders | other.Binders, this.Zero || other.Zero);
     }

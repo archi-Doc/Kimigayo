@@ -197,8 +197,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5, 15.8.2: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
-    // put above it, itself among them (SourcesInCase), as the published position reads it. A source above a meet alone is none of its operands': the
-    // value's fit asks it (DECISIONS R7-M312).
+    // put above it (SourcesInCase), as the published position reads it, the anchor itself where they put none. A source above a meet alone is none
+    // of its operands': the value's fit asks it (DECISIONS R7-M312).
     private BoundOrigin AnchorSources(BoundOrigin origin, ExecutableBody body)
     {
         if (origin.Kind != OriginKind.Intersection)

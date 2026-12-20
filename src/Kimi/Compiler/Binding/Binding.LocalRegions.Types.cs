@@ -370,6 +370,7 @@ public sealed partial class Binding
         this.regionPositions.Clear(); // positions and their reads are the root's (PositionOf, PositionValue)
         this.positionReads.Clear();
         this.sourcesAbove.Clear();
+        this.sourceReadings.Clear();
         this.publishedType = type;
         try
         {
@@ -638,24 +639,57 @@ public sealed partial class Binding
         }
 
         // `origin` read at `position` (PositionValue): a region of the body as its value there, each region that value names read at the same
-        // position in turn, itself where no case gives it one, or the located limit at the region whose own read Differs (RegionLimit; DECISIONS
-        // R7-M251); a meet as its operands'. A value names no region whose value names it back, but one that stands names itself (PositionValue's
-        // WithStanding): `read`, the region whose value is being read, is itself there, so the reads end.
-        internal BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position, BoundOrigin? read = null)
+        // position in turn (InTurn), itself where no case gives it one, or the located limit at the region whose own read Differs (RegionLimit;
+        // DECISIONS R7-M251); a meet as its operands'. A region met again on its own path stays itself (InTurn), so one that stands, whose value
+        // names it (PositionValue's WithStanding), is itself there, and the reads end.
+        internal BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position)
         {
             if (origin.Kind == OriginKind.Intersection)
             {
-                var image = new OperandAtImage(this, position, read);
+                var image = new OperandAtImage(this, position);
                 return binding.MeetImage(origin, ref image, out _);
             }
 
-            if (!RegionIn(origin, body) || ReferenceEquals(origin, read))
+            if (!RegionIn(origin, body) || OnPath(binding.operandPath, origin))
             {
                 return origin;
             }
 
             var (value, _, differs) = binding.PositionValue(origin, position, body);
-            return differs ? binding.RegionLimit(origin) : value is null ? origin : this.OperandAt(value, position, origin);
+            return differs ? binding.RegionLimit(origin) : value is null ? origin : this.InTurn(origin, value, position);
+
+            static bool OnPath(List<BoundOrigin> path, BoundOrigin region)
+            {
+                for (var i = 0; i < path.Count; i++)
+                {
+                    if (ReferenceEquals(path[i], region))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        // SPEC 15.3.6 ("whose own candidate is read in turn"; on a reading cycle "a bound that is another of them stays that variable"), 15.8.2
+        // (PLAN G2722; rs-reader's ending rule): `value`, the value published for `origin` at `position`, read in turn, each region at most once on a
+        // path: `origin` is on the path while its value is read, so a region met again on its own path stays itself, the per-call Origin that
+        // AdmissibleSources gives a region of the body still named. The one ending rule of a published value read in turn; the walks over bounds keep
+        // their visited sets (SourcesAbove's open mark), and the table's chains never meet their path (R7-M510's InternalInvariant in LastInTurn).
+        // The path is one list on Binding, empty between reads, as each read pops what it pushed.
+        private BoundOrigin InTurn(BoundOrigin origin, BoundOrigin value, RegionPosition position)
+        {
+            var path = binding.operandPath;
+            path.Add(origin);
+            try
+            {
+                return this.OperandAt(value, position);
+            }
+            finally
+            {
+                path.RemoveAt(path.Count - 1);
+            }
         }
     }
 
@@ -669,9 +703,9 @@ public sealed partial class Binding
         public BoundOrigin Of(BoundOrigin atom) => reading.Resolve(atom);
     }
 
-    private readonly struct OperandAtImage(LocalResultReading reading, RegionPosition position, BoundOrigin? read) : IOriginImage
+    private readonly struct OperandAtImage(LocalResultReading reading, RegionPosition position) : IOriginImage
     {
-        public BoundOrigin Of(BoundOrigin atom) => reading.OperandAt(atom, position, read);
+        public BoundOrigin Of(BoundOrigin atom) => reading.OperandAt(atom, position);
     }
 
     // ResolveLocalResultPart's KeyAt: the region read as `x`, each other atom as ValueAt reads it in the case whose borrows are `borrows`;
@@ -689,9 +723,10 @@ public sealed partial class Binding
         internal uint Merged; // MarkMerged's visitedParts query, begun at the first part met again.
         private int slot = slot;
 
-        // A `let` region's value is the initializer's Origin at its slot (SPEC 15.3.6, 15.4.4: its one bound, fixed at the declaration).
+        // A `let` region's value is the initializer's Origin at its slot (SPEC 15.3.6, 15.4.4: its one bound, fixed at the declaration); an Origin
+        // the initializer omits that is a region of the local already (ResolveInitializerOrigins) stays that region.
         public BoundOrigin Origin(BoundOrigin initial, OriginVariance row)
-            => this.Query != 0 ? binding.ValuedRegion(owner, this.slot--, RegionRow.Of(row), initial, value) : binding.LocalRegionSlot(owner, this.slot--, RegionRow.Of(row));
+            => SlotRegion(initial) && ReferenceEquals(initial.Binder, owner) ? initial : this.Query != 0 ? binding.ValuedRegion(owner, this.slot--, RegionRow.Of(row), initial, value) : binding.LocalRegionSlot(owner, this.slot--, RegionRow.Of(row));
 
         public BoundType Part(BoundType current, OriginVariance variance)
         {
