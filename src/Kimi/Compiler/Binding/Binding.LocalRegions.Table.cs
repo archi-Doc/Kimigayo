@@ -467,6 +467,12 @@ public sealed partial class Binding
     // An Origin's pair binders (EveryBorrow of its binder; none without one).
     private BorrowPattern PairMask(BoundOrigin origin) => origin.Binder is { } binder ? this.EveryBorrow(binder) : BorrowPattern.None;
 
+    // The bits of a request's Free set `free` that change `region`'s row (RegionTable.Binders; no walk where no pair binder is among them),
+    // the one rule of which cases above its least one a request reads (RS-6g c1): a row that depends on no binder above its least case has
+    // one value in every case of the request (SPEC 15.6.5, 8.15.2), so the request is that case alone (ChainCandidate's u, OperandAbove).
+    private BorrowPattern RequestBinders(BoundOrigin region, BorrowPattern free)
+        => (free & this.PairMask(region)).IsNone ? BorrowPattern.None : this.RegionBinders(region) & free;
+
     // RegionBinders' step (RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2), by the row kind RegionValue reads, the bits of the facts its value
     // is read from: a published value, its entries' Conditions; a row reading its upper bounds alone, its run's (BoundConditions: what CaseSet
     // and CaseValue read in any case, so also the bounds of a fellow its floor keeps as itself, which a larger case reads in turn; F's c1
@@ -519,9 +525,9 @@ public sealed partial class Binding
         foreach (var entry in column ? this.LocalRegionSources(origin) : region.Published)
         {
             binders |= entry.Condition;
-            if (column)
+            for (var k = 0; column && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
             {
-                into.AddRange(entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands : [entry.Origin]);
+                into.Add(entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[k] : entry.Origin); // each atom, no list of one
             }
         }
 

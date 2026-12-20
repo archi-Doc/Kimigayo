@@ -25,6 +25,9 @@ public partial class ClosureResultOriginTest
     private const string ValuelessMaker = "struct V {s}\n    public var v: Option<ref/i32 during s>\n    public init() => self.v = .None\nfunc mv() -> V during q => V.init()\n" +
         "func run<R, F>(f: F) -> R\n    F is Callable<() -> R>\n    return f()\n";
 
+    // z.s, solved from its lower bounds, above the region of a `let` without a candidate, which is above t.
+    private const string LetBelow = "var zk: C{z} = hz@move|let u0: Option<V{u}> = .None|let b: Option<ref/(ref/i32 during z.s) during u.s> = .None|let a: Option<ref/(ref/i32 during u.s) during t> = .None";
+
     // SPEC 15.3.6 ("never replaced by `static`"), 15.2.3 (M's g1982 ruling 8): no value whose Type names such a region is Owned, whatever its
     // variance (none, inv, no; rel: two slots), also through a second Closure (nest), as a Callable's result (body), in a meet with an Origin
     // equal to `static` (meet), held in an environment (env, 7.7.4; own-cap) and with a lower end, fixed, finite or of some Semantics cases
@@ -44,6 +47,27 @@ public partial class ClosureResultOriginTest
     [InlineData("case-i", "func g<s/T>(x: s/T during o)\n    s is owner or ref\n    let f = func [] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<s/(ref/i32 during t.s) during o> = .None\n        return u@move\n    hold(f())\n", "UnprovenConstraint_Kd: hold(f())")]
     public void AResultWithARegionWithoutAValueIsNeverOwned(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
+
+    // SPEC 15.8.2, 15.3.6 ("never replaced by `static`"): an Origin at `static` (q) that the body puts above a region without a candidate is no
+    // value of it, so the result is not Owned at a contravariant or an invariant position (in, both, inv), over a `let` region or a raw
+    // Borrow's below (raw), through one more region (hop), and for the `let` region itself (self); an argument at `static` and a conversion to a
+    // Function Type at `static` hold (arg, fn), and a region that is `static` by a clause is (eq).
+    [Theory]
+    [InlineData("in-i", LetBelow, "func [] (y: ref/i32 during z.s) -> i32 => 0", "hold(f@move())", false)]
+    [InlineData("both-i", LetBelow, "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", "hold(f@move())", false)]
+    [InlineData("inv-i", LetBelow, "func [] (y: uniq/(ref/i32 during z.s)) -> i32 => 0", "hold(f@move())", false)]
+    [InlineData("raw-i", "var zk: C{z} = hz@move|unsafe|    let u = (*p)@ref|    let b: Option<ref/(ref/i32 during z.s) during u> = .None|    let a: Option<ref/(ref/i32 during u) during t> = .None", "func [] (y: ref/i32 during z.s) -> i32 => 0", "hold(f@move())", false)]
+    [InlineData("hop-i", LetBelow + "|var w0: Option<V{w}> = .None|let d: Option<ref/(ref/i32 during q) during w.s> = .None|let d2: Option<ref/(ref/i32 during w.s) during z.s> = .None", "func [] (y: ref/i32 during z.s) -> i32 => 0", "hold(f@move())", false)]
+    [InlineData("self-i", "let zk: Option<C{z}> = .None", "func [] (y: ref/i32 during z.s) -> i32 => 0", "hold(f@move())", false)]
+    [InlineData("arg-v", LetBelow, "func [] (y: ref/i32 during z.s) -> i32 => 0", "return f@move()(q)", true)]
+    [InlineData("fn-v", LetBelow, "func [] (y: ref/i32 during z.s) -> ref/i32 during z.s => y", "let n: (ref/i32 during static) -> ref/i32 = f@move()", true)]
+    [InlineData("eq-v", "var zk: C{z} = hz@move|    origin z.s == q", "func [] (y: ref/i32 during z.s) -> i32 => 0", "hold(f@move())", true)]
+    public void AStaticBoundAboveARegionWithoutACandidateIsNoValueOfIt(string form, string body, string result, string use, bool valid)
+    {
+        var head = ValuelessSlots + ValuelessMaker + "func g(hz: C, t: ref/i32, q: ref/i32, p: raw/i32) -> i32\n    origin t outlives hz.s\n    origin q outlives static\n    let f = func [hz@move, t, q, p] ()\n        ";
+        var tail = "\n        let e: Option<ref/(ref/i32 during q) during z.s> = .None\n        return " + result + "\n    " + use + (valid && use[0] == 'r' ? "\n" : "\n    return 0\n") + "public func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, head + body.Replace("|", "\n        ") + tail, valid ? string.Empty : "UnprovenConstraint_Kd: " + use);
+    }
 
     // SPEC 15.8.2, 15.3.5 (M's g1982 rulings 19, 20): the body holds with the fixed Origin at `static`, so it outlives every Origin, as `static`
     // does: a covariant slot is taken at the Origin the caller needs (one, two, nest, make, rel), any slot at `static` (st, ret, fn, era,
