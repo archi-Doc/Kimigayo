@@ -59,7 +59,7 @@ public sealed partial class Binding
     private int reachAsked; // reachStanding's entries already asked.
     private int reachOpen; // HasCandidateBy's questions open, whose walk KeepTable does not clear.
     private bool reachWaits; // Whether a question read Waiting since the existence rows were cleared: a waiting step then ends them (KeepTable).
-    private int reachVisits; // Waiting's reads by open questions while a run's visit was open: a question that saw one stores no answer.
+    private int reachVisits; // Waiting's reads by open questions of a member a run makes and undoes (Waiting): a question that made one stores no answer.
     private int reachWalkVisits; // reachVisits where the walk was last cleared: a walk past it holds nodes no row may read.
     private Koto? exclusionFormer; // LeaveOut's former, which LeadsOn's walk asks TakesNoPart with.
     private BoundOrigin? exclusionOther; // "That other" of the bound asked: the member it is recorded on (exclusionRecorded); null: exclusionMembers in every case.

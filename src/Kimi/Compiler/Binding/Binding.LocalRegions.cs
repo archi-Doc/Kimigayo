@@ -2718,7 +2718,8 @@ public sealed partial class Binding
         return this.regionVariables.TryGetValue(origin, out var variable) && variable >= 0 && !this.OpenInPass(variable) ? variable : null;
     }
 
-    // The one writer of a closed outlives variable's Visit, in a close: each change is a waiting step of the table's key (RegionTableKey.Waits).
+    // The one writer of a closed outlives variable's Visit after its creation, in a close: each change is a waiting step of the table's key
+    // (RegionTableKey.Waits).
     private void WaitsAt(int variable, int visit)
     {
         this.outlivesVariables[variable] = this.outlivesVariables[variable] with { Visit = visit };
@@ -3129,7 +3130,10 @@ public sealed partial class Binding
             lowers = (!up.Zero && (down.Zero || !down.Binders.Less(up.Binders).IsNone)) || (both && !always);
         }
 
-        this.outlivesVariables.Add(new OutlivesVariable(first, stack.Count - own, uppers, lowers, split, int.MaxValue));
+        // The variables a close's own visits form hold its waiting `let` regions and local inputs (ReadThrough) and, at the body's end, its
+        // own `var` regions with an answer: each that waits for FixWaiting (WaitsInClose) is born waiting (Waiting).
+        var waits = this.VisitsInClose && this.WaitsInClose(first, stack.Count - own);
+        this.outlivesVariables.Add(new OutlivesVariable(first, stack.Count - own, uppers, lowers, split, waits ? -1 : int.MaxValue));
         stack.RemoveRange(own, stack.Count - own);
         return own;
     }
@@ -3194,16 +3198,24 @@ public sealed partial class Binding
     // Whether a `let` close runs (ClosePending): at a declaration, or at its body's end (CompletePendingCloses).
     private bool Closing => this.closeStart >= 0;
 
+    // Whether the open visit is the running close's own: its root is a region the close fixes (ClosePending's OutlivesCycles), so the sets
+    // it forms are the close's.
+    private bool VisitsInClose
+        => this.Closing && this.outlivesStack.Count != 0 && this.pendingIndex.TryGetValue(this.outlivesStack[0].Region, out var at) && at >= this.closeStart;
+
     // Whether `origin` is a region a pass is fixing that has no value fixed yet: a `let` region FixDeclaredRegions fixes unvisited or open
-    // in the pass, or a member of a variable that is not closed (at a set's close, the set's members). In OutlivesCycles a closed set's
-    // members have no value yet but are not waiting: their variable is created fixed (Visit int.MaxValue), so an edge to them marks the
-    // visit Bounded; the close then marks its variables waiting (FixDeclaredRegions), and a pass's admission a `var` variable.
-    // An existence question that reads it says so (reachWaits, reachVisits: the rule in Binding.LocalRegions.Table.cs's Validity).
+    // in the pass, or a member of a variable that is not closed (at a set's close, the set's members), or of a variable a close formed that
+    // waits (WaitsInClose): a close decides its sets at one moment, so each is born waiting and stays so until the close ends (M 12-21
+    // 02:22). Any other closed set's members have no value yet but are not waiting: their variable is created fixed (Visit int.MaxValue),
+    // so an edge to them marks the visit Bounded; a pass's admission marks a `var` variable waiting.
+    // An existence question that reads it says so (reachWaits), and counts a read that a run makes and undoes (reachVisits): a member of an
+    // open visit, but one that makes the set a close forms wait (the rule in Binding.LocalRegions.Table.cs's Validity).
     private bool Waiting(BoundOrigin origin)
     {
+        var waits = this.regionVariables.TryGetValue(origin, out var entry) && (entry < 0 || this.outlivesVariables[entry].Visit != int.MaxValue);
         this.reachWaits |= this.reachOpen != 0;
-        this.reachVisits += this.reachOpen != 0 && this.outlivesStack.Count != 0 ? 1 : 0;
-        return this.regionVariables.TryGetValue(origin, out var entry) && (entry < 0 || this.outlivesVariables[entry].Visit != int.MaxValue);
+        this.reachVisits += this.reachOpen != 0 && entry is < 0 and not Unvisited && !(this.VisitsInClose && this.WaitsInClose(origin)) ? 1 : 0;
+        return waits;
     }
 
     // Whether `atom` is a member of `variable` (the case variables, NamesWaiting).
@@ -3275,12 +3287,11 @@ public sealed partial class Binding
     // Whether `variable` waits in a close (FixWaiting): it has a `let` slot (LetVariable), which the close publishes, or a member that is an
     // own `var`-path region with an answer (RegionBounded: at its body's end, CompletePendingCloses), which the close reads in turn and
     // never publishes (SPEC 15.3.6, O-799 (P)). A local input joined with neither stays inferred, as at a declaration.
-    private bool WaitsInClose(int variable)
+    private bool WaitsInClose(int start, int count)
     {
-        var run = this.outlivesVariables[variable];
-        for (var m = run.Start; m < run.Start + run.Count; m++)
+        for (var m = start; m < start + count; m++)
         {
-            if (!VarRegion(this.outlivesMembers[m]) || this.RegionBounded(this.outlivesMembers[m]))
+            if (this.WaitsInClose(this.outlivesMembers[m]))
             {
                 return true;
             }
@@ -3288,6 +3299,9 @@ public sealed partial class Binding
 
         return false;
     }
+
+    // Whether `member` makes the variable a close forms with it wait (WaitsInClose).
+    private bool WaitsInClose(BoundOrigin member) => !VarRegion(member) || this.RegionBounded(member);
 
     // SPEC 15.3.6 (r2.7; RS-4b R3, "no table yet" is one fact): whether reading `origin` has no answer yet, so it stays the region: a
     // deferred atom (DeferredIn), or a local region whose bounds are incomplete (RegionBounded). It is never asked of a region whose
@@ -4035,16 +4049,6 @@ public sealed partial class Binding
                 if (this.pendingCloses[i] is { Value: null, Region: var region } && table.GetValueOrDefault(region) == Unvisited)
                 {
                     this.OutlivesCycles(region, body);
-                }
-            }
-
-            // The variables created from `variables` on hold the closing declarations' waiting `let` regions and local inputs (ReadThrough)
-            // and, at the body's end, its own `var` regions with an answer. Each now waits for FixWaiting (WaitsInClose).
-            for (var v = variables; v < this.outlivesVariables.Count; v++)
-            {
-                if (this.WaitsInClose(v))
-                {
-                    this.WaitsAt(v, -1);
                 }
             }
 
