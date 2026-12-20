@@ -157,8 +157,27 @@ public sealed partial class Binding
     // and a relation over it is a relation of the body, which relates what is put above it (SPEC 15.6.5; PLAN G1997, G2002). `static`
     // outlives every Origin, yet `static outlives v` is a variable v's upper bound, which SPEC 15.3.6 follows bounds to: its candidate
     // where it is the only one (PLAN G1944); so is a Closure result's fixed Origin (FixedByResult), which a meet keeps, as it is never `static`. A
+    // meet keeps each, alone or as an operand (HasTop, HasAnchor), so a meet of one set is one whatever the order of its operands (PLAN G2748). A
     // relation so formed between fixed Origins is Proven where it is judged.
-    private static bool HeldAlone(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (!IsTop(a) && !HasAnchor(a) && OriginOutlives(a, b));
+    private static bool HeldAlone(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (!HasTop(a) && !HasAnchor(a) && OriginOutlives(a, b));
+
+    private static bool HasTop(BoundOrigin origin)
+    {
+        if (IsTop(origin))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (IsTop(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool HasAnchor(BoundOrigin origin)
     {

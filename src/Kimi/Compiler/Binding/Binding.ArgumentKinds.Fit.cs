@@ -297,7 +297,7 @@ public sealed partial class Binding
     {
         var end = this.positionParts.Count;
         var typed = false;
-        var kind = this.PositionKind(start, end, out var common, ref typed);
+        var kind = this.PositionKind(start, end, out var common, ref typed, out _);
         var shape = kind == PartKind.Aggregate ? this.PartsShape(start, end) : null;
         var inner = ArgumentAdaptation.Exact; // A value's parts: it ranks by its own fit.
         if (shape is not null && this.Materialization(shape, type, this.ConstraintScope(shape)) is { } value)

@@ -1226,18 +1226,15 @@ public sealed partial class Binding
     // one, each judged from its own premises: every source of a call's open region (LocalRegionSources) or upper entry of a region
     // variable's row (CandidateEntries) absent there, read in turn (EntriesInTurn), is proven, in the case where it appears, to outlive
     // `value`, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does). Null where
-    // such an entry, or `value` beside one, is a pending or resting atom (Unresolved), or a region read in turn reads its lower bounds,
-    // which PositionValue reads as dev's reading. A lower row's own value is one in every such case already (ValueIn reads its
-    // `every`); a published value is one entry. The solver is pure (PLAN G74), so the entries read stay as they are.
+    // such an entry, or `value` beside one, is a pending or resting atom (Unresolved), or a region read in turn has lower bounds and no
+    // candidate, which PositionValue reads as dev's reading. The solver is pure (PLAN G74), so the entries read stay as they are.
     private bool? OneValueAbove(BoundOrigin origin, BorrowPattern borrows, BoundOrigin value, ExecutableBody body)
     {
         var entries = this.valueAtoms;
         var start = entries.Count;
         try
         {
-            // A lower row (false) is one above already: ValueIn read it as its `every`.
-            var read = this.EntriesInTurn(origin, borrows, body, entries);
-            return read is not true ? (read is null ? null : true) : this.AbsentAbove(entries, start, borrows, value, origin.Binder!);
+            return this.EntriesInTurn(origin, borrows, body, entries) ? this.AbsentAbove(entries, start, borrows, value, origin.Binder!) : null;
         }
         finally
         {
@@ -1277,22 +1274,15 @@ public sealed partial class Binding
     // is read once per joined Condition (`read`: two paths to one region append its entries once, so a ladder of diamonds costs its
     // regions, not its paths; UpperEntries names no member of a region's own outlives variable). A `let` region fixed with no candidate is
     // a leaf, never read in turn (FixedWithNoCandidate: RegionValue gives it none; PLAN G2191). The meets and regions it read are then
-    // removed, so the range holds leaves only, in their order (OneValueAbove's AbsentAbove, AboveCases). False where `origin`'s row reads its lower bounds.
-    // A region read in turn that reads them in that case alone gives its value there, which it outlives in each larger case, as its one
-    // entry; null where it has none, or reads them in every case (PLAN G1801 (4)).
-    private bool? EntriesInTurn(BoundOrigin origin, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
+    // removed, so the range holds leaves only, in their order (OneValueAbove's AbsentAbove, AboveCases). A region that reads its lower bounds in
+    // that case, `origin` included, gives its value there, which it outlives in each larger case, as its one entry; false where it has none.
+    private bool EntriesInTurn(BoundOrigin origin, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
-        var start = into.Count;
-        if (!this.ReadEntries(origin, BorrowPattern.None, borrows, into))
-        {
-            return false;
-        }
-
-        var scratch = this.RentRegionScratch();
+        var (start, scratch) = (into.Count, this.RentRegionScratch());
+        into.Add(new(origin, BorrowPattern.None));
         try
         {
             var read = scratch.Reads; // the regions read in turn by joined Condition
-            read.Add(new(origin, BorrowPattern.None));
             for (var i = start; i < into.Count; i++)
             {
                 var entry = into[i];
@@ -1309,9 +1299,9 @@ public sealed partial class Binding
                     if (read.Add(entry) && !this.ReadEntries(entry.Origin, entry.Condition, borrows, into))
                     {
                         into.RemoveRange(from, into.Count - from);
-                        if (!this.VariableOf(entry.Origin).Uppers || this.Table.At(entry.Origin, CaseSet(borrows | entry.Condition, BorrowPattern.None)) is not { } floor)
+                        if (this.Table.At(entry.Origin, CaseSet(borrows | entry.Condition, BorrowPattern.None)) is not { } floor)
                         {
-                            return null;
+                            return false;
                         }
 
                         into.Add(new(floor, entry.Condition));
@@ -1349,7 +1339,7 @@ public sealed partial class Binding
         var (entries, first) = (this.valueAtoms, this.valueAtoms.Count);
         try
         {
-            if (this.EntriesInTurn(origin, borrows, body, entries) is not true)
+            if (this.ReadsLowers(origin, borrows) || !this.EntriesInTurn(origin, borrows, body, entries))
             {
                 return false;
             }
@@ -1567,9 +1557,8 @@ public sealed partial class Binding
     // the body's oracle, StaticOrigin through ValueIn), the case-free value at the row's own polarity and for reach (the carried walk, row
     // 6): every entry for an upper row, L_∅ for a lower one; a Closure's published position reads PositionValue
     // (DECISIONS R7-M249). A value naming a call region still forming (FormingCallRegion; PLAN G936's J2: the waiting part gives its bounds
-    // after selection) is a value here: A5's split meets that region as the located limit (MirOrigins.NestedLimit); no region is carried in
-    // turn through it and the body's oracle does not equate it (CarriedRegions and UniversalRelations.Reads), so that no premise proves what
-    // the limit leaves open, until G936's late solve. No read of a value ends in itself: an upper reader's names no member of its cycle, and
+    // after selection) is a value here, read as recorded by every reader (PLAN G2678): A5's split meets that region as the located limit
+    // (MirOrigins.NestedLimit). No read of a value ends in itself: an upper reader's names no member of its cycle, and
     // no lower reader's is a meet that names it in turn (StrongestEnd). Each result is read as a judging reader reads it, its receivers
     // resolved over its completion (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2), as stored values are raw:
     // so every reader of a value, the view's row 6, the oracle's and ValueIn's included, reads a classified Closure's receiver atoms by its
@@ -1680,7 +1669,8 @@ public sealed partial class Binding
     // a meet), with Condition 0, also where it has no candidate; `Opposite` that request's every-case end. A region RegionValue's gate
     // refuses (ReadsVarPath) reads its published entries alone, none without a value: one with no candidate (SPEC 15.3.6, 15.4.4, 15.6.5;
     // R7-M305, for every reader), or one with no answer yet (RS-4b R3's located Binding-time limit), as RegionValue reads it (R7-M352). The
-    // oracle (behind J2's gate, Reads) and PositionValue's parts (ReadPublishedEnd, ReadEntries) read it so.
+    // oracle and PositionValue's parts (ReadPublishedEnd, ReadEntries) read it so. A value that names a call's region without a source is
+    // an entry as recorded (FormingCallRegion; PLAN G2678).
     private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into)
     {
         var region = this.Region(origin)!;
@@ -1726,7 +1716,7 @@ public sealed partial class Binding
                     into[i] = new(this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)), BorrowPattern.None);
                 }
 
-                if (lower is { Kind: OriginKind.Intersection } && !this.FormingCallRegion(lower))
+                if (lower is { Kind: OriginKind.Intersection })
                 {
                     into.Add(new(lower, BorrowPattern.None));
                 }

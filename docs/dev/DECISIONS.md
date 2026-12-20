@@ -35388,6 +35388,49 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Refused since, invalid by 15.6.4's letter** ("per argument, never per Origin", the owner's O-359 (a); two readers, one blind, 12-20): a pair of a borrow and a value without one, `v: (ref/U during a, i32)`, beside a slot that keeps `ref/U during x`, U open (`artifacts/units/k-gen-study/framel/p/{3589,3591,3592}-free-v`, named valid before): the slot may retain OwnedOrigins(U), an Origin of v, and can hold a part of it. The result and the plain slot of the same contract are refused on dev (`g2641/twins3/{res,slot,own}-pair-v`). The other spelling: the pair as two parameters (`k-owner/o1012-b/two`), valid. PLAN G2710 reads that sentence again.
   - **Rejected:** a state of the walk (`Shared`) beside the result's storage (refuses twelve valid programs); nothing of an erased callee's written input (leaves x in a by-value `(slot, x)`, native: `g4req-i`, `k8safebody-i`); the exception per source (leaves a second slot of the same Type, native: `q1two-i`); the exception at abstract parts alone (refuses `ln-n-v`). SPEC 15.5's rows do not walk these parts (`pph-res-v`).
   - **Counts** (head e8c89e125 against 654458229, 112,175 programs): 41 invalid programs refused that were accepted (five without a label in their names among them, `slotuse/review/w/{wb,xm,xr}/..JW-deepown-*`), 0 opened, 0 valid lost but the price; `framel` (11,334): the three named above.
+- **R7-M501 A region's entries are read in turn from the region itself; a value that names a call's region without a source is read
+  as recorded (RS-6a c3-4 part A; PLAN G1801 (4), G2678)** (Front, Binding, 2026-12-20; Major, class 1 (native, safe code, dev's own)
+  and class 3; design `artifacts/units/rs-6a/c3-3x/design.md`, review `review/review.md` REVISE by one commit, taken; e14b56a58,
+  d6e5524c8) SPEC 15.3.6, 15.6.5, 15.8.2, 8.15.2.
+  - **Rule 1 (e14b56a58).** EntriesInTurn starts at the region itself (`bool`): a region that reads its lower bounds in that case, the
+    published one included, gives its value there as its one entry, false where it has none; OneValueAbove loses "false = one value
+    above already" (that held only while the value read was a resolved meet). AboveCases keeps its answer for a lower row (ReadsLowers)
+    until PLAN G2601.
+  - **Rule 2 (d6e5524c8).** A value that names a call's region without a source (FormingCallRegion) is read as recorded by every
+    reader: the body's oracle (UniversalRelations.Reads goes; its DEBUG assertion and RegionRead count move to EquateWork), the carried
+    walk (CarriedRegions), PathRegions and a lower row's entries (CandidateEntries). What such a value outlives holds whatever the region
+    becomes (R7-M357's reason). FormingCallRegion keeps one reader, the view's row 6 (A5's nested-body limit).
+  - **Supersedes:** R7-M225's "One predicate (i)" readers (CarriedRegions' walk in turn, the oracle's `Value` gate): FormingCallRegion
+    is read by row 6 alone; R7-M357's "Reads' DEBUG assert" now sits in EquateWork; R7-M280 (a)'s "a lower row read in turn there keeps
+    dev's reading (G1801 (4), no program)": the reason no longer holds, tk1, tk2, tc2, tn2 `-i` were such programs.
+  - **Moves (Q13).** Refused now, accepted by dev: `rs-6a/c3-3/review-1219/p/{tk1,tk2,tc2,tn2}-i`, `rs-6a/c3-3x/review/p/{n-tk1,n-tc2}-i`
+    (natives print 91 at O0 and O2 on dev, `review/run/nat-dev.tsv`), and five more by the second review's attack (`review2/p/{a2c,a2cp,d2ab,ac-dev,acc-dev}-i`,
+    no native built). Accepted now, UnprovenOriginRelation_Kd on dev: `rs-6a/c3-3x/p/{ctd,ft1,ft6,ft7}-v`, `review2/p/{b5,b6,b8,b8n}-v`.
+    On the owed lists by label (`review2/run/owe-judge-fixed.txt`): 0 I opened, 43 I closed (40 to the limit, 3 to a record), 66 V gained.
+    Records on refused programs, counted by code: 47 UnprovenOriginRelation_Kd -> Unsupported_Kd (the call's record now rests on the slot's
+    limit; tk1b-i, tk2b-i among them); 7 lose a false UnprovenOriginRelation_Kd beside A5's limit at the same place (part A (2): t is
+    (z and Q); e.g. `o3-i`); 5 others: `lk1-i`, `lk2-i` gain the limit beside their UnprovenOriginRelation_Kd, `q1-134`, `r2-128`, `r3-244`
+    change their count of it.
+  - **Price (named for the owner).** Valid programs accepted by dev that take the located limit, in two forms:
+    (a) a published contravariant or invariant slot whose value differs by case: O-653 (A)'s and O-656 (A)'s known limit (R7-M251; PLAN
+    G1812; the same values have it without the lower region between, `review/p/h4d-v`, `h4u-v`, on dev): `review/p/{h4x,h4y}-v` and 14 of
+    the review's 330 generated V (contravariant), `review/p/n-tk1-v` (invariant, tw-differ-v's shape), `review2/p/{a2c,acc,ac6}-v`
+    (contravariant), `o996/p/n-ac-body-v` (invariant) and `n-acc-body-v` (contravariant; both also carry an UnprovenOriginRelation_Kd at the
+    body's use that rests on the limit, `o996/local.tsv`). (b) `review2/p/ac-v`: ValueAt's limit for a lower row read at a case above a valueless one (R7-M265), reached now that
+    AboveCases reads the lower row in turn instead of dev's case-free reading; it is the price of closing `ac-dev-i` and `acc-dev-i`; the
+    same values without the lower row, `ac2-v` and `ac3-v`, are accepted (the way out). G2601's joint does not give ac-v back (it gives a
+    UnprovenOriginRelation_Kd there, G2601's own).
+  - **Scaling.** OriginProofScalingTest.ALowerFloorThatIsNotExactComparesEachCaseOnce in the owner's O-790 (A) form (caps at dev's
+    counts, ratio from u = 2): the candidate steps fall by one at each size.
+  - **Rejected.** Commit 3, `ReadEntries` read under `borrows | condition` without G2601: it opens `review/p/new1-i` and `n-new-i`
+    (native use after free), as a region with no candidate where its entry appears falls back to the case-free reading (G2601 has no such
+    arm). Copying G2601's `?? atom` here (a second owner of its form).
+- **R7-M502 A waiting position is walked at its aggregate parts' places; a slot's literal meets typed parts at their read Type only where the candidate leaves the slot open (PLAN G2551 closes; G858's call form closes)** (Back, `claude/b-g2551-land` 2583f67ff; Major, an acceptance mover; the owner's O-257 (a), O-260 Q-B (b) for the meet) SPEC 10.5.1, 14.9.2, 4.3.1, 10.8. Amends R7-M442 point 2.
+  - **Rule (the walk).** A position that waits for its call (PositionKind = Call) with no typed and no failed part is walked at its aggregate parts' places by the evidence (InferParts), the defaults (DefaultParts) and CO (SameArgumentEvidence.Position), as an Aggregate position is. PositionKind publishes `failed`; the readers read it, none re-derives it (rule W, BU-78: a failed part's position stays no evidence). `f(if c => [x] else => make(), 0)` at `Array<T>` is accepted.
+  - **Rule (the meet at a slot).** InferAdaptedParts applies BesideLiterals, the rule PositionType and a join's step 2 already apply, to the adapted parts' common Type where the pattern is a bare slot and NamesOpenSlot (BU-294 (b)) says the candidate does not fix it. A slot fixed by an explicit Type argument, the receiver, or a construction's written argument keeps its Type and each element is fitted to it (10.8, 10.5.1 para 2). `consume([n, 1])` binds `T = i32`.
+  - **R7-M442 point 2.** Superseded by this entry: the waiting position without a typed part is evidence at its places. R7-M442's other points stand.
+  - Rejected: (B) classify such a position as Aggregate (every reader changes: the fit's shape rows, step 3, the call step's own Type of `make()`); (C) each reader loops over `PartFailed` (a second copy of U1.6h's rule); (D) keep the walk off places where a typed part stands beside a literal (a clause for one form that keeps G858's call form wrong); revision 1 without the open-slot test (the review's B2: `cs<ref/i32>([n, 1])` refused).
+  - Moves counted (Q13): see the commit message `claude/b-g2551-land` 2583f67ff.
 - **R7-M481 The reading-cycle partition is keyed by region** (Front, 2026-12-20; Q-1386, D-2020, W-612; PLAN G2469 closes, class 1; amends R7-M371) SPEC 15.3.6.
   - **Reason that no longer holds:** R7-M371's key `(variable, borrows)` took a variable's number as its identity. A nested run returns its numbers, so a later variable read another one's cycle.
   - **Rule:** `ReadingCycle` writes one entry for each member region of a variable; `CycleSet` reads by region.
