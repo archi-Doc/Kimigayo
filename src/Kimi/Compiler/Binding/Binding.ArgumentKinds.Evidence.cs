@@ -329,6 +329,18 @@ public sealed partial class Binding
         private static bool IntegerAtWrapping(BoundType input, BoundType shape)
             => shape.IsInteger && input is { Kind: BoundTypeKind.Constructed, Components: [_] } && input.Symbol?.LibraryDeclaration == KimiDeclarationId.Wrapping;
 
+        // SPEC 14.9.2 (PLAN G924 rule B, R8): the value a part at a position of several parts is: a join's source's is the join's, the
+        // outermost result target of the part, never the source's own; any other part's is its own.
+        private static Koto PositionValue(Koto part)
+        {
+            while (ResultTarget(part) is { } target)
+            {
+                part = target;
+            }
+
+            return part;
+        }
+
         // SPEC 10.8: the evidence of the parts at a position (Binding.ArgumentKinds.Positions.cs) for the slots of its pattern.
         private bool InferPosition(BoundType pattern, int start, bool late)
         {
@@ -528,6 +540,10 @@ public sealed partial class Binding
         // the fit fits each part. Either one also evidences the places of the aggregate parts beside its typed parts, walked at the
         // value's expected Type as an Aggregate position's (4.3.1 Places): a whole at a bare slot (WholeEvidence), else evidence at each
         // child place, which meets the typed parts' binding of its slots without adaptation (10.8), a fixed one fitted after the solve.
+        // In the late pass each literal beside a Typed one's typed parts is fitted to the complete Type they bound, which its own Type
+        // never shapes (10.5.1 ¶2), and its temporary there (the join's, PositionValue) bounds the call's per-call Origin as a lone
+        // literal's does (InferLiteral; SPEC 10.2 row 2, 3.6, 15.6.4: `fx([n, 1])` at `Array<ref/i32 during a>`; PLAN G2551o), and
+        // so each literal at its aggregate parts' places, walked as in the early pass (`fxx([m, [1]])`).
         // A Literal one by its first literal's default in the late pass, as a Call one whose literals took their defaults (they bind
         // first, DefaultParts); an Aggregate one by its child positions, and so a Call one with no typed part where no part failed, at
         // its value's expected Type (SPEC 10.5.1: a literal source beside a waiting one is classified by its parts; PLAN G2551); any
@@ -546,6 +562,16 @@ public sealed partial class Binding
                 case PartKind.Call when typed && !late && binding.NamesOpenSlot(pattern, this.Fixed, default):
                     return this.InferAdaptedParts(pattern, start, end) &&
                         (binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late));
+                case PartKind.Typed when type is not null && this.FrameType(pattern) is not null:
+                    for (var i = start; i < end; i++)
+                    {
+                        if (IsUnfittedLiteral(binding.positionParts[i].Node!))
+                        {
+                            _ = this.InferLiteral(pattern, PositionValue(binding.positionParts[i].Node!), late);
+                        }
+                    }
+
+                    return binding.PartsShape(start, end) is null || this.InferComposite(binding.ExpectedTypeOf(pattern), start, end, late);
                 case PartKind.Call when binding.FirstLiteral(start, end) is { } literal && binding.DefaultOf(literal) is not null:
                     return this.InferLiteral(pattern, literal, late);
                 case PartKind.Call when !typed && !failed && binding.PartsShape(start, end) is not null:
@@ -649,18 +675,12 @@ public sealed partial class Binding
         // one element place; PLAN G1841, G978); at a bare slot the whole, recorded for WholeEvidence (BindWholes). A composite at
         // `ref/T` borrows its temporary, whose Origin binds the input's.
         // A join its call classifies, and a join position of aggregates, go by their child positions likewise (SPEC 10.5.1, 14.9.2). A
-        // position of several parts holds a join's sources: its value is the join's (PLAN G924 rule B, R8), so its temporary is the
-        // join's, the outermost result target of its parts, never a source's.
+        // position of several parts holds a join's sources: its temporary is the join's (PositionValue).
         private bool InferComposite(BoundType pattern, int start, int end, bool late)
         {
             var binding = this.Binding;
             var part = binding.positionParts[start].Node!;
-            var owner = part;
-            while (end - start != 1 && ResultTarget(owner) is { } target)
-            {
-                owner = target;
-            }
-
+            var owner = end - start != 1 ? PositionValue(part) : part;
             if (binding.Materialization(owner, pattern, this.Scope) is { } temporary)
             {
                 this.InferTemporary(pattern, owner);
