@@ -192,8 +192,15 @@ public sealed partial class Binding
         this.ownAtomRows.Clear();
     }
 
+    // The one door of the rows: a projection's atom is read and split before it (AddAtomRow), and what a nested signature proves by itself is
+    // no row (ProvenInSignature).
     private void AddRow(BindingObligation obligation)
     {
+        if (this.ProvenInSignature(obligation))
+        {
+            return;
+        }
+
         obligation = this.Stamped(obligation);
         if (this.obligationSet.Add(new(obligation)))
         {

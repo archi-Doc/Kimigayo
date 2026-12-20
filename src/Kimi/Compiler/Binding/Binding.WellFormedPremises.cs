@@ -545,7 +545,8 @@ public sealed partial class Binding
         }
 
         // SPEC 15.2.3 (PLAN G2264): whether the relation of the atom of the projection `type` (OwnedOrigin) holds at the layer, as a premise
-        // does: kept by the argument's projection, proven by the result's definition, or proven by the premises at the use, but for bounds and
+        // does: kept by the argument's projection, proven by the result's definition, or proven by the premises where the use is judged
+        // (JudgedAt: a Closure's creation never by what its own body assumes of the binding it carries), but for bounds and
         // in a comparison, whose instance judges the item. Evidence holds by its place (ArgumentIsEvidence). Where it does not hold, the atom's
         // item is Current (Premise).
         private bool StatedWhole(ref WellFormedFrame frame, BoundType? pattern, BoundType type, BoundType? argument)
@@ -554,7 +555,7 @@ public sealed partial class Binding
             return (argument is not null && this.ArgumentIsEvidence) ||
                 !this.Premise(ref frame, pattern is null ? null : this.binding.OwnedOrigin(pattern), owned, argument is null ? null : this.binding.OwnedOrigin(argument), BorrowPattern.None) ||
                 (this.subject != WellFormedSubject.Bounds && !InComparison(this.comparison) &&
-                this.binding.ProvesOriginOutlives(owned, this.layer.Substituted, this.use, this.binding.formingBody, this.layer.Condition));
+                this.binding.ProvesOriginOutlives(owned, this.layer.Substituted, JudgedAt(this.use), this.binding.formingBody, this.layer.Condition));
         }
 
         // Whether two Origins are one as the fit reads them at the use (OriginAtUse: a `let` region of the use's body as its value; PLAN

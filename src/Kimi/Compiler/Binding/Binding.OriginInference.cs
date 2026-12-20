@@ -521,7 +521,7 @@ public sealed partial class Binding
             // In a comparison the solve judges no bound, only that it is solved: each bound is a member position, a clause or a
             // well-formedness premise that the comparison's owning check judges after the solve, once (ContractFits,
             // CompareCallableContracts). Outside a comparison (a call) the solve's check is the judge.
-            if (longer is null || shorter is null || (!InComparison(inference.Comparison) && !this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, inference.Comparison, bound.Condition) &&
+            if (longer is null || shorter is null || (!InComparison(inference.Comparison) && this.AnswerRequired(longer, shorter, use, this.formingBody, inference.Comparison, bound.Condition) != OriginEntailment.Proven &&
                 !this.HoldsResting(longer, shorter, bound.Condition, new ProofLeaf(this, use, this.formingBody, inference.Comparison))))
             {
                 // An end left open holds a variable without a representative, itself or as an operand of a meet: no upper bound, and
@@ -611,7 +611,7 @@ public sealed partial class Binding
             {
                 var bound = inference.Bounds[i];
                 if (!bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit &&
-                    (unconditional is null || HasAnchor(this.OriginAtUse(limit, use, bound.Condition)) || !Outlives(limit, unconditional, bound.Condition)))
+                    (unconditional is null || !Outlives(limit, unconditional, bound.Condition)))
                 {
                     (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : upper is null ? limit : this.CandidateMeet(upper, limit, use), true);
                 }
@@ -630,7 +630,7 @@ public sealed partial class Binding
             {
                 var (longer, shorter, substitute, condition) = inference.WellFormed[i];
                 if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored && (!HoldsOwnedAtom(stored) || upper is not null) &&
-                    (upper is null || this.Candidateless(upper, this.formingBody) || HasAnchor(this.OriginAtUse(stored, use, condition)) || !Outlives(stored, upper, condition)))
+                    (upper is null || this.Candidateless(upper, this.formingBody) || !Outlives(stored, upper, condition)))
                 {
                     folds |= !condition.IsNone && !CaseOpened(variable);
                     upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.CandidateMeet(upper, stored, use);
@@ -643,7 +643,7 @@ public sealed partial class Binding
 
         // Conditional's question, whether `value`, read from the solution reached, outlives `meet`, the meet so far, in the cases
         // `condition` names: ProvesOriginOutlives' answer, a meet at the use by its operands alone (SPEC 15.2.2: it outlives `meet`
-        // where each operand does, ProvesByParts), each request asked once in the solve (OriginInference.Proofs). A value's operands
+        // where each operand does, ProvesByOperands), each request asked once in the solve (OriginInference.Proofs). A value's operands
         // recur across the variables and the stages of a solve while the meets that hold them are new at each reading; asked whole, each
         // such meet is one more node of the session's graph that every later closure reaching an operand walks (PLAN G2485, s-call).
         bool Outlives(BoundOrigin value, BoundOrigin meet, BorrowPattern condition)

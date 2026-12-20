@@ -469,11 +469,6 @@ public sealed partial class Binding
             for (var i = 0; i < this.obligations.Count; i++)
             {
                 var obligation = this.obligations[i];
-                if (this.ProvenInSignature(obligation))
-                {
-                    continue; // Its key stays, so no later pass forms it again.
-                }
-
                 if (obligation is not { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: false, Longer: { } longer, Shorter: { } shorter } ||
                     !DeclarationAtom(longer = this.OriginAtUse(longer, obligation.Use, obligation.Condition)) ||
                     !DeclarationAtom(shorter = this.OriginAtUse(shorter, obligation.Use, obligation.Condition)))
@@ -508,37 +503,21 @@ public sealed partial class Binding
         this.obligations.RemoveRange(remaining, this.obligations.Count - remaining);
     }
 
-    // SPEC 15.6.1, 15.3.4: whether a body's row is written in a nested signature (a Function Type, a Callable's or an anonymous function's)
-    // whose premises, its inputs' well-formedness among them, prove it: a nested signature's result is judged where it occurs. Such a row's
-    // premises start at a signature other than its body's own (PremiseSignature against BodyRoot; a named function nested in a body has a body
-    // of its own; an accessor's own rows are taken too, where its body's root is its function view, and proven from the premises A5 reads).
-    // A5's oracle reads the body's premises alone, so the row is Binding's direct proof, as a declaration row's is. A row with a region of
-    // the body at an end bounds it, so it stays.
+    // SPEC 15.3.4, 15.6.1 (PLAN G974, G2309, G2414; the owner's O-954 (A)): whether `row`, formed in a body, is judged in a nested signature (a Function
+    // Type's, a Callable's or an anonymous function's: its result's layer or a clause of its result's Type; its inputs' are judged outside
+    // it, JudgedAt) and proven by the premises there, the signature's own well-formed inputs among them. It then holds for every choice of
+    // the signature's per-call Origins and is no relation of the body: neither a row, which A5 would judge from the body's premises alone, nor
+    // a bound of a region at its end. The premises start at a signature other than the body's own (PremiseSignature against BodyRoot; a
+    // named function nested in a body has a body of its own; an accessor's own rows are taken too, where its body's root is its
+    // function view, and proven from the premises that A5 reads).
     private bool ProvenInSignature(in BindingObligation row)
-    {
-        if (row is not { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: true, Longer: { } longer, Shorter: { } shorter } ||
-            PremiseSignature(row.Use) is not { } signature || ReferenceEquals(signature, this.BodyRoot(row.Body)))
-        {
-            return false;
-        }
+        => row is { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { } shorter } && this.formingBody.IsBody &&
+            PremiseSignature(JudgedAt(row.Use)) is { } signature && !ReferenceEquals(signature, this.BodyRoot(this.formingBody)) && this.PublishedPremise(row, longer, shorter);
 
-        var body = this.EnterBody(row.Body);
-        try
-        {
-            (longer, shorter) = (this.OriginAtUse(longer, row), this.OriginAtUse(shorter, row));
-            return !ConstrainsRegions(longer, shorter, this.formingBody) && this.PublishedPremise(row, longer, shorter);
-        }
-        finally
-        {
-            this.formingBody = body;
-        }
-    }
-
-    // Whether the published premises at the row's use entail its relation, both ways for an equality. A row at a written Function Type or
-    // a literal is its inputs' (ClauseObligationPart), judged where it stands, outside the premises that its own inputs give (SPEC 15.6.1).
+    // Whether the published premises where the row is judged entail its relation, both ways for an equality.
     private bool PublishedPremise(BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
     {
-        var use = row.Use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? row.Use.Parent! : row.Use;
+        var use = JudgedAt(row.Use);
         return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, default(CallableInstance), row.Condition) &&
             (!row.Equality || this.ProvesOriginOutlives(shorter, longer, use, this.formingBody, default(CallableInstance), row.Condition));
     }

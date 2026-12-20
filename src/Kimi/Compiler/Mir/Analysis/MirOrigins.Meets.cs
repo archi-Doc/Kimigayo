@@ -36,7 +36,7 @@ internal sealed partial class MirOrigins
     private int[] lawOut = [];
     private int[] lawInStart = [];
     private int[] lawIn = [];
-    private bool[] lawShorter = []; // Per node before the law: whether its value may be no end of its in-edges (TyCtxt.ReadsShorter).
+    private bool[] lawShorter = []; // Per node before the law: whether its value in the class's case may be no end of its in-edges (TyCtxt.ReadsShorter).
     private int lawNodes; // The nodes before the law; a canonical meet it adds is Fixed and on no edge it walks.
     private int[] operandAt = []; // Per meet: where its operand nodes start in operandNodes (-1: not named yet).
     private int[] operandNodes = [];
@@ -69,7 +69,7 @@ internal sealed partial class MirOrigins
         MirDataflow.Grow(ref this.lawShorter, nodes);
         for (var v = 0; v < nodes; v++)
         {
-            this.lawShorter[v] = this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed && types.ReadsShorter(this.slice.Atoms[v].Atom);
+            this.lawShorter[v] = this.ClassKind(v, this.formedClass) != OriginAtomKind.Fixed && types.ReadsShorter(this.slice.Atoms[v].Atom, borrows);
             any |= this.lawShorter[v] || this.IsMeet(v);
         }
 

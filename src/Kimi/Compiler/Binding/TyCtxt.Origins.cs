@@ -120,9 +120,9 @@ internal sealed partial class TyCtxt
     internal int ReadMeet(ExecutableBody body, int meet, BorrowPattern borrows, BorrowPattern fixedBinders, SourceRef site)
         => binding.ReadMeetIn(body, meet, borrows, fixedBinders, site);
 
-    // SPEC 15.3.6, 15.6.5 (PLAN G2297, G2267): whether what a reader takes as an atom's value may be no end of everything above the atom (A5's
-    // meet law).
-    internal bool ReadsShorter(BoundOrigin origin) => binding.ReadsShorter(origin);
+    // SPEC 15.3.6, 15.6.5 (PLAN G2297, G2267, G2420): whether what a reader takes as an atom's value in the case whose borrows are `borrows`
+    // (A5's class) may be no end of everything above the atom (A5's meet law).
+    internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows) => binding.ReadsShorter(origin, borrows);
 
     // SPEC 8.15.2, 15.3.6, 15.6.5 (RS-6b): the binders the values of the regions the body's view reads by value (rows 5 and 6) and the
     // premises of `relations`, the body's own oracle (none for a body with one view), depend on, formed at the first read

@@ -114,12 +114,13 @@ public sealed partial class Binding
         return order != 0 ? order : StringComparer.Ordinal.Compare(left.CodeContext.SourceDocument?.SourceText, right.CodeContext.SourceDocument?.SourceText);
     }
 
-    /// <summary>Proves only context-independent outlives facts; lack of proof is not equality. A raw anchor has none but its own identity:
+    /// <summary>Proves only context-independent outlives facts; lack of proof is not equality. `static` outlives every Origin, and so does the
+    /// fixed Origin that a Closure's inferred result publishes (FixedByResult). A raw anchor has none but its own identity:
     /// its Origin is an inferred region (SPEC 15.6.5, 5.2.2), above every Origin of its own body only as that body's relation, which the
     /// premise closure reads (OriginPremiseRule.Anchor) and a fit records as its row.</summary>
     private static bool OriginOutlives(BoundOrigin a, BoundOrigin b)
     {
-        if (ReferenceEquals(a, b) || a.Kind == OriginKind.Static)
+        if (ReferenceEquals(a, b) || IsTop(a))
         {
             return true;
         }
@@ -155,8 +156,28 @@ public sealed partial class Binding
     // An anchor is above every Origin of its body as an end of its own, yet it names the Loan of a raw Place's Borrow, so a meet keeps it,
     // and a relation over it is a relation of the body, which relates what is put above it (SPEC 15.6.5; PLAN G1997, G2002). `static`
     // outlives every Origin, yet `static outlives v` is a variable v's upper bound, which SPEC 15.3.6 follows bounds to: its candidate
-    // where it is the only one (PLAN G1944). A relation so formed between fixed Origins is Proven where it is judged.
-    private static bool HeldAlone(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (a.Kind != OriginKind.Static && !HasAnchor(a) && OriginOutlives(a, b));
+    // where it is the only one (PLAN G1944); so is a Closure result's fixed Origin (FixedByResult), which a meet keeps, as it is never `static`. A
+    // meet keeps each, alone or as an operand (HasTop, HasAnchor), so a meet of one set is one whatever the order of its operands (PLAN G2748). A
+    // relation so formed between fixed Origins is Proven where it is judged.
+    private static bool HeldAlone(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (!HasTop(a) && !HasAnchor(a) && OriginOutlives(a, b));
+
+    private static bool HasTop(BoundOrigin origin)
+    {
+        if (IsTop(origin))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (IsTop(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool HasAnchor(BoundOrigin origin)
     {

@@ -113,7 +113,8 @@ public sealed partial class Binding
     // constraint scope for its kept reading (its declared Types: Parametric, OutputRetention.Handed), and for the instantiated one the
     // scope TyCtxt read the instance under, the one decision of whose premises the instance's Types are read under (TyCtxt.Retains:
     // the calling definition's where the call brings an abstract part, else the callee's own; a Value callee's declaration's). An erased
-    // signature declares no Type of its own, so its kept view has no premises. Each view also holds its
+    // signature declares no Type of its own, so it has no kept view (a read of its cases is an InternalInvariant): nothing is composed there, and
+    // a callable it is handed is compared in the instantiated view alone, as everywhere a Type is asked as the call binds it. Each view also holds its
     // cases (RetentionView.Cases): Instantiated the instance's, Kept the callee's declared reading's (KeptCases). Only Retains and
     // RetainsErased set them, at their entry, from their own argument; EndRetention resets them.
     private (RetentionView Kept, RetentionView Instantiated) retentionViews;
@@ -171,6 +172,7 @@ public sealed partial class Binding
             this.retentionPast.AddRange(this.types.HandedSubjects);
             this.retentionViews = (new(this.ConstraintScope(callee), kept, ShownTypes.Kept), view);
             this.DeclareSignature(callee, target, inputs);
+            this.retentionDeclaring = held ?? declaring;
             environment = this.BeginRetention(use, callee, view.Premises!, inputs, result);
             this.retentionParts.Clear();
             foreach (var type in types is null ? [] : types.Types)
@@ -223,7 +225,7 @@ public sealed partial class Binding
     // reading of SPEC 15.6.4; DECISIONS BU-66).
     // `bounds`: the Function parts its Types hand it (TyCtxt.InstanceParts, Declared null: no declaration states them), whose subjects
     // (TyCtxt.HandedSubjects) begin the computation's; it has no premise walk (HandedSignatures). `view`: the instantiated
-    // reading that its inputs and result are formed in; it has no declared Type, so its kept reading has no premise and no case.
+    // reading that its inputs and result are formed in; it has no declared Type, so no kept reading.
     internal CallRetention RetainsErased(
         ReadOnlySpan<BoundType> inputs,
         BoundType result,
@@ -236,7 +238,7 @@ public sealed partial class Binding
         {
             this.retentionDeclared.Clear();
             this.retentionPast.AddRange(this.types.HandedSubjects);
-            this.retentionViews = (new(null, []), new(view.Premises, view.Cases, callee: view.Callee, solved: view.Solved)); // ShownTypes.Instance: its implementation is written for one binding, also where a contract's own reading hands it.
+            this.retentionViews = (default, new(view.Premises, view.Cases, callee: view.Callee, solved: view.Solved)); // ShownTypes.Instance: its implementation is written for one binding, also where a contract's own reading hands it.
             if (callee.Binder is FunctionKoto declaration)
             {
                 this.DeclareSignature(declaration, HirTables.Symbol(declaration), inputs); // Read by the atom walk alone (RetentionAtom.Own).
@@ -468,10 +470,10 @@ public sealed partial class Binding
     private static BindingSymbol? DeclaredTarget(FunctionKoto callee, Subst? types)
         => types?.Target ?? (BoundClosure.Of(callee) is null ? HirTables.Symbol(callee) : null);
 
-    // A fixed Origin of an erased signature (Revision 9): a carrier's hidden Origins (R4-M36), or an Origin neither `static` nor one of its
+    // A fixed Origin of an erased signature (Revision 9): a carrier's hidden Origins (R4-M36), or an Origin neither top (IsTop) nor one of its
     // per-call Origins, an input or parameter Origin its own syntax binds (`binder`, the signature's Binder; SPEC 8.10, 15.3.4).
     private static bool IsFixed(in RetentionAtom atom, Koto? binder)
-        => atom.Carrier is not null || (atom.Origin is { Kind: not OriginKind.Static } origin && (origin.Operands.Count != 0 || !NamesPerCall(origin, binder)));
+        => atom.Carrier is not null || (atom.Origin is { } origin && !IsTop(origin) && (origin.Operands.Count != 0 || !NamesPerCall(origin, binder)));
 
     // Whether an Origin is a per-call Origin of an erased signature or, at any depth, a meet of one (SPEC 15.4.3: an elided result's).
     private static bool NamesPerCall(BoundOrigin? origin, Koto? binder)
@@ -639,6 +641,7 @@ public sealed partial class Binding
         this.retentionErased = false;
         this.retentionInstantiated.Clear();
         this.retentionDeclared.Clear();
+        this.retentionDeclaring = null;
         this.retentionApart.Clear();
         this.retentionCarried.Clear(); // CanCarryLoan's walk holds no Type past its computation (KimiLibraryShapeTest).
         this.retentionHolders.Clear();
@@ -719,7 +722,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (type.Origin is { Kind: not OriginKind.Static } origin)
+        if (type.Origin is { } origin && !IsTop(origin))
         {
             this.retentionInstantiated.Add(origin);
         }
