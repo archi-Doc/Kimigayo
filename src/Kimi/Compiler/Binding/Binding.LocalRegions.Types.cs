@@ -370,6 +370,7 @@ public sealed partial class Binding
         this.regionPositions.Clear(); // positions and their reads are the root's (PositionOf, PositionValue)
         this.positionReads.Clear();
         this.sourcesAbove.Clear();
+        this.sourceReadings.Clear();
         this.publishedType = type;
         try
         {

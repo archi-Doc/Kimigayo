@@ -153,9 +153,11 @@ public sealed partial class Binding
     private readonly Dictionary<BoundOrigin, BoundOrigin?> argumentOrigins = new(ReferenceEqualityComparer.Instance); // ArgumentOrigin's answers for the running root
     private readonly Dictionary<(BoundOrigin, OriginVariance, BorrowPattern, bool), (BoundOrigin? Value, bool Exact, bool Differs)> positionReads = new();
 
-    // SourcesAbove's reading of each region entry for the running root by the walk's borrows, null while it is read (PLAN G2722): cleared with
-    // positionReads, as what stands above a region holds ArgumentOrigin's answers, which are the root's.
-    private readonly Dictionary<(RegionEntry, BorrowPattern), RegionEntry[]?> sourcesAbove = new();
+    // SourcesAbove's reading of each region entry for the running root by the walk's borrows, its range of sourceReadings, Count -1 while it is
+    // read (PLAN G2722): cleared with positionReads, as what stands above a region holds ArgumentOrigin's answers, which are the root's. The
+    // readings share one list that every root reuses, so a warm Bind stores them without allocating.
+    private readonly Dictionary<(RegionEntry, BorrowPattern), (int Start, int Count)> sourcesAbove = new();
+    private readonly List<RegionEntry> sourceReadings = new();
 
     // PositionValue's Read: the cases it reads, the weakest cases and those above a case with no value (AboveCases), each with its value
     // once read; one range per Read, read by index and removed, as valueAtoms' ranges are; reused.
@@ -1406,13 +1408,13 @@ public sealed partial class Binding
     // chain of n regions read n times each was cubic).
     private void SourcesAbove(RegionEntry from, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
-        if (this.sourcesAbove.TryGetValue((from, borrows), out var known) && known is not null)
+        if (this.sourcesAbove.TryGetValue((from, borrows), out var known) && known.Count >= 0)
         {
-            into.AddRange(known);
+            into.AddRange(CollectionsMarshal.AsSpan(this.sourceReadings).Slice(known.Start, known.Count));
             return;
         }
 
-        this.sourcesAbove[(from, borrows)] = null;
+        this.sourcesAbove[(from, borrows)] = (0, -1);
         var start = into.Count;
         into.Add(from);
         var scratch = this.RentRegionScratch();
@@ -1439,7 +1441,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    if (from.Origin.Kind != OriginKind.Anchor && entry.Origin.Kind is OriginKind.Inference or OriginKind.Anchor && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open is null))
+                    if (from.Origin.Kind != OriginKind.Anchor && entry.Origin.Kind is OriginKind.Inference or OriginKind.Anchor && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open.Count < 0))
                     {
                         this.SourcesAbove(entry, borrows, body, into); // its Conditions joined, its ends read
                         into[i] = entry.Origin.Kind == OriginKind.Inference && !this.OwnEnd(entry, borrows) ? default : entry;
@@ -1502,7 +1504,8 @@ public sealed partial class Binding
             }
 
             into.RemoveRange(kept, into.Count - kept);
-            this.sourcesAbove[(from, borrows)] = CollectionsMarshal.AsSpan(into)[start..].ToArray();
+            this.sourcesAbove[(from, borrows)] = (this.sourceReadings.Count, into.Count - start);
+            this.sourceReadings.AddRange(CollectionsMarshal.AsSpan(into)[start..]);
             if (TraceR3On)
             {
                 var sb = new System.Text.StringBuilder();
@@ -1518,7 +1521,7 @@ public sealed partial class Binding
 
     // Whether the reading of `entry`'s region (SourcesAbove, read already for the running root) names the region itself: it has no source of its own.
     private bool OwnEnd(RegionEntry entry, BorrowPattern borrows)
-        => this.sourcesAbove.TryGetValue((entry, borrows), out var known) && known is not null && Array.IndexOf(known, entry) >= 0;
+        => this.sourcesAbove.TryGetValue((entry, borrows), out var known) && known.Count > 0 && CollectionsMarshal.AsSpan(this.sourceReadings).Slice(known.Start, known.Count).Contains(entry);
 
     // SPEC 15.8.2, 15.3.6: the meet of the sources above `region` present in the case whose borrows are `borrows` (SourcesAbove), what a published
     // position reads for a region that stands (StandingRead) and for a raw anchor (ClosureResults' AnchorSources); null with none, and where each
