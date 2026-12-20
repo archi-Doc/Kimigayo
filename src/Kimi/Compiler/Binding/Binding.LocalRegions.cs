@@ -1424,79 +1424,100 @@ public sealed partial class Binding
         try
         {
             var read = scratch.Reads; // the regions read by joined Condition
-            for (var i = start; i < into.Count; i++)
+            RegionEntry? fromTaken = null; // what an argument brings to `from` itself, read after its own reading: beside it, never a source of it
+            for (var (i, decided) = (start, false); ; decided = true)
             {
-                var entry = into[i];
-                var at = into.Count;
-                if (entry.Origin.Kind == OriginKind.Intersection)
+                for (; i < into.Count; i++)
                 {
-                    into[i] = default;
-                    for (var k = 0; k < entry.Origin.Operands.Count; k++)
+                    var entry = into[i];
+                    var at = into.Count;
+                    if (entry.Origin.Kind == OriginKind.Intersection)
                     {
-                        into.Add(new(entry.Origin.Operands[k], entry.Condition));
-                    }
-                }
-                else if (FollowedIn(entry.Origin, body))
-                {
-                    into[i] = entry.Origin.Kind == OriginKind.Inference && !this.OwnEnd(entry, borrows) ? default : entry;
-                    if (!read.Add(entry))
-                    {
-                        continue;
-                    }
-
-                    if (from.Origin.Kind != OriginKind.Anchor && entry.Origin.Kind is OriginKind.Inference or OriginKind.Anchor && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open.Count < 0))
-                    {
-                        this.SourcesAbove(entry, borrows, body, into); // its Conditions joined, its ends read
-                        into[i] = entry.Origin.Kind == OriginKind.Inference && !this.OwnEnd(entry, borrows) ? default : entry;
-                        var fresh = at; // each once, as a region met twice on the way is read once
-                        for (var k = at; k < into.Count; k++)
+                        into[i] = default;
+                        for (var k = 0; k < entry.Origin.Operands.Count; k++)
                         {
-                            if (read.Add(into[k]))
+                            into.Add(new(entry.Origin.Operands[k], entry.Condition));
+                        }
+                    }
+                    else if (FollowedIn(entry.Origin, body))
+                    {
+                        into[i] = entry.Origin.Kind == OriginKind.Inference && !this.OwnEnd(entry, borrows) ? default : entry;
+                        if (!read.Add(entry))
+                        {
+                            continue;
+                        }
+
+                        if (from.Origin.Kind != OriginKind.Anchor && entry.Origin.Kind is OriginKind.Inference or OriginKind.Anchor && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open.Count < 0))
+                        {
+                            this.SourcesAbove(entry, borrows, body, into); // its Conditions joined, its ends read
+                            into[i] = entry.Origin.Kind == OriginKind.Inference && !this.OwnEnd(entry, borrows) ? default : entry;
+                            var fresh = at; // each once, as a region met twice on the way is read once
+                            for (var k = at; k < into.Count; k++)
                             {
-                                into[fresh++] = into[k];
+                                if (read.Add(into[k]))
+                                {
+                                    into[fresh++] = into[k];
+                                }
+                            }
+
+                            into.RemoveRange(fresh, into.Count - fresh);
+                            continue;
+                        }
+
+                        var cases = CaseSet(borrows | entry.Condition, BorrowPattern.None);
+                        if (this.ArgumentOrigin(entry.Origin, body) is { } taken && !this.EachStands(taken, body))
+                        {
+                            if (i == start)
+                            {
+                                fromTaken = new(taken, entry.Condition);
+                            }
+                            else
+                            {
+                                into.Add(new(taken, BorrowPattern.None));
                             }
                         }
 
-                        into.RemoveRange(fresh, into.Count - fresh);
-                        continue;
-                    }
+                        if (from.Origin.Kind != OriginKind.Anchor && this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body))
+                        {
+                            into.Add(new(value, BorrowPattern.None));
+                        }
+                        else if (this.Region(entry.Origin) is not { Published.IsEmpty: false } || !this.ReadEntries(entry.Origin, BorrowPattern.None, borrows, into))
+                        {
+                            this.BoundAtoms(entry.Origin, this.RegionBody(entry.Origin), into);
+                        }
 
-                    var cases = CaseSet(borrows | entry.Condition, BorrowPattern.None);
-                    if (this.ArgumentOrigin(entry.Origin, body) is { } taken && !this.EachStands(taken, body))
-                    {
-                        into.Add(new(taken, BorrowPattern.None));
-                    }
-
-                    var own = into.Count;
-                    var value = this.Table.Request(entry.Origin, cases) is ({ } candidate, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body) ? candidate : null;
-                    if (from.Origin.Kind != OriginKind.Anchor && value is not null)
-                    {
-                        into.Add(new(value, BorrowPattern.None));
-                    }
-                    else if (this.Region(entry.Origin) is not { Published.IsEmpty: false } || !this.ReadEntries(entry.Origin, BorrowPattern.None, borrows, into))
-                    {
-                        this.BoundAtoms(entry.Origin, this.RegionBody(entry.Origin), into);
-                    }
-
-                    if (value is null && into.Count == own && entry.Origin.Kind == OriginKind.Inference)
-                    {
-                        into[i] = entry; // no source of its own: its per-call Origin
-                    }
-
-                    if (TraceR3On)
-                    {
-                        var sb = new System.Text.StringBuilder();
-                        for (var t = at; t < into.Count; t++) { sb.Append(TO(into[t].Origin)).Append("; "); }
                         if (TraceR3On)
                         {
-                            TraceR3($"  SA[{TO(from.Origin)}] at {TO(entry.Origin)} adds [{sb}]");
+                            var sb = new System.Text.StringBuilder();
+                            for (var t = at; t < into.Count; t++) { sb.Append(TO(into[t].Origin)).Append("; "); }
+                            if (TraceR3On)
+                            {
+                                TraceR3($"  SA[{TO(from.Origin)}] at {TO(entry.Origin)} adds [{sb}]");
+                            }
+                        }
+
+                        for (var k = at; k < into.Count; k++)
+                        {
+                            into[k] = new(into[k].Origin, into[k].Condition | entry.Condition);
                         }
                     }
+                }
 
-                    for (var k = at; k < into.Count; k++)
-                    {
-                        into[k] = new(into[k].Origin, into[k].Condition | entry.Condition);
-                    }
+                if (decided)
+                {
+                    break;
+                }
+
+                // A region whose own reading reaches nothing is its own end, its per-call Origin (15.8.2; 15.3.6: "where there is none, the region
+                // itself, which then counts as reached"); then what an argument brings there.
+                if (from.Origin.Kind == OriginKind.Inference && !Reaches(into, start + 1))
+                {
+                    into[start] = from;
+                }
+
+                if (fromTaken is { } brought)
+                {
+                    into.Add(brought);
                 }
             }
 
@@ -1526,6 +1547,20 @@ public sealed partial class Binding
         {
             this.ReturnRegionScratch(scratch);
         }
+    }
+
+    // Whether an entry of `into` from `start` is an end SourcesAbove keeps (its final filter's test).
+    private static bool Reaches(List<RegionEntry> into, int start)
+    {
+        for (var i = start; i < into.Count; i++)
+        {
+            if (into[i].Origin is { } origin && (origin.Kind != OriginKind.Inference || IsLocalRegion(origin)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Whether the reading of `entry`'s region (SourcesAbove, read already for the running root) names the region itself: it has no source of its own.
