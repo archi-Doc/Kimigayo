@@ -15274,6 +15274,7 @@ R8-M* and R9-M* by the stage of the recording unit.
     SymbolicCapability's TypeIdentity arm (F's C2 ruling 128 moved the arm to c2-4b).
     Superseded in part by R7-M107 (c2-5b): `Reading`'s removal stage is postponed from c2-4b to R7-C2c3 (three readers remain after
     c2-5b), the owner's approval of 2026-11-25 (「1 2 3は推奨通り」, item 2 = option (a) of `artifacts/units/r7-c25b/owner-q-reading.md`).
+    Superseded in part by R7-M503 (O-1029 (A), 2026-12-20): `Reading` is not removed; it is J1's canonical reading of a fact.
   - Amended by R7-M245 (O-639 (e) U1): `UnconditionalBinding` is `SelectedBindings`, which appends to its caller's list.
 - **R7-M42 An override's inherited premises, its signature check and its Origin completion run once the proofs answer** (Front,
   2026-11-19; R7-C2c2 c2-4a, Q-514; Major; the settle-point review `review-c24a-settle.md` REVISE, F's C2 ruling 164, and its
@@ -18834,6 +18835,7 @@ Closure row of `MirCases.Branch`).
     scan, `SpokenVerdict`, `IndexNormalized`) until R7-C2c3: its removal stage moves from c2-4b (R7-M41) to C2c3 with the owner's
     approval (2026-11-25, 「1 2 3は推奨通り」, item 2 = option (a) of `artifacts/units/r7-c25b/owner-q-reading.md`; F's CC-18).
     Superseded in part by R7-M110 (c2-5b2): every negated atom is a row; `Reading`'s postponement stands.
+    Superseded in part by R7-M503 (O-1029 (A), 2026-12-20): `Reading` stays with its three readers; no stage removes it.
   - Rejected: a clause or a second reader for `not Callable`; a polarity flag or mode on `PremiseCallable` or the rows' request; a second
     `ContractSupply` instantiation for negated clauses; widening to every kind's negation now (F's CC-8: RP8 risk on every program, P1
     beyond the hour); removing `Reading` in c2-5b (the owner's option (b): C2c3's request-by-class work for its three readers).
@@ -35193,8 +35195,8 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     places. 10.5.1 gathers a slot's literals "from every argument", so it binds `T = (i32, i32)`; the trial does so, and 3b, which reads the trial,
     accepts the call (dev and 3a refuse it). If the reading is refused, 10.5.1's sentence and the trial change together, not CO.
   - **K's revision candidate (the split of 1).** 10.8 and 4.3.1: say whether a literal that holds a part of Type Never still binds a slot from its other parts.
-  - **Open (PLAN G2553).** hf-{qs,sq}-make-x: an abstract `U` beside `q is owner` ends in NoApplicableOverload_Kd (dev: UnprovenAcquisitionCorrelation_Kd);
-    whether the program is valid is not labelled.
+  - **PLAN G2553 (closed by R7-M504).** hf-{qs,sq}-make-x are invalid (0.85: `U is Owned` gives `q` no evidence, 10.8) and stay refused; the valid
+    `lit-*` forms the family found are accepted there, and rule (a pair layer) is amended there.
 - **R7-M443 A contract's premise environment holds no fact of a body: R5 is a request's** (Front, 2026-12-18; Binding; PLAN G2532,
   class 1, native reads of a dead local; step 1 of PLAN G2477; Major, an acceptance mover; Q-1354, D-1988; `artifacts/units/rawanchor/`:
   rescope/rescope.md section 2, form F2) SPEC 15.6.4, 15.6.1, 15.6.5.
@@ -35431,6 +35433,39 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **R7-M442 point 2.** Superseded by this entry: the waiting position without a typed part is evidence at its places. R7-M442's other points stand.
   - Rejected: (B) classify such a position as Aggregate (every reader changes: the fit's shape rows, step 3, the call step's own Type of `make()`); (C) each reader loops over `PartFailed` (a second copy of U1.6h's rule); (D) keep the walk off places where a typed part stands beside a literal (a clause for one form that keeps G858's call form wrong); revision 1 without the open-slot test (the review's B2: `cs<ref/i32>([n, 1])` refused).
   - Moves counted (Q13): see the commit message `claude/b-g2551-land` 2583f67ff.
+- **R7-M503 `Reading` is J1's canonical reading of a fact; its staged removal is withdrawn** (Front, 2026-12-20; O-639 (e) U5's
+  re-scope, the owner's O-1029 (A); Q-1396, D-2029; Minor, no acceptance or record moves; the P9 read
+  `artifacts/units/r7-c2c3b3/rescope-u5f.md`; commit T claude/f-u5t dd075e773) SPEC 8.2.3, 8.3.1, 8.3.2.
+  - **Rule.** `Reading` (Binding.ContractSolver; kept per view serial in R7-M20's kept region, Complete readings only) is the
+    canonical reading of a fact: J1 over each of its parts (`NormalizeProofConstraint`, `NormalizedForm` = `ClassForm` over
+    `NormalizeProofType`, which reaches `ContractTypeAnswer` for every projection). Its three readers keep it (`Supply`'s gated scan,
+    `SpokenVerdict`, `IndexNormalized`), and no stage removes it.
+  - **Supersedes in part** R7-M41's Temporary bullet (`Reading` among the structures c2-4b removes) and R7-M107's sentence "`Reading`
+    stays (three readers ...) until R7-C2c3". **The reason that no longer holds:** R7-M107's plan, C2c3's request-by-class work for the
+    three readers, rests on the identity classes answering the readers' parts. Their contract excludes that for a projection of a
+    constructed subject (Binding.TypeIdentity.Keys, `OfConstructed`: it "never represents a class and is never formed by its class";
+    ContractTypeCore's (E) and ProjectionSpecification complete it). J1 called inside a table's build reads the base table without the
+    asked closures (`ClassesOf`), so the classes cannot give J1's answer free of order. R7-M41 listed `Reading` beside the first-premise
+    substitution that c2-4b removed; since c2-4b and c2-5c, `Reading` is `ClassForm` over J1.
+  - **Closed and re-read.** O-639 (e) U5 (the removal of `Reading`, `IndexNormalized` and the bucket pair) and U6 c1 (its premise: leaf
+    rows compared as written in the classes) close without landing. U6 c2 (removing `NormalizeProofType`) is re-read at J1's layer:
+    whether its per-part map duplicates ContractTypeCore's own component loop. G838's per-query J1 walks get a J1-layer design only
+    when measured; O-246 (a)'s RP8 stays C2c3's.
+  - **Pinned (commit T).** 34 guard rows of `TypeIdentityTest.ContractReferencesAreIdentifiedByTheirNormalizedForm`, with dev's
+    verdicts: design-u5f §5's 12 V and 12 I axis twins (rb-k1-s, rb-k1-s2, rr-nest, rr-or, rr-two, u6k-sneg, u6k-sneg2, rr-subj,
+    rr-turn, rr-clo, rr-deep, rr-deep-or), and rv-con, rv-turnc, rv-cnd2, x-conclo, x-turnclo (V and I each). Every V is accepted and
+    every I is refused at the use (`UnprovenConstraint_Kd`), so a V loss in a later change to `Reading`, `ExactAssumption` or
+    `NormalizeProofType` fails a test.
+  - **Rejected:** (B) keeping the removal, parked until the classes' contract at `OfConstructed` changes (no date); the classes giving
+    J1's answer by P1 (the closed table's own answers published in `Applied`: it misses a constructed subject the supply makes,
+    review-b-u5f B1, and is order-dependent inside a build, B2) or by P2 (supplied parts as asked nodes: quadratic by shape, U2 r1.3).
+- **R7-M504 The expected result meets the result formed under the binders an input sourced (PLAN G2553 closes)** (Back, `claude/b-g2553-land` 79ea9f770, 2026-12-20; Q-1397, W-615; Major, an acceptance mover; the owner's O-1023 (B) for `oref1`) SPEC 10.1 step 4, 10.8, 10.2.2 item 2. Amends R7-M442's rule (a pair layer).
+  - **Rule.** InferExpectedResult matches the expected result against FormedApplication(returnPattern): every pair binder an input sourced (a binding or selector evidence before the walk) is formed before the expected result is read, so IsSource compares only the binders the result itself fills (10.8: "only when no evidence binds it"). ExpectedResultRead and CollectExpectedResult keep the raw pattern (the call contract's reading). No mode or flag.
+  - **Cause.** At `q/V`, with `q` bound by an input, the walk took the expected part as an exact source of `q` (SourcedLayer, IsSource). An abstract `U` whose outer Semantics no premise fixes then disagreed with the input's, so the walk failed. A candidate whose `s` waited for the expected result was then refused: `g(1, x, make(), w@move, 0)` at `(U, i32)` over `g<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, other: V, ...) -> (q/V, s/T)`, `U is Owned` (`artifacts/units/g2553/design.md` section 2).
+  - **R7-M442 (a pair layer), amended.** A layer of a binder an input sourced is formed before the walk, not where the walk meets it. Where one such layer forms no Type (BU-240), FormedApplication is null and the whole expected-result walk fails, so the result's other parts bind no slot (before, only that part failed and the walk went on). The candidate's verdict is false either way. The layers of binders the expected result itself sources are formed where the walk meets them, as before.
+  - **The owner's O-1023 (B).** Completion is placed by the normalized Type: the bound owner `q/V` is `V`, so the expected result fills an unbound `V` with `ref/i64` (`tw4/oref1-qs-mk`, valid; its Origin has no candidate and is a local region, 15.3.6).
+  - **Record.** `s = ref` from the expected result refutes `s is owner` at step 5. The candidate drops out where another applies (`tw6/litref3`), and the record is the one dev already gives an `s` that the expected result fills (UnsatisfiedConstraint_Kd; `tw6/litplain-ref` on dev). An argument-given `s` records NoApplicableOverload_Kd (`tw6/ctl-ref`): PLAN G2793.
+  - Moves counted (Q13): see the commit message `claude/b-g2553-land` 79ea9f770.
 - **R7-M481 The reading-cycle partition is keyed by region** (Front, 2026-12-20; Q-1386, D-2020, W-612; PLAN G2469 closes, class 1; amends R7-M371) SPEC 15.3.6.
   - **Reason that no longer holds:** R7-M371's key `(variable, borrows)` took a variable's number as its identity. A nested run returns its numbers, so a later variable read another one's cycle.
   - **Rule:** `ReadingCycle` writes one entry for each member region of a variable; `CycleSet` reads by region.
