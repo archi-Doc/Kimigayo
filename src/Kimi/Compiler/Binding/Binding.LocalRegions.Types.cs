@@ -632,17 +632,23 @@ public sealed partial class Binding
         // SPEC 15.8.2, 8.15.2, 15.3.6 ("in every rule a `let` local's region"): `origin`, a region of the body at `position`, where it is a `let`
         // region without a candidate, or a covariant `var` one (PLAN G2483), or is solved from its lower bounds, itself or the region that is its whole value in turn, and its candidate
         // stands (EachStands): an Origin of the body alone that no position can name. Its sources are published in its place (SourcesInCase):
-        // - at a covariant position the meet of every source ("outlived by every source", each admitted case's); what else its values may hold is
-        //   judged by the fit, whose relation of the region to the published Origin leads from each of them;
+        // - at a covariant position nothing here: PositionValue answers every covariant position, this region's too (PublishedEnd: the meet of the
+        //   sources above it, SourcesAbove, each weakest case's, with NoOneEnd's limit), so a covariant position has one reader (rs-reader C1);
+        // - at a position no occurrence reads (Unused) the meet of every source in every case;
         // - at a contravariant or invariant one an Origin is published only where it is right in every case that has the position, where it must outlive
         //   the region: the meet of the sources present in each (PositionCases.Common) and of the region itself, which no source's Origin replaces
         //   ("never replaced by `static`": AdmissibleSources puts the fixed Origin in its place, so Owned fails and nothing else is asked); at an
         //   invariant one, sources that give another Origin in some case alone are the located limit, as PositionValue's Differs.
-        // Null for any other region, and at any other position without a source, which read the candidate.
+        // Null for any other region, at a covariant position, and at any other position without a source, which read the candidate.
         internal BoundOrigin? StandingRead(BoundOrigin origin, RegionPosition position)
         {
             if (!binding.Stands(origin, body) && !binding.CovariantWithNoCandidate(origin) &&
                 (binding.LastInTurn(origin, BorrowPattern.All, body) is not ({ } region, { } candidate) || !binding.EachStands(candidate, body) || !binding.ReadsLowers(region, BorrowPattern.All)))
+            {
+                return null;
+            }
+
+            if (position.At == OriginVariance.Covariant)
             {
                 return null;
             }
