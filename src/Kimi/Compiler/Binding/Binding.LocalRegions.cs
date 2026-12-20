@@ -156,6 +156,10 @@ public sealed partial class Binding
     private readonly Dictionary<BoundOrigin, BoundOrigin?> argumentOrigins = new(ReferenceEqualityComparer.Instance); // ArgumentOrigin's answers for the running root
     private readonly Dictionary<(BoundOrigin, OriginVariance, BorrowPattern, bool), (BoundOrigin? Value, bool Exact, bool Differs)> positionReads = new();
 
+    // SourcesAbove's reading of each region entry for the running root by the walk's borrows, null while it is read (PLAN G2722): cleared with
+    // positionReads, as what stands above a region holds ArgumentOrigin's answers, which are the root's.
+    private readonly Dictionary<(RegionEntry, BorrowPattern), RegionEntry[]?> sourcesAbove = new();
+
     // PositionValue's Read: the weakest cases, each with its value once read; one range per Read, read by index and removed, as valueAtoms' ranges are; reused.
     private readonly List<(BorrowPattern Case, BoundOrigin? Value)> positionCases = new();
 
@@ -1189,7 +1193,7 @@ public sealed partial class Binding
         var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
         try
         {
-            this.SourcesAbove(region, borrows, body, entries);
+            this.SourcesAbove(new(region, BorrowPattern.None), borrows, body, entries);
             return (this.EveryEntry(CollectionsMarshal.AsSpan(entries)[start..]), false);
         }
         finally
@@ -1237,7 +1241,7 @@ public sealed partial class Binding
         {
             var image = new SourcesImage(this, borrows, body);
             value = this.MeetImage(value, ref image, out _);
-            this.SourcesAbove(region, borrows, body, entries);
+            this.SourcesAbove(new(region, BorrowPattern.None), borrows, body, entries);
             for (var i = start; i < entries.Count; i++)
             {
                 if (!this.ProvesOriginOutlives(entries[i].Origin, value, region.Binder!, this.formingBody, borrows | entries[i].Condition))
@@ -1258,7 +1262,8 @@ public sealed partial class Binding
     // region that is it in turn, at a contravariant or an invariant position, a captured value's included: what each such position publishes
     // (PositionValue), at its whole occurrences and inside each meet, met, as an argument has to outlive that alone, whatever the region's value in
     // another case; null with none, also where the position is the located limit. Collected for the root at its first question (argumentOrigins); the
-    // position reads made meanwhile are dropped, as they read what stands above a region (SourcesAbove) before every argument is known.
+    // position reads and the finished readings of SourcesAbove made meanwhile are dropped, as they read what stands above a region before every
+    // argument is known.
     private BoundOrigin? ArgumentOrigin(BoundOrigin region, ExecutableBody body)
     {
         if (this.publishedType is { } root)
@@ -1294,6 +1299,14 @@ public sealed partial class Binding
             finally
             {
                 this.positionReads.Clear();
+                foreach (var (key, read) in this.sourcesAbove)
+                {
+                    if (read is not null) // a walk still open keeps its mark
+                    {
+                        this.sourcesAbove.Remove(key);
+                    }
+                }
+
                 this.ReturnRegionScratch(scratch);
             }
 
@@ -1384,11 +1397,21 @@ public sealed partial class Binding
     // No candidate is due to a walk that starts at a raw anchor: a shared raw Borrow "gives the published Origin no bound and is not judged against it"
     // (15.8.2), so it reads the bounds that lead there as recorded, until PLAN G2168 ends the walk at the anchor.
     // Beside either stands what a region publishes where the Closure takes an argument (ArgumentOrigin): an argument that outlives that comes out below
-    // it, and no bound of the body says so. Each region is read once per joined Condition.
-    private void SourcesAbove(BoundOrigin region, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
+    // it, and no bound of the body says so. `from` is the region with the Condition it is reached under. Each region is read once per root, `borrows` and
+    // joined Condition (sourcesAbove): a walk that does not start at a raw anchor takes the reading of each region on its way whole, as that region's own
+    // walk is the rest of its walk, and reads in its place only one being read, so relations that lead back to a region end (the Front's review B1: a
+    // chain of n regions read n times each was cubic).
+    private void SourcesAbove(RegionEntry from, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
+        if (this.sourcesAbove.TryGetValue((from, borrows), out var known) && known is not null)
+        {
+            into.AddRange(known);
+            return;
+        }
+
+        this.sourcesAbove[(from, borrows)] = null;
         var start = into.Count;
-        into.Add(new(region, BorrowPattern.None));
+        into.Add(from);
         var scratch = this.RentRegionScratch();
         try
         {
@@ -1396,7 +1419,7 @@ public sealed partial class Binding
             for (var i = start; i < into.Count; i++)
             {
                 var entry = into[i];
-                var from = into.Count;
+                var at = into.Count;
                 if (entry.Origin.Kind == OriginKind.Intersection)
                 {
                     into[i] = default;
@@ -1413,13 +1436,29 @@ public sealed partial class Binding
                         continue;
                     }
 
+                    if (from.Origin.Kind != OriginKind.Anchor && entry.Origin.Kind == OriginKind.Inference && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open is null))
+                    {
+                        this.SourcesAbove(entry, borrows, body, into); // its Conditions joined, its ends read
+                        var fresh = at; // each once, as a region met twice on the way is read once
+                        for (var k = at; k < into.Count; k++)
+                        {
+                            if (read.Add(into[k]))
+                            {
+                                into[fresh++] = into[k];
+                            }
+                        }
+
+                        into.RemoveRange(fresh, into.Count - fresh);
+                        continue;
+                    }
+
                     var cases = CaseSet(borrows | entry.Condition, BorrowPattern.None);
                     if (this.ArgumentOrigin(entry.Origin, body) is { } taken && !this.EachStands(taken, body))
                     {
                         into.Add(new(taken, BorrowPattern.None));
                     }
 
-                    if (region.Kind != OriginKind.Anchor && this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body))
+                    if (from.Origin.Kind != OriginKind.Anchor && this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body))
                     {
                         into.Add(new(value, BorrowPattern.None));
                     }
@@ -1428,7 +1467,7 @@ public sealed partial class Binding
                         this.BoundAtoms(entry.Origin, this.RegionBody(entry.Origin), into);
                     }
 
-                    for (var k = from; k < into.Count; k++)
+                    for (var k = at; k < into.Count; k++)
                     {
                         into[k] = new(into[k].Origin, into[k].Condition | entry.Condition);
                     }
@@ -1440,6 +1479,7 @@ public sealed partial class Binding
             }
 
             DropReplaced(into, start);
+            this.sourcesAbove[(from, borrows)] = CollectionsMarshal.AsSpan(into)[start..].ToArray();
         }
         finally
         {
@@ -1486,7 +1526,7 @@ public sealed partial class Binding
             // A lower row (false) is one above already: ValueIn read it as its `every`.
             if (!this.SourcesAreValue(origin) && this.StandsIn(origin, cases.Fixed, body)) // a call's region: its row asks this (Request)
             {
-                this.SourcesAbove(origin, cases.Fixed, body, entries);
+                this.SourcesAbove(new(origin, BorrowPattern.None), cases.Fixed, body, entries);
             }
             else if (!this.EntriesInTurn(origin, cases.Fixed, body, entries))
             {
@@ -1613,7 +1653,7 @@ public sealed partial class Binding
         var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
         try
         {
-            this.SourcesAbove(region, borrows, body, entries);
+            this.SourcesAbove(new(region, BorrowPattern.None), borrows, body, entries);
             return this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], borrows) is { } meet && !this.EachStands(meet, body) ? meet : null;
         }
         finally
