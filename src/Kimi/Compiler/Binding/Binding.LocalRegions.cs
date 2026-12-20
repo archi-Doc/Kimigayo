@@ -977,6 +977,20 @@ public sealed partial class Binding
         return true;
     }
 
+    // Whether an entry of `entries` is `region` or a meet naming it.
+    private static bool Names(ReadOnlySpan<RegionEntry> entries, BoundOrigin region)
+    {
+        foreach (var entry in entries)
+        {
+            if (ReferenceEquals(entry.Origin, region) || entry.Origin.Operands.Contains(region))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Contract C (PLAN G949 S1-1, s11-design 4.1): a row of the layer's part is frozen (FrozenRegion, FreezeLocalRegions; a program row
     // never is), so a new parent or solution on it, which the region graph's two mutations would write, is the internal-invariant form.
     // An identical re-record writes nothing and is not refused.
@@ -3387,8 +3401,9 @@ public sealed partial class Binding
             }
         }
 
-        var published = entries.GetRange(start, entries.Count - start).ToArray();
-        entries.RemoveRange(start, entries.Count - start);
+        // The range stays until the end: a nested reader appends after it and removes its own, so the span reads it as it stands.
+        var end = entries.Count;
+        ReadOnlySpan<RegionEntry> published = CollectionsMarshal.AsSpan(entries)[start..];
         if (this.ValueReaches(region, this.EveryEntry(published)!))
         {
             record.Publish(published);
@@ -3428,6 +3443,7 @@ public sealed partial class Binding
             this.RecordRegionBound(entry.Origin, region, evidence, entry.Condition, this.formingBody, false);
         }
 
+        entries.RemoveRange(start, end - start);
         return record;
     }
 
@@ -3551,10 +3567,12 @@ public sealed partial class Binding
         this.PublishRegionValue(region, value, region.Binder!);
         for (var i = 0; i < row.BelowCount; i++)
         {
-            if (this.Region(row.Below(i).Origin) is { Published.IsEmpty: false } equal && equal.Published.ToArray() is var entries && entries.Any(x => ReferenceEquals(x.Origin, region) || x.Origin.Operands.Contains(region)))
+            if (this.Region(row.Below(i).Origin) is { Published.IsEmpty: false } equal && Names(equal.Published, region))
             {
-                var kept = (equal.Equality, equal.Merged);
-                this.PublishRegionValue(row.Below(i).Origin, entries, region.Binder!);
+                var (kept, entries, start) = ((equal.Equality, equal.Merged), this.valueAtoms, this.valueAtoms.Count);
+                entries.AddRange(equal.Published); // a copy: the publication below rewrites the row's own entries
+                this.PublishRegionValue(row.Below(i).Origin, CollectionsMarshal.AsSpan(entries)[start..], region.Binder!);
+                entries.RemoveRange(start, entries.Count - start);
                 (equal.Equality, equal.Merged) = kept;
             }
         }

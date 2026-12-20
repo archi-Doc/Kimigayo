@@ -29,6 +29,10 @@ public sealed partial class Binding
     // are kept apart from declared Origin contracts, which are completed before bodies bind; entries are reused across binds.
     private readonly InitializerOriginRows initializerOrigins;
 
+    // ResolveInitializerOrigins' omitted Origins that are regions of the local where a bound stands in some cases alone, each with its region,
+    // one range per resolve (read by index and removed, as runs nest); reused.
+    private readonly List<(BoundOrigin Pending, BoundOrigin Region)> casedOrigins = new();
+
     // One bound of an Origin a local's initializer omits (SPEC 15.4.4), met with its earlier bounds that take part (CandidateMeet).
     private void MeetInitializerBound(OriginDeclaration pending, BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
     {
@@ -78,7 +82,7 @@ public sealed partial class Binding
             }
         }
 
-        var cased = new List<(BoundOrigin Pending, BoundOrigin Region)>();
+        var (cased, first) = (this.casedOrigins, this.casedOrigins.Count);
         for (var i = this.obligations.Count - 1; i >= 0; i--)
         {
             var obligation = this.obligations[i];
@@ -132,8 +136,9 @@ public sealed partial class Binding
         }
 
         var start = this.pendingCloses.Count;
-        foreach (var (pending, region) in cased)
+        for (var c = first; c < cased.Count; c++)
         {
+            var (pending, region) = cased[c];
             this.HandOmittedBounds(declaration, pending, region, IsWithin(pending.Binder!, local.InitializerKoto!));
             if (IsWithin(pending.Binder!, local.InitializerKoto!) && !IsMutableDeclaration(local))
             {
@@ -141,6 +146,7 @@ public sealed partial class Binding
             }
         }
 
+        cased.RemoveRange(first, cased.Count - first);
         if (this.pendingCloses.Count > start)
         {
             this.ClosePending(start);
