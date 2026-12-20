@@ -140,9 +140,15 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: the meet of a variable's upper bounds read so far, `candidate`, and one more whole bound `bound`, for a variable formed at
     // `former` in the body being bound: one that takes no part is left out beside one that does. The order of the bounds does not matter: the
-    // candidate read so far takes no part exactly where none of its bounds does.
-    private BoundOrigin CandidateMeet(BoundOrigin candidate, BoundOrigin bound, Koto former)
+    // candidate read so far takes no part exactly where none of its bounds does. A variable that no declaration forms (`former` none: a contract
+    // comparison's, 15.3.7) is none that the exclusion names, so every bound stays, a region without a candidate as that region.
+    private BoundOrigin CandidateMeet(BoundOrigin candidate, BoundOrigin bound, Koto? former)
     {
+        if (former is null)
+        {
+            return this.Meet(candidate, bound);
+        }
+
         var (first, second) = (this.TakesNoPart(candidate, former, this.formingBody), this.TakesNoPart(bound, former, this.formingBody));
         return first == second ? this.Meet(candidate, bound) : first ? bound : candidate;
     }
