@@ -1370,8 +1370,9 @@ public sealed partial class Binding
     // candidate, as a bound that is another variable is that variable, "whose own candidate is read in turn", and each bound above it is checked against
     // that where it is recorded; but not one whose candidate stands (StandsIn), as what stands above that never enters the region. A `let` region with a
     // candidate is that candidate (15.6.5), a raw anchor is an end beside what leads to it, and a pending slot is none, as the chain read has them.
-    // No candidate is due to a walk that starts at a raw anchor: a shared raw Borrow "gives the published Origin no bound and is not judged against it"
-    // (15.8.2), so it reads the bounds that lead there as recorded, until PLAN G2168 ends the walk at the anchor.
+    // No candidate is due above a raw anchor, wherever the walk starts: a shared raw Borrow "gives the published Origin no bound and is not judged against
+    // it" (15.8.2) and a later bound on it "constrains it but takes no part in its candidate" (15.6.5), so what stands above an anchor is the anchor's own
+    // walk, the bounds that lead there as recorded (round 3: the walk that meets it on the way reads it so too), until PLAN G2168 ends the walk at the anchor.
     // Beside either stands what a region publishes where the Closure takes an argument (ArgumentOrigin): an argument that outlives that comes out below
     // it, and no bound of the body says so. `from` is the region with the Condition it is reached under. Each region is read once per root, `borrows` and
     // joined Condition (sourcesAbove): a walk that does not start at a raw anchor takes the reading of each region on its way whole, as that region's own
@@ -1412,7 +1413,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    if (from.Origin.Kind != OriginKind.Anchor && entry.Origin.Kind == OriginKind.Inference && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open is null))
+                    if (from.Origin.Kind != OriginKind.Anchor && entry.Origin.Kind is OriginKind.Inference or OriginKind.Anchor && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open is null))
                     {
                         this.SourcesAbove(entry, borrows, body, into); // its Conditions joined, its ends read
                         var fresh = at; // each once, as a region met twice on the way is read once
