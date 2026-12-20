@@ -1226,18 +1226,15 @@ public sealed partial class Binding
     // one, each judged from its own premises: every source of a call's open region (LocalRegionSources) or upper entry of a region
     // variable's row (CandidateEntries) absent there, read in turn (EntriesInTurn), is proven, in the case where it appears, to outlive
     // `value`, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does). Null where
-    // such an entry, or `value` beside one, is a pending or resting atom (Unresolved), or a region read in turn reads its lower bounds,
-    // which PositionValue reads as dev's reading. A lower row's own value is one in every such case already (ValueIn reads its
-    // `every`); a published value is one entry. The solver is pure (PLAN G74), so the entries read stay as they are.
+    // such an entry, or `value` beside one, is a pending or resting atom (Unresolved), or a region read in turn has lower bounds and no
+    // candidate, which PositionValue reads as dev's reading. The solver is pure (PLAN G74), so the entries read stay as they are.
     private bool? OneValueAbove(BoundOrigin origin, BorrowPattern borrows, BoundOrigin value, ExecutableBody body)
     {
         var entries = this.valueAtoms;
         var start = entries.Count;
         try
         {
-            // A lower row (false) is one above already: ValueIn read it as its `every`.
-            var read = this.EntriesInTurn(origin, borrows, body, entries);
-            return read is not true ? (read is null ? null : true) : this.AbsentAbove(entries, start, borrows, value, origin.Binder!);
+            return this.EntriesInTurn(origin, borrows, body, entries) ? this.AbsentAbove(entries, start, borrows, value, origin.Binder!) : null;
         }
         finally
         {
@@ -1277,22 +1274,15 @@ public sealed partial class Binding
     // is read once per joined Condition (`read`: two paths to one region append its entries once, so a ladder of diamonds costs its
     // regions, not its paths; UpperEntries names no member of a region's own outlives variable). A `let` region fixed with no candidate is
     // a leaf, never read in turn (FixedWithNoCandidate: RegionValue gives it none; PLAN G2191). The meets and regions it read are then
-    // removed, so the range holds leaves only, in their order (OneValueAbove's AbsentAbove, AboveCases). False where `origin`'s row reads its lower bounds.
-    // A region read in turn that reads them in that case alone gives its value there, which it outlives in each larger case, as its one
-    // entry; null where it has none, or reads them in every case (PLAN G1801 (4)).
-    private bool? EntriesInTurn(BoundOrigin origin, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
+    // removed, so the range holds leaves only, in their order (OneValueAbove's AbsentAbove, AboveCases). A region that reads its lower bounds in
+    // that case, `origin` included, gives its value there, which it outlives in each larger case, as its one entry; false where it has none.
+    private bool EntriesInTurn(BoundOrigin origin, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
-        var start = into.Count;
-        if (!this.ReadEntries(origin, BorrowPattern.None, borrows, into))
-        {
-            return false;
-        }
-
-        var scratch = this.RentRegionScratch();
+        var (start, scratch) = (into.Count, this.RentRegionScratch());
+        into.Add(new(origin, BorrowPattern.None));
         try
         {
             var read = scratch.Reads; // the regions read in turn by joined Condition
-            read.Add(new(origin, BorrowPattern.None));
             for (var i = start; i < into.Count; i++)
             {
                 var entry = into[i];
@@ -1309,9 +1299,9 @@ public sealed partial class Binding
                     if (read.Add(entry) && !this.ReadEntries(entry.Origin, entry.Condition, borrows, into))
                     {
                         into.RemoveRange(from, into.Count - from);
-                        if (!this.VariableOf(entry.Origin).Uppers || this.Table.At(entry.Origin, CaseSet(borrows | entry.Condition, BorrowPattern.None)) is not { } floor)
+                        if (this.Table.At(entry.Origin, CaseSet(borrows | entry.Condition, BorrowPattern.None)) is not { } floor)
                         {
-                            return null;
+                            return false;
                         }
 
                         into.Add(new(floor, entry.Condition));
@@ -1349,7 +1339,7 @@ public sealed partial class Binding
         var (entries, first) = (this.valueAtoms, this.valueAtoms.Count);
         try
         {
-            if (this.EntriesInTurn(origin, borrows, body, entries) is not true)
+            if (this.ReadsLowers(origin, borrows) || !this.EntriesInTurn(origin, borrows, body, entries))
             {
                 return false;
             }
