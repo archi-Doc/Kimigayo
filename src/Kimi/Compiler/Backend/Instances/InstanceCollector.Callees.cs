@@ -63,7 +63,7 @@ internal sealed partial class InstanceCollector
             return this.Implementation(program, item, subject, symbol, this.types.SubstOfItem(callable));
         }
 
-        return this.types.Witness(callable) is { } target && this.Formed(target.Cause, item, subject, subject)
+        return this.types.Witness(this.types.AtStatic(callable)) is { } target && this.Formed(target.Cause, item, subject, subject)
             ? this.Called(program, item, subject, symbol, target) : -1;
     }
 

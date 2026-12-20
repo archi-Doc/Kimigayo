@@ -66,10 +66,14 @@
 // reads TyCtxt.Apply, the same substitution outside a formation, for code generation and a Type whose cause its site already read (Rest's
 // operand and environment, Agrees' signature under a witness's substitution whose Self the call's composition made, Bodyless's intrinsic
 // row's Type argument, a part of the Item Type its site made).
-// Instance (SPEC 8.3.3): every Type and substitution the collector reads is at static Origins (TyCtxt.AtStatic), a body's own before a
-// representative applies, so every instance and representative is, and what selects by Origins (a Contract reference, a projection's path)
-// selects as the use did. A condition that stays Unknown on one (a witness's, a slot's premise) holds: the definition's check or the use
-// proved it, over regions no instance knows (Binding.InstanceProof).
+// Instance (SPEC 8.3.3): a Type that takes a form, at static; every key at static. A body's Type that takes a form (BoundType.TakesForm:
+// an abstract part or a nested definition's Type, whose selection reads Origins) is read at static Origins (TyCtxt.AtStatic) before a
+// representative applies, and every key's representative (a body's substitution, a type-driven key's Type) and every selection's input (a
+// witness's callable, a synthesized requirement's Self) is at static, so what selects by Origins (a Contract reference, a projection's path)
+// selects as the use did. Any other Type differs from its instance in Origins alone, so In and TypeOf read it as written: imaging it as well
+// missed AtStatic's memo N(N+1)/2 times for a body of N locals that share no parts (a borrow chain: each `let` local's omitted Origins are
+// its own inferred regions, SPEC 15.6.5). A condition that stays Unknown on one (a witness's, a slot's premise) holds: the definition's
+// check or the use proved it, over regions no instance knows (Binding.InstanceProof).
 // Admission (K 4.6, X19): a new key is admitted once; its representative is the first composed substitution or Type (KD3). A request of a
 // definition generic in its context whose substitution does not carry the instance it instantiates in
 // (CarriesInstance, the instance of its chain, TyCtxt.Chain, DECISIONS R7-M153: a Closure no instance closed, in its own identity: a
@@ -210,14 +214,15 @@ internal sealed partial class InstanceCollector
     }
 
     /// <summary>Gets a Type of an item's body in the item's instance (S2-S4 X2), the one instance rule of the collector's edges and layout
-    /// obligations and of code generation (R5 C0b1): the Type at static Origins, under the representative for an item that is not closed
+    /// obligations and of code generation (R5 C0b1): the Type, at static Origins where it takes a form (BoundType.TakesForm; another differs
+    /// from its instance in Origins alone), under the representative for an item that is not closed
     /// (TyCtxt.Apply; a site reads its cause, In); none for none.</summary>
     /// <param name="item">The item.</param>
     /// <param name="type">A Type of its body; none for a local of no Type (a slot Binding failed, PLAN G1073), which a body of a rejected
     /// program alone has, so code generation, which runs on an accepted one, never meets it.</param>
     /// <returns>The Type in the instance, or null where the substitution does not form it or it has no Type.</returns>
     internal BoundType? TypeOf(int item, BoundType? type)
-        => type is null ? null : this.types.AtStatic(type) is var closed && this.Set.Items[item].Representative is { } representative ? this.types.Apply(closed, representative).Type : closed;
+        => type is null ? null : (type.TakesForm ? this.types.AtStatic(type) : type) is var closed && this.Set.Items[item].Representative is { } representative ? this.types.Apply(closed, representative).Type : closed;
 
     /// <summary>Gets a length of an item's body in the item's instance (SPEC 4.4.1: a Length constant's value), TypeOf's rule for a length:
     /// the length itself for a closed item, else its instance under the representative (TyCtxt.InstanceLength).</summary>
@@ -330,7 +335,7 @@ internal sealed partial class InstanceCollector
             return null;
         }
 
-        var closed = this.types.AtStatic(type);
+        var closed = type.TakesForm ? this.types.AtStatic(type) : type;
         if (this.Set.Items[item].Representative is not { } representative)
         {
             return closed;

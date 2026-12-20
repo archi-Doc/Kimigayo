@@ -92,7 +92,7 @@ internal sealed partial class InstanceCollector
     private int Runs(MirProgram program, int item, SourceRef subject, BindingSymbol requirement, BoundType self)
     {
         var contract = TyCtxt.Contract(requirement);
-        var target = this.types.Witness(requirement, contract, this.types.Synthesized(requirement, self, contract.Type!), null);
+        var target = this.types.Witness(requirement, contract, this.types.Synthesized(requirement, this.types.AtStatic(self), contract.Type!), null);
         return this.Formed(target.Cause, item, subject, subject) ? this.Called(program, item, subject, requirement, target) : -1;
     }
 

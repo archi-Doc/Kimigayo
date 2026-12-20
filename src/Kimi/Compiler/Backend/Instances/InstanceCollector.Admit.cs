@@ -77,11 +77,13 @@ internal sealed partial class InstanceCollector
     }
 
     // The item of a callee body requested at a site of an item's body (its located subject), admitted once per key (KD1): keyed by its
-    // definition and, when it instantiates, its erased substitution, represented by the substitution at static Origins (KD3). A definition whose
-    // substitution does not carry the instance it instantiates in (CarriesInstance) is a capability gap, and a new key's instance needs its
-    // local Types (Instantiable); one past a limit is GenerationResourceLimit_Kd; a representative that leaves its body open is a broken
-    // contract. A target with a finding is refused without a record after the checks that read only the request (Requested): what reads its
-    // body rests on the finding (DECISIONS R5-M183). -1 when refused.
+    // definition and, when it instantiates, its erased substitution, represented by the substitution at static Origins (KD3: a Type that
+    // takes a form, at static; every key at static; In and TypeOf image no other Type, which missed AtStatic's memo N(N+1)/2 times for a
+    // body of N locals that share no parts, InstanceCollector's Instance rule). A definition whose substitution does not carry the
+    // instance it instantiates in (CarriesInstance) is a capability gap, and a new key's instance needs its local Types (Instantiable); one
+    // past a limit is GenerationResourceLimit_Kd; a representative that leaves its body open is a broken contract. A target with a finding
+    // is refused without a record after the checks that read only the request (Requested): what reads its body rests on the finding
+    // (DECISIONS R5-M183). -1 when refused.
     private int Admit(int parent, SourceRef site, MirBody target, Subst? subst)
     {
         var set = this.Set;
@@ -122,7 +124,7 @@ internal sealed partial class InstanceCollector
 
     // K 4.3, 4.8: the item of a type-driven key (its kind, a property witness's Field and a shim's variant) requested at a site, admitted
     // once per erased Type (the key's own when preset: a comparison item's node Type, DECISIONS R5-M166) whose layout verdict is Ok, a DropGlue's with its collection elements' (X34; a failure is the Type's record, or
-    // derived), and represented by the first unerased Type that requests it, which is closed (an open one is a broken contract,
+    // derived), and represented by the first unerased Type that requests it, at static Origins (KD3), which is closed (an open one is a broken contract,
     // InternalInvariant_Kd), and by that request's substitution, a shim's: its admitting call's, whose formation the call's edge read
     // (Formed), so TypeOf gives the shim's signature in its instance (DECISIONS R5-M126); null for another kind. A Type higher than the
     // height cap is, like a Layout limit, a use of its erased Type over a limit in the requesting declaration (MirReport.Limit, R5-M171),
@@ -169,7 +171,7 @@ internal sealed partial class InstanceCollector
         this.Work++;
         return set.Add(new()
         {
-            Key = key, Representative = representative, RepresentativeType = type, BodyOrdinal = -1, Parent = parent, Growth = growth, Site = site,
+            Key = key, Representative = representative, RepresentativeType = this.types.AtStatic(type), BodyOrdinal = -1, Parent = parent, Growth = growth, Site = site,
         });
     }
 
