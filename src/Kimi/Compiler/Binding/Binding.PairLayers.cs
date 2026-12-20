@@ -210,7 +210,7 @@ public sealed partial class Binding
 
         if (projection is not null || (!fixedPattern.NamesOpenSlot && this.ReceiverTarget(target, referent, scope)))
         {
-            adapted = this.BorrowType(pattern.Semantics, projection ?? target, this.PairOrigin(source, actual, admitted));
+            adapted = this.BorrowType(pattern.Semantics, projection ?? target, this.BorrowRegion(new(source, IsExclusive(pattern.Semantics)), this.PairOrigin(source, actual, admitted)));
             kind = projection is null ? ArgumentOperationKind.Borrow : ArgumentOperationKind.BaseBorrow;
         }
         else
@@ -251,7 +251,7 @@ public sealed partial class Binding
         }
 
         this.implicitPairFollows[node] = admitted;
-        return this.BorrowType(exclusive ? SemanticsKind.Uniq : SemanticsKind.Ref, target, this.PairOrigin(node, type, admitted));
+        return this.BorrowType(exclusive ? SemanticsKind.Uniq : SemanticsKind.Ref, target, this.BorrowRegion(new(node, exclusive), this.PairOrigin(node, type, admitted)));
     }
 
     // SPEC 13.5.5: the Type below every further qualifying pair layer of a pair target. The outer layer's Origin bounds the
@@ -269,8 +269,8 @@ public sealed partial class Binding
 
     // The dependency of a reference through a pair layer at a Place (PairSlot): the operand Place, or the slot met with the borrows
     // on the operand's path.
-    private BoundOrigin PairOrigin(Koto node, BoundType? pair, SemanticsMask admitted)
-        => this.PairSlot(pair, admitted, out var met) is not { } slot ? this.PlaceOrigin(node) : met ? this.PathReborrowOrigin(node, slot)! : slot;
+    private PlaceReach PairOrigin(Koto node, BoundType? pair, SemanticsMask admitted)
+        => this.PairSlot(pair, admitted, out var met) is not { } slot ? this.PlaceOrigin(node) : met ? this.PathReborrowOrigin(node, slot)!.Value : new(slot, ReachRow.Borrowed);
 
     // SPEC 13.5.5, 15.5, 15.6.3: the one case split of a reference's dependency through a pair layer. It depends on the Place reached
     // when owner is admitted (Borrow; null here) and otherwise keeps the dependencies of the stored reference, like a Reborrow: the

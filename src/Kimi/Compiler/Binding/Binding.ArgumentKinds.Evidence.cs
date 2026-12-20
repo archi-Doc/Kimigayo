@@ -666,7 +666,7 @@ public sealed partial class Binding
             }
 
             var binding = this.Binding;
-            var place = binding.PlaceOrigin(part);
+            var place = binding.BorrowRegion(new(part, false), binding.PlaceOrigin(part));
             binding.MatchInputOrigin(origin, place, this.Binder, this.Origins, this.Inputs);
             this.Binding.AddInputBound(this.BeginInference(), origin, place);
         }

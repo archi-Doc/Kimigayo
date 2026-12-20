@@ -38,7 +38,7 @@ public sealed partial class Binding
     // a literal's (FitLiteral) or an aggregate's or a value join's (FitComposite), which the selected call's fit relates to its
     // parameter (JudgeCallFit) and HIR publishes as the Borrow.
     private BoundType TemporaryBorrow(Koto part, BoundType temporary)
-        => this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [temporary], origin: this.PlaceOrigin(part));
+        => this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [temporary], origin: this.BorrowRegion(new(part, false), this.PlaceOrigin(part)));
 
     // SPEC 10.2 row 2: the Type U of the owner temporary that a value at `type` is, U at `ref/U` where U is no borrow value
     // (ExpectedTypeOf); null at any other Type. A literal's own value at its position (PartContribution) is this temporary.
