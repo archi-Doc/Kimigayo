@@ -31746,6 +31746,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Equality with a `var` region (O-725 (a)).** A `let` variable with a present bound both ways with a `var` region of its body is that region (`VarEqual`, `LetCandidate`; `FixedRegion` for `origin w.s == z.s`, which joins the two variables' rows as two clauses do): its other bounds are that region's bounds (`HandBounds`; ringlet-leak2-i), so its rows enter the joined row and the walk follows its targets. A region its declaration makes equal to a `var` region stays inferred.
     `HandBounds` is the rule for every published value that names a region of the body: the bounds recorded on the slot's region before are bounds of the value, so an invariant `let` slot whose value is a `var` region keeps its initializer's bound to itself no longer (G2038).
   - **Amended by RS-F3 c3 (G2128; Q-1228, D-1876):** an equality between two slots of a local that the declaration has not fixed (`SubstituteOriginEqualities` substitutes neither) is recorded at the fix as both relations (`FixDeclaredRegions`' `OpenSlot`, `let` and `var` alike), so the two are one variable (SPEC 15.3.6); an equality with no slot at an end, or with a region the declaration has fixed already (a slot `FixedRegion` fixed, whose value carries it, or a `let` initializer's slot with no candidate), keeps no row there (A5 judges the clause). Before, the `let` forms were rejected, at the clause (cyc-eq-v) or at the return (cyc-eq-pl-v), and a pair layer over both slots accepted an I (cyc-eq-pl-i, G2128). The `var` forms move no cell: a `var` slot is no candidate fixed at its declaration, and A5 already judges the clause row with the uses' bounds (cyc-eq-var2-v accepted, cyc-eq-tuple-var-i rejected; M's ruling 59).
+  - **Amended by R7-M507 (RS-7f c1b-1):** an equality that two open slots of one local derive from its clauses and the conditions its declared Types publish, taken together, is recorded as a written one too (`CloseEqualities`), so it is no own relation (SPEC 15.3.6).
   - **`LetValue`.** The value is read at `common`; a slot with a value in some cases alone has no candidate where its positions are the same in every case, else the located limit.
   - **The walk (c2b; `Binding.LocalRegions.Chains.cs`, which opens with the contract).**
     - **`CloseChains`** closes each strongly connected set of `VisitChains` (Tarjan over the relations present in the case between inner nodes) as one set of ends: each Origin fixed in the body, finite there or a meet, and a region fixed at its call, with the length of the shortest path to it; those of each set reached.
@@ -33933,6 +33934,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     clauses, the constructor's own relations and its inputs' published clauses); a local declaration (`SubstituteOriginEqualities`: its
     attached relations and the clauses of the Types its own pending slots stand in, `PendingOriginSlot.Use`). A declared Type in a nested
     signature's input fixes nothing (its slots are not the local's own: `Context.Owner`); a borrow layer's relation is never a clause.
+  - **Amended by R7-M507 (RS-7f c1b-1):** a second closure over the same clauses, `CloseEqualities`, beside `CloseStatics` in one pass, finds the open slots that lead to each other both ways; "one closure decides it" stays about `static`, from one start. The clauses are read once per Type use, no longer once per slot of it.
   - **The clause, published (SPEC 23.1).** Each end keeps the clause that put it above `static`; the call publishes it with its own
     record, the call region's `LocalRegion.StaticClause` (`RecordOpenings` for the callee's variables, `JoinOwnerBounds` for a
     construction's slot), which outlives the rented solve (PLAN G1078, D-971 stand), and `CallFitRow` relates it as the fit's `FixedBy`
@@ -35517,6 +35519,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **"That other"** (the owner's O-1009 (M)) is in each case the variable in whose candidate the bound would otherwise stand, never one chosen by declaration order (O-818): `CaseTaking` keeps the member that each whole bound is recorded on. An end that a region read by its lower bounds leads to has no such member yet (PLAN G2714).
   - **A lower meet each operand of which stands** (`EachStands`; the owner's O-1008 (a)) is asked of the exclusion whole (`TakesNoPart`). It is left out only where no operand leads, through inner nodes, to a fixed or finite Origin or to another meet that stays (`LeadsOn`): no chain passes through a meet, so what its operands lead to would be no bound at all (`lk7-q-i`, a native leak without it). It stays too where an operand leads down to a `let` region without a candidate that the variable does not leave out, one declared before it, which "gives itself as a choice" (b7ab080ac; `k-owner/spec-read-1220/p/{t3-early2,t3-half}-i`).
   - **The candidate** (`OwnEnds`, `HasCandidate`): an operand without a candidate gives what its chains reach, whatever its own row. `UpperEnd`, the half of that test that asks no reading cycle, is read by `ReadingCycle` too, so the partition follows the meets that such an operand gives and no read ends in itself.
+  - **Amended by R7-M507 (RS-7f c1b-1):** `UpperEnd`, `EndAbove` and the partition's store of their ends go: whether an operand has a candidate is `HasCandidateBy` over its rows alone, which asks no reading cycle and no partition, and its answers are kept by the graph's version. No read ends in itself still (the walk is a least fixed point), and a region at no position in a case is no operand there (`AtNoPosition`).
   - **Two walks stay:** the candidate's asks whether a region takes part, so it calls the exclusion; the exclusion needs yes or no, not the product of the choices. `NodeOf` is the one table of what a met node is, for both, and twins hold them to one answer (`LocalRegionInferenceTest.LowerMeets`).
   - **Needs R7-M486:** the walk leaves out more bounds of a case variable, and only `CaseTaking` checks them (`lk-orm-i`, `lk-and-i` read freed storage without it).
   - **Cost:** linear in the rows met per member list, case and "that other"; n members that are one variable in one case only cost n^2 at most.
@@ -36759,6 +36762,71 @@ edges; the call-region reading (FixedAtCall) stays.
     taken again.
   - **Rejected:** AddressSanitizer (a C runtime), lifetime markers with a pass (changes O2's input), a MIR statement (every body and dump), a second allocator text (a
     copy), a public option (O-807 (b), possible later).
+
+- **R7-M507 Whether a region has a candidate is asked of its ordinary bounds alone, and its own relations then join that side; a contract comparison's variable is no declaration's (RegionSolution RS-7f c1b-1; PLAN G2483 narrows)**
+  (Front, with the Middle's rulings, 2026-12-20; Q-1402, D-2033; the owner's O-984 (A), O-1021 (A); Major, an acceptance mover both ways, no valid program lost by SPEC
+  label; `artifacts/units/rs-7/c1b-r4/`: design.md, m-ruling.md, review/review.md, review/review-r3.md, review/review-r6.md, atk-b/result.md, ready/price.md)
+  SPEC 15.3.6, 15.3.7, 15.4.4, 15.6.5, 15.8.2, 8.15.2. Amends R7-M303, R7-M406, R7-M487; keeps R7-M305.
+  - **Rule.** 15.3.6: "Whether a variable has a candidate in a Semantics case, and from its upper or its lower bounds, and whether it is excluded as a bound, is
+    determined without own relations"; "Own relations then join the candidate's bounds of the same side". An own relation is a row of the well-formedness of the
+    local's Type, or of a condition that a declared Type in it publishes, one end of which holds a slot region of that local that no equality fixes; a clause
+    attached to the local is none. Before, an own relation stood on the region row as any other bound, so each reader formed a candidate from it alone.
+  - **The mark.** `RegionBound.Own`, `RegionEntry.Own`; one writer, `RecordLocalRegionBound` (`OwnRelation`, `OwnEnd`), which reads the row itself, not the
+    evidence's place; each recorder passes it on (`HandBounds`, `RecordOpening`, `RecordAfterClose`) as a required argument. An ordinary entry serves wherever an
+    own one does, never the other way (`MergeEntry`).
+  - **One question, `HasCandidateBy(region, side, case)`** (`Binding.LocalRegions.Exclusion.cs`), for both sides, the exclusion and every former of a variable:
+    an asker of the exclusion's one walk (`ReachWalk`), which skips own relations for all its askers. A region that stands counts where the exclusion keeps it as
+    a bound of the variable it is met at; the exclusion is asked after the walk, never inside it.
+  - **One read of the upper bounds, `TakenBounds`:** every ordinary one, and each own one from the least cases on where the question holds, kept per row while the
+    answers stand (`LocalRegion.Taken`); never an own one of a contravariant region, whose upper bound "only checks the candidate's fit". Readers that take every
+    bound, with the reason: `HandBounds` and the recorders (they copy rows), `RawValue` and `ValueReaches` (they skip own ones themselves), `LeadsUp`,
+    `RowBinders` and the local-place premises (more is safe), `MayCarryRegion` (its side by the ordinary ones).
+  - **Without a candidate a variable reads no bound** (`CaseAtoms`, by `HasUpperCandidate`; `CandidateCases`): neither an own bound, which joins "the candidate's
+    bounds" alone, nor a region without a candidate that an ordinary bound names. Members that ordinary relations connect are "solved as one", so one member's
+    candidate serves the case variable. An own bound is taken only beside a candidate that stands in the case with every borrow (`CandidateLasts`). An own
+    relation is an edge of a ring where each of its two regions has a candidate by its own row, an invariant one by either (`OwnEdge`): "such a cycle merges no
+    variable without a candidate with another". So a Closure has no premise on such a region (15.6.5).
+  - **The lower side** is asked of every case variable (`CaseStrongest`; the Middle, 12-20 05:31); a slot's lower bounds pass the exclusion as its upper ones do
+    (`CaseTaking`, `LeaveOut`); the chains' readers ask it of the region's own row where their walk met an own relation (`HasCandidateByRow`, `LowersExist`). A
+    region that a call fixed is read by its sources there too, as `FloorEnd` reads it.
+  - **An invariant variable's side.** `VisitOutlives` marks an invariant variable as reading its upper bounds in every case (`always`) only where they also give
+    it a candidate (`HasUpperCandidate(region, BorrowPattern.None)`, CaseAtoms' answer): "an invariant one ... uses its upper bounds for the covariant candidate,
+    else its lower bounds". It asks the least case alone: in a larger case the exclusion may leave out the bound that gave the candidate; at worst lower bounds
+    are withheld there, so a valid program is lost, never an invalid one opened.
+  - **A call's region that slots share** (R7-M305 kept): a call's region, or a meet of them, that a slot outside the case variable has as an ordinary bound too
+    stays a bound in the case read (`SharedBound`; "equal and solved as one"); one bounding a single slot is still dropped. `PublishRegionValue` reads the slots
+    over a bound through the same `SlotsBelow`, and `OrdinaryBound` answers for both whether a bound is an ordinary recorded one, so R7-M305's value form (a later
+    slot's value is the earlier slot's region) holds. The two state "the slots over it" differently (any slot outside the variable; an earlier slot of the same
+    binder fixed with no candidate): they agree because only slots of the declaration that made the call record a call's region among their Parents.
+  - **A contract comparison's variable is no declaration's.** 15.3.6's exclusion names "a variable of that declaration, the local's or one that its initializer
+    or Subject forms", and its region rule holds "outside a contract comparison made there"; a comparison's per-call variable (15.3.7) is none of them, so its
+    candidate is formed from its bounds as recorded, a body region without a candidate staying that region. `SolveOriginInferenceInSession` publishes `former`,
+    the node that forms its variables: the call's use, none in a comparison (`InComparison(inference.Comparison)`, the test that already picks `CloseStatics`'
+    range); its four `CandidateMeet` sites read it, and `CandidateMeet` takes the plain meet for none. Its other callers (a local's forming replacements, a
+    construction, a join's covariant meet) are no comparison and pass their node. So in CallableOriginForwardingTest's cal2_n, F's per-call input x keeps the
+    holder's t beside a: x = (t and a), and `t outlives (t and a)` holds by the law.
+    - **Reading.** Every contract comparison counts as no declaration's, a conversion that an initializer makes included, though "one that its initializer ...
+      forms" could be read to include it. No program on which the two readings differ is known (in the initializer forms written out, the other bound fails the
+      fit by itself); reopen it only with one.
+  - **A derived equality** of two open slots of one local, by its clauses and its declared Types' conditions taken together, is recorded as a written one
+    (`CloseEqualities`, beside `CloseStatics`, one pass), so it is no own relation.
+  - **Published (15.8.2).** A covariant `var` region without a candidate by its ordinary bounds is published, as a `let` one is, as the meet of its sources
+    (`StandingRead`'s first test, `CovariantWithNoCandidate`). A region with own lower bounds alone has no candidate (`HasLowerEnds`).
+  - **No allocation on a warm rebind.** The readers ask through one scratch range per reader (`leastCases`, read by index, each run removing its own range) and by
+    value (`ICaseAnswer`), and hold spans over rows that their walks never write (the component's walks only read rows); `row.Taken` is a new list per fill.
+  - **The owner's O-984 (A).** Three forms dev accepted are errors by the rule (a region over a written layer of its own local alone, read as that layer's
+    Origin); ten test rows change for it: `AStaticUpperBoundIsARegionsCandidate` var, let, uniq, closure, captured, nested; `ALetRegionIsFixedWhereItsTwoEndsAgree`
+    q3c-v, q3c2-own-v (refused), q3c2-i, q3c2-v (accepted, the located limit before). The ways out are in STATUS.
+  - **Rejected.** The question inside `LeaveOut` (the case variable is formed from its answer); own bounds dropped from the row (r2-chain-q-i loses its record);
+    every case under `EveryBorrow` (2^n questions for n binders in scope); the closure counted as `CandidateSteps` (its clauses are no region's rows); a walk of
+    its own for the asked region with `always` removed (it answers PLAN G2749's family but throws `InternalInvariant` in MirBorrowsTest and loses three records of
+    ann-var-i); a `CodeBlockKoto` former read as "no earlier declaration" in `TakesNoPart` (a syntax test in the exclusion for one consumer).
+  - **Moves (Q13; `ready/price.md`).** No valid program that dev accepts is refused by its SPEC label; none that dev refuses and is invalid is accepted. Gained:
+    valid programs dev refuses, O-941 (A)'s 87 among them (G2483). Closed: invalid ones dev accepts, `mb-var-z-i` (O-1021 (A)) and `conlet-var-i` (O-1014 (b)) among
+    them. Named `-v` and invalid by the letter, refused: the landing notice of `price.md` with ways out. Records: CallOriginRelationTest's cn-var2-i moves from
+    `Unsupported_Kd` to `UnprovenOriginRelation_Kd` at w, its `let` twin's record (an invalid program's located limit becomes its Language record); open-named-call
+    likewise.
+  - **Open:** PLAN G2483 (a call's region over its own result layer alone), G2478, G2749, G2750, G2751, G2814, G2815.
 
 ## Tatara (adopted 2026-11-19)
 
