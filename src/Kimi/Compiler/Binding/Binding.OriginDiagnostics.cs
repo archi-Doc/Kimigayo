@@ -110,6 +110,8 @@ public sealed partial class Binding
                 return new("omitted", declaration.ToString()); // SPEC 8.1.1, 23.1: the outer Origin `o` of a pair binder.
             case OriginKind.Parameter:
                 return new("expression", origin.Binder is DeclarationContainerKoto && !typeLevel ? "self." + origin.Name : origin.Name);
+            case OriginKind.ConstraintSet when FixedByResult(origin):
+                return new("closure", origin.Name); // SPEC 15.8.2: as the call result atom, an Origin of a Closure's inferred result.
             case OriginKind.ConstraintSet:
                 return new("expression", SetSlotName(origin)); // SPEC 15.3.4: the set's slot as written, `m.at`.
             case OriginKind.Inference when SubjectOf(origin) is { } subject:
@@ -130,7 +132,7 @@ public sealed partial class Binding
                 return new("expression", "self"); // SPEC 5.7: `during self`.
             case OriginKind.Projection when origin.Binder is FunctionKoto { IsAnonymous: true } &&
                 (origin.Slot == CallResultSlot || (origin.Slot == ClosureValueSlot && value is null)): // ρ, unless a Borrow supplies it.
-                return new("closure", origin.Slot == CallResultSlot ? "call result" : "call receiver");
+                return new("closure", origin.Slot == CallResultSlot ? CallResultName : "call receiver");
             case OriginKind.Projection or OriginKind.Anchor:
                 // The Borrow that supplies it by its text, explicit or an implicit Borrow's argument; without one, the Place: a local or a
                 // parameter by name, a constructor's or destructor's receiver (and its helper borrow) as self, and a temporary by its text.

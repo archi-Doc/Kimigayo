@@ -621,6 +621,9 @@ public sealed partial class Binding
 
         internal IsKoto? Clause { get; set; }
 
+        // Whether the comparison is the located limit (ComparedRegionLimit), recorded as Unsupported_Kd, never as an unproven Constraint.
+        internal bool OnLimit => this.Failure.Kind == ComparisonFailureKind.Limit;
+
         // The epoch of the innermost open frame it is read in (design-r2 Amendment 5).
         internal long Epoch { get; set; }
     }
@@ -643,12 +646,16 @@ public sealed partial class Binding
         // clause at the highest rank among its cases' facts (CheckCaseConstraints; G944).
         internal int Order { get; init; }
 
-        // R > L > U > E, the conjunction's order (CombineProof, DECISIONS BU-22, R7-M286): an Error clause decides a list only beside
-        // Proven ones; a Proven clause has none.
+        // Whether its comparison is the located limit (CallableUnknown.OnLimit), which explains a list only where no other clause is Unknown
+        // on its own (SPEC 8.3.3 Limits; for the cause channel's limits that order is PLAN G1930).
+        internal bool Compared { get; init; }
+
+        // R > L > U > E, the conjunction's order (CombineProof, DECISIONS BU-22, R7-M286), a comparison's limit the last of the U: an Error
+        // clause decides a list only beside Proven ones; a Proven clause has none.
         internal int Rank => this.Outcome switch
         {
-            ConstraintProof.Refuted => 4,
-            ConstraintProof.Unknown => this.Limit ? 3 : 2,
+            ConstraintProof.Refuted => 5,
+            ConstraintProof.Unknown => this.Limit ? 4 : this.Compared ? 2 : 3,
             ConstraintProof.Error => 1,
             _ => 0,
         };

@@ -127,52 +127,6 @@ public sealed partial class Binding
 
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
-    // As CollectDeclaredRelations does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a
-    // variable, also a result-only one; an input's relation shortens only Origins that the call already solves (OriginInference.WellFormed);
-    // both in the Semantics cases `condition` that require them. A relation over an Origin that this inference does not solve is no bound,
-    // and one the call's input premises carry in the same cases is read once, as theirs (OriginInference.CarriesInput; SPEC 15.6.4 step 3).
-    // An own end (CallBound) is the call's: known, never discovered, and substituted only where it names one of the call's slot variables.
-    private static void BoundOrigins(OriginInference inference, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound, bool result, BorrowPattern condition = default)
-    {
-        var (longer, shorter) = (bound.Longer, bound.Shorter);
-        if (HeldAlone(longer, shorter) || (!bound.LongerOwn && !KnownToInference(inference, longer, result)) ||
-            (!bound.ShorterOwn && !KnownToInference(inference, shorter, result)))
-        {
-            return;
-        }
-
-        if (inference.CarriesInput(longer, shorter, condition))
-        {
-            return;
-        }
-
-        var longerVariable = !bound.LongerOwn || inference.NamesSlotVariable(longer);
-        if (!result)
-        {
-            // An owned atom is a fixed Origin of the use (DECISIONS R7-M422): its input premise in some cases is no case limit of a call
-            // region; the selected call's row judges it in its cases (RequireInputPremises).
-            if (condition.IsNone || !HoldsOwnedAtom(longer))
-            {
-                inference.WellFormed.Add((longer, shorter, longerVariable, condition));
-                inference.Conditional |= !condition.IsNone;
-            }
-
-            return;
-        }
-
-        if (!bound.LongerOwn)
-        {
-            inference.Discover(longer, 0);
-        }
-
-        if (!bound.ShorterOwn)
-        {
-            inference.Discover(shorter, 0);
-        }
-
-        inference.Add(longer, shorter, longerVariable, !bound.ShorterOwn || inference.NamesSlotVariable(shorter), condition);
-    }
-
     // SPEC 15.6.5, 15.6.4 step 3 (RS-6h c3): a result premise bounds the call's solve only in its cases stated in the call's terms, which
     // the walk under the call's binding (`frame`) gives. The callee's own walk states a Condition and a Type parameter's owned atom in the
     // callee's terms, so there neither a conditional premise nor one over an atom bounds the solve, and the selected call's obligation
@@ -195,6 +149,54 @@ public sealed partial class Binding
         return origin.Operands.Count != 0 || origin is { Kind: OriginKind.Input, IsRigid: false, Binder: FunctionTypeKoto };
     }
 
+    // As CollectDeclaredRelations does for a declared relation, a result premise's relation is a bound, and a signature Origin becomes a
+    // variable, also a result-only one; an input's relation shortens only Origins that the call already solves (OriginInference.WellFormed);
+    // both in the Semantics cases `condition` that require them. A relation over an Origin that this inference does not solve is no bound,
+    // and one the call's input premises carry in the same cases is read once, as theirs (OriginInference.CarriesInput; SPEC 15.6.4 step 3).
+    // An own end (CallBound) is the call's: known, never discovered, and substituted only where it names one of the call's slot variables.
+    private void BoundOrigins(OriginInference inference, (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) bound, bool result, BorrowPattern condition = default)
+    {
+        var (longer, shorter) = (bound.Longer, bound.Shorter);
+        if (HeldAlone(longer, shorter) || (!bound.LongerOwn && !KnownToInference(inference, longer, result)) ||
+            (!bound.ShorterOwn && !KnownToInference(inference, shorter, result)))
+        {
+            return;
+        }
+
+        if (inference.CarriesInput(longer, shorter, condition))
+        {
+            return;
+        }
+
+        var longerVariable = !bound.LongerOwn || inference.NamesSlotVariable(longer) || this.AtomNamesVariable(inference, longer);
+        if (!result)
+        {
+            // An owned atom is a fixed Origin of the use (DECISIONS R7-M422): its input premise in some cases is no case limit of a call
+            // region; the selected call's row judges it in its cases (RequireInputPremises).
+            if (condition.IsNone || !HoldsOwnedAtom(longer))
+            {
+                inference.WellFormed.Add((longer, shorter, longerVariable, condition));
+                inference.Conditional |= !condition.IsNone;
+            }
+
+            return;
+        }
+
+        if (!bound.LongerOwn)
+        {
+            inference.Discover(longer, 0);
+        }
+
+        this.DiscoverAtom(inference, longer);
+
+        if (!bound.ShorterOwn)
+        {
+            inference.Discover(shorter, 0);
+        }
+
+        inference.Add(longer, shorter, longerVariable, !bound.ShorterOwn || inference.NamesSlotVariable(shorter), condition);
+    }
+
     // SPEC 15.6.4 step 3, 15.3.6 (PLAN G2130, G2105): a premise as a call's solve bounds it. A pattern end (Longer, Outer: the callee's
     // terms) is the call's through `owner`, a member's declaring occurrence (AtCall); an own end, read inside a slot's solution (Value,
     // Substituted: no pattern end), is the call's own Origin, which in recursion is the same object as the callee's; inside a bound
@@ -210,6 +212,48 @@ public sealed partial class Binding
     private BoundOrigin AtCall(BoundOrigin end, BoundType? owner)
         => owner?.Symbol is not { } container ? end
             : this.SubstituteStoredOrigin(end, container.Declaration, (BoundOrigin[])owner.OriginArguments, types: (BoundType[])owner.Components);
+
+    // SPEC 8.2.3, 15.6.4 (PLAN G2414): whether an atom's projection names a variable of the solve, itself or as a meet's operand.
+    private bool AtomNamesVariable(OriginInference inference, BoundOrigin origin)
+    {
+        if (origin.Projection is { } projection)
+        {
+            foreach (var node in this.SummaryOf(projection).Nodes)
+            {
+                if (inference.NamesVariable(node))
+                {
+                    return true;
+                }
+            }
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (this.AtomNamesVariable(inference, origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The variables that an atom names, itself or as a meet's operand, as the solve's own (OriginInference.Discover).
+    private void DiscoverAtom(OriginInference inference, BoundOrigin origin)
+    {
+        if (origin.Projection is { } projection)
+        {
+            foreach (var node in this.SummaryOf(projection).Nodes)
+            {
+                inference.Discover(node, 0);
+            }
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            this.DiscoverAtom(inference, origin.Operands[i]);
+        }
+    }
 
     // SPEC 15.6.4 steps 1-4: a call's fresh Origins satisfy what its callee's result needs to be well formed, its layers' premises and its
     // Types' clauses, where a solution does, so a result over body-local borrows is bounded by every Origin it holds. Otherwise the call is
@@ -269,7 +313,7 @@ public sealed partial class Binding
             if (BoundsCallSolve(premise, frame))
             {
                 var bound = this.CallBound(premise, declaringType);
-                BoundOrigins(inference, bound, result: premise.Rule != OriginPremiseRule.Evidence, premise.Condition); // A conformance's condition shortens, as an input's, and never fails the solve.
+                this.BoundOrigins(inference, bound, result: premise.Rule != OriginPremiseRule.Evidence, premise.Condition); // A conformance's condition shortens, as an input's, and never fails the solve.
                 AddPremiseClause(inference, premise, bound);
             }
         }
@@ -285,7 +329,7 @@ public sealed partial class Binding
         foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, null, WellFormedSubject.Bounds, CalleeDefinition(function), inference.Use, inference.Comparison))
         {
             var (longer, longerOwn, shorter, shorterOwn) = this.CallBound(premise, declaringType);
-            var ends = (longer, shorter, !longerOwn || inference.NamesSlotVariable(longer), !shorterOwn || inference.NamesSlotVariable(shorter));
+            var ends = (longer, shorter, !longerOwn || inference.NamesSlotVariable(longer) || this.AtomNamesVariable(inference, longer), !shorterOwn || inference.NamesSlotVariable(shorter));
             var index = BoundsCallSolve(premise, frame) && !inference.CarriesInput(longer, shorter, premise.Condition) ? inference.IndexOf(ends) : -1;
             while (index >= 0 && inference.Bounds[index].Condition != premise.Condition)
             {
@@ -543,11 +587,11 @@ public sealed partial class Binding
                 throw new InvalidOperationException("A clause over a slot's skeleton relates only its own Type's Origins (InternalInvariant).");
             }
 
-            BoundOrigins(inference, bound, result: false, premise.Condition);
+            this.BoundOrigins(inference, bound, result: false, premise.Condition);
             AddPremiseClause(inference, premise, bound);
             if (premise.Equality)
             {
-                BoundOrigins(inference, (bound.Shorter, bound.ShorterOwn, bound.Longer, bound.LongerOwn), result: false, premise.Condition);
+                this.BoundOrigins(inference, (bound.Shorter, bound.ShorterOwn, bound.Longer, bound.LongerOwn), result: false, premise.Condition);
             }
         }
 
@@ -658,7 +702,7 @@ public sealed partial class Binding
     private bool HeldByValue(BoundOrigin longer, BoundOrigin shorter, Koto owner, Koto value)
     {
         var (read, end) = (Read(longer), Read(shorter));
-        return FixedIn(end, this.formingBody) ? !Own(read) : this.EndsAtAnchor(shorter, value) || (FixedIn(read, this.formingBody) && !Own(end)) || (BodyLocalIn(end, this.formingBody) && !HasAnchor(end));
+        return FixedIn(end, this.formingBody) ? !Own(read) : this.EndsAtAnchor(shorter, value) || (FixedIn(read, this.formingBody) && !Own(end)) || BodyLocalIn(end, this.formingBody);
 
         bool Own(BoundOrigin origin) => SlotRegion(origin) && ReferenceEquals(origin.Binder, owner);
 

@@ -148,6 +148,33 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     public void AVarRingThroughContravariantSlotsGrowsLinearly()
         => this.AssertLinearChain([16, 32, 64, 128], static n => VarRing(n, 0, 1));
 
+    // SPEC 15.3.6, 15.4.4, 15.6.1 (the owner's O-799 (P); PLAN G2188): a `let` slot that waits for its body's end, in five forms of size n,
+    // each valid: one waiting slot over a `var` chain of n, n slots each over its own `var`, one slot over a `var` ring of n, n equality
+    // comparisons over one waiting slot (each is decided at the close by one find of its other direction, ComparedRowHolds), and a chain
+    // of n slots, each equal to the one before and bounding a further slot (each reads the waiting slot in one step, WaitingValue). Each
+    // region is published once (CloseMembers), and the steps and region reads grow linearly (n = 16 to 128, asserted).
+    [Theory]
+    [InlineData("chain")]
+    [InlineData("own")]
+    [InlineData("ring")]
+    [InlineData("compared")]
+    [InlineData("equal")]
+    public void AWaitingCloseGrowsLinearly(string form)
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(Waiting(form, n));
+            return (metrics.CandidateSteps, metrics.RegionReads, metrics.CloseMembers, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"{form}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        foreach (var work in new[] { rows.Select(static x => x.CandidateSteps).ToArray(), rows.Select(static x => x.RegionReads).ToArray(), rows.Select(static x => x.CloseMembers).ToArray() })
+        {
+            Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
+        }
+    }
+
     // RS-0b3 (RegionSolution's baseline: the `var` ring at b = 1; DECISIONS R7-M222, PLAN G1584; SPEC 15.2.3, 15.3.6, 8.15.2): the ring
     // above under b = 0 or 1 `owner or ref` binders, Owned judged over z1 alone or over every slot z1 .. z{n-1}. Each size is valid: in
     // each borrow pattern the ring is one outlives variable whose candidate is `static`. A slot's read reads the slots after it in turn.
@@ -165,6 +192,21 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var rows = sizes.Select(n => Measured(VarRing(n, binders, every ? n - 1 : 1))).ToArray();
         output.WriteLine($"var ring b {binders}, {(every ? "every slot" : "z1")}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
         AssertGrows(rows, factor);
+    }
+
+    // SPEC 15.3.6 (PLAN G2420): a ring of n `var` regions v_i, one variable, each over its own later `let` region h_i.s without a candidate,
+    // which reaches only w.s, one more without a candidate, and x: each h_i.s is left out of the ring's candidate z and checked against it,
+    // x -> w.s -> h_i.s -> z, which `origin x outlives z` proves, so each size is valid. A5 asks the check at every member (ReadsShorter); the
+    // first ask in a case reads the ring once and answers every member (RegionTable's leftRows), so the exclusion's walks (CandidateSteps)
+    // grow linearly with n = 16 to 128 (asserted; every counter and the time are printed). Asked member by member, each ask read the whole
+    // ring: quadratic (G2420's p1, `artifacts/units/g2420/design/scale/`: n = 1,600 took 80 s against dev's 7 s).
+    [Fact]
+    public void ARingsLeftOutBoundsAreCheckedOncePerCase()
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(static n => Measured(LeftOutRing(n))).ToArray();
+        output.WriteLine($"left-out ring, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps);
     }
 
     // RS-4b R1 (SPEC 15.3.6's reading-cycle sentence, 15.6.5's choices; design §6's ring row): a ring of n `var` regions joined by meet
@@ -207,6 +249,119 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             Assert.True(rows[i].Requests <= 6 * m * (c + 2) && rows[i].Insertions <= 5 * Math.Pow(c, m) * relations, text);
             Assert.InRange(rows[i].Ms, 0, 10_000);
         }
+    }
+
+    // PLAN G2458 (SPEC 15.3.6: "a meet once for each choice of its operands"): where the ends of a meet's operands are meets that are read on,
+    // the work follows the ends that remain, not the orders they are reached in. `ladder`: x.s over n regions, each over two meets of the
+    // next, over a or b, so 2^n paths lead to the two ends a and b of each rung: each rung is read over those below it, so the steps are
+    // quadratic in n and the requests linear. `ends`: two operands on x.s's cycle, each over n meets, so n^2 ends remain. Each size is valid;
+    // the time is printed.
+    [Theory]
+    [InlineData("ladder", new[] { 8, 16, 32, 64 })]
+    [InlineData("ends", new[] { 1, 2, 4 })]
+    public void AMeetOfMeetsIsReadByTheEndsThatRemain(string form, int[] sizes)
+    {
+        var rows = sizes.Select(n => Measured(form == "ladder" ? MeetLadder(n) : MeetEnds(n))).ToArray();
+        output.WriteLine($"meet {form}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.True(form == "ladder" ? MirBorrowsTest.Grows([.. rows.Select(static x => x.Requests)], 2.5) : rows[^1].Requests <= 5 * rows[^2].Requests, string.Join(' ', rows));
+        Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.CandidateSteps)], 4.5), string.Join(' ', rows));
+    }
+
+    // PLAN G2458 (SPEC 15.3.6, 15.6.5): AMeetRingIsReadThroughOnePartitionPerCase's ring, each r_i.s outliving a `let` region v_i.s without a
+    // candidate (which outlives h_i, which outlives t): v_i.s is r_i.s's candidate, so a choice of each meet that names r_i.s. (h_j and t) is t (SPEC
+    // 15.2.2), in which each (v_j.s and t) lies, so a region keeps three bounds, and each such candidate is read once (StandingCandidate): the steps
+    // and the requests are linear in n. Each size is valid; the largest is timed, the less of two runs.
+    [Fact]
+    public void ARegionThatStandsOnAMeetRingIsReadOncePerRegion()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(static n => Measured(StandingRing(n))).ToArray();
+        var last = Measured(StandingRing(sizes[^1]));
+        var text = $"ring of regions that stand, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}";
+        output.WriteLine(text);
+        AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps, static x => x.Requests);
+        Assert.True(Math.Min(rows[^1].Ms, last.Ms) <= 10_000, text);
+    }
+
+    // PLAN G2458 (SPEC 15.3.6; design-k0k3 section 8's fan): x.s over z and n `let` regions without a candidate, each over the first of n `var`
+    // regions in a chain that every one's way shares and that reaches nothing: none takes part in x.s's candidate, and the exclusion follows
+    // the chain once for all of them (LeadsToOrigin's exclusionOpen), so the steps are linear in n. Where the first is over each `let` region and
+    // each is over a meet with the next (`meets`), the last without a choice, none gives one (ReachWalk; SPEC 15.6.5), and the candidate reads a
+    // choice per meet, each over the cycle partition while the body is being bound: at most quadratic. Each size is valid (x.s = z; labels: `units/g2199/review-final/labels.md` fan-v-sN).
+    [Theory]
+    [InlineData(false, 2.5)]
+    [InlineData(true, 4.1)]
+    public void LetEndsWithNoCandidateAreReadOnce(bool meets, double factor)
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(n => Measured(LetEndsOverAChain(n, meets))).ToArray();
+        output.WriteLine($"let ends over one chain, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, factor, static x => x.CandidateSteps);
+    }
+
+    // PLAN G2199 (SPEC 15.6.5: "a meet with an operand that has no choice gives none"): n `var` regions xa_i.s, each over z and over a meet with va0.s,
+    // which lies under a chain of n variables that names no end: each asker reads the chain while the body is being bound, where no table keeps it,
+    // each region of it once (UpperEnd's answer, kept with the partition), so the steps are at most quadratic in n. Each size is valid (xa_i.s = z).
+    [Fact]
+    public void AnOperandWithoutACandidateIsReadOncePerAsker()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(static n => Measured(AskersOfOneOperand(n))).ToArray();
+        output.WriteLine($"askers of one operand under a chain, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 4.1, static x => x.CandidateSteps);
+    }
+
+    // PLAN G2199 (SPEC 15.3.6: "without passing that other", in each case the case variable that the bound is recorded on): n `var` regions that are one
+    // variable where s is a borrow and n where it is an owner, each under a `let` region without a candidate that leads on into one chain of n
+    // that reaches nothing: the chain is followed once where they are one and once for each where they are apart, as each passes another "that
+    // other", so the steps are at most quadratic in n. Each size is valid (a0.s = z).
+    [Fact]
+    public void ABoundIsFollowedOncePerCaseVariableItIsRecordedOn()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(static n => Measured(BoundsOfASplitVariable(n))).ToArray();
+        output.WriteLine($"bounds of a split variable, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 4.1, static x => x.CandidateSteps);
+    }
+
+    // PLAN G2199 U4 (SPEC 15.3.6: "at each variable reached, only the bounds of the variable's own row"): x.s over u.s and z, u0.s over t1.s over ..
+    // over tn.s over u.s and a1, each t_i.s an invariant `var` region: from u.s each is read by its upper bounds, as its cycle has one that
+    // names none of it (Bounded), up to u0.s, which reaches nothing. Bounded reads the regions above each t_i.s, once per cycle and case, so
+    // the steps are at most n^2 / 2 (design section 3's named bound). Each size is valid (x.s = z); the time is printed.
+    [Fact]
+    public void AnInvariantChainIsReadUpwardOncePerRegion()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(static n => Measured(InvariantChain(n))).ToArray();
+        output.WriteLine($"invariant chain, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 4.1, static x => x.CandidateSteps);
+    }
+
+    // PLAN G2199 U3 (SPEC 15.3.6: "the body's Proven relations ... also prove the one they lead from to outlive the other"): x.s over u.s and
+    // y, u.s over q0.s over ... over q(n-1).s over z, each q_i.s a `var` region (an inner node), `z outlives y`; a comparison reads the way down
+    // from its longer end once per request (AddBodyRelations), each inner node once: the steps and the requests are linear in n. Each size is
+    // valid (x.s = u.s); the time is printed.
+    [Fact]
+    public void ABodysRelationsAreReadOnceAlongTheirWay()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var rows = sizes.Select(static n => Measured(BodyWay(n))).ToArray();
+        output.WriteLine($"body way, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps, static x => x.Requests);
+    }
+
+    // PLAN G2458 (the owner's O-940 (A); SPEC 15.3.6): n `var` copies of a raw Borrow, or of a fixed one in a body that has a raw one: each
+    // copy reads its source's answer, so the steps are linear in n.
+    [Theory]
+    [InlineData("(*p)@ref")]
+    [InlineData("y")]
+    public void ACopyOfARawBorrowReadsItsSourcesAnswer(string source)
+    {
+        int[] sizes = [25, 50, 100, 200];
+        var rows = sizes.Select(n => Measured($"func f(y: ref/i32, p: raw/i32) -> i32\n    unsafe\n        let r = (*p)@ref\n        var v0 = {source}\n" +
+            string.Concat(Enumerable.Range(1, n).Select(static i => $"        var v{i} = v{i - 1}\n")) + "    return 0\npublic func main() => ()\n")).ToArray();
+        output.WriteLine($"copies of {source}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps);
     }
 
     // PLAN G1904 (RS-F1a; SPEC 15.3.6, 8.15.2): q3-v's cycle as a ring of n `var` regions, r_i over r_{i-1} and w's layer closing
@@ -685,23 +840,25 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // case (C{x}, contravariant) and, where s_i is ref, is outlived by q_i (Option<s_i/T_i during x.r>, covariant), and d carries x1 and
     // returns at t0 what is during x.r. Each size is valid: where every s_i is owner x.r reads its lower bound e.r; where some s_i is ref it
     // is invariant with an upper bound present, so its value is the meet of the q_i present; e.r outlives t0 and each q_i outlives e.r, so
-    // each case's value outlives t0. The request of the case with no borrow is neither exact (e.r does not outlive a meet of q_i) nor
-    // dominated (the meet of every q_i outlives no smaller meet), so ChainCandidate compares each case's end with the others' (its `every`
-    // search, up to 4^u comparisons; Dominates stops at the first case it fails). With the region table the search runs once per
-    // (region, case): the candidate steps and the proof requests grow at most 2-fold per bit and the strongest-end solves not at all
-    // (u = 1 to 6, asserted; every counter and the time are printed). RS-3 c1 tightened the steps and requests from its parent's 2.5-fold.
-    // RS-6a's per-case lower ceiling removes the search.
+    // each case's value outlives t0. The request of the case with no borrow is not exact (e.r does not outlive a meet of q_i), so it has no other
+    // end, and no case's end is compared with another case's (RS-6a c3-3 removed that search, which added a comparison per case). The proof requests
+    // are one per case beside a part linear in u, 2^u + 4u + 7, the candidate steps stay at dev's count and from u = 2 on grow at most 2-fold plus
+    // one per bit, and the strongest-end solves do not grow (u = 1 to 6, asserted; every counter and the time are printed).
     [Fact]
-    public void ALowerFloorNeitherExactNorDominatedSearchesTheCases()
+    public void ALowerFloorThatIsNotExactComparesEachCaseOnce()
     {
         var rows = Enumerable.Range(1, 6).Select(static u => Measured(EveryFloor(u))).ToArray();
         output.WriteLine($"lower floor (every) u 1 to 6: {string.Join(' ', rows)}");
 
-        // Each class's oracle Close fills Floor(x.r, B) once at its own B (RS-6b c2a, the class key; owner O-775): at most 2^u - 1 steps over the
-        // base's 2-fold-per-bit search, so the steps grow at most 2-fold plus one per bit; the classes are capped by the view limit (64).
-        Assert.All(rows.Zip(rows.Skip(1)), x => Assert.True(
-            x.Second.CandidateSteps <= (2 * x.First.CandidateSteps) + 1 && x.Second.Requests <= 2 * x.First.Requests && x.Second.CaseSolves <= x.First.CaseSolves,
-            string.Join(' ', rows)));
+        // The owner's O-790 (A): each size is capped at dev's count, 4 * 2^u + u(u + 1) / 2, and the ratio is read from u = 2 on. The steps are
+        // 4 * (2^u - 1) over the members of the case variables (CaseAtoms), 1 + 2 + ... + u where x1's declaration publishes its u slots' values,
+        // each compared with the slots of that declaration before it (PublishRegionValue: the u-part), and 3 in the chain walk and BoundAtoms;
+        // dev has one more, the read of the body's oracle gate that PLAN G2678 removes.
+        int[] cap = [9, 19, 38, 74, 143, 277];
+        Assert.All(rows.Index(), x => Assert.True(
+            x.Item.CandidateSteps <= cap[x.Index] && x.Item.Requests <= (2 << x.Index) + (4 * (x.Index + 1)) + 7, string.Join(' ', rows)));
+        Assert.All(rows.Zip(rows.Skip(1)), x => Assert.True(x.Second.CaseSolves <= x.First.CaseSolves, string.Join(' ', rows)));
+        Assert.All(rows.Skip(1).Zip(rows.Skip(2)), x => Assert.True(x.Second.CandidateSteps <= (2 * x.First.CandidateSteps) + 1, string.Join(' ', rows)));
     }
 
     // SPEC 15.3.6, 15.6.5 (PLAN G1667): n `var` regions under one pair binder, each a Callback's contravariant slot bounded below by the
@@ -1103,8 +1260,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.2.3 (PLAN G2264, its design section 8): a chain of n nested projections `P.(C<ref/i32 during y>).N` ... `.N` below a layer, in
-    // an input, in the result, in a `var` whose omitted layer Origin is a region, whose row is replaced by its parts' rows level by level
-    // (RetainParts), and at a call whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct
+    // an input, in the result, in a `var` whose omitted layer Origin is a region, whose row keeps the atom whole (PLAN G2422), and at a call
+    // whose pattern names the chain's subject, whose bounds ask it part by part. One atom per distinct
     // projection (OwnedOrigin's one atom per abstract Type, O-757 C1: the projection atoms interned at the program's binders), beside a
     // constant of the callee's own (8, 16, 32); the well-formed parts the same at every size, as a projection is its atom alone and no
     // level's parts are asked (O-757 C1; one per level before); and the rows the same at every size (a level's parts are rows already
@@ -1525,7 +1682,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append("    return chain(").AppendJoin(", ", Enumerable.Range(1, m).Select(static j => $".Some(w{j}), p")).Append(")\n").ToString();
     }
 
-    // ALowerFloorNeitherExactNorDominatedSearchesTheCases' program at u binders.
+    // ALowerFloorThatIsNotExactComparesEachCaseOnce's program at u binders.
     private static string EveryFloor(int u)
     {
         var binders = Enumerable.Range(0, u);
@@ -1780,6 +1937,37 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return Called(source, indent, depth);
+    }
+
+    // AWaitingCloseGrowsLinearly's program of `form` at size n: p == y outlives w, q == p.
+    private static string Waiting(string form, int n)
+    {
+        var source = new StringBuilder("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+            "func f(p: ref/i32, y: ref/i32, w: ref/i32, q: ref/i32) -> i32\n    origin p outlives y\n    origin y outlives p\n    origin y outlives w\n    origin q outlives p\n    origin p outlives q\n");
+        for (var i = 0; i < (form is "compared" or "equal" ? 1 : n); i++)
+        {
+            source.Append($"    var c{i} = y\n");
+        }
+
+        for (var i = 0; i < (form == "own" ? n : 1); i++)
+        {
+            source.Append($"    let g{i}: Option<C{{x{i}}}> = .None\n        origin x{i}.s outlives c{(form == "chain" ? n - 1 : i)}\n        origin x{i}.s outlives p\n");
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            source.Append(form switch
+            {
+                "chain" => i == 0 ? string.Empty : $"    c{i} = c{i - 1}\n",
+                "own" => $"    c{i} = y\n    let d{i} = func [g{i}@move] (z: ref/i32 during x{i}.s) -> ref/i32 during w => z\n",
+                "ring" => $"    c{i} = c{(i + 1) % n}\n",
+                "compared" => $"    let d{i} = func [] (z: uniq/(ref/i32 during x0.s)) -> i32 => 0\n    let k{i}: (uniq/(ref/i32 during q)) -> i32 = d{i}@move\n",
+                _ => $"    let h{i}: Option<D{{v{i}}}> = .None\n        origin v{i}.s == {(i == 0 ? "x0" : $"v{i - 1}")}.s\n    let k{i}: Option<C{{t{i}}}> = .None\n        origin t{i}.s outlives v{i}.s\n",
+            });
+        }
+
+        return source.Append("    return 0\npublic func main() => ()\n").ToString();
     }
 
     private static OriginProofMetrics CarriedMetrics(string source) => CarriedMetrics(Carried(source));
@@ -2145,6 +2333,42 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(CultureInfo.InvariantCulture, $"        return b{n}\n    return 0\npublic func main() => ()\n").ToString();
     }
 
+    // AMeetOfMeetsIsReadByTheEndsThatRemain's ladder: r0 over n rungs, each two meets of the next, the last over a and on r0's cycle.
+    private static string MeetLadder(int n)
+    {
+        var (regions, rows) = (new StringBuilder(), new StringBuilder("    let x0: Option<ref/(ref/i32 during r0.s) during z> = .None\n    let x1: Option<ref/(ref/i32 during r0.s) during (r1.s and y)> = .None\n"));
+        for (var i = 0; i <= n; i++)
+        {
+            regions.Append(CultureInfo.InvariantCulture, $"    var h{i}: Option<C{{r{i}}}> = .None\n");
+            rows.Append(i == 0 ? string.Empty : i == n ? $"    let l{i}: Option<ref/(ref/i32 during r{i}.s) during a> = .None\n    let m{i}: Option<ref/(ref/i32 during r{i}.s) during (r0.s and b)> = .None\n"
+                : $"    let l{i}: Option<ref/(ref/i32 during r{i}.s) during (r{i + 1}.s and a)> = .None\n    let m{i}: Option<ref/(ref/i32 during r{i}.s) during (r{i + 1}.s and b)> = .None\n");
+        }
+
+        return MeetBody("a: ref/i32, b: ref/i32", regions, rows);
+    }
+
+    // AMeetOfMeetsIsReadByTheEndsThatRemain's two operands a.s and b.s of r0's end, each on r0's cycle and over n meets.
+    private static string MeetEnds(int n)
+    {
+        var (parameters, regions, rows) = (new StringBuilder("t: ref/i32"), new StringBuilder("    var h0: Option<C{r0}> = .None\n"), new StringBuilder("    let x0: Option<ref/(ref/i32 during r0.s) during z> = .None\n"));
+        foreach (var operand in "ab")
+        {
+            regions.Append($"    var h{operand}: Option<C{{{operand}}}> = .None\n");
+            rows.Append($"    let c{operand}: Option<ref/(ref/i32 during {operand}.s) during (r0.s and t)> = .None\n");
+            for (var i = 0; i < n; i++)
+            {
+                parameters.Append(CultureInfo.InvariantCulture, $", {operand}{i}: ref/i32");
+                rows.Append(CultureInfo.InvariantCulture, $"    let l{operand}{i}: Option<ref/(ref/i32 during {operand}.s) during ({operand}{i} and t)> = .None\n");
+            }
+        }
+
+        return MeetBody(parameters.ToString(), regions, rows.Append("    let x1: Option<ref/(ref/i32 during r0.s) during (a.s and b.s and y)> = .None\n"));
+    }
+
+    private static string MeetBody(string parameters, StringBuilder regions, StringBuilder rows)
+        => $"struct C {{s}}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(y: ref/i32, z: ref/i32, {parameters}) -> i32\n    origin z outlives y\n" +
+            $"{regions}{rows}    let d = func [h0@move] (w: ref/i32 during z) -> ref/i32 during r0.s => w\n    return 0\npublic func main() => ()\n";
+
     // AMeetOfRingOperandsIsReadOncePerCombinationOfTheirChoices' meet of m ring operands with c choices each.
     private static string RingChoices(int m, int c)
     {
@@ -2185,6 +2409,85 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         text.Append(CultureInfo.InvariantCulture, $"    let e: Option<ref/(ref/i32 during r.s) during ({meet} and t)> = .None\n");
         return text.Append("    let d = func [rk@move] (z: ref/i32 during r.s) -> ref/i32 during t => z\n    return 0\npublic func main() => ()\n").ToString();
     }
+
+    // ABodysRelationsAreReadOnceAlongTheirWay's chain (units/g2199/u1/b-p6/bwq-*): x.s over u.s and y, u.s over q0.s, q_i.s over q_{i+1}.s, the
+    // last over z.
+    private static string BodyWay(int n)
+    {
+        var each = Enumerable.Range(0, n).ToArray();
+        return "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f(y: ref/i32, z: ref/i32) -> i32\n    origin z outlives y\n" +
+            "    var h: Option<C{x}> = .None\n    let b: Option<D{u}> = .None\n" + string.Concat(each.Select(static i => $"    var g{i}: Option<C{{q{i}}}> = .None\n")) +
+            "    let c: Option<ref/(ref/i32 during u.s) during q0.s> = .None\n" +
+            string.Concat(each.Select(i => $"    let c{i}: Option<ref/(ref/i32 during q{i}.s) during {(i + 1 < n ? $"q{i + 1}.s" : "z")}> = .None\n")) +
+            "    let e0: Option<ref/(ref/i32 during x.s) during u.s> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during y> = .None\n" +
+            "    let d = func [h@move] (w: ref/i32 during u.s) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n";
+    }
+
+    // ARegionThatStandsOnAMeetRingIsReadOncePerRegion's ring: each r_i.s over v_i.s, a `let` region without a candidate declared before it.
+    private static string StandingRing(int n)
+    {
+        var each = Enumerable.Range(0, n).ToArray();
+        return "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            $"struct D {{s}}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f(t: ref/i32{string.Concat(each.Select(static i => $", h{i}: ref/i32"))}) -> i32\n" +
+            string.Concat(each.Select(static i => $"    origin h{i} outlives t\n")) +
+            string.Concat(each.Select(static i => $"    let b{i}: Option<D{{v{i}}}> = .None\n    let a{i}: Option<ref/(ref/i32 during v{i}.s) during h{i}> = .None\n")) +
+            string.Concat(each.Select(static i => $"    var k{i}: Option<C{{r{i}}}> = .None\n")) +
+            string.Concat(each.Select(i => $"    let c{i}: Option<ref/(ref/i32 during r{i}.s) during v{i}.s> = .None\n    let m{i}: Option<ref/(ref/i32 during r{i}.s) during (r{(i + 1) % n}.s and t)> = .None\n")) +
+            "    let d = func [k0@move] (w: ref/i32 during v0.s) -> ref/i32 during r0.s => w\n    return 0\npublic func main() => ()\n";
+    }
+
+    // LetEndsWithNoCandidateAreReadOnce's fan: x.s over z and each ya_i.s, which is over va0.s, and va_i.s over va_(i+1).s;
+    // with `meets`, va0.s over each ya_i.s and va_i.s over (va_(i+1).s and z).
+    private static string LetEndsOverAChain(int n, bool meets)
+    {
+        var each = Enumerable.Range(0, n).ToArray();
+        return "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f(z: ref/i32) -> i32\n    var h: Option<C{x}> = .None\n" +
+            string.Concat(each.Select(static i => $"    let b{i}: Option<D{{ya{i}}}> = .None\n")) + string.Concat(each.Select(static i => $"    var m{i}: Option<C{{va{i}}}> = .None\n")) +
+            string.Concat(each.Select(static i => $"    let r{i}: Option<ref/(ref/i32 during x.s) during ya{i}.s> = .None\n")) +
+            string.Concat(each.Select(i => $"    let q{i}: Option<ref/(ref/i32 during {(meets ? $"va0.s) during ya{i}.s" : $"ya{i}.s) during va0.s")}> = .None\n")) +
+            string.Concat(each[1..].Select(i => $"    let p{i - 1}: Option<ref/(ref/i32 during va{i - 1}.s) during {(meets ? $"(va{i}.s and z)" : $"va{i}.s")}> = .None\n")) +
+            "    let g0: Option<ref/(ref/i32 during x.s) during z> = .None\n    let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n";
+    }
+
+    // AnOperandWithoutACandidateIsReadOncePerAsker's chain va_(n-1).s over .. over va0.s, and each xa_i.s over (va0.s and a2) and z.
+    private static string AskersOfOneOperand(int n)
+    {
+        var each = Enumerable.Range(0, n).ToArray();
+        return "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f(z: ref/i32, a2: ref/i32) -> i32\n" +
+            string.Concat(each.Select(static i => $"    var m{i}: Option<D{{va{i}}}> = .None\n    var h{i}: Option<C{{xa{i}}}> = .None\n")) +
+            string.Concat(each[1..].Select(static i => $"    let p{i}: Option<ref/(ref/i32 during va{i}.s) during va{i - 1}.s> = .None\n")) +
+            string.Concat(each.Select(static i => $"    let q{i}: Option<ref/(ref/i32 during xa{i}.s) during (va0.s and a2)> = .None\n    let r{i}: Option<ref/(ref/i32 during xa{i}.s) during z> = .None\n")) +
+            string.Concat(each.Select(static i => $"    let d{i} = func [h{i}@move] (w: ref/i32 during z) -> ref/i32 during xa{i}.s => w\n")) +
+            "    return 0\npublic func main() => ()\n";
+    }
+
+    // ABoundIsFollowedOncePerCaseVariableItIsRecordedOn's ring of n `var` regions in s's borrow case, a `let` region over each and the chain below them.
+    private static string BoundsOfASplitVariable(int n)
+    {
+        var each = Enumerable.Range(0, n).ToArray();
+        return "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f<s/T>(z: ref/i32, x0: s/T) -> i32\n    s is owner or ref\n" +
+            string.Concat(each.Select(static i => $"    var m{i}: Option<D{{a{i}}}> = .None\n")) + string.Concat(each.Select(static i => $"    let b{i}: Option<D{{ya{i}}}> = .None\n")) +
+            string.Concat(each.Select(static i => $"    var k{i}: Option<D{{va{i}}}> = .None\n")) +
+            string.Concat(each.Select(i => $"    let c{i}: Option<s/(ref/i32 during a{i}.s) during a{(i + 1) % n}.s> = .None\n    let q{i}: Option<ref/(ref/i32 during ya{i}.s) during a{i}.s> = .None\n")) +
+            string.Concat(each.Select(static i => $"    let p{i}: Option<ref/(ref/i32 during va0.s) during ya{i}.s> = .None\n")) +
+            string.Concat(each[1..].Select(static i => $"    let w{i}: Option<ref/(ref/i32 during va{i}.s) during va{i - 1}.s> = .None\n")) +
+            "    let g0: Option<ref/(ref/i32 during z) during a0.s> = .None\n    let d = func [m0@move] (w: ref/i32 during a0.s) -> ref/i32 during z => w\n    return 0\npublic func main() => ()\n";
+    }
+
+    // AnInvariantChainIsReadUpwardOncePerRegion's chain of n invariant regions between u0.s and u.s, a1 below the last.
+    private static string InvariantChain(int n)
+        => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nstruct V {s}\n    public let both: (ref/i32 during s) -> ref/i32 during s\n" +
+            "    public init(both: (ref/i32 during s) -> ref/i32 during s) => self.both = both@move\nfunc f(z: ref/i32, a1: ref/i32) -> i32\n" +
+            "    var h: Option<C{x}> = .None\n    let b0: Option<D{t0}> = .None\n    let b: Option<D{u}> = .None\n" +
+            string.Concat(Enumerable.Range(1, n).Select(static i => $"    var m{i}: Option<V{{t{i}}}> = .None\n")) +
+            string.Concat(Enumerable.Range(1, n).Select(static i => $"    let g{i}: Option<ref/(ref/i32 during t{i - 1}.s) during t{i}.s> = .None\n")) +
+            $"    let gu: Option<ref/(ref/i32 during t{n}.s) during u.s> = .None\n    let ga: Option<ref/(ref/i32 during t{n}.s) during a1> = .None\n" +
+            "    let e1: Option<ref/(ref/i32 during x.s) during u.s> = .None\n    let ez: Option<ref/(ref/i32 during x.s) during z> = .None\n" +
+            "    let d = func [h@move] (w: ref/i32 during z) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n";
 
     // AMeetRingIsReadThroughOnePartitionPerCase's ring of n regions joined by meet ends.
     private static string MeetRing(int n, bool reverse)
@@ -2237,6 +2540,18 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var value = kept == 1 ? "z1" : $"({string.Join(", ", Enumerable.Range(1, kept).Select(static i => $"z{i}"))})";
         return source.Append(CultureInfo.InvariantCulture, $"    a = z{n - 1}\n    let k = keep({value})\n    return 0\npublic func main() => ()\n").ToString();
     }
+
+    // ARingsLeftOutBoundsAreCheckedOncePerCase's program (`artifacts/units/g2420/design/scale/gen.py`'s ring-v): v0 .. v{n-1} assign
+    // each other in a ring, and each v_i its own y_i, of h_i.s.
+    private static string LeftOutRing(int n)
+        => "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n" +
+            "func g(z: ref/i32, x: ref/i32) -> ref/i32 during z\n    origin x outlives z\n" +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"    var v{i} = z\n")) +
+            "    let ew: Option<D{w}> = .None\n    let y: ref/i32 during w.s = x\n" +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"    let e{i}: Option<D{{h{i}}}> = .None\n    let y{i}: ref/i32 during h{i}.s = y\n")) +
+            string.Concat(Enumerable.Range(0, n).Select(i => $"    v{i} = v{(i + 1) % n}\n")) +
+            string.Concat(Enumerable.Range(0, n).Select(static i => $"    v{i} = y{i}\n")) +
+            "    let d = func [v0] () -> ref/i32 during z => v0\n    return d()\npublic func main() => ()\n";
 
     // IndependentBodiesRegionsAreReadLinearlyUnderOneVersion's program: v bodies body{i}, each with the `var` chain a0, a1, a2 from s, two
     // Closures erased to `() -> i32` (JudgeErasedOwned) and one returning a2 at `static`.

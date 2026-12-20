@@ -34,6 +34,19 @@ public sealed partial class Binding
     // fits fails by itself, with no failure of the comparison's own.
     private static OwedContract RestsOnSplit(bool fitsSomeCase) => fitsSomeCase ? new OwedContract(ConstraintProof.Proven, default) : OwedContract.Rests;
 
+    // SPEC 8.3.3 Limits: the order of what `comparison` owes: `owed` where it ends the search, a failure, but in a Constraint's proof
+    // (CallableInstance.Proof) no limit, of which `limit` keeps the first (RelationWalk.PastLimit's rule for the members); none where it holds.
+    private static ComparisonFailure? Decides(in ComparisonFailure owed, in CallableInstance comparison, ref ComparisonFailure limit)
+    {
+        if (owed.Kind != ComparisonFailureKind.None && (owed.Kind != ComparisonFailureKind.Limit || !comparison.Proof))
+        {
+            return owed;
+        }
+
+        limit = limit.Kind == ComparisonFailureKind.None ? owed : limit;
+        return null;
+    }
+
     // SPEC 15.3.7, the owner's (a): what a request made in a Callable comparison assumes beside the premises at its place: (1) the own
     // well-formedness of the comparison's required signature, a required definition's result clauses included (AddRequiredResultClauses),
     // and (2) of each enclosing comparison's; (3) in a comparison that verifies a conformance (CallableInstance.Conforming), what that
@@ -268,20 +281,21 @@ public sealed partial class Binding
     // position it kept. A failed clause of the input is a failure too (PLAN G1084's input half).
     private ComparisonFailure OweInput(Koto definition, BoundType implementation, BoundType required, int part, Koto use, in CallableInstance comparison)
         => ReferenceEquals(implementation, required) || !implementation.StoresOrigin ? default
-            : this.Owed(
+            : this.FirstUnproven(
                 ComparisonFailureKind.WellFormedness,
-                this.FirstUnproven(new(this, implementation, default, implementation, null, required, WellFormedSubject.Input, definition, use, comparison), use, comparison),
+                new(this, implementation, default, implementation, null, required, WellFormedSubject.Input, definition, use, comparison),
                 use,
                 comparison) with { Part = part };
 
     // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses, the conditions it states of its Types' evidence
-    // included (StateEvidence), under its solution, each proven from the premises at `use` or left to the body's rows; the first that is
-    // not, substituted, or null.
-    private OriginRelation? OweClauses(in ComparedContract implementation, Koto use, in CallableInstance comparison)
+    // included (StateEvidence), under its solution, each proven from the premises at `use` or left to the body's rows: the comparison's
+    // failure for the first that is not, substituted, that is no limit, else the first limit (Decides), none where each holds.
+    private ComparisonFailure OweClauses(in ComparedContract implementation, Koto use, in CallableInstance comparison)
     {
+        var limit = default(ComparisonFailure);
         if (!this.originDeclarations.TryGetValue(implementation.Definition!, out var declaration))
         {
-            return null;
+            return limit;
         }
 
         var pairs = implementation.Pairs;
@@ -289,14 +303,18 @@ public sealed partial class Binding
         {
             if (!Holds(row.Longer, row.Shorter, comparison) || (row.Equality && !Holds(row.Shorter, row.Longer, comparison)))
             {
-                return row;
+                var kind = this.ComparedRegionLimit(row.Longer, row.Shorter, row.Equality, use, comparison, row.Condition) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause;
+                if (Decides(new(kind, row.Longer, row.Shorter, row.Equality, comparison) { Clause = row.Syntax }, comparison, ref limit) is { } failure)
+                {
+                    return failure;
+                }
             }
 
             bool Holds(BoundOrigin longer, BoundOrigin shorter, in CallableInstance comparison)
                 => this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, row.Condition) || this.LeavesBodyRows(longer, shorter, use, comparison, row.Condition, row.Syntax);
         }
 
-        return null;
+        return limit;
     }
 
     // SPEC 15.3.7 (the owner's (a)): a whole-contract comparison owes the implementation's result condition for its substituted result
@@ -309,14 +327,14 @@ public sealed partial class Binding
         if (definition is not FunctionKoto { IsAnonymous: true })
         {
             return AssumedResult(definition) is not { StoresOrigin: true } assumed ? default
-                : this.Owed(
+                : this.FirstUnproven(
                     ComparisonFailureKind.ResultPremise,
-                    this.FirstUnproven(new(this, assumed, pairs, result, null, null, WellFormedSubject.NamedResult, definition, use, comparison), use, comparison),
+                    new(this, assumed, pairs, result, null, null, WellFormedSubject.NamedResult, definition, use, comparison),
                     use,
                     comparison);
         }
 
-        return result.StoresOrigin ? this.Owed(ComparisonFailureKind.ResultPremise, this.FirstUnproven(new(this, result, default, result, null, null, WellFormedSubject.Input, null, use, comparison), use, comparison), use, comparison) : default;
+        return result.StoresOrigin ? this.FirstUnproven(ComparisonFailureKind.ResultPremise, new(this, result, default, result, null, null, WellFormedSubject.Input, null, use, comparison), use, comparison) : default;
     }
 
     // SPEC 15.3.7, the owner's (a): a nested comparison owes the implementation's own well-formedness, the first part of it, its n-th
@@ -324,36 +342,46 @@ public sealed partial class Binding
     // instantiation (RelationWalk.FunctionFits), classed as every failed condition of a comparison is.
     private ComparisonFailure OweSignature(BoundType actual, in CallableInstance instance, Koto use)
     {
-        var inputs = actual.Components[0];
+        var (inputs, limit) = (actual.Components[0], default(ComparisonFailure));
         for (var i = 0; i <= inputs.Components.Count; i++)
         {
             var part = i < inputs.Components.Count ? inputs.Components[i] : actual.Components[1];
-            if (this.FirstUnproven(new(this, part, default, part, null, null, WellFormedSubject.Input, null, use, instance), use, instance) is { } failed)
+            var owed = this.FirstUnproven(ComparisonFailureKind.WellFormedness, new(this, part, default, part, null, null, WellFormedSubject.Input, null, use, instance), use, instance);
+            if (Decides(owed with { Part = i < inputs.Components.Count ? i : -1 }, instance, ref limit) is { } failure)
             {
-                return this.Owed(ComparisonFailureKind.WellFormedness, failed, use, instance) with { Part = i < inputs.Components.Count ? i : -1 };
+                return failure;
             }
         }
 
-        return default;
+        return limit;
     }
 
-    // The first relation of `premises` that the premises at `use` do not prove under `comparison` (ComparedFit, whose proof takes a projection's
-    // atom by its parts, SPEC 15.2.3; or left to the body's rows), an equality's failed direction, or null when each holds; it consumes the
-    // enumeration.
+    // The comparison's failure, of `kind`, for the first relation of `premises` that the premises at `use` do not prove under `comparison`
+    // (ComparedFit, whose proof takes a projection's atom by its parts, SPEC 15.2.3; or left to the body's rows), an equality's failed
+    // direction, classed as every failed condition of the comparison is (ComparedRegionLimit): the first that is no limit, else the first
+    // limit (Decides), none when each holds; it consumes the enumeration.
     // Every row a comparison owes is read here: a definition's inputs and named result, an anonymous implementation's result
     // and a nested comparison's parts (an image part's own well-formedness: its stored relations and its Types' clauses).
-    private (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? FirstUnproven(WellFormedPremises premises, Koto use, in CallableInstance comparison)
+    private ComparisonFailure FirstUnproven(ComparisonFailureKind kind, WellFormedPremises premises, Koto use, in CallableInstance comparison)
     {
+        var limit = default(ComparisonFailure);
         foreach (var premise in premises)
         {
-            var forward = this.ComparedFit(premise.Value, premise.Substituted, use, comparison, premise.Condition, premise.Clause);
-            if (!forward || (premise.Equality && !this.ComparedFit(premise.Substituted, premise.Value, use, comparison, premise.Condition, premise.Clause)))
+            for (var direction = 0; direction < (premise.Equality ? 2 : 1); direction++)
             {
-                return forward ? (premise.Substituted, premise.Value, premise.Condition) : (premise.Value, premise.Substituted, premise.Condition);
+                var (longer, shorter) = direction == 0 ? (premise.Value, premise.Substituted) : (premise.Substituted, premise.Value);
+                if (!this.ComparedFit(longer, shorter, use, comparison, premise.Condition, premise.Clause))
+                {
+                    var limited = this.ComparedRegionLimit(longer, shorter, false, use, comparison, premise.Condition);
+                    if (Decides(new(limited ? ComparisonFailureKind.Limit : kind, longer, shorter, false, comparison), comparison, ref limit) is { } failure)
+                    {
+                        return failure;
+                    }
+                }
             }
         }
 
-        return null;
+        return limit;
     }
 
     // The leaf of every comparison (RelationWalk.OriginFits under a required signature, FirstUnproven, the record's operand): `longer` outlives
@@ -407,18 +435,12 @@ public sealed partial class Binding
         return this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause);
     }
 
-    // The comparison's failure for the relation `failed` that it owes and did not prove, classed as every failed condition of the comparison
-    // is (ComparedRegionLimit); none where nothing failed.
-    private ComparisonFailure Owed(ComparisonFailureKind kind, (BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition)? failed, Koto use, in CallableInstance comparison)
-        => failed is { } relation
-            ? new(this.ComparedRegionLimit(relation.Longer, relation.Shorter, false, use, comparison, relation.Condition) ? ComparisonFailureKind.Limit : kind, relation.Longer, relation.Shorter, false, comparison)
-            : default;
-
     // SPEC 15.3.7, 15.6.1 (RR-1 c2 design 1.2, 2.2 step 4): what the implementation `actual`, under its comparison's solution, owes once its
     // members fit (RelationWalk.FunctionFits), in this order: each input's well-formedness, the binder's declared clauses, the result's. A
     // definition's contract owes each input where its solve replaced an Origin of the required input (OweInput), its declared clauses
-    // (OweClauses), for a conformance the Types its where clause names, and its result premises (OweResult); a Function Type's owes its parts'
-    // own well-formedness (OweSignature). The first failure, default where every row is proven.
+    // (OweClauses), for a conformance the Types its where clause names, and its result premises (OweResult); a Function Type's owes its
+    // parts' own well-formedness (OweSignature). The first failure that is no limit, else the first limit (Decides); default where every
+    // row is proven.
     private ComparisonFailure Owe(in ComparedContract implementation, BoundType actual, in CallableInstance comparison, Koto use)
     {
         if (implementation.Definition is not { } function)
@@ -426,23 +448,18 @@ public sealed partial class Binding
             return this.OweSignature(actual, comparison, use);
         }
 
-        var (inputs, required) = (actual.Components[0], comparison.Expected!.Components[0]);
+        var (inputs, required, limit) = (actual.Components[0], comparison.Expected!.Components[0], default(ComparisonFailure));
         for (var i = 0; i < inputs.Components.Count; i++)
         {
-            if (this.OweInput(function, inputs.Components[i], required.Components[i], i, use, comparison) is { Kind: not ComparisonFailureKind.None } owed)
+            if (Decides(this.OweInput(function, inputs.Components[i], required.Components[i], i, use, comparison), comparison, ref limit) is { } owed)
             {
                 return owed;
             }
         }
 
-        if (this.OweClauses(implementation, use, comparison) is { } clause)
+        if (Decides(this.OweClauses(implementation, use, comparison), comparison, ref limit) is { } clause)
         {
-            return new(
-                this.ComparedRegionLimit(clause.Longer, clause.Shorter, clause.Equality, use, comparison, clause.Condition) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause,
-                clause.Longer,
-                clause.Shorter,
-                clause.Equality,
-                comparison) { Clause = clause.Syntax };
+            return clause;
         }
 
         // SPEC 8.6.3 (Constraints), 15.3.7, 15.6.1 (PLAN G2485): a conformance's premises prove the Types that its implementation's own where clause
@@ -454,15 +471,14 @@ public sealed partial class Binding
             foreach (var fact in clauses.DirectFacts)
             {
                 if (WhereType(fact) is { } type && this.Substitute(type, substitution) is { } named &&
-                    this.Owed(ComparisonFailureKind.WhereType, this.FirstUnproven(new(this, named, default, named, null, null, WellFormedSubject.Input, function, use, comparison), use, comparison), use, comparison) is
-                    { Kind: not ComparisonFailureKind.None } unproven)
+                    Decides(this.FirstUnproven(ComparisonFailureKind.WhereType, new(this, named, default, named, null, null, WellFormedSubject.Input, function, use, comparison), use, comparison), comparison, ref limit) is { } unproven)
                 {
                     return unproven;
                 }
             }
         }
 
-        return this.OweResult(function, implementation.Pairs, actual.Components[1], use, comparison);
+        return Decides(this.OweResult(function, implementation.Pairs, actual.Components[1], use, comparison), comparison, ref limit) ?? limit;
     }
 
     // RR-1 c2 design 1.2, 2.3: a root comparison after its solve (ContractFits, CompareCallableContracts): the walk's Function arm fits the

@@ -148,7 +148,17 @@ public sealed partial class Binding
 
     // SPEC 15.6.1: whether a relation is Refuted in `body`: its longer end is a finite Origin local to it and its shorter end fixed in it.
     internal static bool RefutesOriginRelation(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
-        => BodyLocalIn(longer, body) && FixedIn(shorter, body);
+        => (BodyLocalIn(longer, body) || (longer.Exclusive && FormedIn(longer, body))) && FixedIn(shorter, body);
+
+    // SPEC 15.8.2, 15.3.6, 15.3.5 (PLAN G1982): whether `origin` is the fixed Origin with no premise that a Closure's inferred result publishes
+    // for a region of its body (FixedResultOrigin; the kind's other producer binds a Type). The body holds with it at `static`, so what a value
+    // names through it holds there too: it outlives every Origin, as `static` does (IsTop), and no Origin but `static` is proven to outlive it.
+    // It is never `static` itself: Owned of a value that names it is never proven (NeverStatic).
+    internal static bool FixedByResult(BoundOrigin origin) => origin is { Kind: OriginKind.ConstraintSet, Binder: Parsing.FunctionKoto { IsAnonymous: true } };
+
+    // SPEC 15.3.6's solver rule for `static` (OriginPremiseRule.Top): whether `origin` outlives every Origin wherever it is read: `static`, or a
+    // Closure result's fixed Origin (FixedByResult). No Loan is held at either, so the retention's walks ask this too.
+    internal static bool IsTop(BoundOrigin origin) => origin.Kind == OriginKind.Static || FixedByResult(origin);
 
     // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`, an exclusive borrow's
     // every one not at `static` (OriginPremiseClosure.AtStatic): an anchor `body` formed
@@ -265,9 +275,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4, 15.6.5's Closure sentence (PLAN G450, G1544, G936): whether `origin` is, or has as a meet operand, a call's
     // region still forming, whose bounds the waiting part gives after selection: in a nested body only its own body's rows decide a
-    // relation over it (the view's row 6, EnclosingCallRegion; A5's nested-body limit), no region is carried in turn through a value
-    // naming it (CarriedRegions) and the body's oracle does not equate that value (UniversalRelations.Reads), so that no premise proves
-    // what the limit leaves open, until G936's late solve. A call region that a `let` declaration or its call fixed (LocalRegion.FixedBy)
+    // relation over it (the view's row 6, EnclosingCallRegion; A5's nested-body limit). A value that names it is read as recorded, with
+    // it as an Origin without a premise (CarriedRegions, PathRegions, CandidateEntries, the body's oracle; PLAN G2678): what such a value
+    // outlives holds whatever the region becomes. A call region that a `let` declaration or its call fixed (LocalRegion.FixedBy)
     // is not one, whatever bounds it records: a Closure body that carries it reads it through the sources of its recorded bounds, and a
     // failing chain there is its own record. Nor is a call's slot variable (IsSlotVariable, PLAN G2342): its solve is complete, so one it
     // left without a value is 15.3.6's local region, an inferred region of the body that no waiting part bounds after selection (15.6.5;
@@ -342,14 +352,13 @@ public sealed partial class Binding
     private static bool FormedIn(BoundOrigin atom, ExecutableBody body)
         => atom.Kind is OriginKind.Projection or OriginKind.Anchor && !EnclosingAtom(atom, body) && !PendingAtom(atom);
 
-    // SPEC 15.6.5: a finite Origin local to `body`, a Borrow's or an exclusive raw borrow's anchor, or a meet with one. The anchor's bound
-    // excludes only `static`: a fixed Origin it does not outlive is at `static` (OriginPremiseClosure.AtStatic), since the judge asks after its
-    // proof failed and splits a meet before it asks (JudgeOriginRelation; LocalRegionSources holds operands, never a meet), so a meet here
-    // hides no other operand's failure. An enclosing body's Borrow is fixed in it, a pending atom neither, and a shared raw borrow's anchor is
-    // never finite (AnchorsTopIn).
+    // SPEC 15.6.5: a finite Origin local to `body`, a Borrow's, whose bound is the body, or a meet with one. The judge splits a meet before it
+    // asks (JudgeOriginRelation; LocalRegionSources holds operands, never a meet), so a meet here hides no other operand's failure. An
+    // enclosing body's Borrow is fixed in it, a pending atom neither. No raw Borrow's anchor is one (PLAN G2477): an exclusive one's bound
+    // excludes `static` alone, so a fixed Origin is not known to outlive it (RefutesOriginRelation names it itself).
     private static bool BodyLocalIn(BoundOrigin origin, ExecutableBody body)
     {
-        if (origin.Kind == OriginKind.Projection || origin.Exclusive)
+        if (origin.Kind == OriginKind.Projection)
         {
             return FormedIn(origin, body);
         }
@@ -428,6 +437,60 @@ public sealed partial class Binding
         return ClosurePlan(function) is { } plan ? CollectionsMarshal.AsSpan(this.CarriedRegions(plan, function!)) : [];
     }
 
+    // SPEC 15.6.5: whether `body`, while it is bound, carries a region that `origin` is or meets, or may yet: one that an own entry carries
+    // (CarriedIn), or one that a value or a bound recorded so far leads to from there, in the one direction the region's candidate is formed in,
+    // which Final's walk may read in turn (CarriedRegions). That direction is its own row's (ReadsLowerBounds): its body is still being bound, so
+    // CaseLowers has no answer for it and it is one variable with no other yet (RegionBounded, ReadThrough). Any other region of a body around it
+    // is fixed there with no premise; a capture or a bound that a later statement adds is not seen, nor that every upper bound lies on the
+    // region's own cycle, so such a valid program keeps the Constraint's record (PLAN G2397).
+    private bool MayCarryRegion(BoundOrigin origin, ExecutableBody body)
+    {
+        var function = body.Definition?.Declaration;
+        var work = this.regionWork;
+        work.Clear();
+        this.regionVisited.Clear();
+        foreach (var entry in ClosurePlan(function)?.Carried ?? [])
+        {
+            if (this.CarriedIn(entry.Origin, function, out _) != 0)
+            {
+                work.Add(entry.Origin);
+            }
+        }
+
+        for (var at = 0; at < work.Count; at++)
+        {
+            var region = work[at];
+            if (!this.regionVisited.Add(region))
+            {
+                continue;
+            }
+
+            if (ReferenceEquals(region, origin) || origin.Operands.Contains(region))
+            {
+                return true;
+            }
+
+            work.AddRange(region.Operands);
+            if (this.Region(region) is not { } row)
+            {
+                continue;
+            }
+
+            foreach (var value in row.Published)
+            {
+                work.Add(value.Origin);
+            }
+
+            var lowers = ReadsLowerBounds(row.Row.At(BorrowPattern.All), row.Parents.Count != 0);
+            for (var i = 0; i < (lowers ? row.BelowCount : row.Parents.Count); i++)
+            {
+                work.Add(this.ResolveReceiver(this.CompletedOrigin(lowers ? row.Below(i).Origin : row.Parents[i].Origin)));
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 15.6.5 (the binding captured in the region's own body or in a Closure body that carries the region in turn): the cases, patterns
     // of `varying`, in which the walk admits `region`, a region an own entry of a Closure names whose evaluating body is `evaluating`: every
     // case where its body is the evaluating body, else those in which the evaluating body's Closure carries it (CarriedIn of that Closure,
@@ -442,13 +505,11 @@ public sealed partial class Binding
     // CarriedIn's walk, the plan's Walk, formed where the region-graph version moved since it was (WalkVersion, cleared first), read only
     // once no body is being bound: each region its Closure's
     // own entries name (BoundClosure.Carried, the capture formation's fact) that the walk admits (AdmittedEntry), at read time, when every
-    // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue), unless that value names a
-    // call region still forming (FormingCallRegion); each region once, with the cases that carry it. Each borrow pattern is its own walk
+    // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue); each region once, with
+    // the cases that carry it. Each borrow pattern is its own walk
     // (SPEC 8.15.2, 8.1.2), its requests the pattern's borrows alone, as StaticOrigin's are: the regions own entries name there, under
     // their Conditions, then those that each one's candidate in that case names and those on the path to it there (PathRegions; the
-    // owner's O-730 (A)); a lower row's candidate is replaced above a case, so a walk's cases are no up-set. Final's prologue forms each
-    // Closure's walk first (ProduceFailures), while the pass produces, so a located limit its reads reach (CeilingRead) is the pass's
-    // failure; MIR's CarriedIn reads it formed (PLAN G2191).
+    // owner's O-730 (A)); a lower row's candidate is replaced above a case, so a walk's cases are no up-set.
     private List<(BoundOrigin Region, ulong Cases)> CarriedRegions(BoundClosure plan, Parsing.Koto function)
     {
         if (plan.WalkVersion == this.regionVersion)
@@ -479,7 +540,7 @@ public sealed partial class Binding
                 path.RemoveRange(start, path.Count - start);
                 this.PathRegions(region, varying.IsNone ? BorrowPattern.All : borrows, path);
                 var value = varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, CaseSet(borrows, BorrowPattern.None));
-                for (var j = 0; value is not null && !this.FormingCallRegion(value) && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
+                for (var j = 0; value is not null && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
                 {
                     var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
                     if (RegionVariable(atom))

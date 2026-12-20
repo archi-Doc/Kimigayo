@@ -19,10 +19,10 @@ namespace Kimi.Compiler;
 // readers read by its sources (SourcesAreValue: a call's region) the binders its sources' meet
 // (SourcesValue) depends on (RS-6b, by row kind: a published value's entries' Conditions; a row reading its upper bounds, its run's Split
 // and its members' bound Conditions, a fellow's that its floor keeps as itself included; for a row that may read its lower bounds, those of
-// every input of its comparisons in any case (M's rs-6b ruling 11): its own bits (ChainBits), the binders the
-// premises at its use hold in some cases only (PremiseCases), and the Binders of each end its walk gathers, kept or not, and of each
-// region it reads in turn (the closure, RS-6a c3-1c); for a call's region, read by its sources (SourcesAreValue), its sources' Conditions;
-// none for any other row, a raw anchor's, a meet's and a Borrow's Origin's included, with no row or with no answer yet: the Conditions
+// every input of its comparisons in any case (M's rs-6b ruling 11): its own bits (ChainBits), the binders the graph of its comparisons holds
+// in some cases only (PremiseCases), and the Binders of each end its walk gathers, kept or not, and of each region it reads in turn (the
+// closure, RS-6a c3-1c); for a call's region, read by its sources (SourcesAreValue), its sources' Conditions; none for any other row, a
+// raw anchor's, a meet's and a Borrow's Origin's included, with no row or with no answer yet: the Conditions
 // that computing At(region, ·) tests for presence, closed over what it reads in turn; a case-free read and a read whose cases Binders
 // does not key add none; each kind's part is one reader's read-set, changed in that reader's commit, and BindersCover checks it; PLAN
 // G2191), a row of
@@ -33,8 +33,11 @@ namespace Kimi.Compiler;
 // case variable's meet written as its members' request rows (EndCaseSets' harvest), the floors (floorRows: (region, least case)
 // to a range of floorBlocks, the reading and the meet), StrongestEnd's rows (strongestRows: (region, borrows) to (End, Read)), the
 // kept walk (Chains: endIndex, endSets, keptEnds), Binders' rows (binderRows, T6: region to its Binders), the body-time entries of the
-// reading-cycle partition (cycleWalk; RS-4b R1), the kept outlives variables (outlivesKept) and ValueIn's reads
-// (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased). A solver call's
+// reading-cycle partition (cycleWalk; RS-4b R1), the kept outlives variables (outlivesKept), ValueIn's reads
+// (valueInReads: (Origin, reading body, case), each with whether it set the deferral fact and whether it is Cased) and the exclusion's
+// check (leftRows: (member, borrows) to whether the member's case variable there leaves out a bound recorded on the member; written by
+// LeavesOut alone, for every member of the set at its run's key; the predicate's answer over the rows, which no candidate's formation
+// writes and no candidate reads; PLAN G2420). A solver call's
 // per-call scratch is no row: it is Binding's nested scratch (RentRegionScratch). The case-free value (D1) is the null request's row (M2's
 // one rule). The plan's "no table yet" (a null table where the body is being bound) is RS-4b's: in RS-3 a published value and a
 // call-fixed region's value are read through the same reads during their body's binding (ResultPremises' Read, ReadValueIn's own call
@@ -68,6 +71,12 @@ public sealed partial class Binding
     private readonly Dictionary<(BoundOrigin Region, (BorrowPattern Fixed, BorrowPattern Free)? Request), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> requestRows = new();
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows), (BoundOrigin? End, BoundOrigin? Read)> strongestRows = new();
 
+    // The exclusion's check rows (above; Exclusion.cs, LeavesOut).
+    private readonly Dictionary<(BoundOrigin Member, BorrowPattern Borrows), bool> leftRows = new();
+
+    // StandingCandidate by operand and case, kept as strongestRows.
+    private readonly Dictionary<(BoundOrigin Operand, BorrowPattern Borrows), BoundOrigin?> standingRows = new();
+
     // Binders' rows (T6; RegionBinders' fill).
     private readonly Dictionary<BoundOrigin, BorrowPattern> binderRows = new();
 
@@ -96,12 +105,13 @@ public sealed partial class Binding
     // The one test of every read and write of the table's rows (above).
     private bool TableHolds() => this.TableContext() && this.tableAt == this.TableKey;
 
-    // Whether reads here may keep rows: no body is being bound, no reading-cycle pass is open and no `let` fix runs (a `let` fix runs
-    // only while its body is being bound: so no held row is read under one; design §3.2).
+    // Whether reads here may keep rows: no body is being bound, no reading-cycle pass is open and no `let` close runs (a `let` close runs
+    // only while its body is being bound, at its declaration or at its end, CompletePendingCloses: so no held row is read under one;
+    // design §3.2).
     private bool TableContext()
     {
-        Debug.Assert(this.fixingLocal is null || this.formingBody.IsBody, "A `let` fix runs only while its body is being bound (RS-3 §3.2).");
-        return !this.formingBody.IsBody && this.waitingSet.Count == 0 && this.fixingLocal is null;
+        Debug.Assert(!this.Closing || this.formingBody.IsBody, "A `let` close runs only while its body is being bound (RS-3 §3.2; O-799 (P)).");
+        return !this.formingBody.IsBody && this.waitingSet.Count == 0 && !this.Closing;
     }
 
     // The one clear point, at each entry of the stores (ValueIn, a request, ChainsOf, BeginOutlivesRun, StrongestEnd): where
@@ -116,6 +126,8 @@ public sealed partial class Binding
 
         this.requestRows.Clear();
         this.strongestRows.Clear();
+        this.leftRows.Clear();
+        this.standingRows.Clear();
         this.floorRows.Clear();
         this.valueInReads.Clear();
         this.binderRows.Clear();
@@ -130,6 +142,7 @@ public sealed partial class Binding
             this.endIndex.Clear();
             this.endSets.Clear();
             this.keptEnds.Clear();
+            this.endMembers.Clear();
         }
 
         var runs = this.outlivesVariables.Count == this.outlivesKept.Variables;
@@ -381,9 +394,10 @@ public sealed partial class Binding
     // RegionBinders' step (RS-6b B1, M's rulings 1.1, 5.2 and rs-6a 6.2), by the row kind RegionValue reads, the bits of the facts its value
     // is read from: a published value, its entries' Conditions; a row reading its upper bounds alone, its run's (BoundConditions: what CaseSet
     // and CaseValue read in any case, so also the bounds of a fellow its floor keeps as itself, which a larger case reads in turn; F's c1
-    // review B1); a row that may read its lower bounds, its own bits (ChainBits, the Split included) and the binders its comparisons'
-    // premises hold in some cases only (PremiseCases), every end its walk gathers in any case and what it reads in turn appended to `into`
-    // (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any
+    // review B1), none without pair binders; any other such row, as a row that may read its lower bounds, since a meet's reader may read its
+    // chains in its place (OwnEnds: on that reader's cycle, or without a candidate in some case), its own bits (ChainBits, the Split included)
+    // and the binders its comparisons' graph holds in some cases only (PremiseCases), every end its walk gathers in any case and what it reads
+    // in turn appended to `into` (M's rs-6b ruling 11); the Conditions of its sources (LocalRegionSources) for a row read by its sources (SourcesRow); none for any
     // other row (whose At is none in every case: F's re-check R3; a meet, read as its operands in turn, and a Borrow's Origin, read as
     // itself: M's rs-6b ruling 7), with no row or with no answer yet. A frozen row of the library layer reads as any row of its kind.
     private BorrowPattern RowBinders(BoundOrigin origin, List<BoundOrigin> into)
@@ -402,15 +416,16 @@ public sealed partial class Binding
             {
                 this.OutlivesCycles(origin, body);
                 var (variable, mask) = (this.regionVariables[origin], this.EveryBorrow(origin.Binder!));
-                if (!this.outlivesVariables[variable].Lowers)
+                if (!this.outlivesVariables[variable].Lowers && mask.IsNone)
                 {
                     return this.BoundConditions(variable) & mask;
                 }
 
                 // PremiseCases runs once per region per key, with RowBinders (F's leaf review L2; M's rs-6b ruling 17.4: Binders' rows bound it,
                 // OriginProofMetrics.BinderRows).
+                var start = into.Count;
                 this.ChainEnds(origin, body, into);
-                return this.ChainBits(origin, variable, body, into) | (this.PremiseCases(origin.Binder!, this.formingBody) & mask);
+                return this.ChainBits(origin, variable, body, into) | (mask.IsNone ? mask : this.PremiseCases(origin, into, start) & mask);
             }
             finally
             {

@@ -476,7 +476,6 @@ public sealed partial class Binding
     private void JudgeDeclarationRows()
     {
         this.callRelationScratch.Clear();
-        this.RelateProjections();
         this.CollectDeclarationRows();
         var frame = this.EnterBody(ExecutableBody.Declarations);
         try
@@ -509,49 +508,6 @@ public sealed partial class Binding
 
         this.unboundRows.Clear();
         this.fixedRows.Clear();
-    }
-
-    // SPEC 15.2.3, 15.6.1 (PLAN G2264): consumes the pass's rows over a projection's atom (OwnedOrigin), in any body: one that the published
-    // premises at its use state whole holds, and any other is replaced by its parts' rows (RetainParts) in its body. A nested
-    // projection's row, added there, is read in turn, once: its key stays in the obligation set. So no later reader meets an atom: the
-    // declaration judge below, A5's views. Temporary until O-757's 2c judges the atom's row as a row like any other.
-    private void RelateProjections()
-    {
-        var session = this.OpenPremiseSession(); // PLAN G778: the rows at one anchor share its premise environment.
-        var related = 0;
-        try
-        {
-            for (var i = 0; i < this.obligations.Count; i++)
-            {
-                if (this.obligations[i] is not { Longer: { Projection: { } projection } longer, Shorter: { } shorter } row)
-                {
-                    continue;
-                }
-
-                related++;
-                var body = this.EnterBody(row.Body);
-                try
-                {
-                    if (!this.PublishedPremise(row, longer, shorter))
-                    {
-                        this.RetainParts(row, projection);
-                    }
-                }
-                finally
-                {
-                    this.formingBody = body;
-                }
-            }
-        }
-        finally
-        {
-            session?.Close();
-        }
-
-        if (related != 0)
-        {
-            this.obligations.RemoveAll(static row => row.Longer?.Projection is not null);
-        }
     }
 
     // Consumes the pass's declaration rows. One whose relation the published premises at its use entail (a signature's well-formed input,
@@ -608,11 +564,21 @@ public sealed partial class Binding
         this.obligations.RemoveRange(remaining, this.obligations.Count - remaining);
     }
 
-    // Whether the published premises at the row's use entail its relation, both ways for an equality. A row at a written Function Type or
-    // a literal is its inputs' (ClauseObligationPart), judged where it stands, outside the premises that its own inputs give (SPEC 15.6.1).
+    // SPEC 15.3.4, 15.6.1 (PLAN G974, G2309, G2414; the owner's O-954 (A)): whether `row`, formed in a body, is judged in a nested signature (a Function
+    // Type's, a Callable's or an anonymous function's: its result's layer or a clause of its result's Type; its inputs' are judged outside
+    // it, JudgedAt) and proven by the premises there, the signature's own well-formed inputs among them. It then holds for every choice of
+    // the signature's per-call Origins and is no relation of the body: neither a row, which A5 would judge from the body's premises alone, nor
+    // a bound of a region at its end. The premises start at a signature other than the body's own (PremiseSignature against BodyRoot; a
+    // named function nested in a body has a body of its own; an accessor's own rows are taken too, where its body's root is its
+    // function view, and proven from the premises that A5 reads).
+    private bool ProvenInSignature(in BindingObligation row)
+        => row is { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { } shorter } && this.formingBody.IsBody &&
+            PremiseSignature(JudgedAt(row.Use)) is { } signature && !ReferenceEquals(signature, this.BodyRoot(this.formingBody)) && this.PublishedPremise(row, longer, shorter);
+
+    // Whether the published premises where the row is judged entail its relation, both ways for an equality.
     private bool PublishedPremise(BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
     {
-        var use = row.Use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? row.Use.Parent! : row.Use;
+        var use = JudgedAt(row.Use);
         return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, default(CallableInstance), row.Condition) &&
             (!row.Equality || this.ProvesOriginOutlives(shorter, longer, use, this.formingBody, default(CallableInstance), row.Condition));
     }
@@ -741,7 +707,7 @@ public sealed partial class Binding
     // each operand does, and a projection's atom when the formation holds that row or the atom's own parts outlive the end (this walk
     // again). A Type parameter's atom or a public premise implies nothing here, so a row over a written projection stays its readers'
     // premise (G2421 probe proj-rc-noself).
-    private readonly struct FormationLeaf(Binding binding, List<OriginRelation> rows, Koto use) : IOriginConjunct
+    private readonly struct FormationLeaf(Binding binding, List<OriginRelation> rows, Koto use)
     {
         public bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
         {
@@ -759,7 +725,7 @@ public sealed partial class Binding
             }
 
             return ReferenceEquals(binding.OriginAtUse(longer, use, condition), shorter) || (longer.Projection is { } projection &&
-                (HoldsEqual(rows, longer, shorter, false, condition) || binding.PartsOutlive(projection, shorter, use, default, condition, this)));
+                (HoldsEqual(rows, longer, shorter, false, condition) || binding.PartsOutlive(projection, shorter, use, condition, this)));
         }
     }
 }

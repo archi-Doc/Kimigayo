@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 // A specialization's retention bound (SPEC 8.13.2 as the owner's O-894 (B), O-917 (A), O-926 (K) and O-932 (a) revise it): the body of a
 // verified explicit specialization gives a part of its result, or of storage it writes, only what its original's public contract, read with
 // every generic slot abstract and its premises assumed, lets that part keep; its header may say more.
-// - Responsibility: per verified specialization, its key, its original's declared record (TyCtxt.Retains with no substitution), and whether a
+// - Responsibility: per verified specialization, its key, its original's declared record (TyCtxt.OwnRetains), and whether a
 //   part of an output may keep a value stated as a part of an argument, or a borrow formed there, at every key under which the
 //   specialization may run (Keeps over StatedParts, by their declared Types); and the parts of a declared Type beside another statement of it
 //   (StatedParts, over the one walker Parts).
@@ -24,7 +24,7 @@ public sealed partial class Binding
 {
     internal SpecializationBound? SpecializationBound(BindingSymbol? function)
         => function?.Declaration is FunctionKoto declaration && this.specializations.TryGetValue(declaration, out var entry)
-            ? new(entry, this.types.Retains(entry.Original, null, null, [])) : null;
+            ? new(entry, this.types.OwnRetains(entry.Original)) : null;
 
     // Whether a part may keep a value stated as another, or (`lent`) a borrow formed there, at every key under which the specialization may run
     // (SPEC 8.13.2, 8.13.3): None where their Types in the specialization differ. An open part takes its own Type alone; a written part also a
@@ -63,8 +63,8 @@ public sealed partial class Binding
     // between two parts, of the instance (no function) or as a declaration states them, the place's read in `cases`; past a limit, undecided.
     internal StatedFit Converts(BindingSymbol? function, BoundType value, bool lent, BoundType place, PairCase[] cases)
     {
-        this.ResetRetention(null);
-        var view = new RetentionView(function is null ? null : this.ConstraintScope(function.Declaration), cases);
+        this.ResetRetention(null, null);
+        var view = new RetentionView(function is null ? null : this.ConstraintScope(function.Declaration), cases, ShownTypes.Own);
         this.retentionViews = (view, view);
         bool fits;
         try
@@ -104,12 +104,12 @@ public sealed partial class Binding
 
     internal StatedPart[] StatedParts(BindingSymbol function, BoundType type, BindingSymbol others, BoundType other, PairCase[] cases)
     {
-        var view = new RetentionView(this.ConstraintScope(function.Declaration), cases);
+        var view = new RetentionView(this.ConstraintScope(function.Declaration), cases, ShownTypes.Own);
         this.retentionViews = (view, view);
         try
         {
             this.EndCompose();
-            var (start, count, cut) = this.Parts(type, view, other, new(this.ConstraintScope(others.Declaration), cases));
+            var (start, count, cut) = this.Parts(type, view, other, new(this.ConstraintScope(others.Declaration), cases, ShownTypes.Own));
             return [.. CollectionsMarshal.AsSpan(this.retentionPartList).Slice(start, count), .. cut ? [new StatedPart(type, 0, null, StatedPlace.None, Lends: true)] : (StatedPart[])[]];
         }
         finally
@@ -174,8 +174,8 @@ public sealed partial class Binding
 
     private bool Keeps(BindingSymbol? function, BoundType value, bool lent, BoundType place)
     {
-        this.ResetRetention(null);
-        var view = new RetentionView(function is null ? null : this.ConstraintScope(function.Declaration), []);
+        this.ResetRetention(null, null);
+        var view = new RetentionView(function is null ? null : this.ConstraintScope(function.Declaration), [], ShownTypes.Own);
         this.retentionViews = (view, view);
         try
         {

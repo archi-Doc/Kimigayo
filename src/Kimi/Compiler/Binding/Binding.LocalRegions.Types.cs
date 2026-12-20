@@ -441,7 +441,7 @@ public sealed partial class Binding
         // slot meets it again per call, tw-c3-leak; DECISIONS R7-M265): each key holds `named` and the meet, so each slot reads that value
         // in every case that has it, whatever `named`'s values at other places of `root`. Elsewhere at such a place the region is read at
         // its place (OneOrigin): `named` with the region at the place's one Origin, or the located limit where it has none (RegionLimit;
-        // DECISIONS R7-M251, R7-M276).
+        // DECISIONS R7-M251, R7-M276). A region that StandingRead reads has no place.
         BoundOrigin At(BoundType part, int? argument, BoundOrigin named)
         {
             var resolved = reading.Resolve(named);
@@ -556,19 +556,19 @@ public sealed partial class Binding
         }
 
         // The first region of the body `origin` names, itself or a meet's first such operand (whose walk holds the meet's positions,
-        // PositionOf); null with none.
+        // PositionOf), but one that StandingRead reads; null with none.
         BoundOrigin? FirstRegion(BoundOrigin origin)
         {
             if (origin.Kind != OriginKind.Intersection)
             {
-                return RegionIn(origin, body) ? origin : null;
+                return RegionIn(origin, body) && reading.StandingRead(origin, this.PositionOf(root, origin).Every) is null ? origin : null;
             }
 
             for (var i = 0; i < origin.Operands.Count; i++)
             {
-                if (RegionIn(origin.Operands[i], body))
+                if (FirstRegion(origin.Operands[i]) is { } region)
                 {
-                    return origin.Operands[i];
+                    return region;
                 }
             }
 
@@ -606,6 +606,11 @@ public sealed partial class Binding
             }
 
             var position = binding.PositionOf(root, origin);
+            if (this.StandingRead(origin, position.Every) is { } standing)
+            {
+                return standing;
+            }
+
             var operand = position.At == OriginVariance.Unused && position.Meets is not null;
             for (var meet = position.Meets; meet is not null; meet = meet.Next)
             {
@@ -621,6 +626,36 @@ public sealed partial class Binding
             return operand ? this.OperandAt(origin, position.Every) : this.ResolveAt(origin, position);
         }
 
+        // SPEC 15.8.2, 8.15.2, 15.3.6 ("in every rule a `let` local's region"): `origin`, a region of the body at `position`, where it is a `let`
+        // region without a candidate, or is solved from its lower bounds, itself or the region that is its whole value in turn, and its candidate
+        // stands (EachStands): an Origin of the body alone that no position can name. Its sources are published in its place:
+        // - at a covariant position the meet of every source ("outlived by every source", each admitted case's); what else its values may hold is
+        //   judged by the fit, whose relation of the region to the published Origin leads from each of them;
+        // - at a contravariant or invariant one an Origin is published only where it is right in every case that has the position, where it must outlive
+        //   the region: the meet of the sources present in each (PositionCases.Common) and of the region itself, which no source's Origin replaces
+        //   ("never replaced by `static`": AdmissibleSources puts the fixed Origin in its place, so Owned fails and nothing else is asked); at an
+        //   invariant one, sources that give another Origin in some case alone are the located limit, as PositionValue's Differs.
+        // Null for any other region, and at any other position without a source, which read the candidate.
+        internal BoundOrigin? StandingRead(BoundOrigin origin, RegionPosition position)
+        {
+            if (!binding.Stands(origin, body) &&
+                (binding.LastInTurn(origin, BorrowPattern.All, body) is not ({ } region, { } candidate) || !binding.EachStands(candidate, body) || !binding.ReadsLowers(region, BorrowPattern.All)))
+            {
+                return null;
+            }
+
+            var every = this.StandingSources(origin, BorrowPattern.All);
+            if (position.At is not (OriginVariance.Contravariant or OriginVariance.Invariant))
+            {
+                return every;
+            }
+
+            var cases = binding.WeakestCases(position.Pairs, body).Common;
+            var common = this.StandingSources(origin, cases);
+            return position.At == OriginVariance.Invariant && binding.SameAt(common ?? BoundOrigin.Static, every ?? BoundOrigin.Static, origin.Binder!, cases) is false
+                ? binding.RegionLimit(origin) : common is null ? origin : binding.Meet(common, origin);
+        }
+
         // `origin`, an operand of a meet (a region Resolve reads as one, MeetAt's limits aside, or a region's value), read for a region at
         // `position` as ResolveAt reads a whole Origin, but as PositionValue's Value where its values differ, never the limit at its own
         // position: an operand's variation alone is not the slot's, the meet's is (R7-M251, R7-M254; PLAN G1801).
@@ -632,9 +667,15 @@ public sealed partial class Binding
                 return binding.MeetImage(origin, ref image, out _);
             }
 
-            return !RegionIn(origin, body) || binding.PositionValue(origin, position, body).Value is not { } value ? origin
-                : this.OperandAt(value, position);
+            return !RegionIn(origin, body) ? origin
+                : this.StandingRead(origin, position) is { } standing ? standing
+                : binding.PositionValue(origin, position, body).Value is { } value ? this.OperandAt(value, position) : origin;
         }
+
+        // StandingRead's sources present in the case whose borrows are `cases`, met; none where each stands: a shared raw Borrow "gives the published
+        // Origin no bound and is not judged against it" (SPEC 15.8.2).
+        private BoundOrigin? StandingSources(BoundOrigin origin, BorrowPattern cases)
+            => binding.SourcesValue(origin, cases) is { } sources && !binding.EachStands(sources, body) ? sources : null;
 
         // `origin`, a region `meet` names as an operand: the meet is those slots' Origin, judged case by case at its own occurrences
         // (PositionValue over the meet; K's (a) within O-656 (A), PLAN G1801 (14), DECISIONS R7-M254). Where its values provably differ,
@@ -738,8 +779,10 @@ public sealed partial class Binding
                 return binding.types.Rebuild(current, (BoundType[])current.Components, this.Origin(outer, variance), (BoundOrigin[])current.OriginArguments);
             }
 
-            // A complete generic binding and a callable's quantified signature are contracts, not local storage slots.
-            return !current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter
+            // A complete generic binding and a callable's quantified signature are contracts, not local storage slots. A projection is one
+            // atom, which its Origins name (SPEC 8.2.3; PLAN G2414): the local's Type names them as the value does, as the fit, at that
+            // invariant position, makes them equal (15.3.6, 15.6.5).
+            return !current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection
                 ? current : binding.RebuildEachPart(current, variance, ref this);
         }
     }

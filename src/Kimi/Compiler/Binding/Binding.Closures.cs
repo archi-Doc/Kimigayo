@@ -721,7 +721,7 @@ public sealed partial class Binding
             }
             finally
             {
-                this.formingBody = saved;
+                this.LeaveBody(saved);
             }
 
             this.ClassifyReceiver(closure, HirTables.ClosureStorage(closure)!);
@@ -751,7 +751,7 @@ public sealed partial class Binding
             }
             finally
             {
-                this.formingBody = saved;
+                this.LeaveBody(saved);
             }
         }
     }
@@ -795,6 +795,7 @@ public sealed partial class Binding
 
         // SPEC 15.8.2 (DECISIONS R4-M126 P8, R4-M152): an inferred result is published once the receiver is classified.
         var publishes = symbol.Type is not null && function.ReturnType is null && (expected is null || open.Result);
+        function.SetOrigins(null); // The literal writes none; PublishedResult states the one its result's calls solve.
         var closureBody = new ExecutableBody(symbol);
         if (publishes)
         {

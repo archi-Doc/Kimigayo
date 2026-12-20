@@ -1435,9 +1435,9 @@ public sealed partial class Binding
 
     // One way of OriginsAgree (O-639 (e) A2; an `origin longer outlives shorter` relation is this half alone): OriginDeclaration's `==` (one
     // Origin substituted by the other), then the outlives judgment (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's
-    // premises) at `owner`. It records no relation (SPEC 8.2.3: decomposition creates none), so it never rests on a raw anchor's top
-    // reading (OriginPremiseRule.Anchor), a relation of the anchor's body that only a fit's row holds and no solver rule of 15.3.6 gives
-    // (15.6.5; 15.2.3's example): two distinct raw Borrows never agree by being anchors (PLAN G2377); nor on any identity's own Origin
+    // premises) at `owner`. It records no relation (SPEC 8.2.3: decomposition creates none), and no proof rests on a raw anchor's top reading
+    // (EntailsOrigin) or on what a body states of the anchor (OrderedInBody), which no solver rule of 15.3.6 gives (15.6.5; 15.2.3's example;
+    // the owner's O-851 (B)): two distinct raw Borrows never agree, nor one with `static` (PLAN G2377, G2477). Nor on any identity's own Origin
     // image (OriginPremiseRule.Identity: SPEC 8.2.3 "never through that identity or what depends on it"; IdentityPremises), nor on what
     // conformance evidence needs (OriginPremiseRule.Evidence: SPEC 8.6.1, these conditions take no part in identity or path selection). A "no" is
     // final once the declarations it read are complete and the premise environment can be rented; a "yes" only grows with the premises.
@@ -1479,7 +1479,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRules.Of(OriginPremiseRule.Anchor).With(OriginPremiseRule.Identity).With(OriginPremiseRule.Evidence)) == OriginEntailment.Proven;
+        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRules.Of(OriginPremiseRule.Identity).With(OriginPremiseRule.Evidence)) == OriginEntailment.Proven;
         provisional |= !holds && incomplete;
         return holds;
     }

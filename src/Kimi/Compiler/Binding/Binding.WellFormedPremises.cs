@@ -40,7 +40,7 @@ namespace Kimi.Compiler;
 // frames are Binding's scratch (wellFormedFrames), one stack per nesting level, returned at Dispose.
 // An unresolved projection below a layer is one question, the one atom for what it stores (OwnedOrigin; SPEC 15.2.3; PLAN G2264), and no
 // item where the whole is held (StatedWhole); but a solve's bound over one that names an unfixed or quantified Origin (FixedNodes) is asked by
-// its parts (SPEC 15.2.3's forward implication, RetainParts' list), since no instance images an Origin inside an atom. Beside the
+// its parts (SPEC 15.2.3's forward implication), since no instance images an Origin inside an atom. Beside the
 // evidence of a call's bounds or of a binding without a written Type, a projection there is the evidence's own, which is well formed: it
 // fits only itself, its arguments invariant.
 // Must not: judge, record, oblige or bound: a verdict and its consequence are the consumer's.
@@ -549,25 +549,16 @@ public sealed partial class Binding
                 // atom step only beside no evidence: the expression that formed its initializer relates the atom (a call's result
                 // obligation, a premise, a finite Borrow, a Field read under its holder's published well-formedness), but a raw Borrow
                 // states nothing (NextPart drops that evidence: EndsAtAnchor), nor does a value that the binding's Type is not read from (a
-                // Pattern binding, a for slot, a Closure's carried binding; PLAN G2439). A projection's atom takes none there until the
-                // body's rows keep it whole: RelateProjections replaces its row by its parts' rows, which its own premise does not prove. A held
+                // Pattern binding, a for slot, a Closure's carried binding; PLAN G2439). A held
                 // callable signature's part stores none (SPEC 15.2.3: a callable signature alone stores only its fixed Origins), nor does
                 // a part read in a bound projection's binding (Projection; PLAN G2227): the binding is its subject's Type, the caller's,
                 // whose atoms the projection's own question stands for (one obligation, one record: M's joint triage J1). An
                 // unresolved projection is one question, its atom, asked where the whole is not held (StatedWhole, whose Premise formed
-                // the item then); but a bound of a solve (Bounds) beside no evidence is formed of its parts where a node of it is not fixed
-                // or is quantified (FixedNodes: no instance images an Origin inside an atom), by SPEC 15.2.3's forward implication, as
-                // RetainParts gives them (atoms included): its Origin arguments and what its subject and its Contract reference store
-                // (StoredParts), each an end that CallBound images.
-                var asked = (this.subject != WellFormedSubject.InferredType || (argument is null && type.Kind != BoundTypeKind.AssociatedProjection)) &&
+                // the item then), in a bound of a solve (Bounds) too, whose instance images the atom through its projection (PLAN G2414).
+                var asked = (this.subject != WellFormedSubject.InferredType || argument is null) &&
                     !frame.Signature && frame.Projection is null;
                 if (type.Kind == BoundTypeKind.AssociatedProjection)
                 {
-                    if (asked && this.subject == WellFormedSubject.Bounds && argument is null && !this.binding.FixedNodes(type, this.comparison))
-                    {
-                        return false; // Its parts follow.
-                    }
-
                     this.depth--;
                     return asked && !this.StatedWhole(ref frame, pattern, type, argument);
                 }
@@ -626,18 +617,17 @@ public sealed partial class Binding
         }
 
         // SPEC 15.2.3 (PLAN G2264): whether the relation of the atom of the projection `type` (OwnedOrigin) holds at the layer, as a premise
-        // does: kept by the argument's projection, proven by the result's definition, or proven by the premises at the use, but for bounds,
-        // and in a comparison but where every end is fixed in the forming body and none is one the comparison quantifies (FixedRelation):
-        // those its instance images Origin by Origin, never inside the projection. Evidence holds by its place (ArgumentIsEvidence): a local's
-        // Type has regions for the arguments of its initializer's projection, so the two are never one Type. Where it does not hold, the
-        // atom's item is Current (Premise). Temporary until O-757's 2c.
+        // does: kept by the argument's projection, proven by the result's definition, or proven by the premises where the use is judged
+        // (JudgedAt: a Closure's creation never by what its own body assumes of the binding it carries), but for bounds and
+        // in a comparison, whose instance judges the item. Evidence holds by its place (ArgumentIsEvidence). Where it does not hold, the atom's
+        // item is Current (Premise).
         private bool StatedWhole(ref WellFormedFrame frame, BoundType? pattern, BoundType type, BoundType? argument)
         {
             var owned = this.binding.OwnedOrigin(type)!;
             return (argument is not null && this.ArgumentIsEvidence) ||
                 !this.Premise(ref frame, pattern is null ? null : this.binding.OwnedOrigin(pattern), owned, argument is null ? null : this.binding.OwnedOrigin(argument), BorrowPattern.None) ||
-                (this.subject != WellFormedSubject.Bounds && (!InComparison(this.comparison) || this.binding.FixedRelation(type, this.layer.Substituted, this.comparison)) &&
-                this.binding.ProvesOriginOutlives(owned, this.layer.Substituted, this.use, this.binding.formingBody, this.layer.Condition));
+                (this.subject != WellFormedSubject.Bounds && !InComparison(this.comparison) &&
+                this.binding.ProvesOriginOutlives(owned, this.layer.Substituted, JudgedAt(this.use), this.binding.formingBody, this.layer.Condition));
         }
 
         // Whether two Origins are one as the fit reads them at the use (OriginAtUse: a `let` region of the use's body as its value; PLAN

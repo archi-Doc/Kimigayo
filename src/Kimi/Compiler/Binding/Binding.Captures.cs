@@ -62,7 +62,7 @@ public sealed partial class Binding
         return -1;
     }
 
-    // SPEC 7.7.2, 15.8.2, 15.6.5 (PLAN G922 U1): whether the Closure `owner` that holds a use (its BodyOwner) carries the binding `symbol`
+    // SPEC 7.7.2, 15.8.2, 15.6.5 (PLAN G922 U1): whether the Closure `owner` that holds a use (its ReadingBody) carries the binding `symbol`
     // the use's name selects: a use in its body names its own capture (a Capture symbol whose Declaration is `owner`; another Closure's
     // capture, named in a nested function's or a nested Closure's header, is "any other nested body"), a use in its header, which never
     // sees its environment, the outer binding a written entry of its list enters. The name limit's one test of carriage (UnmergedSelection).

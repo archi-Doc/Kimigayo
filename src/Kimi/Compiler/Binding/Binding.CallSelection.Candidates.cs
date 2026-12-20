@@ -15,7 +15,7 @@ public sealed partial class Binding
     // Applicable or Waiting candidate with such slots stays rankable, and its selection is the inference-boundary record,
     // FailUnboundSlots), ClosureReceiver, IndependentRejection, ConstraintFailure, PremiseUnknown, OriginsAlone and Acquisition, each on
     // every path. It runs under the solution's requirement reference (SPEC 8.6.4) and restores the enclosing reference and acquisition.
-    // SPEC 7.4.4, 10.1 (DECISIONS R7-M<f3-ev>): a trial runs 10.1 steps 3 and 4 over its mapped arguments before it acts on a refusal by
+    // SPEC 7.4.4, 10.1 (DECISIONS R7-M441): a trial runs 10.1 steps 3 and 4 over its mapped arguments before it acts on a refusal by
     // step 2 or by an argument's failed match, since the call's contract reads its evidence before candidates are filtered. The first
     // refusal is the verdict whatever return ends the trial, and its facts are the candidate's (FirstRefusal): nothing a later step
     // writes is one. So a refused candidate's frame holds every mapped argument's evidence and the expected result's fill.
@@ -400,8 +400,13 @@ public sealed partial class Binding
 
         // SPEC 10.8 (two phases): a structured application in the result is formed after the result's own exact sources, so a pattern
         // that held an open application is inferred again while a pass fixed something, whatever the order its parts are written in.
+        // SPEC 10.1 step 4, 10.8 ("only when no evidence binds it"), 10.2.2 item 2 ("never changes an established Type"), R7-M442: a
+        // binder an input sourced is no source of the expected result: its layers are formed before the walk (FormedApplication), so the
+        // walk compares (IsSource) only the binders the result itself fills. The expected result is read at the raw pattern
+        // (ExpectedResultRead, CollectExpectedResult: the call contract's reading). Null where a layer forms no Type (BU-240): it fails.
         var resultExpected = this.ExpectedResultRead(solution, returnPattern, expected);
         var binder = solution.Solve;
+        var read = this.FormedApplication(returnPattern, binder.SlotOwner, solution.Frame);
         for (var g = 0; g < CallSlotCount(function); g++)
         {
             if (solution.Types[g] is null)
@@ -415,9 +420,9 @@ public sealed partial class Binding
         int sourced;
         do
         {
-            open = this.HasOpenApplication(returnPattern, binder.SlotOwner, solution.Frame);
+            open = read is not null && this.HasOpenApplication(read, binder.SlotOwner, solution.Frame);
             sourced = SourcedSlots(solution.Frame);
-            structure = this.Infer(returnPattern, resultExpected, binder, solution.Frame, true, true);
+            structure = read is not null && this.Infer(read, resultExpected, binder, solution.Frame, true, true);
         }
         while (structure && open && SourcedSlots(solution.Frame) != sourced);
 

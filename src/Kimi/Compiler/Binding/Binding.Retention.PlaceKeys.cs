@@ -82,7 +82,7 @@ public sealed partial class Binding
     // layer; nothing for a part with no entry or a Type argument. A Closure call receiver's referent (the key past the receiver borrow,
     // ReceiverClosure) walks its environment bindings as OwnParts walks a Closure's. False at Binding's Limit, the storage walk's.
     // `cases`: the view the key is read in (SPEC 8.15.2), which the walk passes on; it never reads the retention computation's views.
-    internal bool OwnLayers(PlaceKey at, ReadOnlySpan<PairCase> cases, List<OwnLayer> into)
+    internal bool OwnLayers(PlaceKey at, PairCase[] cases, List<OwnLayer> into)
     {
         this.ownSeen.Clear();
         if (at.Type is null)
@@ -123,7 +123,7 @@ public sealed partial class Binding
     // every part listed there: ByValue's Loan row, until G416 U3a); retentionHeld is read as a stack (each run removed). `part`: the
     // part's Place key (its Through is the walked key's), `cases` the key's view, passed on. It reads each part's entries through the
     // producer in the walk's cases (HeldRun), the run removed after it; it sets no storage-walk state (retentionLimit).
-    private bool OwnParts(in PlaceKey part, ReadOnlySpan<PairCase> cases, List<OwnLayer> into)
+    private bool OwnParts(in PlaceKey part, PairCase[] cases, List<OwnLayer> into)
     {
         var (type, written, holder, signature) = (part.Type!, part.Written, part.Holder, this.View(part.Signature));
         if (!this.ownSeen.Add((type, written, holder, signature, this.ownLoans > 0)))
@@ -133,7 +133,7 @@ public sealed partial class Binding
 
         var (start, sees, kept) = (this.retentionHeld.Count, this.BodySees(type), Hides(signature) ? this.types.Erase(signature!) : null);
         var complete = false;
-        var run = sees is null ? new HeldRange(start, start) : this.HeldRun(sees, written, holder, cases, out complete);
+        var run = sees is null ? new HeldRange(start, start) : this.HeldRun(sees, written, holder, new(null, cases), out complete);
         var raw = start < run.End && (this.retentionHeld[start].Flags & HoldFlags.Raw) != 0 && !TryPairLayer(type, out _, out _);
         if (raw && complete)
         {
@@ -142,7 +142,7 @@ public sealed partial class Binding
             into.Add(new(type, this.LayerStep(layer.Step, part), past) { Kept = kept, Loan = this.ownLoans > 0 });
         }
 
-        var declared = raw || !complete ? default : this.DeclaredRun(signature, type, run, []);
+        var declared = raw || !complete ? default : this.DeclaredRun(signature, type, run, new(null, []));
         for (var i = start; !raw && complete && i < run.End; i++)
         {
             var entry = this.retentionHeld[i];

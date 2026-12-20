@@ -801,7 +801,7 @@ public sealed partial class Binding
                         // it goes once `bounds` holds that region, or none, for such a slot and CandidateMeet and Candidateless decide.
                         if (ReferenceEquals(owner.Schema!.Origins[i].Origin, shorter) && !Written(i) &&
                             (value ? longer : this.SubstituteStoredOrigin(longer, owner.Declaration, bounds)) is var bound &&
-                            ((this.Candidateless(bounds[i], this.formingBody) && bound.Kind != OriginKind.Static) || HasAnchor(this.OriginAtUse(bound, call, condition)) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, condition)))
+                            ((this.Candidateless(bounds[i], this.formingBody) && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, condition)))
                         {
                             bounds[i] = this.CandidateMeet(bounds[i], bound, call);
                         }

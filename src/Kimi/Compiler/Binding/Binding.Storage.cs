@@ -676,14 +676,19 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.4: an atom's image under a substitution of `binder`'s slots, null where it has none. A declared slot takes its
-    // argument, a pair's outer Origin `o` (a negative slot) its Type argument's when they are given (SPEC 8.1.1, 8.1.2), an input or a
-    // reserved atom its per-call image. Whether an atom is substituted is this image's existence, never what the image names: in the
-    // binder's own body an image is often one of the binder's own atoms (PLAN G458).
+    // argument, a pair's outer Origin `o` (a negative slot) its Type argument's when they are given (SPEC 8.1.1, 8.1.2), an input, a
+    // reserved atom or a Closure result's fixed Origin its per-call image. Whether an atom is substituted is this image's existence, never what
+    // the image names: in the binder's own body an image is often one of the binder's own atoms (PLAN G458).
     private BoundOrigin? SlotImage(BoundOrigin origin, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, ReadOnlySpan<BoundType?> types)
     {
         if (images.Argument(origin) is { } valueArgument)
         {
             return valueArgument;
+        }
+
+        if (images.Published is { } published && FixedByResult(origin) && (ReferenceEquals(origin.Binder, binder) || !IsWithin(binder, origin.Binder!)))
+        {
+            return published;
         }
 
         if (origin.Kind == OriginKind.Projection && ReferenceEquals(origin.Binder, binder) && images.Reserved(origin.Slot) is { } reserved)
@@ -939,23 +944,28 @@ public sealed partial class Binding
     // names ρ) and the call result (Owned's closed signature images it to static, DECISIONS BU-73; a value call to its own call result
     // region, CallResultRegion, B1); a missing image keeps its atom.
     // A Closure Type's Origin arguments are the images of its definition's (DECISIONS R4-M159): `definition[i]` becomes `value[i]`.
+    // `published`: the image of the fixed Origins that a Closure's inferred result publishes (FixedByResult; ClosedSignature's `static`), but of
+    // a literal's that encloses the binder: the signature names a region of that literal's body, which is fixed for it (SPEC 15.2.3).
     private readonly ref struct PerCallImages(
         ReadOnlySpan<BoundOrigin> inputs,
         BoundOrigin? receiver,
         BoundOrigin? result,
         ReadOnlySpan<BoundOrigin> definition = default,
-        ReadOnlySpan<BoundOrigin> value = default)
+        ReadOnlySpan<BoundOrigin> value = default,
+        BoundOrigin? published = null)
     {
         private readonly ReadOnlySpan<BoundOrigin> definition = definition;
         private readonly ReadOnlySpan<BoundOrigin> value = value;
 
         internal ReadOnlySpan<BoundOrigin> Inputs { get; } = inputs;
 
-        internal bool IsEmpty => this.Inputs.IsEmpty && receiver is null && result is null && this.definition.IsEmpty;
+        internal bool IsEmpty => this.Inputs.IsEmpty && receiver is null && result is null && this.definition.IsEmpty && published is null;
 
         public static implicit operator PerCallImages(ReadOnlySpan<BoundOrigin> inputs) => new(inputs, null, null);
 
         public static implicit operator PerCallImages(Span<BoundOrigin> inputs) => new(inputs, null, null);
+
+        internal BoundOrigin? Published => published;
 
         // The image of a definition's Origin argument, null for any other atom.
         internal BoundOrigin? Argument(BoundOrigin origin)
