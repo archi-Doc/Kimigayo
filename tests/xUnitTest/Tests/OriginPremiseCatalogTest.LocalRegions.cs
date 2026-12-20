@@ -17,6 +17,9 @@ public partial class OriginPremiseCatalogTest
     // PLAN G922 U2's Copy struct with one Origin slot, which a projection `a.source` selects.
     private const string View = "struct View {source}\n    Self is Copy\n    public let data: ref/i64 during source\n    public init(data: ref/i64 during source) => self.data = data\n";
 
+    // PLAN G2514's holder: one Origin slot, which a `let` of a pair with a slot over it names (y.s).
+    private const string Holder = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
+
     // PLAN G922 U2's nested signatures over pbm's frame: a relation between the two names (I), and one name related to itself (V).
     private const string RelatedAB = "            func inner(x: ref/i64 during a) -> ref/i64 during b => x\n";
 
@@ -196,6 +199,16 @@ public partial class OriginPremiseCatalogTest
         { "rpb", "func swap<T>(x: uniq/T, y: uniq/T) => ()\nfunc use(p: ref/i32) -> i32\n    let t = (p, p)\n    match t\n        (let a, let b)\n            var c = func [var a, var b] () -> ()\n                swap(a@uniq, b@uniq)\n            c()\n    return 0\n", string.Empty },
         { "tuxq", "func outer(u: uniq/(ref/i64 during e, ref/i64 during e)) -> i32\n    match u\n        (let a, let b)\n            func inner(x: uniq/(ref/i64 during e) during a) -> uniq/(ref/i64 during e) during a => x\n            return 0\n    return 0\n", string.Empty },
         { "pv3v", "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nfunc q<s/T>(pair: (s/T, i32))\n    s is owner or uniq\n    match pair@move\n        (let x, _)\n            var h = Wrap.init(x@follow@raw@raw/u8)\n", string.Empty },
+        // SPEC 15.6.5 (PLAN G2514, rule D; DECISIONS R7-M<m>): in a nested body, a Closure's or a named function's, a `let` local's region is a fixed
+        // Origin equal to the candidate its declaration fixes: p (vlet, vletn), an outer local's Borrow, which x's Origin is not proven to outlive
+        // (tlb, tlbn). Where a pair binder is in scope of the declaration, the one entry can be the value in the case with every binder a borrow
+        // alone, so the region stays itself there until RS-7f: y.s is (v's region and o) with no binder (ynob), v's region alone where s is owner (ybind).
+        { "vlet", "func viaLet(p: ref/i32) -> i32\n    let b = p\n    let g = func [] (x: ref/i32 during b) -> ref/i32 during p => x\n    return g(p)@follow\n", string.Empty },
+        { "vletn", "func viaLet(p: ref/i32) -> i32\n    let b = p\n    func g(x: ref/i32 during b) -> ref/i32 during p => x\n    return g(p)@follow\n", string.Empty },
+        { "tlb", "func throughLocalBorrow() -> i32\n    let one: i32 = 1\n    let b = one@ref\n    let g = func [] (x: ref/i32) -> ref/i32 during b => x\n    return 0\n", "UnprovenOriginRelation_Kd@4:57" },
+        { "tlbn", "func throughLocalBorrow() -> i32\n    let one: i32 = 1\n    let b = one@ref\n    func g(x: ref/i32) -> ref/i32 during b => x\n    return 0\n", "UnprovenOriginRelation_Kd@4:47" },
+        { "ynob", Holder + "func k(a1: ref/i32 during a, o1: ref/i32 during o) -> i32\n    var v = a1\n    let b: (Option<D{y}>, Option<ref/(ref/i32 during o) during y.s>) = (.Some(D.init(v)), .None)\n    func g(x: ref/i32 during o) -> ref/i32 during y.s => x\n    return 0\n", string.Empty },
+        { "ybind", Holder + "func k<s/T>(a1: ref/i32 during a, o1: ref/i32 during o) -> i32\n    s is owner or ref\n    var v = a1\n    let b: (Option<D{y}>, Option<s/(ref/i32 during o) during y.s>) = (.Some(D.init(v)), .None)\n    func g(x: ref/i32 during o) -> ref/i32 during y.s => x\n    return 0\n", "UnprovenOriginRelation_Kd@8:58" },
     };
 
     // SPEC 15.3.7, 15.3.6, 15.6.5 under the owner's O-363 (a), O-375 (a)(a) (PLAN G492-a (ii) with (iii)): a Callable comparison in a `let`
