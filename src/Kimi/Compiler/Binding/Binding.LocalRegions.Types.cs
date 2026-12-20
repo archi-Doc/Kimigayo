@@ -632,8 +632,9 @@ public sealed partial class Binding
         // - at a covariant position the meet of every source ("outlived by every source", each admitted case's); what else its values may hold is
         //   judged by the fit, whose relation of the region to the published Origin leads from each of them;
         // - at a contravariant or invariant one an Origin is published only where it is right in every case that has the position, where it must outlive
-        //   the region: the meet of the sources present in each (PositionCases.Common); with none, the region itself, as no Origin is known to outlive
-        //   it; at an invariant one, sources that give another Origin in some case alone are the located limit, as PositionValue's Differs.
+        //   the region: the meet of the sources present in each (PositionCases.Common) and of the region itself, which no source's Origin replaces
+        //   ("never replaced by `static`": AdmissibleSources puts the fixed Origin in its place, so Owned fails and nothing else is asked); at an
+        //   invariant one, sources that give another Origin in some case alone are the located limit, as PositionValue's Differs.
         // Null for any other region, and at any other position without a source, which read the candidate.
         internal BoundOrigin? StandingRead(BoundOrigin origin, RegionPosition position)
         {
@@ -652,7 +653,7 @@ public sealed partial class Binding
             var cases = binding.WeakestCases(position.Pairs, body).Common;
             var common = this.StandingSources(origin, cases);
             return position.At == OriginVariance.Invariant && binding.SameAt(common ?? BoundOrigin.Static, every ?? BoundOrigin.Static, origin.Binder!, cases) is false
-                ? binding.RegionLimit(origin) : common ?? origin;
+                ? binding.RegionLimit(origin) : common is null ? origin : binding.Meet(common, origin);
         }
 
         // `origin`, an operand of a meet (a region Resolve reads as one, MeetAt's limits aside, or a region's value), read for a region at

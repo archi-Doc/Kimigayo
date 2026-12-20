@@ -19,6 +19,9 @@ public sealed class CheckJsonOutputTest : IDisposable
 {
     internal const string Broken = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => ()\nfunc consume(value: Resource) => ()\npublic func main()\n    let resource = Resource.init(1)\n    consume(resource)\n";
 
+    // The options name the target that WriteProject's projects have, so an implicit unit (a .kimi input) loads on a host that has no target.
+    private static readonly KimiOptions Windows = new() { Target = TargetProfile.Windows.Target };
+
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-check-json-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()
@@ -71,7 +74,7 @@ public sealed class CheckJsonOutputTest : IDisposable
             File.WriteAllText(Path.Combine(this.directory, name, file[..separator]), file[(separator + 1)..]);
         }
 
-        var document = CheckJsonOutput.Create(new KimiOptions(), [.. inputs.Split('|').Select(x => Path.Combine(this.directory, x))], TestContext.Current.CancellationToken);
+        var document = CheckJsonOutput.Create(Windows, [.. inputs.Split('|').Select(x => Path.Combine(this.directory, x))], TestContext.Current.CancellationToken);
         Assert.Equal(project.Length == 0 ? string.Empty : Path.GetFullPath(Path.Combine(this.directory, project)), document.Unit.Project);
         Assert.Equal(code is null ? CheckOutcome.Completed : CheckOutcome.Blocked, document.Outcome);
         Assert.Equal(code is null, document.Accepted);
@@ -340,7 +343,7 @@ public sealed class CheckJsonOutputTest : IDisposable
         File.WriteAllText(source, "()");
         var failure = new InvalidOperationException("outer", new FormatException("inner"));
         CheckInputSource inputs = check ? new FailingReadInput(source, failure) : new FailingInputSource(source, failure);
-        var document = CheckJsonOutput.Create(new KimiOptions(), [source], TestContext.Current.CancellationToken, inputs);
+        var document = CheckJsonOutput.Create(Windows, [source], TestContext.Current.CancellationToken, inputs);
         Assert.Equal(CheckOutcome.Faulted, document.Outcome);
         Assert.False(document.Accepted);
         var record = Assert.Single(document.Diagnostics);
