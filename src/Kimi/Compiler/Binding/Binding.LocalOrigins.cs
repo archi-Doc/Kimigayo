@@ -30,9 +30,9 @@ public sealed partial class Binding
     // are kept apart from declared Origin contracts, which are completed before bodies bind; entries are reused across binds.
     private readonly InitializerOriginRows initializerOrigins;
 
-    // ResolveInitializerOrigins' omitted Origins that are regions of the local where a bound stands in some cases alone, each with its region,
-    // one range per resolve (read by index and removed, as runs nest); reused.
-    private readonly List<(BoundOrigin Pending, BoundOrigin Region)> casedOrigins = new();
+    // ResolveInitializerOrigins' omitted Origins that are regions of the local where a bound stands in some cases alone, each with its region and
+    // the bound its fits met, one range per resolve (read by index and removed, as runs nest); reused.
+    private readonly List<(BoundOrigin Pending, BoundOrigin Region, BoundOrigin? Met)> casedOrigins = new();
 
     // ResolveInitializerOrigins' omitted Origins that reach only one another, each with the number of Origins it reaches, one range per resolve
     // as casedOrigins; reused, so a warm rebind allocates nothing.
@@ -106,15 +106,10 @@ public sealed partial class Binding
             if ((this.Region(pending) is { Parents: var parents } && parents.Exists(static x => !x.Condition.IsNone)) || (within && IsMutableDeclaration(local)))
             {
                 var region = this.LocalRegionSlot(local, slot--, this.RowOf(type, pending));
-                if (declaration.Forming.Replacements.TryGetValue(pending, out var met))
-                {
-                    this.RecordBound(met, pending, local, BorrowPattern.None, pending.Body, false);
-                }
-
-                cased.Add((pending, region)); // an annotation's slot: InferLocalOrigins takes the region, FixDeclaredRegions closes it
+                cased.Add((pending, region, declaration.Substitution(pending))); // an annotation's slot: InferLocalOrigins takes the region, FixDeclaredRegions closes it
                 declaration.Forming.Replacements[pending] = region;
             }
-            else if (within && this.BoundLeaves(pending, declaration).Count == 0)
+            else if (within && this.BoundLeaves(pending, declaration.Substitution(pending), declaration).Count == 0)
             {
                 if (this.regionVisited.Count == 1)
                 {
@@ -130,13 +125,23 @@ public sealed partial class Binding
         CollectionsMarshal.AsSpan(cycles)[firstCycle..].Sort(static (x, y) => x.Reach.CompareTo(y.Reach));
         for (var c = firstCycle; c < cycles.Count; c++)
         {
-            if (this.BoundLeaves(cycles[c].Variable, declaration).Count == 0)
+            if (this.BoundLeaves(cycles[c].Variable, declaration.Substitution(cycles[c].Variable), declaration).Count == 0)
             {
                 this.TakeInitializerRegion(type, declaration, local, cycles[c].Variable, slot--);
             }
         }
 
         cycles.RemoveRange(firstCycle, cycles.Count - firstCycle);
+
+        // A region's met bound is what it leads to once every region is taken, as an Origin's solved bound is: each other region is itself there, and
+        // the region never is.
+        for (var c = first; c < cased.Count; c++)
+        {
+            if (cased[c] is (var pending, _, { } met) && this.BoundLeaves(pending, met, declaration) is { Count: not 0 } leaves)
+            {
+                this.RecordBound(leaves.Count == 1 ? leaves[0] : this.MeetOf(CollectionsMarshal.AsSpan(leaves)), pending, local, BorrowPattern.None, pending.Body, false);
+            }
+        }
 
         for (var i = this.obligations.Count - 1; i >= 0; i--)
         {
@@ -146,7 +151,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.BoundLeaves(pending, declaration) is { Count: not 0 } leaves)
+            if (this.BoundLeaves(pending, declaration.Substitution(pending), declaration) is { Count: not 0 } leaves)
             {
                 declaration.Forming.Replacements[pending] = leaves.Count == 1 ? leaves[0] : this.MeetOf(CollectionsMarshal.AsSpan(leaves));
             }
@@ -170,7 +175,7 @@ public sealed partial class Binding
         var start = this.pendingCloses.Count;
         for (var c = first; c < cased.Count; c++)
         {
-            var (pending, region) = cased[c];
+            var (pending, region, _) = cased[c];
             this.HandOmittedBounds(declaration, pending, region, IsWithin(pending.Binder!, local.InitializerKoto!));
             if (IsWithin(pending.Binder!, local.InitializerKoto!) && !IsMutableDeclaration(local))
             {
@@ -201,8 +206,9 @@ public sealed partial class Binding
     // among them, each once; none where it has no bound or its bounds lead to no other Origin. `static` only where it is alone, as in a meet. Their
     // meet is the variable's bound, so ResolveOrigin ends at it, where a substitution that led back to its variable had no end (PLAN G2654). An
     // omitted Origin without a bound is among them, though 15.3.6 makes it no bound here: CandidateMeet's question, which its region alone answers.
-    // Each Origin is read once; the list is regionWork.
-    private List<BoundOrigin> BoundLeaves(BoundOrigin variable, OriginDeclaration declaration)
+    // `bound` is the variable's own, its substitution, or the bound its fits met where it has taken a region. Each Origin is read once; the list is
+    // regionWork.
+    private List<BoundOrigin> BoundLeaves(BoundOrigin variable, BoundOrigin? bound, OriginDeclaration declaration)
     {
         var (work, leaves) = (this.regionWork, 0);
         work.Clear();
@@ -211,11 +217,11 @@ public sealed partial class Binding
         work.Add(variable);
         for (var i = 0; i < work.Count; i++)
         {
-            if (declaration.Substitution(work[i]) is { } bound)
+            if ((i == 0 ? bound : declaration.Substitution(work[i])) is { } next)
             {
-                for (var k = 0; k < (bound.Kind == OriginKind.Intersection ? bound.Operands.Count : 1); k++)
+                for (var k = 0; k < (next.Kind == OriginKind.Intersection ? next.Operands.Count : 1); k++)
                 {
-                    var atom = bound.Kind == OriginKind.Intersection ? bound.Operands[k] : bound;
+                    var atom = next.Kind == OriginKind.Intersection ? next.Operands[k] : next;
                     if (this.regionVisited.Add(atom))
                     {
                         work.Add(atom);
