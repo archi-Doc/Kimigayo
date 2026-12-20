@@ -56,11 +56,11 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 ("the equality of two enclosing regions that are fixed Origins equal to the same candidate there"; PLAN G2514, rule D): the
     // value, completed, that `origin`, a region of a body enclosing `body`, was fixed to be (a raw Borrow's region "remains that region"; a `var`
-    // one by FixRawRegions), where its one entry is that value in every Semantics case (LocalRegion.EveryCase, until RS-7f), else `origin`.
+    // one by FixRawRegions), where its one entry is that value in every Semantics case (LocalRegion.OneValueInEveryCase, until RS-7f), else `origin`.
     // In its own body every reader reads the value in the region's place.
     internal BoundOrigin EqualRaw(BoundOrigin origin, ExecutableBody body)
         => this.regionValues != 0 && origin.Kind == OriginKind.Inference && body.IsBody && !RegionIn(origin, body) &&
-            this.Region(origin) is { EveryCase: true, Published: [{ Origin: var value, Condition.IsNone: true }] } ? this.CompletedOrigin(value) : origin;
+            this.Region(origin) is { OneValueInEveryCase: true, Published: [{ Origin: var value, Condition.IsNone: true }] } ? this.CompletedOrigin(value) : origin;
 
     // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases `cases`
     // (CaseSet: a premise's Condition c as CaseSet(c, None), None every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a

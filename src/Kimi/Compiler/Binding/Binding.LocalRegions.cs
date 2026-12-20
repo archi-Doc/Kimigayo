@@ -3899,7 +3899,7 @@ public sealed partial class Binding
     // is ref) the region has no value in its own cases' first and one in others (ValuedInSomeCase). Where the value exists, a comparison
     // over an unresolved Origin (Unresolved: a region, as a `var` region of the body is read here, R7-O2 A4-L) keeps the candidate, as
     // PositionValue keeps its case-free floor (FloorEnd at no borrow; no program; PLAN G1584's P2 removes it). A body nested in the
-    // region's own does not read that candidate as the region where a pair binder is in scope (LocalRegion.EveryCase; PLAN G2514's t2-var-i).
+    // region's own does not read that candidate as the region where a pair binder is in scope (LocalRegion.OneValueInEveryCase; PLAN G2514's t2-var-i).
     private BoundOrigin? LetValue(BoundOrigin region, int variable, Koto? body, BoundOrigin? candidate)
     {
         var (atoms, start, common) = (this.valueAtoms, this.valueAtoms.Count, BorrowPattern.All);
@@ -4693,7 +4693,7 @@ public sealed partial class Binding
         // slot's fit recorded with no Condition), though every reader reads it at every case until P2. Written with the entry (Publish); removed
         // by RS-7f (an entry per case).
         [Transitional("RS-7f", Reason = "The one entry stands for every case; EqualRaw reads the entry of each case once RS-7f publishes an entry per case.")]
-        internal bool EveryCase { get; private set; }
+        internal bool OneValueInEveryCase { get; private set; }
 
         internal List<RegionBound> Parents { get; } = new();
 
@@ -4780,11 +4780,11 @@ public sealed partial class Binding
         internal Koto? StaticClause { get; set; }
 
         // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none,
-        // and EveryCase by `every`, the case with every pair binder in scope of the region's declaration a borrow (Binding.EveryBorrow).
+        // and OneValueInEveryCase by `every`, the case with every pair binder in scope of the region's declaration a borrow (Binding.EveryBorrow).
         internal void Publish(BoundOrigin? value, BorrowPattern every)
         {
             this.published = value is null ? default : new(value, BorrowPattern.None);
-            this.EveryCase = value is not null && (value.Kind == OriginKind.Anchor || every.IsNone);
+            this.OneValueInEveryCase = value is not null && (value.Kind == OriginKind.Anchor || every.IsNone);
         }
 
         // The `i`-th lower bound, below BelowCount.
