@@ -36828,6 +36828,13 @@ edges; the call-region reading (FixedAtCall) stays.
     likewise.
   - **Open:** PLAN G2483 (a call's region over its own result layer alone), G2478, G2749, G2750, G2751, G2814, G2815.
 
+- **R7-M509 A literal beside typed parts at one place bounds the call's per-call Origin as a lone literal does (PLAN G2764 closes; z17 opens G2818)** (Back, `claude/b-g2551o` 49458aecc; Minor, an acceptance mover) SPEC 10.5.1 paragraph 2, 10.2 row 2, 3.6, 15.6.4, 15.3.6.
+  - **Rule.** In the late pass, at a Typed position whose pattern the evidence completed (`FrameType(pattern)` is not null), InferParts fits each unfitted literal beside the typed parts by InferLiteral, the lone literal's own decision: its Type stays no slot evidence (10.5.1 paragraph 2; the complete pattern skips its default), and its temporary bounds the call's per-call Origin through InferTemporary (10.2 row 2, 3.6: an argument temporary lasts through the call; 15.6.4 steps 1-3 with 15.3.6: the per-call Origin is the meet of every argument's bounds). A join's source gives the join's temporary (PositionValue, now shared with InferComposite). The aggregate parts beside the typed parts are walked in the late pass as in the early pass, so a literal at their places bounds it too (`fxx([m, [1]])`). No clause per literal form: Array, fixed array, Dictionary values, selections, nested literals and Tuple elements pass through the one place walk. `Binding.Places` keeps publishing the typed parts' common Type for slot evidence (PLAN G378 N4).
+  - **Cause.** The call solved `a` from the place's typed parts alone (a probe of dev: `fx([n, 1])` fitted the literal at `Array<ref/i32 during n>`), so `1`'s temporary got "the borrow 1 outlives n" (UnsatisfiedOriginRelation_Kd) where `ft((n, 1))` was accepted.
+  - Rejected: StatedPlaceType or the exclusion (the place is right given its expected Type); a clause in BindContextualArrayLiteral for owner temporaries (one form; `a` would still be `n` for a result at `ref/i32 during a`); meeting the literal's own Type in PlaceType (`DefaultOf` has no Type for it at that pass).
+  - **Not this rule.** z17 `tp((n, 1))` at `tp<T>(value: (T, T))`: a lone literal at a bare slot whose binding took `n`'s Origin; a decision of the slot solution (10.8, 15.3.6), PLAN G2818.
+  - Moves counted (Q13): see the commit message `claude/b-g2551o` 49458aecc.
+
 ## Tatara (adopted 2026-11-19)
 
 Entries of the [Tatara Implementation Plan](../archive/Changes/2026-11-19%20Tatara%20Implementation%20Plan.md) (the plan; its §2
