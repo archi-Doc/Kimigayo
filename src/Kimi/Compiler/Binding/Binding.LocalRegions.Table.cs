@@ -169,19 +169,20 @@ public sealed partial class Binding
     }
 
     // The stores read by a key of their own, which no open read holds an index of.
-    private void ClearRows() => this.EachRowStore(static x => x.Clear());
+    private void ClearRows() => this.EachRowStore(default(ClearRowStore));
 
-    private void EachRowStore(Action<System.Collections.IDictionary> act)
+    private void EachRowStore<TAct>(TAct act)
+        where TAct : struct, IRowStoreAct
     {
-        act(this.requestRows);
-        act(this.strongestRows);
-        act(this.leftRows);
-        act(this.standingRows);
-        act(this.floorRows);
-        act(this.valueInReads);
-        act(this.binderRows);
-        act(this.positionValues);
-        act(this.publishedRows);
+        act.On(this.requestRows);
+        act.On(this.strongestRows);
+        act.On(this.leftRows);
+        act.On(this.standingRows);
+        act.On(this.floorRows);
+        act.On(this.valueInReads);
+        act.On(this.binderRows);
+        act.On(this.positionValues);
+        act.On(this.publishedRows);
     }
 
     // DEBUG: the check of a hit, in every context: `row` is what its read answers now, over rows emptied first, so nothing that it reads
@@ -189,8 +190,10 @@ public sealed partial class Binding
     // check. The walks and the kept variables stay: an open read holds indices into them. The check leaves the rows as it found them, so
     // the reads that hold them keep them: a check costs its own read, where emptied rows would make each later read of a shared row a solve
     // of its own and the checks inside it more of them (about n^4 over a chain of n regions: rs-6b's itc-*-s100 past 120 s, 47 s now).
-    // `read` is static over `state`, the site's arguments: a capturing read would make every call of the site's method allocate its closure
-    // in a Debug build, a hit or not, and fail the warm allocation rows there.
+    // A check allocates nothing once warm, so the warm allocation rows hold in a Debug build too: `read` is static over `state`, the site's
+    // arguments (a capturing read would make every call of the site's method allocate its closure, a hit or not), and the rows are set aside
+    // in reused lists (SetRowsAside) and the floors' fill is put back with them: a check's floors would otherwise take a new range of
+    // floorBlocks at each check while the key stands.
     private bool Recomputes<TState, T>(T row, TState state, Func<Binding, TState, T> read)
     {
         if (this.recomputing)
@@ -198,30 +201,17 @@ public sealed partial class Binding
             return true;
         }
 
-        var (held, rows) = (this.readsUnboundedRegion, new List<(System.Collections.IDictionary Store, System.Collections.DictionaryEntry[] Rows)>());
-        this.EachRowStore(x =>
-        {
-            rows.Add((x, new System.Collections.DictionaryEntry[x.Count]));
-            x.CopyTo(rows[^1].Rows, 0);
-        });
+        var (held, fill) = (this.readsUnboundedRegion, this.floorFill);
+        this.EachRowStore(default(SetRowsAside));
         this.recomputing = true;
         try
         {
-            this.ClearRows();
             return EqualityComparer<T>.Default.Equals(row, read(this, state)) && this.readsUnboundedRegion == held;
         }
         finally
         {
-            foreach (var (store, kept) in rows)
-            {
-                store.Clear();
-                foreach (var entry in kept)
-                {
-                    store.Add(entry.Key, entry.Value);
-                }
-            }
-
-            this.recomputing = false;
+            this.EachRowStore(default(PutRowsBack));
+            (this.floorFill, this.recomputing) = (fill, false);
         }
     }
 
@@ -601,4 +591,60 @@ public sealed partial class Binding
     // A node of RegionBinders' walk: its region, its own row's bits, the bits its completed successors add (its row, once its set is
     // complete), its low link, its next and end successor in the walk's edges, and whether its set is still open.
     private record struct BinderNode(BoundOrigin Region, BorrowPattern Own, BorrowPattern Rest, int Low, int Next, int End, bool Open);
+
+    // A deed on each row store (EachRowStore), generic over the store's Types so that no row is boxed.
+    private interface IRowStoreAct
+    {
+        void On<TKey, TValue>(Dictionary<TKey, TValue> store)
+            where TKey : notnull;
+    }
+
+    private readonly struct ClearRowStore : IRowStoreAct
+    {
+        public void On<TKey, TValue>(Dictionary<TKey, TValue> store)
+            where TKey : notnull => store.Clear();
+    }
+
+    // DEBUG (Recomputes): a store's rows set aside and the store emptied, then put back (PutRowsBack), in one list per store Type and
+    // thread (AsideRows), reused: a check is not re-entered, and no two stores share a Type (a list found holding rows is a broken contract).
+    private readonly struct SetRowsAside : IRowStoreAct
+    {
+        public void On<TKey, TValue>(Dictionary<TKey, TValue> store)
+            where TKey : notnull
+        {
+            var aside = AsideRows<TKey, TValue>.Rows;
+            if (aside.Count != 0)
+            {
+                throw new InvalidOperationException("Two row stores share a Type, or a check was re-entered (InternalInvariant; Recomputes).");
+            }
+
+            aside.AddRange(store);
+            store.Clear();
+        }
+    }
+
+    private readonly struct PutRowsBack : IRowStoreAct
+    {
+        public void On<TKey, TValue>(Dictionary<TKey, TValue> store)
+            where TKey : notnull
+        {
+            var aside = AsideRows<TKey, TValue>.Rows;
+            store.Clear();
+            foreach (var (key, value) in aside)
+            {
+                store.Add(key, value);
+            }
+
+            aside.Clear();
+        }
+    }
+
+    private static class AsideRows<TKey, TValue>
+        where TKey : notnull
+    {
+        [ThreadStatic]
+        private static List<KeyValuePair<TKey, TValue>>? rows;
+
+        internal static List<KeyValuePair<TKey, TValue>> Rows => rows ??= [];
+    }
 }
