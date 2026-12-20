@@ -39,9 +39,13 @@ namespace Kimi.Compiler;
 //     (a witness's signature in the requirement's terms), OriginInheritance's BindContractType and BindContractOrigin (an inherited
 //     definition's contract);
 //   - an associated Type's formation under its projection (AssociatedOrigins): the projection's substitution, not a call's;
-//   - PLAN G2798: an instance's conforming Self (SubstitutionOf(Subst), StorageInstance) and a requirement Item's (SubstitutedItemType),
-//     applied after the pass: an instance's projections of Self are normalized under it (ContractType's Self arm); removed with the Front
-//     joint's ConformProjections and StoredType's Self column.
+//   - PLAN G2798, a staged removal: an instance's conforming Self (SubstitutionOf(Subst) sets none; StorageInstance applies subst.Self)
+//     and a requirement Item's (SubstitutedItemType), applied after the pass. In the pass an instance's projection of Self (a library
+//     witness's `Self.LentItem(step)`) becomes `[2 of i32].LentItem(step)`, which only ContractType's Self arm normalizes here. Removed in
+//     one step of the Front joint's merge of dev, or of a later unit: SubstitutionOf(Subst) sets Self = subst.Self, ItemType's
+//     substitution Self = the Item's conforming Type, and StorageInstance, ConformProjections and ItemType drop `self` (the joint still
+//     applies it after the pass at all three; its ConformProjections, which closes such a projection by ConformanceReference, is what dev
+//     lacks); gates MirEffectsTest ADefaultsCopyEntersALibraryWitnessAtItsInstance (4 rows) and RequirementFunctionItemTest, untested.
 public sealed partial class Binding
 {
     // A callee's substitution, the one builder: its slots' owner is CallSlotOwner's and its declaring Type the occurrence it is found in.
