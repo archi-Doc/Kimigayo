@@ -785,7 +785,7 @@ public sealed partial class Binding
         {
             if ((clause.Rule == OriginPremiseRule.Evidence || this.FormationOf(cursor) is not null) && !HoldsOwnedAtom(clause.Longer) && !HoldsOwnedAtom(clause.Shorter))
             {
-                BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), result: false, clause.Condition);
+                this.BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), result: false, clause.Condition);
             }
         }
 
