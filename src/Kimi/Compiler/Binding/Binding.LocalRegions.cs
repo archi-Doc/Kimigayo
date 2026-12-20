@@ -1538,15 +1538,21 @@ public sealed partial class Binding
                         {
                             into.Add(new(value, BorrowPattern.None));
                         }
-                        else if (this.Region(entry.Origin) is not { Published.IsEmpty: false })
-                        {
-                            this.BoundAtoms(entry.Origin, this.RegionBody(entry.Origin), into);
-                        }
-                        else
+                        else if (this.Region(entry.Origin) is { Published.IsEmpty: false })
                         {
                             // A row with published entries is no CandidateRegion, so it never reads its lower bounds and its floor reads covariant.
                             var covariant = this.ReadEntries(entry.Origin, default, borrows, into);
                             Debug.Assert(covariant, "SourcesAbove reads a published row by its floor, which no lower row has.");
+                        }
+                        else
+                        {
+                            // Every recorded bound, an own relation's included: each is a source (15.8.2) whether a candidate takes it or not. R7-M507's
+                            // rule that an own bound counts only as an edge of the cycles (BoundAtoms) asks of candidate formation, another question.
+                            this.OriginProofMetrics?.CandidateStep();
+                            foreach (var bound in CollectionsMarshal.AsSpan(this.Region(entry.Origin)?.Parents))
+                            {
+                                this.BoundEntries(bound.Entry, this.RegionBody(entry.Origin), into);
+                            }
                         }
 
                         for (var k = at; k < into.Count; k++)
