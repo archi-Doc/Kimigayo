@@ -22,7 +22,8 @@ namespace Kimi.Compiler;
 // captured binding's Borrow), or false when the erasure failed another part; a derived use, settled in Binding.Check's Final prologue
 // (SettleDerivedUses); a candidate's erased arguments' environment verdict, with a ComponentSite at each limited argument
 // (LimitErasedArgument, BU-22's L). The record must not prove Owned again, select a conversion or form text (the adapter's,
-// ReportOwnedConversion).
+// ReportOwnedConversion). The walk that explains a failed proof (RefutedLeaf) holds its depth on its own frames, never the host's stack
+// (DECISIONS BU-135).
 public sealed partial class Binding
 {
     // The uses FailDerived failed in this pass, each with its held cause's node at failure (none for an operand context, recorded at
@@ -327,6 +328,9 @@ public sealed partial class Binding
     // A part walk's visited works (OwnedMember), kept across walks so a warm rebind allocates nothing.
     private readonly HashSet<CapabilityWork> ownedWalk = new(ReferenceEqualityComparer.Instance);
 
+    // The part walks' frames (RefutedLeaf), each a work entered and its next part, kept across walks so a warm rebind allocates nothing.
+    private readonly ScratchBuffers<(CapabilityWork Work, int Next)> ownedFrames = new();
+
     // SPEC 7.7.4's second bullet, 10.1 step 5, 10.5.1, 15.6.1: the erased arguments' environment conditions at applicability, at every
     // argument position: each argument, then the element positions each fit recorded (Positions: each element of a Tuple or array literal
     // argument, recursively, is an argument at its position), then the known result its erasure admits at a fixed expected Type (SPEC
@@ -498,9 +502,9 @@ public sealed partial class Binding
         this.ownedWalk.Clear();
         for (var p = 0; parts is not null && p < parts.Count; p++)
         {
-            var (member, written, type, slot) = parts[p];
+            var (member, written, _, _) = parts[p];
             var origin = written is null ? null : this.SuppliedAtUse(written, use, BorrowPattern.None);
-            var leaf = this.RefutedLeaf(type, slot, origin, rest.Scope, use, body, ref final);
+            var leaf = this.RefutedLeaf(parts[p], origin, rest.Scope, use, body, ref final);
             if (first.Member < 0 || member < first.Member)
             {
                 first = new(cause, member, origin, false, false);
@@ -515,32 +519,67 @@ public sealed partial class Binding
         return (refuted.Member >= 0 ? refuted : first) with { Final = final };
     }
 
-    // The first leaf Origin refuted under a part that is not Proven: an Origin part is its leaf; a part with a Type, each part of its
-    // work, at any depth; a Type without a work (a leaf the engine decided, or a limit) and a limit part keep the engine's verdict.
-    // `final` collects a leaf decided only once the body is bound. `origin` arrives read at the use; a nested work's part is read here, as
-    // OwnedMember reads a subject's part.
-    private BoundOrigin? RefutedLeaf(BoundType? type, BorrowPattern slot, BoundOrigin? origin, BindingScope scope, Koto use, ExecutableBody body, ref bool final)
+    // The first leaf Origin refuted under a part that is not Proven (`part`, whose Origin arrives read at the use as `origin`): an Origin
+    // part is its leaf; a part with a Type, each part of its work, at any depth; a Type without a work (a leaf the engine decided, or a
+    // limit) and a limit part keep the engine's verdict. `final` collects a leaf decided only once the body is bound.
+    // The walk's depth is its own frames', never the host's stack (DECISIONS BU-135; R7-D3 C), with a recursive walk's visits, order and
+    // reads: one rule enters `part` and each part of an entered work; a work not Proven is entered once per walk (ownedWalk.Add, on
+    // entering: a recursive Type's cycle adds no leaf, SPEC 15.3.5) as a frame, the work and its next part, which reads the work's Parts
+    // and their Count again at each step; each part with an Origin is read at the use before it is entered (SuppliedAtUse, as OwnedMember
+    // reads a subject's part), a part with a Type included. Depth-first, parts in member order, ending at the first refuted leaf. The
+    // frames are Binding's scratch (ownedFrames), rented per walk and returned at its end.
+    private BoundOrigin? RefutedLeaf(in CapabilityPart part, BoundOrigin? origin, BindingScope scope, Koto use, ExecutableBody body, ref bool final)
     {
-        if (type is null)
+        var frames = this.ownedFrames.Rent(16);
+        var depth = 0;
+        var (type, slot) = (part.Type, part.Slot);
+        try
         {
-            return origin is not null && this.RefutedStatic(origin, use, body, ref final) ? origin : null;
-        }
-
-        if (this.OwnedWork(type, scope, slot) is not { Result: not ConstraintProof.Proven } work || !this.ownedWalk.Add(work))
-        {
-            return null; // A recursive Type's cycle adds no leaf (SPEC 15.3.5).
-        }
-
-        for (var i = 0; work.Parts is { } parts && i < parts.Count; i++)
-        {
-            var supplied = parts[i].Origin is { } written ? this.SuppliedAtUse(written, use, BorrowPattern.None) : null;
-            if (this.RefutedLeaf(parts[i].Type, parts[i].Slot, supplied, scope, use, body, ref final) is { } leaf)
+            while (true)
             {
-                return leaf;
+                if (type is null)
+                {
+                    if (origin is not null && this.RefutedStatic(origin, use, body, ref final))
+                    {
+                        return origin;
+                    }
+                }
+                else if (this.OwnedWork(type, scope, slot) is { Result: not ConstraintProof.Proven } work && this.ownedWalk.Add(work))
+                {
+                    if (depth == frames.Length)
+                    {
+                        // The top of the scratch: nothing a step rents outlives the step.
+                        this.ownedFrames.Return(frames);
+                        var grown = this.ownedFrames.Rent(2 * depth);
+                        frames.AsSpan(0, depth).CopyTo(grown);
+                        frames = grown;
+                    }
+
+                    frames[depth++] = (work, 0);
+                }
+
+                for (; depth > 0; depth--)
+                {
+                    ref var frame = ref frames[depth - 1];
+                    if (frame.Work.Parts is { } parts && frame.Next < parts.Count)
+                    {
+                        var next = parts[frame.Next++];
+                        (type, slot) = (next.Type, next.Slot);
+                        origin = next.Origin is { } written ? this.SuppliedAtUse(written, use, BorrowPattern.None) : null;
+                        break;
+                    }
+                }
+
+                if (depth == 0)
+                {
+                    return null;
+                }
             }
         }
-
-        return null;
+        finally
+        {
+            this.ownedFrames.Return(frames, clearArray: true);
+        }
     }
 
     // SPEC 15.6.5: whether a leaf Origin cannot outlive `static`, read from the relation's judge in `body` at `use` (the forming body, or

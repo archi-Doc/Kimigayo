@@ -22,7 +22,8 @@ namespace Kimi.Compiler;
 //   awaiting their call beside them taking it (step 3), and its aggregate parts meeting it at their places without adaptation (SPEC
 //   4.3.1: PlaceType in a join's formation, the evidence walk at a call, PLAN G1841); a position whose typed parts have no common Type
 //   waits (Call; U1.6g (a); its typed parts still met below a slot the candidate does not fix: SlotSolution.InferParts, SPEC 10.5.1
-//   ¶2), and one with no typed part, and so no candidate, waits (Call) when a part awaits its call; then Aggregate when its parts are
+//   ¶2), and one with no typed part, and so no candidate, waits (Call) when a part awaits its call, its aggregate parts still met at
+//   their places where no part failed (SPEC 10.5.1; PLAN G2551); then Aggregate when its parts are
 //   aggregates, Literal when only literals remain; with no part (Never in every source, or only failed parts) it is Typed with no
 //   Type: no evidence, and no Type at a slot that takes the whole (SPEC 10.8, BU-2 U3's D6). A failed part (PartFailed) makes its
 //   position Call, Waiting under 10.5.1 (U1.6h site 3; DECISIONS BU-78): it is no evidence and fits every candidate (SPEC 23.1.2), and
@@ -236,14 +237,15 @@ public sealed partial class Binding
     // literals remain. A failed part (PartFailed) makes the position Call (U1.6h site 3; SPEC 10.5.1, 23.1.2): it fixes no complete
     // Type, so the position waits for its call. `typed` is PositionType's: whether the position holds a typed part, so a Call position
     // with it is one whose typed parts have no common Type, which the evidence walk still meets below a slot the candidate does not fix
-    // (SlotSolution.InferParts; SPEC 10.5.1 ¶2; PLAN G1841); false at a failed part's position (rule W: no evidence).
-    private PartKind PositionKind(int start, int end, out BoundType? type, ref bool typed)
+    // (SlotSolution.InferParts; SPEC 10.5.1 ¶2; PLAN G1841); false at a failed part's position (rule W: no evidence). `failed` tells
+    // that position: a Call one where no part failed waits for its call, so its aggregate parts' places are still walked (PLAN G2551).
+    private PartKind PositionKind(int start, int end, out BoundType? type, ref bool typed, out bool failed)
     {
         type = null;
         typed = false;
+        failed = false;
         var literal = false;
         var waits = false;
-        var failed = false;
         for (var i = start; i < end; i++)
         {
             var part = this.positionParts[i].Node!;

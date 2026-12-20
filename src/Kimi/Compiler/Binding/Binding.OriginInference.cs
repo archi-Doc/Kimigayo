@@ -24,6 +24,7 @@
 //   clean (ReturnInference) when its solve or its evaluation ends, so no opening or mark of another solve, evaluation or pass is read.
 // - Prohibitions: no record; no state beyond the solve's own.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -39,6 +40,13 @@ public sealed partial class Binding
     // them, and the ends they make `static` (as OriginInference.StaticClauses and Statics are a call's), read at once.
     private readonly List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> staticClauses = new();
     private readonly Dictionary<BoundOrigin, Koto?> statics = new(ReferenceEqualityComparer.Instance);
+
+    // CloseEqualities' walk over one declaration's clauses: each end's set, the ends of the open sets, and the clauses by their longer end (the
+    // first clause's index from the range's start, then each one's next), kept across declarations.
+    private readonly Dictionary<BoundOrigin, int> equalitySets = new(ReferenceEqualityComparer.Instance);
+    private readonly List<BoundOrigin> equalityOpen = new();
+    private readonly Dictionary<BoundOrigin, int> equalityFirst = new(ReferenceEqualityComparer.Instance);
+    private readonly List<int> equalityNext = new();
 
     // SPEC 15.3.6 ("Equalities of a local declaration or call"), 15.2.3 (the owner's O-835 (A)): `statics` becomes `static` and the ends
     // that `clauses` (`Longer outlives Shorter`: the relations of one local declaration, call or construction and the clauses that its
@@ -161,6 +169,86 @@ public sealed partial class Binding
     private static int VariableIndex(BoundOrigin origin, ReadOnlySpan<BoundOrigin> values)
         => (uint)origin.Slot < (uint)values.Length ? origin.Slot
             : throw new InvalidOperationException("A variable of the call solve is read and written only within its span (InternalInvariant; OriginInference.IsVariable).");
+
+    // SPEC 15.3.6 ("an equality that follows from its attached Origin relations and the Origin conditions that the declared Types ... publish ..., taken
+    // together"): the same clauses of a local declaration, closed over each other as CloseStatics closes them over `static` alone: two open slots
+    // (Unbound) that one clause relates and that lead to each other are equal, appended to `into`. One pass over the clauses, each counted: Tarjan's strongly
+    // connected sets, as VisitChains forms a region's. A call and a construction need none: their solve joins such slots as one variable.
+    private void CloseEqualities(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, int start, List<(BoundOrigin Longer, BoundOrigin Shorter)> into)
+    {
+        var any = false;
+        for (var i = start; !any && i < clauses.Count; i++)
+        {
+            any = Pair(clauses[i]);
+        }
+
+        if (!any)
+        {
+            return;
+        }
+
+        // Each end's set: its position in `open` while its set is open, then a number past every position, one per set.
+        var (sets, open, first, next, closed) = (this.equalitySets, this.equalityOpen, this.equalityFirst, this.equalityNext, int.MaxValue);
+        sets.Clear();
+        open.Clear();
+        first.Clear();
+        next.Clear();
+        for (var i = start; i < clauses.Count; i++)
+        {
+            ref var head = ref CollectionsMarshal.GetValueRefOrAddDefault(first, clauses[i].Longer, out var known);
+            next.Add(known ? head : -1);
+            head = i - start;
+        }
+
+        for (var i = start; i < clauses.Count; i++)
+        {
+            var (longer, shorter, _) = clauses[i];
+            if (!Pair(clauses[i]))
+            {
+                continue;
+            }
+
+            if (!sets.ContainsKey(longer))
+            {
+                _ = Visit(longer);
+            }
+
+            if (sets[longer] == sets[shorter])
+            {
+                into.Add((longer, shorter));
+            }
+        }
+
+        int Visit(BoundOrigin node)
+        {
+            var (own, low) = (open.Count, open.Count);
+            open.Add(node);
+            sets.Add(node, own);
+            for (var e = first.GetValueOrDefault(node, -1); e >= 0; e = next[e])
+            {
+                this.OriginProofMetrics?.EqualityClause();
+                var to = clauses[start + e].Shorter;
+                low = Math.Min(low, sets.TryGetValue(to, out var met) ? met : Visit(to));
+            }
+
+            for (var i = own; low == own && i < open.Count; i++)
+            {
+                sets[open[i]] = closed;
+            }
+
+            if (low == own)
+            {
+                closed--;
+                open.RemoveRange(own, open.Count - own);
+            }
+
+            return low;
+        }
+
+        // Whether a clause relates two open slots (Unbound), each other than the other.
+        static bool Pair((BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause) clause)
+            => clause.Longer.Kind == OriginKind.Unbound && clause.Shorter.Kind == OriginKind.Unbound && !ReferenceEquals(clause.Longer, clause.Shorter);
+    }
 
     // SPEC 15.3.6: `value` is a covariant input bound of the callee's Origin `parameter` (CollectOriginInference's covariant row), in
     // the cases `condition` names (OriginInference.Bounds).
@@ -421,7 +509,9 @@ public sealed partial class Binding
     private bool SolveOriginInferenceInSession(
         OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues, bool select)
     {
-        var use = inference.Use;
+        // `former`: the node that forms the solve's variables for SPEC 15.3.6's exclusion (CandidateMeet), a call's use; none for a contract
+        // comparison's (15.3.7), whose variables are no variable of a declaration, so their candidates take every bound as recorded.
+        var (use, former) = (inference.Use, InComparison(inference.Comparison) ? null : inference.Use);
         inference.Failure = default;
         CloseStatics(inference.Statics, inference.StaticClauses, InComparison(inference.Comparison) ? inference.StaticClauses.Count : 0); // A call's alone (SPEC 15.3.6).
 
@@ -565,7 +655,7 @@ public sealed partial class Binding
                     var bound = inference.Bounds[i];
                     if (bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit)
                     {
-                        upper = upper is null ? limit : this.CandidateMeet(upper, limit, use);
+                        upper = upper is null ? limit : this.CandidateMeet(upper, limit, former);
                     }
 
                     if (Floor(i, variable, origins, inputs, slotValues) is { } floor)
@@ -620,7 +710,7 @@ public sealed partial class Binding
                 if (!bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit &&
                     (unconditional is null || !Outlives(limit, unconditional, bound.Condition)))
                 {
-                    (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : upper is null ? limit : this.CandidateMeet(upper, limit, use), true);
+                    (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : upper is null ? limit : this.CandidateMeet(upper, limit, former), true);
                 }
             }
 
@@ -640,7 +730,7 @@ public sealed partial class Binding
                     (upper is null || this.Candidateless(upper, this.formingBody) || !Outlives(stored, upper, condition)))
                 {
                     folds |= !condition.IsNone && !CaseOpened(variable);
-                    upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.CandidateMeet(upper, stored, use);
+                    upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.CandidateMeet(upper, stored, former);
                 }
             }
 
@@ -1143,7 +1233,7 @@ public sealed partial class Binding
                     if (u != v && cycle[u] && cycle[count + u] && SolvedValue(inference.Variables[u].Origin, origins, inputs, slotValues) is null &&
                         (Partner(inference.Variables[u]) ?? Limits(inference.Variables[u].Origin, inference.Variables[u].Polarity != 3, origins, inputs, slotValues).Upper) is { } more)
                     {
-                        upper = upper is null ? more : this.CandidateMeet(upper, more, use);
+                        upper = upper is null ? more : this.CandidateMeet(upper, more, former);
                     }
                 }
             }

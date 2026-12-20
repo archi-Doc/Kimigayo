@@ -43,7 +43,7 @@ namespace XunitTest;
 // tw-decl0 (Cb0's slot in every case) is accepted before R7-M265 (fail-first), and tw-f-many-v reads three weakest cases. A meet operand
 // the body's view does not class (a returned literal's own input) reads as `static`, which every key holding the meet meets again:
 // tw-c3-leak and tw-c3-leak-v were InternalInvariant_Kd before R7-M265 (fail-first), and tw-c3x-keyed-v (the meet at a covariant result)
-// keeps dev's reading.
+// reads the case-free floor (FloorEnd at no borrow).
 // A weakest case where the region has no value is read at the cases above it where its entries give it one, and a declared Origin
 // parameter no position reaches exists in every case (DECISIONS R7-M280; PLAN G1801 (3), (12); `artifacts/units/r5-case-g/design.md`):
 // i3-na2-inv-v (`b` where only s or only t borrows, one Origin by w1's and w2's premises) is accepted, and i12-bare-w-v (Bare's
@@ -514,6 +514,26 @@ public partial class ClosureResultOriginTest
                 $"        return {made}\n    let g = f1@move()\n    {use}\n    return 0\npublic func main() => ()\n";
             CompilationTestHelper.AssertRecordsAtLines($"{form}: {value}", program, records);
         }
+    }
+
+    // SPEC 15.3.6, 15.6.5 (RS-6g c1): where s is owner, r.s's lower bounds w and (z.s and t2) are unordered, so r.s has no candidate, yet it outlives
+    // each, and (r.s and t) outlives t2 where p does (valid). z.s, an operand of that meet, has a candidate where s is owner and none where s is ref
+    // (its reading cycle with r.s): OwnEnds asks HasCandidate over the case's up-set (OperandAbove), as W-612 wrote it; asked in the case alone, the
+    // valid form was refused. Labels: `artifacts/units/rs-6g/gate/land/io/twin/labels.md` (`g2309/gate/sfx/sfx-ring-wb-v`, `ring-wb-np-i`).
+    [Theory]
+    [InlineData("valid", "    origin p outlives t2\n", "")]
+    [InlineData("no-p", "", "UnprovenOriginRelation_Kd m")]
+    public void AnOperandThatALargerCaseLeavesWithoutACandidateGivesItsOwnEnds(string form, string premise, string records)
+    {
+        var program = "struct Sink {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func f<s/T>(x: ref/i32, hz: Sink, hr: Sink, t: ref/i32, t2: ref/i32, p: ref/i32, q: ref/i32, w: ref/i32) -> i32\n    s is owner or ref\n" +
+            "    origin p outlives hz.s\n    origin q outlives hz.s\n    origin w outlives hz.s\n    origin hz.s outlives hr.s\n    origin t2 outlives hr.s\n" +
+            "    origin t outlives t2\n" + premise + "    origin q outlives t2\n    origin x outlives t2\n    origin x outlives t\n" +
+            "    var zk: Sink{z} = hz@move\n    var rk: Sink{r} = hr@move\n    let e: Option<ref/(ref/i32 during r.s) during (z.s and t2)> = .None\n" +
+            "    let e5: Option<ref/(ref/i32 during z.s) during (p and q)> = .None\n    let e6: Option<s/(ref/i32 during z.s) during (r.s and t)> = .None\n" +
+            "    let e7: Option<ref/(ref/i32 during r.s) during w> = .None\n    let m: ref/i32 during (r.s and t) = x\n" +
+            "    let g = func [rk@move, m] () -> ref/i32 during t2 => m\n    return 0\npublic func main() => ()\n";
+        Assert.Equal($"{form}: {records}", $"{form}: {Records(program)}");
     }
 
     // SPEC 15.3.6 ("equal and solved as one"), 15.3.7, 15.6.5 (PLAN G2255): u.s, which an equality fixes, is one variable with its value, so a
