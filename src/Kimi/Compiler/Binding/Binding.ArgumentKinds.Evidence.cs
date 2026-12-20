@@ -53,15 +53,6 @@ public sealed partial class Binding
         };
     }
 
-    // The contribution of a part to its candidate's solve at its position's Type `type` (SPEC 10.5.1, 10.8): its own Type's
-    // (OwnContribution), and a literal's that materializes a value of its own there, whose temporary's Place Origin is its own evidence
-    // (TemporaryAt, SPEC 10.2 row 2; the owner's O-732 (A)); a function of the part and that Type, which its completion keeps (BU-99).
-    private Contribution PartContribution(Koto part, BoundType? type)
-    {
-        var core = KotoHelper.UnwrapParentheses(part);
-        return this.TemporaryAt(type) is not null && (IsLiteralForm(core) || this.RecordedPart(core).Kind == PartKind.Literal) ? Contribution.Evidence : this.OwnContribution(core);
-    }
-
     // SPEC 10.8, 10.5.1: the evidence walk of a candidate's solution, by each argument part's kind at its position. A typed part is
     // evidence through the common adaptation (SPEC 10.2) and, at a Function pattern, its known call signature; a Never-typed part is
     // none. A Literal part is evidence only through the default applied to the selected candidate (SPEC 10.2.1). A waiting part is none,
@@ -72,9 +63,10 @@ public sealed partial class Binding
     private ref partial struct SlotSolution
     {
         // F1 (R4-M164): each argument's root row after the late evidence pass (SolveLate): its parameter pattern as the candidate reads it
-        // (Pattern), the pattern's instantiation by the slots solved so far and its part's contribution there (PartContribution), a
-        // function of the part and that Type, so every run of the candidate writes the same contribution (DECISIONS BU-99). A Case
-        // construction's row is the same rule (FnSig(BoundEnumCase)).
+        // (Pattern), the pattern's instantiation by the slots solved so far and its part's own contribution (OwnContribution), a
+        // function of the part, so every run of the candidate writes the same contribution (DECISIONS BU-99). A literal's temporary is a
+        // checked argument's fit, as a waiting part's (SPEC 10.8 Solving; PLAN G2789, the owner's O-1038 (B)). A Case construction's row
+        // is the same rule (FnSig(BoundEnumCase)).
         internal readonly void Contribute()
         {
             for (var i = 0; i < this.Mapping.Length; i++)
@@ -82,7 +74,7 @@ public sealed partial class Binding
                 var part = PartAt(this.Call, i);
                 var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is { } parameter ? this.Pattern(parameter) : null;
                 var type = pattern is null ? null : this.FrameType(pattern);
-                this.Rows[i] = new(i, -1, 0, part, pattern, type, this.Binding.PartContribution(part, type));
+                this.Rows[i] = new(i, -1, 0, part, pattern, type, this.Binding.OwnContribution(part));
             }
         }
 
@@ -641,11 +633,7 @@ public sealed partial class Binding
                 return false; // Unformed (BU-240): the layer forms no Type, and the call is Unsupported.
             }
 
-            if (binding.Materialization(literal, at, this.Scope) is not null)
-            {
-                this.InferTemporary(pattern, literal);
-            }
-
+            _ = this.MaterializeAt(pattern, at, literal);
             return true;
         }
 
@@ -657,7 +645,10 @@ public sealed partial class Binding
 
         // SPEC 10.2 row 2, 15.3.6: a temporary borrowed at `ref/U during a` (a Literal fitted at U, a Tuple or array literal or a mixed range)
         // supplies its Place Origin as an input of `a`, at the root and at every nested position: matched (MatchInputOrigin) and a bound of
-        // the call's Origin solve, as a typed input's Origin is (InferAdapted).
+        // the call's Origin solve, as a typed input's Origin is (InferAdapted). Every `ref` layer a parameter writes has an Origin (SPEC 15.3
+        // input completion), so a pattern that names none is a slot's (a bare slot or a pair original), whose solved Type gave U: there the
+        // temporary's fit bounds the slot's solution as a checked argument's does (SPEC 10.8 Solving; PLAN G2789, the owner's O-1038 (B)),
+        // through its row (OwnContribution: a literal waits), over which J2 opens the solution's variable (CollectPositionNames), as for `idr(1)`.
         private void InferTemporary(BoundType pattern, Koto part)
         {
             if (pattern.Origin is not { } origin)
@@ -666,9 +657,22 @@ public sealed partial class Binding
             }
 
             var binding = this.Binding;
-            var place = binding.PlaceOrigin(part);
+            var place = binding.BorrowRegion(new(part, false), binding.PlaceOrigin(part));
             binding.MatchInputOrigin(origin, place, this.Binder, this.Origins, this.Inputs);
             this.Binding.AddInputBound(this.BeginInference(), origin, place);
+        }
+
+        // SPEC 10.2 row 2, 3.6: the Type a part stands at, where `at` is the pattern or the slot's solved Type: at a `ref/U` the part is its
+        // owner temporary U, borrowed at `pattern` (InferTemporary); anywhere else `at` itself.
+        private BoundType MaterializeAt(BoundType pattern, BoundType at, Koto owner)
+        {
+            if (this.Binding.Materialization(owner, at, this.Scope) is not { } temporary)
+            {
+                return at;
+            }
+
+            this.InferTemporary(pattern, owner);
+            return temporary;
         }
 
         // SPEC 10.8, 4.3.1, 4.6.2: a Tuple or array literal or a mixed range, part by part at their places (EvidencePlaces: an array's
@@ -681,11 +685,7 @@ public sealed partial class Binding
             var binding = this.Binding;
             var part = binding.positionParts[start].Node!;
             var owner = end - start != 1 ? PositionValue(part) : part;
-            if (binding.Materialization(owner, pattern, this.Scope) is { } temporary)
-            {
-                this.InferTemporary(pattern, owner);
-                pattern = temporary;
-            }
+            pattern = this.MaterializeAt(pattern, pattern, owner);
 
             var source = KotoHelper.UnwrapParentheses(part);
 
@@ -714,7 +714,7 @@ public sealed partial class Binding
                     return true;
                 }
 
-                pattern = solved!;
+                pattern = this.MaterializeAt(pattern, solved!, owner); // G2789: at the slot's solved Type, as at a pattern (SPEC 10.2 row 2).
             }
 
             var fits = source is not ArrayLiteralKoto array || binding.AtPlace(binding.EvidenceMark, this.InferArrayLength(pattern, array));
