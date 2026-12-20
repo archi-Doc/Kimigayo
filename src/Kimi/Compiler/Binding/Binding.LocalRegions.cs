@@ -1198,30 +1198,7 @@ public sealed partial class Binding
         try
         {
             this.SourcesAbove(new(region, BorrowPattern.None), borrows, body, entries);
-            if (R3Anchor)
-            {
-                // Probe (e), switch KIMI_R3_ANC=1: beside another end, a raw anchor the body formed gives the published Origin no bound (15.8.2).
-                var other = false;
-                for (var i = start; i < entries.Count && !other; i++)
-                {
-                    other = !(entries[i].Origin.Kind == OriginKind.Anchor && FormedIn(entries[i].Origin, body));
-                }
-
-                for (var i = entries.Count - 1; other && i >= start; i--)
-                {
-                    if (entries[i].Origin.Kind == OriginKind.Anchor && FormedIn(entries[i].Origin, body))
-                    {
-                        entries.RemoveAt(i);
-                    }
-                }
-            }
-
-            var r3 = this.EveryEntry(CollectionsMarshal.AsSpan(entries)[start..]);
-            if (TraceR3On)
-            {
-                TraceR3($"RPE {TO(region)} borrows={borrows} -> {TO(r3)}");
-            }
-            return (r3, false);
+            return (this.EveryEntry(CollectionsMarshal.AsSpan(entries)[start..]), false);
         }
         finally
         {
@@ -1342,10 +1319,6 @@ public sealed partial class Binding
 
                 var (value, exact, differs) = this.PositionValue(origin, position, body);
                 value = exact && this.PositionValue(atom, position, body) is (var own, true, _) ? own : value; // a meet's other operands stand above what it does
-                if (R3Arg && value is null && !differs && RegionIn(origin, body))
-                {
-                    Put(atom, origin); // R2 (d), switch KIMI_R3_ARG=1: a region with no value at the position is published there as itself, its per-call Origin
-                }
                 for (var i = 0; !differs && value is not null && i < Math.Max(value.Operands.Count, 1); i++)
                 {
                     var part = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
@@ -1486,15 +1459,6 @@ public sealed partial class Binding
                             this.BoundAtoms(entry.Origin, this.RegionBody(entry.Origin), into);
                         }
 
-                        if (TraceR3On)
-                        {
-                            var sb = new System.Text.StringBuilder();
-                            for (var t = at; t < into.Count; t++) { sb.Append(TO(into[t].Origin)).Append("; "); }
-                            if (TraceR3On)
-                            {
-                                TraceR3($"  SA[{TO(from.Origin)}] at {TO(entry.Origin)} adds [{sb}]");
-                            }
-                        }
 
                         for (var k = at; k < into.Count; k++)
                         {
@@ -1533,15 +1497,6 @@ public sealed partial class Binding
             into.RemoveRange(kept, into.Count - kept);
             this.sourcesAbove[(from, borrows)] = (this.sourceReadings.Count, into.Count - start);
             this.sourceReadings.AddRange(CollectionsMarshal.AsSpan(into)[start..]);
-            if (TraceR3On)
-            {
-                var sb = new System.Text.StringBuilder();
-                for (var t = start; t < into.Count; t++) { sb.Append(TO(into[t].Origin)).Append('/').Append(into[t].Condition).Append("; "); }
-                if (TraceR3On)
-                {
-                    TraceR3($"SA from={TO(from.Origin)} cond={from.Condition} borrows={borrows} -> [{sb}]");
-                }
-            }
         }
         finally
         {
@@ -1576,12 +1531,7 @@ public sealed partial class Binding
         try
         {
             this.SourcesAbove(new(region, BorrowPattern.None), borrows, body, entries);
-            var r3 = this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], borrows) is { } meet && !this.EachStands(meet, body) ? meet : null;
-            if (TraceR3On)
-            {
-                TraceR3($"SIC {TO(region)} borrows={borrows} -> {TO(r3)}");
-            }
-            return r3;
+            return this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], borrows) is { } meet && !this.EachStands(meet, body) ? meet : null;
         }
         finally
         {

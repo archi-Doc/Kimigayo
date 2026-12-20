@@ -101,12 +101,7 @@ public sealed partial class Binding
             this.classKindSlice = slice;
         }
 
-        var r3 = this.ClassRead(slice.Atoms[atom], slice, borrows, fixedBinders);
-        if (TraceR3On)
-        {
-            TraceR3($"CLASS {TO(slice.Atoms[atom].Atom)} -> {r3.Kind} {TO(r3.Value)}");
-        }
-        return r3;
+        return this.ClassRead(slice.Atoms[atom], slice, borrows, fixedBinders);
     }
 
     // The view's row 1 for a declaration's atom, a universal or per-call Origin: Fixed in body B when its Declaration is B's contract (its or an
@@ -202,10 +197,6 @@ public sealed partial class Binding
 
         var value = RegionVariable(origin) ? this.Table.At(origin, cases) : this.SourcesValue(origin, cases.Fixed);
         known = value is null ? origin : this.ReadAt(value, cases, body);
-        if (TraceR3On)
-        {
-            TraceR3($"READAT {TO(origin)} var={RegionVariable(origin)} value={TO(value)} -> {TO(known)}");
-        }
         this.readRegions[origin] = known;
         return known;
     }

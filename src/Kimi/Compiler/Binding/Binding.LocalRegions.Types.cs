@@ -648,10 +648,6 @@ public sealed partial class Binding
             }
 
             var every = binding.SourcesInCase(origin, BorrowPattern.All, body);
-            if (TraceR3On)
-            {
-                TraceR3($"SR {TO(origin)} at={position.At} every={TO(every)}");
-            }
             if (position.At is not (OriginVariance.Contravariant or OriginVariance.Invariant))
             {
                 return every;

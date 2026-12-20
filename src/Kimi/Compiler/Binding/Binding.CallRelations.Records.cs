@@ -42,14 +42,6 @@ public sealed partial class Binding
         var (code, failure) = record.Relation is { } relation
             ? (OriginRelationCode(relation), BindingFailure.OriginRelation) : (DiagnosticCode.UnprovenOriginContract_Kd, BindingFailure.OriginContract);
         var fact = this.OriginFact(node, record);
-        if (TraceR3On)
-        {
-            var frames = new System.Diagnostics.StackTrace(1, false).GetFrames();
-            var names = new System.Text.StringBuilder();
-            for (var f = 0; f < frames.Length && f < 14; f++) { names.Append(frames[f].GetMethod()?.Name).Append(" < "); }
-            TraceR3($"REC {node.Span} {TO(record.Relation?.Longer)} >= {TO(record.Relation?.Shorter)} :: {names}");
-        }
-
         BindingProblem problem = new(code, DiagnosticRequirement.Binding(failure), subject, 0);
         this.report.Add(problem with { Condition = this.report.Condition(problem, [fact]) }, [fact]); // An equal record is the one kept.
     }

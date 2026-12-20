@@ -132,12 +132,7 @@ public sealed partial class Binding
     // chains (SPEC 15.6.5; PLAN G1997), so the sources above it are the position's (AnchorSources).
     private BoundOrigin? AdmissibleSources(FunctionKoto function, ExecutableBody body, BoundOrigin origin, BoundOrigin? valueless = null)
     {
-        var r3in = origin;
         origin = this.AnchorSources(this.ResolveReceiver(this.CompletedOrigin(origin)), body);
-        if (TraceR3On)
-        {
-            TraceR3($"ADM {TO(r3in)} anchorSources-> {TO(origin)}");
-        }
         BoundOrigin? kept = null;
         var omitted = false;
         var unbound = false;
