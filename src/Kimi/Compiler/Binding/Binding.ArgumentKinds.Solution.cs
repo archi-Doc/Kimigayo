@@ -62,17 +62,17 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (J2, DECISIONS BU-223; PLAN G2808 piece 3): the one step list of a call's Origin solve, after its
     // inputs' premises (CollectPositionPremises): the binder's declared relations, then the callee's result premises (AddResultBounds),
     // then J2's opening of the Origin parameters (SlotSolution.OpenWaited), which reads every bound before it, then the solve, whose values
-    // replace the slot variables (G1128 R1.3 (e)). Its caller: a candidate's late solve (SolveLate), which opens the Type slots' half
-    // after it (OpenWaitedSlots). The call's judgment then records the openings (RecordOpenings) and fixes the call's regions after its
-    // last relation (FixCallRegions). False when the candidate is inapplicable.
+    // replace the slot variables (G1128 R1.3 (e)). Its callers, every call that solves its own Origins: a candidate's late solve
+    // (SolveLate), which opens the Type slots' half after it (OpenWaitedSlots), and a Case construction's (SolveConstructionOrigins; SPEC
+    // 15.6.4: a construction is a call; an enum carries no result premises). Each call's judgment then records the openings
+    // (RecordOpenings) and fixes the call's regions after its last relation (FixCallRegions). False when the candidate is inapplicable.
     private bool SolveCallOrigins(ref SlotSolution solution)
     {
-        var function = solution.Function;
         BoundType? frame = null;
         if (solution.OriginInference is { } collected)
         {
             this.CollectDeclaredRelations(collected, solution.DeclaringType); // Before the opening, as the result premises' after them (AddResultBounds).
-            if (CarriesResultPremises(function))
+            if (solution.Binder is FunctionKoto function && CarriesResultPremises(function))
             {
                 frame = solution.FrameType(HirTables.Symbol(function)!.Type!);
                 this.AddResultBounds(function, collected, solution.DeclaringType, solution.Pairs, frame);

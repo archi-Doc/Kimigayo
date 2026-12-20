@@ -529,25 +529,11 @@ public sealed partial class Binding
             solution.OpenSlotVariables(); // G1128: before the rows read the slots.
             solution.Contribute();
             this.RetainChildRows(ref solution); // R3: the payloads' composition, before their completion.
-            var slotCount = solution.OriginInference?.SlotVariableCount ?? 0; // G1128 R1.3 (e) 2, as SolveLate's.
-            forms |= slotCount > 0;
-            var slotValues = this.originScratch.Rent(slotCount);
-            try
+            var slotted = solution.OriginInference?.SlotVariableCount > 0; // G1128 R1.3 (e) 2, as SolveLate's.
+            forms |= slotted;
+            if (expected is null || ReferenceEquals(expected, BoundType.Never) || slotted)
             {
-                if (expected is null || ReferenceEquals(expected, BoundType.Never) || slotCount > 0)
-                {
-                    this.SolveConstructionOrigins(ref solution, slotValues.AsSpan(0, slotCount));
-                }
-
-                // G1128: the solve's values replace the slot variables; the root rows read them.
-                if (solution.RestoreSlotValues(slotValues.AsSpan(0, slotCount)))
-                {
-                    solution.Contribute();
-                }
-            }
-            finally
-            {
-                this.originScratch.Return(slotValues, clearArray: true);
+                this.SolveConstructionOrigins(ref solution);
             }
 
             for (var i = 0; i < originCount; i++)
@@ -582,6 +568,14 @@ public sealed partial class Binding
             // premises, the Constraints and the plan's formation are judged, and then the construction rests on the payload's record.
             var completed = this.CompletePayloads(use, payload, result, scope, operations, adapted, settled);
 
+            // SPEC 15.6.4 steps 1, 3, 15.3.6 (J2; PLAN G2808 piece 3): as every call's judgment, the openings of its solve (SolveCallOrigins)
+            // become the region graph's records before its walk (RecordOpenings, JudgeSelectedCall's first step), and its regions are fixed
+            // after its last relation, its own clauses' (FixCallRegions, below); a Case without payload has no call, so no region.
+            if (call is not null)
+            {
+                this.RecordOpenings(call, solution);
+            }
+
             // SPEC 15.6.4 step 3: the call's walk over the instantiated inputs, each payload by its rows (JudgePositionRows) where it has
             // child rows, else by its contribution (RequireInputPremises; R4, DECISIONS BU-104).
             var done = 0;
@@ -600,8 +594,17 @@ public sealed partial class Binding
 
             if (forms)
             {
-                this.RequireSlotSolutions(solution, use); // SPEC 15.6.4 step 3 (PLAN G2225).
                 this.FormOwnClauses(result, use); // SPEC 15.6.4 step 3: the Enum's own clauses, as a constructor's owner's (FormCallClauses).
+            }
+
+            if (call is not null)
+            {
+                this.FixCallRegions(call, result, null, operations.AsSpan(0, done), []);
+            }
+
+            if (forms)
+            {
+                this.RequireSlotSolutions(solution, use); // SPEC 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution, as a call's.
             }
 
             // A construction that holds its own record (a payload's Type mismatch or acquisition) has no second one: R7-E1's one record
@@ -760,22 +763,15 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.4 steps 1, 3, 15.3.6 (Rule C): the call's solve of the construction's Origins (SolveOriginInference), which the enum's
-    // clauses and each leaf row's premises over its payload's instantiated sub-Type bound (CollectPositionPremises; PLAN G1115), as
-    // SolveLate's do a candidate's. Evidence that carries an Origin began the inference (InferAdapted); without it or a Signature row
-    // nothing bounds them.
-    private void SolveConstructionOrigins(ref SlotSolution solution, Span<BoundOrigin> slotValues)
+    // SPEC 15.6.4 steps 1, 3, 15.3.6 (Rule C; J2, PLAN G2808 piece 3): the call's solve of the construction's Origins, which the enum's
+    // clauses and each leaf row's premises over its payload's instantiated sub-Type bound (CollectPositionPremises; PLAN G1115), through
+    // the one step list of a call's solve, J2's opening included (SolveCallOrigins), as SolveLate's for a candidate. Evidence that
+    // carries an Origin began the inference (InferAdapted); without it or a Signature row nothing bounds them.
+    private void SolveConstructionOrigins(ref SlotSolution solution)
     {
         this.CollectPositionPremises(ref solution);
         this.ReturnSlotSet(solution.EvidenceNamed); // Read by the discoveries above only.
-        if (solution.OriginInference is not { } inference)
-        {
-            return;
-        }
-
-        // A selection's solve never fails (SolveOriginInference with `select`); the payload walk and the Type-formation check judge it.
-        this.CollectDeclaredRelations(inference, null);
-        _ = this.SolveOriginInference(inference, solution.Origins, solution.Inputs, slotValues, select: true);
+        _ = this.SolveCallOrigins(ref solution); // A selection's solve never fails; the payload walk and the Type-formation check judge it.
     }
 
     // SPEC 10.8: each payload but a settled one is evidence by its kind, in the early or the late pass, the nested calls' own Types the

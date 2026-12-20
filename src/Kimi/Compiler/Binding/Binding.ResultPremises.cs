@@ -267,7 +267,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 steps 1-4: a call's fresh Origins satisfy what its callee's result needs to be well formed, its layers' premises and its
     // Types' clauses, where a solution does, so a result over body-local borrows is bounded by every Origin it holds. Otherwise the call is
     // solved without them and the obligation at the selected call reports the relation; a premise never decides applicability (SPEC
-    // 15.6.1). With `select`, candidate applicability, the solve without them judges no bound either (SolveOriginInference). The callee is the inference's binder, a function.
+    // 15.6.1). With `select`, candidate applicability, the solve without them judges no bound either (SolveOriginInference). The callee is the inference's binder: a function, or an enum
+    // (a Case construction, SolveCallOrigins), which carries none.
     // Their clauses stay in OriginInference.StaticClauses (AddPremiseClause) without the bounds: a clause fixes its ends whether or not the
     // premise bounds the solve (SPEC 15.3.6), and one added again closes the same.
     // A call's result premises are read under its binding (R7-M354): `pairs` beside `frame`, the callee's result under the call's Type slots
@@ -283,8 +284,7 @@ public sealed partial class Binding
         BoundType? frame,
         bool select = false)
     {
-        var function = (FunctionKoto)inference.Binder;
-        if (!CarriesResultPremises(function))
+        if (inference.Binder is not FunctionKoto function || !CarriesResultPremises(function))
         {
             return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
         }
