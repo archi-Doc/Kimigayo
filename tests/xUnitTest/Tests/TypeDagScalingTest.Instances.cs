@@ -148,7 +148,7 @@ public partial class TypeDagScalingTest
         Assert.NotNull(c.Types.Retains(call.Target, c.Types.SubstOf(call), gw.SymbolOf(), []));
     }
 
-    // D-933 (DECISIONS Q20 B1): the raw-source walk of a struct's stored parts (Binding.StoredRawSources) over a diamond chain `N_i { a:
+    // D-933 (DECISIONS Q20 B1): the raw-source walk of a struct's stored parts (Binding.StoredLayers) over a diamond chain `N_i { a:
     // N_(i+1), b: N_(i+1) }` of 2^30 paths within StorageBound, whose leaf holds a raw Field, reached past the input's exclusive layer:
     // each part once per position (retentionStored), so the contract finishes. Without the memo the walk reads every path.
     [Fact]

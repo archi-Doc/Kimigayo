@@ -5,15 +5,16 @@
 //   sources, its receiver resolved (`env_i -> ρ` under a borrowed receiver, `ρ -> static` under `owner/Self`, ResolveReceiver), a
 //   source the body formed left out (FormedIn: a local, a parameter's own storage, a temporary, an environment binding the call consumes,
 //   a raw anchor, whose own recorded sources are the position's too), an Unbound source as it is, the Closure's call result atom where a
-//   source was left out and the kept ones are no judged end (none remains, or an Unbound one does: R7-M277), and static where the
-//   position has no source; FitResultSources, each returned value fitted to it in the Closure's body, so a left-out source is
-//   Refuted at the returned value, A5's record (R7-O1); CallResultOrigin, that call result atom, a per-call Origin which each call
-//   instantiates as its own call result region in the calling body (Binding.ValueCalls' P9, B1); PublishedBound, what a literal inside a
-//   local's initializer gives an Origin that the initializer omits.
+//   source was left out and the kept ones are no judged end (none remains, or an Unbound one does: R7-M277), and a region of the body
+//   without a value as a fixed Origin with no premise, never `static` (FixedResultOrigin; PLAN G1982); FitResultSources, each returned
+//   value fitted to it in the Closure's body, so a left-out source is Refuted at the returned value, A5's record (R7-O1);
+//   CallResultOrigin, that call result atom, a per-call Origin which each call instantiates as its own call result region in the calling
+//   body (Binding.ValueCalls' P9, B1); PublishedBound, what a literal inside a local's initializer gives an Origin that the initializer omits.
 // - Inputs: the result Type with its own body's regions resolved (ResolveLocalResultOrigins), the classified receiver, the Closure's body and
 //   its result context's sources.
-// - Outputs: the published Type; the fits' rows and records, through the binding-time fit (FitsValueAt; its Origin positions are rows
-//   A5 judges, R7-O1).
+// - Outputs: the published Type; the literal's one Origin parameter, which each call solves, where that Type names the fixed Origin at
+//   covariant positions alone, else none (FunctionKoto.Origins; SolvedResultOrigins); the fits' rows and records, through the binding-time fit
+//   (FitsValueAt; its Origin positions are rows A5 judges, R7-O1).
 // - Invariants: an admissible source stays, so its fit holds by the meet law; a region of the Closure's body is no source itself, and the
 //   fit of a value whose Type names it relates it to the published Origin (FittedPart; SPEC 15.8.2, 15.6.5; DECISIONS R7-M311);
 //   a Function Type component keeps its own per-call Origins; a source with no Origin is never fitted.
@@ -25,6 +26,15 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    // SPEC 23.1: the display of every Origin of a Closure's inferred result that no written Origin names.
+    private const string CallResultName = "call result";
+
+    // SPEC 15.8.2, 15.6.4 step 1, 15.3.5 (PLAN G1982): the one Origin parameter of a literal, which writes none, whose inferred result names
+    // its fixed Origin X at covariant positions alone (FixedResultOrigin). `C during X` is a `C during c` there for every c, and no store passes
+    // such a position, so each call of the Closure reads X as this parameter and solves it in its one solve (BindValueCall): by the expected
+    // result, else a region of the call. A Closure that is handed on is not called by its Type's reader, which keeps X.
+    private static readonly List<string> SolvedResultOrigins = [CallResultName];
+
     // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes, each Origin by PublishedOrigin; a Function Type component
     // keeps its own per-call Origins. A part's result depends on the part alone, so each distinct part is rewritten once per call
     // (rewrittenParts; DECISIONS BU-19, PLAN G309).
@@ -33,12 +43,15 @@ public sealed partial class Binding
         var query = this.rewrittenParts.Begin(this.storageVersion);
         try
         {
-            return this.PublishedParts(function, body, type, query);
+            type = this.PublishedParts(function, body, type, query);
         }
         finally
         {
             this.rewrittenParts.End(query);
         }
+
+        function.SetOrigins(this.OccurrenceVariance(type, this.FixedResultOrigin(function), null, this) == OriginVariance.Covariant ? SolvedResultOrigins : null);
+        return type;
     }
 
     // A component's result (PublishedResult); a leaf is cheaper to rewrite again than to record.
@@ -94,29 +107,44 @@ public sealed partial class Binding
         }
     }
 
-    // One published position (R4-M126 P8, R7-M277): the meet of its admissible sources, static when there is none.
+    // SPEC 15.8.2 ("If it has no candidate, proving that an argument's Origin outlives each of those lower bounds does not establish that it
+    // outlives the region itself"), 15.3.6 ("never replaced by `static`", which 15.2.3's Owned would prove): what the literal's result publishes
+    // for a region of its body without a value (PLAN G1982): a fixed Origin outside the body with no premise, the literal's one atom of the kind
+    // that no caller substitutes (OriginKind.ConstraintSet; FixedByResult states what it outlives).
+    // A call solves it where every position is covariant (SolvedResultOrigins), and it stands for every caller where every one is
+    // contravariant. Temporary in any other result: there each call solves the region too (15.8.2), or it is its strongest lower end, where that
+    // is fixed outside the body (15.3.6, the invariant row). What a callee writes through a Closure that such a result gives is lost at its
+    // caller, so no argument but one at `static` may reach it (removal: PLAN G1982, once both PLAN G2433, a Closure's own storage, and PLAN G2664
+    // have landed).
+    private BoundOrigin FixedResultOrigin(FunctionKoto function) => this.OriginAtom(function, OriginKind.ConstraintSet, 0, CallResultName);
+
+    // One published position (R4-M126 P8, R7-M277): the meet of its admissible sources and, where it names a region of the body that kept no
+    // source, the fixed Origin that stands for it.
     private BoundOrigin PublishedOrigin(FunctionKoto function, ExecutableBody body, BoundOrigin origin)
-        => this.AdmissibleSources(function, body, origin) ?? BoundOrigin.Static;
+        => this.AdmissibleSources(function, body, origin, this.FixedResultOrigin(function))!;
 
     // The meet of the admissible operands of `origin` at a published position, an Unbound one as it is; the call result atom
     // when one was left out and the kept ones are no judged end (none remains, or an Unbound one does, which A5 passes through: R4-M118);
-    // null when there is no source. A source the body formed is left out (FormedIn: a Borrow of a local, of a parameter's own storage,
-    // of a temporary or of a consumed environment binding, or a raw anchor): the published Origin is a fixed Origin outside the body
-    // (SPEC 15.8.2), so the left-out source is Refuted at the returned value whatever an Unbound operand's value is (SPEC 23.1.2). A raw
-    // anchor is an inner node of the body's chains (SPEC 15.6.5; PLAN G1997), so the sources above it are the position's (AnchorSources).
-    private BoundOrigin? AdmissibleSources(FunctionKoto function, ExecutableBody body, BoundOrigin origin)
+    // where a region of the body kept no source, `valueless` stands for it, or with none (PublishedBound) nothing does: null when no other
+    // operand is left. A source the body formed is left out (FormedIn: a Borrow of a local, of a parameter's own storage, of a temporary or of a
+    // consumed environment binding, or a raw anchor): the published Origin is a fixed Origin outside the body (SPEC 15.8.2), so the left-out
+    // source is Refuted at the returned value whatever an Unbound operand's value is (SPEC 23.1.2). A raw anchor is an inner node of the body's
+    // chains (SPEC 15.6.5; PLAN G1997), so the sources above it are the position's (AnchorSources).
+    private BoundOrigin? AdmissibleSources(FunctionKoto function, ExecutableBody body, BoundOrigin origin, BoundOrigin? valueless = null)
     {
         origin = this.AnchorSources(this.ResolveReceiver(this.CompletedOrigin(origin)), body);
         BoundOrigin? kept = null;
         var omitted = false;
         var unbound = false;
+        var region = false;
         var count = origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1;
         for (var i = 0; i < count; i++)
         {
             var operand = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
             if (RegionIn(operand, body))
             {
-                continue; // A region of the Closure's body that kept no source: the value's fit relates it (FittedPart).
+                region = true; // A region of the Closure's body that kept no source: the value's fit relates it (FittedPart).
+                continue;
             }
 
             if (FormedIn(operand, body))
@@ -129,7 +157,8 @@ public sealed partial class Binding
             kept = kept is null ? operand : this.Meet(kept, operand);
         }
 
-        return omitted && (kept is null || unbound) ? this.CallResultOrigin(function) : kept;
+        return omitted && (kept is null || unbound) ? this.CallResultOrigin(function) : !region || valueless is null ? kept
+            : kept is null ? valueless : this.Meet(kept, valueless);
     }
 
     // SPEC 15.8.2, 15.4.4, 15.3.4, 8.10 (PLAN G2269): what `bound`, the longer end of a fit that `body`, a literal's inside a local's

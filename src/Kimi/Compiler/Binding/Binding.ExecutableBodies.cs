@@ -100,6 +100,21 @@ public sealed partial class Binding
         return saved;
     }
 
+    // The one exit of an executable body that EnterBody entered (a function's, a Closure's, an accessor's, a stored Property's initializer):
+    // its relations are complete, so the `let` closes that wait for them run (CompletePendingCloses; SPEC 15.3.6, the owner's O-799 (P)),
+    // then the context it replaced returns. A declaration frame leaves by restoring the context alone.
+    private void LeaveBody(ExecutableBody saved)
+    {
+        try
+        {
+            this.CompletePendingCloses();
+        }
+        finally
+        {
+            this.formingBody = saved;
+        }
+    }
+
     // The body a declaration `owner` owns is formed in (the local rule above): a local's declaring body whoever demands it; the demander's
     // context for any other owner (a Property's own syntax with no body, BindHeader; a Type's, an alias's, a function's). Contract: the
     // index walk declares every local with its body (IndexNode); a local it did not declare, or declared with none, is a broken contract,

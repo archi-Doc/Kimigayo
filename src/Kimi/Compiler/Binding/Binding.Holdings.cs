@@ -77,7 +77,9 @@ internal enum HoldContent : byte
 
     /// <summary>Values of the part's Type, read on as Its, and beside them any value of an `Owned` Type (SPEC 15.2.3): the object behind a
     /// view that does not show it whole (3.3.1). What is hidden there has no Origin but `static` (15.8.1), so it holds no Loan and no
-    /// exclusive reference, and no argument is kept in it (15.6.4): only a borrow formed within the object's storage reads it.</summary>
+    /// exclusive reference, and no argument is kept in it (15.6.4): only a borrow formed within the object's storage reads it. At the
+    /// argument of a library Loan, beside its borrow's referent the storage that the holder reaches by raw pointers, whose Places no Type
+    /// shows (15.3.5): only a borrow formed there reads it.</summary>
     Owned,
 
     /// <summary>SPEC 15.6.4's abstract-Type sentence.</summary>
@@ -258,12 +260,15 @@ public sealed partial class Binding
     // it to every Origin of its Type. Each fold reads this, never the arguments.
     private static IReadOnlyList<BoundOrigin> AnyOfOrigins(BoundType holder) => holder.OriginArguments;
 
-    // A nominal Type's Type arguments (row 3b, SPEC 15.3.5: a dependency, no Places).
+    // A nominal Type's Type arguments (row 3b, SPEC 15.3.5: a dependency, no Places). A library Loan's argument also stands for storage whose
+    // Places no Type shows (SPEC 15.3.5, 15.6.4; PLAN G2594): HoldContent.Owned. A view has a layer's row (NominalHoldings), not
+    // its Loan's: its Type shows its Places, its elements.
     private static void TypeArguments(BoundType type, BoundType? holder, List<Hold> into)
     {
+        var holds = type.Symbol?.LibraryDeclaration == KimiDeclarationId.Loan ? HoldContent.Owned : HoldContent.Its;
         for (var i = 0; i < type.Components.Count; i++)
         {
-            into.Add(new(type.Components[i], HoldStep.Loan, HoldContent.Its, HoldFlags.None, null, holder));
+            into.Add(new(type.Components[i], HoldStep.Loan, holds, HoldFlags.None, null, holder));
         }
     }
 

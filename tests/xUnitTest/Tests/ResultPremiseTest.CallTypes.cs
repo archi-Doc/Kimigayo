@@ -112,6 +112,10 @@ public partial class ResultPremiseTest
         { "getter-identity", SourceItem + PickItem + TakeAt + ItemGetter + "    public let r: ref/i32 during d\n    public init(t: ref/T, r: ref/i32 during d) => self.r = r\n" + ItemGetterIt + OuterU + "#\n" + ItemIdentity + "    let k = G.init(s, y@follow)\n    let w = k.it\n    take(w@move, x, y)\n", Chain + "let w = k.it" },
         { "getter-identity-pinned", SourceItem + PickItem + TakeAt + ItemGetter + ItemGetterBy + ItemGetterIt + OuterU + "#\n" + ItemIdentity + "    let k = G.init(s, y)\n    let w = k.it\n    take(w@move, x, y)\n", Chain + "let w = k.it" },
         { "abstract-subject-item", SourceItem + "    " + Pk + "\nstruct W<X>\n    Self is Source\n    associate Item is X\n    public let n: i32\n    public init() => self.n = 0\n    public " + Pk + " => .None\n" + PickItem + TakeAt + OuterU + "#\n    U is W<ref/i32 during b>\n    let g = pick<U>\n    let w = g(s, y)\n    take(w@move, x, y)\n", Chain + "let w = g(s, y)" },
+
+        // PLAN G2422: a local's region over an abstract subject's projection; fail first (natives `g2227b/build/nat/*-absid-n-*`).
+        { "local-let-identity", SourceItem + PickItem + TakeAt + ItemGetter + ItemGetterBy + ItemMethod + PickG + OuterU + "#\n" + ItemIdentity + "    let w: Option<ref/U.(Source).Item> = .None\n    take(w@move, x, y)\n", Chain + "take(w@move, x, y)" },
+        { "local-var-identity", SourceItem + PickItem + TakeAt + ItemGetter + ItemGetterBy + ItemMethod + PickG + OuterU + "#\n" + ItemIdentity + "    var w: Option<ref/U.(Source).Item> = .None\n    take(w@move, x, y)\n", Chain + "take(w@move, x, y)" },
     };
 
     // SPEC 8.5.4, 15.2.3: a family's binding may meet its parameter with the subject's Origin, and the projection's own Origin argument in it is the
@@ -172,7 +176,7 @@ public partial class ResultPremiseTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, string.Empty);
 
     // PLAN G2422: a read over an abstract subject owes OwnedOrigins(U.(Source).Item) outlives e at the receiver's region, whose published value
-    // its split reads, each with its record, and is valid with `origin o outlives e` at `#` (SPEC 15.2.3's forward implication). Fail first
+    // the judge reads, each with its record, and is valid with `origin o outlives e` at `#` (SPEC 15.2.3's forward implication). Fail first
     // on G2227b's first commit: both accepted (the native `g2227b/p/gt2-absid-n` read a dead frame).
     public static TheoryData<string, string, string> AtomRows => new()
     {
@@ -190,8 +194,8 @@ public partial class ResultPremiseTest
         CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("#\n", "    origin o outlives e\n", StringComparison.Ordinal) + Main, string.Empty);
     }
 
-    // PLAN G2422 (the at-once split reads a published region value): a warm rebind publishes the cold records, for the getter's record and
-    // for letom-o-v's split (AssociatedCapabilityOriginTest), whose annotated region has no value.
+    // PLAN G2422 (a projection's atom at a region): a warm rebind publishes the cold records, for the getter's record and for letom-o-v
+    // (AssociatedCapabilityOriginTest), whose annotated region has no value.
     [Theory]
     [InlineData("getter-no-identity", GetterNoIdentity, 1)]
     [InlineData("letom-o-v", "contract K\n    associate X(step)\nfunc f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/P.(K).X(y) during b\n    P is K\n    origin y outlives b\n    let r: ref/P.(K).X(y) = t\n    return r\n", 0)]
@@ -207,15 +211,16 @@ public partial class ResultPremiseTest
     }
 
     // SPEC 15.2.3, "Neither implication holds in reverse": the projection's Origin b outlives e, which gives nothing of OwnedOrigins(U)
-    // (abstract-reverse). Open: G2422's at-once split, until O-757 2c. The other rows are invalid by SPEC 15.6.1 (OwnedOrigins(U.(Source).Item)
-    // outlives e is owed and unproven) and pin dev's acceptance: an annotated local, `let` or `var`, whose region has no published value, and a
-    // method or a named call over a `var` receiver's region (artifacts/units/g2227b/getter.md 9.3).
+    // (abstract-reverse). The other rows owe OwnedOrigins(U.(Source).Item) outlives e, unproven, by SPEC 15.6.1: an annotated local, `let` or
+    // `var`, and a method or a named call over a `var` receiver's region (PLAN G2422; fail first).
     [Theory]
     [InlineData("abstract-reverse", SourceItem + PickItem + TakeAt + "func pickT<T>(t: ref/T, y: uniq/(ref/i32 during z)) -> Option<ref/T during z>\n    return .None\n" + OuterU + "    origin b outlives e\n" + ItemIdentity + "    let w = pickT(s, y)\n", Chain + "let w = pickT(s, y)")]
-    [InlineData("local-let", ItemLocals + "    U is Source\n    let w: Option<ref/U.(Source).Item> = .None\n    sink(w@move, y)\n", "")]
-    [InlineData("local-var", ItemLocals + "    U is Source\n    var w: Option<ref/U.(Source).Item> = .None\n    sink(w@move, y)\n", "")]
-    [InlineData("method-var-receiver", ItemReceivers + "    U is Source\n    var k = G.init(s, y)\n    let w = k.it()\n    sink(w@move, y)\n", "")]
-    [InlineData("function-var-receiver", ItemReceivers + "    U is Source\n    var k = G.init(s, y)\n    let w = pickg(k@ref)\n    sink(w@move, y)\n", "")]
+    [InlineData("local-let", ItemLocals + "    U is Source\n    let w: Option<ref/U.(Source).Item> = .None\n    sink(w@move, y)\n", Chain + "sink(w@move, y)")]
+    [InlineData("local-var", ItemLocals + "    U is Source\n    var w: Option<ref/U.(Source).Item> = .None\n    sink(w@move, y)\n", Chain + "sink(w@move, y)")]
+    [InlineData("method-var-receiver", ItemReceivers + "    U is Source\n    var k = G.init(s, y)\n    let w = k.it()\n    sink(w@move, y)\n", Chain + "var k = G.init(s, y) | " + Chain + "sink(w@move, y)")]
+    [InlineData("function-var-receiver", ItemReceivers + "    U is Source\n    var k = G.init(s, y)\n    let w = pickg(k@ref)\n    sink(w@move, y)\n", Chain + "var k = G.init(s, y) | " + Chain + "sink(w@move, y)")]
+    [InlineData("method-var-receiver-identity", SourceItem + PickItem + TakeAt + ItemGetter + ItemGetterBy + ItemMethod + PickG + OuterU + ItemIdentity + "    var k = G.init(s, y)\n    let w = k.it()\n    take(w@move, x, y)\n", Chain + "var k = G.init(s, y) | " + Chain + "take(w@move, x, y)")]
+    [InlineData("function-var-receiver-identity", SourceItem + PickItem + TakeAt + ItemGetter + ItemGetterBy + ItemMethod + PickG + OuterU + ItemIdentity + "    var k = G.init(s, y)\n    let w = pickg(k@ref)\n    take(w@move, x, y)\n", Chain + "var k = G.init(s, y) | " + Chain + "take(w@move, x, y)")]
     public void AnAbstractSubjectsProjectionAtACall(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 }

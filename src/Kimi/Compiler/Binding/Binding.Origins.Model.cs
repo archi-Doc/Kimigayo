@@ -38,6 +38,10 @@ public enum OriginKind : byte
     // no relation fixes; Binder is the set occurrence, Slot the set Type's aggregate slot, Name the set's (shown `set.slot`). A fixed
     // Origin about which only its declaration's clauses say anything: no caller, conformance or nested signature substitutes it, and
     // storage rejects it.
+    // SPEC 15.8.2, 15.3.6 (PLAN G1982): also the Origin that a Closure's inferred result publishes for a region of the body without a
+    // value (Binding.FixedResultOrigin): Binder is the literal, Slot 0. No clause says anything about it; the literal's body holds with it at
+    // `static`, so it outlives every Origin. Binding.FixedByResult tells the two producers apart by the Binder, and every reader of that rule
+    // asks it, so the rule never reaches the first producer's Origin, whose callers prove every choice.
     ConstraintSet,
 }
 
@@ -63,7 +67,7 @@ public readonly record struct SlotCases(bool Unconditional, OrdinalSet Binders)
 /// <summary>A set of ordinals, such as the pair-slot ordinals of a <see cref="SlotCases"/>'s binders (DECISIONS BU-44), with no width
 /// limit: ordinals below 64 inline and the others in words beyond them, word i holding ordinals 64 + 64i to 127 + 64i. Sets compare by
 /// their members. Every operation on a set goes through these members; only the slot fixed point builds a set beyond 64 into a
-/// buffer, its slot's or a reused scratch one (<see cref="Union"/>).</summary>
+/// buffer, its slot's or a reused scratch one (<see cref="Union(OrdinalSet, ref ulong[], out bool)"/>).</summary>
 public readonly struct OrdinalSet : IEquatable<OrdinalSet>
 {
     private readonly ulong low;
@@ -164,17 +168,45 @@ public readonly struct OrdinalSet : IEquatable<OrdinalSet>
         return new(0, this.high);
     }
 
+    // Whether every member of `other` is one of this set's.
+    internal bool Contains(OrdinalSet other)
+    {
+        var missing = other.low & ~this.low;
+        for (var i = 0; missing == 0 && other.high is not null && i < other.high.Length; i++)
+        {
+            missing = other.high[i] & ~Word(this.high, i);
+        }
+
+        return missing == 0;
+    }
+
+    // This set with `ordinal` added where it is no member, without it where it is one; its words beyond 64 are its own.
+    internal OrdinalSet Toggle(int ordinal)
+    {
+        if (ordinal < 64)
+        {
+            return new(this.low ^ (1UL << ordinal), this.high);
+        }
+
+        var words = new ulong[Math.Max(this.high?.Length ?? 0, ((ordinal - 64) / 64) + 1)];
+        this.high?.CopyTo(words, 0);
+        words[(ordinal - 64) / 64] ^= 1UL << ((ordinal - 64) % 64);
+        return new(this.low, words);
+    }
+
+    // The union with `other`, in words of its own where it is neither.
+    internal OrdinalSet Union(OrdinalSet other)
+    {
+        ulong[]? words = null;
+        return this.Union(other, ref words, out _);
+    }
+
     // The union with `other`, whether `other` added a member; beyond 64 built into `buffer`, the caller's (a slot's own words, a scratch
     // one), reused and grown only when an ordinal needs a word it lacks. Each word is read before it is written, so either set may live
     // there; a set another holds is never written.
     internal OrdinalSet Union(OrdinalSet other, ref ulong[]? buffer, out bool added)
     {
-        added = (other.low & ~this.low) != 0;
-        for (var i = 0; !added && other.high is not null && i < other.high.Length; i++)
-        {
-            added = (other.high[i] & ~Word(this.high, i)) != 0;
-        }
-
+        added = !this.Contains(other);
         var words = Math.Max(this.high?.Length ?? 0, other.high?.Length ?? 0);
         if (!added || words == 0)
         {
@@ -396,8 +428,7 @@ public sealed class BoundOrigin
     internal bool IsOwned => this.OwnedType is not null;
 
     // SPEC 15.2.3, Unresolved projections (PLAN G2264): the unresolved projection whose stored Origins this owned atom stands for; null for
-    // every other atom, a Type parameter's and a pair target's included. The premise graph and the rows of a layer that ask a projection's
-    // atom whole read it. Temporary, as those readers, until O-757's 2c makes the atom a Fixed atom of A5's view.
+    // every other atom, a Type parameter's and a pair target's included. The readers that relate such an atom by its parts read it.
     internal BoundType? Projection => this.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } type ? type : null;
 
     // SPEC 15.6.5, 15.3.4 (DECISIONS R7-M363): the declaration whose contract this atom belongs to, set when the atom is created: its
@@ -536,6 +567,11 @@ internal readonly struct CallableInstance
 
     // The row sink of the reader that built the query (see the type's contract); a nested comparison carries it.
     internal List<BindingObligation>? Rows { get; init; }
+
+    // SPEC 8.3, 15.6.1: a whole-contract comparison that nothing continues, a Constraint's proof: it takes no row, and no later use of the
+    // compared Type decides what it leaves open, so it decides each condition itself but what its body still infers (Binding.ComparedAtRegion).
+    // The walk says so at each comparison of such a query (RelationWalk.FunctionFits).
+    internal bool Proof { get; init; }
 
     // SPEC 15.3.7, 15.6.1 (PLAN G2224): the anonymous function whose contract a root comparison made at its own literal judges, which is
     // a premise of its body alone, so no request of the comparison assumes its frame (ExtractOriginPremises); a nested comparison carries it
