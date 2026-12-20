@@ -109,7 +109,8 @@ public sealed partial class Binding
             var core = Core(this.positionParts[start]);
             BoundType? type = null;
             var typed = false;
-            var kind = end - start == 1 ? this.KindOf(core) : this.PositionKind(start, end, out type, ref typed);
+            var failed = false;
+            var kind = end - start == 1 ? this.KindOf(core) : this.PositionKind(start, end, out type, ref typed, out failed);
             if (kind is PartKind.Aggregate or PartKind.Join)
             {
                 return Composite(start, end, this.ExpectedTypeOf(a), this.ExpectedTypeOf(b));
@@ -127,8 +128,9 @@ public sealed partial class Binding
 
             if (kind == PartKind.Call && !typed)
             {
-                // SPEC 7.4.4, 10.5.1: a literal beside a part that awaits its call is one whole with it (Composite).
-                if (this.PartsShape(start, end) is not null && Whole(this.ExpectedTypeOf(a), this.ExpectedTypeOf(b)) is { } whole)
+                // SPEC 7.4.4, 10.5.1: a literal beside a part that awaits its call is one whole with it, and where no part failed its
+                // places are read as an aggregate's (Composite; InferParts, PLAN G2551).
+                if (this.PartsShape(start, end) is not null && (failed ? Whole(this.ExpectedTypeOf(a), this.ExpectedTypeOf(b)) : Composite(start, end, this.ExpectedTypeOf(a), this.ExpectedTypeOf(b))) is { } whole)
                 {
                     return whole;
                 }
