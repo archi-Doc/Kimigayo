@@ -514,6 +514,11 @@ internal enum TypePosition : byte
 
     // SPEC 15.4.2 ("Adaptation Target: From the operand"), 13.5.1: a conversion's target outside a local's declaration; Owner is the conversion.
     AdaptationTarget,
+
+    // SPEC 15.3.6, 15.4.2 (PLAN G2771): a Type written in an expression of an executable body (a function's or an accessor's), outside a
+    // local and a Pattern; Owner is the expression it parameterizes or qualifies (Binding.IntroducingExpression). Every reader reads it as
+    // it read a body's Explicit (OmittedOrigin's MissingOrigin) until G2771 c2 gives it the expression's inferred Origins.
+    Expression,
 }
 
 // SPEC 15.3.7, the owner's (a): the required signatures of the Callable comparisons that enclose one, innermost first. A proof request
