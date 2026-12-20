@@ -261,9 +261,39 @@ public sealed partial class Binding
 
     private BoundType? BindClosure(FunctionKoto function, BindingScope scope, BoundType? expected, OpenParts open = default)
     {
-        if (BodyBound(function))
+        if (!this.BeginClosureBinding(function, scope, ref expected, ref open))
         {
             return HirTables.TypeOf(function); // SPEC 10.5.4, 23.1.2: bound once per pass; a later binding reads that binding's outcome.
+        }
+
+        if (expected is not null && !this.ClosureSignatureFits(function, expected, open))
+        {
+            // SPEC 10.5, 23.1.2: the written header disagrees with the fixed signature; the omitted parameter Types that
+            // signature would have supplied rest on this failure.
+            for (var i = 0; i < function.Parameters.Count; i++)
+            {
+                if (function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred)
+                {
+                    this.CompleteDependent(inferred, function);
+                }
+            }
+
+            return this.FailClosureHeader(function, expected);
+        }
+
+        // A fixed signature supplies header inference, never a different capture or ownership model. The ordinary
+        // expected-Type adaptation erases the resulting concrete value only after its body and receiver are known.
+        return this.BindConcreteClosure(function, scope, expected, open);
+    }
+
+    // The start of a literal's binding at `expected` (SPEC 10.5.4, 8.11.1; DECISIONS BU-240, BU-275): false where the pass bound its body
+    // (BodyBound), whose binding a later one reads; else the expected signature's open parts read from its marks, its effect items judged
+    // and a previous binding's published facts cleared.
+    private bool BeginClosureBinding(FunctionKoto function, BindingScope scope, ref BoundType? expected, ref OpenParts open)
+    {
+        if (BodyBound(function))
+        {
+            return false;
         }
 
         if (expected is { ContainsOpen: true })
@@ -289,24 +319,7 @@ public sealed partial class Binding
             this.resultContexts.Remove(function); // And its result context this binding's: one its body opens, or none (InfersUnit).
         }
 
-        if (expected is not null && !this.ClosureSignatureFits(function, expected, open))
-        {
-            // SPEC 10.5, 23.1.2: the written header disagrees with the fixed signature; the omitted parameter Types that
-            // signature would have supplied rest on this failure.
-            for (var i = 0; i < function.Parameters.Count; i++)
-            {
-                if (function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred)
-                {
-                    this.CompleteDependent(inferred, function);
-                }
-            }
-
-            return this.FailClosureHeader(function, expected);
-        }
-
-        // A fixed signature supplies header inference, never a different capture or ownership model. The ordinary
-        // expected-Type adaptation erases the resulting concrete value only after its body and receiver are known.
-        return this.BindConcreteClosure(function, scope, expected, open);
+        return true;
     }
 
     private BoundType? BindConcreteClosure(FunctionKoto function, BindingScope scope, BoundType? expected, OpenParts open)
