@@ -15274,6 +15274,7 @@ R8-M* and R9-M* by the stage of the recording unit.
     SymbolicCapability's TypeIdentity arm (F's C2 ruling 128 moved the arm to c2-4b).
     Superseded in part by R7-M107 (c2-5b): `Reading`'s removal stage is postponed from c2-4b to R7-C2c3 (three readers remain after
     c2-5b), the owner's approval of 2026-11-25 (「1 2 3は推奨通り」, item 2 = option (a) of `artifacts/units/r7-c25b/owner-q-reading.md`).
+    Superseded in part by R7-M503 (O-1029 (A), 2026-12-20): `Reading` is not removed; it is J1's canonical reading of a fact.
   - Amended by R7-M245 (O-639 (e) U1): `UnconditionalBinding` is `SelectedBindings`, which appends to its caller's list.
 - **R7-M42 An override's inherited premises, its signature check and its Origin completion run once the proofs answer** (Front,
   2026-11-19; R7-C2c2 c2-4a, Q-514; Major; the settle-point review `review-c24a-settle.md` REVISE, F's C2 ruling 164, and its
@@ -18834,6 +18835,7 @@ Closure row of `MirCases.Branch`).
     scan, `SpokenVerdict`, `IndexNormalized`) until R7-C2c3: its removal stage moves from c2-4b (R7-M41) to C2c3 with the owner's
     approval (2026-11-25, 「1 2 3は推奨通り」, item 2 = option (a) of `artifacts/units/r7-c25b/owner-q-reading.md`; F's CC-18).
     Superseded in part by R7-M110 (c2-5b2): every negated atom is a row; `Reading`'s postponement stands.
+    Superseded in part by R7-M503 (O-1029 (A), 2026-12-20): `Reading` stays with its three readers; no stage removes it.
   - Rejected: a clause or a second reader for `not Callable`; a polarity flag or mode on `PremiseCallable` or the rows' request; a second
     `ContractSupply` instantiation for negated clauses; widening to every kind's negation now (F's CC-8: RP8 risk on every program, P1
     beyond the hour); removing `Reading` in c2-5b (the owner's option (b): C2c3's request-by-class work for its three readers).
@@ -35425,6 +35427,32 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Rejected.** Commit 3, `ReadEntries` read under `borrows | condition` without G2601: it opens `review/p/new1-i` and `n-new-i`
     (native use after free), as a region with no candidate where its entry appears falls back to the case-free reading (G2601 has no such
     arm). Copying G2601's `?? atom` here (a second owner of its form).
+- **R7-M503 `Reading` is J1's canonical reading of a fact; its staged removal is withdrawn** (Front, 2026-12-20; O-639 (e) U5's
+  re-scope, the owner's O-1029 (A); Q-1396, D-2029; Minor, no acceptance or record moves; the P9 read
+  `artifacts/units/r7-c2c3b3/rescope-u5f.md`; commit T claude/f-u5t dd075e773) SPEC 8.2.3, 8.3.1, 8.3.2.
+  - **Rule.** `Reading` (Binding.ContractSolver; kept per view serial in R7-M20's kept region, Complete readings only) is the
+    canonical reading of a fact: J1 over each of its parts (`NormalizeProofConstraint`, `NormalizedForm` = `ClassForm` over
+    `NormalizeProofType`, which reaches `ContractTypeAnswer` for every projection). Its three readers keep it (`Supply`'s gated scan,
+    `SpokenVerdict`, `IndexNormalized`), and no stage removes it.
+  - **Supersedes in part** R7-M41's Temporary bullet (`Reading` among the structures c2-4b removes) and R7-M107's sentence "`Reading`
+    stays (three readers ...) until R7-C2c3". **The reason that no longer holds:** R7-M107's plan, C2c3's request-by-class work for the
+    three readers, rests on the identity classes answering the readers' parts. Their contract excludes that for a projection of a
+    constructed subject (Binding.TypeIdentity.Keys, `OfConstructed`: it "never represents a class and is never formed by its class";
+    ContractTypeCore's (E) and ProjectionSpecification complete it). J1 called inside a table's build reads the base table without the
+    asked closures (`ClassesOf`), so the classes cannot give J1's answer free of order. R7-M41 listed `Reading` beside the first-premise
+    substitution that c2-4b removed; since c2-4b and c2-5c, `Reading` is `ClassForm` over J1.
+  - **Closed and re-read.** O-639 (e) U5 (the removal of `Reading`, `IndexNormalized` and the bucket pair) and U6 c1 (its premise: leaf
+    rows compared as written in the classes) close without landing. U6 c2 (removing `NormalizeProofType`) is re-read at J1's layer:
+    whether its per-part map duplicates ContractTypeCore's own component loop. G838's per-query J1 walks get a J1-layer design only
+    when measured; O-246 (a)'s RP8 stays C2c3's.
+  - **Pinned (commit T).** 34 guard rows of `TypeIdentityTest.ContractReferencesAreIdentifiedByTheirNormalizedForm`, with dev's
+    verdicts: design-u5f §5's 12 V and 12 I axis twins (rb-k1-s, rb-k1-s2, rr-nest, rr-or, rr-two, u6k-sneg, u6k-sneg2, rr-subj,
+    rr-turn, rr-clo, rr-deep, rr-deep-or), and rv-con, rv-turnc, rv-cnd2, x-conclo, x-turnclo (V and I each). Every V is accepted and
+    every I is refused at the use (`UnprovenConstraint_Kd`), so a V loss in a later change to `Reading`, `ExactAssumption` or
+    `NormalizeProofType` fails a test.
+  - **Rejected:** (B) keeping the removal, parked until the classes' contract at `OfConstructed` changes (no date); the classes giving
+    J1's answer by P1 (the closed table's own answers published in `Applied`: it misses a constructed subject the supply makes,
+    review-b-u5f B1, and is order-dependent inside a build, B2) or by P2 (supplied parts as asked nodes: quadratic by shape, U2 r1.3).
 - **R7-M502 A waiting position is walked at its aggregate parts' places; a slot's literal meets typed parts at their read Type only where the candidate leaves the slot open (PLAN G2551 closes; G858's call form closes)** (Back, `claude/b-g2551-land` 2583f67ff; Major, an acceptance mover; the owner's O-257 (a), O-260 Q-B (b) for the meet) SPEC 10.5.1, 14.9.2, 4.3.1, 10.8. Amends R7-M442 point 2.
   - **Rule (the walk).** A position that waits for its call (PositionKind = Call) with no typed and no failed part is walked at its aggregate parts' places by the evidence (InferParts), the defaults (DefaultParts) and CO (SameArgumentEvidence.Position), as an Aggregate position is. PositionKind publishes `failed`; the readers read it, none re-derives it (rule W, BU-78: a failed part's position stays no evidence). `f(if c => [x] else => make(), 0)` at `Array<T>` is accepted.
   - **Rule (the meet at a slot).** InferAdaptedParts applies BesideLiterals, the rule PositionType and a join's step 2 already apply, to the adapted parts' common Type where the pattern is a bare slot and NamesOpenSlot (BU-294 (b)) says the candidate does not fix it. A slot fixed by an explicit Type argument, the receiver, or a construction's written argument keeps its Type and each element is fitted to it (10.8, 10.5.1 para 2). `consume([n, 1])` binds `T = i32`.
