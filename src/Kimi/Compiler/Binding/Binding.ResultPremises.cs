@@ -754,7 +754,7 @@ public sealed partial class Binding
         if (pattern is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref, Origin: { } origin } &&
             (this.KindOf(part) == PartKind.Aggregate || this.Materialization(part, pattern, scope) is not null))
         {
-            this.AddInputBound(inference, origin, this.PlaceOrigin(part));
+            this.AddInputBound(inference, origin, this.BorrowRegion(new(part, false), this.PlaceOrigin(part)));
         }
     }
 
