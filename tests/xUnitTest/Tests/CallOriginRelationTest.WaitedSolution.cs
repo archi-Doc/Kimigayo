@@ -252,6 +252,14 @@ public partial class CallOriginRelationTest
     [InlineData("func pick<T>(xs: ref/Array<T>, seed: Option<ref/T during k>) -> i32 => 0\nfunc use(names: ref/Array<ref/string during v>) -> i32\n    var c = 0\n    for x in names => c += pick(names, .Some(x))\n    return c\n")]
     // op-loan-v (r is last read before the write)
     [InlineData("func f<T>(t: ref/T, x: Option<ref/T during k>) -> Option<ref/T during k> => x\nfunc keep<T>(x: Option<T>) -> i32 => 0\nfunc use(a: ref/(ref/i32 during s)) -> i32\n    var v = a@follow\n    let w = v\n    let r = f(a, .Some(v@ref))\n    let c = keep(r)\n    v = w\n    return c\n")]
+    // A pair's outer Origin, which SPEC 15.4.3 rule 1 completes a result from, is a fixed Origin of the callee read through the pair's Type
+    // argument (SPEC 8.1.1), never a variable of the call solve: an expected result Type beside it, opened or not (PLAN G2758; CheckFaulted_Kd before).
+    // bref1-qref-v (q is ref; T waits for make())
+    [InlineData("func make<U>() -> U => $abort(\"no value\")\nfunc h<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, other: V, code: i32) -> (q/V, s/T)\n    s is owner\n    q is ref\n    return $abort(\"no\")\nfunc call<U>(x: ref/i32, w: U) -> ()\n    U is Owned\n    let v: (ref/U, i32) = h(1, x, make(), w@move, 0)\n")]
+    // res-own-exp-v (q = owner: the result is static, SPEC 15.4.3 rule 2)
+    [InlineData("func f<q/R>(n: q/R) -> ref/i32\n    return $abort(\"no\")\nfunc call() -> ()\n    let r: ref/i32 = f(1)\n")]
+    // res-own-make-v (q is ref; the call opens for T)
+    [InlineData("func make<U>() -> U => $abort(\"no value\")\nfunc f<q/R, T>(n: q/R, t: T) -> (ref/i32, T)\n    q is ref\n    return $abort(\"no\")\nfunc call(x: ref/i32) -> ()\n    let r: (ref/i32, i64) = f(x, make())\n")]
     public void AWaitedVariablesSolutionIsOneValueForEveryReader(string body)
     {
         var check = DiagnosticCorpus.Check(body + Main);
@@ -537,6 +545,11 @@ public partial class CallOriginRelationTest
     [InlineData("func f<T>(t: ref/T, x: Option<ref/T during k>) -> Option<ref/T during k> => x\nfunc keep<T>(x: Option<T>) -> i32 => 0\nfunc use(a: ref/(ref/i32 during s)) -> i32\n    var v = a@follow\n    let w = v\n    let r = f(a, .Some(v@ref))\n    v = w\n    return keep(r)\n", "ComparisonLoanConflict_Kd@v = w")]
     // op-evid-i (k written by an invariant position is fixed there, so it does not open)
     [InlineData("func f<T>(t: ref/T, w: uniq/Option<ref/T during k>, x: Option<ref/T during k>) -> i32 => 0\nfunc use(a: ref/(ref/i32 during s), w: uniq/Option<ref/(ref/i32 during s) during q>, b: ref/(ref/i32 during s) during e) -> i32\n    return f(a, w, .Some(b))\n", "UnprovenOriginRelation_Kd@b))")]
+    // The invalid twins of PLAN G2758's rows: an unconstrained pair binder applied to another target (SPEC 8.1.1), at each declaration.
+    // bref1-qs-mk
+    [InlineData("func make<U>() -> U => $abort(\"no value\")\nfunc h<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, other: V, code: i32) -> (q/V, s/T)\n    s is owner\n    return $abort(\"no\")\nfunc call<U>(x: ref/i32, w: U) -> ()\n    U is Owned\n    let v: (ref/U, i32) = h(1, x, make(), w@move, 0)\n", "UnprovenConstraint_Kd@q/V, s/T)")]
+    // bref2-qs-mk (two overloads)
+    [InlineData("func make<U>() -> U => $abort(\"no value\")\nfunc h<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, other: V, code: i32) -> (q/V, s/T)\n    s is owner\n    return $abort(\"no\")\nfunc h<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, other: V, name: string) -> (q/V, s/T)\n    s is owner\n    return $abort(\"no\")\nfunc call<U>(x: ref/i32, w: U) -> ()\n    U is Owned\n    let v: (ref/U, i32) = h(1, x, make(), w@move, 0)\n", "UnprovenConstraint_Kd@q/V, s/T)|UnprovenConstraint_Kd@q/V, s/T)")]
     public void AWaitedVariablesReadersKeepTheirRecords(string body, string records)
     {
         var source = body + Main;
