@@ -1126,9 +1126,7 @@ public sealed partial class Binding
                 }
             }
 
-            var applicable = this.SolveCallOrigins(ref solution);
-            solution.OpenWaitedSlots(); // J2: the Type slots' half, over the slots' values the solve restored, before the operations' Types.
-            return applicable;
+            return this.SolveCallOrigins(ref solution);
         }
         finally
         {
