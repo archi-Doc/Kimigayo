@@ -673,7 +673,7 @@ public sealed partial class Binding
             return true;
         }
 
-        // SPEC 15.6.1 (DECISIONS R7-M<m>, PLAN G2819): a comparison's conjunct over a body region is that body's relation whether or not
+        // SPEC 15.6.1 (DECISIONS R7-M516, PLAN G2819): a comparison's conjunct over a body region is that body's relation whether or not
         // the premises at the use prove it, unless the requirement's own premises do: LeavesBodyRows decides it for every conjunct, and
         // the premises decide only one that leaves no row. An open initializer's bound keeps its place (BoundedInitializer; PLAN G74 U1,
         // G2269): that bound is the fit's one row.
@@ -687,7 +687,7 @@ public sealed partial class Binding
         // recorded. The bound takes the row's writer with no obligation, as a local's clause does (FixDeclaredRegions). Where the fit
         // forms a row (a local region takes part, FitsValueAt's RegionalAt; PLAN G1526 P2a), the row writes the same entry and this
         // write is MergeEntry's no-op. A comparison's conjuncts are its query's reader's (SPEC 15.6.1: a selection forms none;
-        // LeavesBodyRows above, DECISIONS R4-M222, R7-M<m>): one LeavesBodyRows declined (exempt, no body relation, refused by O-400 (b)'s
+        // LeavesBodyRows above, DECISIONS R4-M222, R7-M516): one LeavesBodyRows declined (exempt, no body relation, refused by O-400 (b)'s
         // gate, or a query with no sink) is never recorded here. The bound exists in the Semantics cases its fit requires (`condition`,
         // SPEC 15.6.5), as a row's does: RecordLocalRegionBound tests it in the body (InBody). The candidate's CaseValue and LowerEnds test
         // it (BorrowPattern.PresentIn), LocalRegionSources carries it as a source's minimal Condition, and the body oracle judges it under
@@ -707,7 +707,7 @@ public sealed partial class Binding
         return fit != ConjunctFit.None;
     }
 
-    // SPEC 15.6.1 under the owner's O-261 Q2 (a) and O-655 (a) (DECISIONS <G492-a (iii)>, R7-M252, R7-M257, R7-M<m>): the one decision for
+    // SPEC 15.6.1 under the owner's O-261 Q2 (a) and O-655 (a) (DECISIONS <G492-a (iii)>, R7-M252, R7-M257, R7-M516): the one decision for
     // every condition of a comparison, proven at the use or not, asked first by the condition's owning check (the walk's leaf, the clause
     // check, the well-formedness visit; never the solve), whose premises decide only a condition that leaves no row. Split at its longer
     // end into one conjunct per operand of a meet (SPEC 15.3.6), a conjunct is that body's relation, a row A5 judges by SPEC 15.6.5,
@@ -726,7 +726,7 @@ public sealed partial class Binding
     // shorter end arrives whole from every caller (FitOrigin hands it whole) and is never split
     // (15.3.6): A5's meet law judges its row. The row bounds the body's own region (15.3.6), and A5 reads an enclosing body's as SPEC
     // 15.6.5 does. A nested body's region is none (no relation of the body names it), and every other conjunct keeps the premises alone;
-    // the condition fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M252, R7-M257, R7-M<m>).
+    // the condition fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M252, R7-M257, R7-M516).
     // The comparison forms no row: it publishes each to its query's row sink (CallableInstance.Rows), whose reader forms or drops them; a
     // query without one (a Constraint's proof, conformance, specialization, a contract match) reads the conjunct as not proven: premises
     // alone.

@@ -583,7 +583,7 @@ internal readonly struct CallableInstance
     // false for it and it has no row sink, so it reads values as a request outside a comparison does.
     internal CallableInstance LiteralAlone => new() { Literal = this.Literal };
 
-    // SPEC 15.6.1 ("unless the requirement's own premises prove it"; DECISIONS R7-M<m>, PLAN G2819), the mirror of LiteralAlone: the same
+    // SPEC 15.6.1 ("unless the requirement's own premises prove it"; DECISIONS R7-M516, PLAN G2819), the mirror of LiteralAlone: the same
     // comparison without the place where it is made: its required sides (Expected, its binder, Outer, Scope, Conforming), no row sink and
     // no literal. A request in it assumes what the comparison itself brings (Binding.Assume: the required signatures' own well-formedness,
     // a required definition's result clauses, the conformance) with the solver's premise-free rules, and nothing of the place: no

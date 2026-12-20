@@ -1588,7 +1588,7 @@ public partial class CallableOriginForwardingTest
     public void ARecoveredLiteralArgumentWaitsForTheValueCallSolve(string form, string body, string sites)
         => Assert.Equal($"{form}: {sites}", $"{form}: {Sites(Main + body)}");
 
-    // PLAN G2819, G2827 (DECISIONS R7-M<m>; SPEC 15.6.1, 15.4.4, 15.6.5): a comparison's conjunct over a region of the body is that body's
+    // PLAN G2819, G2827 (DECISIONS R7-M516; SPEC 15.6.1, 15.4.4, 15.6.5): a comparison's conjunct over a region of the body is that body's
     // relation, which bounds the region as a later use does, whether or not the premises at the use prove it, unless the requirement's own
     // premises do (CallableInstance.RequirementAlone). `var w: D{r} = D.init(.None)` gives r.p no bound but such a conjunct, and c's
     // `.Some(k)` into `during static` needs r.p outlives static. With `origin b outlives static` the conjunct `b outlives r.p` that an
@@ -1620,7 +1620,7 @@ public partial class CallableOriginForwardingTest
     public void AComparisonsConjunctOverABodyRegionIsTheBodysRelation(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
-    // PLAN G2819 (DECISIONS R7-M<m>; design r2.1 N1): a request of the requirement alone has its own premise environment at the use, keyed
+    // PLAN G2819 (DECISIONS R7-M516; design r2.1 N1): a request of the requirement alone has its own premise environment at the use, keyed
     // apart from its full comparison's (OriginPremiseSession's key), in either order of the two requests: o_first asks the requirement
     // alone first (an input meet at the shorter end), then f's premise `b outlives s` proves the result's fixed conjunct; o_second asks the
     // full comparison first (a fixed input), then `b outlives r.p` is the body's row. One shared environment would refuse o_first (the

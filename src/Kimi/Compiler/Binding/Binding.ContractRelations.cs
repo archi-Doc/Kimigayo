@@ -278,7 +278,7 @@ public sealed partial class Binding
                 comparison) with { Part = part };
 
     // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses under its solution (`origins`,
-    // `inputs`), each left to the body's rows (LeavesBodyRows, asked first: DECISIONS R7-M<m>) or proven from the premises at `use`; the
+    // `inputs`), each left to the body's rows (LeavesBodyRows, asked first: DECISIONS R7-M516) or proven from the premises at `use`; the
     // first that is neither, with its substituted ends and its syntax, or null.
     private ComparisonFailure OweClauses(
         Koto function, BoundOrigin[] origins, BoundOrigin[] inputs, Koto use, BoundType? declaringType, in CallableInstance comparison)
@@ -387,7 +387,7 @@ public sealed partial class Binding
     // - SPEC 15.3.7: a required per-call Origin at either end relates to another only through the comparison's row (LeavesBodyRows) or the
     //   required signatures' own well-formedness (ProvesOriginOutlives), so no fit bounds an open initializer with it (FitOrigin's
     //   BoundedInitializer).
-    // - SPEC 15.6.1 (DECISIONS R7-M<m>, PLAN G2819): each asks LeavesBodyRows first, as FitOrigin does, and the premises decide only a
+    // - SPEC 15.6.1 (DECISIONS R7-M516, PLAN G2819): each asks LeavesBodyRows first, as FitOrigin does, and the premises decide only a
     //   conjunct that leaves no row.
     // - a meet at the longer end is read operand by operand, so each operand meets the two readings above.
     // Temporary: it goes when FitOrigin reads these so at every comparison with 0 moves. Measured on 12-17: FitOrigin alone as the rows'
