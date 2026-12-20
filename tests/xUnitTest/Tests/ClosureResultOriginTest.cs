@@ -292,6 +292,8 @@ public partial class ClosureResultOriginTest
     // twin whose `a` outlives `x`; the guards relate the region to nothing (ok9-v, dir8-v), to the function's own result Origin (ok9b-v), to
     // itself (rr8-v, rrk-v, and rrk-i, whose record is the launder's alone) or at a parameter of the Type (gr6, ir6), and hold it at the
     // shorter end (sh13-v, sho13-v). wrw and rcl hold the result in a `var`, whose own regions its declaration relates (PLAN G1995, R7-M310).
+    // A later use that puts a region with no source above the raw Borrow gives nothing, one region or two in a cycle (lay9-one-v, lay9-cyc-v;
+    // SPEC 15.6.5, 15.8.2; PLAN G2722).
     [Theory]
     [InlineData("wr6-i", Related + RelatedUse + RawRelated + LaunderA, UnprovenMaker)]
     [InlineData("wr6-v", Related + RelatedOutlives + RawRelated + LaunderA, "")]
@@ -303,6 +305,8 @@ public partial class ClosureResultOriginTest
     [InlineData("opt8-v", Related + RelatedOutlives + RawOption, "")]
     [InlineData("lay9-i", RawLayer + RelatedUse + RawLayerUse, UnprovenMatch)]
     [InlineData("lay9-v", RawLayer + RelatedOutlives + RawLayerUse, "")]
+    [InlineData("lay9-one-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct E {a}\n    Self is Copy\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\nfunc lay<T>(v: T, x: ref/i32) -> Option<ref/T during x> => .None\nfunc f(a: ref/i32, x: ref/i32, p: raw/i32) -> ref/i32 during x\n    origin a outlives x\n    let mk = func [x, p] ()\n        var h: Option<C{hx}> = .None\n        unsafe\n            let u = (*p)@ref\n            let b0: Option<ref/(ref/i32 during hx.s) during u> = .None\n            return lay(E.init(.Some(u)), x)\n    match mk()\n        .Some(let e)\n            let k = func [e] (z: ref/i32 during e.a) -> ref/i32 during x => z\n            return k(a)\n        .None => return x\n\npublic func main() => ()\n", "")]
+    [InlineData("lay9-cyc-v", "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct E {a}\n    Self is Copy\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\nfunc lay<T>(v: T, x: ref/i32) -> Option<ref/T during x> => .None\nfunc f(a: ref/i32, x: ref/i32, p: raw/i32) -> ref/i32 during x\n    origin a outlives x\n    let mk = func [x, p] ()\n        var h: Option<C{hx}> = .None\n        var g: Option<C{gz}> = .None\n        unsafe\n            let u = (*p)@ref\n            let c1: Option<ref/(ref/i32 during hx.s) during gz.s> = .None\n            let c2: Option<ref/(ref/i32 during gz.s) during hx.s> = .None\n            let b0: Option<ref/(ref/i32 during hx.s) during u> = .None\n            return lay(E.init(.Some(u)), x)\n    match mk()\n        .Some(let e)\n            let k = func [e] (z: ref/i32 during e.a) -> ref/i32 during x => z\n            return k(a)\n        .None => return x\n\npublic func main() => ()\n", "")]
     [InlineData("mak9-i", Related + RelatedUse + RawMaking, UnprovenMaker)]
     [InlineData("mak9-v", Related + RelatedOutlives + RawMaking, "")]
     [InlineData("cb9-i", Related + RelatedUse + RawNested, UnprovenMaker)]

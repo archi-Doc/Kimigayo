@@ -1372,13 +1372,16 @@ public sealed partial class Binding
     // candidate is that candidate (15.6.5), and a pending slot is none, as the chain read has them. A raw anchor the body formed is a source that gives
     // no bound: a shared raw Borrow "gives the published Origin no bound and is not judged against it" (15.8.2). The reading every consumer gets
     // (PublishedEnd, StandingRead, AnchorSources, FittedSource through the resolved Type) names none beside another source, and where raw Borrows are all
-    // that leads there, one, the first the walk meets, which ClosureResults publishes as the call's own region (R7-M307) as it would each of them; the
-    // cached walk (ReadAbove) keeps them all, so a walk that meets a region whose sources are raw Borrows alone reaches a source. So no reader walks
-    // each anchor again (round 3: the anchors that the reading kept were each walked again by AnchorSources, n^2/2 steps for a chain of n anchors).
-    // A region whose own reading reaches no source, a raw anchor among them, is its own end, itself, its per-call Origin, beside what an argument brings there (read after that
-    // decision, never as its source): 15.8.2 publishes a region that has no source, "alone or as an operand of a meet", as one per-call Origin, which
-    // ClosureResults' AdmissibleSources gives a region of the body still named; a walk that meets such a region keeps it where its own reading names it
-    // (OwnEnd), and an anchor's walk reads it so too, as it reads every region on its way by its own reading.
+    // that leads there, for each Condition they are reached under the first the walk meets, which ClosureResults publishes as the call's own region
+    // (R7-M307) as it would each of them: in every case a raw Borrow stands in the reading where one of them does, so a reader that keeps the case's
+    // entries alone (SourcesInCase's PresentMeet) reads one where the whole reading would. The cached walk (ReadAbove) keeps them all, so a walk that
+    // meets a region whose sources are raw Borrows alone reaches a source. So no reader walks each anchor again (round 3: the anchors that the reading
+    // kept were each walked again by AnchorSources, n^2/2 steps for a chain of n anchors).
+    // A region whose own reading reaches no source, a raw anchor among them, is its own end, itself, its per-call Origin, beside what an argument brings
+    // there (read after that decision, never as its source): 15.8.2 publishes a region at a position of the result that has no source, "alone or as an
+    // operand of a meet", as one per-call Origin, which ClosureResults' AdmissibleSources gives a region of the body still named. The walk decides it
+    // once, after its own reading, and a walk that meets such a region keeps it where that reading names it (OwnEnd). An anchor's walk decides none:
+    // a region above an anchor is what stands above it, and one that leads nothing gives nothing (15.6.5, 15.8.2; `l9-one-v`, `l9-cyc-v`).
     // What stands above a raw anchor is, wherever the walk starts, the anchor's own walk: the bounds that lead there as recorded, no candidate due on
     // the way. That is dev's AnchorSources reading ("the meet of the sources that the body's relations put above it"), one reading of an anchor for
     // every walk that meets it, interim until PLAN G2168 ends the walk at the anchor; 15.6.5 ("constrains it but takes no part in its candidate")
@@ -1394,25 +1397,38 @@ public sealed partial class Binding
     {
         var start = into.Count;
         this.ReadAbove(new(region, BorrowPattern.None), borrows, body, into);
-        var (kept, raw) = (start, -1);
+        var rawAlone = true;
+        for (var i = start; i < into.Count && rawAlone; i++)
+        {
+            rawAlone = Raw(into[i], body);
+        }
+
+        var kept = start;
         for (var i = start; i < into.Count; i++)
         {
-            if (!(into[i].Origin.Kind == OriginKind.Anchor && FormedIn(into[i].Origin, body)))
+            if (rawAlone ? !StandsUnder(into, start, kept, into[i].Condition) : !Raw(into[i], body))
             {
                 into[kept++] = into[i];
             }
-            else if (raw < 0)
-            {
-                raw = i;
-            }
-        }
-
-        if (kept == start && raw >= 0)
-        {
-            into[kept++] = into[raw]; // raw Borrows alone: the first stands for them, the call's own region (R7-M307)
         }
 
         into.RemoveRange(kept, into.Count - kept);
+
+        static bool Raw(RegionEntry entry, ExecutableBody body) => entry.Origin.Kind == OriginKind.Anchor && FormedIn(entry.Origin, body);
+
+        // Whether a kept raw Borrow already stands under `condition`.
+        static bool StandsUnder(List<RegionEntry> entries, int start, int kept, BorrowPattern condition)
+        {
+            for (var k = start; k < kept; k++)
+            {
+                if (entries[k].Condition == condition)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     // SourcesAbove's walk from `from`, its reading cached for the running root (sourcesAbove): a raw anchor the body formed stays in it, a source
@@ -1485,8 +1501,6 @@ public sealed partial class Binding
                             }
                         }
 
-                        var sourced = into.Count;
-
                         if (from.Origin.Kind != OriginKind.Anchor && this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body))
                         {
                             into.Add(new(value, BorrowPattern.None));
@@ -1494,11 +1508,6 @@ public sealed partial class Binding
                         else if (this.Region(entry.Origin) is not { Published.IsEmpty: false } || !this.ReadEntries(entry.Origin, BorrowPattern.None, borrows, into))
                         {
                             this.BoundAtoms(entry.Origin, this.RegionBody(entry.Origin), into);
-                        }
-
-                        if (i != start && entry.Origin.Kind == OriginKind.Inference && into.Count == sourced)
-                        {
-                            into[i] = entry; // read in place, its reading is what its read adds: nothing, so it is its own end
                         }
 
                         for (var k = at; k < into.Count; k++)
