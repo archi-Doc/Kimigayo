@@ -172,12 +172,14 @@ public sealed partial class Binding
     // declaration's clauses closed over each other (CloseEqualitySets), first its own relations alone (`clauses` from `start` to `written`), then with
     // the conditions its declared Types publish (to the end). Answers, for each end, the value that fixes it: a set's value with the published
     // conditions where that value is another declaration's inferred region ("a region that the declaration makes equal to another inferred region
-    // remains that region") or the own relations alone fix none; otherwise their value, so that where only a published condition makes the set
-    // inconsistent, that condition fails at the use, the relation that publishes it related, and a written clause fails alone only where the
-    // written relations alone conflict, in any clause order; -1 in a set of open slots alone, where two that one clause relates are equal, appended
-    // to `into` (FixDeclaredRegions records them as written ones). A call and a construction need none: their solve joins such slots as one variable.
-    // Not reentrant: the answer is read before the next declaration's.
-    private ReadOnlySpan<int> CloseEqualities(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, int start, int written, List<(BoundOrigin Longer, BoundOrigin Shorter)> into)
+    // remains that region") or the own relations alone fix none; otherwise their value; -1 in a set of open slots alone, where two that one clause
+    // relates are equal, appended to the declaration's Equal (FixDeclaredRegions records them as written ones). The record's site is decided apart
+    // from that value: where only a published condition makes the set inconsistent, that condition fails at its use, the condition related, and a
+    // written clause fails alone only where the written relations alone conflict, in any clause order. So a written clause whose ends one own set
+    // with a fixed Origin holds, while its slots take another value, is appended to ProvenAtUse with the first published clause that joins that set
+    // to the value's and the use of the Type that publishes it (LocalClauseRow). A call and a construction need none: their solve joins such slots
+    // as one variable. Not reentrant: the answer is read before the next declaration's.
+    private ReadOnlySpan<int> CloseEqualities(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, int start, int written, OriginDeclaration declaration)
     {
         var any = false;
         for (var i = start; !any && i < clauses.Count; i++)
@@ -212,18 +214,68 @@ public sealed partial class Binding
             if (longer != shorter && answer[longer] == answer[shorter] && index[answer[longer]] < 0 &&
                 clauses[i].Longer.Kind == OriginKind.Unbound && clauses[i].Shorter.Kind == OriginKind.Unbound)
             {
-                into.Add((clauses[i].Longer, clauses[i].Shorter));
+                declaration.Equal.Add((clauses[i].Longer, clauses[i].Shorter));
             }
         }
 
         for (var i = 0; i < n; i++)
         {
             var value = index[answer[i]];
-            answer[i] = value >= 0 && this.equalityEnds[value].Kind != OriginKind.Inference && i < this.equalityOwn.Count && this.equalityOwn[i] >= 0 ? this.equalityOwn[i] : value;
+            answer[i] = value >= 0 && this.equalityEnds[value].Kind != OriginKind.Inference && this.Own(i) >= 0 ? this.Own(i) : value;
+        }
+
+        // The record's site: a written clause over a slot whose ends one own set with a fixed Origin holds, the slot taking another value (each
+        // clause's arcs follow each other, so it is appended once).
+        for (var i = start; i < written && n != 0; i++)
+        {
+            var (longer, own) = (this.equalityNumbers[clauses[i].Longer], this.Own(this.equalityNumbers[clauses[i].Longer]));
+            if (clauses[i].Clause is not { } clause || (clauses[i].Longer.Kind != OriginKind.Unbound && clauses[i].Shorter.Kind != OriginKind.Unbound) ||
+                own < 0 || this.Own(this.equalityNumbers[clauses[i].Shorter]) != own || answer[longer] == own ||
+                (declaration.ProvenAtUse is [.., var (last, _, _)] && ReferenceEquals(last, clause)))
+            {
+                continue;
+            }
+
+            for (var k = written; k < clauses.Count; k++)
+            {
+                var (a, b) = (this.equalityNumbers[clauses[k].Longer], this.equalityNumbers[clauses[k].Shorter]);
+                if (clauses[k].Clause is { } condition && answer[a] == answer[longer] && answer[b] == answer[longer] && (this.Own(a) == own) != (this.Own(b) == own) &&
+                    (UseOf(clauses[k].Longer) ?? UseOf(clauses[k].Shorter)) is { } use)
+                {
+                    declaration.ProvenAtUse.Add((clause, use, condition));
+                    break;
+                }
+            }
         }
 
         return answer;
+
+        // The use of the local's own Type in which `slot` stands (SubstituteOriginEqualities' Own): its annotation where the slot stands in it,
+        // the occurrence whose clauses, a nested Type's among them, are proven there (BindVariable's AddTypeClauseObligations).
+        Koto? UseOf(BoundOrigin slot)
+        {
+            foreach (var pending in declaration.Forming.Pending)
+            {
+                if (ReferenceEquals(pending.Origin, slot) && ReferenceEquals(pending.Context.Owner, declaration.Owner))
+                {
+                    for (var at = pending.Use; at is not null; at = at.Parent)
+                    {
+                        if (ReferenceEquals(at, (declaration.Owner as VariableKoto)?.TypeKoto))
+                        {
+                            return at;
+                        }
+                    }
+
+                    return pending.Use;
+                }
+            }
+
+            return null;
+        }
     }
+
+    // An end's value under its declaration's own relations alone (CloseEqualities' first pass), -1 where they fix none or it is no end of them.
+    private int Own(int end) => end < this.equalityOwn.Count ? this.equalityOwn[end] : -1;
 
     // CloseEqualities' sets over the arcs so far (equalityArcs), each arc read counted: ends that lead to each other are equal, one set (Tarjan's
     // strongly connected sets, as VisitChains forms a region's). A meet end is outlived by each operand (`a outlives (a and b)`) and outlives each end

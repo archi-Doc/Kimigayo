@@ -729,10 +729,16 @@ public sealed partial class Binding
         // CloseEqualities), which FixDeclaredRegions records as written ones.
         internal List<(BoundOrigin Longer, BoundOrigin Shorter)> Equal { get; } = new();
 
+        // A local's written clauses that its own relations alone satisfy while their slots take another value through a condition that a
+        // declared Type publishes (CloseEqualities): each one's record is at that Type's use, the condition related (SPEC 15.3.x "Published
+        // conditions": proven at each use), whatever value the slot takes (LocalClauseRow).
+        internal List<(Koto Clause, Koto Use, Koto Condition)> ProvenAtUse { get; } = new();
+
         internal void Reset()
         {
             this.state = 0;
             this.Equal.Clear();
+            this.ProvenAtUse.Clear();
             this.pendingFailure = null;
             this.failedClauses?.Clear();
             this.scope = null;

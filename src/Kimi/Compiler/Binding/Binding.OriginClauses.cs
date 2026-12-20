@@ -609,15 +609,21 @@ public sealed partial class Binding
     private void FormLocalClause(OriginDeclaration local, OriginRelation relation) => this.AddObligation(this.LocalClauseRow(local, relation));
 
     // A local clause's row (FormLocalClause; FixDeclaredRegions records it as a region bound): its ends are the clause's as written,
-    // which the view resolves at the clause (its Supplier, R4-M133, is the written longer end). Its record is at the clause, or at the
-    // initializer when that supplies one of its ends, an Origin the local's Type omits (one the declaration resolves to a region slot of
-    // the local that no equality fixed, LocalRegion.Equality, or a meet holding one), as the value that does not fit (H11b D5).
+    // which the view resolves at the clause (its Supplier, R4-M133, is the written longer end). Its record is at the use of a Type whose
+    // published condition alone makes it fail (OriginDeclaration.ProvenAtUse, CloseEqualities' site), that condition related; else at the
+    // clause, or at the initializer when that supplies one of its ends, an Origin the local's Type omits (one the declaration resolves to a
+    // region slot of the local that no equality fixed, LocalRegion.Equality, or a meet holding one), as the value that does not fit (H11b D5).
     private BindingObligation LocalClauseRow(OriginDeclaration local, OriginRelation relation)
     {
         var use = relation.Syntax;
         var supplied = OmittedEnd(relation.Longer) || OmittedEnd(relation.Shorter);
-        var site = supplied && local.Owner is VariableKoto { InitializerKoto: { } initializer } ? initializer : null;
-        return new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, relation.Longer, relation.Shorter, Equality: relation.Equality, Clause: use, Site: site);
+        var (site, related) = (supplied && local.Owner is VariableKoto { InitializerKoto: { } initializer } ? initializer : null, use);
+        foreach (var (clause, at, condition) in local.ProvenAtUse)
+        {
+            (site, related) = ReferenceEquals(clause, use) ? (at, condition) : (site, related);
+        }
+
+        return new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, relation.Longer, relation.Shorter, Equality: relation.Equality, Clause: related, Site: site);
 
         bool OmittedEnd(BoundOrigin end)
         {
