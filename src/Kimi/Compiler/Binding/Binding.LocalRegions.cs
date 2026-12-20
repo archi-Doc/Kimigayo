@@ -210,7 +210,6 @@ public sealed partial class Binding
     private readonly List<int> waitingSet = new();
     private readonly List<(int Start, int Count)> waitingCandidates = new();
     private readonly List<RegionEntry> waitingEntries = new();
-    private bool valuesByCase; // whether some `let` region of the pass has a value per case
     private readonly Dictionary<BoundOrigin, int> waitingMembers = new(ReferenceEqualityComparer.Instance);
 
     // RegionValue's answers within its outermost open read (openReads), per region and request (an upper row per region and least case,
@@ -244,6 +243,7 @@ public sealed partial class Binding
     private int regionValues;
     private (int Members, int Variables) outlivesKept; // The outlives cycles' kept variables (above).
     private int waitingVisits; // The reading-cycle pass's visit counter (above).
+    private bool valuesByCase; // whether some `let` region of the pass has a value per case
     private BorrowPattern? cycleConditions; // the partition's followed Conditions in the running close (above).
     private int waitingStart; // the closing reading-cycle set's first index in waitingSet (CycleConditions)
     private int closeStart = -1; // the first entry of pendingCloses the running close fixes (Closing, DeclaredInput; not reentrant); -1: none
@@ -881,9 +881,6 @@ public sealed partial class Binding
     // ReadValueIn.
     private static bool CasedValue([NotNullWhen(true)] LocalRegion? region) => region is { Published.IsEmpty: false, Value: null };
 
-    // Whether the own body of `origin` reads it as its value in each Semantics case: a region fixed at its call, or a `let` one with a value per case.
-    private bool ReadByCase(BoundOrigin origin, ExecutableBody body) => this.FixedAtCall(origin) || (CasedValue(this.Region(origin)) && !EnclosingAtom(origin, body));
-
     private static bool OwnPublishedValue(LocalRegion? region, Koto? body)
         => region is { Published.IsEmpty: false } && ReferenceEquals(region.Body, body);
 
@@ -1032,6 +1029,9 @@ public sealed partial class Binding
 
         return true;
     }
+
+    // Whether the own body of `origin` reads it as its value in each Semantics case: a region fixed at its call, or a `let` one with a value per case.
+    private bool ReadByCase(BoundOrigin origin, ExecutableBody body) => this.FixedAtCall(origin) || (CasedValue(this.Region(origin)) && !EnclosingAtom(origin, body));
 
     // SPEC 15.3.6, 15.4.4 (RS-4b R3): whether the value of `origin`, whose row is `region`, is read by RegionValue's `var` path, its candidate
     // over all its recorded bounds: a CandidateRegion, not a row of the call-fixed column (SourcesAreValue: its value is its call's sources;
@@ -3359,7 +3359,6 @@ public sealed partial class Binding
 
         return read;
     }
-
 
     // SPEC 15.3.6 (the owner's O-940 (A)): "where the upper bounds of a `var` local's covariant region, own relations aside, lead through upper
     // bounds alone to the region of a shared Borrow of a raw Place ... and to no fixed or finite Origin, ... that region is in every rule a `let`
