@@ -4649,6 +4649,11 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     which BU-73's reduction called correct, goes (CbOnlyView is contravariant).
   - Superseded in part by R7-M417 (Q-1316): the O3-B2 amendment's "A use's walk (`WellFormedPremises.EnterStored`) enters no held Function Type yet" now holds for no use, a whole-contract comparison included. Its reason, "the whole-contract comparison would not discharge the obligation", no longer holds: the comparison solves the implementation's per-call Origins and owes the held part, and l1v, e1v, b1v stay accepted. `OriginPremiseRule.HeldResult`, `OriginDischarge.HeldResult` and `AssumedResult` and the located limit (PLAN G1337) are gone.
   - Amended by R7-M466: the closed signature also closes the fixed Origins that the Closure's inferred result publishes.
+  - Amended by R7-D3 C c1 (Q-1400, D-2031, 2026-12-20; Front, Binding) SPEC 15.2.3, 7.7.4; BU-135: **the Owned proof reads a Closure's
+    closed signature as a work of the engine's queue, never a frame, and the walk that explains a failed proof (`RefutedLeaf`, under
+    `OwnedMember`) keeps its own frame stack** (`ownedFrames`, Binding's scratch as `storedFrames` is; a frame is a work and its next
+    part), with the recursive walk's visits, order and reads, so a chain of Closure signatures costs no host frame a link (dev
+    overflowed a 256 KB stack at 1,000 links). Behaviour-preserving: no record, member, leaf or verdict moves.
 - **BU-74 A recorded argument part's relation to its call is one published column, `ArgumentPart.Relation` (`CallRelation`)**
   (2026-11-01; PLAN G216 (a) Part 1 U1.6g3a and U1.6g3b; the owner's 「U1.6g3 をどうしますか？ 続ける」, 2026-10-31) The owner's rule: ArgumentKinds
   publishes a part's relation to its call as one fact, and no consumer infers that relation from BoundType or BindingState. G1b B4 (a
