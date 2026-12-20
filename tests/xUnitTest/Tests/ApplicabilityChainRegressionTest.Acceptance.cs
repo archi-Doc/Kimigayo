@@ -97,6 +97,15 @@ public partial class ApplicabilityChainRegressionTest
         "func mk<T>(v: T) -> Option<T> => .Some(v@move)\nfunc none<T>() -> Option<T> => .None\n" +
         "struct Bin<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc k() -> ()\n    let n: i32 = 1\n";
 
+    // A pair `q` with owner evidence from `n`, an abstract `U` (no fixed outer Semantics) at `V` only, and `s` left to the expected result
+    // (the literal at `m` is no evidence): one overload, two (`code`, `name`), and the result's two orders.
+    private const string PairSig = "func g<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, other: V, ";
+    private const string PairBody = "    s is owner\n    q is owner\n    return $abort(\"no\")\n";
+    private const string PairCall = "func make<U>() -> U => $abort(\"no value\")\nfunc k<U>(x: i32, u: U, w: U) -> ()\n    U is Owned\n";
+    private const string PairOne = PairSig + "code: i32) -> (q/V, s/T)\n" + PairBody + PairCall;
+    private const string PairQs = PairSig + "name: string) -> (q/V, s/T)\n" + PairBody + PairOne;
+    private const string PairSq = PairSig + "code: i32) -> (s/T, q/V)\n" + PairBody + PairSig + "name: string) -> (s/T, q/V)\n" + PairBody + PairCall;
+
     // SPEC 10.1, 10.4, 12.3.3, 23.1.2 (PLAN G377, G500): beside an unbound failed argument, a misfit or a tie that reads no Type of that
     // argument is an independent failure and keeps its record (G377: the unresolved name hid NoApplicable; w2's and w6's sources are lost,
     // these are the forms PLAN names). g377-tu contradicts ACallBesideAFailedPartReportsWhatReadsNoArgumentType's `take(true,
@@ -182,6 +191,12 @@ public partial class ApplicabilityChainRegressionTest
     // arguments first, then the payloads adapt; its examples `Option.Some(1)` at `Option<i64>` and `Option.None`): rc-e-* state it.
     // The open slots' codes are dev's (UnboundTypeArgument_Kd at a function, UnresolvedBinding_Kd at a Case); P3's merge of the enum
     // Case path may move rc-e-open's code (a Q13 record move).
+    // PLAN G2553 (R7-M442; 10.8 "only when no evidence binds it", 10.2.2 item 2): a binder an input sourced is formed before the
+    // expected result is matched, so `U` at the bound `q/V` meets `V = U` and the expected result fills `s` and `T` through `s/T`
+    // (rc-p-*, as rc-p-con with a concrete `V`); `U` at `n` gives `q` nothing (rc-p-hf). Under the owner's O-1023 (B) the bound owner `q/V`
+    // is `V`, which the expected result fills with `ref/i64` (rc-p-oref). `s = ref` from the expected result refutes `s is owner` at step 5:
+    // the candidate drops out where another applies (rc-p-drop), and the record is the one dev gives an `s` the expected result fills
+    // (UnsatisfiedConstraint_Kd, as `(V, s/T)` at `(U, ref/i32)`; G2553 tw6/litplain-ref) (rc-p-ref).
     [Theory]
     [InlineData("guard", "rc-d-arg", Slots + "    let a: Option<i64> = mk(n)\n", "NoApplicableOverload_Kd: let a: Option<i64> = mk(n)")]
     [InlineData("guard", "rc-d-lit", Slots + "    let a: Option<i64> = mk(1)\n", "")]
@@ -192,6 +207,16 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "rc-e-arg", Slots + "    let o: Option<i64> = Option.Some(n)\n", "TypeMismatch_Kd: let o: Option<i64> = Option.Some(n)")]
     [InlineData("guard", "rc-e-lit", Slots + "    let o: Option<i64> = Option.Some(1)\n", "")]
     [InlineData("guard", "rc-e-open", Slots + "    let o = Option.None\n", "UnresolvedBinding_Kd: let o = Option.None")]
+    [InlineData("G2553", "rc-p-lit", PairQs + "    let v: (U, i32) = g(1, x, make(), w@move, 0)\n", "")]
+    [InlineData("G2553", "rc-p-sq", PairSq + "    let v: (i32, U) = g(1, x, x, w@move, 0)\n", "")]
+    [InlineData("G2553", "rc-p-one", PairOne + "    let v: (U, i32) = g(1, x, make(), w@move, 0)\n", "")]
+    [InlineData("G2553", "rc-p-i64", PairQs + "    let v: (U, i64) = g(1, x, make(), w@move, 0)\n", "")]
+    [InlineData("guard", "rc-p-con", PairQs + "    let c: i64 = 2\n    let v: (i64, i32) = g(1, x, make(), c@move, 0)\n", "")]
+    [InlineData("G2553", "rc-p-oref", "func h<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, code: i32) -> (q/V, s/T)\n" + PairBody + PairCall + "    let v: (ref/i64, i32) = h(1, x, make(), 0)\n", "")]
+    [InlineData("G2553", "rc-p-ref", PairQs + "    let v: (U, ref/i32) = g(1, x, make(), w@move, 0)\n", "UnsatisfiedConstraint_Kd: let v: (U, ref/i32) = g(1, x, make(), w@move, 0)")]
+    [InlineData("guard", "rc-p-drop", PairSig + "name: string) -> (q/V, s/T)\n" + PairBody + "func g<Q, q/R, T, V>(m: Q, n: q/R, value: T, other: V, id: i64) -> (q/V, ref/i32 during static)\n    q is owner\n    return $abort(\"no\")\n" + PairOne + "    let v: (U, ref/i32) = g(1, x, x, w@move, 0)\n", "")]
+    [InlineData("guard", "rc-p-noexp", PairQs + "    let v = g(1, x, make(), w@move, 0)\n", "UnprovenAcquisitionCorrelation_Kd: let v = g(1, x, make(), w@move, 0)")]
+    [InlineData("guard", "rc-p-hf", PairQs + "    let v: (U, i32) = g(x, u@move, make(), w@move, 0)\n", "NoApplicableOverload_Kd: let v: (U, i32) = g(x, u@move, make(), w@move, 0)")]
     public void ArgumentsBindSlotsBeforeTheExpectedResultFillsTheRest(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
