@@ -162,9 +162,10 @@ public sealed partial class Binding
     private readonly List<BoundOrigin> operandPath = new();
 
     // SourcesAbove's reading of each region entry for the running root by the walk's borrows, its range of sourceReadings, Count -1 while it is
-    // read (PLAN G2722): cleared with positionReads, as what stands above a region holds ArgumentOrigin's answers, which are the root's. The
-    // readings share one list that every root reuses, so a warm Bind stores them without allocating.
-    private readonly Dictionary<(RegionEntry, BorrowPattern), (int Start, int Count)> sourcesAbove = new();
+    // read, and Row, the request the walk made of the region (its At and whether it reads its lower bounds; NoOneEnd reads it) (PLAN G2722):
+    // cleared with positionReads, as what stands above a region holds ArgumentOrigin's answers, which are the root's. The readings share one
+    // list that every root reuses, so a warm Bind stores them without allocating.
+    private readonly Dictionary<(RegionEntry, BorrowPattern), (int Start, int Count, (BoundOrigin? At, bool Lowers) Row)> sourcesAbove = new();
     private readonly List<RegionEntry> sourceReadings = new();
 
     // PositionValue's Read: the cases it reads, the weakest cases and those above a case with no value (AboveCases), each with its value
@@ -1222,19 +1223,15 @@ public sealed partial class Binding
         return (known.Value, known.Differs);
     }
 
-    // PublishedEnd's one reading: every source's meet, in whatever case it stands; the located limit where no one end is known (NoOneEnd).
+    // PublishedEnd's one reading: every source's meet, in whatever case it stands; the located limit where no one end is known (NoOneEnd, over
+    // the rows that the walk requested, so each region is requested once).
     private (BoundOrigin? Value, bool Differs) ReadPublishedEnd(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
     {
-        if (this.NoOneEnd(region, borrows, body))
-        {
-            return (null, true);
-        }
-
         var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
         try
         {
             this.SourcesAbove(region, borrows, body, entries);
-            return (this.EveryEntry(CollectionsMarshal.AsSpan(entries)[start..]), false);
+            return this.NoOneEnd(region, borrows, body) ? (null, true) : (this.EveryEntry(CollectionsMarshal.AsSpan(entries)[start..]), false);
         }
         finally
         {
@@ -1245,7 +1242,7 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.3.6, 8.15.2 (the owner's O-726 (A)): whether `region`, or the region that is its whole value in turn from the case whose borrows are
     // `borrows` on, has lower bounds and no candidate there, or a candidate in another case alone: 15.8.2 does not say what a covariant position of it
     // publishes. Beside another Origin such a region gives nothing (SourcesAbove). A call's region is its sources, and relations of two cases may lead back
-    // to a region: both end the read.
+    // to a region: both end the read. Each region is read by the row that its walk requested (WalkedRow), never requested again.
     private bool NoOneEnd(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
     {
         var scratch = this.RentRegionScratch();
@@ -1254,7 +1251,7 @@ public sealed partial class Binding
             var turn = this.RegionInTurn(region, body);
             while (turn is not null && !this.SourcesAreValue(turn) && scratch.Reads.Add(new(turn, BorrowPattern.None)))
             {
-                var (value, lowers) = this.FloorEnd(turn, borrows);
+                var (value, lowers) = this.FloorEnd(turn, borrows, this.WalkedRow(turn, borrows, body));
                 if (value is null)
                 {
                     return (lowers && this.HasLowerEnds(turn, borrows)) || this.Table.At(turn, CaseSet(BorrowPattern.All, BorrowPattern.None)) is not null;
@@ -1269,6 +1266,22 @@ public sealed partial class Binding
         {
             this.ReturnRegionScratch(scratch);
         }
+    }
+
+    // The request that the walk of `region` (SourcesAbove's, under no Condition) made of it in the case whose borrows are `borrows`: the
+    // walk's record for the running root, the region walked first where no walk has read it.
+    private (BoundOrigin? At, bool Lowers) WalkedRow(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
+    {
+        var key = (new RegionEntry(region, BorrowPattern.None), borrows);
+        if (!this.sourcesAbove.TryGetValue(key, out var known))
+        {
+            var start = this.valueAtoms.Count;
+            this.ReadAbove(key.Item1, borrows, body, this.valueAtoms);
+            this.valueAtoms.RemoveRange(start, this.valueAtoms.Count - start);
+            known = this.sourcesAbove[key];
+        }
+
+        return known.Row;
     }
 
     // SPEC 15.8.2 (PLAN G2722): what the Type that the running root publishes asks of an argument at `region`, where the root names it, or a region
@@ -1478,7 +1491,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.sourcesAbove[(from, borrows)] = (0, -1);
+        this.sourcesAbove[(from, borrows)] = (0, -1, default);
         var start = into.Count;
         into.Add(from);
         var scratch = this.RentRegionScratch();
@@ -1486,6 +1499,7 @@ public sealed partial class Binding
         {
             var read = scratch.Reads; // the regions read by joined Condition
             RegionEntry? fromTaken = null; // what an argument brings to `from` itself, read after its own reading: beside it, never a source of it
+            var fromRow = default((BoundOrigin? At, bool Lowers)); // the request of `from` itself (NoOneEnd's row)
             for (var (i, decided) = (start, false); ; decided = true)
             {
                 for (; i < into.Count; i++)
@@ -1538,7 +1552,9 @@ public sealed partial class Binding
                             }
                         }
 
-                        if (from.Origin.Kind != OriginKind.Anchor && this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(value, cases.Fixed, body))
+                        var row = from.Origin.Kind == OriginKind.Anchor ? default : this.Table.Request(entry.Origin, cases);
+                        fromRow = i == start ? (row.At, row.Lowers) : fromRow;
+                        if (row is ({ } value, _, true) && !this.StandsIn(value, cases.Fixed, body))
                         {
                             into.Add(new(value, BorrowPattern.None));
                         }
@@ -1594,7 +1610,7 @@ public sealed partial class Binding
             }
 
             into.RemoveRange(kept, into.Count - kept);
-            this.sourcesAbove[(from, borrows)] = (this.sourceReadings.Count, into.Count - start);
+            this.sourcesAbove[(from, borrows)] = (this.sourceReadings.Count, into.Count - start, fromRow);
             this.sourceReadings.AddRange(CollectionsMarshal.AsSpan(into)[start..]);
         }
         finally
@@ -1652,9 +1668,9 @@ public sealed partial class Binding
     // the meet of every entry of its Floor, present there or not (EveryEntry): every
     // upper entry of a `var` row, every published entry, every source of a row of the call-fixed column. A `let` region fixed with no
     // candidate has no row and no floor (15.4.4): StandingRead publishes its sources before any end is read. The table's floor: at no borrow,
-    // every case, a published position's case-free reading (PositionValue), and NoOneEnd's floor of each region in turn. A covariant published
-    // position takes the meet of the sources above the region instead (SourcesAbove; PLAN G2722 amends R7-M510's Rule P there): an argument
-    // at a published input is a source that no row records. Null with no such Origin.
+    // every case, a published position's case-free reading (PositionValue), and NoOneEnd's floor of each region in turn, over the row that
+    // the region's walk requested (below). A covariant published position takes the meet of the sources above the region instead (SourcesAbove;
+    // PLAN G2722 amends R7-M510's Rule P there): an argument at a published input is a source that no row records. Null with no such Origin.
     private (BoundOrigin? Value, bool Lowers) FloorEnd(BoundOrigin region, BorrowPattern borrows)
     {
         if (region.Kind == OriginKind.Anchor)
@@ -1662,8 +1678,13 @@ public sealed partial class Binding
             throw new InvalidOperationException("A published position reads a region by its sources, never a raw anchor (InternalInvariant; D-1, BU-303, O-766 (B)).");
         }
 
-        return this.ReadsLowers(region, borrows) ? (this.Table.At(region, CaseSet(borrows, BorrowPattern.None)), true) : (this.EveryEntry(this.Table.Floor(region, borrows).Entries), false);
+        return this.FloorEnd(region, borrows, this.ReadsLowers(region, borrows) ? (this.Table.At(region, CaseSet(borrows, BorrowPattern.None)), true) : default);
     }
+
+    // FloorEnd over `row`, the region's request in the case whose borrows are `borrows`: its At where it reads its lower bounds there, else every
+    // entry of its Floor.
+    private (BoundOrigin? Value, bool Lowers) FloorEnd(BoundOrigin region, BorrowPattern borrows, (BoundOrigin? At, bool Lowers) row)
+        => row.Lowers ? row : (this.EveryEntry(this.Table.Floor(region, borrows).Entries), false);
 
     // SPEC 8.15.2, 15.6.5, 15.3.6 (DECISIONS R7-M249, R7-M251, R7-M254): whether `value`, the value of `origin` or of a meet with `origin`
     // an operand in the least case of the request `cases` (Fixed; PositionValue's ValueIn and Weakest ask its up-set, the call-fixed column
