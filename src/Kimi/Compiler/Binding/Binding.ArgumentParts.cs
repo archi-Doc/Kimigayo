@@ -91,8 +91,6 @@ public sealed partial class Binding
     // A prepared part is evidence: its Type is its creator's (SPEC 10.5.1).
     private Contribution OwnContribution(in ArgumentPart part) => part.Node is { } node ? this.OwnContribution(node) : Contribution.Evidence;
 
-    private Contribution PartContribution(in ArgumentPart part, BoundType? type) => part.Node is { } node ? this.PartContribution(node, type) : Contribution.Evidence;
-
     private BoundType? PartDefault(in ArgumentPart part) => part.Node is { } node ? this.PartDefault(node) : null;
 
     // Place and Origin facts. A prepared input is a Temporary Value (SPEC 3.6): no Place, reached through nothing.

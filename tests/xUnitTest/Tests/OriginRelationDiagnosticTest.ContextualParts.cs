@@ -105,6 +105,14 @@ public partial class OriginRelationDiagnosticTest
 
     private const string LitHead = "func k(c: bool, n: ref/i32, m: ref/i32) -> ()\n";
 
+    private const string Tp = "func tp<T>(value: (T, T)) -> () => ()\n";
+
+    private const string Tp2 = "func tp2<T>(a: T, b: T) -> () => ()\n";
+
+    private const string Tp2r = "func tp2r<T>(a: T, b: T) -> T => $abort(\"no\")\n";
+
+    private const string Use = "func use(x: ref/i32) -> () => ()\n";
+
     private const string WeakPayloadHead = "func k(q: ref/i32, r: ref/i32, v: ref/(ref/i32 during q) during q) -> ref/i32 during r\n";
 
     // Nested generic calls (d3 §1): a generic call nested in an argument takes its Type from the outer call, which proves the instantiated
@@ -387,6 +395,34 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("b08", "func mk() -> i32 => 1\n" + FxArray + LitHead + "    fx([n, mk()])\n", "")]
     [InlineData("a17_i", LitHead + "    let v: Array<ref/i32 during n> = [n, 1]\n", "UnsatisfiedOriginRelation_Kd 1")]
     public void ALiteralBesideTypedPartsBoundsTheCallsOrigin(string form, string body, string records)
+        => AssertRecords(form, body, records, null);
+
+    // SPEC 10.8 Solving, 10.5.1, 15.3.6, 10.2 row 2, 3.6 (PLAN G2789; the owner's O-1038 (B)): a temporary at a slot's position (a literal,
+    // a one-value join) is an argument checked against the expected Type, so its fit bounds the slot's solution as a binding does, as
+    // `idr(1)`'s does: `tp2(n, 1)` at `tp2<T>(a: T, b: T)` solves T's Origin to the meet of n and the temporary, at a Tuple place, nested,
+    // beside an Array binding, at a pair `s/U` (t02: a Constraint over s keeps J2's limit, PLAN G944, as for `idr(1)`), as a selection, in a
+    // loop and in a nested call's argument (r5, r7). A result read past the statement meets the temporary's end (f09, f35 the selection's,
+    // r1, r3, r4, r6), and one returned at `during n` does not outlive n (f12, r8: at the literal and at the call, as `tp2r(n, idr(1))` has
+    // them).
+    [Theory]
+    [InlineData("f01", Tp + LitHead + "    tp((n, 1))\n", "")]
+    [InlineData("f03", Tp2 + LitHead + "    tp2(n, 1)\n", "")]
+    [InlineData("f05", "func tq<T>(value: ((T, T), i32)) -> () => ()\n" + LitHead + "    tq(((n, 1), 0))\n", "")]
+    [InlineData("f07", Tp + LitHead + "    tp((n, if c => 1 else => 2))\n", "")]
+    [InlineData("f18", "func fa2<T>(value: (Array<T>, T)) -> () => ()\n" + LitHead + "    fa2(([n], 1))\n", "")]
+    [InlineData("t02", "func ps2<s/U>(a: s/U, b: s/U) -> () => ()\n" + LitHead + "    ps2(n, 1)\n", "")]
+    [InlineData("f32", Tp2 + LitHead + "    tp2(n, if c => 1 else => 2)\n", "")]
+    [InlineData("r5", Tp2r + Use + LitHead + "    use(tp2r(tp2r(n, 1), 2))\n", "")]
+    [InlineData("r7", Tp2r + Use + LitHead + "    while c\n        use(tp2r(n, 1))\n", "")]
+    [InlineData("f09_i", Tp2r + Use + LitHead + "    let r = tp2r(n, 1)\n    use(r)\n", "ComparisonLoanConflict_Kd 1")]
+    [InlineData("f35_i", Tp2r + Use + LitHead + "    let r = tp2r(n, if c => 1 else => 2)\n    use(r)\n", "ComparisonLoanConflict_Kd if c => 1 else => 2")]
+    [InlineData("r1_i", Tp2r + Use + LitHead + "    var r = n\n    while c\n        r = tp2r(n, 1)\n    use(r)\n", "ComparisonLoanConflict_Kd 1")]
+    [InlineData("r3_i", Tp2r + Use + LitHead + "    var r = n\n    r = tp2r(n, 1)\n    use(r)\n", "ComparisonLoanConflict_Kd 1")]
+    [InlineData("r4_i", Tp2r + Use + LitHead + "    let r = tp2r(tp2r(n, 1), n)\n    use(r)\n", "ComparisonLoanConflict_Kd 1")]
+    [InlineData("r6_i", Tp2r + Use + LitHead + "    var r = n\n    if c\n        let z = 5\n        r = tp2r(z@ref, 1)\n    use(r)\n", "ComparisonLoanConflict_Kd 1; ComparisonLoanConflict_Kd let z = 5")]
+    [InlineData("f12_i", Tp2r + "func k(n: ref/i32) -> ref/i32 during n\n    return tp2r(n, 1)\n", "UnsatisfiedOriginRelation_Kd 1; UnsatisfiedOriginRelation_Kd tp2r(n, 1)")]
+    [InlineData("r8_i", Tp2r + "func k(n: ref/i32) -> Option<ref/i32 during n>\n    return .Some(tp2r(n, 1))\n", "ComparisonLoanConflict_Kd 1; UnsatisfiedOriginRelation_Kd 1; UnsatisfiedOriginRelation_Kd tp2r(n, 1)")]
+    public void ATemporaryAtASlotBoundsItsSolutionAsABindingDoes(string form, string body, string records)
         => AssertRecords(form, body, records, null);
 
     // t7c (d3 §6; the planning session's decision, by D-3's reasoning): T's own clause in x's instantiated Type fails (`p outlives static`
