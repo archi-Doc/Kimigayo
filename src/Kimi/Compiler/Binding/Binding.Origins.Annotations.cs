@@ -248,6 +248,15 @@ public sealed partial class Binding
         return new(TypePosition.Explicit, syntax);
     }
 
+    // SPEC 15.3.3, 15.6.1 (PLAN G2134): a Type of a declaration's storage or specification outside every signature, body, local, formation
+    // root and Function Type (FormationEnd: a Type a Constraint names at a Contract's declaration or in a `when` condition, which the
+    // declaration assumes and its users prove, SPEC 8.4.3, 8.5.3, 8.5.4, 8.6.1, 8.8.1, 6.1.4), where an abstract Type's owned atom forms no
+    // declaration row (CollectDeclarationRows). A nested signature's result is judged where it is written (SPEC 15.3.4). Temporary: its
+    // removal condition is a publisher of the Types a Constraint names (Contract declarations, `when` conditions; PLAN G2134's rest).
+    private bool StoredTypeSite(Koto syntax)
+        => FormationEnd(syntax) is { Parent: not FunctionTypeKoto } end && FormationRoot(end) is null &&
+            this.TypeContext(syntax, this.ConstraintScope(syntax)) is { Position: TypePosition.InstanceStorage } or { Position: TypePosition.Explicit, Owner: not (FunctionKoto or PropertyAccessorKoto) };
+
     // `resting` is the failed Type source the name's Origin rests on (FailedTypeSource), which BindOrigin completes the node on.
     private BoundOrigin? BindOriginName(string name, Koto use, BindingScope scope, out Koto? resting)
     {
