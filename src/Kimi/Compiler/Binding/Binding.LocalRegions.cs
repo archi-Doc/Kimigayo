@@ -1392,7 +1392,8 @@ public sealed partial class Binding
     // took part in a candidate or not, is read through to the Origins that lead there, and each region on the way, `region` itself among them, counts by
     // what it is, whether anything comes in there or not. One that reads its lower bounds in the case (`borrows` with its entry's Condition) is its
     // candidate, as a bound that is another variable is that variable, "whose own candidate is read in turn", and each bound above it is checked against
-    // that where it is recorded; but not one whose candidate stands (StandsIn), as what stands above that never enters the region. A `let` region with a
+    // that where it is recorded; but not one whose candidate stands (StandsIn, asked of that candidate, so the region is requested once), as what
+    // stands above that never enters the region. A `let` region with a
     // candidate is that candidate (15.6.5), a raw anchor is an end beside what leads to it, and a pending slot is none, as the chain read has them.
     // No candidate is due to a walk that starts at a raw anchor: a shared raw Borrow "gives the published Origin no bound and is not judged against it"
     // (15.8.2), so it reads the bounds that lead there as recorded, until PLAN G2168 ends the walk at the anchor.
@@ -1458,7 +1459,7 @@ public sealed partial class Binding
                         into.Add(new(taken, BorrowPattern.None));
                     }
 
-                    if (from.Origin.Kind != OriginKind.Anchor && this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body))
+                    if (from.Origin.Kind != OriginKind.Anchor && this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(value, cases.Fixed, body))
                     {
                         into.Add(new(value, BorrowPattern.None));
                     }
