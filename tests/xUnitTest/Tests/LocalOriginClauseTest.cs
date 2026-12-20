@@ -398,16 +398,20 @@ public partial class LocalOriginClauseTest
     // `outlives` relation, relating the `==` clause (R6-check H5, DECISIONS R5-M185; H3b T47: it was `q == p`). Also where the equality
     // that the published clause and `w.b == b` make fixes w.a to b's region, `var` or `let` (SPEC 15.6.5, the owner's O-1042 (A)): the
     // local's own relations alone do not conflict, so the published clause fails at its use, whatever value w.a takes (the Middle's rule
-    // 12-21; pub/rr inf-var-i, inf-let-i: they were at the clause `origin w.a == p` and at the initializer `.None`).
+    // 12-21; pub/rr inf-var-i, inf-let-i: they were at the clause `origin w.a == p` and at the initializer `.None`). Where the written
+    // relations alone conflict (`w.a == p`, `w.a == q`), the written clause records alone, relating itself, in either clause order (pub/rr
+    // two-inf-i, two-inf-rev-i: 79a8fa30b put them at the use).
     [Theory]
-    [InlineData("func f(p: ref/i32, q: ref/i32, s: S{u}) -> i32\n    origin u.a == p\n    origin u.b == p\n    origin p outlives q\n    let s2: S{w} = s@move\n        origin w.a == p\n        origin w.b == q\n    return 0\n", "S{w}")]
-    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{w}> = .None\n        origin w.a == p\n        origin w.b == b\n    return 0\n", "Option<S{w}>")]
-    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let b = q\n    let s2: Option<S{w}> = .None\n        origin w.b == b\n        origin w.a == p\n    return 0\n", "Option<S{w}>")]
-    public void ATypesEqualityClauseIsJudgedAtTheOccurrence(string body, string at)
+    [InlineData("func f(p: ref/i32, q: ref/i32, s: S{u}) -> i32\n    origin u.a == p\n    origin u.b == p\n    origin p outlives q\n    let s2: S{w} = s@move\n        origin w.a == p\n        origin w.b == q\n    return 0\n", "S{w}", "origin a == b")]
+    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{w}> = .None\n        origin w.a == p\n        origin w.b == b\n    return 0\n", "Option<S{w}>", "origin a == b")]
+    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let b = q\n    let s2: Option<S{w}> = .None\n        origin w.b == b\n        origin w.a == p\n    return 0\n", "Option<S{w}>", "origin a == b")]
+    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{w}> = .None\n        origin w.a == p\n        origin w.a == q\n        origin w.b == b\n    return 0\n", "origin w.a == p", "origin w.a == p")]
+    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{w}> = .None\n        origin w.b == b\n        origin w.a == q\n        origin w.a == p\n    return 0\n", "origin w.a == p", "origin w.a == p")]
+    public void ATypesEqualityClauseIsJudgedAtTheOccurrence(string body, string at, string related)
     {
         var source = Ordered.Replace("origin a outlives b", "origin a == b", StringComparison.Ordinal) + body + Main;
-        var error = AssertDeclared(source, nameof(DiagnosticCode.UnprovenOriginRelation_Kd), at, "requires q outlives p, which is not proven", null, "origin a == b");
-        Assert.Equal(source.IndexOf("let s2: " + at, StringComparison.Ordinal) + 8, error.Span!.Value.Start);
+        var error = AssertDeclared(source, nameof(DiagnosticCode.UnprovenOriginRelation_Kd), at, "requires q outlives p, which is not proven", null, related);
+        Assert.Equal(source.IndexOf(at, StringComparison.Ordinal), error.Span!.Value.Start);
     }
 
     // tcsf: SPEC 15.3.6 with 15.3.3 and 15.6.1 (R7-O2 A4-L, the Middle's Q-A): the local's Type's own clause is a bound of its omitted

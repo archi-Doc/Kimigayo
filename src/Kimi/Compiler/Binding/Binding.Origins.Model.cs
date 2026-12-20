@@ -680,6 +680,9 @@ public sealed partial class Binding
         // the inference variables they name (RestsOnFailedClause; DECISIONS BU-68). Kept across binds.
         private List<(BoundOrigin? Left, BoundOrigin? Right)>? failedClauses;
 
+        // ProvenAtUse's sites by written clause, made at the first (CloseEqualities' ProveAtUse).
+        private Dictionary<Koto, (Koto Use, Koto Condition)>? provenAtUse;
+
         internal Koto Owner { get; } = owner;
 
         // A local's (a FieldKoto, the parser's local declaration), whose clauses are checks that assume nothing (SPEC 15.3.3); every
@@ -732,13 +735,15 @@ public sealed partial class Binding
         // A local's written clauses that its own relations alone satisfy while their slots take another value through a condition that a
         // declared Type publishes (CloseEqualities): each one's record is at that Type's use, the condition related (SPEC 15.3.x "Published
         // conditions": proven at each use), whatever value the slot takes (LocalClauseRow).
-        internal List<(Koto Clause, Koto Use, Koto Condition)> ProvenAtUse { get; } = new();
+        internal (Koto Use, Koto Condition)? ProvenAtUse(Koto clause) => this.provenAtUse?.TryGetValue(clause, out var site) == true ? site : null;
+
+        internal void ProveAtUse(Koto clause, Koto use, Koto condition) => (this.provenAtUse ??= new(ReferenceEqualityComparer.Instance)).TryAdd(clause, (use, condition));
 
         internal void Reset()
         {
             this.state = 0;
             this.Equal.Clear();
-            this.ProvenAtUse.Clear();
+            this.provenAtUse?.Clear();
             this.pendingFailure = null;
             this.failedClauses?.Clear();
             this.scope = null;

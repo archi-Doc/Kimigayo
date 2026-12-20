@@ -175,10 +175,11 @@ public sealed partial class Binding
     // remains that region") or the own relations alone fix none; otherwise their value; -1 in a set of open slots alone, where two that one clause
     // relates are equal, appended to the declaration's Equal (FixDeclaredRegions records them as written ones). The record's site is decided apart
     // from that value: where only a published condition makes the set inconsistent, that condition fails at its use, the condition related, and a
-    // written clause fails alone only where the written relations alone conflict, in any clause order. So a written clause whose ends one own set
-    // with a fixed Origin holds, while its slots take another value, is appended to ProvenAtUse with the first published clause that joins that set
-    // to the value's and the use of the Type that publishes it (LocalClauseRow). A call and a construction need none: their solve joins such slots
-    // as one variable. Not reentrant: the answer is read before the next declaration's.
+    // written clause fails alone only where the written relations alone conflict, in any clause order. So a written clause of an own set with ONE
+    // fixed Origin, which holds under that own value (an own set with two may conflict alone: its clauses record at the clause), while its slots
+    // take another value, is appended to ProvenAtUse with the first published clause that joins that set to another and the use of the Type that
+    // publishes it (LocalClauseRow). A call and a construction need none: their solve joins such slots as one variable. Not reentrant: the answer
+    // is read before the next declaration's.
     private ReadOnlySpan<int> CloseEqualities(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, int start, int written, OriginDeclaration declaration)
     {
         var any = false;
@@ -224,31 +225,55 @@ public sealed partial class Binding
             answer[i] = value >= 0 && this.equalityEnds[value].Kind != OriginKind.Inference && this.Own(i) >= 0 ? this.Own(i) : value;
         }
 
-        // The record's site: a written clause over a slot whose ends one own set with a fixed Origin holds, the slot taking another value (each
-        // clause's arcs follow each other, so it is appended once).
-        for (var i = start; i < written && n != 0; i++)
+        // The record's site, from the scratch past the answers: each own value's count of fixed ends (more than one: the written relations alone
+        // may conflict, so every clause of that set records at the clause) and the first published clause with a use that joins its own set to
+        // another of the same set (one pass). A written clause of an own set with one fixed Origin holds under the own value; where its slot takes
+        // another value, its site is published once (ProveAtUse keeps the first of a clause's arcs).
+        var fixedEnds = this.equalityState.AsSpan(n, n);
+        var bridge = this.equalityState.AsSpan(2 * n, n);
+        fixedEnds.Clear();
+        bridge.Fill(-1);
+        for (var e = 0; e < this.equalityOwn.Count; e++)
         {
-            var (longer, own) = (this.equalityNumbers[clauses[i].Longer], this.Own(this.equalityNumbers[clauses[i].Longer]));
-            if (clauses[i].Clause is not { } clause || (clauses[i].Longer.Kind != OriginKind.Unbound && clauses[i].Shorter.Kind != OriginKind.Unbound) ||
-                own < 0 || this.Own(this.equalityNumbers[clauses[i].Shorter]) != own || answer[longer] == own ||
-                (declaration.ProvenAtUse is [.., var (last, _, _)] && ReferenceEquals(last, clause)))
+            if (this.Own(e) >= 0 && this.equalityEnds[e].Kind != OriginKind.Unbound)
             {
-                continue;
+                fixedEnds[this.Own(e)]++;
             }
+        }
 
-            for (var k = written; k < clauses.Count; k++)
+        for (var k = written; k < clauses.Count && n != 0; k++)
+        {
+            var (a, b) = (this.Own(this.equalityNumbers[clauses[k].Longer]), this.Own(this.equalityNumbers[clauses[k].Shorter]));
+            if (clauses[k].Clause is not null && a != b && answer[this.equalityNumbers[clauses[k].Longer]] == answer[this.equalityNumbers[clauses[k].Shorter]] &&
+                (Unjoined(bridge, a) || Unjoined(bridge, b)) && (UseOf(clauses[k].Longer) ?? UseOf(clauses[k].Shorter)) is not null)
             {
-                var (a, b) = (this.equalityNumbers[clauses[k].Longer], this.equalityNumbers[clauses[k].Shorter]);
-                if (clauses[k].Clause is { } condition && answer[a] == answer[longer] && answer[b] == answer[longer] && (this.Own(a) == own) != (this.Own(b) == own) &&
-                    (UseOf(clauses[k].Longer) ?? UseOf(clauses[k].Shorter)) is { } use)
+                if (Unjoined(bridge, a))
                 {
-                    declaration.ProvenAtUse.Add((clause, use, condition));
-                    break;
+                    bridge[a] = k;
+                }
+
+                if (Unjoined(bridge, b))
+                {
+                    bridge[b] = k;
                 }
             }
         }
 
+        for (var i = start; i < written && n != 0; i++)
+        {
+            var (longer, own) = (this.equalityNumbers[clauses[i].Longer], this.Own(this.equalityNumbers[clauses[i].Longer]));
+            if (clauses[i].Clause is { } clause && (clauses[i].Longer.Kind == OriginKind.Unbound || clauses[i].Shorter.Kind == OriginKind.Unbound) &&
+                own >= 0 && fixedEnds[own] == 1 && this.Own(this.equalityNumbers[clauses[i].Shorter]) == own && answer[longer] != own &&
+                bridge[own] is var k and >= 0)
+            {
+                declaration.ProveAtUse(clause, (UseOf(clauses[k].Longer) ?? UseOf(clauses[k].Shorter))!, clauses[k].Clause!);
+            }
+        }
+
         return answer;
+
+        // Whether `own`, an own value, has no joining published clause yet.
+        static bool Unjoined(Span<int> bridge, int own) => own >= 0 && bridge[own] < 0;
 
         // The use of the local's own Type in which `slot` stands (SubstituteOriginEqualities' Own): its annotation where the slot stands in it,
         // the occurrence whose clauses, a nested Type's among them, are proven there (BindVariable's AddTypeClauseObligations).

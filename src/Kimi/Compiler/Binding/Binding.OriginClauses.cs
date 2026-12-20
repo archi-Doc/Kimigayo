@@ -617,12 +617,8 @@ public sealed partial class Binding
     {
         var use = relation.Syntax;
         var supplied = OmittedEnd(relation.Longer) || OmittedEnd(relation.Shorter);
-        var (site, related) = (supplied && local.Owner is VariableKoto { InitializerKoto: { } initializer } ? initializer : null, use);
-        foreach (var (clause, at, condition) in local.ProvenAtUse)
-        {
-            (site, related) = ReferenceEquals(clause, use) ? (at, condition) : (site, related);
-        }
-
+        var (site, related) = local.ProvenAtUse(use) is { } proven ? (proven.Use, proven.Condition) :
+            (supplied && local.Owner is VariableKoto { InitializerKoto: { } initializer } ? initializer : null, use);
         return new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, relation.Longer, relation.Shorter, Equality: relation.Equality, Clause: related, Site: site);
 
         bool OmittedEnd(BoundOrigin end)
