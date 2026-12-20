@@ -590,7 +590,7 @@ public sealed partial class Binding
         }
         else
         {
-            Debug.Assert(this.Recomputes(read, () => this.PositionValue(origin, position, body)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes(read, (origin, position, body), static (b, s) => b.PositionValue(s.origin, s.position, s.body)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
         }
 
         return read;
@@ -1185,7 +1185,7 @@ public sealed partial class Binding
         }
         else
         {
-            Debug.Assert(this.Recomputes(known, () => this.PublishedEnd(region, borrows, body)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes(known, (region, borrows, body), static (b, s) => b.PublishedEnd(s.region, s.borrows, s.body)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
         }
 
         return known;
@@ -1632,7 +1632,7 @@ public sealed partial class Binding
         this.KeepTable();
         if (this.requestRows.TryGetValue(read, out var ends))
         {
-            Debug.Assert(this.Recomputes(ends, () => this.RegionValue(origin, request)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes(ends, read, static (b, s) => b.RegionValue(s.origin, s.request)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return ends;
         }
 
@@ -1640,7 +1640,7 @@ public sealed partial class Binding
         var least = request is { } asked ? (origin, CaseSet(asked.Fixed & mask, BorrowPattern.None)) : read;
         if (this.requestRows.TryGetValue(least, out ends) && !ends.Lowers)
         {
-            Debug.Assert(this.Recomputes(ends, () => this.RegionValue(origin, request)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes(ends, read, static (b, s) => b.RegionValue(s.origin, s.request)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return ends;
         }
 

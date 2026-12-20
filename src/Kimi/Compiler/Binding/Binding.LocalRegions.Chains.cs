@@ -519,7 +519,7 @@ public sealed partial class Binding
         var (key, at, holds) = ((region, borrows), this.tableAt, this.TableHolds());
         if (holds && floor is null && this.strongestRows.TryGetValue(key, out var row))
         {
-            Debug.Assert(this.Recomputes(row, () => this.StrongestEnd(region, body, borrows)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes(row, (region, body, borrows), static (b, s) => b.StrongestEnd(s.region, s.body, s.borrows)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return row;
         }
 
@@ -996,7 +996,7 @@ public sealed partial class Binding
         }
         else
         {
-            Debug.Assert(this.Recomputes(candidate, () => this.StandingCandidate(operand, region, body, borrows)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes(candidate, (operand, region, body, borrows), static (b, s) => b.StandingCandidate(s.operand, s.region, s.body, s.borrows)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
         }
 
         return candidate;

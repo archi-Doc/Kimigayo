@@ -189,7 +189,9 @@ public sealed partial class Binding
     // check. The walks and the kept variables stay: an open read holds indices into them. The check leaves the rows as it found them, so
     // the reads that hold them keep them: a check costs its own read, where emptied rows would make each later read of a shared row a solve
     // of its own and the checks inside it more of them (about n^4 over a chain of n regions: rs-6b's itc-*-s100 past 120 s, 47 s now).
-    private bool Recomputes<T>(T row, Func<T> read)
+    // `read` is static over `state`, the site's arguments: a capturing read would make every call of the site's method allocate its closure
+    // in a Debug build, a hit or not, and fail the warm allocation rows there.
+    private bool Recomputes<TState, T>(T row, TState state, Func<Binding, TState, T> read)
     {
         if (this.recomputing)
         {
@@ -206,7 +208,7 @@ public sealed partial class Binding
         try
         {
             this.ClearRows();
-            return EqualityComparer<T>.Default.Equals(row, read()) && this.readsUnboundedRegion == held;
+            return EqualityComparer<T>.Default.Equals(row, read(this, state)) && this.readsUnboundedRegion == held;
         }
         finally
         {
@@ -233,7 +235,7 @@ public sealed partial class Binding
         var (key, at) = ((origin, body, request), this.tableAt);
         if (!this.valueInReads.TryGetValue(key, out var row))
         {
-            row = Fill();
+            row = Fill(this, (origin, function, request));
             if (this.TableHolds() && this.tableAt == at)
             {
                 this.valueInReads[key] = row;
@@ -241,18 +243,18 @@ public sealed partial class Binding
         }
         else
         {
-            Debug.Assert(this.Recomputes(row, Fill), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes(row, (origin, function, request), static (b, s) => Fill(b, s)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
         }
 
         this.readsUnboundedRegion |= row.Unbounded;
         return (row.Read, row.Cased);
 
-        (BoundOrigin Read, bool Unbounded, bool Cased) Fill()
+        static (BoundOrigin Read, bool Unbounded, bool Cased) Fill(Binding binding, (BoundOrigin Origin, Koto? Function, BorrowPattern Request) reading)
         {
-            var held = this.readsUnboundedRegion;
-            this.readsUnboundedRegion = false;
-            var (read, cased) = this.ReadValueIn(origin, function, request);
-            (var unbounded, this.readsUnboundedRegion) = (this.readsUnboundedRegion, held);
+            var held = binding.readsUnboundedRegion;
+            binding.readsUnboundedRegion = false;
+            var (read, cased) = binding.ReadValueIn(reading.Origin, reading.Function, reading.Request);
+            (var unbounded, binding.readsUnboundedRegion) = (binding.readsUnboundedRegion, held);
             return (read, unbounded, cased);
         }
     }
@@ -306,7 +308,7 @@ public sealed partial class Binding
         }
         else
         {
-            Debug.Assert(this.Recomputes((true, row.Reading, row.Meet), () => this.FloorOf(region, least) is var again ? (again.Entries.SequenceEqual(this.FloorEntries(row.Range)), again.Reading, again.Meet) : default), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes((true, row.Reading, row.Meet), (region, least, row.Range), static (b, s) => b.FloorOf(s.region, s.least) is var again ? (again.Entries.SequenceEqual(b.FloorEntries(s.Range)), again.Reading, again.Meet) : default), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
         }
 
         return new(this.FloorEntries(row.Range), row.Reading, row.Meet);
@@ -363,7 +365,7 @@ public sealed partial class Binding
         var (holds, at) = (this.TableHolds(), this.tableAt);
         if (holds && this.binderRows.TryGetValue(origin, out var known))
         {
-            Debug.Assert(this.Recomputes(known, () => this.RegionBinders(origin)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.Recomputes(known, origin, static (b, s) => b.RegionBinders(s)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return known;
         }
 
