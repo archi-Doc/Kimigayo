@@ -1703,7 +1703,7 @@ public sealed partial class Binding
 
         // J2 (SPEC 15.3.6, 15.3.4; the owner's O-362 (a); PLAN G936, G1801 (13)): the variables (Openable) the call opens as its region,
         // each a variable some bound of which the solve does not hold in every case: the opening rule's output (WaitedNames.Opens,
-        // written by SlotSolution.OpenWaited, the one writer, a candidate's late solve and a value call only). The solve writes each one as
+        // written by SlotSolution.OpenWaited, the one writer, a candidate's late solve, a Case construction's and a value call's only). The solve writes each one as
         // its evidence candidate met with the call's region (CallRegion), which the waiting part's check and each case limit's fit bound
         // as the evidence's fit does, each judged after selection at its source; empty for any other solve.
         internal HashSet<BoundOrigin> OpensRegion { get; } = new();

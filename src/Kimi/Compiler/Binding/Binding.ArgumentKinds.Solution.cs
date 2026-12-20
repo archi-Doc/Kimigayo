@@ -57,6 +57,7 @@ public sealed partial class Binding
             Origins = origins,
             Inputs = [],
             FixedConstruction = true,
+            FirstSolve = true, // Its one solve, its `kept` slot rented fresh (as a value call's): J2 writes `(E and region)` (BU-223 D1).
         };
 
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (J2, DECISIONS BU-223; PLAN G2808 piece 3): the one step list of a call's Origin solve, after its
@@ -141,7 +142,8 @@ public sealed partial class Binding
         // Whether this run is the candidate's first solve, the one that composes its retained rows (SolveLate; DECISIONS BU-104 R3):
         // its openings start empty there (OpenWaited), and a later run keeps them. Every solution that reaches SolveLate carries a
         // slice (TryCandidate's: an evaluation's, unset when the candidate's evaluation begins), so each evaluation's first solve clears
-        // them; the fixed-binding query's (R7-M181) is no first solve (FixedConstruction): it keeps each candidate's openings.
+        // them; the fixed-binding query's (R7-M181) is no first solve (FixedConstruction): it keeps each candidate's openings. A Case
+        // construction's and a value call's one solve is a first solve.
         internal bool FirstSolve;
 
         // PLAN G1078: this run's solve, begun at its first bound (BeginInference), and the candidate's state across its runs, the one
