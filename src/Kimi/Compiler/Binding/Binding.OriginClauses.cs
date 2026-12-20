@@ -357,7 +357,7 @@ public sealed partial class Binding
         }
 
         var at = row.Use;
-        if (!row.Equality && longer.Kind == OriginKind.Intersection && !this.FitOriginOutlives(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition))
+        if (!row.Equality && longer.Kind == OriginKind.Intersection && this.FitOriginOutlives(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition) == ConjunctFit.None)
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
@@ -367,8 +367,8 @@ public sealed partial class Binding
             return;
         }
 
-        var forwardProven = this.FitOriginOutlives(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition);
-        var backwardProven = !row.Equality || this.FitOriginOutlives(this.OriginAtUse(shorter, at, condition), this.OriginAtUse(longer, at, condition), at, default, condition);
+        var forwardProven = this.FitOriginOutlives(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition) != ConjunctFit.None;
+        var backwardProven = !row.Equality || this.FitOriginOutlives(this.OriginAtUse(shorter, at, condition), this.OriginAtUse(longer, at, condition), at, default, condition) != ConjunctFit.None;
         if (ConstrainsRegions(longer, shorter, this.formingBody))
         {
             this.AddObligation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: row.Equality, WellFormed: row.WellFormed, Condition: condition));
