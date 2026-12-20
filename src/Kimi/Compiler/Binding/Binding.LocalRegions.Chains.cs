@@ -75,7 +75,7 @@ public sealed partial class Binding
     // it there, appended to `into`: each inner node of the region's set there, and each one reached from the path whose set holds the
     // candidate over a shorter path (the tie rule, ruling 23.1: the path is a shortest one, so an end equal to the candidate over another path
     // reads no region in turn). The case alone decides, whatever a larger one has. None where the region reads its upper bounds there or has
-    // no candidate, or where that names a call region still forming. Read once no body is being bound, so the kept walk stays.
+    // no candidate. Read once no body is being bound, so the kept walk stays.
     internal void PathRegions(BoundOrigin region, BorrowPattern borrows, List<BoundOrigin> into)
     {
         if (!this.ReadsVarPath(region, this.Region(region)))
@@ -89,7 +89,7 @@ public sealed partial class Binding
             this.OutlivesCycles(region, body);
             var (variable, k) = (this.regionVariables[region], borrows & this.EveryBorrow(region.Binder!));
             if (!this.CaseLowers(this.CaseSet(region, variable, body, borrows), variable, body) ||
-                this.StrongestEnd(region, body, k) is not ({ } candidate, _) || this.FormingCallRegion(candidate))
+                this.StrongestEnd(region, body, k) is not ({ } candidate, _))
             {
                 return;
             }
