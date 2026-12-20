@@ -36911,6 +36911,28 @@ edges; the call-region reading (FixedAtCall) stays.
     published a raw Borrow's region, which "gives the published Origin no bound"); premise binders for every call region.
   - **Tests.** `MirOriginsTest`, `RegionTableTest` (cnf-v's value; la2-v's, ca-two-v's, ca-pre-v's and ca-pub-v's bits), `CallOriginRelationTest`, `ClosureResultOriginTest`, the solves of `APublishedDiamondOfRegionsIsReadOnce` (the base's own counts), the per-size caps of `ALowerFloorThatIsNotExactComparesEachCaseOnce` (the base's own counts; the owner's O-790 (A)). Guards,
     not fail-first: every program that c1 gained on dev came with the gateway and RS-6a c3-3r.
+- **R7-M511 A Type in an expression of an executable body has its own declaration row, `TypePosition.Expression`, owned by the
+  expression that introduces it (PLAN G2771 c1, behavior-preserving)** (Front, `claude/f-g2771-c1` bc7269853, 2026-12-20; class 3; Major,
+  c1 of 2; design `artifacts/units/g2771/design.md` r1.3 §4.3, review `review-r12/review.md` ACCEPT IF C1-C8, c1 unconditioned)
+  SPEC 15.3.6, 15.4.2, 14.8.1. `Binding.DeclarationContext` is the one decision: a Type it reaches from a function's `Body` or
+  `ExpressionBody`, or an accessor's `Body`, without passing a local (`VariableKoto`) or a `match` arm's Pattern
+  (`SelectionRole.Pattern`; PLAN G2783), is `Expression`. Its `Owner` is the introducing expression (`Binding.IntroducingExpression`):
+  the Type's path climbs the Type positions that hold it (`Koto.TypeComponent`: a Type argument, a generic head, a qualifier) and
+  groupings; the call whose callee that path is (a call, a construction, a Case construction), else the path's top (a Case reference,
+  a read through a qualifier, a function reference; a test's or a conversion's target itself). Every other child of a function, its
+  clauses included (BU-100), keeps `Explicit`, as does a Pattern's Type.
+  - Readers, each reading `Expression` as it read a body's `Explicit` (so no record or verdict moves): `TypeContext`'s conversion
+    override (`AdaptationTarget`); `StoredTypeSite` (tests `Explicit` with a non-function Owner: `Expression` stays out);
+    `OmittedOrigin`'s ConstraintSet arm (`Explicit or Expression`: `ConstraintSet` also holds for a set named in a body expression
+    under a runtime `is` test, which reached the arm as `Explicit`; this `or Expression` keeps dev's breach of BU-100, where a runtime `is`
+    test counts as a Constraint (PLAN G2811); c2's `Expression` arm, which comes first, makes it dead and c2 deletes it);
+    `Own` (OriginDeclarations.cs:1026; reads it as before); `OmittedOrigin`'s last step (MissingOrigin);
+    `OriginDeclarations` `Flexibility` (an `Expression` pending is the declaration's own occurrence, rank 3, as when its Owner was the
+    function); `CompleteOrigins` (TypeOrigins.cs :167, :214, :319), `DeclarationTypeRoot` (OriginClauses.cs:192),
+    `FormApplicationRows` (AssociatedOrigins.cs:273), `PendingOrigin` (:752) and `CompletePendingOrigins` (:1104) test other rows.
+  - c2 gives the arm its inferred Origins (`SlotRegion(node, slot, ordinal)`, design §4.1) and folds `CallQualifier` (§4.2).
+  - Rejected: keeping `Explicit, function` and deciding a body by syntax in `OmittedOrigin` (a consumer deciding by syntax what
+    `DeclarationContext` owns).
 
 ## Tatara (adopted 2026-11-19)
 
