@@ -372,7 +372,10 @@ public class CallableSignatureSelectionTest
     // target, the layer target) and each argument side (a closure, a generic premise, a Function Item; a waiting anonymous argument
     // beside, the Pending arm) has a row. The twins keep their candidate (`selected`): Proven, Refuted at each exit and kind of
     // difference (head, arity, Semantics, result, length, pair head), the Unknown candidate the worse one, an open own slot (matched;
-    // conflicting evidence fails, 10.8 Solving) and the adaptations at a common Function Type, which judge their own fit.
+    // conflicting evidence fails, 10.8 Solving) and the adaptations at a common Function Type, which judge their own fit. A written
+    // header at F (the `an` rows; top-level or inside a Tuple, S complete or open) filters only where Refuted (10.5.4: InferClosureHeader
+    // with the Callable judge's refutation), a Never result compatible (10.7); at a common Function Type its erasure's header fit decides,
+    // at an open Type too (rv-ane-v, aneuo-v, opt-v: a literal at `Option<T>` fits no candidate there).
     [Theory]
     [InlineData("fa-i", B + Free + "(B) -> i32" + FreeKeep + Go + "    let g = func (x: T) -> i32 => 1\n    return each(g@ref)\n", "UnprovenConstraint_Kd: return each(g@ref)", 0)]
     [InlineData("fa-v", B + Free + "(B) -> i32" + FreeKeep + Go + "    let g = func (x: B) -> i32 => 1\n    return each(g@ref)\n", "", 1)]
@@ -411,6 +414,27 @@ public class CallableSignatureSelectionTest
     [InlineData("er-o-v", Erasure + "    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@move)\n", "", 2)]
     [InlineData("ae-o-v", Erasure + "    return H<T>.each(func (x: B) -> i32 => 1)\n", "", 2)]
     [InlineData("ft-o-v", Erasure + "    let h: (B) -> i32 = func (x: B) -> i32 => 1\n    return H<T>.each(h@move)\n", "", 2)]
+    [InlineData("an-i", HU + Go + "    return H<T>.each(func (x: B) -> i32 => 1)\n", "UnprovenConstraint_Kd: return H<T>.each(func (x: B) -> i32 => 1)", 0)]
+    [InlineData("an-v", HU + Go + "    return H<T>.each(func (x: T) -> i32 => 1)\n", "", 1)]
+    [InlineData("anr-v", HU + Go + "    return H<B>.each(func (x: i64) -> i32 => 1)\n", "", 2)]
+    [InlineData("ano-i", B + "struct H<U>\n    public func each<F>(f: F) -> i32\n        F is Callable<owner, (U) -> i32>\n        return 1\n    public func each<F>(f: F, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    return H<T>.each(func (x: B) -> i32 => 1)\n", "UnprovenConstraint_Kd: return H<T>.each(func (x: B) -> i32 => 1)", 0)]
+    [InlineData("andx-i", B + "struct H<U>\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    return H<T>.each(func (x: B) -> i32 => 1)\n", "AmbiguousBinding_Kd: return H<T>.each(func (x: B) -> i32 => 1)", 0)]
+    [InlineData("andr-v", B + "struct H<U>\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    return H<i64>.each(func (x: B) -> i32 => 1)\n", "", 2)]
+    [InlineData("andr2-v", B + "struct H<U>\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i64 = 0) -> i32\n        F is Callable<ref, (B) -> i32>\n        return 2\n" + Go + "    return H<i64>.each(func (x: i64) -> i32 => 1)\n", "", 1)]
+    [InlineData("anp-v", HU + Go + "    T is B\n    return H<T>.each(func (x: B) -> i32 => 1)\n", "", 1)]
+    [InlineData("ann-v", HU + Go + "    return H<T>.each(func (x: T) -> Never => $abort(\"no\"))\n", "", 1)]
+    [InlineData("anar-v", HU + Go + "    return H<B>.each(func (x: B, y: B) -> i32 => 1)\n", "", 2)]
+    [InlineData("anrh-v", HU + Go + "    return H<B>.each(func (x: B) -> i64 => 1)\n", "", 2)]
+    [InlineData("anrs2-i", B + "struct H<U>\n" + Member + "(i32) -> U" + MemberKeep + Go + "    return H<T>.each(func (x: i32) -> B => $abort(\"no\"))\n", "UnprovenConstraint_Kd: return H<T>.each(func (x: i32) -> B => $abort(\"no\"))", 0)]
+    [InlineData("anos-v", B + "struct H<U>\n    public func each<F, V>(f: ref/F) -> i32\n        F is Callable<ref, (U, V) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (i64, i32) -> i32>\n        return 2\n" + Go + "    return H<B>.each(func (x: i64, y) -> i32 => 1)\n", "", 2)]
+    [InlineData("anosb-v", B + "struct H<U>\n    public func each<F, V>(f: ref/F) -> i32\n        F is Callable<ref, (U, V) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (i64, i32) -> i32>\n        return 2\n" + Go + "    return H<B>.each(func (x: i64, y: i32) -> i32 => 1)\n", "", 2)]
+    [InlineData("rv-ane-v", B + "struct H<U>\n    public func each<V>(f: (U, V) -> i32) -> i32\n        return 1\n    public func each(f: (i64, i32) -> i32, tag: i32 = 0) -> i32\n        return 2\nfunc go() -> i32\n    return H<B>.each(func (x: i64, y) -> i32 => 1)\n", "", 2)]
+    [InlineData("tupr-v", B + "struct H<U>\n    public func each<F>(p: (F, i32)) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n    public func each<F>(p: (F, i32), tag: i32 = 0) -> i32\n        return 2\n" + Go + "    return H<B>.each((func (x: i64) -> i32 => 1, 5))\n", "", 2)]
+    [InlineData("tup-i", B + "struct H<U>\n    public func each<F>(p: (F, i32)) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\n" + Go + "    return H<T>.each((func (x: B) -> i32 => 1, 5))\n", "UnprovenConstraint_Kd: return H<T>.each((func (x: B) -> i32 => 1, 5))", 0)]
+    [InlineData("sma-v", B + "struct H<U>\n" + Member + "(U) -> i32>\n        return 1\n    public func each<F>(f: ref/F, tag: i32 = 0) -> i32\n        F is Callable<ref, (ref/B) -> i32>\n        return 2\n" + Go + "    return H<B>.each(func (x: ref/B) -> i32 => 1)\n", "", 2)]
+    [InlineData("aneuo-v", B + "struct H<U>\n    public func each<V>(f: (U, V) -> i32) -> i32\n        return 1\n    public func each(f: (B, i32) -> i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    T is Owned\n    return H<T>.each(func (x: B, y) -> i32 => 1)\n", "", 2)]
+    [InlineData("aneubo-v", B + "struct H<U>\n    public func each<V>(f: (U, V) -> i32) -> i32\n        return 1\n    public func each(f: (B, i32) -> i32, tag: i32 = 0) -> i32\n        return 2\n" + Go + "    T is Owned\n    return H<T>.each(func (x: B, y: i32) -> i32 => 1)\n", "", 2)]
+    [InlineData("opt-v", "func each<T>(x: Option<T>) -> i32\n    return 1\nfunc each(x: (i32) -> i32, tag: i32 = 0) -> i32\n    return 2\nfunc go() -> i32\n    return each(func (x: i32) -> i32 => x)\n", "", 2)]
     public void AnUnprovenPartOfSNeverDropsItsCandidate(string form, string program, string records, int selected)
     {
         var source = program + "public func main() => ()\n";

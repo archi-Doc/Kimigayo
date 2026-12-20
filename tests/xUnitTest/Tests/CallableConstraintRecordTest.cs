@@ -73,10 +73,13 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     // SPEC 10.8, 10.1 (PLAN G2824): a part of S with no unbound slot is no evidence, so a lone candidate whose clause is Unknown there (U
     // fixed to T, at the argument's B) is selected and its obligation unproven: the Constraint record at the call (dev refused the
     // candidate, NoApplicableOverload_Kd). An open own slot is matched: V bound to T by `t` and to B by the signature is conflicting
-    // evidence, and the candidate stays inapplicable (10.8 Solving).
+    // evidence, and the candidate stays inapplicable (10.8 Solving). A written header is judged the same (an1-i; dev dropped it). A header
+    // whose result leaves V unbound is refused for that slot alone (10.6, 10.8), with no header record of its own.
     [Theory]
     [InlineData("struct H<U>\n    public func each<F>(f: ref/F) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\nfunc go<T>() -> i32\n    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref)\n", "H<T>.each(g@ref)", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
     [InlineData("func each<V, F>(v: ref/V, f: ref/F) -> i32\n    F is Callable<ref, (V) -> i32>\n    return 1\nfunc go<T>(t: ref/T) -> i32\n    let g = func (x: B) -> i32 => 1\n    return each(t, g@ref)\n", "each(t, g@ref)", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
+    [InlineData("struct H<U>\n    public func each<F>(f: ref/F) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\nfunc go<T>() -> i32\n    return H<T>.each(func (x: B) -> i32 => 1)\n", "H<T>.each(func (x: B) -> i32 => 1)", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData("struct H<U>\n    public func each<F, V>(f: ref/F) -> i32\n        F is Callable<ref, (U) -> V>\n        return 1\nfunc go<T>() -> i32\n    return H<T>.each(func (x: B) => 1)\n", "H<T>.each(func (x: B) => 1)", nameof(DiagnosticCode.UnboundTypeArgument_Kd))]
     public void ALoneCandidatesUnknownPartIsItsObligation(string program, string at, string code)
     {
         var source = "struct B\n    public init() => ()\n" + program + "public func main() => ()\n";
