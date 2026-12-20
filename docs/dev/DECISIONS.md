@@ -5646,8 +5646,10 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
       node its walk meets and each bound of a meet it enters; the walk stops at Fixed nodes and never follows an operand's edge into
       its own meet (`o outlives (o and ...)` bounds nothing). An operand that is an inferred region also gives its candidate as a bound of the meet it enters (R7-M302). `TyCtxt.MeetAtom` (the view's `Meet` and `InternAtom`) gives the
       canonical meet, Fixed, its part the operands' union.
-    - The nested-body limit: the view publishes on an atom's entry that it is an enclosing body's call region
-      (`OriginAtomEntry.EnclosingCallRegion`, set at `ClassifyAtom`'s row 6 and carried by a meet from an operand). A5 reads it at
+    - The nested-body limit: the view publishes on an atom's entry that only the enclosing body decides its value, which the nested
+      body does not read (`OriginAtomEntry.EnclosingUnread`, named `EnclosingCallRegion` until R7-M508; set at `ClassifyAtom`'s row 6
+      and carried by a meet from an operand): an enclosing body's call region still forming, and (R7-M508) an enclosing `let` region
+      with a value per Semantics case. A5 reads it at
       Refuted and at Unknown (a Direct edge included): a failing chain with such an end, source or target, is the located
       `Unsupported_Kd` at the chain's site, since only the enclosing body's rows decide it. Passing the requirement to the enclosing
       body is G216 (b)'s.
@@ -5657,7 +5659,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `during x` names) that 15.3.6 leaves without a candidate, as after a Never argument, which fits and supplies no Origin, or an
     omitted default, which is no evidence, is a region of its call like an Origin parameter. `OpenUnsolvedOrigins` opens both: the
     parameters keyed up from `UnsolvedKey`, the inputs down (`UnsolvedKey - 1 - i`), all below `UnsolvedKey / 2`, so `IsCallRegion`
-    and the view's `EnclosingCallRegion` read them alike. Before, the result kept the callee's Input atom: `UnprovenConstraint_Kd`
+    and the view's `EnclosingUnread` read them alike. Before, the result kept the callee's Input atom: `UnprovenConstraint_Kd`
     at a named call, `Unsupported_Kd` at a value call. Every binder that solves a callee's Origins reads it: named calls, methods,
     Contract requirements, value calls of a Function Item or Closure, and through a Function Type, a Callable bound or an erased
     value (`SolveValueCallOrigins`' both branches; a Function Type has per-call inputs only). A constructed Type's own slot that no
@@ -36827,6 +36829,35 @@ edges; the call-region reading (FixedAtCall) stays.
     `Unsupported_Kd` to `UnprovenOriginRelation_Kd` at w, its `let` twin's record (an invalid program's located limit becomes its Language record); open-named-call
     likewise.
   - **Open:** PLAN G2483 (a call's region over its own result layer alone), G2478, G2749, G2750, G2751, G2814, G2815.
+
+- **R7-M508 An enclosing `let` region with a value per Semantics case is the nested-body limit's, by one published column (RegionSolution
+  RS-7f c1b-2, option (A); PLAN G2760)** (Front, 2026-12-20; Q-1402, D-2033; the owner's O-1026 (A); Major; the Middle's cross-session read
+  `artifacts/units/rs-7/c1b2/review-m/review.md`; design `artifacts/units/rs-7/c1b2/design.md`) SPEC 15.6.5, 15.6.1, 8.15.2, 23.1.2.
+  - **Rule.** In a nested body a `let` local's region with a candidate "is a fixed Origin equal to that candidate" (15.6.5). Since RS-7f
+    c1b-2 that candidate may differ by Semantics case (`LocalRegion.Published`, one entry per Condition), and a nested body does not read
+    it per case yet (PLAN G2760). A failing chain with such an end in a nested body is the located `Unsupported_Kd` at the chain's site,
+    as at a call region still forming (BU-104's twelfth amendment), never a Language record: no common rule covers the form yet.
+  - **One source.** The view's row 6 (`ClassifyAtom`) writes the column: `OriginAtomEntry.EnclosingUnread = FormingCallRegion(atom) ||
+    CasedValue(Region(atom))`. `CasedValue` is LocalRegions' own test of the published entries (entries, none of which stands in every
+    case); its other readers are the own body's per-case readers (`ReadByCase`, `ReadValueIn`, `EntryIn`, `OrderedByBody`,
+    `PublishRegionValue`'s `valuesByCase`), and row 6 is the exact complement of `ReadByCase`'s own-body arm (`CasedValue &&
+    !EnclosingAtom`). The column's readers stay `ClassifyMeet`'s carry and A5's `NestedLimit` (`MirOrigins.Unproven`, `Refuted`). No form
+    test, mode or second copy; `FormingCallRegion` keeps row 6 as its one reader (R7-M501).
+  - **Temporary.** RS-7f c2's per-case reading (PLAN G2760) removes the `CasedValue` disjunct with `LocalRegion.Value`'s temporary. Where
+    G2514 D's `LocalRegion.OneValueInEveryCase` is in the tree, the disjunct reads it instead (PLAN G2514): one decision place.
+  - **Price (the owner's O-1026 (A)).** 13 generated valid programs that dev accepts take the limit (named in PLAN G2760), each family with
+    a way out that dev, c1b-1 and this unit accept and that prints its value at O0 and O2 (`rs-7/c1b2/p5/wo-*-split-v`, `wo-*-nameu-v`).
+    Valid programs that dev refuses with `UnprovenOriginRelation_Kd` take the limit instead (`rs-7/c1b2/review/p/g-um-up-arg-x-ca-v`,
+    `g-um-up+dn-arg-x-pdadca-v`; `rs-7/c1b2/review-m/p/f2-clo0-v`, a Closure capturing nothing; `f3-fn-v`, a named nested function).
+  - **Moves (Q13).** The unit's 5,218 programs against the form without (A) (`rs-7/c1b2/cells/a.tsv`): 230 programs (18 valid, 212
+    invalid), each an `UnprovenOriginRelation_Kd` at a chain's site that becomes `Unsupported_Kd` there (198) or an `Unsupported_Kd` added
+    beside an `UnprovenOriginRelation_Kd` at the same use by a class split (32 invalid); none other. `rs-7/c1b2/review-m/p/r1-ref-i`: its
+    `UnsatisfiedOriginRelation_Kd` 12:16 becomes the limit and a `ComparisonLoanConflict_Kd` 11:9 appears (PLAN G2816). The 112,175
+    programs of the sweep: no move by (A).
+  - **Rejected.** Building the per-case reading here (a new reading in A5 and in the premise oracle, a leak risk; RS-7f c2's own);
+    `UnprovenOriginRelation_Kd` on the 13 (a Language error for a valid form); reading `CasedValue` at row 6 once G2514 D is in
+    (`review-m/p/z1-fn-v`, `z3-clo0-v` would keep a Language error); redefining D's member as `Value is not null` (it drops D's guard
+    for PLAN G2741's unconditional pair-slot fit, `g2514/p/x-pc-*`).
 
 - **R7-M509 A literal beside typed parts at one place bounds the call's per-call Origin as a lone literal does (PLAN G2764 closes; z17 opens G2818)** (Back, `claude/b-g2551o` 49458aecc; Minor, an acceptance mover) SPEC 10.5.1 paragraph 2, 10.2 row 2, 3.6, 15.6.4, 15.3.6.
   - **Rule.** In the late pass, at a Typed position whose pattern the evidence completed (`FrameType(pattern)` is not null), InferParts fits each unfitted literal beside the typed parts by InferLiteral, the lone literal's own decision: its Type stays no slot evidence (10.5.1 paragraph 2; the complete pattern skips its default), and its temporary bounds the call's per-call Origin through InferTemporary (10.2 row 2, 3.6: an argument temporary lasts through the call; 15.6.4 steps 1-3 with 15.3.6: the per-call Origin is the meet of every argument's bounds). A join's source gives the join's temporary (PositionValue, now shared with InferComposite). The aggregate parts beside the typed parts are walked in the late pass as in the early pass, so a literal at their places bounds it too (`fxx([m, [1]])`). No clause per literal form: Array, fixed array, Dictionary values, selections, nested literals and Tuple elements pass through the one place walk. `Binding.Places` keeps publishing the typed parts' common Type for slot evidence (PLAN G378 N4).
