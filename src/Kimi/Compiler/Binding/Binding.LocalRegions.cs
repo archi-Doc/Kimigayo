@@ -881,8 +881,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4, 8.15.2: whether `region`, a row, publishes a value that differs by Semantics case: entries, none of which stands in
     // every case (LocalRegion.Value null). Its own body reads it at each case (ReadByCase, ReadValueIn, EntryIn, OrderedByBody, the
-    // publication's valuesByCase); a nested body does not yet, so the view's row 6 marks it EnclosingUnread (A5's nested-body limit; RS-7f
-    // c1b-2's option (A), until RS-7f c2's per-case reading, PLAN G2760).
+    // publication's valuesByCase); a nested body does not yet, so the view's row 6 marks it EnclosingUnread (LocalRegion.OneValueInEveryCase
+    // is false for it; A5's nested-body limit; RS-7f c1b-2's option (A), until RS-7f c2's per-case reading, PLAN G2760).
     private static bool CasedValue([NotNullWhen(true)] LocalRegion? region) => region is { Published.IsEmpty: false, Value: null };
 
     // SPEC 15.4.4: whether `region`, a row, is a region of `body` that publishes its value, which ValueIn reads in its place. The one test of
@@ -5233,11 +5233,12 @@ public sealed partial class Binding
         private List<RegionEntry>? entries; // Published's entries where there are several, reused
 
         // SPEC 15.6.5 (PLAN G2514, rule D; DECISIONS R7-M500): whether the one entry is the region's value in every Semantics case, so that a
-        // body nested in the region's own reads the region as it (EqualRaw): an Anchor, or any value where no pair binder is in scope of the
-        // region's declaration. With one in scope the entry can hold in the case with every binder a borrow alone (a pair slot's fit recorded
-        // with no Condition, PLAN G2741), though every reader reads it at every case until P2. Written with the entry (Publish); removed
-        // by RS-7f (an entry per case).
-        [Transitional("RS-7f", Reason = "The one entry stands for every case; EqualRaw reads the entry of each case once RS-7f publishes an entry per case.")]
+        // body nested in the region's own reads the region as it (EqualRaw), and the view's row 6 marks a region with a published value that
+        // is not EnclosingUnread (Binding.OriginRows.Atoms; the Middle's ruling p-4074): an Anchor, or any value where no pair binder is in
+        // scope of the region's declaration. With one in scope the entry can hold in the case with every binder a borrow alone (a pair slot's
+        // fit recorded with no Condition, PLAN G2741), though every reader reads it at every case until P2. Written with the entry (Publish);
+        // removed by RS-7f c2 (a nested body reads the entry of each case, PLAN G2760), with PLAN G2741 closed.
+        [Transitional("RS-7f c2", Reason = "The one entry stands for every case; EqualRaw and row 6 read the entry of each case once RS-7f c2 reads it in a nested body (PLAN G2760).")]
         internal bool OneValueInEveryCase { get; private set; }
 
         internal List<RegionBound> Parents { get; } = new();
