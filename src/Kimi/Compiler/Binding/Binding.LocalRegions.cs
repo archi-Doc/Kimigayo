@@ -1302,6 +1302,7 @@ public sealed partial class Binding
             known = this.sourcesAbove[key];
         }
 
+        Debug.Assert(known.Count >= 0, "NoOneEnd reads a closed walk's record, never one still open (InternalInvariant; rs-reader re-read N2).");
         return known.Row;
     }
 
@@ -1491,7 +1492,7 @@ public sealed partial class Binding
     // Beside either stands what a region publishes where the Closure takes an argument (ArgumentOrigin): an argument that outlives that comes out below
     // it, and no bound of the body says so. `from` is the region with the Condition it is reached under; each entry read through it joins that
     // Condition and the slots it passes (Through, R7-M507, as ReadEntries joins them), so a reader of its presence in a case (EntryIn) reads both.
-    // Each region is read once per root, `borrows` and joined Condition (sourcesAbove): a walk that does not start at a raw anchor takes the reading of
+    // Each region is read once per root, `borrows`, joined Condition and slots (sourcesAbove): a walk that does not start at a raw anchor takes the reading of
     // each region on its way whole, as that region's own walk is the rest of its walk, and reads in its place only one being read, so relations that
     // lead back to a region end (the Front's review B1: a chain of n regions read n times each was cubic).
     private void SourcesAbove(BoundOrigin region, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -371,6 +372,7 @@ public sealed partial class Binding
         this.positionReads.Clear();
         this.sourcesAbove.Clear();
         this.sourceReadings.Clear();
+        Debug.Assert(this.operandPath.Count == 0, "OperandAt's path is empty between reads (InTurn pops what it pushed; rs-reader re-read N4).");
         this.publishedType = type;
         try
         {
