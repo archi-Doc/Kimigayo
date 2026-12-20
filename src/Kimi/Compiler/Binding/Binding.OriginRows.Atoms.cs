@@ -64,6 +64,15 @@ public sealed partial class Binding
         return this.InternAtom(slice, meet, this.compilation.SyntaxOf(site), PartOf(meet, slice));
     }
 
+    // SPEC 15.6.1: the atom of `end`, an end of the body row `row`, in its body's table as the view's row holds it: read as the row's producer
+    // read it (OriginAtUse with the row, PrepareOriginRows' reading, at the row's Condition) and interned as it is. A census of the view's
+    // rows against Binding's obligations reads a row's ends so (OriginRowsTest), never as an atom at a MIR site (OriginAtomIn, no case).
+    internal int RowEndAtomIn(in BindingObligation row, BoundOrigin end)
+    {
+        var (slice, read) = (this.OriginRows(row.Body), this.OriginAtUse(end, row));
+        return this.InternAtom(slice, read, row.Site ?? row.Use, PartOf(read, slice));
+    }
+
     // SPEC 15.3.6 ("Each variable's other bounds are then checked against its candidate"), 15.6.5 (the owner's O-728 (A)), 8.15.2 (PLAN
     // G1975, G2006, G2034): the index of a table meet with each region of `body` it names read as its candidate in the Semantics case whose
     // borrow binders are `borrows`, over the class's case set CaseSet(borrows, fixedBinders) (RS-6b c2a: a class reads its values there,
