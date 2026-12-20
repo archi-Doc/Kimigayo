@@ -47,6 +47,10 @@ public class ClosureEnvironmentOriginTest
         "    var f = func [var a1@move, var a2@move] () -> isize\n        a2.append(a1[0])\n        return a2.length\n    return f@uniq()\n" +
         "public func main() => ()\n";
 
+    // A Type that publishes the equality of its two slots (SPEC 15.3.3), for the equality-fixed `var` slot's family (PLAN G2514).
+    private const string TieType = "struct Tie {at, h}\n    origin at == h\n    public let item: ref/i32 during at\n    public let hold: ref/i32 during h\n" +
+        "    public init(item: ref/i32 during at, hold: ref/i32 during h)\n        self.item = item\n        self.hold = hold\n";
+
     private const string InputDuringP = "func g(p: ref/i32) -> isize\n    var arr: Array<ref/i32> = []\n    arr.append(p)\n" +
         "    var f = func [var arr@move] (x: ref/i32 during p) -> isize\n        arr.append(x)\n        return arr.length\n    return f@uniq(p)\n" +
         "public func main() => ()\n";
@@ -992,6 +996,80 @@ public class ClosureEnvironmentOriginTest
             "public func main() => ()\n",
         "ComparisonLoanConflict_Kd let one: i32 = 1",
         "UnsatisfiedOriginRelation_Kd Cursor.init(one@ref)")] // q-var-asgn
+    // The equality may follow from the declaration's relations and its declared Types' published conditions taken together (SPEC
+    // 15.3.6, 15.2.2; O-1042 (A)), each refused before: Tie's `at == h` with `k.h == p` (q-var-pub-v), Tie nested in the written Type
+    // (ns-var-opt-v), a Field's condition that its Type publishes (ns-var-field-v: Wrap's `a == b`), an attached pair of relations
+    // (pr-var-pair-v), one published and one attached (pr-var-pubpair-v) and a pair with a meet end, read by the solver's meet laws as
+    // its written equality is (att-cyc-meet-v; pub-review-m/labels.md); accepted before, a published `outlives static`
+    // (st-var-pub-v). It stays an error where no fixed Origin closes the equality (pb-var-noeq-i), with one relation alone (pr-var-one-i)
+    // and where an assignment does not fit it (pb-var-asgn-i: each slot's relation); labels in artifacts/units/g2514/d41/pub/labels.md.
+    [InlineData(
+        TieType + "func f(p: ref/i32) -> ref/i32 during p\n    var c: Tie{k} = Tie.init(p, p)\n        origin k.h == p\n" +
+            "    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\npublic func main() => ()\n")] // q-var-pub-v
+    [InlineData(
+        TieType + "func f(p: ref/i32) -> ref/i32 during p\n    var c: Option<Tie{k}> = .Some(Tie.init(p, p))\n        origin k.h == p\n" +
+            "    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(p)\npublic func main() => ()\n")] // ns-var-opt-v
+    [InlineData(
+        TieType + "struct Wrap {a, b}\n    public let t: Tie{x}\n        origin x.at == a\n        origin x.h == b\n    public init(t: Tie{y})\n" +
+            "        origin y.at == a\n        origin y.h == b\n        self.t = t@move\nfunc f(p: ref/i32) -> ref/i32 during p\n" +
+            "    var c: Wrap{k} = Wrap.init(Tie.init(p, p))\n        origin k.b == p\n" +
+            "    func lift(v: ref/i32 during k.a) -> ref/i32 during p => v\n    return lift(c.t.item)\npublic func main() => ()\n")] // ns-var-field-v
+    [InlineData(
+        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    var c: Cursor{k} = Cursor.init(p)\n" +
+            "        origin k.at outlives p\n        origin p outlives k.at\n" +
+            "    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\npublic func main() => ()\n")] // pr-var-pair-v
+    [InlineData(
+        "struct Lo {at, h}\n    origin h outlives at\n    public let item: ref/i32 during at\n    public let hold: ref/i32 during h\n" +
+            "    public init(item: ref/i32 during at, hold: ref/i32 during h)\n        self.item = item\n        self.hold = hold\n" +
+            "func f(p: ref/i32) -> ref/i32 during p\n    var c: Lo{k} = Lo.init(p, p)\n        origin k.at outlives k.h\n        origin k.h == p\n" +
+            "    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\npublic func main() => ()\n")] // pr-var-pubpair-v
+    [InlineData(
+        LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> ref/i32 during (p and q)\n    var c: Cursor{k} = Cursor.init(p)\n" +
+            "        origin k.at outlives (p and q)\n        origin (p and q) outlives k.at\n" +
+            "    func lift(v: ref/i32 during k.at) -> ref/i32 during (p and q) => v\n    return lift(c.item)\npublic func main() => ()\n")] // att-cyc-meet-v
+    [InlineData(
+        "struct Kept {s}\n    origin s outlives static\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\n" +
+            "func make() -> ref/i32 during static => $abort(\"unused\")\nfunc f() -> ref/i32 during static\n    var c: Kept{k} = Kept.init(make())\n" +
+            "    func lift(v: ref/i32 during k.s) -> ref/i32 during static => v\n    return lift(c.item)\npublic func main() => ()\n")] // st-var-pub-v
+    [InlineData(
+        TieType + "func f(p: ref/i32) -> ref/i32 during p\n    var c: Tie{k} = Tie.init(p, p)\n" +
+            "    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\npublic func main() => ()\n",
+        "UnprovenOriginRelation_Kd v\n")] // pb-var-noeq-i
+    [InlineData(
+        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    var c: Cursor{k} = Cursor.init(p)\n        origin p outlives k.at\n" +
+            "    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\npublic func main() => ()\n",
+        "UnprovenOriginRelation_Kd v\n")] // pr-var-one-i
+    [InlineData(
+        TieType + "func f(p: ref/i32) -> ref/i32 during p\n    var c: Tie{k} = Tie.init(p, p)\n        origin k.h == p\n" +
+            "    let one: i32 = 1\n    c = Tie.init(one@ref, one@ref)\n    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\n" +
+            "public func main() => ()\n",
+        "ComparisonLoanConflict_Kd let one: i32 = 1",
+        "UnsatisfiedOriginRelation_Kd Tie.init(one@ref, one@ref)",
+        "UnsatisfiedOriginRelation_Kd Tie.init(one@ref, one@ref)")] // pb-var-asgn-i
+    // SPEC 15.3.3 (clauses are conjunctive, so their order changes nothing), 15.6.5 ("a region that the declaration makes equal to another
+    // inferred region remains that region"; the Middle's ruling on the re-review's B3, 12-21): where the slot's set holds a fixed Origin and a `var`
+    // local's region, the slot is that region in either order, so lift has no premise: written (ord-pb, ord-bp) and through Tie's published
+    // `at == h` (ord-pub-pb, ord-pub-bp); labels in artifacts/units/g2514/d41/pub-review-m/labels.md.
+    [InlineData(
+        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    var b = p\n    var c: Cursor{k} = Cursor.init(p)\n" +
+            "        origin k.at == p\n        origin k.at == b\n    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\n" +
+            "public func main() => ()\n",
+        "UnprovenOriginRelation_Kd v\n")] // ord-pb
+    [InlineData(
+        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    var b = p\n    var c: Cursor{k} = Cursor.init(p)\n" +
+            "        origin k.at == b\n        origin k.at == p\n    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\n" +
+            "public func main() => ()\n",
+        "UnprovenOriginRelation_Kd v\n")] // ord-bp
+    [InlineData(
+        TieType + "func f(p: ref/i32) -> ref/i32 during p\n    var b = p\n    var c: Tie{k} = Tie.init(p, p)\n" +
+            "        origin k.at == p\n        origin k.h == b\n    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\n" +
+            "public func main() => ()\n",
+        "UnprovenOriginRelation_Kd v\n")] // ord-pub-pb
+    [InlineData(
+        TieType + "func f(p: ref/i32) -> ref/i32 during p\n    var b = p\n    var c: Tie{k} = Tie.init(p, p)\n" +
+            "        origin k.h == b\n        origin k.at == p\n    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\n" +
+            "public func main() => ()\n",
+        "UnprovenOriginRelation_Kd v\n")] // ord-pub-bp
     [InlineData(
         LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    let q = p\n    let c: Cursor{k} = Cursor.init(q)\n        origin k.at == q\n" +
             "    func lift(v: ref/i32 during k.at) -> ref/i32 during k.at => v\n    return lift(c.item)\npublic func main() => ()\n")] // t4_q
