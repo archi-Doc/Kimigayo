@@ -41,12 +41,14 @@ public sealed partial class Binding
     private readonly List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> staticClauses = new();
     private readonly Dictionary<BoundOrigin, Koto?> statics = new(ReferenceEqualityComparer.Instance);
 
-    // CloseEqualities' walk over one declaration's clauses: each end's set, the ends of the open sets, and the clauses by their longer end (the
-    // first clause's index from the range's start, then each one's next), kept across declarations.
-    private readonly Dictionary<BoundOrigin, int> equalitySets = new(ReferenceEqualityComparer.Instance);
-    private readonly List<BoundOrigin> equalityOpen = new();
-    private readonly Dictionary<BoundOrigin, int> equalityFirst = new(ReferenceEqualityComparer.Instance);
-    private readonly List<int> equalityNext = new();
+    // CloseEqualities' scratch, kept with its capacity: the ends of one local declaration's clauses by number (equalityNumbers, equalityEnds),
+    // their arcs (`From outlives To`), their lists (equalityLists: n + 1 starts, then the targets) and six numbers per end (equalityState: the
+    // answer, then Tarjan's index, low, stack, call stack and next arc, reused by a meet's walks).
+    private readonly Dictionary<BoundOrigin, int> equalityNumbers = new(ReferenceEqualityComparer.Instance);
+    private readonly List<BoundOrigin> equalityEnds = new();
+    private readonly List<(int From, int To)> equalityArcs = new();
+    private int[] equalityLists = [];
+    private int[] equalityState = [];
 
     // SPEC 15.3.6 ("Equalities of a local declaration or call"), 15.2.3 (the owner's O-835 (A)): `statics` becomes `static` and the ends
     // that `clauses` (`Longer outlives Shorter`: the relations of one local declaration, call or construction and the clauses that its
@@ -164,83 +166,235 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("an equality that follows from its attached Origin relations and the Origin conditions that the declared Types ... publish ..., taken
-    // together"): the same clauses of a local declaration, closed over each other as CloseStatics closes them over `static` alone: two open slots
-    // (Unbound) that one clause relates and that lead to each other are equal, appended to `into`. One pass over the clauses, each counted: Tarjan's strongly
-    // connected sets, as VisitChains forms a region's. A call and a construction need none: their solve joins such slots as one variable.
-    private void CloseEqualities(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, int start, List<(BoundOrigin Longer, BoundOrigin Shorter)> into)
+    // together"), 15.2.2 (the solver's laws), 15.6.5 (the owner's O-1042 (A)): the same clauses of a local declaration, closed over each other as
+    // CloseStatics closes them over `static` alone, numbered by end (equalityEnds): ends that lead to each other are equal, one set (Tarjan's strongly
+    // connected sets, as VisitChains forms a region's), each arc read counted. A meet end is outlived by each operand (`a outlives (a and b)`) and
+    // outlives each end that every operand outlives (`(a and b) outlives c`; a meet at a clause's longer end is its operands already, AddStaticClause):
+    // the sets are formed again after a meet's new arcs, a round only where a meet is an end. Answers, for each end, the value its set fixes it to: in a
+    // set with an end that is no open slot (Unbound), another declaration's inferred region before any other Origin ("a region that the declaration
+    // makes equal to another inferred region remains that region"), within a kind the first by CompareOrigins, never by clause order; -1 in a set
+    // of open slots alone, where two that one clause relates are equal, appended to `into` (FixDeclaredRegions records them as written ones). A call and
+    // a construction need none: their solve joins such slots as one variable. Not reentrant: the answer is read before the next declaration's.
+    private ReadOnlySpan<int> CloseEqualities(List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> clauses, int start, List<(BoundOrigin Longer, BoundOrigin Shorter)> into)
     {
         var any = false;
         for (var i = start; !any && i < clauses.Count; i++)
         {
-            any = Pair(clauses[i]);
+            any = clauses[i].Longer.Kind == OriginKind.Unbound || clauses[i].Shorter.Kind == OriginKind.Unbound;
         }
 
-        if (!any)
+        this.equalityNumbers.Clear();
+        this.equalityEnds.Clear();
+        this.equalityArcs.Clear();
+        for (var i = start; any && i < clauses.Count; i++)
         {
-            return;
+            this.equalityArcs.Add((this.EqualityEnd(clauses[i].Longer), this.EqualityEnd(clauses[i].Shorter)));
         }
 
-        // Each end's set: its position in `open` while its set is open, then a number past every position, one per set.
-        var (sets, open, first, next, closed) = (this.equalitySets, this.equalityOpen, this.equalityFirst, this.equalityNext, int.MaxValue);
-        sets.Clear();
-        open.Clear();
-        first.Clear();
-        next.Clear();
-        for (var i = start; i < clauses.Count; i++)
+        var n = this.equalityEnds.Count;
+        if (this.equalityState.Length < 6 * n)
         {
-            ref var head = ref CollectionsMarshal.GetValueRefOrAddDefault(first, clauses[i].Longer, out var known);
-            next.Add(known ? head : -1);
-            head = i - start;
+            this.equalityState = new int[Math.Max(6 * n, 2 * this.equalityState.Length)];
         }
 
-        for (var i = start; i < clauses.Count; i++)
+        var state = this.equalityState.AsSpan(0, 6 * n);
+        var answer = state[..n];
+        var index = state[n..(2 * n)];
+        var low = state[(2 * n)..(3 * n)];
+        var stack = state[(3 * n)..(4 * n)];
+        for (var added = n != 0; added;)
         {
-            var (longer, shorter, _) = clauses[i];
-            if (!Pair(clauses[i]))
+            var lists = this.EqualityLists(n);
+            var arcs = Components(lists, n, answer, index, low, stack, state[(4 * n)..(5 * n)], state[(5 * n)..]);
+            this.OriginProofMetrics?.EqualityClause(arcs);
+            added = false;
+            for (var m = 0; m < n; m++)
             {
-                continue;
-            }
+                // `(a and b) outlives c` where each operand outlives c: index counts the operands that reach c, low marks a walk's ends
+                if (this.equalityEnds[m].Kind != OriginKind.Intersection)
+                {
+                    continue;
+                }
 
-            if (!sets.ContainsKey(longer))
-            {
-                _ = Visit(longer);
-            }
+                var operands = this.equalityEnds[m].Operands;
+                index.Clear();
+                low.Clear();
+                for (var k = 0; k < operands.Count; k++)
+                {
+                    arcs = Walk(lists, n, this.equalityNumbers[operands[k]], k, index, low, stack);
+                    this.OriginProofMetrics?.EqualityClause(arcs);
+                }
 
-            if (sets[longer] == sets[shorter])
-            {
-                into.Add((longer, shorter));
+                for (var c = 0; c < n; c++)
+                {
+                    if (index[c] == operands.Count && answer[c] != answer[m] && lists[(n + 1 + lists[m])..(n + 1 + lists[m + 1])].IndexOf(c) < 0)
+                    {
+                        this.equalityArcs.Add((m, c));
+                        added = true;
+                    }
+                }
             }
         }
 
-        int Visit(BoundOrigin node)
+        // Each set's value through `index`: its ends that are no open slot, another declaration's inferred region first, then by CompareOrigins.
+        index.Fill(-1);
+        for (var i = 0; i < n; i++)
         {
-            var (own, low) = (open.Count, open.Count);
-            open.Add(node);
-            sets.Add(node, own);
-            for (var e = first.GetValueOrDefault(node, -1); e >= 0; e = next[e])
+            var at = index[answer[i]];
+            if (this.equalityEnds[i].Kind != OriginKind.Unbound && (at < 0 || Before(this.equalityEnds[i], this.equalityEnds[at])))
             {
-                this.OriginProofMetrics?.EqualityClause();
-                var to = clauses[start + e].Shorter;
-                low = Math.Min(low, sets.TryGetValue(to, out var met) ? met : Visit(to));
+                index[answer[i]] = i;
             }
-
-            for (var i = own; low == own && i < open.Count; i++)
-            {
-                sets[open[i]] = closed;
-            }
-
-            if (low == own)
-            {
-                closed--;
-                open.RemoveRange(own, open.Count - own);
-            }
-
-            return low;
         }
 
-        // Whether a clause relates two open slots (Unbound), each other than the other.
-        static bool Pair((BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause) clause)
-            => clause.Longer.Kind == OriginKind.Unbound && clause.Shorter.Kind == OriginKind.Unbound && !ReferenceEquals(clause.Longer, clause.Shorter);
+        for (var i = start; i < clauses.Count && n != 0; i++)
+        {
+            var (longer, shorter) = (this.equalityNumbers[clauses[i].Longer], this.equalityNumbers[clauses[i].Shorter]);
+            if (longer != shorter && answer[longer] == answer[shorter] && index[answer[longer]] < 0 &&
+                clauses[i].Longer.Kind == OriginKind.Unbound && clauses[i].Shorter.Kind == OriginKind.Unbound)
+            {
+                into.Add((clauses[i].Longer, clauses[i].Shorter));
+            }
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            answer[i] = index[answer[i]];
+        }
+
+        return answer;
+
+        static bool Before(BoundOrigin a, BoundOrigin b)
+            => (a.Kind == OriginKind.Inference) != (b.Kind == OriginKind.Inference) ? a.Kind == OriginKind.Inference : CompareOrigins(a, b) < 0;
+
+        // Tarjan's strongly connected sets of the lists: `component` per end; the arcs read.
+        static int Components(ReadOnlySpan<int> lists, int n, Span<int> component, Span<int> index, Span<int> low, Span<int> stack, Span<int> call, Span<int> next)
+        {
+            component.Fill(-1);
+            index.Fill(-1);
+            var (counter, count, top, work) = (0, 0, 0, 0);
+            for (var s = 0; s < n; s++)
+            {
+                var depth = index[s] < 0 ? Enter(s, 0, index, low, stack, call, next, lists, ref counter, ref top) : 0;
+                while (depth > 0)
+                {
+                    var v = call[depth - 1];
+                    if (next[v] < lists[v + 1])
+                    {
+                        var w = lists[n + 1 + next[v]++];
+                        work++;
+                        if (index[w] < 0)
+                        {
+                            depth = Enter(w, depth, index, low, stack, call, next, lists, ref counter, ref top);
+                        }
+                        else if (component[w] < 0)
+                        {
+                            low[v] = Math.Min(low[v], index[w]);
+                        }
+
+                        continue;
+                    }
+
+                    if (--depth > 0)
+                    {
+                        low[call[depth - 1]] = Math.Min(low[call[depth - 1]], low[v]);
+                    }
+
+                    for (var w = -1; low[v] == index[v] && w != v; component[w] = count)
+                    {
+                        w = stack[--top];
+                    }
+
+                    count += low[v] == index[v] ? 1 : 0;
+                }
+            }
+
+            return work;
+        }
+
+        static int Enter(int v, int depth, Span<int> index, Span<int> low, Span<int> stack, Span<int> call, Span<int> next, ReadOnlySpan<int> lists, ref int counter, ref int top)
+        {
+            index[v] = low[v] = counter++;
+            stack[top++] = v;
+            next[v] = lists[v];
+            call[depth] = v;
+            return depth + 1;
+        }
+
+        // The ends `from` reaches (itself included), each counted in `reached` where every earlier operand reached it; the arcs read.
+        static int Walk(ReadOnlySpan<int> lists, int n, int from, int operand, Span<int> reached, Span<int> seen, Span<int> queue)
+        {
+            var (head, tail, work) = (0, 1, 0);
+            queue[0] = from;
+            seen[from] = operand + 1;
+            while (head < tail)
+            {
+                var v = queue[head++];
+                reached[v] += reached[v] == operand ? 1 : 0;
+                for (var a = lists[v]; a < lists[v + 1]; a++, work++)
+                {
+                    var w = lists[n + 1 + a];
+                    if (seen[w] != operand + 1)
+                    {
+                        seen[w] = operand + 1;
+                        queue[tail++] = w;
+                    }
+                }
+            }
+
+            return work;
+        }
+    }
+
+    // `end`'s number among CloseEqualities' ends, a meet's operands numbered with it, each with its arc `operand outlives (a and b)`.
+    private int EqualityEnd(BoundOrigin end)
+    {
+        if (!this.equalityNumbers.TryGetValue(end, out var number))
+        {
+            this.equalityNumbers.Add(end, number = this.equalityEnds.Count);
+            this.equalityEnds.Add(end);
+            for (var i = 0; end.Kind == OriginKind.Intersection && i < end.Operands.Count; i++)
+            {
+                this.equalityArcs.Add((this.EqualityEnd(end.Operands[i]), number));
+            }
+        }
+
+        return number;
+    }
+
+    // CloseEqualities' arcs as lists: n + 1 starts into the targets that follow them.
+    private ReadOnlySpan<int> EqualityLists(int n)
+    {
+        var size = n + 1 + this.equalityArcs.Count;
+        if (this.equalityLists.Length < size)
+        {
+            this.equalityLists = new int[Math.Max(size, 2 * this.equalityLists.Length)];
+        }
+
+        var lists = this.equalityLists.AsSpan(0, size);
+        lists[..(n + 1)].Clear();
+        foreach (var (from, _) in this.equalityArcs)
+        {
+            lists[from + 1]++;
+        }
+
+        for (var v = 0; v < n; v++)
+        {
+            lists[v + 1] += lists[v];
+        }
+
+        foreach (var (from, to) in this.equalityArcs)
+        {
+            lists[n + 1 + --lists[from + 1]] = to; // each list filled from its end, so its start moves to the next end's place
+        }
+
+        for (var v = 0; v < n; v++)
+        {
+            lists[v] = lists[v + 1];
+        }
+
+        lists[n] = this.equalityArcs.Count;
+        return lists;
     }
 
     // SPEC 15.3.6: `value` is a covariant input bound of the callee's Origin `parameter` (CollectOriginInference's covariant row), in

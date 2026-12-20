@@ -368,20 +368,29 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps);
     }
 
-    // PLAN G2483 (SPEC 15.3.6: "an equality that follows from ... the Origin conditions that the declared Types ... publish ..., taken together"): a
-    // `let` and a `var` of a Type of n slots, each published to outlive the next, and in `ring` the last the first, which makes the n one: the clauses are read once for
-    // the Type, not once per slot, and closed in one pass (CloseEqualities), so the clauses followed and the steps are linear in n. Each size is valid; the time is printed.
+    // PLAN G2483, G2514 (SPEC 15.3.6: "an equality that follows from ... the Origin conditions that the declared Types ... publish ..., taken together";
+    // 15.2.2; the owner's O-1042 (A)): a `let` and a `var` of a Type of n slots, each published to outlive the next (chain), in `ring` the last the first,
+    // which makes the n one, in `eq` each equal to the next with the `var`'s last fixed to p by its own equality, and in `meet` the ring fixed to (p and q)
+    // by two attached relations (the meet's laws), the fixed slot read in a nested signature: the clauses are read once for the Type, not once per slot,
+    // and closed in one pass (CloseEqualities; a second round for the meet), so the arcs read and the steps are linear in n. Each size is valid; the time
+    // is printed.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void PublishedRelationsAreClosedInOnePass(bool ring)
+    [InlineData("chain")]
+    [InlineData("ring")]
+    [InlineData("eq")]
+    [InlineData("meet")]
+    public void PublishedRelationsAreClosedInOnePass(string form)
     {
         int[] sizes = [25, 50, 100, 200];
         var rows = sizes.Select(n => Measured($"struct L {{{string.Join(", ", Enumerable.Range(0, n).Select(static i => $"a{i}"))}}}\n" +
-            string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"    origin a{i - 1} outlives a{i}\n")) + (ring ? $"    origin a{n - 1} outlives a0\n" : string.Empty) +
+            string.Concat(Enumerable.Range(1, n - 1).Select(i => $"    origin a{i - 1} {(form == "eq" ? "==" : "outlives")} a{i}\n")) +
+            (form is "ring" or "meet" ? $"    origin a{n - 1} outlives a0\n" : string.Empty) +
             string.Concat(Enumerable.Range(0, n).Select(static i => $"    public let p{i}: Option<ref/i32 during a{i}>\n")) +
-            "func f() -> i32\n    let k: Option<L{y}> = .None\n    var j: Option<L{z}> = .None\n    return 0\npublic func main() => ()\n")).ToArray();
-        output.WriteLine($"published {(ring ? "ring" : "chain")}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+            "func f(p: ref/i32, q: ref/i32) -> i32\n    let k: Option<L{y}> = .None\n    var j: Option<L{z}> = .None\n" +
+            (form == "eq" ? $"        origin z.a{n - 1} == p\n    func lift(v: ref/i32 during z.a0) -> ref/i32 during p => v\n" : string.Empty) +
+            (form == "meet" ? $"        origin z.a0 outlives (p and q)\n        origin (p and q) outlives z.a0\n    func lift(v: ref/i32 during z.a{n - 1}) -> ref/i32 during (p and q) => v\n" : string.Empty) +
+            "    return 0\npublic func main() => ()\n")).ToArray();
+        output.WriteLine($"published {form}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
         AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps, static x => x.EqualityClauses);
     }
 
