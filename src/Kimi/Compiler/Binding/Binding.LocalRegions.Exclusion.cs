@@ -994,12 +994,14 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("a bound that is another variable stays that variable, whose own candidate is read in turn"; that other is "the one in whose
     // candidate the variable would otherwise be a bound"), 15.6.5 ("each region that value names read in turn under its own rules"; PLAN G2090):
-    // how the value of `region`, a call's region, reads `source`, one of its sources, where the walk met it through the whole row of a `var`
-    // region (VarRegion: LocalRegionSources follows every bound of one, which takes part in `region`'s candidate, never Candidateless): as that
-    // region's candidate does, never by `region`'s own exclusion. Kept (true) where one such region keeps it: it takes part there (TakesPart, the
-    // region alone its variable; a meet's operand stays), or the region has no candidate without it (CandidateBeside), so that the value names
-    // a region without a candidate, which it stands for; left out (false) where each leaves it out beside a candidate and no other row records
-    // it; else (null) `region`'s own exclusion's: one that no `var` region's row records, or that `region` or another row records as well.
+    // how the value of `region`, a call's region, reads `source`, one of its sources, where the walk met it through the row of a `var` region
+    // (VarRegion: LocalRegionSources follows every taken bound of one, TakenBounds, which takes part in `region`'s candidate, never
+    // Candidateless): as that region's candidate does, never by `region`'s own exclusion. Kept (true) where one such region keeps it: it takes
+    // part there (TakesPart, the region alone its variable; a meet's operand stays), or the region has no candidate without it (CandidateBeside),
+    // so that the value names a region without a candidate, which it stands for; left out (false) where each leaves it out beside a candidate and
+    // no other row records it; else (null) `region`'s own exclusion's: one that no `var` region's row records, or that `region` or another row
+    // records as well. A `var` region whose taken bounds do not hold it (an own bound that its candidate does not take, R7-M507) is a row the walk
+    // did not pass: another row.
     private bool? InTurn(BoundOrigin source, BoundOrigin region)
     {
         var (row, kept, inTurn, other) = (this.Region(source), false, false, false);
@@ -1011,7 +1013,7 @@ public sealed partial class Binding
                 continue; // a fixed or finite Origin it is recorded to outlive: a requirement on it, no row the walk reads.
             }
 
-            if (ReferenceEquals(bound, region) || !RegionVariable(bound) || !VarRegion(bound))
+            if (ReferenceEquals(bound, region) || !RegionVariable(bound) || !VarRegion(bound) || !Taken(bound))
             {
                 other = true;
                 continue;
@@ -1027,17 +1029,32 @@ public sealed partial class Binding
         }
 
         return !inTurn ? null : kept ? true : other ? null : false;
+
+        // Whether `source` is, or is an operand of, a bound that `through`'s candidate takes, as the walk reads it (resolved).
+        bool Taken(BoundOrigin through)
+        {
+            foreach (var bound in this.TakenBounds(through))
+            {
+                if (HoldsOrigin(this.ResolveReceiver(this.CompletedOrigin(bound.Origin)), source))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
-    // Whether `region` has a candidate without `source` where `condition` is: another bound recorded on it and present there is a fixed or
-    // finite Origin that takes part (TakesPart). A region there is read in turn and may have none (a `var` region with no value), so it gives
-    // no answer here: `source` then stays.
+    // Whether `region` has a candidate without `source` where `condition` is: another of the bounds its candidate takes (TakenBounds, R7-M507:
+    // an own one only where the ordinary ones give a candidate), present there, is a fixed or finite Origin that takes part (TakesPart). A region
+    // there is read in turn and may have none (a `var` region with no value), so it gives no answer here: `source` then stays.
     private bool CandidateBeside(BoundOrigin region, BoundOrigin source, BorrowPattern condition)
     {
-        for (var i = 0; this.LocalRegionBound(region, i) is { } bound; i++)
+        foreach (var taken in this.TakenBounds(region))
         {
-            if (!ReferenceEquals(bound.Origin, source) && bound.Origin.Kind != OriginKind.Intersection && !IsLocalRegion(bound.Origin) &&
-                bound.Condition.PresentIn(condition) && this.TakesPart(region, bound.Origin))
+            var bound = this.ResolveReceiver(this.CompletedOrigin(taken.Origin));
+            if (!ReferenceEquals(bound, source) && bound.Kind != OriginKind.Intersection && !IsLocalRegion(bound) &&
+                taken.Condition.PresentIn(condition) && this.TakesPart(region, bound))
             {
                 return true;
             }

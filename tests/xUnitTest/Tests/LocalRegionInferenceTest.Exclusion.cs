@@ -19,6 +19,10 @@ public partial class LocalRegionInferenceTest
         "    public init(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>)\n        self.p = p\n        self.q = q\n" +
         "func f<s/T>(y: ref/i32, w: ref/i32, z: s/T during m, o: raw/i32) -> ref/i32 during y\n    s is owner or ref\n";
 
+    // CarriedCall's or2 over a written layer, for `v`'s element `ref/(ref/i32 during w)`, which gives v's region the own relation `w outlives` it.
+    private const string OwnLayerCall = "func or2(x: ref/(ref/i32 during p) during q, y: Option<Option<ref/(ref/i32 during p) during q>>) -> ref/(ref/i32 during p) during q\n" +
+        "    return match y\n        .Some(.Some(let v)) => v\n        _ => x\n";
+
     // cyc4: x.s > v.s > u.s > x.s, x.s > z; b's u.s is a `let` region without a candidate on the cycle.
     private const string Cyc4 = "    var m: Option<C{v}> = .None\n    let r0: Option<ref/(ref/i32 during x.s) during v.s> = .None\n    let r1: Option<ref/(ref/i32 during v.s) during u.s> = .None\n" +
         "    let r2: Option<ref/(ref/i32 during u.s) during x.s> = .None\n    let r3: Option<ref/(ref/i32 during x.s) during z> = .None\n";
@@ -245,4 +249,15 @@ public partial class LocalRegionInferenceTest
     [InlineData("block-i", "    let t = label b: do\n        let e: Option<ref/i32> = .None\n        exit to b Dq.init(p: e, q: .Some(w))\n    let k = func [t] () -> Option<ref/i32 during y> => t.q\n    return orO(y, k())\n", "UnprovenOriginRelation_Kd: let k = func [t] () -> Option<ref/i32 during y> => t.q")]
     public void AClosureReadsACallsRegionAsTheValueThatTheCallFixed(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, CarriedCall + body + "public func main() => ()\n", records);
+
+    // SPEC 15.3.6 ("Whether a variable has a candidate ... is determined without own relations"; R7-M507), 15.6.5 (PLAN G2090): the `var` region that a
+    // call's region reads in turn has, beside the empty `let` that takes no part, only the own bound `w`: it has no candidate, so the value keeps the
+    // `let`, which stands for it, and the Closure has no premise for it (own-i). Beside an ordinary fixed bound it has one, and the `let` is left out
+    // (besz-v, besz-i). Labels: `artifacts/units/g2090/a/refresh-ea8e33bb2/twins/labels.md`.
+    [Theory]
+    [InlineData("own-i", "func f(w: ref/i32, y: ref/(ref/i32 during w)) -> ref/(ref/i32 during w) during y\n    origin w outlives y\n", "", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/(ref/i32 during w) during y => t")]
+    [InlineData("besz-v", "func f(w: ref/i32, y: ref/(ref/i32 during w), z: ref/(ref/i32 during w)) -> ref/(ref/i32 during w) during y\n    origin w outlives y\n    origin z outlives y\n", "    v = .Some(z)\n", "")]
+    [InlineData("besz-i", "func f(w: ref/i32, y: ref/(ref/i32 during w), z: ref/(ref/i32 during w)) -> ref/(ref/i32 during w) during y\n    origin w outlives y\n", "    v = .Some(z)\n", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/(ref/i32 during w) during y => t")]
+    public void AVarRegionWithOnlyAnOwnBoundIsReadWithoutACandidate(string form, string head, string later, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, OwnLayerCall + head + "    var v: Option<ref/(ref/i32 during w)> = .None\n    let t = or2(y, .Some(v))\n    let e: Option<ref/(ref/i32 during w)> = .None\n    v = e\n" + later + "    let k = func [t] () -> ref/(ref/i32 during w) during y => t\n    return k()\npublic func main() => ()\n", records);
 }
