@@ -21,8 +21,8 @@ public partial class OriginProofScalingTest
         // two bits (x1 a `var`; with a reading-cycle partner; x1 a `let`), the floor whose request is neither exact nor dominated, and the
         // reading-cycle ladder with kept members; and the design's named kinds (RS-3 ruling 14 C4 (a); labels below): a split ring
         // (mid-ring-v), the mixed row's V twin (q14-pos-v) and a call-fixed region beside a case with no value (cf-none-v); and a split ring of
-        // three members (split-ring3-v; PLAN G2208): where s is owner, a0, a1 and a2 are one variable and b another, so the floor that one
-        // of the three fills is the row of each, its entries' order too, whichever is read first.
+        // three members (split-ring3-v; PLAN G2208): where s is owner, a0, a1 and a2 are one variable and b another, parts of the variable
+        // they join where s is ref, so each of the three fills its own floor there, in the order of its own read, whichever is read first.
         public static TheoryData<string> Programs => new()
         {
             "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v", "split-ring3-v",

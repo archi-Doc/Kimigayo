@@ -1714,10 +1714,11 @@ public sealed partial class Binding
     // refuses (ReadsVarPath) reads its published entries alone, none without a value: one with no candidate (SPEC 15.3.6, 15.4.4, 15.6.5;
     // R7-M305, for every reader), or one with no answer yet (RS-4b R3's located Binding-time limit), as RegionValue reads it (R7-M352). The
     // oracle (behind J2's gate, Reads) and PositionValue's parts (ReadPublishedEnd, ReadEntries) read it so. For a row reading its upper
-    // bounds, `mates` gets each other member of its case variable whose own fill at `borrows` is this one (ReadsSetAt; SPEC 15.3.6: one
-    // variable, one candidate). The fill is the read of the first of them, `origin` with them, in Origin order (CompareOrigins), since a set
-    // that is not the whole variable stands in the order of the read that formed it (CaseMembers): so the row, its entries' order too, is the
-    // same whichever member asks. A row reading its lower bounds has no mates: what a region is told to outlive is its own (ToldEnds).
+    // bounds whose case variable at `borrows` is the whole joined variable (its Split present: CaseSet), `mates` gets each other member whose
+    // own fill at `borrows` is this one (ReadsSetAt; SPEC 15.3.6: one variable, one candidate): that set stands in the run's order whichever
+    // member asks, so the row, its entries' order too, is each mate's own. A set that is a part of a split variable stands in the order of
+    // the read that formed it (CaseMembers), and PositionValue reads that order (AboveCases: the first case wins), so each of its members
+    // fills its own row. A row reading its lower bounds has no mates: what a region is told to outlive is its own (ToldEnds).
     private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into, List<BoundOrigin> mates)
     {
         var region = this.Region(origin);
@@ -1752,13 +1753,12 @@ public sealed partial class Binding
             var (variable, sets, least) = (this.regionVariables[origin], this.caseSets.Count, borrows);
             borrows &= this.EveryBorrow(origin.Binder!);
             var set = this.CaseSet(origin, variable, body, borrows);
-            var (lowers, reader) = (this.CaseLowers(set, variable, body), origin);
-            for (var m = set; !lowers && m < this.caseSets.Count && this.caseSets[m].Set == set; m++)
+            var (lowers, whole) = (this.CaseLowers(set, variable, body), this.outlivesVariables[variable].Split.PresentIn(borrows));
+            for (var m = set; !lowers && whole && m < this.caseSets.Count && this.caseSets[m].Set == set; m++)
             {
                 if (this.caseSets[m].Member is var mate && !ReferenceEquals(mate, origin) && this.ReadsSetAt(mate, least, borrows))
                 {
                     mates.Add(mate);
-                    reader = CompareOrigins(mate, reader) < 0 ? mate : reader;
                 }
             }
 
@@ -1788,7 +1788,7 @@ public sealed partial class Binding
             // meet of some of them, a fellow that joined the variable there being the region itself; and a variable with an upper bound present
             // and a covariant or invariant position has both in every larger case too.
             var (start, some) = (into.Count, false);
-            this.UpperEntries(reader, variable, body, borrows, into);
+            this.UpperEntries(origin, variable, body, borrows, into);
             var meet = this.EveryEntry(CollectionsMarshal.AsSpan(into)[start..]);
             for (var i = start; i < into.Count; i++)
             {
