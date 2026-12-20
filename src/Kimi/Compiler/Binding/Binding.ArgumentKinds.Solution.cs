@@ -411,19 +411,18 @@ public sealed partial class Binding
         // which writes it as its evidence candidate met with the call's region (CallRegion). Either way the solution is `(E and region)`,
         // SPEC 15.3.6's candidate with the region for the bounds not known yet, and E is kept in the candidate's openings
         // (OriginInference.Opened), which start empty at its first solve. The same rule opens an Origin parameter or per-call input whose limits only some Semantics
-        // cases require the solve would fold into one value for every case (OriginInference.CaseLimited, collected here first; SPEC
-        // 8.15.2; PLAN G1801 (13)): it names into `waiting` as a position without evidence does. A candidate with neither
-        // (HasWaitingPosition, the rows CollectPositionNames reads; CaseLimited) reads nothing more. The Origin parameters' half runs
+        // cases require the solve would fold into one value for every case (OriginInference.CaseLimited, CollectCaseLimits; SPEC 8.15.2;
+        // PLAN G1801 (13)), unless a position without evidence names it: it names into `waiting` as such a position does. A candidate with
+        // neither (HasWaitingPosition, the rows CollectPositionNames reads; CaseLimited) reads nothing more. The Origin parameters' half runs
         // before the solve (OpenWaited), the Type slots' half after it, over the slots' values once the solve's values replaced their
         // variables (OpenWaitedSlots; G1128 R1.3 (f)): a slot opens only when every binding is covariant (SlotFrame.BindsCovariantly).
         internal readonly void OpenWaited()
         {
-            if (this.OriginInference is { } inference)
-            {
-                this.Binding.CollectCaseLimits(inference);
-            }
-
-            if (this.Waited() is not { } waited)
+            // One waiting set per opening (DECISIONS R7-M328's "Without E"): the positions without evidence name theirs (Waited),
+            // CollectCaseLimits reads it and adds the case-limited variables to it, and the opening rule reads the result.
+            var waited = this.Waited();
+            this.Binding.CollectCaseLimits(this, ref waited);
+            if (waited is not { } names)
             {
                 return;
             }
@@ -437,13 +436,13 @@ public sealed partial class Binding
 
             for (var v = 0; this.OriginInference is { } solve && v < solve.Variables.Count; v++)
             {
-                if (solve.Openable(solve.Variables[v]) && waited.Opens(OriginNameIndex(this.Binder, solve.Variables[v].Origin)))
+                if (solve.Openable(solve.Variables[v]) && names.Opens(OriginNameIndex(this.Binder, solve.Variables[v].Origin)))
                 {
                     solve.OpensRegion.Add(solve.Variables[v].Origin);
                 }
             }
 
-            waited.Return(this.Binding);
+            names.Return(this.Binding);
         }
 
         internal readonly void OpenWaitedSlots()
@@ -466,22 +465,25 @@ public sealed partial class Binding
             waited.Return(this.Binding);
         }
 
-        // J2: the positions CollectPositionNames finds waited, rented for one half of the opening; none without a waiting position or a
-        // case-limited variable.
+        // J2: the names the candidate's positions without evidence give (CollectPositionNames), rented for one half of the opening; none
+        // without a waiting position (HasWaitingPosition).
         internal readonly WaitedNames? Waited()
         {
-            var binding = this.Binding;
-            if (!binding.HasWaitingPosition(this) && this.OriginInference is not { CaseLimited.Count: > 0 })
+            if (!this.Binding.HasWaitingPosition(this))
             {
                 return null;
             }
 
-            var count = CallSlotCount(this.Binder) + this.OriginCount + InputOriginCount(this.Binder);
-            var waiting = binding.RentSlotSet(count);
-            var covariant = binding.RentSlotSet(CallSlotCount(this.Binder));
-            var blocked = binding.RentSlotSet(count);
-            binding.CollectPositionNames(this, ref waiting, ref covariant, ref blocked);
+            var (waiting, covariant, blocked) = this.RentNames();
+            this.Binding.CollectPositionNames(this, ref waiting, ref covariant, ref blocked);
             return new(waiting, covariant, blocked);
+        }
+
+        // J2: an opening's sets over the binder's variables, rented empty (Waited; CollectCaseLimits where no position waits).
+        internal readonly WaitedNames RentNames()
+        {
+            var count = CallSlotCount(this.Binder) + this.OriginCount + InputOriginCount(this.Binder);
+            return new(this.Binding.RentSlotSet(count), this.Binding.RentSlotSet(CallSlotCount(this.Binder)), this.Binding.RentSlotSet(count));
         }
 
         // Each operation's parameter Type with the solution substituted, where it is complete, and the source and adapted Types its fit

@@ -913,22 +913,6 @@ public sealed partial class Binding
     // reads only the meet. The one reading of which bounds the table takes (CaseLowers).
     private static bool ReadsLowerBounds(OriginVariance at, bool bounded) => at == OriginVariance.Contravariant || (at != OriginVariance.Covariant && !bounded);
 
-    // SPEC 15.3.6, 8.15.2 (PLAN G1862): whether an upper bound present in every Semantics case is recorded on `row` (a Parent of Condition None,
-    // BorrowPattern.PresentIn), so that its covariant candidate, the meet of its upper bounds present in a case, exists in every case. The
-    // one test of FixCallRegions; a use reads whether any bound is recorded (HasRecordedBound).
-    private static bool BoundedInEveryCase(LocalRegion row)
-    {
-        for (var i = 0; i < row.Parents.Count; i++)
-        {
-            if (row.Parents[i].Condition.PresentIn(BorrowPattern.None))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // The innermost function whose body holds `node`: a nested function's signature and body are its own, an anonymous function's body alone.
     // Its header and captures are the evaluating body's (Binding.ExecutableBodies.cs), and its written result is a Type of that body (SPEC
     // 15.3.4; PLAN G2309), so a relation over a `let` region named there is judged on its value, as one of a Function Type written there. Which
@@ -4897,18 +4881,17 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8, 10.8.1, 15.3.6, 15.6.4 step 3 (PLAN G1862, G2043; DECISIONS R7-M278, R7-M327): the one point that fixes a formed call's
-    // regions at their call, after which no relation bounds them: those whose call recorded an upper bound on them in every case, and
-    // those it opened for their case limits (CaseLimits). Input: the call, after its last relation (its result premises), and its formed
+    // regions at their call, after which no relation bounds them: those whose call recorded an upper bound on them, in any Semantics case,
+    // and those it opened for their case limits (CaseLimits). Input: the call, after its last relation (its result premises), and its formed
     // Types: the result, the declaring Type (a construction's own slots, ConstructionRegion) and the instantiated inputs. Output: each open
     // region (the family's one key, BoundOrigin.IsOpenStandIn: a call region or a stand-in OpenOrigin mints, an annotated outer region
     // included; FixedAtCall, RegionValue and CandidateEntries read the fixing it writes, not the key) those Types name whose binder is the
-    // call, so bounded (BoundedInEveryCase) or so opened, is FixedBy Call: a later relation over it, or over a meet
+    // call, so bounded or so opened, is FixedBy Call: a later relation over it, or over a meet
     // holding it, is judged against its value (FixedAtCall: RecordLocalRegionBound, RecordRegionBound's Solved), and its value is its 15.3.6
-    // row's candidate over those bounds (RegionValue, CandidateEntries). A region J2 opened beside its evidence candidate E has E as an
+    // row's candidate over those bounds (RegionValue, CandidateEntries), read in each case over the bounds that case has (SPEC 8.15.2). A region J2 opened beside its evidence candidate E has E as an
     // upper bound in every case (RecordOpening) and is fixed here like any other: each relation of its call, its waiting parts' fits
     // included, is formed before this, so its value holds every one (SPEC 15.3.6; PLAN G1921). Must not: fix a region with no bound
-    // recorded at its call (a local region of the body, BU-104), one not opened for its case limits whose recorded upper bounds are all
-    // case-conditional (in a case without one it has no candidate, 15.3.6), another call's region (its binder is that call), an unformed
+    // recorded at its call (a local region of the body, BU-104), another call's region (its binder is that call), an unformed
     // call's, or one its call opened without an evidence candidate (Unevidenced) while a bound recorded on it is not fixed (FixedLimit: a
     // `var`'s region, a free call region or a finite Origin): the class of a region fixed at its call is that of its sources, which reads
     // a `var`'s region as its own bounds and so would ask a use of them where the call typed first asks nothing (r-vars-v). A region a
@@ -5039,7 +5022,7 @@ public sealed partial class Binding
         foreach (var node in this.SummaryOf(type).Nodes)
         {
             if (node.IsOpenStandIn && ReferenceEquals(node.Binder, call) && this.Region(node) is { } row &&
-                (row.FixedBy == RegionFixing.CaseLimits || (row.FixedBy == RegionFixing.None && BoundedInEveryCase(row) &&
+                (row.FixedBy == RegionFixing.CaseLimits || (row.FixedBy == RegionFixing.None && row.Parents.Count != 0 &&
                 (!row.Unevidenced || row.Parents.TrueForAll(bound => this.FixedLimit(bound.Origin))))))
             {
                 this.FixAtCall(node, row, RegionFixing.Call);

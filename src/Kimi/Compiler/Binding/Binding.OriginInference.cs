@@ -12,7 +12,7 @@
 // - Inputs: the callee's or the required signature, the actual Types, the use's premises (ProvesOriginOutlives at the use).
 // - Outputs: the solution (`origins`, `inputs`, a call's slot values, where one held at its own region is the slot variable itself:
 //   SlotValue's fallback), the solve's failure (OriginInference.Failure), at a call's opening its
-//   case-limited variables (OriginInference.CaseLimited, which the opening rule reads through CollectPositionNames), and the
+//   case-limited variables (OriginInference.CaseLimited, which CollectCaseLimits adds to the opening's waiting set), and the
 //   variables whose value is no Semantics case's own, the fold's or the departure's (OriginInference.Folded, which step five's
 //   per-case read reads), and the variables made `static` with the clause that fixed each (OriginInference.Statics, which
 //   RecordOpenings publishes as LocalRegion.StaticClause).
@@ -1445,8 +1445,8 @@ public sealed partial class Binding
     // G1801 (13) (SPEC 8.15.2, 15.6.5; PLAN G834): at a call's opening (SlotSolution.OpenWaited), from the bounds its run collected
     // so far (the arguments', the inputs' premises, the callee's declared relations and its result premises: CollectDeclaredRelations,
     // AddResultBounds), each variable the call may open (OriginInference.Openable) whose fold (Conditional) would make one value of limits
-    // that differ by case: it has a limit in
-    // every case, and a limit only some cases require (CaseLimit) that is not proven there to outlive the meet of its every-case limits
+    // that differ by case: a limit only some cases require (CaseLimit) that is not proven there to outlive the meet of its every-case
+    // limits, if it has any (SPEC 15.3.6: a case without an upper bound reads the bounds it has, the opened region's row; PLAN G1957 C2),
     // that name no variable (a case limit's longer end is the argument's Origin as collected, CollectOriginInference, or, an input
     // premise's, a variable, read through its own limits: Outlives; an every-case limit whose
     // end is a variable expression (LongerVariable; an argument's Origin never is, the callee's own in a recursive call included) and
@@ -1456,7 +1456,7 @@ public sealed partial class Binding
     // opened and J2's waited variables' included (PLAN G1801 (13)). A bound added after the opening in the run is not read: a fitted
     // literal's is an input bound, whose longer end is no variable. Written each run, as the bounds it reads are the run's
     // (BeginOriginInference clears both); an opened variable keeps one spelling across runs through its kept E (OriginInference.Open).
-    // The opening rule reads it (CollectPositionNames).
+    // The opening rule reads it (`waited`).
     // A variable a Constraint of the candidate reads is tested as any other (G944; the owner's O-670 (a)): step five proves the
     // Constraint in each Semantics case at the region's value there (CheckCaseConstraints), never at the spelling `(E and region)`, so
     // O-368 (a)'s reason (a premise names no call region) does not hold for it. The region of an opened
@@ -1466,34 +1466,35 @@ public sealed partial class Binding
     // argument's or an own end's finite Origin, or a free region, keeps the fold (tw-m-fin-v; PLAN G834's oe-fin-call-i). An every-case
     // limit that names a variable is read in the fixpoint, so
     // E may be that variable's value, which this test does not see (tw-m-fin2-i: one more record, counted under Q13; closing it here
-    // would fold tw-r5-r13z, valid).
-    private void CollectCaseLimits(OriginInference inference)
+    // would fold tw-r5-r13z, valid). A variable that a position without evidence names (`waited`, J2's waiting set) is not tested, with or
+    // without an every-case bound (DECISIONS R7-M328's "Without E"): the waiting part's bounds come after the opening, so its bounds are
+    // not complete here; J2's waiting half opens it, and FixCallRegions fixes it after its call's last relation under R7-M328's guard
+    // (r-vars-v, r-free-v). Each case-limited variable is added to `waited` (rented where no position waits), which the opening rule reads.
+    private void CollectCaseLimits(in SlotSolution solution, ref WaitedNames? waited)
     {
         // Invariant: Comparison is unset here (only OpenWaited calls this; only CallableContracts and FunctionTypes set it, on their own states).
-        if (!inference.Conditional || InComparison(inference.Comparison))
+        if (solution.OriginInference is not { Conditional: true } inference || InComparison(inference.Comparison))
         {
             return; // SPEC 15.3.6, 15.3.7: a comparison's candidate is one Origin for every case (O-233 (C)).
         }
 
         foreach (var variable in inference.Variables)
         {
-            if (variable.Polarity != 1 || !inference.Openable(variable))
+            if (variable.Polarity != 1 || !inference.Openable(variable) || waited?.Waiting.Contains(OriginNameIndex(solution.Binder, variable.Origin)) == true)
             {
                 continue;
             }
 
             BoundOrigin? every = null;
-            var bounded = false;
             foreach (var bound in inference.Bounds)
             {
                 if (bound is { Condition.IsNone: true, ShorterVariable: true } && ReferenceEquals(bound.Shorter, variable.Origin))
                 {
-                    bounded = true;
                     every = bound.LongerVariable && inference.NamesVariable(bound.Longer) ? every : every is null ? bound.Longer : this.Meet(every, bound.Longer);
                 }
             }
 
-            for (var i = 0; bounded && i < inference.LimitCount; i++)
+            for (var i = 0; i < inference.LimitCount; i++)
             {
                 if (inference.CaseLimit(i, variable.Origin) is (var longer, var substitute, var condition) && (every is null || !Outlives(longer, substitute, every, condition)))
                 {
@@ -1505,6 +1506,18 @@ public sealed partial class Binding
                     break;
                 }
             }
+        }
+
+        if (inference.CaseLimited.Count > 0)
+        {
+            var names = waited ?? solution.RentNames();
+            var waiting = names.Waiting;
+            foreach (var limited in inference.CaseLimited)
+            {
+                this.AddOriginNames(limited, solution, ref waiting);
+            }
+
+            waited = names with { Waiting = waiting };
         }
 
         // Whether a case limit's longer end as collected (OriginInference.CaseLimit) is proven to outlive `every` in the cases `condition`: a

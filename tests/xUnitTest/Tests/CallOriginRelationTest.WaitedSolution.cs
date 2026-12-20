@@ -544,4 +544,21 @@ public partial class CallOriginRelationTest
         var shown = check.Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error).Select(x => x.Code + "@" + At(source, x.Span)).Order(StringComparer.Ordinal);
         Assert.Equal(records, string.Join("|", shown));
     }
+
+    // SPEC 8.15.2, 15.3.6, 15.6.5 (PLAN G1957 C2): a call variable whose only upper bound is a case limit (z's `m` at `s2/U`, present where s is
+    // ref) opens as the call's region, fixed at its call with that bound recorded under its case, and is read in each case: where s is owner
+    // t's region has no upper bound, and in the Closure that carries it it is a fixed Origin with no premise, so `n outlives t` is Unknown
+    // (decl-i, its `var` twin ob-i, and decl-o-i where no case has the slot). Before, the fold took the limit itself for every case. Valid
+    // twins: the fit in t's own body (decl-own-v), a binder with the slot in every case (decl-ref-v), `static` (decl-static-v), and a
+    // Constraint read at the result (idown-v).
+    [Theory]
+    [InlineData("decl-i", "func g5c<s2/U>(y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(z: s/i32 during m, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    let t = g5c<s/i32>(z@move)\n    let d = func [t] (v: ref/i32 during n) -> i32\n        let u: ref/i32 during t = v\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during t = v")]
+    [InlineData("ob-i", "func g5c<s2/U>(y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(z: s/i32 during m, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    var t = g5c<s/i32>(z@move)\n    let d = func [t] (v: ref/i32 during n) -> i32\n        let u: ref/i32 during t = v\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during t = v")]
+    [InlineData("decl-o-i", "func g5c<s2/U>(y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(z: s/i32 during m, n: ref/i32) -> i32\n    s is owner\n    origin n outlives m\n    let t = g5c<s/i32>(z@move)\n    let d = func [t] (v: ref/i32 during n) -> i32\n        let u: ref/i32 during t = v\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during t = v")]
+    [InlineData("decl-own-v", "func g5c<s2/U>(y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(z: s/i32 during m, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    let t = g5c<s/i32>(z@move)\n    let u: ref/i32 during t = n\n    return 0\n", "")]
+    [InlineData("decl-ref-v", "func g5c<s2/U>(y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(z: s/i32 during m, n: ref/i32) -> i32\n    s is ref\n    origin n outlives m\n    let t = g5c<s/i32>(z@move)\n    let d = func [t] (v: ref/i32 during n) -> i32\n        let u: ref/i32 during t = v\n        return 0\n    return 0\n", "")]
+    [InlineData("decl-static-v", "func g5c<s2/U>(y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(z: s/i32 during m) -> i32\n    s is owner or ref\n    let t = g5c<s/i32>(z@move)\n    let d = func [t] (v: ref/i32 during static) -> i32\n        let u: ref/i32 during t = v\n        return 0\n    return 0\n", "")]
+    [InlineData("idown-v", "func idp<s2/U>(a: s2/U during q) -> s2/U during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc own<A>(x: A) -> i32\n    A is Owned\n    return 0\nfunc k<s/T>(z: s/i32 during static) -> i32\n    s is owner or ref\n    let t = idp<s/i32>(z@move)\n    return own(t@move)\n", "")]
+    public void AVariableBoundOnlyInSomeCasesOpens(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 }
