@@ -24,7 +24,8 @@ public partial class ClosureResultOriginTest
     // (lower, lower-cov) and is none alone (no-source). An argument is a source of what it comes out as: where it comes in at c.s, whose one
     // bound is a lower one, the result holds c.s's Origin through a region of any kind (arg-var, arg-alone, arg-through, arg-call, arg-raw,
     // arg-meet), also where a local Closure's Type names c.s (arg-local) and where the result's own candidate leaves the bound out
-    // (left-out), which at an invariant slot is the limit (left-out-inv). With no argument there c.s gives nothing (no-arg).
+    // (left-out), which at an invariant slot is the limit (left-out-inv). A `let` region with no source and no lower bound at an invariant slot
+    // is one per-call Origin, whatever c.s above it is in a case (15.8.2; the owner's O-1024 (B)): valid with or without the clause (no-arg).
     [Theory]
     [InlineData("var", "        var tt: Option<D{t}> = .None\n        let e2: Option<s/(ref/i32 during b) during t.s> = .None\n        let e9: Option<ref/(ref/i32 during t.s) during o> = .None\n        return func [e9@move] (z: ref/i32 during t.s) -> ref/i32 during o => z\n", "return g(b)", "Unsupported_Kd: var tt: Option<D{t}> = .None", "origin b outlives o", "Unsupported_Kd: var tt: Option<D{t}> = .None")]
     [InlineData("let", "        let tt: Option<D{t}> = .None\n        let e2: Option<s/(ref/i32 during b) during t.s> = .None\n        let e9: Option<ref/(ref/i32 during t.s) during o> = .None\n        return func [e9@move] (z: ref/i32 during t.s) -> ref/i32 during o => z\n", "return g(b)", "Unsupported_Kd: let tt: Option<D{t}> = .None", "origin b outlives o", "Unsupported_Kd: let tt: Option<D{t}> = .None")]
