@@ -699,7 +699,9 @@ public sealed partial class Binding
             return value;
         }
 
-        // Whether some admitted case that has the position, one above a weakest case of Read's range from `start`, gives it a value.
+        // Whether some admitted case that has the position, one above a weakest case of Read's range from `start`, gives it a value. A read that
+        // sets limitedRead found one there (ValueAt: a value in the request's least case with no end the position can name), so it counts: the
+        // position Differs, the located limit, never "a value in no case" (SPEC 23: a valid form the rule cannot decide is Unsupported_Kd).
         bool Valued(int start)
         {
             var (pattern, mask) = (BorrowPattern.None, this.EveryBorrow(Binder()));
@@ -712,7 +714,7 @@ public sealed partial class Binding
             {
                 for (var i = start; i < this.positionCases.Count; i++)
                 {
-                    if (this.positionCases[i].Case.PresentIn(pattern) && ValueIn(CaseSet(pattern, BorrowPattern.All)) is not null)
+                    if (this.positionCases[i].Case.PresentIn(pattern) && (ValueIn(CaseSet(pattern, BorrowPattern.All)) is not null || this.limitedRead is not null))
                     {
                         return true;
                     }
