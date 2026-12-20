@@ -556,17 +556,20 @@ public sealed partial class Binding
             return true;
         }
 
-        // Each node from `from` on that is a region the body carries in some case (CarriedIn) or a call's region of this body fixed at its call
-        // (OwnFixed) is equated (EquateWork): it gets its value edges under each closed condition over whose case set every case carries it
-        // (SPEC 15.3.6's candidate; the header's R5 reading: ValueEdge), and so does each such region, or region fixed at its call (R7-M357),
-        // that its value names there (O-466 (b); Walk), whether the graph named it before or not. Each region once per Open.
+        // Each node from `from` on that is a region the body carries in some case (CarriedIn) or a region fixed at its call (FixedAtCall) is
+        // equated (EquateWork): it gets its value edges under each closed condition over whose case set every case carries it (SPEC 15.3.6's
+        // candidate; the header's R5 reading: ValueEdge), and so does each such region, or region fixed at its call (R7-M357), that its value
+        // names there (O-466 (b); Walk), whether the graph named it before or not. Each region once per Open. An enclosing body's region fixed
+        // at its call enters the graph only as a value that a region names: by the walk, or at the node of a region of that body that is
+        // that value in every case (EqualRaw; SPEC 15.6.5: "a region fixed by a call is read as the value the call fixed"), so it is read in
+        // turn at its shorter end alone (ValueEdge; R7-M357).
         private void Equate(int from)
         {
             var closure = this.environment!.Closure;
             this.equating.Clear();
             for (var node = from; node < closure.NodeCount; node++)
             {
-                if (closure.Origin(node) is { } origin && (binding.CarriedIn(origin, this.carrier, out _) != 0 || this.OwnFixed(origin)))
+                if (closure.Origin(node) is { } origin && (binding.CarriedIn(origin, this.carrier, out _) != 0 || binding.FixedAtCall(origin)))
                 {
                     this.equating.Add(origin);
                 }
