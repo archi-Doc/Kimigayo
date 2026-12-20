@@ -14,6 +14,9 @@ public partial class OriginPremiseCatalogTest
 
     private const string MergedEnd = "            return 0\n    return 0\n";
 
+    // RS-4b c3a's con-q-v frame (U/rs-4b/c3/p/con-q-v): a Callable holder C and a holder E, each with one Origin slot.
+    private const string ConFrame = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nstruct E {s}\n    public let v: ref/i32 during s\n    public let call: (ref/i32 during s) -> i32\n    public init(v: ref/i32 during s, call: (ref/i32 during s) -> i32)\n        self.v = v\n        self.call = call@move\n";
+
     // PLAN G922 U2's Copy struct with one Origin slot, which a projection `a.source` selects.
     private const string View = "struct View {source}\n    Self is Copy\n    public let data: ref/i64 during source\n    public init(data: ref/i64 during source) => self.data = data\n";
 
@@ -207,6 +210,17 @@ public partial class OriginPremiseCatalogTest
         { "tlbn", "func throughLocalBorrow() -> i32\n    let one: i32 = 1\n    let b = one@ref\n    func g(x: ref/i32) -> ref/i32 during b => x\n    return 0\n", "UnprovenOriginRelation_Kd@4:47" },
         { "ynob", Holder + "func k(a1: ref/i32 during n, o1: ref/i32 during o) -> i32\n    var v = a1\n    let b: (Option<Holder{y}>, Option<ref/(ref/i32 during o) during y.a>) = (.Some(Holder.init(v)), .None)\n    func g(x: ref/i32 during o) -> ref/i32 during y.a => x\n    return 0\n", string.Empty },
         { "ybind", Holder + "func k<s/T>(a1: ref/i32 during n, o1: ref/i32 during o) -> i32\n    s is owner or ref\n    var v = a1\n    let b: (Option<Holder{y}>, Option<s/(ref/i32 during o) during y.a>) = (.Some(Holder.init(v)), .None)\n    func g(x: ref/i32 during o) -> ref/i32 during y.a => x\n    return 0\n", "UnprovenOriginRelation_Kd@8:58" },
+        // The same reading where a pair binder in scope names none of the region's Origins (SPEC 15.6.5 with 8.15.2; the Middle's B3, board 12-20
+        // 11:48): the entry is one value in every case, so viaLet holds in a generic body (gvl, gvln; refused before B3), and so does RS-4b c3a's
+        // con-q-v there, whose solve asks f's body (gcon, gloopcon, g2con with the binder of another parameter, gconqq through `let q = q0`; g0con
+        // with no pair binder: U/rs-4b/c3/a/review-m).
+        { "gvl", "func viaLet<s/T>(p: ref/i32, v: ref/T) -> i32\n    s is owner or ref\n    let b = p\n    let g = func [] (x: ref/i32 during b) -> ref/i32 during p => x\n    return g(p)@follow\n", string.Empty },
+        { "gvln", "func viaLet<s/T>(p: ref/i32, v: ref/T) -> i32\n    s is owner or ref\n    let b = p\n    func g(x: ref/i32 during b) -> ref/i32 during p => x\n    return g(p)@follow\n", string.Empty },
+        { "gcon", ConFrame + "func k<s/T>(a: ref/i32, t: ref/i32, v: ref/T) -> i32\n    s is owner or ref\n    origin a outlives t\n    let q = a\n    let f = func [] (z: ref/(ref/i32 during q))\n        var h: Option<C{x}> = .None\n            origin x.s outlives q\n            origin x.s outlives z\n        return h@move\n    let p = a\n    let g: Option<C> = f(p@ref)\n    match g@ref\n        .Some(let c) => return (c@follow.call)(a)\n        .None => return 0\n", string.Empty },
+        { "gloopcon", ConFrame + "func k<s/T>(a: ref/i32, t: ref/i32, v: ref/T) -> i32\n    s is owner or ref\n    origin a outlives t\n    let q = a\n    var n: i32 = 0\n    while n < 2\n        let f = func [] (z: ref/(ref/i32 during q))\n            var h: Option<C{x}> = .None\n                origin x.s outlives q\n                origin x.s outlives z\n            return h@move\n        let p = a\n        let g: Option<C> = f(p@ref)\n        match g@ref\n            .Some(let c) => n = n + (c@follow.call)(a)\n            .None => n = n + 1\n    return n\n", string.Empty },
+        { "g2con", ConFrame + "func k<u/U>(a: ref/i32, t: ref/i32, v: U) -> i32\n    u is owner or ref\n    origin a outlives t\n    let q = a\n    let f = func [] (z: ref/(ref/i32 during q))\n        var h: Option<C{x}> = .None\n            origin x.s outlives q\n            origin x.s outlives z\n        return h@move\n    let p = a\n    let g: Option<C> = f(p@ref)\n    match g@ref\n        .Some(let c) => return (c@follow.call)(a)\n        .None => return 0\n", string.Empty },
+        { "gconqq", ConFrame + "func k<s/T>(a: ref/i32, t: ref/i32, v: ref/T) -> i32\n    s is owner or ref\n    origin a outlives t\n    let q0 = a\n    let q = q0\n    let f = func [] (z: ref/(ref/i32 during q))\n        var h: Option<C{x}> = .None\n            origin x.s outlives q\n            origin x.s outlives z\n        return h@move\n    let p = a\n    let g: Option<C> = f(p@ref)\n    match g@ref\n        .Some(let c) => return (c@follow.call)(a)\n        .None => return 0\n", string.Empty },
+        { "g0con", ConFrame + "func k<T>(a: ref/i32, t: ref/i32, v: ref/T) -> i32\n    origin a outlives t\n    let q = a\n    let f = func [] (z: ref/(ref/i32 during q))\n        var h: Option<C{x}> = .None\n            origin x.s outlives q\n            origin x.s outlives z\n        return h@move\n    let p = a\n    let g: Option<C> = f(p@ref)\n    match g@ref\n        .Some(let c) => return (c@follow.call)(a)\n        .None => return 0\n", string.Empty },
     };
 
     // SPEC 15.3.7, 15.3.6, 15.6.5 under the owner's O-363 (a), O-375 (a)(a) (PLAN G492-a (ii) with (iii)): a Callable comparison in a `let`
