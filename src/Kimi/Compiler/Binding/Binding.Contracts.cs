@@ -667,11 +667,12 @@ public sealed partial class Binding
         }
     }
 
-    private void ValidateContractDeclarations()
+    // The declarations of the ranks lowest to highest (InRanks).
+    private void ValidateContractDeclarations(int lowest, int highest)
     {
         for (var n = 0; n < this.nodes.Count; n++)
         {
-            if (this.nodes[n] is not (FunctionKoto or DeclarationContainerKoto))
+            if (this.nodes[n] is not (FunctionKoto or DeclarationContainerKoto) || !InRanks(HirTables.Symbol(this.nodes[n]), lowest, highest))
             {
                 continue;
             }

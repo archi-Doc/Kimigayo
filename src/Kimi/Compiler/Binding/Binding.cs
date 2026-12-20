@@ -273,6 +273,11 @@ public sealed partial class Binding
         _ => DeclarationRank,
     };
 
+    // A declaration step's walk over the ranks lowest to highest (BindDeclarations): a declaration's rank is its HeaderRank, a node with no
+    // symbol's is DeclarationRank.
+    private static bool InRanks(BindingSymbol? symbol, int lowest, int highest)
+        => (symbol is null ? DeclarationRank : HeaderRank(symbol)) is var rank && rank >= lowest && rank <= highest;
+
     // Declarations, Constraints, Contracts, headers, storage and signatures, before any body is bound. False: run them again (VerifyEarlyReads).
     private bool BindDeclarations(BindingMode mode)
     {
@@ -324,20 +329,20 @@ public sealed partial class Binding
         this.BindBodyFunctionConstraints(BodyRank);
         this.BindLaterHeaders(BodyRank);
         this.laterHeaders.Clear();
-        this.StateDomains(); // SPEC 8.5.4 (PLAN G2498): before any comparison, inheritance or body reads a signature's relations.
+        this.StateDomains(DeclarationRank, BodyRank); // SPEC 8.5.4 (PLAN G2498): before any comparison, inheritance or body reads a signature's relations.
         this.ValidateInlineLayouts();
         this.ValidateLibraryImports(); // Reads the C-layout fact and the prepared storage (SPEC 22.6).
-        this.ValidateSignatures();
+        this.ValidateSignatures(DeclarationRank, BodyRank);
         this.PrepareVirtualOverrides();
-        this.ValidateContractDeclarations();
+        this.ValidateContractDeclarations(DeclarationRank, BodyRank);
         this.PrepareEffectBounds();
         this.capabilitiesReady = true;
         this.ValidateConformances(mode, false);
         this.VerifyEarlyProjections(); // The proofs answer from here on (contractHeadersReady).
         this.SettleVirtualOverridePremises(); // R7-C2c2 c2-4: a refuted inherited condition fails the override (SPEC 6.4.3).
-        this.SettlePremiseFailures(mode);
-        this.PrepareSpecializations();
-        this.RecordDuplicateGroups(); // After PrepareSpecializations, the pass's last pairwise duplicate check (Index declared every scope).
+        this.SettlePremiseFailures(mode, DeclarationRank, BodyRank);
+        this.PrepareSpecializations(DeclarationRank, BodyRank);
+        this.RecordDuplicateGroups(DeclarationRank, BodyRank); // After PrepareSpecializations, the pass's last pairwise duplicate check (Index declared every scope).
         this.CompleteImplicitConstructors();
         this.PublishConformanceConditions(); // SPEC 8.6.1: over formed bindings and premises, before any body's use (PLAN G2242).
         this.MakeLibraryAccessorFunctions(); // The library's facts a program may demand, complete before any body (PLAN G949 S1-e).
