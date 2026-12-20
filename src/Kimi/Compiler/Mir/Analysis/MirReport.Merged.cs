@@ -131,7 +131,14 @@ internal sealed partial class MirReport
             // SPEC 23.1.2: the relations of one use in different cases are one problem; two in one case are two.
             var held = this.uses.TryGetValue(key, out var known);
             (slot, exists) = !exists && held && (known.Views & problem.Views) == 0 ? (known.Merged, true) : (slot, exists);
-            this.uses[key] = !held ? (exists ? slot : this.merged.Count, problem.Views) : known.Merged == slot && exists ? (slot, known.Views | problem.Views) : known;
+            if (!held)
+            {
+                this.uses[key] = (exists ? slot : this.merged.Count, problem.Views);
+            }
+            else if (known.Merged == slot && exists)
+            {
+                this.uses[key] = (slot, known.Views | problem.Views);
+            }
         }
 
         if (!exists)

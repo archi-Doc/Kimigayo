@@ -91,7 +91,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var bound = declaration.Forming.Replacements.ContainsKey(pending);
+            var bound = declaration.Forming.Replacements.TryGetValue(pending, out var met);
             // The Origin is a region of the local, never the one Origin its bounds meet in, where a bound stands in some cases alone, and where
             // the local is a `var`, whose region later uses bound too (SPEC 15.3.6, 15.6.5: "a slot of an unannotated `var` local's Type").
             var some = (this.Region(pending) is { Parents: var parents } && parents.Exists(static x => !x.Condition.IsNone)) ||
@@ -105,7 +105,7 @@ public sealed partial class Binding
                     {
                         if (bound)
                         {
-                            this.RecordBound(declaration.Forming.Replacements[pending], pending, local, BorrowPattern.None, pending.Body, false);
+                            this.RecordBound(met!, pending, local, BorrowPattern.None, pending.Body, false);
                         }
 
                         cased.Add((pending, region)); // an annotation's slot: InferLocalOrigins takes the region, FixDeclaredRegions closes it
@@ -260,17 +260,18 @@ public sealed partial class Binding
                 declaration ??= this.OriginDeclarationFor(owner);
                 if (!declaration.Forming.Replacements.TryGetValue(pending, out var previous) || !IsLocalRegion(previous))
                 {
-                    if (actual is not null && this.initializerOrigins.TryGetValue(owner, out var initializer) && initializer.Forming.Replacements.GetValueOrDefault(pending) is { } taken && SlotRegion(taken) && ReferenceEquals(taken.Binder, owner))
+                    // The initializer's region of the same Origin, where it made one of this local (ResolveInitializerOrigins), is taken whole: its
+                    // declaration is completed by now, so its resolution is read as any reader's (Substitution).
+                    var taken = actual is not null && this.initializerOrigins.TryGetValue(owner, out var initializer) &&
+                        initializer.Substitution(pending) is { } made && SlotRegion(made) && ReferenceEquals(made.Binder, owner) ? made : null;
+                    declaration.Forming.Replacements[pending] = taken ?? (actual is null ? this.OriginAtom(owner, OriginKind.Unbound, slot--)
+                        : this.LocalRegionSlot(owner, slot--, this.RowOf(declared, pending)));
+                    if (taken is not null)
                     {
-                        declaration.Forming.Replacements[pending] = taken;
                         this.JoinRow(taken, this.RowOf(declared, pending));
                         this.HandOmittedBounds(declaration, pending, taken, true);
-                        this.originStateVersion++;
-                        return;
                     }
 
-                    declaration.Forming.Replacements[pending] = actual is null ? this.OriginAtom(owner, OriginKind.Unbound, slot--)
-                        : this.LocalRegionSlot(owner, slot--, this.RowOf(declared, pending));
                     this.originStateVersion++;
                 }
             }

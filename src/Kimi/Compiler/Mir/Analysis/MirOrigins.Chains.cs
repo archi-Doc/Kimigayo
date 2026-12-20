@@ -93,7 +93,8 @@ internal sealed partial class MirOrigins
 
             var row = rows[r];
             var judge = new ChainJudge(this, row.Site, r);
-            var (longer, shorter) = (Read(row.Longer, row.Site, known.Borrows), Read(row.Shorter, row.Site, known.Borrows));
+            var longer = Read(row.Longer, row.Site, known.Borrows);
+            var shorter = Read(row.Shorter, row.Site, known.Borrows);
             if (longer == shorter)
             {
                 continue; // the case reads one Origin at both ends, as a value's row to its own region
