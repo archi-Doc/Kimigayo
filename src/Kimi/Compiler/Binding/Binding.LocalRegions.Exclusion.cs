@@ -191,8 +191,8 @@ public sealed partial class Binding
             ((declaration is null ? former.Span.Start < part.Span.End : declaration.Span.Start < part.Span.Start) && this.ReachesNothing(bound, body));
     }
 
-    // SPEC 15.3.6: whether `bound`, one recorded on `region`, takes part in the region's candidate, the region alone its variable: the outlives
-    // cycles' `always` (VisitOutlives), as a bound that takes no part bounds the variable in no case. It asks TakesNoPart per atom, for the
+    // SPEC 15.3.6: whether `bound`, one recorded on `region`, takes part in the region's candidate, the region alone its variable: one condition of the
+    // outlives cycles' `always` (VisitOutlives), as a bound that takes no part bounds the variable in no case. It asks TakesNoPart per atom, for the
     // region alone, during an open cycle visit, where CaseTaking asks of whole bounds, that other a case variable in each case; where the two
     // differ, a bound read as taking part only withholds `always`'s lower bounds: a valid program lost at worst.
     private bool TakesPart(BoundOrigin region, BoundOrigin bound)

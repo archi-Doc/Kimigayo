@@ -2886,7 +2886,9 @@ public sealed partial class Binding
     // cycle of `root`, Tarjan's strongly connected sets over the upper bounds BoundAtoms reads, whose nodes are the regions ReadThrough
     // admits and `root`. An edge to an admitted atom not yet visited visits it; one to an open atom (on outlivesStack, so in the visit's
     // set) lowers the low link; any other atom (a fixed Origin, a region not admitted, a closed variable) marks the visit Bounded, but an
-    // own relation's, which is an edge alone (OwnEdge). Each set closes at its root as one variable (OutlivesVariable, created fixed),
+    // own relation's, which is an edge alone (OwnEdge); and Always, where it is present in every case and takes part (TakesPart) and the region has
+    // a candidate by its upper bounds (HasUpperCandidate, as CaseAtoms asks): a bound that is present gives none by itself (SPEC 15.3.6: "uses its
+    // upper bounds for the covariant candidate, else its lower bounds"). Each set closes at its root as one variable (OutlivesVariable, created fixed),
     // its members in stack order. A root that has a variable already, a kept one (outlivesKept) included, is not visited again. A run
     // starts with an empty stack: a visit reads no candidate (BoundAtoms), so no run nests in it.
     private void OutlivesCycles(BoundOrigin root, Koto? body)
@@ -2929,7 +2931,7 @@ public sealed partial class Binding
 
             if (!atoms[i].Own)
             {
-                (bounded, always) = (true, always || (atoms[i].Condition.IsNone && this.TakesPart(region, atom)));
+                (bounded, always) = (true, always || (atoms[i].Condition.IsNone && this.TakesPart(region, atom) && this.HasUpperCandidate(region, BorrowPattern.None)));
             }
         }
 
@@ -2954,7 +2956,7 @@ public sealed partial class Binding
         if (split.IsNone)
         {
             // One variable in every case, so its joined positions decide: each polarity alone in some case reads its own bounds, and both, or
-            // none, the upper ones exactly where one is present (ReadsLowerBounds).
+            // none, the upper ones exactly where they give a candidate (ReadsLowerBounds; CaseLowers in each case, Always in every one).
             var (up, down) = (row.Covariant, row.Contravariant);
             var both = (up != default && down != default) || row == default;
             uppers = (!down.Zero && (up.Zero || !up.Binders.Less(down.Binders).IsNone)) || (both && bounded);
