@@ -114,13 +114,13 @@ public sealed partial class Binding
     }
 
     // The conditions of the conformances that prove `clauses`, a callee's own, at the use's substitution.
-    private void OweEvidence(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BoundType? self, BindingScope scope, Koto use)
+    private void OweEvidence(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, Koto use)
     {
         for (var i = 0; this.publishesConditions && i < clauses.Count; i++)
         {
             if (clauses[i] is IsKoto clause && HirTables.Constraint(clause) is { } constraint)
             {
-                this.OweEvidence(this.ContractConstraint(this.SubstituteConstraint(constraint, substitution), scope, self), scope, use);
+                this.OweEvidence(this.ContractConstraint(this.SubstituteConstraint(constraint, substitution), scope, null), scope, use);
             }
         }
     }

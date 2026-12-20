@@ -87,10 +87,9 @@ public sealed partial class Binding
         }
 
         // The Type of a parameter as this candidate reads it: the declaring occurrence's Origins substituted (its Type arguments are the
-        // frame's fixed slots) and Self replaced, in the callee's terms (`normalize: false`): the caller's terms are reached only after
-        // the one pass (Type, FrameType; selfcall SF-18).
-        internal readonly BoundType Pattern(BoundType pattern)
-            => this.Binding.ContractType(this.Binding.CallMemberPattern(pattern, this.DeclaringType), this.Scope, this.Self, normalize: false);
+        // frame's fixed slots, a requirement's Self its Self column, PLAN G2798), in the callee's terms: the caller's terms are reached only
+        // after the one pass (Type, FrameType; selfcall SF-18).
+        internal readonly BoundType Pattern(BoundType pattern) => this.Binding.CallMemberPattern(pattern, this.DeclaringType);
 
         // SPEC 10.8: one argument part's evidence for the slots of the pattern at its position (Pattern), in the early or the late pass.
         internal bool InferArgument(BoundType pattern, in ArgumentPart part, bool late)

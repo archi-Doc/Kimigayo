@@ -325,8 +325,8 @@ public sealed partial class Binding
             (type, solution.SlotOwner, frame, solution.Scope, solution.Self, solution.DeclaringType, part, actual),
             static (binding, check) =>
                 binding.Substitute(
-                    binding.ContractType(binding.CallMemberPattern(check.type, check.DeclaringType), check.Scope, check.Self, normalize: false),
-                    SubstitutionOf(check.SlotOwner, check.DeclaringType, check.frame.Types, check.frame.Lengths)) is { } formed &&
+                    binding.CallMemberPattern(check.type, check.DeclaringType),
+                    SubstitutionOf(check.SlotOwner, check.DeclaringType, check.frame.Types, check.frame.Lengths) with { Self = check.Self }) is { } formed &&
                 !binding.AdaptsAtLayer(check.part, check.actual, formed, check.Scope, check.DeclaringType));
     }
 
@@ -395,8 +395,7 @@ public sealed partial class Binding
 
         // Result expectations use the selected receiver's container Origins, just like inputs.
         // An abstract container binder must not become a rigid call-site lifetime constraint.
-        var self = solution.Self;
-        returnPattern = this.CallMemberPattern(self is null ? returnPattern : this.ContractType(returnPattern, solution.Scope, self, normalize: false), declaringType);
+        returnPattern = this.CallMemberPattern(returnPattern, declaringType);
 
         // SPEC 10.8 (two phases): a structured application in the result is formed after the result's own exact sources, so a pattern
         // that held an open application is inferred again while a pass fixed something, whatever the order its parts are written in.
@@ -481,7 +480,6 @@ public sealed partial class Binding
         var scope = solution.Scope;
         var frame = solution.Frame;
         var generic = solution.Generic;
-        var self = solution.Self;
         var mapping = solution.Mapping;
         var origins = solution.Origins;
         var inputs = solution.Inputs;
@@ -987,7 +985,7 @@ public sealed partial class Binding
             row.ConstraintFailure = proof == ConstraintProof.Unknown && failure is { } clause ? clause with { Proof = proof } : null;
 
             if (waitingCallables && proof == ConstraintProof.Unknown &&
-                this.ResolvedClauseUnknown(function.TypeConstraints, solution.Substitution(frame.Types[..CallSlotCount(function)]), scope, self, call))
+                this.ResolvedClauseUnknown(function.TypeConstraints, solution.Substitution(frame.Types[..CallSlotCount(function)]), scope, call))
             {
                 // SPEC 10.5, 8.3: a Constraint that no waiting argument leaves open, such as a Callable clause on an F that an independent
                 // argument binds, waits on nothing; Unknown proves neither applicability nor negation, so another candidate is never

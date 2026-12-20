@@ -184,11 +184,6 @@ public sealed partial class Binding
         BoundType? declaringType = null,
         ReadOnlySpan<BoundLength?> lengths = default)
     {
-        if (self is not null)
-        {
-            type = this.ContractType(type, scope, self, normalize: false); // Self alone: the caller's terms come after the one pass.
-        }
-
         for (var i = 0; i < InputCount(binder) && i < inputs.Length; i++)
         {
             if (InputType(binder, i) is { } inputType && HirTables.TypeOf(inputType)?.Origin is { BorrowCondition: { } selector } &&
@@ -199,11 +194,12 @@ public sealed partial class Binding
             }
         }
 
-        // PLAN G457, G707: the call's substitution in one pass over the callee's and its declaring Type's slots, so a Type argument naming
-        // either's own slot or Origin (a call in its own body, a call from another member) keeps the caller's; then normalized in the
+        // PLAN G457, G707, G2798: the call's substitution in one pass over the callee's and its declaring Type's slots and a requirement's
+        // conforming Self, so a Type argument naming either's own slot or Origin (a call in its own body, a call from another member) keeps
+        // the caller's, and so does Self's image (the caller's Type, never read through a slot of the callee); then normalized in the
         // caller's terms, never before (selfcall SF-18: a candidate's Types reach the caller's terms only as images of the one pass).
-        var result = this.Substitute(type, SubstitutionOf(binder, declaringType, arguments, lengths, origins, inputs));
-        return result is null ? null : this.ContractType(result, scope, self);
+        var result = this.Substitute(type, SubstitutionOf(binder, declaringType, arguments, lengths, origins, inputs) with { Self = self });
+        return result is null ? null : this.ContractType(result, scope);
     }
 
     // Rents a group from the pass-local pool: the first lookup of a member access in a pass takes the next one, each later lookup of it
