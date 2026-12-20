@@ -17,6 +17,13 @@ public sealed partial class Binding
     private bool conformancesDecided;
     private bool bindingConstraintTypes;
 
+    // SPEC 8.3.3 Finality, 11.6 (PLAN G2588, G381, G552): whether the forming body binds before the proof gate opens (contractHeadersReady),
+    // where the gate's Unknown is no proof's: only an inferred stored Property's initializer (InferredRank), whose Type storage and the
+    // conformances read. A reader that would defer or record on that Unknown records one located Unsupported_Kd instead, final, so no
+    // later binding meets it: the Unproven selection, the waiting re-trial's Pending (CheckDefaulted) and the final unproven
+    // requirement (RequireConstraint). An Unknown applicability left to Check records nothing. Removal: R7-D2 d3 (a gate read by demand).
+    private bool EarlyInferredBody => !this.contractHeadersReady && this.formingBody.IsBody;
+
     /// <summary>Gets legacy unconditional definition metadata. Use ResolveConformance for use-site evidence.</summary>
     /// <param name="type">The nominal or constructed conforming Type.</param>
     /// <param name="contract">The required Contract identity.</param>

@@ -377,6 +377,9 @@ public class UseLookupTest
     // nested Type, a nested enum, two conditions, a requirement's result; inh2, inh3, an inherited conditional one; a member of the
     // conditional block, whose condition is its premise (SPEC 7.5, 8.8.1), and an opening alias's target). Each such row was accepted or
     // reported Unsupported_Kd (PLAN G728); a refuted condition stays no evidence, and a later Bind reports the same records.
+    // PLAN G2588: a document-local function's header and Constraints bind after the proofs answer, so its judgment is timely: a clause
+    // naming the Type both ways fails, and the function keeps its premise's InvalidConstraint_Kd, as for any failed clause Type; a header
+    // Type failed at its generic head and bound again keeps the head's record (a root and a nested function's `S<Q>.Item<i32>`).
     [Theory]
     [InlineData(BothWays + "func g(x: S.Item) -> i32 => 0", "AmbiguousBinding_Kd S.Item")]
     [InlineData(BothWays + "func g() -> i32\n    let x = S.Item.init()\n    return 0", "AmbiguousBinding_Kd S.Item")]
@@ -443,14 +446,14 @@ public class UseLookupTest
             "struct S\n    Self is C<i32>\n    associate C<i32>.Item is P\n    associate C<i32>.Elem is P\n" +
             "    public struct Item\n        public init() => ()\nfunc f<U>(u: U) -> i32\n    U is D<S.Item>\n" +
             "    return 0",
-        "AmbiguousBinding_Kd S.Item")]
+        "AmbiguousBinding_Kd S.Item|InvalidConstraint_Kd func f<U>(u: U) -> i32\n    U is D<S.Item>\n    return 0")]
     [InlineData(
         "contract C<T>\n    associate Item\ncontract D<T>\nstruct P\n    public init() => ()\n" +
             "    public struct Inner\n        public init() => ()\nstruct S\n    Self is C<i32>\n" +
             "    associate C<i32>.Item is P\n    public struct Item\n        public init() => ()\n" +
             "        public struct Inner\n            public init() => ()\nstruct T\n    Self is D<S.Item.Inner>\n" +
             "func f<U>(u: U) -> i32\n    U is D<S.Item.Inner>\n    return 0",
-        "AmbiguousBinding_Kd S.Item|AmbiguousBinding_Kd S.Item")]
+        "AmbiguousBinding_Kd S.Item|AmbiguousBinding_Kd S.Item|InvalidConstraint_Kd func f<U>(u: U) -> i32\n    U is D<S.Item.Inner>\n    return 0")]
     [InlineData(
         "contract C\n    associate Item\nopen struct P\n    public init() => ()\nstruct S\n    Self is C\n" +
             "    associate C.Item is P\n    public open struct Item\n        public init() => ()\nstruct T : S.Item\n" +
@@ -488,6 +491,7 @@ public class UseLookupTest
     [InlineData(Conditional + "struct Q\n    public init() => ()\ncontract K<X>\nstruct H\n    Self is K<::S<Q>.Item>", "")]
     [InlineData(ConditionalGeneric + "struct Q\n    Self is D\nfunc g(x: S<Q>.Item<i32>) -> i32\n    return 0", "AmbiguousBinding_Kd S<Q>.Item")]
     [InlineData(ConditionalGeneric + "struct Q\n    public init() => ()\nfunc g(x: S<Q>.Item<i32>) -> i32\n    return 0", "")]
+    [InlineData(ConditionalGeneric + "struct Q\n    Self is D\nfunc g() -> i32\n    func h(x: S<Q>.Item<i32>) -> i32\n        return 0\n    return 0", "AmbiguousBinding_Kd S<Q>.Item")]
     [InlineData(ConditionalGeneric + "struct Q\n    Self is D\nfunc g() -> i32\n    let v: Option<S<Q>.Item<i32>> = .None\n    return 0", "AmbiguousBinding_Kd S<Q>.Item")]
     [InlineData(ConditionalGeneric + "struct Q\n    Self is D\ncontract K<X>\nstruct H\n    Self is K<S<Q>.Item<i32>>", "AmbiguousBinding_Kd S<Q>.Item")]
     [InlineData(ConditionalGeneric + "struct Q\n    public init() => ()\ncontract K<X>\nstruct H\n    Self is K<S<Q>.Item<i32>>", "")]
@@ -519,7 +523,9 @@ public class UseLookupTest
         "")]
     [InlineData(InheritedConformance + "open struct Base\n    Self is C\n    associate C.Item is P\n    public init() => ()\n" + InheritingItem + "struct H\n    Self is K<S.Item>", "AmbiguousBinding_Kd S.Item")]
     [InlineData(InheritedConformance + "open struct Base\n    public init() => ()\n" + InheritingItem + "struct H\n    Self is K<S.Item>", "")]
-    [InlineData(InheritedConformance + "open struct Base\n    Self is C\n    associate C.Item is P\n    public init() => ()\n" + InheritingItem + "func f<U>(u: U) -> i32\n    U is K<S.Item>\n    return 0", "AmbiguousBinding_Kd S.Item")]
+    [InlineData(
+        InheritedConformance + "open struct Base\n    Self is C\n    associate C.Item is P\n    public init() => ()\n" + InheritingItem + "func f<U>(u: U) -> i32\n    U is K<S.Item>\n    return 0",
+        "AmbiguousBinding_Kd S.Item|InvalidConstraint_Kd func f<U>(u: U) -> i32\n    U is K<S.Item>\n    return 0")]
     [InlineData(InheritedConformance + "open struct Base\n    public init() => ()\n" + InheritingItem + "func f<U>(u: U) -> i32\n    U is K<S.Item>\n    return 0", "")]
     [InlineData(
         "contract D\nstruct Q\n    Self is D\n" + InheritedConformance + "open struct Base<T>\n    public init() => ()\n    Self is C when T is D\n        associate C.Item is P\n" +

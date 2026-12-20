@@ -448,7 +448,8 @@ public sealed partial class Binding
         }
     }
 
-    // E27-BOUND (P): a publication starts: the readings are forgotten, and every filing but one kept for the view its scope still
+    // E27-BOUND (P): a publication starts, or the document-local writers end (BindDocumentLocalDeclarations: a header's or an effect
+    // selector's supply moved its scope's view; G2588): the readings are forgotten, and every filing but one kept for the view its scope still
     // denotes (Keeps, as for tables): such a closure read only what is final in the publication and is a function of (root, G) for an
     // unchanged G, so the publication cannot change it. A kept filing's rows stay in identityClosed. Each other filing is removed as it
     // is met (Dictionary.Remove keeps the enumeration valid), so the step allocates nothing.

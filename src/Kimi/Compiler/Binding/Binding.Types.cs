@@ -535,8 +535,7 @@ public sealed partial class Binding
                 : this.RecordArity(generic, definition, definition.GenericArity, generic.TypeArguments.Count);
         }
 
-        HirTables.WriteSymbol(generic.Identifier, definition);
-        HirTables.WriteState(generic.Identifier, BindingState.Resolved);
+        PublishQualifier(generic.Identifier, definition); // A failed Type is bound again: its head keeps its binder's record (PLAN G2588).
         HirTables.WriteSymbol(generic, definition);
         var own = this.BindTypeList(generic.TypeArguments, scope, context.Nested, BoundTypeKind.Constructed, definition);
         if (own is { IsWrappingInteger: true })

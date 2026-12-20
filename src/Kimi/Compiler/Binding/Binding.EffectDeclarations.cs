@@ -269,7 +269,7 @@ public sealed partial class Binding
         }
 
         this.callableEffectClauses.Clear();
-        this.PrepareCallableEffects(DeclarationRank, BodyRank);
+        this.PrepareCallableEffects(DeclarationRank, InferredRank); // The document-local clauses after their ranks (BindDocumentLocalDeclarations).
         this.PrepareVirtualEffectBounds();
     }
 

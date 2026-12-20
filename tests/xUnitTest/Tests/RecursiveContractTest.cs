@@ -332,6 +332,15 @@ public sealed partial class RecursiveContractTest
     // T.Child), reads that closure: it forms no T(G) entry of its own (10 pairs) and re-roots no more (IdentityRestarts 1 -> 0). The
     // T(G) entries are 7 formations, 58 pairs (serial 1: T, T.Child, T.Alias, T.Other, 7 each; serial 3: T.Child.Child, T.Child.Other
     // and T, 10 each), the requests' 68 and the class-key 3 unchanged: (139, 139, 139) -> (129, 129, 129).
+    // PLAN G2588 (R7-M<m>): the probe, a root function, binds its header and Constraints after every step of the Container declarations,
+    // after the capability phase's publication (PublishSourceStates' ForgetKeptTables), so nothing it forms is forgotten there and formed
+    // again: dev's 98 pairs before that publication (its serial-1 T(G) entry formed once per root, four times, as nothing is Kept before
+    // the proof gate, and its requests' entries) go; after it the probe's readings form once, Kept for its roots' closures (51 pairs in
+    // its ranks' steps: 48 before the document-local cut and 3 between it and ValidateConformances' publication; 10 after that
+    // publication, dev's 31). The cut (E27-BOUND (P)) forgets the header's filings before SettlePremiseFailures, so no reading keyed by
+    // a closure the final publication forgets is formed again after it (without the cut 48 + 2 + 21). Traced by marker (ForgetKeptTables
+    // and the cut; artifacts/units/g2588/land/phases-*.txt). The decisions are the same, and N3's observable holds:
+    // (129, 129, 129) -> (61, 61, 61).
     [Fact]
     public void AnExtensionReopensTheViewsKeptEntryAsItsOwn()
     {
@@ -341,7 +350,7 @@ public sealed partial class RecursiveContractTest
         probe += "    needsCopy<T.(Tree).Child.(Tree).Alias>(r)\n";
         var copy = Work(Orders + probe) - orders;
         probe += "    needsTree<T.(Tree).Other>(o)\n";
-        Assert.Equal((129, 129, 129), (tree, copy, Work(Orders + probe) - orders));
+        Assert.Equal((61, 61, 61), (tree, copy, Work(Orders + probe) - orders));
 
         static int Work(string source) => Bind(source).Binding.ClosureIndexWork;
     }

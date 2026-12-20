@@ -845,7 +845,8 @@ public sealed partial class Binding
     // Origins, so that each reader of a clause assumes, proves, keeps and owes it as one, substituted as a relation: the binding that a
     // use's Type arguments select need not name the Origins that it relates. One pass over the named signatures, after the headers and
     // before any comparison, inheritance or body reads a relation; a Closure literal's parts stay abstract in the one body that forms it.
-    // The signatures of the ranks lowest to highest (InRanks).
+    // The signatures of the ranks lowest to highest (InRanks); the document-local ranks' follow the bodies they demand, as before
+    // (BindDocumentLocalDeclarations).
     private void StateDomains(int lowest, int highest)
     {
         for (var i = 0; i < this.nodes.Count; i++)

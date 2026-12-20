@@ -230,7 +230,9 @@ public sealed partial class Binding
     // proof, or a projection input of its clause, answers Error); the failed set only grows (FailPremise), at most a round per premise.
     // An unproven input fails no premise: it is its declaration's own requirement, recorded after the bodies with its uses' records
     // (ValidateDeclarationProjectionInputs, which names it). The scopes of the declarations of the ranks lowest to highest (InRanks): their
-    // first walk judges each whatever the change signal, which the latest walk, of other ranks, may have set.
+    // first walk judges each whatever the change signal, which the latest walk, of other ranks, may have set. The document-local ranks'
+    // fixpoint follows the bodies they demand (BindDocumentLocalDeclarations, PLAN G2588): a demanded body's read of such a premise before
+    // it is the remaining exception to "before the bodies", as before.
     private void SettlePremiseFailures(BindingMode mode, int lowest, int highest)
     {
         this.environmentsJudged = -1;
@@ -1115,6 +1117,11 @@ public sealed partial class Binding
         else if (proof == ConstraintProof.Refuted)
         {
             this.RecordConstraint(use, proof, proposition is null ? [] : [this.PropositionFact(use, proposition)], BindingState.Invalid);
+            return true;
+        }
+        else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final && this.EarlyInferredBody)
+        {
+            this.Record(use, BindingFailure.Unsupported, []); // The closed gate's located limit (EarlyInferredBody).
             return true;
         }
         else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final)
