@@ -1381,6 +1381,8 @@ public sealed partial class Binding
     // candidate, as a bound that is another variable is that variable, "whose own candidate is read in turn", and each bound above it is checked against
     // that where it is recorded; but not one whose candidate stands (StandsIn), as what stands above that never enters the region. A `let` region with a
     // candidate is that candidate (15.6.5), a raw anchor is an end beside what leads to it, and a pending slot is none, as the chain read has them.
+    // No candidate is due to a walk that starts at a raw anchor: a shared raw Borrow "gives the published Origin no bound and is not judged against it"
+    // (15.8.2), so it reads the bounds that lead there as recorded, until PLAN G2168 ends the walk at the anchor.
     // Beside either stands what a region publishes where the Closure takes an argument (ArgumentOrigin): an argument that outlives that comes out below
     // it, and no bound of the body says so. Each region is read once per joined Condition.
     private void SourcesAbove(BoundOrigin region, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
@@ -1417,7 +1419,7 @@ public sealed partial class Binding
                         into.Add(new(taken, BorrowPattern.None));
                     }
 
-                    if (this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body))
+                    if (region.Kind != OriginKind.Anchor && this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body))
                     {
                         into.Add(new(value, BorrowPattern.None));
                     }
