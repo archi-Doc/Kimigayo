@@ -45,7 +45,9 @@ namespace Kimi.Compiler;
 // region of a body and case) and the exclusion's
 // check (leftRows: (member, borrows) to whether the member's case variable there leaves out a bound recorded on the member; written by
 // LeavesOut alone, for every member of the set at its run's key; the predicate's answer over the rows, which no candidate's formation
-// writes and no candidate reads; PLAN G2420). A solver call's
+// writes and no candidate reads; PLAN G2420), and the existence rows (reachRows: (region, side, borrows) to whether the region has a
+// candidate by that side's ordinary bounds there, HasCandidateBy, Exclusion.cs; the RS chain's one key, which c1b-1's own key and ends
+// gave way to), with the walk that answered them, kept for the next question as the Chains walk is (reachExists, reachStanding). A solver call's
 // per-call scratch is no row: it is Binding's nested scratch (RentRegionScratch). The case-free value (D1) is the null request's row (M2's
 // one rule). A region with no answer yet (NoAnswerYet) has no row: its reads keep that gate inside them.
 // Validity (RS-4b c3b): one table in every context, whose key names all that a row reads there, so a nested body's rows hold while its
@@ -54,7 +56,8 @@ namespace Kimi.Compiler;
 // rows store completed Origins); once no body is being bound nothing else that a row reads changes. While a body is being bound it is also
 // that body (RegionBounded), the Origin state's version (the premises) and regionSteps, which moves at each other change of what a row
 // reads: a node bound (its Type, its failure), a region's positions or its fixing, a waiting region, a close's start and end and each visit
-// of it. It may move too often, never too seldom. KeepTable is the one clear point; DEBUG recomputes each hit (Recomputes). A row is
+// of it. It may move too often, never too seldom. KeepTable is the one clear point (reachStamp counts its clears, LocalRegion.TakenAt's
+// stamp); DEBUG recomputes each hit (Recomputes). A row is
 // written only under the key its read began at: each read (a run, a range of case sets, a floor) takes tableAt at its start, after its
 // KeepTable where it has one (a range UpperEntries or FixWaiting opens takes the current tableAt, which is the current key or none), and
 // writes only where the table holds at that same key (TableHolds and tableAt unchanged).
@@ -85,6 +88,9 @@ public sealed partial class Binding
 
     // The exclusion's check rows (above; Exclusion.cs, LeavesOut).
     private readonly Dictionary<(BoundOrigin Member, BorrowPattern Borrows), bool> leftRows = new();
+
+    // The existence rows (above; Exclusion.cs, HasCandidateBy).
+    private readonly Dictionary<(BoundOrigin Region, bool Lowers, BorrowPattern Borrows), bool> reachRows = new();
 
     // StandingCandidate by operand and case, kept as strongestRows.
     private readonly Dictionary<(BoundOrigin Operand, BorrowPattern Borrows), BoundOrigin?> standingRows = new();
@@ -125,11 +131,11 @@ public sealed partial class Binding
     // The one test of every read and write of the table's rows (above).
     private bool TableHolds() => this.tableAt == this.TableKey;
 
-    // The one clear point, at each entry of the stores (ValueIn, a request, ChainsOf, BeginOutlivesRun, StrongestEnd, a position's read) and
-    // where a close reads its set (FixWaiting): where
-    // the table does not hold, each store with no read of it open is cleared, capacity kept (the walk with no walk open, the kept outlives
-    // variables with no run open beyond them), and the stores take the current key where all were cleared; under an open close, whose
-    // variables are no kept ones, where none is kept: its rows read those variables as they stand at the key.
+    // The one clear point, at each entry of the stores (ValueIn, a request, ChainsOf, BeginOutlivesRun, StrongestEnd, a position's read,
+    // HasCandidateBy, TakenBounds) and where a close reads its set (FixWaiting): where
+    // the table does not hold, each store with no read of it open is cleared, capacity kept (the walk with no walk open, the existence walk
+    // with no question open, the kept outlives variables with no run open beyond them), and the stores take the current key where all were
+    // cleared; under an open close, whose variables are no kept ones, where none is kept: its rows read those variables as they stand at the key.
     private void KeepTable()
     {
         if (this.TableHolds())
@@ -138,9 +144,18 @@ public sealed partial class Binding
         }
 
         this.ClearRows();
+        this.reachStamp++;
         if (this.cycleStack.Count == 0)
         {
             this.ClearCycleWalk();
+        }
+
+        var reach = this.reachOpen == 0;
+        if (reach)
+        {
+            this.reachExists.Clear();
+            this.reachStanding.Clear();
+            this.reachAsked = 0;
         }
 
         var walk = this.endStack.Count == 0;
@@ -165,7 +180,7 @@ public sealed partial class Binding
             this.outlivesKept = (0, 0);
         }
 
-        this.tableAt = walk && (runs || (this.Closing && this.outlivesKept.Variables == 0)) ? this.TableKey : NoTableKey;
+        this.tableAt = walk && reach && (runs || (this.Closing && this.outlivesKept.Variables == 0)) ? this.TableKey : NoTableKey;
     }
 
     // The stores read by a key of their own, which no open read holds an index of.
@@ -177,6 +192,7 @@ public sealed partial class Binding
         act.On(this.requestRows);
         act.On(this.strongestRows);
         act.On(this.leftRows);
+        act.On(this.reachRows);
         act.On(this.standingRows);
         act.On(this.floorRows);
         act.On(this.valueInReads);
@@ -187,7 +203,8 @@ public sealed partial class Binding
 
     // DEBUG: the check of a hit, in every context: `row` is what its read answers now, over rows emptied first, so nothing that it reads
     // changed while its key stood; and the read left no other answer (the deferral fact). A hit inside a check reads a row as new as the
-    // check. The walks and the kept variables stay: an open read holds indices into them. The check leaves the rows as it found them, so
+    // check. The walks (the Chains walk, the existence walk) and the kept variables stay: an open read holds indices into them. The check
+    // leaves the rows as it found them, so
     // the reads that hold them keep them: a check costs its own read, where emptied rows would make each later read of a shared row a solve
     // of its own and the checks inside it more of them (about n^4 over a chain of n regions: rs-6b's itc-*-s100 past 120 s, 47 s now).
     // A check allocates nothing once warm, so the warm allocation rows hold in a Debug build too: `read` is static over `state`, the site's

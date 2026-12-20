@@ -3371,7 +3371,6 @@ public sealed partial class Binding
         var record = this.WrittenRegion(region);
         record.Body = BodyOwner(region.Binder!);
         record.Publish();
-        this.EndExistence();
         (record.Equality, record.Merged) = (false, false);
         record.FixedBy = this.RecordedFailure(region.Binder!) == BindingFailure.None ? RegionFixing.Declaration : RegionFixing.None;
         this.regionSteps++;
@@ -4505,7 +4504,7 @@ public sealed partial class Binding
 
         this.regionValues = ReferenceEquals(this.localRegions, this.Library.Layer.Part.Regions) ? 0 : this.Library.Layer.RegionValues;
         this.pathSlots?.Clear();
-        this.EndExistence();
+        this.reachOpen = 0;
         this.regionWork.Clear();
         this.regionVisited.Clear();
         this.regionVariables.Clear();
