@@ -954,7 +954,8 @@ public sealed partial class Binding
 
         // SPEC 15.3.6 (the owner's O-835 (A), O-1042 (A)): a local's relations and the clauses of the declared Types in which its slots
         // stand (NextClause, a formation's rows of every Semantics case; a nested signature's input gives none), taken together: each
-        // equality that follows from them fixes its slots (CloseEqualities), and each slot they put above `static` is `static`, as a written
+        // equality that follows from them fixes its slots (CloseEqualities: by the relations alone where they fix it, so that a published
+        // condition is proven at its use), and each slot they put above `static` is `static`, as a written
         // equality does, from `static` and each end equal to it by no clause (StaticEnd). They stay obligations (ValidateOriginRelations,
         // AddTypeClauseObligations).
         var start = this.staticClauses.Count;
@@ -963,6 +964,7 @@ public sealed partial class Binding
             AddClause(declaration.Relations[i]);
         }
 
+        var written = this.staticClauses.Count;
         Koto? read = null; // The slots of one Type use follow each other, and its clauses are the same for each.
         foreach (var pending in slots)
         {
@@ -980,7 +982,7 @@ public sealed partial class Binding
             }
         }
 
-        var fixes = declaration.IsLocal ? this.CloseEqualities(this.staticClauses, start, declaration.Equal) : default;
+        var fixes = declaration.IsLocal ? this.CloseEqualities(this.staticClauses, start, written, declaration.Equal) : default;
         for (var i = 0; i < fixes.Length; i++)
         {
             if (fixes[i] is var at and >= 0 && this.equalityEnds[i] is { Kind: OriginKind.Unbound } slot && !ContainsOrigin(this.equalityEnds[at], slot))
