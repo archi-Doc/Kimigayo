@@ -881,10 +881,14 @@ public sealed partial class Binding
     // local's own slots) and a reassignable region owner's region (O-422 (a)).
     private static bool VarRegion(BoundOrigin origin) => origin.IsLocalInput || IsMutableDeclaration(origin.Binder!);
 
-    // SPEC 15.4.4: whether `region`, a row, is a region of `body` that publishes its value, which ValueIn reads in its place. The one test of
-    // ReadValueIn.
+    // SPEC 15.3.6, 15.4.4, 8.15.2: whether `region`, a row, publishes a value that differs by Semantics case: entries, none of which stands in
+    // every case (LocalRegion.Value null). Its own body reads it at each case (ReadByCase, ReadValueIn, EntryIn, OrderedByBody, the
+    // publication's valuesByCase); a nested body does not yet, so the view's row 6 marks it EnclosingUnread (A5's nested-body limit; RS-7f
+    // c1b-2's option (A), until RS-7f c2's per-case reading, PLAN G2760).
     private static bool CasedValue([NotNullWhen(true)] LocalRegion? region) => region is { Published.IsEmpty: false, Value: null };
 
+    // SPEC 15.4.4: whether `region`, a row, is a region of `body` that publishes its value, which ValueIn reads in its place. The one test of
+    // ReadValueIn.
     private static bool OwnPublishedValue(LocalRegion? region, Koto? body)
         => region is { Published.IsEmpty: false } && ReferenceEquals(region.Body, body);
 

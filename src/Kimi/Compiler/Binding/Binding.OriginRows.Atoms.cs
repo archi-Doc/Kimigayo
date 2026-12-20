@@ -303,9 +303,9 @@ public sealed partial class Binding
             return new(atom, this.RootKind(atom, role), role, false, this.ReadByCase(atom, slice.Body));
         }
 
-        // Row 6, the class left (ClassedIn): an enclosing body's atom, Fixed, whether this body reads no value of it (a call region still
-        // forming, FormingCallRegion, or a `let` region with a value per case, CasedValue, whose per-case value a nested body does not read yet:
-        // RS-7f c1b-2's option (A), until PLAN G2514's per-case half),
+        // Row 6, the class left (ClassedIn): an enclosing body's atom, Fixed, whether this body reads no value of it (EnclosingUnread: a call
+        // region still forming, FormingCallRegion, or a `let` region with a value per case, CasedValue, whose per-case value a nested body does
+        // not read yet: RS-7f c1b-2's option (A), until RS-7f c2's per-case reading, PLAN G2760),
         // and for a region B carries in some case, in turn included (CarriedIn; R7-O2 A1), the mark that it reads as its value in each class
         // (ClassKindIn; PLAN G492-a (ii)). Its value and kind are read per class, never here: D1 answers each region at its own case, so the
         // D1 values of two carried regions can name each other, and a read of them while classing would not end (PLAN G2146).
@@ -427,8 +427,8 @@ public sealed partial class Binding
     }
 
     // Rows 2 and 2': a meet is one Fixed node when every operand is Fixed, a Dependent node when an operand is Dependent (DECISIONS
-    // R4-M118), an Inferred meet node otherwise, and no class when an operand has none; it is an enclosing body's call region when an
-    // operand is, and its kind is its class's when an operand is read by value (ClassKindIn).
+    // R4-M118), an Inferred meet node otherwise, and no class when an operand has none; this body reads no value of it (EnclosingUnread)
+    // when it reads none of an operand, and its kind is its class's when an operand is read by value (ClassKindIn).
     private OriginAtomEntry? ClassifyMeet(BoundOrigin meet, OriginRowSet slice)
     {
         var (kind, region, byValue) = (OriginAtomKind.Fixed, false, false);

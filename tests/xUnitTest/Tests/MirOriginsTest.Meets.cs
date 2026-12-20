@@ -253,7 +253,8 @@ public sealed partial class MirOriginsTest
     public void AFailingChainAtAnEnclosingCallRegionIsTheLocatedLimit(string source, string problem)
         => Assert.Equal([problem], Origins(MirBuildTest.Compile(source + Main)));
 
-    // RS-7f c1b-2, option (A) (until PLAN G2514's per-case half; SPEC 15.6.5 "in a nested body it is a fixed Origin equal to that candidate"):
+    // RS-7f c1b-2, option (A) (until RS-7f c2's per-case reading, PLAN G2760; SPEC 15.6.5 "in a nested body it is a fixed Origin equal to
+    // that candidate"):
     // an enclosing `let` region with a value per Semantics case (LocalRegions' CasedValue) is a region whose value only its own body decides,
     // like a call region still forming, so the view's row 6 marks it (EnclosingUnread) and a failing chain at it in a Closure's body is the
     // located limit, valid (the attacker's 13, labels-g1x.tsv) or not (the 31, relabelled I). A region with one value in every case is no
