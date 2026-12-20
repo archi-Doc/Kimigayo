@@ -28,6 +28,7 @@ public class AcquisitionCorrelationTest
     private const string Pair = "func pair<T>(a: T, b: T, code: i32) -> (T, i32) => (a@move, code)\nfunc pair<T>(a: T, b: T, name: string) -> (i64, T) => (0, a@move)\n";
     private const string Refusable = "func f<U>(value: (U, i32), code: i32) => ()\nfunc f<U>(value: ref/(i64, U), name: string) => ()\nfunc k(x: (i64, i32)) -> ()\n";
     private const string Items = "struct Item<T>\n    public init(value: T, code: i32) => ()\n    public init(value: T, name: string) => ()\n";
+    private const string Structures = "func f<T>(value: Array<T>, code: i32) -> Option<T> => $abort(\"no value\")\nfunc f<T>(value: Array<T>, name: string) -> Option<T> => $abort(\"no value\")\nfunc t<T>(value: (T, i32), code: i32) -> Option<T> => $abort(\"no value\")\nfunc t<T>(value: (T, i32), name: string) -> Option<T> => $abort(\"no value\")\nfunc cl<T>(value: Array<(T) -> i32>, code: i32) -> Option<T> => $abort(\"no value\")\n";
     private const string Applied = "    return\nfunc g(v: i32) -> () => ()\n" + Body + "    let n: i32 = 42\n    h(n, 0, g)";
 
     [Theory]
@@ -316,6 +317,50 @@ public class AcquisitionCorrelationTest
     [InlineData("([x, make()], 1)", "(Array<i32>, i32)")]
     public void AWholeWithAnOpenPlaceLeavesTheResultPathsToDecide(string argument, string type)
         => CorrelatesABareSlot(argument, type, "1*UnprovenAcquisitionCorrelation_Kd");
+
+    // SPEC 10.5.1, 14.9.2 (PLAN G2551): below a written structure, a literal source beside a waiting one is classified by its parts, as
+    // at a bare slot: a typed part, a written header or, after selection, a literal's default is evidence at its place in every candidate,
+    // in any source order and through `do`; a literal beside a reference part there meets it at its read Type (4.3.1), so the expected
+    // `Option<i32>` fits, and a lone reference part binds the reference Type, which it does not; parts that do not meet make no candidate
+    // apply; where nothing is typed each waiting part fails on its own; and where a part failed, no place is evidence.
+    [Theory]
+    [InlineData("let r = f(if c => [x] else => make(), 0)", "clean")]
+    [InlineData("let r = f(if c => make() else => [x], 0)", "clean")]
+    [InlineData("let r = f(if c => [1] else => make(), 0)", "clean")]
+    [InlineData("let r = f(do => if c => [x] else => make(), 0)", "clean")]
+    [InlineData("let r = t(if c => (x, 2) else => make(), 0)", "clean")]
+    [InlineData("let r = cl(if c => [func [] (v: i32) -> i32 => v] else => make(), 0)", "clean")]
+    [InlineData("let r: Option<i32> = f(if c => [n, 1] else => make(), 0)", "clean")]
+    [InlineData("let r: Option<i32> = f(if c => [n] else => (if d => [1] else => make()), 0)", "clean")]
+    [InlineData("let r: Option<i32> = t(if c => (n, 2) else => (if d => (1, 2) else => make()), 0)", "clean")]
+    [InlineData("let r = f(if c => [n] else => (if d => [1] else => make()), 0)", "clean")]
+    [InlineData("let r: Option<i32> = f(if c => [n] else => make(), 0)", "1*NoApplicableOverload_Kd")]
+    [InlineData("let r = f(if c => [x] else => (if d => [z] else => make()), 0)", "1*NoApplicableOverload_Kd")]
+    [InlineData("let r = f(if c => [make()] else => make(), 0)", "1*PrerequisiteUnavailable_Kd 2*UnboundTypeArgument_Kd")]
+    [InlineData("let r = f(if c => [x] else => undefinedName, 0)", "1*PrerequisiteUnavailable_Kd 1*UnresolvedBinding_Kd")]
+    public void APlaceBelowAStructureIsEvidenceBesideAWaitingSource(string use, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Structures + Make + $"func k(c: bool, d: bool, x: i32, z: i64, n: ref/i32) -> ()\n    {use}"));
+
+    // SPEC 4.3.1, 10.5.1 ¶2, 14.9.2 step 2 (PLAN G858's call form, G2551): at a slot, a literal beside reference parts makes their meet
+    // the read Type they reach, as `let a = [n, 1]` is `Array<i32>`: `consume([n, 1])` binds `T = i32`, in a literal and in a selection,
+    // and the expected `Option<ref/i32>` then does not fit, nor does another argument's `ref/i32`; beside `consume(value: Array<ref/i32
+    // during a>)` the call is ambiguous at 10.4 step 1, as G858's row states. A slot the candidate fixes, by an explicit Type argument or
+    // the receiver's, keeps its Type and each element is fitted to it (10.8, 10.5.1 ¶2).
+    [Theory]
+    [InlineData("let r: Option<i32> = f([n, 1], 0)", "clean")]
+    [InlineData("let r: Option<i32> = f(if c => [n] else => [1], 0)", "clean")]
+    [InlineData("let r: Option<i32> = b(if c => n else => 1, 0)", "clean")]
+    [InlineData("let r: Option<ref/i32> = b(if c => n else => 1, 0)", "1*NoApplicableOverload_Kd")]
+    [InlineData("let r = cc([n, 1])", "1*AmbiguousBinding_Kd")]
+    [InlineData("let r = hh([n, 1], n)", "1*NoApplicableOverload_Kd")]
+    [InlineData("let r = f<ref/i32>([n, 1], 0)", "clean")]
+    [InlineData("let r: Option<ref/i32> = f<ref/i32>([n, 1], 0)", "clean")]
+    [InlineData("let r = hh<ref/i32>([n, 1], n)", "clean")]
+    [InlineData("let r = Bx<ref/i32>.init().put([n, 1])", "clean")]
+    public void ALiteralBesideReferencesMeetsThemAtTheirReadType(string use, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Structures + "func b<T>(value: T, code: i32) -> Option<T> => $abort(\"no value\")\nfunc cc<T>(value: Array<T>) -> i32 => 0\nfunc cc(value: Array<ref/i32 during a>) -> i32 => 1\n" +
+            "func hh<T>(value: Array<T>, other: T) -> () => ()\nstruct Bx<E>\n    public init() => ()\n    public func put(self, values: Array<E>) -> () => ()\n" +
+            $"func k(c: bool, n: ref/i32) -> ()\n    {use}"));
 
     // SPEC 7.4.4, 10.5.4 (DECISIONS BU-2; PLAN G541): the sources of one selection are one argument, whichever candidate states the
     // Callable Constraint that gives them S, so the Constraint in one of them is no additional source.
