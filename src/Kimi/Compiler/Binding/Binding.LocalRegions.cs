@@ -1319,6 +1319,10 @@ public sealed partial class Binding
 
                 var (value, exact, differs) = this.PositionValue(origin, position, body);
                 value = exact && this.PositionValue(atom, position, body) is (var own, true, _) ? own : value; // a meet's other operands stand above what it does
+                if (R3Arg && value is null && !differs && RegionIn(origin, body))
+                {
+                    Put(atom, origin); // R2 (d), switch KIMI_R3_ARG=1: a region with no value at the position is published there as itself, its per-call Origin
+                }
                 for (var i = 0; !differs && value is not null && i < Math.Max(value.Operands.Count, 1); i++)
                 {
                     var part = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
@@ -1370,6 +1374,10 @@ public sealed partial class Binding
     // candidate, as a bound that is another variable is that variable, "whose own candidate is read in turn", and each bound above it is checked against
     // that where it is recorded; but not one whose candidate stands (StandsIn), as what stands above that never enters the region. A `let` region with a
     // candidate is that candidate (15.6.5), a raw anchor is an end beside what leads to it, and a pending slot is none, as the chain read has them.
+    // A region with no source of its own, no value and no recorded bound, is an end too, itself, beside what an argument brings there: 15.8.2 publishes a
+    // region that has no source, "alone or as an operand of a meet", as one per-call Origin, which ClosureResults' AdmissibleSources gives a region of the
+    // body still named (round 3: the walk dropped it, so a meet at a covariant position lost it while every other position kept it); a walk that meets
+    // such a region keeps it where its own reading names it (OwnEnd).
     // No candidate is due above a raw anchor, wherever the walk starts: a shared raw Borrow "gives the published Origin no bound and is not judged against
     // it" (15.8.2) and a later bound on it "constrains it but takes no part in its candidate" (15.6.5), so what stands above an anchor is the anchor's own
     // walk, the bounds that lead there as recorded (round 3: the walk that meets it on the way reads it so too), until PLAN G2168 ends the walk at the anchor.
@@ -1407,7 +1415,7 @@ public sealed partial class Binding
                 }
                 else if (FollowedIn(entry.Origin, body))
                 {
-                    into[i] = entry.Origin.Kind == OriginKind.Inference ? default : entry;
+                    into[i] = entry.Origin.Kind == OriginKind.Inference && !this.OwnEnd(entry, borrows) ? default : entry;
                     if (!read.Add(entry))
                     {
                         continue;
@@ -1416,6 +1424,7 @@ public sealed partial class Binding
                     if (from.Origin.Kind != OriginKind.Anchor && entry.Origin.Kind is OriginKind.Inference or OriginKind.Anchor && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open is null))
                     {
                         this.SourcesAbove(entry, borrows, body, into); // its Conditions joined, its ends read
+                        into[i] = entry.Origin.Kind == OriginKind.Inference && !this.OwnEnd(entry, borrows) ? default : entry;
                         var fresh = at; // each once, as a region met twice on the way is read once
                         for (var k = at; k < into.Count; k++)
                         {
@@ -1435,13 +1444,20 @@ public sealed partial class Binding
                         into.Add(new(taken, BorrowPattern.None));
                     }
 
-                    if (from.Origin.Kind != OriginKind.Anchor && this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body))
+                    var own = into.Count;
+                    var value = this.Table.Request(entry.Origin, cases) is ({ } candidate, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body) ? candidate : null;
+                    if (from.Origin.Kind != OriginKind.Anchor && value is not null)
                     {
                         into.Add(new(value, BorrowPattern.None));
                     }
                     else if (this.Region(entry.Origin) is not { Published.IsEmpty: false } || !this.ReadEntries(entry.Origin, BorrowPattern.None, borrows, into))
                     {
                         this.BoundAtoms(entry.Origin, this.RegionBody(entry.Origin), into);
+                    }
+
+                    if (value is null && into.Count == own && entry.Origin.Kind == OriginKind.Inference)
+                    {
+                        into[i] = entry; // no source of its own: its per-call Origin
                     }
 
                     if (TraceR3On)
@@ -1481,6 +1497,10 @@ public sealed partial class Binding
             this.ReturnRegionScratch(scratch);
         }
     }
+
+    // Whether the reading of `entry`'s region (SourcesAbove, read already for the running root) names the region itself: it has no source of its own.
+    private bool OwnEnd(RegionEntry entry, BorrowPattern borrows)
+        => this.sourcesAbove.TryGetValue((entry, borrows), out var known) && known is not null && Array.IndexOf(known, entry) >= 0;
 
     // SPEC 15.8.2, 15.3.6: the meet of the sources above `region` present in the case whose borrows are `borrows` (SourcesAbove), what a published
     // position reads for a region that stands (StandingRead) and for a raw anchor (ClosureResults' AnchorSources); null with none, and where each

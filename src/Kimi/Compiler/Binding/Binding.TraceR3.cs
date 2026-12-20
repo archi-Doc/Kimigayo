@@ -3,6 +3,8 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    private static readonly bool R3Arg = System.Environment.GetEnvironmentVariable("KIMI_R3_ARG") == "1";
+
     private static readonly bool TraceR3On = System.Environment.GetEnvironmentVariable("KIMI_R3_TRACE") == "1";
 
     internal static void TraceR3(string text)

@@ -661,7 +661,8 @@ public sealed partial class Binding
 
         // `origin`, an operand of a meet (a region Resolve reads as one, MeetAt's limits aside, or a region's value), read for a region at
         // `position` as ResolveAt reads a whole Origin, but as PositionValue's Value where its values differ, never the limit at its own
-        // position: an operand's variation alone is not the slot's, the meet's is (R7-M251, R7-M254; PLAN G1801).
+        // position: an operand's variation alone is not the slot's, the meet's is (R7-M251, R7-M254; PLAN G1801). A value that names the
+        // region itself is its ends, read already (SourcesAbove: a region with no source of its own is its own end, its per-call Origin).
         internal BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position)
         {
             if (origin.Kind == OriginKind.Intersection)
@@ -672,7 +673,21 @@ public sealed partial class Binding
 
             return !RegionIn(origin, body) ? origin
                 : this.StandingRead(origin, position) is { } standing ? standing
-                : binding.PositionValue(origin, position, body).Value is { } value ? this.OperandAt(value, position) : origin;
+                : binding.PositionValue(origin, position, body).Value is not { } value ? origin
+                : Names(value, origin) ? value : this.OperandAt(value, position);
+
+            static bool Names(BoundOrigin value, BoundOrigin region)
+            {
+                for (var i = 0; i < value.Operands.Count; i++)
+                {
+                    if (ReferenceEquals(value.Operands[i], region))
+                    {
+                        return true;
+                    }
+                }
+
+                return ReferenceEquals(value, region);
+            }
         }
 
         // `origin`, a region `meet` names as an operand: the meet is those slots' Origin, judged case by case at its own occurrences
