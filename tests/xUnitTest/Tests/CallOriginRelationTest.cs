@@ -2217,7 +2217,9 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // read in turn in a Closure that carries t's region, at its shorter end alone: its value, the meet of its call's upper bounds in the
     // case, outlives it, so `p outlives T` holds with q's bound p (UnprovenOriginRelation_Kd before). The paths: depth 1 and 2, `var`, a
     // later use in the body, E.init's slots (`let`, `var`), pair binders (clo-r5f), a method call and a Function Item value call; each I
-    // twin keeps its records. nc-v (no carried value names u's q, but u is a `let` local whose region is a fixed Origin equal to its
+    // twin keeps its records but clo-r5f-i: with a pair binder in scope q is no one value in every case (LocalRegion.OneValueInEveryCase:
+    // a call's region keeps every binder, PLAN G2514's rule D), so the view's row 6 marks it EnclosingUnread and the failing chain is the
+    // located limit (the Middle's ruling p-4074, D landing after RS-7f c1b-2). nc-v (no carried value names u's q, but u is a `let` local whose region is a fixed Origin equal to its
     // candidate p in e: SPEC 15.6.5; PLAN G2514, V by the blind label, refused before) is valid; lowlate-i (a lower row: no edge) and
     // hd-g2app-i (q's longer end, its missing `var` bound: RS-6b B3) stay rejected. Labelled from SPEC before any build's output (artifacts/units/g2133/labels.md,
     // rs-6b/labels.md, rs-6i/labels.md). The value is q's candidate (PLAN G2164; the owner's O-766 (B)): a later use's bound on a raw
@@ -2255,7 +2257,7 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // clo-r5f-v
     [InlineData("func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    origin n outlives p\n    let t = g5<s/i32>(.Some(p), z@move)\n    let d = func [t@move] (v: ref/i32 during n) -> i32\n        let u: ref/i32 during t = v\n        return 0\n    return 0\n", "")]
     // clo-r5f-i
-    [InlineData("func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    let t = g5<s/i32>(.Some(p), z@move)\n    let d = func [t@move] (v: ref/i32 during n) -> i32\n        let u: ref/i32 during t = v\n        return 0\n    return 0\n", "UnprovenOriginRelation_Kd@v")]
+    [InlineData("func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32) -> i32\n    s is owner or ref\n    origin n outlives m\n    let t = g5<s/i32>(.Some(p), z@move)\n    let d = func [t@move] (v: ref/i32 during n) -> i32\n        let u: ref/i32 during t = v\n        return 0\n    return 0\n", "Unsupported_Kd@v")]
     // meth-v
     [InlineData("struct H {a}\n    Self is Copy\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func pick(self: ref/Self, x: Option<ref/i32 during q>) -> ref/i32 during q\n        return $abort(\"no\")\nfunc use(p: ref/i32, o: ref/i32) -> i32\n    let h = H.init(v: o)\n    let t = h.pick(.Some(p))\n    let e = func [t] (z: ref/i32 during p) -> ref/i32 during t => z\n    return 0\n", "")]
     // meth-i
