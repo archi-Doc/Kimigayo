@@ -2718,16 +2718,20 @@ public sealed partial class Binding
         return this.regionVariables.TryGetValue(origin, out var variable) && variable >= 0 && !this.OpenInPass(variable) ? variable : null;
     }
 
-    // The one writer of a closed outlives variable's Visit, in a close: each change moves the table's key (RegionTableKey.Steps).
+    // The one writer of a closed outlives variable's Visit, in a close: each change is a waiting step of the table's key (RegionTableKey.Waits).
     private void WaitsAt(int variable, int visit)
     {
         this.outlivesVariables[variable] = this.outlivesVariables[variable] with { Visit = visit };
-        this.regionSteps++;
+        this.waitingSteps++;
     }
 
     // Whether `variable` waits open in the running pass: visited by FixWaiting and not closed (a `let` close's variable: VarCandidate,
-    // ReadingCycle).
-    private bool OpenInPass(int variable) => this.outlivesVariables[variable].Visit is >= 0 and not int.MaxValue;
+    // ReadingCycle). No existence question reads it: those read a visit through Waiting alone (reachWaits).
+    private bool OpenInPass(int variable)
+    {
+        Debug.Assert(this.reachOpen == 0, "An existence question reads a close's visits through Waiting alone (InternalInvariant; reachWaits).");
+        return this.outlivesVariables[variable].Visit is >= 0 and not int.MaxValue;
+    }
 
     // SPEC 15.3.6 ("a `let` local's region has only the candidate its declaration fixes"), 15.6.5: the lower-bound candidate of a `let` slot's
     // variable in its close, in each case (judged from that case's premises) of the request whose least case has the
@@ -3194,8 +3198,12 @@ public sealed partial class Binding
     // in the pass, or a member of a variable that is not closed (at a set's close, the set's members). In OutlivesCycles a closed set's
     // members have no value yet but are not waiting: their variable is created fixed (Visit int.MaxValue), so an edge to them marks the
     // visit Bounded; the close then marks its variables waiting (FixDeclaredRegions), and a pass's admission a `var` variable.
+    // An existence question that reads it says so (reachWaits): a waiting step then ends its answers (KeepTable).
     private bool Waiting(BoundOrigin origin)
-        => this.regionVariables.TryGetValue(origin, out var entry) && (entry < 0 || this.outlivesVariables[entry].Visit != int.MaxValue);
+    {
+        this.reachWaits |= this.reachOpen != 0;
+        return this.regionVariables.TryGetValue(origin, out var entry) && (entry < 0 || this.outlivesVariables[entry].Visit != int.MaxValue);
+    }
 
     // Whether `atom` is a member of `variable` (the case variables, NamesWaiting).
     private bool InVariable(BoundOrigin atom, int variable) => this.regionVariables.TryGetValue(atom, out var entry) && entry == variable;
@@ -3861,7 +3869,7 @@ public sealed partial class Binding
     {
         this.pendingIndex.Add(member.Region, this.pendingCloses.Count);
         this.pendingCloses.Add(member);
-        this.regionSteps++;
+        this.waitingSteps++;
     }
 
     // pendingCloses' one remover, at a close's end: the entries from `start` on whose regions it published; one that waits keeps its order.
@@ -4204,6 +4212,7 @@ public sealed partial class Binding
                 if (!VarRegion(this.outlivesMembers[m]))
                 {
                     this.WrittenRegion(this.outlivesMembers[m]).FixedBy = RegionFixing.Pending;
+                    this.regionSteps++; // a region fixed (RegionTableKey.Steps)
                 }
             }
         }
@@ -5197,12 +5206,6 @@ public sealed partial class Binding
         // ValueSources' list of the sources that take part, where one does not (SPEC 15.3.6; Binding.LocalRegions.Exclusion.cs), refilled at each
         // read; null before the first.
         internal List<RegionEntry>? Taking { get; set; }
-
-        // TakenBounds' list of the upper bounds as the region's candidate reads them, where one is an own relation, and the stamp of the answers it was
-        // filled at (Binding.LocalRegions.Exclusion.cs); null before the first.
-        internal List<RegionBound>? Taken { get; set; }
-
-        internal int TakenAt { get; set; } = -1;
 
         // The Origins a meet with this region as an operand is recorded to outlive, each of which the region outlives (RecordRegionTarget;
         // SPEC 15.3.6), null before the first. Apart from Targets, which a `let` slot's LowerEnds compares: a call's region there is compared

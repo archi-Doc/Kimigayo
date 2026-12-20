@@ -22,7 +22,8 @@ namespace Kimi.Compiler;
 // - Outputs: the bounds that take part; whether a region's reading in a case may leave one out (ReadsShorter), a function of its rows, kept
 //   per member and case where the table holds (RegionTable's leftRows); whether a region has a candidate by a side in a case (HasCandidateBy),
 //   kept as a row of the table too (reachRows), with the walk that answered it (reachExists, reachStanding), which KeepTable clears with the
-//   rows where no question of it is open (reachOpen).
+//   rows where no question of it is open (reachOpen), and the upper bounds a candidate reads by it (TakenBounds, the table's takenRows). They
+//   read a close's waiting only through Waiting and say whether they did (reachWaits), so a waiting step alone ends them only then (KeepTable).
 // - Invariants: rows alone are read, never a candidate and never a proof, so no answer depends on the order of reading; a query reads them in
 //   each admitted Semantics case apart (ReachesNothing), each region met by its own row there (Expand, Bounded), one read by its lower bounds by
 //   the ends below it (SPEC 15.3.6's "instead"). It answers whether something is reached, never what a region's ends are: those are Chains.cs's
@@ -34,9 +35,9 @@ namespace Kimi.Compiler;
 //   end to it (ReadsShorter; SPEC 15.6.5), asking with the input the candidate read (CaseTaking over the region's case variable in A5's
 //   case; PLAN G2420). The storage below is reused: no query of the component nests in another; what a walk keeps for the
 //   next (exclusionOpen, exclusionBounded) lives as long as the open member list, or the one query without one (EndWalks).
-//   Existence is asked before the exclusion, never inside it: a case variable that an open member list forms ("that other", LeadsToOrigin's CaseSet) reads
-//   TakenBounds and the own edges (OwnEdge) too, safely only because "that other" is one of CaseTaking's members, whose variable has read its bounds, and the table holds
-//   at the key they were read at, so each answer is kept (HasCandidateBy's assertion).
+//   Existence is one question inside the exclusion and outside it: its walk passes the open variable's members (Meets), so a case variable that an open
+//   member list forms ("that other", LeadsToOrigin's CaseSet), which reads TakenBounds and the own edges (OwnEdge) too, reads the same answer on a hit and a
+//   miss. Only a region that stands is judged with the exclusion's storage (KeptBy), so that judgment is asked with no exclusion query open (its assertion).
 // - Prohibitions: no bound is left out where the value may be held (LocalRegionSources, RegionContains, Loans: all sources).
 public sealed partial class Binding
 {
@@ -56,7 +57,7 @@ public sealed partial class Binding
     private readonly List<BorrowPattern> leastCases = new(); // LeastCases' answers: each reader reads its own range by index and removes it, as runs nest.
     private int reachAsked; // reachStanding's entries already asked.
     private int reachOpen; // HasCandidateBy's questions open, whose walk KeepTable does not clear.
-    private int reachStamp; // Moves at each clear of the table's rows (KeepTable): a row's kept bounds hold while theirs is it (LocalRegion.TakenAt).
+    private bool reachWaits; // Whether a question read Waiting since the existence rows were cleared: a waiting step then ends them (KeepTable).
     private Koto? exclusionFormer; // LeaveOut's former, which LeadsOn's walk asks TakesNoPart with.
     private BoundOrigin? exclusionOther; // "That other" of the bound asked: the member it is recorded on (exclusionRecorded); null: exclusionMembers in every case.
 
@@ -65,6 +66,9 @@ public sealed partial class Binding
     {
         bool Has(Binding binding, BorrowPattern borrows);
     }
+
+    // Whether an exclusion query is open: a member list (exclusionMembers) or that other (exclusionOther), whose storage it holds.
+    private bool ExclusionOpen => this.exclusionMembers.Count != 0 || this.exclusionOther is not null;
 
     // SPEC 15.3.6, 15.6.5 (O-747 (A); PLAN G2297, G2267, G2420): whether what a reader takes as the value of `origin`, a region of a body, in
     // the case whose borrows are `borrows` (A5's class), may not be outlived by every Origin the body puts above the region, so that A5 relates
@@ -211,7 +215,7 @@ public sealed partial class Binding
     // differ, a bound read as taking part only withholds `always`'s lower bounds: a valid program lost at worst.
     private bool TakesPart(BoundOrigin region, BoundOrigin bound)
     {
-        Debug.Assert(this.exclusionMembers.Count == 0 && this.exclusionOther is null, "TakesPart clears the shared member list: no other exclusion query is open (the contract's storage rule).");
+        Debug.Assert(!this.ExclusionOpen, "TakesPart clears the shared member list: no other exclusion query is open (the contract's storage rule).");
         this.exclusionMembers.Add(region);
         var part = !this.TakesNoPart(bound, DeclaringPart(region.Binder!) ?? region.Binder!, region.Body);
         this.exclusionMembers.Clear();
@@ -487,7 +491,7 @@ public sealed partial class Binding
 
         var choice = stands && (at.Stands || (below && ReferenceEquals(walk, this.exclusionBelow) && !this.TakesNoPart(atom, this.exclusionFormer!, body)));
         if (kind == RelationNode.None || (stands && !below && !choice) ||
-            (at.Other < 0 ? this.exclusionMembers.Contains(atom) : this.caseMembers.GetValueOrDefault((atom, at.Borrows), -1) == at.Other) ||
+            (at.Other < 0 ? !ReferenceEquals(walk, this.reachExists) && this.exclusionMembers.Contains(atom) : this.caseMembers.GetValueOrDefault((atom, at.Borrows), -1) == at.Other) ||
             (ReferenceEquals(walk, this.exclusionOwn) && this.exclusionStarts.Contains(atom)))
         {
             return;
@@ -604,9 +608,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("Own relations then join the candidate's bounds of the same side"): the upper bounds of `region` that may form its candidate, the one read
     // of them for every former of it: each ordinary one, and each own one from the least cases on where the region has a candidate by the ordinary ones
-    // (CandidateCases); none of a contravariant region, whose upper bounds only check the fit. The row's own list where none is own, else one kept on the row
-    // as the table's rows are (reachStamp, the one its fill began at), a new one at each fill, as a reader may hold the last one's span while it publishes
-    // another region (VisitWaiting): the one allocation, per fill of a row with an own bound.
+    // (CandidateCases); none of a contravariant region, whose upper bounds only check the fit. The row's own list where none is own, else a row of the table
+    // (takenRows), read and written as the existence rows are, a new list at each fill, as a reader may hold the last one's span while it publishes another
+    // region (VisitWaiting): the one allocation, per fill of a row with an own bound.
     private ReadOnlySpan<RegionBound> TakenBounds(BoundOrigin region)
     {
         var row = this.Region(region);
@@ -616,12 +620,14 @@ public sealed partial class Binding
         }
 
         this.KeepTable();
-        if (row.TakenAt == this.reachStamp)
+        var began = this.tableAt;
+        if (this.TableHolds() && this.takenRows.TryGetValue(region, out var known))
         {
-            return CollectionsMarshal.AsSpan(row.Taken);
+            Debug.Assert(this.ExclusionOpen || this.Recomputes(true, (region, known), static (b, s) => b.TakenBounds(s.region).SequenceEqual(CollectionsMarshal.AsSpan(s.known))), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            return CollectionsMarshal.AsSpan(known);
         }
 
-        var (taken, cases, count, at) = (new List<RegionBound>(row.Parents.Count), this.leastCases, row.Parents.Count, this.reachStamp);
+        var (taken, cases, count) = (new List<RegionBound>(row.Parents.Count), this.leastCases, row.Parents.Count);
         for (var i = 0; i < count; i++)
         {
             if (!row.Parents[i].Own)
@@ -647,7 +653,11 @@ public sealed partial class Binding
             cases.RemoveRange(from, cases.Count - from);
         }
 
-        (row.Taken, row.TakenAt) = (taken, at);
+        if (this.TableHolds() && this.tableAt == began)
+        {
+            this.takenRows[region] = taken;
+        }
+
         return CollectionsMarshal.AsSpan(taken);
     }
 
@@ -717,6 +727,7 @@ public sealed partial class Binding
     // relations: the regions of its cycle (CycleOf), whose earliest declaration the exclusion asks for (TakesNoPart).
     private bool KeptBy(BoundOrigin region, BoundOrigin atom, BorrowPattern borrows)
     {
+        Debug.Assert(!this.ExclusionOpen, "KeptBy fills the shared member list: no other exclusion query is open (the contract's storage rule).");
         this.CycleOf(region, region.Body, borrows);
         var first = region;
         foreach (var member in this.exclusionCycle)
@@ -741,19 +752,17 @@ public sealed partial class Binding
     // it is met at: the one answer to "has a candidate" in a case, for both sides. An asker of the exclusion's walk (ExpandBound, Meets), which never asks
     // the exclusion itself: each region that stands waits (reachStanding), and KeptBy is asked of it once the walk has ended without an Origin. The binders
     // that the walk met (ReachWalk.Binders) are all that "no" depends on: a larger case only joins more regions to one variable, so KeptBy never turns to yes there.
-    // A row of the region table (reachRows), read and written as each is (TableHolds); the walk goes on from the questions asked before at the key. Inside the
-    // exclusion a hit is the storage rule itself, so a check there would read another question: one where the walk does not pass the open variable's members.
+    // A row of the region table (reachRows), read and written as each is (TableHolds); the walk goes on from the questions asked before at the key. A hit
+    // is checked with no exclusion query open: a check's walk may judge a region that stands (KeptBy) with the storage an open query holds.
     private bool HasCandidateBy(BoundOrigin region, bool lowers, BorrowPattern borrows)
     {
         this.KeepTable();
         var (key, began) = ((region, lowers, borrows), this.tableAt);
         if (this.TableHolds() && this.reachRows.TryGetValue(key, out var known))
         {
-            Debug.Assert(this.exclusionMembers.Count != 0 || this.exclusionOther is not null || this.Recomputes(known, (region, lowers, borrows), static (b, s) => b.HasCandidateBy(s.region, s.lowers, s.borrows)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.ExclusionOpen || this.Recomputes(known, (region, lowers, borrows), static (b, s) => b.HasCandidateBy(s.region, s.lowers, s.borrows)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return known;
         }
-
-        Debug.Assert(this.exclusionMembers.Count == 0 && this.exclusionOther is null, "Existence is asked with no exclusion query open (the contract's storage rule).");
 
         // Below, a region that stands is judged for the variable whose ends are read (ReachCase.For), so each asker walks its own way. So each is first asked
         // with every such region counting: that walk is one for all, and decides where it reaches nothing or has met none (Stood).
