@@ -63,8 +63,10 @@ namespace Kimi.Compiler;
 // AddPendingMember; a closing region, ClosePending). Each store says which parts its rows read: every store reads both, but the existence rows and TakenBounds' lists,
 // which read the waiting only through Waiting and say whether they did (reachWaits): a waiting step alone leaves them where they did not.
 // A stored row reads only state its key versions: a run's adds, closes and removals of members (OutlivesCycles, EndOutlivesRun) are no
-// steps, as the run makes and undoes them, so an existence answer that read Waiting while a run's visit was open (reachVisits) is not
-// stored, and the walk that read it is not kept past its outermost question (M's ruling 12-21 00:5x).
+// steps, as the run makes and undoes them, so an existence answer that read Waiting of an open visit's member (reachVisits) is not
+// stored, and the walk that read it is not kept past its outermost question (M's ruling 12-21 00:5x). A close decides its sets at one
+// moment: each set its own visits form that waits is born waiting and stays so until the close ends, so a member that makes it wait
+// reads the same in the visit and after it, and its read is kept (M 12-21 02:22).
 // It may move too often, never too seldom. KeepTable is the one clear point; DEBUG recomputes each hit (Recomputes). A row is
 // written only under the key its read began at: each read (a run, a range of case sets, a floor) takes tableAt at its start, after its
 // KeepTable where it has one (a range UpperEntries or FixWaiting opens takes the current tableAt, which is the current key or none), and
