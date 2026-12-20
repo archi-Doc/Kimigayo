@@ -50,6 +50,15 @@ public sealed partial class Binding
     // bounds of Origins omitted in open initializers are recorded for that call (FitsOriginOutlives).
     private bool collectingFits;
 
+    // How one conjunct of a fit held (FitConjunct): not by its ordinary answer (None), by bounding an Origin omitted in an open initializer
+    // with the value (Initializer; BoundedInitializer, SPEC 15.4.4), or by the premises' proof (Proven).
+    private enum ConjunctFit : byte
+    {
+        None,
+        Initializer,
+        Proven,
+    }
+
     // Whether a fit records its facts now (its Origin bounds and rows, a rested fit's record):
     // outside candidate trials and collected fits, whose facts are the selected candidate's, recorded when its node is bound; a
     // collected fit records only the bounds of its open initializers' omitted Origins (FitsOriginOutlives).
@@ -606,21 +615,21 @@ public sealed partial class Binding
     // SPEC 15.4.4 (PLAN G74 U1): the constraint a fit collects. A fit that requires a value to outlive an Origin omitted in a local's
     // annotation or initializer, while that initializer is still bound, bounds the Origin with the value, and the relation is proven
     // again once the Origin is resolved; any other requirement is the pure proof.
-    private bool FitOriginOutlives(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition = default)
+    private ConjunctFit FitOriginOutlives(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition = default)
     {
         if (this.BoundedInitializer(longer, shorter, use) is { } local)
         {
             this.BoundInitializerOrigin(local, shorter, longer, use, condition);
-            return true;
+            return ConjunctFit.Initializer;
         }
 
-        return this.AnswerRequired(longer, shorter, use, this.formingBody, comparison, condition) == OriginEntailment.Proven;
+        return this.AnswerRequired(longer, shorter, use, this.formingBody, comparison, condition) == OriginEntailment.Proven ? ConjunctFit.Proven : ConjunctFit.None;
     }
 
     // SPEC 15.4.4, 10.1: the answer of FitOriginOutlives without its side effects, for applicability. The requirement that a value
     // outlive an Origin omitted in an open initializer is satisfiable (the asymmetry of plan T4 is kept), and only while a selected
     // call's fits are collected (collectingFits) is the value recorded as the Origin's bound; any other requirement is the pure proof.
-    private bool FitsOriginOutlives(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition = default)
+    private ConjunctFit FitsOriginOutlives(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition = default)
     {
         if (this.BoundedInitializer(longer, shorter, use) is { } local)
         {
@@ -629,10 +638,10 @@ public sealed partial class Binding
                 this.BoundInitializerOrigin(local, shorter, longer, use, condition);
             }
 
-            return true;
+            return ConjunctFit.Initializer;
         }
 
-        return this.AnswerRequired(longer, shorter, use, this.formingBody, comparison, condition) == OriginEntailment.Proven;
+        return this.AnswerRequired(longer, shorter, use, this.formingBody, comparison, condition) == OriginEntailment.Proven ? ConjunctFit.Proven : ConjunctFit.None;
     }
 
     // SPEC 15.4.4, 15.3.4, 15.3.7 (PLAN G2269): the local whose open initializer omits `shorter`, where a fit bounds that Origin with
@@ -657,7 +666,7 @@ public sealed partial class Binding
     {
         var longer = this.OriginAtUse(writtenLonger, use, comparison, condition);
         var shorter = this.OriginAtUse(writtenShorter, use, comparison, condition);
-        if (this.FitConjunct(longer, shorter, use, comparison, condition))
+        if (this.FitConjunct(longer, shorter, use, comparison, condition) != ConjunctFit.None)
         {
             // SPEC 15.3.6, 8.15.2 (OpenUnsolvedOrigins' contract; FormBodyRelation's rule (3); PLAN G1544 2a): a recording fit's body chain
             // bounds the region graph whether or not the premises prove it, since a variable's candidate is formed from its bounds as
@@ -747,33 +756,28 @@ public sealed partial class Binding
             return false;
         }
 
-        var conjuncts = longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1;
+        // A condition that fails at one operand leaves none of its rows: they are taken back.
+        var (start, conjuncts) = (rows.Count, longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1);
         for (var i = 0; i < conjuncts; i++)
         {
             var operand = conjuncts == 1 ? longer : longer.Operands[i];
-            if (!Row(operand) && !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, condition))
+            var row = Row(operand) && (conjuncts == 1 || !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, condition));
+
+            // O-400 (b): a row over a region of the use's body with a value only where its ends' values prove it too, as every use of
+            // the compared Type reads them; otherwise the condition fails (ComparedRegionLimit classes it). Where the shorter end is a
+            // `let` region read as its value (ReadsLetValue), which the comparison reads as the region (O-363 (a)), only fixed values
+            // prove it: values that take part in region inference (ConstrainsRegions) need bounds and classes the comparison does not
+            // have yet (a later use, the Closure's classification), so the judge's Proven there fails the condition too (the owner's
+            // O-661 (C); PLAN G1815) until PLAN G1100 removes the gate. A row over regions with no value at the use (`var` regions,
+            // body inference variables, an enclosing body's regions) alone needs no gate.
+            if (row ? !this.ValuesProve(operand, bound, use, condition, comparison) : !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, condition))
             {
+                rows.RemoveRange(start, rows.Count - start);
                 return false;
             }
-        }
 
-        for (var i = 0; i < conjuncts; i++)
-        {
-            var operand = conjuncts == 1 ? longer : longer.Operands[i];
-            if (Row(operand) && (conjuncts == 1 || !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, condition)))
+            if (row)
             {
-                // O-400 (b): a row over a region of the use's body with a value only where its ends' values prove it too, as every use of
-                // the compared Type reads them; otherwise the condition fails (ComparedRegionLimit classes it). Where the shorter end is a
-                // `let` region read as its value (ReadsLetValue), which the comparison reads as the region (O-363 (a)), only fixed values
-                // prove it: values that take part in region inference (ConstrainsRegions) need bounds and classes the comparison does not
-                // have yet (a later use, the Closure's classification), so the judge's Proven there fails the condition too (the owner's
-                // O-661 (C); PLAN G1815) until PLAN G1100 removes the gate. A row over regions with no value at the use (`var` regions,
-                // body inference variables, an enclosing body's regions) alone needs no gate.
-                if (!this.ValuesProve(operand, bound, use, condition, comparison))
-                {
-                    return false;
-                }
-
                 rows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, operand, bound, Clause: clause, Condition: condition) { Compared = true });
             }
         }
@@ -893,8 +897,9 @@ public sealed partial class Binding
     // `start` and forms none.
     private void DropComparisonRows(int start) => this.comparisonRows.RemoveRange(start, this.comparisonRows.Count - start);
 
-    // The ordinary answer of one conjunct, its ends resolved at the use: pure in a candidate trial or a collected fit, recording otherwise.
-    private bool FitConjunct(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
+    // The ordinary answer of one conjunct, its ends resolved at the use: pure in a candidate trial or a collected fit, recording otherwise;
+    // it says how the conjunct held, so no reader asks BoundedInitializer again.
+    private ConjunctFit FitConjunct(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
         => this.RecordsFacts ? this.FitOriginOutlives(longer, shorter, use, comparison, condition) :
             this.FitsOriginOutlives(longer, shorter, use, comparison, condition);
 
@@ -1090,7 +1095,7 @@ public sealed partial class Binding
     private readonly struct FitLeaf(Binding binding, Koto use, CallableInstance comparison) : IOriginConjunct
     {
         public bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-            => binding.FitConjunct(longer, shorter, use, comparison, condition);
+            => binding.FitConjunct(longer, shorter, use, comparison, condition) != ConjunctFit.None;
     }
 
     // The proof's leaf of HoldsResting: one conjunct's proof at `use` in `body` and `comparison` (ProvesOriginOutlives), for the Origin
