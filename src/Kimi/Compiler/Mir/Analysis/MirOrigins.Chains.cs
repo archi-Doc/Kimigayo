@@ -429,12 +429,12 @@ internal sealed partial class MirOrigins
         return true;
     }
 
-    // The nested-body limit (U3-design twelfth amendment, N4): a failing chain with an end the view marks an enclosing body's call region,
-    // which only the enclosing body's rows decide, is the located limit at the chain's site, never a Language record.
+    // The nested-body limit (U3-design twelfth amendment, N4): a failing chain with an end the view marks an enclosing body's region whose
+    // value only that body decides (EnclosingUnread), is the located limit at the chain's site, never a Language record.
     private bool NestedLimit(int source, int target, SourceRef site)
     {
         var atoms = this.slice.Atoms;
-        if (!atoms[source].EnclosingCallRegion && !atoms[target].EnclosingCallRegion)
+        if (!atoms[source].EnclosingUnread && !atoms[target].EnclosingUnread)
         {
             return false;
         }
