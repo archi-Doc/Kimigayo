@@ -337,9 +337,12 @@ public sealed partial class Binding
     // request's shorter end, then takes the request's endpoints and R5 over what they add (AddPlacePremises), its construction nested at
     // depth 1 either way. EndRequest ends the request; in a comparison it restores the base, since R5 there starts from each request's own
     // shorter end (PLAN G491's (b)). The graph records `body`, the body the request is made in, and a session environment built for
-    // another body is rebuilt.
+    // another body is rebuilt. A request of the requirement alone (CallableInstance.RequirementAlone, read once here) takes what the
+    // comparison assumes (Assume) and the law of a projection, at its build and over the nodes each request adds: no frame of the place, no
+    // Constraint premise and no relation of the body (SPEC 15.6.1; PLAN G2819).
     private OriginPremiseEnvironment? BeginRequest(Koto use, ExecutableBody body, in CallableInstance comparison, BoundOrigin shorter, BoundOrigin? longer)
     {
+        var alone = comparison.RequirementOnly;
         OriginPremiseEnvironment environment;
         bool built;
         if (this.premiseSession.Open && this.originPremiseDepth == 0)
@@ -374,8 +377,17 @@ public sealed partial class Binding
         {
             environment.Comparison = comparison;
             this.CollectOriginResolvers(environment);
-            this.ExtractOriginPremises(environment, environment.Use);
-            this.AddPlacePremises(environment, 0);
+            if (alone)
+            {
+                this.Assume(environment, comparison);
+                this.AddProjectionPremises(environment);
+            }
+            else
+            {
+                this.ExtractOriginPremises(environment, environment.Use);
+                this.AddPlacePremises(environment, 0);
+            }
+
             environment.Base = closure.Mark;
         }
 
@@ -387,7 +399,15 @@ public sealed partial class Binding
             closure.Node(longer, out _);
         }
 
-        this.AddPlacePremises(environment, environment.Base.Nodes);
+        if (alone)
+        {
+            this.AddProjectionPremises(environment);
+        }
+        else
+        {
+            this.AddPlacePremises(environment, environment.Base.Nodes);
+        }
+
         this.OriginProofMetrics?.Construction(closure.EdgeCount - edges, built);
         return environment;
     }
@@ -529,7 +549,8 @@ public sealed partial class Binding
         {
             resolved = this.ResolvedAtUse(environment, origin);
             resolved = InComparison(environment.Comparison) ? this.EqualValue(resolved, environment.Use, BorrowPattern.None)
-                : environment.Closure.Body is { IsBody: true } body ? this.CompletedOrigin(this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.None))
+                : environment.Closure.Body is { IsBody: true } body && this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.None) is var read && ReferenceEquals(read, this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.All))
+                    ? this.CompletedOrigin(read)
                 : resolved;
             environment.Resolved.Add(origin, resolved);
         }
@@ -1384,12 +1405,13 @@ public sealed partial class Binding
     // Closure's classification, which moves nothing). The environments are the session's own scratch (PLAN G949 S1-e's call-scratch
     // rule; F's ruling 187): each found by its key, the anchor (a comparison request's use) and the comparison's required signature and
     // its binder, enclosing comparisons' required signatures, scope, conformance and literal (identity keys, the enclosing
-    // ones level by level, scanned from the latest), taken from Pool in order and emptied at Close, which ends the session; Pool holds at
-    // most the distinct keys one session met. No Binding table holds them, in a program's module or the library's.
+    // ones level by level, scanned from the latest) and whether it is the requirement's alone (CallableInstance.RequirementOnly: at one
+    // use it shares every other column with its full comparison; PLAN G2819), taken from Pool in order and emptied at Close, which ends
+    // the session; Pool holds at most the distinct keys one session met. No Binding table holds them, in a program's module or the library's.
     private sealed class OriginPremiseSession
     {
         // The key of each environment the session took from Pool, in Pool's order.
-        private readonly List<(Koto Anchor, BoundType? Expected, Koto? ExpectedBinder, ComparisonPremises? Outer, BindingScope? Scope, BoundConformancePath? Conforming, FunctionKoto? Literal)> keys = new();
+        private readonly List<(Koto Anchor, BoundType? Expected, Koto? ExpectedBinder, ComparisonPremises? Outer, BindingScope? Scope, BoundConformancePath? Conforming, FunctionKoto? Literal, bool RequirementOnly)> keys = new();
 
         internal List<OriginPremiseEnvironment> Pool { get; } = new();
 
@@ -1406,7 +1428,7 @@ public sealed partial class Binding
                 if (ReferenceEquals(this.keys[i].Anchor, anchor) &&
                     ReferenceEquals(this.keys[i].Expected, comparison.Expected) && ReferenceEquals(this.keys[i].ExpectedBinder, comparison.ExpectedBinder) && SameRequired(this.keys[i].Outer, comparison.Outer) &&
                     ReferenceEquals(this.keys[i].Scope, comparison.Scope) && ReferenceEquals(this.keys[i].Conforming, comparison.Conforming) &&
-                    ReferenceEquals(this.keys[i].Literal, comparison.Literal))
+                    ReferenceEquals(this.keys[i].Literal, comparison.Literal) && this.keys[i].RequirementOnly == comparison.RequirementOnly)
                 {
                     return this.Pool[i];
                 }
@@ -1417,7 +1439,7 @@ public sealed partial class Binding
                 this.Pool.Add(new(shared: true));
             }
 
-            this.keys.Add((anchor, comparison.Expected, comparison.ExpectedBinder, comparison.Outer, comparison.Scope, comparison.Conforming, comparison.Literal));
+            this.keys.Add((anchor, comparison.Expected, comparison.ExpectedBinder, comparison.Outer, comparison.Scope, comparison.Conforming, comparison.Literal, comparison.RequirementOnly));
             return this.Pool[this.keys.Count - 1];
 
             // Two enclosing chains are one key when their required signatures are, level by level: ExtractOriginPremises reads a chain

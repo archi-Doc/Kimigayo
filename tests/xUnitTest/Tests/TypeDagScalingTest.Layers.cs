@@ -86,6 +86,21 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // R7-D3 C (PLAN G348, DECISIONS BU-73, BU-135; the capability engine's guard): Owned through n Closure signatures
+    // (ErasureOwnedDiagnosticTest.OwnChain) is judged on the engine's queue, a signature one work read, never a frame, so its evaluations
+    // grow linearly with the links (100, 200, 400).
+    [Fact]
+    public void OwnedThroughClosureSignaturesIsLinearInTheLinks()
+    {
+        var work = new[] { 100, 200, 400 }.Select(static links =>
+        {
+            var c = CompilationTestHelper.ParseSuccess(ErasureOwnedDiagnosticTest.OwnChain(links, capture: true));
+            Assert.False(c.Bind().IsComplete);
+            return (long)c.Binding.CapabilityEvaluationWork;
+        }).ToArray();
+        Assert.True(MirBorrowsTest.Grows(work, 2), string.Join(' ', work));
+    }
+
     // PLAN G348, DECISIONS BU-134: the recursive walks of a Type's components recurse once per level, so at most H deep, inside the
     // compile stack's margin. D13<i32>.Item has height H = 8,192 (TypeHeightLimitTest's doubling declarations) and D12<i32>.Item half
     // of it, which a borrow or a Function Type of it stays under: an annotated local (AddTypeClauseObligations), calls that take one by

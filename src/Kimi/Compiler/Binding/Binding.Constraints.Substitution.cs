@@ -34,7 +34,9 @@ public sealed partial class Binding
             return constraint;
         }
 
-        var subject = this.Substitute(constraint.Subject, substitution);
+        // SPEC 10.8, 8.1.1 (PLAN G2793): `s is C` checks the pair's Semantics projection, which needs its binder alone, so while the pair's
+        // slot is unbound the binder's source at a trial (its selector evidence, whose outer Semantics fixes `s`) is the subject.
+        var subject = this.Substitute(constraint.Subject, substitution) ?? (constraint.Kind == ConstraintKind.Semantics ? substitution.Selector(constraint.Subject) : null);
         var required = constraint.RequiredType is null ? null : this.Substitute(constraint.RequiredType, substitution);
         var contract = constraint.Contract;
         if (contract?.Type is not null)
