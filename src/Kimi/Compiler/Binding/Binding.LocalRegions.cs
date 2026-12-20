@@ -2206,7 +2206,9 @@ public sealed partial class Binding
     // whole bounds that take part in its candidate (CaseTaking), appended to `into`, each in the cases where the variable has one: a member does
     // (HasUpperCandidate), as members that ordinary relations connect "are equal and solved as one" and an own relation is an edge beside a
     // candidate alone (TakenBounds). Without one it reads no bound, neither an own one nor another region without a candidate (SPEC 15.3.6), so
-    // each bound then stands from the least cases above the one read on where a member has one: UpperEntries reads those cases too.
+    // each bound then stands from the least cases above the one read on where a member has one: UpperEntries reads those cases too. A bound that
+    // is no other region stays in the case read: a call's region, or a meet of them, that a slot outside the variable has too, as the slots over it
+    // are one region (SharedBound; DECISIONS R7-M305), which their declaration publishes as the first one's (PublishRegionValue).
     private void CaseAtoms(int set, Koto? body, List<RegionEntry> into)
     {
         var (start, borrows, has, last) = (into.Count, this.caseSets[set].Borrows, false, set);
@@ -2239,6 +2241,12 @@ public sealed partial class Binding
 
         for (var i = start; !has && i < end; i++)
         {
+            if (this.SharedBound(into[i].Origin, set))
+            {
+                this.BoundEntries(into[i].Origin, into[i].Condition, body, into);
+                continue;
+            }
+
             for (var k = set; k < last; k++)
             {
                 foreach (var at in this.CandidateCases(this.caseSets[k].Member, borrows | into[i].Condition))
@@ -2250,6 +2258,32 @@ public sealed partial class Binding
 
         into.RemoveRange(start, end - start);
     }
+
+    // SPEC 15.3.6 ("equal and solved as one"; DECISIONS R7-M305: "Slots of one declaration over one call region with no candidate are one
+    // region"): whether `bound`, a call's region or a meet of them, is an ordinary bound of a slot outside the case variable at `set` too (SlotsBelow).
+    private bool SharedBound(BoundOrigin bound, int set)
+    {
+        if (!IsCallRegion(bound) && !(bound.Kind == OriginKind.Intersection && bound.Operands.All(IsCallRegion)))
+        {
+            return false;
+        }
+
+        foreach (var entry in this.SlotsBelow(bound) ?? [])
+        {
+            if (SlotRegion(entry.Origin) && this.caseMembers.GetValueOrDefault((entry.Origin, this.caseSets[set].Borrows), -1) != set &&
+                this.Region(entry.Origin)!.Parents.Exists(x => !x.Own && ReferenceEquals(x.Origin, bound)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The regions recorded below `bound` (Targets; a meet's on its first operand, MeetTargets), among them the slots over it; null over a slot's region,
+    // one that waits in a ring too, where each slot is a variable of its own.
+    private List<RegionEntry>? SlotsBelow(BoundOrigin bound)
+        => bound.Kind == OriginKind.Intersection ? this.Region(bound.Operands[0])?.MeetTargets : SlotRegion(bound) ? null : this.Region(bound)?.Targets;
 
     // SPEC 15.3.6: the upper bounds of the case variable at `set`, of `variable`, a range of caseBounds: each atom of a member's bound
     // (CaseAtoms) present in its case that names something outside the variable (a bound naming the variable itself is none). Rows only,
@@ -3211,8 +3245,7 @@ public sealed partial class Binding
             return record;
         }
 
-        var slots = read.Kind == OriginKind.Intersection ? this.Region(read.Operands[0])?.MeetTargets :
-            SlotRegion(read) ? null : this.Region(read)?.Targets; // Over a slot's region, one that waits in a ring too, each slot is a variable of its own.
+        var slots = this.SlotsBelow(read);
         for (var i = (slots?.Count ?? 0) - 1; i >= 0 && ReferenceEquals(slots![i].Origin.Binder, region.Binder); i--)
         {
             this.OriginProofMetrics?.CandidateStep();
