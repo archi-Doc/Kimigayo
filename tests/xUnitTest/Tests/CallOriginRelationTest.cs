@@ -238,6 +238,28 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     private const string G5W = "func g5w<s2/U>(x: Option<ref/i32 during q>, y: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n";
 
+    // M's rs-6g ruling 08:5x item 4's twins (rs-6g/impl/labels-p5.md): keep's `T is Owned` over g6's result `s2/U during q`, whose slot
+    // exists only where s2 is ref, with q's source y only where a2 is ref; the caller's signature, then its body.
+    private const string KeepG6 = "func keep<T>(value: T) -> isize\n    T is Owned\n    return 1\nfunc one() -> ref/i32 during static => $abort(\"no\")\nfunc g6<s2/U, a2/W>(x: Option<ref/i32 during q>, y: a2/W during q) -> s2/U during q\n    s2 is owner or ref\n    a2 is owner or ref\n    return $abort(\"no\")\n";
+
+    private const string KeepG6Call = "    s is owner or ref\n    a is owner or ref\n    let t = g6<s/i32, a/i32>(.Some(one()), z@move)\n    let n = keep(t)\n    return 0\n";
+
+    // M's rs-6g ruling 13:5x's twins (labels rs-6g/rh/labels.md, rs-6g/impl/floor-once/labels-build.md): g5's call region t in a Closure
+    // body, p where s is owner and (p and m) where s is ref, read by the returned Closure's input slot.
+    private const string Pub3K = G5 + "func k<s/T>(p: ref/i32, z: s/i32 during m, v: ref/i32, e: ref/i32) -> ref/i32 during e\n    s is owner or ref\n    origin p outlives e\n    origin m outlives e\n";
+
+    private const string Pub3F = "    let f = func [p, e] (x2: s/i32 during m)\n        let t = g5<s/i32>(.Some(p), x2@move)\n        return func [e, t] (y: ref/i32 during (t and e)) -> ref/i32 during e => y\n    let g = f(z@move)\n    return g(v)\n";
+
+    // x.s of `var h: Option<C{x}>` in f's body, a `var` region with a lower end (k2's w) and no candidate: its caller k, then f's body with
+    // x.s as t's argument (XsArgF) or as v's upper bound where s is ref (XsBoundF, over nn's `let l`, which has no candidate).
+    private const string XsK = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" + G5 + "func k<s/T>(z: s/i32 during m, w: ref/i32, u: uniq/(ref/i32 during w)) -> i32\n    s is owner or ref\n";
+
+    private const string XsArgF = "    let f = func [] (x2: s/i32 during m)\n        var h: Option<C{x}> = .None\n        let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n        let a: Option<ref/i32 during x.s> = .None\n        let t = g5<s/i32>(a, x2@move)\n        return func [] (y: uniq/(ref/i32 during t)) -> i32 => 0\n    let g = f(z@move)\n    return g(u@move)\n";
+
+    private const string Nn = "func nn() -> ref/i32 during q => $abort(\"no\")\n";
+
+    private const string XsBoundF = "    let f = func [] (x2: s/i32 during m)\n        let l = nn()\n        let t = g5<s/i32>(.Some(l), x2@move)\n        var h: Option<C{x}> = .None\n        let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n        let y0: Option<s/i32 during x.s> = .None\n        var v = t\n        let c = func [v] (y: Option<s/i32 during v>) -> i32 => 0\n        let e = c(y0@move)\n        return func [] (y: uniq/(ref/i32 during v)) -> i32 => 0\n    let g = f(z@move)\n";
+
     private const string Use1 = "func use1(y: ref/i32) -> i32 => 0\n";
 
     private const string CallG5 = Use1 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32) -> i32\n    s is owner or ref\n";
@@ -604,13 +626,15 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // The region read through a Closure, where an accepted program returned `n` during r with nothing between them: the call's value (np), a limit
     // whose own region is the every-case bound (w-chain), no every-case bound (r-none: the region has no candidate where s is owner, so the
     // Closure has no premise; where s is ref its candidate m is a choice at `d(n)`, n outlives (m and r), a record of its own: SPEC 15.6.5,
-    // O-728 (A), 23.1.2), the same named by the input's well-formedness in a `let` (cn-app2-i) and a `var` (cn-var2-i: the located limit)
+    // O-728 (A), 23.1.2), the same named by the input's well-formedness in a `let` (cn-app2-i) and a `var` (cn-var2-i): in both, where s is
+    // owner the call's region, and so t's slot, has no bound and no candidate (15.3.6), so the Closure has no premise for it and `x.s outlives
+    // r` is Unknown at w, one record (15.6.5; the `var`'s was the located limit until RS-7f c1b-1's 526509187; label rs-7/c1b-r4/review/labels-r7.md)
     [InlineData(G5 + CallR + "    origin p outlives r\n    let t = g5<s/i32>(.Some(p), z@move)\n" + ReadT, "UnprovenOriginRelation_Kd@n)")]
     [InlineData(G5 + CallR + "    origin p outlives r\n    origin n outlives p\n    let t = g5<s/i32>(.Some(p), z@move)\n" + ReadT, "")]
     [InlineData("func p1<s1/U1>(a: s1/U1 during q) -> ref/i32 during q\n    s1 is owner or ref\n    return $abort(\"no\")\n" + G5 + "func k<s/T, u/V>(z: s/i32 during m, y: u/i32 during o, n: ref/i32, r: ref/i32) -> ref/i32 during r\n    s is owner or ref\n    u is owner or ref\n    origin m outlives r\n    origin o outlives r\n    let a = p1<u/i32>(y@move)\n    let t = g5<s/i32>(.Some(a), z@move)\n" + ReadT, "UnprovenOriginRelation_Kd@n)")]
     [InlineData(G5 + CallR + "    let t = g5<s/i32>(.None, z@move)\n" + ReadT, "UnprovenOriginRelation_Kd@w|UnprovenOriginRelation_Kd@n)")]
     [InlineData(G5C + "    let t = p0<s/(ref/i32 during i)>(.None, z@move)\n    let g = func [t@move] (w: ref/i32 during (t.s and r)) -> ref/i32 during r => w\n    return g(v)\n", "UnprovenOriginRelation_Kd@w")]
-    [InlineData(G5C + "    var t: C{x} = p0<s/(ref/i32 during i)>(.None, z@move)\n    let g = func [t@move] (w: ref/i32 during (x.s and r)) -> ref/i32 during r => w\n    return g(v)\n", "Unsupported_Kd@w")]
+    [InlineData(G5C + "    var t: C{x} = p0<s/(ref/i32 during i)>(.None, z@move)\n    let g = func [t@move] (w: ref/i32 during (x.s and r)) -> ref/i32 during r => w\n    return g(v)\n", "UnprovenOriginRelation_Kd@w")]
     // f4-vr5f-i, f4-vr5f-v: a value call; r-late2-i: two waiting arguments
     [InlineData(G5 + CallG5 + "    origin n outlives m\n    let g = g5<s/i32>\n    let t = g(.Some(p), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
     [InlineData(G5 + CallG5 + "    origin n outlives p\n    let g = g5<s/i32>\n    let t = g(.Some(p), z@move)\n" + NeedsT, "")]
@@ -707,6 +731,32 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // that run's spelling; before, `(q's region and r1's)`, with no opening (Unsupported_Kd at `.Some(f1@move)`); its I twin, one record
     [InlineData(CycErased + "    origin h outlives p\n" + CycOut + CycErasedCall, "")]
     [InlineData(CycErased + CycOut + CycErasedCall, "UnprovenOriginRelation_Kd@r")]
+    // vi-own-i (RS-6g c1's review B1; rs-6g ruling 03:0x B2): an Owned judgment reads the call region of its own body at the owner case's
+    // up-set (StaticOrigin's ValueIn), where the call-fixed column is unfloored and gives the region itself, a fixed Origin read as that
+    // region: `T is Owned` fails at keep's call, as before the column (a stack overflow on 4c93567c3).
+    [InlineData("func keep<T>(value: T) -> isize\n    T is Owned\n    return 1\n" + G5 + "func k<s/T>(p: ref/i32, z: s/i32 during m, x0: s/T during static, t0: ref/i32) -> i32\n    s is owner or ref\n    origin p outlives t0\n    origin m outlives t0\n    let f = func [p, z@move] (x2: s/T during static)\n        var lv: s/i32 = z@move\n        let t = g5<s/i32>(.Some(p), lv@move)\n        let n = keep(t)\n        return t\n    let g = f@move(x0@move)\n    let h: ref/i32 during t0 = g\n    return 0\n", "UnprovenConstraint_Kd@keep(t)")]
+    // q1-slot-v, q1-slot-st-v, q1-slot-i (M's rs-6g ruling 08:5x item 4; labels rs-6g/impl/labels-p5.md): t's Owned slot exists only where s
+    // is ref, so the judgment's least pattern is s's, whose up-set read of g6's call region proves m, absent there, in the case where it
+    // appears (s and a): V where hm's premise makes m `static` in the slot's cases alone, or m is `static` outright; I with no premise.
+    [InlineData(KeepG6 + "func k<s/T, a/V>(z: a/i32 during m, hm: Option<s/(ref/i32 during m) during static>) -> i32\n" + KeepG6Call, "")]
+    [InlineData(KeepG6 + "func k<s/T, a/V>(z: a/i32 during static) -> i32\n" + KeepG6Call, "")]
+    [InlineData(KeepG6 + "func k<s/T, a/V>(z: a/i32 during m) -> i32\n" + KeepG6Call, "UnprovenConstraint_Kd@keep(t)")]
+    // pub3-v, pub3-i (M's rs-6g ruling 13:5x): t is a meet operand of the slot (t and e), one Origin e in every case; t's floor over the
+    // up-set is proven once, at Weakest, against the slot's value (`m outlives (p and e)`), so -v is accepted and -i keeps its record at
+    // `g(v)` (before, the call-fixed column's own floor, `m outlives p`, set the located limit at t). The x.s-argument guards (labels-build.md's
+    // lwc-v, lwc-i): an invariant slot names t whole, whose argument's Origin is x.s: -v (`m outlives w`, so x.s = w gives t the value w in
+    // both cases) is accepted, and -i keeps its record at `g(u@move)`; t's least-case sources meet is null, so t is floored and they do not
+    // reach LowerWithoutCandidate's walk. n1-v, n1-i (the floor-once review's N1; labels rs-6g/impl/floor-once/n1/labels.md): an invariant
+    // slot names v whole, whose least-case meet is t alone, unfloored over the up-set (l, a `let` with no candidate, and m where s is ref),
+    // and whose entries read x.s's lower bounds where s is ref: LowerWithoutCandidate walks v to t's `every`, l, not t's self value, and
+    // ends there with no limit, so -v is accepted and -i keeps its record at `g(u@move)` (w == X needs l). Before, ValueAt's limit at t
+    // (Unsupported_Kd at `var v`); with ValueAt's read alone, the walk's InternalInvariant.
+    [InlineData(Pub3K + "    origin v outlives e\n" + Pub3F, "")]
+    [InlineData(Pub3K + Pub3F, "UnprovenOriginRelation_Kd@v)")]
+    [InlineData(XsK + "    origin m outlives w\n" + XsArgF, "")]
+    [InlineData(XsK + XsArgF, "UnprovenOriginRelation_Kd@u@move)")]
+    [InlineData(Nn + XsK + XsBoundF + "    return 0\n", "")]
+    [InlineData(Nn + XsK + XsBoundF + "    return g(u@move)\n", "UnprovenOriginRelation_Kd@u@move)")]
     public void ACallsOriginWithLimitsOnlySomeCasesRequireIsReadPerCase(string body, string records)
     {
         var source = body + Main;
