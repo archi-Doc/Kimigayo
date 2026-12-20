@@ -105,15 +105,16 @@ public sealed partial class Binding
             var within = IsWithin(pending.Binder!, local.InitializerKoto!);
             if ((this.Region(pending) is { Parents: var parents } && parents.Exists(static x => !x.Condition.IsNone)) || (within && IsMutableDeclaration(local)))
             {
-                var region = this.LocalRegionSlot(local, slot--, this.RowOf(type, pending));
-                cased.Add((pending, region, declaration.Substitution(pending))); // an annotation's slot: InferLocalOrigins takes the region, FixDeclaredRegions closes it
-                declaration.Forming.Replacements[pending] = region;
+                // An annotation's slot: InferLocalOrigins takes the region, FixDeclaredRegions closes it; the bound its fits met is read before the region
+                // replaces it.
+                var met = declaration.Substitution(pending);
+                cased.Add((pending, this.TakeInitializerRegion(type, declaration, local, pending, slot--), met));
             }
             else if (within && this.BoundLeaves(pending, declaration.Substitution(pending), declaration).Count == 0)
             {
                 if (this.regionVisited.Count == 1)
                 {
-                    this.TakeInitializerRegion(type, declaration, local, pending, slot--);
+                    this.PublishRegionValue(this.TakeInitializerRegion(type, declaration, local, pending, slot--), default(BoundOrigin), local);
                 }
                 else
                 {
@@ -127,7 +128,7 @@ public sealed partial class Binding
         {
             if (this.BoundLeaves(cycles[c].Variable, declaration.Substitution(cycles[c].Variable), declaration).Count == 0)
             {
-                this.TakeInitializerRegion(type, declaration, local, cycles[c].Variable, slot--);
+                this.PublishRegionValue(this.TakeInitializerRegion(type, declaration, local, cycles[c].Variable, slot--), default(BoundOrigin), local);
             }
         }
 
@@ -192,13 +193,14 @@ public sealed partial class Binding
         return this.RewriteOrigins(type, declaration);
     }
 
-    // `variable`, omitted by a `let` local's initializer without a bound that leads to another Origin, is the region `slot` of `local`, fixed with
-    // no candidate (a `var` local's is ResolveInitializerOrigins' region whose bounds are handed on).
-    private void TakeInitializerRegion(BoundType type, OriginDeclaration declaration, VariableKoto local, BoundOrigin variable, int slot)
+    // `variable`, which `local`'s initializer omits, is the region `slot` of `local`: the one formation of an omitted Origin as a region of the local,
+    // whether its bounds are handed on (a bound of some cases alone, a `var` local's) or it is a `let` local's without a bound that leads to another
+    // Origin, which its caller fixes with no candidate (PublishRegionValue).
+    private BoundOrigin TakeInitializerRegion(BoundType type, OriginDeclaration declaration, VariableKoto local, BoundOrigin variable, int slot)
     {
         var region = this.LocalRegionSlot(local, slot, this.RowOf(type, variable));
         declaration.Forming.Replacements[variable] = region;
-        this.PublishRegionValue(region, default(BoundOrigin), local);
+        return region;
     }
 
     // SPEC 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"; a bound that names the variable itself is
