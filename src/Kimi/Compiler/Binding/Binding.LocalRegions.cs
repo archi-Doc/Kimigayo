@@ -1197,7 +1197,7 @@ public sealed partial class Binding
         var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
         try
         {
-            this.SourcesAbove(new(region, BorrowPattern.None), borrows, body, entries);
+            this.SourcesAbove(region, borrows, body, entries);
             return (this.EveryEntry(CollectionsMarshal.AsSpan(entries)[start..]), false);
         }
         finally
@@ -1373,7 +1373,7 @@ public sealed partial class Binding
     // Borrow "gives the published Origin no bound and is not judged against it" (15.8.2), so what leads to it stands in its place, and no reader of the
     // walk (PublishedEnd, StandingRead, AnchorSources, FittedSource through the resolved Type) meets it there, so none walks it again (round 3: the
     // anchors that the walk kept were each walked again by AnchorSources, n^2/2 steps for a chain of n anchors).
-    // A region whose own reading reaches nothing is its own end, itself, its per-call Origin, beside what an argument brings there (read after that
+    // A region whose own reading reaches no source, a raw anchor among them, is its own end, itself, its per-call Origin, beside what an argument brings there (read after that
     // decision, never as its source): 15.8.2 publishes a region that has no source, "alone or as an operand of a meet", as one per-call Origin, which
     // ClosureResults' AdmissibleSources gives a region of the body still named; a walk that meets such a region keeps it where its own reading names it
     // (OwnEnd), and an anchor's walk reads it so too, as it reads every region on its way by its own reading.
@@ -1387,7 +1387,25 @@ public sealed partial class Binding
     // joined Condition (sourcesAbove): a walk that does not start at a raw anchor takes the reading of each region on its way whole, as that region's own
     // walk is the rest of its walk, and reads in its place only one being read, so relations that lead back to a region end (the Front's review B1: a
     // chain of n regions read n times each was cubic).
-    private void SourcesAbove(RegionEntry from, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
+    private void SourcesAbove(BoundOrigin region, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
+    {
+        var start = into.Count;
+        this.ReadAbove(new(region, BorrowPattern.None), borrows, body, into);
+        var kept = start;
+        for (var i = start; i < into.Count; i++)
+        {
+            if (!(into[i].Origin.Kind == OriginKind.Anchor && FormedIn(into[i].Origin, body)))
+            {
+                into[kept++] = into[i];
+            }
+        }
+
+        into.RemoveRange(kept, into.Count - kept);
+    }
+
+    // SourcesAbove's walk from `from`, its reading cached for the running root (sourcesAbove): a raw anchor the body formed stays in it, a source
+    // that gives no bound, so a walk that meets it through another region's reading reaches a source there.
+    private void ReadAbove(RegionEntry from, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
         if (this.sourcesAbove.TryGetValue((from, borrows), out var known) && known.Count >= 0)
         {
@@ -1427,7 +1445,7 @@ public sealed partial class Binding
 
                         if (from.Origin.Kind != OriginKind.Anchor && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open.Count < 0))
                         {
-                            this.SourcesAbove(entry, borrows, body, into); // its Conditions joined, its ends read
+                            this.ReadAbove(entry, borrows, body, into); // its Conditions joined, its ends read
                             into[i] = entry.Origin.Kind == OriginKind.Inference && !this.OwnEnd(entry, borrows) ? default : entry;
                             var fresh = at; // each once, as a region met twice on the way is read once
                             for (var k = at; k < into.Count; k++)
@@ -1455,6 +1473,8 @@ public sealed partial class Binding
                             }
                         }
 
+                        var sourced = into.Count;
+
                         if (from.Origin.Kind != OriginKind.Anchor && this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body))
                         {
                             into.Add(new(value, BorrowPattern.None));
@@ -1464,6 +1484,10 @@ public sealed partial class Binding
                             this.BoundAtoms(entry.Origin, this.RegionBody(entry.Origin), into);
                         }
 
+                        if (i != start && entry.Origin.Kind == OriginKind.Inference && into.Count == sourced)
+                        {
+                            into[i] = entry; // read in place, its reading is what its read adds: nothing, so it is its own end
+                        }
 
                         for (var k = at; k < into.Count; k++)
                         {
@@ -1479,7 +1503,7 @@ public sealed partial class Binding
 
                 // A region whose own reading reaches nothing is its own end, its per-call Origin (15.8.2; 15.3.6: "where there is none, the region
                 // itself, which then counts as reached"); then what an argument brings there.
-                if (from.Origin.Kind == OriginKind.Inference && !Reaches(into, start + 1, body))
+                if (from.Origin.Kind == OriginKind.Inference && !Reaches(into, start + 1))
                 {
                     into[start] = from;
                 }
@@ -1493,7 +1517,7 @@ public sealed partial class Binding
             var kept = start; // its own range alone, as reads of `into` nest
             for (var i = start; i < into.Count; i++)
             {
-                if (Ends(into[i], body))
+                if (Ends(into[i]))
                 {
                     into[kept++] = into[i];
                 }
@@ -1508,12 +1532,12 @@ public sealed partial class Binding
             this.ReturnRegionScratch(scratch);
         }
 
-        // Whether an entry of `entries` from `at` is an end the walk keeps.
-        static bool Reaches(List<RegionEntry> entries, int at, ExecutableBody body)
+        // Whether `entries` from `at` hold an end the walk keeps.
+        static bool Reaches(List<RegionEntry> entries, int at)
         {
             for (var k = at; k < entries.Count; k++)
             {
-                if (Ends(entries[k], body))
+                if (Ends(entries[k]))
                 {
                     return true;
                 }
@@ -1522,9 +1546,8 @@ public sealed partial class Binding
             return false;
         }
 
-        // An entry the walk keeps as an end: any Origin but a variable that is no local region and a raw anchor the body formed.
-        static bool Ends(RegionEntry entry, ExecutableBody body)
-            => entry.Origin is { } origin && (origin.Kind != OriginKind.Inference || IsLocalRegion(origin)) && !(origin.Kind == OriginKind.Anchor && FormedIn(origin, body));
+        // An entry the walk keeps as an end: any Origin but a variable that is no local region.
+        static bool Ends(RegionEntry entry) => entry.Origin is { } origin && (origin.Kind != OriginKind.Inference || IsLocalRegion(origin));
     }
 
     // Whether the reading of `entry`'s region (SourcesAbove, read already for the running root) names the region itself: it has no source of its own.
@@ -1539,7 +1562,7 @@ public sealed partial class Binding
         var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
         try
         {
-            this.SourcesAbove(new(region, BorrowPattern.None), borrows, body, entries);
+            this.SourcesAbove(region, borrows, body, entries);
             return this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], borrows) is { } meet && !this.EachStands(meet, body) ? meet : null;
         }
         finally
