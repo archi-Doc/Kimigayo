@@ -45,4 +45,43 @@ public sealed partial class Binding
         bt = bt.Length > 24 ? bt[..24] : bt;
         return $"{text}<{origin.Kind}:{origin.Slot}:{bt}>";
     }
+    // The Origins of a Type at each place (the plain display shows none): Name/Kind@Origin<arguments>(components).
+    internal static string TT(BoundType? type)
+    {
+        if (type is null)
+        {
+            return "null";
+        }
+
+        var sb = new System.Text.StringBuilder();
+        sb.Append(type.Name).Append('/').Append(type.Kind);
+        if (type.Origin is { } own)
+        {
+            sb.Append(" @").Append(TO(own));
+        }
+
+        if (type.OriginArguments.Count > 0)
+        {
+            sb.Append(" <");
+            for (var i = 0; i < type.OriginArguments.Count; i++)
+            {
+                sb.Append(i == 0 ? string.Empty : ", ").Append(TO(type.OriginArguments[i]));
+            }
+
+            sb.Append('>');
+        }
+
+        if (type.Components.Count > 0)
+        {
+            sb.Append(" (");
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                sb.Append(i == 0 ? string.Empty : " | ").Append(TT(type.Components[i]));
+            }
+
+            sb.Append(')');
+        }
+
+        return sb.ToString();
+    }
 }
