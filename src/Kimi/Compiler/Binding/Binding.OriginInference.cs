@@ -367,7 +367,7 @@ public sealed partial class Binding
 
         if (pattern.Origin is { } p && this.OuterOrigin(actual) is { } a && !this.InactiveOuterOrigin(pattern, this, null, site, inference.Comparison))
         {
-            // SPEC 15.6.5: a pair layer's slot exists only in its binder's borrow cases, as the walk's (SlotCondition).
+            // SPEC 15.6.5: a pair layer's slot exists only in its binder's borrow cases, as the walk's (SlotCondition); null: in none.
             Add(p, a, polarity, SlotCondition(actual, this, inference.Use, inference.Comparison));
         }
 
@@ -386,7 +386,7 @@ public sealed partial class Binding
 
         inference.Quantifiers.Leave(enclosing);
 
-        void Add(BoundOrigin parameter, BoundOrigin value, int sign, BorrowPattern condition)
+        void Add(BoundOrigin parameter, BoundOrigin value, int sign, BorrowPattern? condition)
         {
             if (known is not null && QuantifiedBy(value, known))
             {
@@ -398,9 +398,17 @@ public sealed partial class Binding
                 return;
             }
 
+            if (condition is not { } cases)
+            {
+                // SPEC 8.1.2 (PLAN G2454): a slot that no admitted case has is no operand and gives no bound; the variable is named at the
+                // polarity its bound would give.
+                inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? (sign > 0 ? 1 : 2) : sign < 0 ? 1 : 0);
+                return;
+            }
+
             if (sign > 0 && !result)
             {
-                this.AddInputBound(inference, parameter, value, condition); // The covariant input row, one copy (a borrowed temporary's too).
+                this.AddInputBound(inference, parameter, value, cases); // The covariant input row, one copy (a borrowed temporary's too).
                 return;
             }
 
@@ -412,7 +420,7 @@ public sealed partial class Binding
             inference.Discover(parameter, this.GivesNoPolarity(inference, parameter, value) ? 0 : sign == 0 ? 3 : !result ? 2 : sign < 0 ? 1 : 0);
             if ((sign >= 0) != result || sign == 0)
             {
-                inference.Add(value, parameter, variable, true, condition);
+                inference.Add(value, parameter, variable, true, cases);
                 if (variable)
                 {
                     inference.Discover(value, 2);
@@ -421,7 +429,7 @@ public sealed partial class Binding
 
             if ((sign <= 0) != result || sign == 0)
             {
-                inference.Add(parameter, value, true, variable, condition);
+                inference.Add(parameter, value, true, variable, cases);
                 if (variable)
                 {
                     inference.Discover(value, 1);
