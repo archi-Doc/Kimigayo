@@ -16,9 +16,9 @@ public sealed partial class Binding
 
     private readonly List<ProblemFact> acquisitionFacts = []; // FailAcquisition's facts, a kept scratch (AcquisitionFacts).
 
-    private MissingConstraintNameVisitor? missingConstraintNameVisitor;
-
     private FailedSignaturePartVisitor? failedSignaturePartVisitor;
+
+    private Func<Koto, bool>? restsOnUnsupported; // UnsupportedPart's test, made once: a warm Bind allocates nothing.
 
     // The expression being bound without its expected Type because the syntax that supplies it failed.
     private (Koto Expression, Koto Cause)? missingExpectation;
@@ -93,7 +93,7 @@ public sealed partial class Binding
             related = related is null ? [("relation", input, null)] : [.. related, ("relation", input, null)];
         }
 
-        (string Role, Koto In, SourceSpan Span, string? Label)[]? spans = relation.Shorter is { Kind: OriginKind.Projection, Slot: CallResultSlot, Binder: FunctionKoto { IsAnonymous: true } closure }
+        (string Role, Koto In, SourceSpan Span, string? Label)[]? spans = (FixedByResult(relation.Shorter) || RoleOf(relation.Shorter) == ProjectionRole.CallResult) && relation.Shorter.Binder is FunctionKoto closure
             ? [("origin", closure, SourceSpan.FromBounds(closure.Span.Start, Math.Max(closure.Span.Start, closure.HeaderEnd)), null)] : null;
         if (source != "fit")
         {
@@ -281,6 +281,8 @@ public sealed partial class Binding
     // A missing-information record (a missing Name or Type, or Unsupported_Kd): the one test of a Constraint record's diagnostic cause.
     private static bool IsMissingInformation(Koto? node)
         => node?.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported;
+
+    private static bool IsInvalid(Koto node) => HirTables.State(node) == BindingState.Invalid;
 
     // SPEC 23.1.2: whether a position's expected Type is missing because the written syntax that supplies it failed, so a check that needs
     // it rests on that failure: BindExpected's operand and a try's failure return (Binding.Try) alike.
@@ -898,8 +900,23 @@ public sealed partial class Binding
             }
         }
 
-        return null;
+        // Any other premise that itself holds a failed requirement, a conjunct's included, rests on the unsupported form which that rests
+        // on. A premise that another one contradicts holds none: its record is its own (SPEC 8.2.3), whatever stands beside it in its clause.
+        return HoldsError(fact) && this.PremiseUse(fact, this.scopes[owner]) is IsKoto stated ? this.UnsupportedPart(stated.Right) : null;
+
+        static bool HoldsError(BoundConstraint? premise)
+            => premise is not null && (premise.Kind == ConstraintKind.Error || HoldsError(premise.Left) || HoldsError(premise.Right));
     }
+
+    // SPEC 23.1.1, 23.1.2: the unsupported form a failed requirement holds, or rests on by the reads recorded for one of its written parts
+    // (a named value's Type, FailedTypeSource). Its limit explains the failure, so neither the requirement nor the declaration it
+    // constrains reports a Language error beside it.
+    private Koto? UnsupportedPart(Koto requirement)
+        => (this.failedSignaturePartVisitor ??= new()).Find(requirement, this.restsOnUnsupported ??= node => this.UnsupportedRest(node) is not null) is { } part
+            ? this.UnsupportedRest(part) : null;
+
+    // The unsupported form a node holds or rests on through failures resting on it.
+    private Koto? UnsupportedRest(Koto node) => this.RestHolding(node, static (binding, x) => binding.RecordedFailure(x) == BindingFailure.Unsupported);
 
     // SPEC 23.1.2: the first part of a Callable requirement's signature that failed on its own: an unsupported form or a missing
     // name, whose record explains the requirement.
@@ -910,7 +927,7 @@ public sealed partial class Binding
             return null;
         }
 
-        return (this.failedSignaturePartVisitor ??= new()).Find(generic.TypeArguments[^1]);
+        return (this.failedSignaturePartVisitor ??= new()).Find(generic.TypeArguments[^1], IsMissingInformation);
     }
 
     // SPEC 8.10, 23.1.2: a call through F whose only Callable clause failed for a part of its signature rests on that clause.
@@ -949,17 +966,15 @@ public sealed partial class Binding
             return null;
         }
 
-        var visitor = this.missingConstraintNameVisitor ??= new();
-        visitor.Visit(clause.Right);
-        var cause = visitor.Cause;
-        visitor.Cause = null;
-        return cause;
+        // A name the requirement could not resolve: missing, or a projection before registration (G621's limit, Unsupported).
+        return (this.failedSignaturePartVisitor ??= new()).Find(clause.Right, static node => HirTables.Symbol(node) is null && IsMissingInformation(node));
     }
 
+    // The first written part of a syntax, in source order, that a test names.
     private sealed class FailedSignaturePartVisitor : KotoVisitor
     {
         private Koto? part;
-        private bool invalidState;
+        private Func<Koto, bool> failed = IsInvalid;
 
         public override void Visit(Koto node)
         {
@@ -968,7 +983,7 @@ public sealed partial class Binding
                 return;
             }
 
-            if (this.invalidState ? HirTables.State(node) == BindingState.Invalid : node.BindingFailure is BindingFailure.Unsupported or BindingFailure.MissingName or BindingFailure.MissingType)
+            if (this.failed(node))
             {
                 this.part = node;
                 return;
@@ -977,35 +992,13 @@ public sealed partial class Binding
             node.VisitChildren(this);
         }
 
-        internal Koto? Find(Koto node, bool invalidState = false)
+        internal Koto? Find(Koto node, Func<Koto, bool> failed)
         {
-            this.invalidState = invalidState;
+            this.failed = failed;
             this.Visit(node);
             var found = this.part;
             this.part = null;
             return found;
-        }
-    }
-
-    private sealed class MissingConstraintNameVisitor : KotoVisitor
-    {
-        internal Koto? Cause { get; set; }
-
-        public override void Visit(Koto node)
-        {
-            if (this.Cause is not null)
-            {
-                return;
-            }
-
-            // A name the requirement could not resolve: missing, or a projection before registration (G621's limit, Unsupported).
-            if (HirTables.Symbol(node) is null && node.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported)
-            {
-                this.Cause = node;
-                return;
-            }
-
-            node.VisitChildren(this);
         }
     }
 }

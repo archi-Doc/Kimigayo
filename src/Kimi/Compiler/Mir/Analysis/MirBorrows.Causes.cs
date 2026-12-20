@@ -5,12 +5,12 @@ namespace Kimi.Compiler.Mir;
 // A5's rule W (SPEC 15.6.5, 23.1.2; DECISIONS R4-M132, design C): a Loan conflict caused only by Refuted Origin relations is derived from
 // them, recorded with their problems as Cause facts; nothing is dropped and no verdict changes.
 // - Responsibility: the run's W elements, its Loans whose Ref MirOrigins gives Refuted causes covering the run's views and the guard
-//   markers γ_H every Ref binding H gives such causes; one indirect marker per W element, an element between the per-local markers and
-//   the Loans, which a value carries where the element may have arrived other than as the borrow or a Copy or Reborrow of it stored into a
-//   part with a fixed Origin (Indirect, Arrive), joined by union, so the marker is a may-fact, and ended with its Loan; the escape holders
-//   (E, _0 and MirLocalRole.Result temps, U2); whether a carrier keeps a W element (Kept: a transit value, a holder other than an escape
-//   holder, or an escape holder holding its marker); a conflict's, err(ended)'s or R26-borrow's causes (Derived, EndedCauses,
-//   DefaultCauses; Z19), which the problem's record appends as Cause facts (CauseFacts).
+//   markers γ_H every Ref binding H gives such causes; one indirect marker per W element, an element between the θ block (after the
+//   per-local markers) and the Loans, which a value carries where the element may have arrived other than as the borrow or a Copy or
+//   Reborrow of it stored into a part with a fixed Origin (Indirect, Arrive), joined by union, so the marker is a may-fact, and ended
+//   with its Loan; the escape holders (E, _0 and MirLocalRole.Result temps, U2); whether a carrier keeps a W element (Kept: a transit
+//   value, a holder other than an escape holder, or an escape holder holding its marker); a conflict's, err(ended)'s or R26-borrow's
+//   causes (Derived, EndedCauses, DefaultCauses; Z19), which the problem's record appends as Cause facts (CauseFacts).
 // - Transfer rules, each where a value is formed (MirBorrows.Values, .Reach, .Calls, .Flow): an aggregate, a part step and a raw Deref
 //   mark; a read through a reference keeps a whole holder's state and marks a part's or E's (Parts, for content and chain alike, a
 //   Closure call's receiver content included, DECISIONS R4-M148); a Call's Value row keeps its argument; an arrival into an escape
@@ -178,8 +178,8 @@ internal sealed partial class MirBorrows
             _ => -1,
         };
 
-    // A W element's indirect marker.
-    private int Mark(int w) => Markers + this.body.Locals.Length + w;
+    // A W element's indirect marker, after the per-local markers and the θ block.
+    private int Mark(int w) => Markers + this.body.Locals.Length + this.carried + w;
 
     // The first element an ending may remove, the first indirect marker: the markers, then the Loans (MirBorrows.Solve's held slots).
     private int Endable => this.Mark(0);

@@ -50,7 +50,7 @@ public sealed partial class Binding
 
     // SPEC 15.5's fact of an erased signature's own contract (an accessor requirement's, TyCtxt.SharedLending): RetainsErased's entry,
     // then the rows under its own premises (its clauses at its Binder under the Type or Contract reference that declares it). Its unknown
-    // implementation adds no may-fit (retentionErased stays unset): a fit that hides a row reads the shown fit alone (C1's must side).
+    // implementation adds no may-fit (ShownTypes.Own): a fit that hides a row reads the shown fit alone (C1's must side).
     internal SharedLendingFact SharedLendingErased(Koto use, ReadOnlySpan<BoundType> inputs, BoundType result, in ErasedCallee callee)
     {
         OriginPremiseEnvironment? environment = null;
@@ -58,8 +58,8 @@ public sealed partial class Binding
         {
             this.retentionDeclared.Clear();
             this.retentionPast.Clear();
-            this.retentionViews = (new(null, []), new(null, []));
-            this.ResetRetention(null);
+            this.retentionViews = (new(null, [], ShownTypes.Own), new(null, [], ShownTypes.Own));
+            this.ResetRetention(null, this.ConstraintScope(use));
             environment = this.RentRetention(use);
             return this.LendingRows(environment, inputs, result, new(null, callee.Binder, callee.Types, null, null, null));
         }
@@ -68,6 +68,13 @@ public sealed partial class Binding
             this.EndRetention(environment);
         }
     }
+
+    // What SPEC 15.5's closures leave out: the relations of the callables a contract hands its body (as the Own closure does), and the domains
+    // (OriginPremiseRule.Domain): a relation that an exclusive lender lasts by excuses a position even where the lender's storage holds no
+    // Place of the layer's Type (PLAN G2490), so a domain reaches the fact only by a Type that applies it outside every nested signature, as
+    // before it was a relation (PLAN G2498, G2485). Temporary: Domain leaves this set when G2431 lands (its lender fit reads the Origins, so a
+    // written clause excuses no such lender, `ms-lk-x`), and a domain is then read here as a clause is (g2485 `lv-dom-v`, refused until then).
+    private static OriginPremiseRules LendingLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Handed).With(OriginPremiseRule.Domain);
 
     // SPEC 15.5's lending position (the census's one predicate): an exclusive layer (reads Exclusive) that the output gives write access to
     // (StorageAt.NoAccess false), naming an Origin.
@@ -80,9 +87,9 @@ public sealed partial class Binding
         OriginPremiseEnvironment? environment = null;
         try
         {
-            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, null, view.Cases)), view);
-            this.DeclareSignature(DeclaredTarget(callee, null), inputs, result);
-            this.ResetRetention(callee);
+            this.retentionViews = (new(this.ConstraintScope(callee), KeptCases(callee, null, view.Cases), ShownTypes.Kept), new(view.Premises, view.Cases, ShownTypes.Own));
+            this.DeclareSignature(callee, DeclaredTarget(callee, null), inputs);
+            this.ResetRetention(callee, view.Premises);
             environment = this.RentRetention(use);
             this.CollectOriginResolvers(environment);
             return this.LendingRows(environment, inputs, result, new(callee, use, null, use.Parent, held, receiver));
@@ -138,7 +145,7 @@ public sealed partial class Binding
             Array.Clear(retained, 0, inputs.Length);
             foreach (var (_, node, _, _, _) in this.storageTargets)
             {
-                foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed)))
+                foreach (var reached in this.Closure(environment, node, LendingLeavesOut))
                 {
                     for (var occurrence = reached < first.Length ? first[reached] : -1; occurrence >= 0; occurrence = next[occurrence])
                     {
@@ -156,16 +163,8 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var stamp = ++this.retentionStamp;
                 var marks = Reused(ref this.retentionMarks, environment.Closure.NodeCount + 1);
-                foreach (var reached in this.Closure(environment, node, OriginPremiseRules.Of(OriginPremiseRule.Handed)))
-                {
-                    if (reached < marks.Length)
-                    {
-                        marks[reached] = stamp;
-                    }
-                }
-
+                var stamp = this.Mark(environment, node, LendingLeavesOut, marks);
                 this.PositionRows(environment, callee, output, type!, signature, marks, stamp, retained);
             }
         }
@@ -188,8 +187,8 @@ public sealed partial class Binding
     {
         if (premises.Receiver is { } receiver)
         {
-            // The Closure's call receiver is formed here, once (`R/Env during ρ`), as input 0 and as its declared Type: a Closure's declared
-            // Types are its inputs (DeclareSignature).
+            // The Closure's call receiver is formed here, once (`R/Env during ρ`), as input 0 and as its declared Type: the literal is read
+            // in its own frame, where the environment is its definition's (DeclareSignature).
             var formed = this.ClosureReceiver(premises.Callee!, receiver, this.retentionArguments[0]);
             (this.retentionArguments[0], this.retentionDeclared[0]) = (formed, formed);
         }
@@ -368,17 +367,17 @@ public sealed partial class Binding
     // answers for a node the walk interned after that closure: `static`, which lasts every Origin, M's C1, and a meet, which lasts it where
     // each part does, SPEC 15.3.6; PLAN G2519). A path no layer bounds (Life null) met with write authority (Authority) is
     // storage the body owns, a by-value input's own Places, its parts by value and what it owns through an owning raw layer: the body bounds
-    // it, so it lasts no Origin of the contract (SPEC 15.5, 15.6.5 with O-881; DECISIONS R7-M<g2416>, superseding R7-M418's null Life that
+    // it, so it lasts no Origin of the contract (SPEC 15.5, 15.6.5 with O-881; DECISIONS R7-M427, superseding R7-M418's null Life that
     // lasts every Origin). Met without write authority (Shared: a handle's payload, which other handles keep past the call, 15.5 ¶1) or not
     // walked (Undecided, which rests the position, SPEC 23.1.2) it lasts every Origin.
     private bool Lasts(OriginPremiseEnvironment environment, in Lender lender, int[] marks, int stamp)
-    {
-        if (lender.Life is not { } life)
-        {
-            return lender.Kind != LenderKind.Authority;
-        }
+        => lender.Life is { } life ? this.Lasts(environment, life, marks, stamp) : lender.Kind != LenderKind.Authority;
 
-        foreach (var (node, _) in this.OwnNodes(environment, life))
+    // Whether every node naming a Type's own value (OwnNodes) outlives a position's Origin by its closure (Lasts of a lender's layer; what stands at a
+    // place, StandingBound).
+    private bool Lasts(OriginPremiseEnvironment environment, BoundType own, int[] marks, int stamp)
+    {
+        foreach (var (node, _) in this.OwnNodes(environment, own))
         {
             if (!environment.Closure.Outlives(node, marks, stamp))
             {

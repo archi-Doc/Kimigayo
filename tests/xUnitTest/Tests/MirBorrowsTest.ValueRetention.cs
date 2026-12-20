@@ -152,4 +152,48 @@ public sealed partial class MirBorrowsTest
                     _ = kept@follow
                     return x
                 """));
+
+    // SPEC 15.6.4 (PLAN G2411): a call keeps the Loans that an abstract part of its argument carries where the premises relate that part's
+    // Origins to the result's. Safe code read freed memory on 58e8f2c98 (77 for 5, native): `gc` hands out the borrow of `values` that the
+    // Box in `z` holds, as the well-formed `w` lets it; `z` by value, behind a borrow and behind one that a Field alone writes. The twins
+    // write after the last use of the result.
+    [Theory]
+    [InlineData("U", "z", "v@move", false, "values@follow[0] = 77")]
+    [InlineData("U", "z", "v@move", true, "")]
+    [InlineData("ref/U", "z@follow", "v@ref", false, "values@follow[0] = 77")]
+    [InlineData("ref/U", "z@follow", "v@ref", true, "")]
+    [InlineData("R<U> during l", "z.d@follow", "R<V>.init(v@ref)", false, "values@follow[0] = 77")]
+    [InlineData("R<U> during l", "z.d@follow", "R<V>.init(v@ref)", true, "")]
+    public void ACallKeepsWhatAnAbstractArgumentCarries(string input, string part, string argument, bool late, string subject)
+    {
+        var (gone, write, use) = (argument == "v@move" ? string.Empty : "    eat(v@move)\n", "    values@follow[0] = 77\n", "    eat(k)\n");
+        Assert.Equal(
+            subject.Length == 0 ? string.Empty : $"ComparisonLoanConflict_Kd {subject}",
+            Records(
+                "func eat<T>(t: T) => ()\nstruct R<T> {b}\n    public let d: ref/T during b\n    public init(d: ref/T during b) => self.d = d\n" +
+                "contract Into\n    func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x\ncontract Mk<T>\n    func mk(v: T) -> Self\n" +
+                $"func gc<U>(x: ref/i32 during q, w: Option<R<U> during q>, z: {input}) -> ref/i32 during q\n    U is Into\n    return {part}.into(.None, x)\n" +
+                "func use<V>(values: uniq/Array<i32> during b, x: ref/i32 during b)\n    V is Into\n    V is Mk<ref/i32 during b>\n" +
+                $"    let v = V.mk(values@follow[0]@ref)\n    let k = gc<V>(x, .None, {argument})\n{gone}{(late ? use + write : write + use)}public func main() => ()\n"));
+    }
+
+    // The same for `Owned`, SPEC 15.6.4's ownedCapture: a result at any Origin may keep what it borrows of an Owned part, so `t`, whose Type
+    // holds one beside the Loan of `m`, is kept where the callee's clause, the caller's alone, or the caller's at a call of itself states it,
+    // and where a Closure captures the part by `ref` or `uniq`. Without a premise and by value (O-907) nothing is kept. Fail-before on
+    // 58e8f2c98: each row with a record had none.
+    [Theory]
+    [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is Owned\n    let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", "ComparisonLoanConflict_Kd U")]
+    [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    let c = func [z@ref] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", "")]
+    [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is Owned\n    let c = func [z@move] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", "")]
+    [InlineData("func g<U>(x: ref/i32 during q, z: U) -> ref/i32 during q\n    U is Owned\n    var a = z@move\n    let c = func [a@uniq] (y: ref/i32 during q) -> ref/i32 during q => y\n    return c(x)\n", "ComparisonLoanConflict_Kd var a = z@move")]
+    [InlineData("func rd<U>(b: ref/(Two<U> during c), x: ref/i32 during q) -> ref/i32 during q\n    U is Owned\n    return x\nfunc g<U>(u: U, m: uniq/i32, x: ref/i32)\n    U is Owned\nBODY", "ComparisonLoanConflict_Kd m@follow = 2")]
+    [InlineData("func rd<U>(b: ref/(Two<U> during c), x: ref/i32 during q) -> ref/i32 during q => x\nfunc g<U>(u: U, m: uniq/i32, x: ref/i32)\n    U is Owned\nBODY", "ComparisonLoanConflict_Kd m@follow = 2")]
+    [InlineData("func rd<U>(b: ref/(Two<U> during c), x: ref/i32 during q) -> ref/i32 during q => x\nfunc g<U>(u: U, m: uniq/i32, x: ref/i32)\nBODY", "")]
+    [InlineData("func rd<W, U>(b: ref/(Two<W> during c), x: ref/i32 during q, u: U, m: uniq/i32) -> ref/i32 during q\n    U is Owned\n    var w = 3\n    let t = Two<U>.init(u@move, m@follow@ref)\n    let k = rd<U, i32>(t@ref, x, 0, w@uniq)\n    eat(t@move)\n    m@follow = 2\n    eat(k)\n    return x\n", "ComparisonLoanConflict_Kd m@follow = 2")]
+    [InlineData("func rd<W, U>(b: ref/(Two<W> during c), x: ref/i32 during q, u: U, m: uniq/i32) -> ref/i32 during q\n    var w = 3\n    let t = Two<U>.init(u@move, m@follow@ref)\n    let k = rd<U, i32>(t@ref, x, 0, w@uniq)\n    eat(t@move)\n    m@follow = 2\n    eat(k)\n    return x\n", "")]
+    public void ACallKeepsWhatAnOwnedPartCarries(string program, string records)
+        => Assert.Equal(records, Records(
+            "func eat<T>(t: T) => ()\nstruct Two<U> {c}\n    public var u: U\n    public var r: ref/i32 during c\n    public init(u: U, r: ref/i32 during c)\n        self.u = u@move\n        self.r = r\n" +
+            program.Replace("BODY", "    let t = Two<U>.init(u@move, m@follow@ref)\n    let k = rd(t@ref, x)\n    eat(t@move)\n    m@follow = 2\n    eat(k)\n", StringComparison.Ordinal) +
+            "public func main() => ()\n"));
 }

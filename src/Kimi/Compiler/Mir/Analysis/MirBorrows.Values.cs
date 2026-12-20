@@ -53,7 +53,7 @@ internal sealed partial class MirBorrows
             case MirRvalueKind.Ref:
                 return this.Issued(state, rvalue.Place, reborrow: false, this.loanAt[location]);
             case MirRvalueKind.Aggregate:
-                return (this.Indirect(value), 0); // Rule W: an aggregate holding a borrow is not the borrow.
+                return (this.Loosened(this.Indirect(value)), 0); // Rule W: an aggregate holding a borrow is not the borrow.
             case MirRvalueKind.Opaque:
                 return (this.escapedSet, 0);
             case MirRvalueKind.Use or MirRvalueKind.Adapt or MirRvalueKind.Cast or MirRvalueKind.BinaryOp: // Keeps decides.
@@ -133,11 +133,11 @@ internal sealed partial class MirBorrows
 
             if (!this.sets.Contains(written, Built))
             {
-                return written;
+                return this.Formed(place, written);
             }
         }
 
-        return this.Prefix(state, place.Root, this.placeSteps.Walk(place, reborrow: false, ref this.walk)).Layer;
+        return this.Formed(place, this.Prefix(state, place.Root, this.placeSteps.Walk(place, reborrow: false, ref this.walk)).Layer);
     }
 
     // Whether a bound (the Case or the referent bound) empties every Place a read reads (Sources): MirBorrows.Holders' Flowing asks it of an edge's operand.
@@ -328,6 +328,7 @@ internal sealed partial class MirBorrows
     {
         var count = this.placeSteps.Walk(place, reborrow, ref this.walk);
         var parents = this.Prefix(state, place.Root, count).Parents;
+        parents = this.carried > 0 && this.Parted(place) ? this.sets.Add(parents, this.Theta(this.carried - 1)) : parents; // A part: MirBorrows.Inputs.
         return (parents, loan >= 0 ? this.sets.Add(0, this.loanBase + loan) : 0);
     }
 

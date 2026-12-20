@@ -71,11 +71,14 @@ public sealed partial class Binding
         // A named function's result premise, proven for its substituted result.
         ResultPremise,
 
+        // The well-formedness of a Type that an implementation's where clause names.
+        WhereType,
+
         // A member's Origin position whose relation only an inferred or body-local region decides (the judge proves it through the
         // region's sources, or finds it Unrepresentable; SPEC 15.6.5): the located limit until region-inference edges exist, recorded as
         // the plain position's search records it (design-r2 Amendment 1, A1); in a whole-contract comparison (OriginPart.Contract) only
         // an implementation's per-call Origin no bound of which reaches a fixed Origin, even through a representative
-        // SolveOriginInference holds (SPEC 15.3.6).
+        // SolveOriginInference holds (SPEC 15.3.6), or any condition over a region that ComparedRegionLimit names.
         Limit,
     }
 
@@ -108,7 +111,7 @@ public sealed partial class Binding
 
         // Whether it fails a condition of a whole-contract comparison (SPEC 15.6.1): Proof class, one UnprovenOriginContract_Kd at the value.
         internal bool IsCondition => this.Kind is ComparisonFailureKind.Origin or ComparisonFailureKind.WellFormedness or ComparisonFailureKind.Clause or
-            ComparisonFailureKind.ResultPremise;
+            ComparisonFailureKind.ResultPremise or ComparisonFailureKind.WhereType;
 
         // Whether `other` is this failure: the same condition at the same position with the same ends (without the record's boxing Equals).
         internal bool Same(in ComparisonFailure other) => this.Kind == other.Kind && ReferenceEquals(this.Longer, other.Longer) &&
@@ -255,6 +258,7 @@ public sealed partial class Binding
         private uint partQuery; // the root walk's query of enteredParts, where it keeps parts (Intake)
         private OriginPart part;
         private ComparisonFailure failure;
+        private ComparisonFailure limit; // the first limit of the Callable comparison being walked (PastLimit)
         private bool ended;
         private ComponentPath components;
         private bool formed; // whether the root's pair was formed (J3: only the root forms; its parts are parts of formed Types)
@@ -628,6 +632,11 @@ public sealed partial class Binding
                 }
 
                 comparison.Rows?.RemoveRange(rows, comparison.Rows.Count - rows);
+                if (!this.ended && this.PastLimit(this.failure, instance))
+                {
+                    return holds;
+                }
+
                 _ = !this.ended && this.Keep(this.failure, instance);
                 this.components = default;
                 return false;
@@ -676,7 +685,7 @@ public sealed partial class Binding
         // symmetric for `==`). A direction that held by leaving a row (LeavesBodyRows) counts as failed there: the failed comparison drops its rows
         // (its one fact), so the judge decides it as it decides a failed one. The failure names the failed direction's longer end first
         // where one direction fails, as an obligation's record does (JudgeOriginObligation).
-        private readonly bool PositionFits(
+        private bool PositionFits(
             BoundOrigin longer, BoundOrigin shorter, bool equality, in CallableInstance instance, BorrowPattern condition, out ComparisonFailure failure)
         {
             var rows = instance.Rows?.Count ?? 0;
@@ -695,10 +704,24 @@ public sealed partial class Binding
             }
 
             failure = new(kind, forward ? shorter : longer, forward ? longer : shorter, equality, instance);
-            return kind == ComparisonFailureKind.None;
+            return kind == ComparisonFailureKind.None || this.PastLimit(failure, instance);
 
             static bool Regional(Binding judge, BoundOrigin longer, BoundOrigin shorter, Koto at, BorrowPattern condition, in CallableInstance instance)
                 => judge.JudgeOriginRelation(longer, shorter, at, judge.formingBody, condition, instance.LiteralAlone) is not (OriginJudgment.Refuted or OriginJudgment.Unknown or OriginJudgment.Undecided);
+        }
+
+        // SPEC 8.3.3 Limits (a conjunct Unknown on its own decides beside one that rests on a limit), 23.1.2: a Callable comparison is the
+        // conjunction of its conditions, so in a Constraint's proof (CallableInstance.Proof) a limit ends none. The walk keeps the comparison's
+        // first and goes on, and the comparison fails with it only where no other condition fails (FunctionFits).
+        private bool PastLimit(in ComparisonFailure failure, in CallableInstance instance)
+        {
+            if (failure.Kind != ComparisonFailureKind.Limit || !instance.Proof)
+            {
+                return false;
+            }
+
+            this.limit = this.limit.Kind == ComparisonFailureKind.None ? failure : this.limit;
+            return true;
         }
 
         private bool Fail(in ComparisonFailure failure)
@@ -753,10 +776,12 @@ public sealed partial class Binding
         // the implementation's own well-formedness, its inputs' and result's, is one of its conditions, proven from the required
         // signatures' own well-formedness (the instance's premises) and the premises at the use, and a definition's contract owes its
         // declared clauses and result premises too (Binding.Owe), a failure classed as every failed condition of a comparison is
-        // (ComparedRegionLimit); without a Binding no premise is visible. `contract` is the implementation (ComparedContract): a nested
+        // (ComparedRegionLimit), in a Constraint's proof the first that is no limit, else the first (PastLimit); without a Binding no
+        // premise is visible. `contract` is the implementation (ComparedContract): a nested
         // comparison's Function Type, or a root comparison's signature under the solution its reader solved (Compare).
-        private bool FunctionFits(bool invariant, in ComparedContract contract, in CallableInstance instance)
+        private bool FunctionFits(bool invariant, in ComparedContract contract, in CallableInstance comparison)
         {
+            var instance = comparison with { Proof = this.part == OriginPart.Contract && comparison.Rows is null };
             var (implementation, expected) = (contract.Signature, instance.Expected!);
             var (implementationInputs, expectedInputs) = (implementation.Components[0], expected.Components[0]);
             if (!ReferenceEquals(implementationInputs, expectedInputs) &&
@@ -775,17 +800,25 @@ public sealed partial class Binding
                 return this.Fail(unsolved);
             }
 
-            var outer = this.part;
+            var (outer, outerLimit) = (this.part, this.limit);
             var everywhere = outer == OriginPart.Everywhere;
             this.part = outer is OriginPart.Everywhere or OriginPart.Contract ? outer : OriginPart.Judged;
+            this.limit = default;
             var fits = this.MembersFit(invariant, actual, instance);
-            this.part = outer;
-            if (!fits || this.binding is null || everywhere || this.binding.Owe(contract, actual, instance, this.use!) is not { Kind: not ComparisonFailureKind.None } owed)
+            var limit = this.limit;
+            (this.part, this.limit) = (outer, outerLimit);
+            if (!fits || this.binding is null || everywhere)
             {
-                return fits;
+                return fits; // Without a Binding or an Origin part no condition is a limit.
             }
 
-            return this.Fail(owed);
+            var owed = this.binding.Owe(contract, actual, instance, this.use!);
+            if (owed.Kind is ComparisonFailureKind.None or ComparisonFailureKind.Limit && limit.Kind != ComparisonFailureKind.None)
+            {
+                owed = limit;
+            }
+
+            return owed.Kind == ComparisonFailureKind.None || this.Fail(owed);
         }
 
         // The members in the comparison's orientation: each input at a contravariant position and the result at a covariant one, both

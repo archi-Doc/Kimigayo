@@ -378,6 +378,8 @@ public class ArchitectureRulesTest
         "Binding.OriginDiagnostics.cs:IsExcludedInputOrigin=1 record",
         "Binding.OriginInheritance.cs:CompleteImplementationOrigins=2 formed",
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
+        "Binding.OriginPremises.cs:AddProjectionPremises=1 key", // PLAN G2414: two projections' erasures (TyCtxt.Erase, interned) select the pair whose Origins EqualOrigins proves equal position by position; no verdict: a pair it skips gets no edge, which proves nothing. Projections identical only by an identity premise (8.2.3, equal projections of identical subjects) have different erasures and get no edge: a named limit (a valid program refused), no leak.
+        "Binding.OriginPremises.cs:EqualOrigins=1 sufficient", // PLAN G2414: one Type as written has equal Origins; any other pair asks the premise closure for each Origin.
         "Binding.SlotProperties.cs:PairOrdinal=1 key",
         "Binding.Origins.Model.cs:Same=1 key", // DECISIONS BU-19 (RelationWalk.fittingParts): the Callable comparison a kept pair was related under, TypeMemo's further input.
         "Binding.OwnedConversions.cs:JudgeDeferredErasure=1 key", // R7-O2 O2-N's N-B3a: an Owned obligation's Type against the use's published subject, which deferral is the use's last
@@ -422,12 +424,14 @@ public class ArchitectureRulesTest
         "Binding.ResultPropagation.cs:PartAwaits=1 kind",
         "Binding.ResultPropagation.cs:ResultCandidates=1 kind",
         "Binding.ResultPropagation.cs:SourcesAwait=1 kind",
+        "Binding.Retention.Atoms.cs:StoredForms=1 unchanged", // A stored part against the form that the view gives it (InView).
         "Binding.Retention.Declared.cs:Viewed=1 unchanged",
         "Binding.Retention.PlaceKeys.cs:OwnLayers=1 key", // PLAN G1575: a key's Type against its own erased-receiver mark (PlaceKey.ErasedPart), which key it is.
         "Binding.Retention.Rows.cs:Written=1 key",
         "Binding.Retention.Sources.cs:CaseFits=1 key",
         "Binding.Retention.Sources.cs:Fits=1 declared",
-        "Binding.Retention.Storage.cs:Parts=1 key",
+        "Binding.Retention.Storage.cs:CalleeForm=2 unchanged",
+        "Binding.Retention.Storage.cs:CalleeFormsOf=2 sufficient", // One Type already; else each place of the two images is related.
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.RuntimeTypeTests.cs:BindRuntimeTypeTest=3 kind",
@@ -480,6 +484,8 @@ public class ArchitectureRulesTest
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
         "TyCtxt.Formatting.cs:FormatBound=5 kind",
         "TyCtxt.Instances.cs:EraseParts=1 representation", // R7-P7b-2 commit 2 (design-b2a D): a held instance against Self, both erased.
+        "TyCtxt.Retention.Callables.cs:LeavesCallable=1 unchanged", // The walk marks a part that it left past its depth by the walked Type itself (StatedParts).
+        "TyCtxt.Retention.Callables.cs:Opens=1 declared", // PLAN G2475: one open part as the two signatures state it, erased; stated otherwise it is the limit.
         "TyCtxt.Retention.Calls.cs:Inputs=1 kind",
         "TyCtxt.Retention.Calls.cs:InstancePart=1 key", // PLAN G2301: the list's scan of its Signatures (T1's instantiated Handed scan, moved before the computation).
         "TyCtxt.Retention.Calls.cs:RecordOf=1 key", // G2401 (design-t 13.2): a bound's entry is the one whose Instance is not its Signature (Binding.Hand), the list's own Types, no verdict.
@@ -608,9 +614,10 @@ public class ArchitectureRulesTest
     // DECISIONS BU-105: a declaration query's state has one writer, Binding.DeclQuery's transitions (R7-D2 d2's FailQuery the fourth),
     // and is read outside the component only at its interim: BindVariableCore's guard (Variables, until d4). PLAN G949 S1-1 (B4): the
     // freeze's verify half reads the library's states in the component (LibraryQueryFault, three reads); CompleteQuery and FailQuery
-    // read the prior state, QueryRecord the failed answer, HeaderRunningOrFailed the frame fact (G812 rulings 174, 176: TypedByHeader's).
+    // read the prior state, QueryRecord the failed answer, HeaderRunningOrFailed the frame fact (G812 rulings 174, 176: TypedByHeader's),
+    // QueryNotStarted the not-started state a lookup that demands nothing reads (EnvironmentPending, PLAN G2497).
     [InlineData("Writes of a declaration query's state", "src/Kimi/Compiler", @"\.SetQueryState\(", "Binding/Binding.DeclQuery.cs=4")]
-    [InlineData("Reads of a declaration query's state", "src/Kimi/Compiler", @"\.QueryState\(", "Binding/Binding.DeclQuery.cs=10;Binding/Binding.Variables.cs=1")]
+    [InlineData("Reads of a declaration query's state", "src/Kimi/Compiler", @"\.QueryState\(", "Binding/Binding.DeclQuery.cs=11;Binding/Binding.Variables.cs=1")]
     // R7-V1 (PLAN G375): a declared signature's walk is the row's, computed at the row and outside it, for a requirement's call and (PLAN
     // G949 S1-r2, DECISIONS BU-120's line) a demand before the gate; the walk's declaration is the third count. All three go at R7-C2
     // (PLAN G375). A conformance computes none (the owner's O-44).
@@ -721,7 +728,9 @@ public class ArchitectureRulesTest
     // O-757 (A) (DECISIONS R7-M422): `Binding.OriginClauses.cs`'s two are the declaration judge's publication of a struct's or enum's
     // formation: MoveFormationRows, the formation's only writer, which forms the declaration it names, and PublishFormations' flip of
     // FormationPublished (rule W), that fact's only writer.
-    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.LocalOrigins.cs=12;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
+    // PLAN G2498: `Binding.OriginDeclarations.cs` rises to 29 by StateDomains, the one producer of the relations that a signature's applied
+    // associated Types state, formed beside its clauses.
+    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.LocalOrigins.cs=12;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=29;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
     // RR-1 c2 design 1.2: a root comparison's verdict (OwedContract) is made by ContractRelations alone: its constructor, the named values
     // Rests and Refused, and the makers CompareContracts (the walk's verdict), Unsolved (the solve's) and RestsOnSplit (DECISIONS BU-240's
     // split, temporary); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).

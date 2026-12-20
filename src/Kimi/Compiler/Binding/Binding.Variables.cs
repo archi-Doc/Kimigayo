@@ -25,14 +25,16 @@ public sealed partial class Binding
         }
 
         BoundType? type;
-        var saved = this.EnterBody(body);
+        // What a declaration that a later clause demands demands itself, a callee's header, is no part of that clause's step (ClausesOpen).
+        var (saved, later) = (this.EnterBody(body), this.bindingLaterClauses);
+        this.bindingLaterClauses = false;
         try
         {
             type = this.BindVariableCore(variable, scope);
         }
         finally
         {
-            this.formingBody = saved;
+            (this.formingBody, this.bindingLaterClauses) = (saved, later);
         }
 
         this.EndConsultation(variable, frame);
@@ -186,6 +188,8 @@ public sealed partial class Binding
                 this.AddTypeClauseObligations(declared, occurrence); // SPEC 15.3.3: the Type's clauses at this use.
                 this.FixDeclaredRegions(variable); // SPEC 15.3.6: the declaration fixes its regions.
             }
+
+            this.AddOwnAtomRows();
         }
 
         if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is null && declared is null && inferred is not null)

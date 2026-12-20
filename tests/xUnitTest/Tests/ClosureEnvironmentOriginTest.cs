@@ -1684,6 +1684,23 @@ public class ClosureEnvironmentOriginTest
         Assert.Equal((DiagnosticCode.Unsupported_Kd, "h@follow", BindingState.Resolved), (issue.Code, issue.Node.ToString(), issue.Node.StateOf(c)));
     }
 
+    // SPEC 15.6.5 ("the region is carried in turn"), 15.3.6 (RS-6a c3-3; PLAN G2191): a Closure nested in the one that carries x.s reads x.s's ceiling, a meet, as that
+    // case's read of it: v.s, which states no candidate of its own (foln: x.s is (k.s and y)), and an open call's region without a source (can: t outlives at most
+    // z), each stand in it as a nested body can read them. Labels: `artifacts/units/rs-6a/c3-3r/labels.md`.
+    [Theory]
+    [InlineData("foln-v", "    var m: Option<D{v}> = .None\n    var k0: Option<C{k}> = .None\n    let e1: Option<ref/(ref/i32 during k.s) during v.s> = .None\n    let e2: Option<ref/(ref/i32 during k.s) during z> = .None\n    let e3: Option<ref/(ref/i32 during k.s) during a1> = .None\n    let e4: Option<ref/(ref/i32 during x.s) during (v.s and y)> = .None\n", "y", true)]
+    [InlineData("foln-i", "    var m: Option<D{v}> = .None\n    var k0: Option<C{k}> = .None\n    let e1: Option<ref/(ref/i32 during k.s) during v.s> = .None\n    let e2: Option<ref/(ref/i32 during k.s) during z> = .None\n    let e3: Option<ref/(ref/i32 during k.s) during a1> = .None\n    let e4: Option<ref/(ref/i32 during x.s) during (v.s and y)> = .None\n", "z", false)]
+    [InlineData("can-v", "    var t = g4(.None)\n    let e1: Option<ref/(ref/i32 during z) during t> = .None\n    let e2: Option<ref/(ref/i32 during x.s) during (t and y)> = .None\n", "z", true)]
+    [InlineData("can-i", "    var t = g4(.None)\n    let e1: Option<ref/(ref/i32 during z) during t> = .None\n    let e2: Option<ref/(ref/i32 during x.s) during (t and y)> = .None\n", "a1", false)]
+    public void ANestedBodyReadsAnEnclosingRegionsCeiling(string form, string relations, string reader, bool valid)
+    {
+        var read = $"let e = func [h@move] (w: ref/i32 during {reader}) -> ref/i32 during x.s => w";
+        var program = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc g4(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\n" +
+            $"func f(y: ref/i32, z: ref/i32, a1: ref/i32) -> i32\n    var h: Option<C{{x}}> = .None\n{relations}    let d = func [h@move] (c0: i32) -> i32\n        {read}\n        return 0\n    return 0\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, valid ? string.Empty : $"UnprovenOriginRelation_Kd: {read}");
+    }
+
     // One record of ARecordShowsTheBorrowThatSuppliedItsEnd: its code, label, location, related Borrow and destination.
     private static void AssertSuppliedRecord(string source, CheckDiagnostic error, string at, string longer, string related, string destination)
     {

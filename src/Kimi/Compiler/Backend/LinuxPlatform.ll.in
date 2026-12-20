@@ -1,6 +1,6 @@
 ; linux-x64-v1 platform layer over x86-64 Linux system calls, without a C library (the Tatara plan's decision 21): the routines through
 ; which the common runtime (Runtime.ll.in) writes and exits and its allocator (HeapRuntime.ll.in) maps and releases pages, the
-; calling thread's identity, which the allocator that replaces HeapRuntime.ll.in will call, the process's setup before the start, the
+; calling thread's identity, which the allocator calls, the process's setup before the start, the
 ; monotonic clock, and the Abort report's OS-error prefix. Every system call of the runtime lies in these definitions, each the
 ; `syscall` instruction (number in rax; arguments in rdi, rsi, rdx, r10, r8, r9; the result in rax, a failure as -errno in
 ; [-4095, -1]; rcx and r11 clobbered). Every call exists since Linux 2.6.

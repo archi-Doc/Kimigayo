@@ -15,6 +15,8 @@ public partial class OriginPremiseCatalogTest
 
     private const string Holder = "struct Holder {a}\n    public let item: ref/i32 during a\n    public init(item: ref/i32 during a) => self.item = item\n";
 
+    private const string Viewed = "contract KV\n    associate View(a, b)\n        origin a outlives b\n";
+
     private const string Nested = "contract C\n    associate Item(a, b) is ref/(ref/i32 during a) during b\nstruct S\n    Self is C\n";
 
     // View<s/T> {a} formed at the pair layer ref/i32 during t0 and during a0, input Origins that nothing relates.
@@ -84,6 +86,13 @@ public partial class OriginPremiseCatalogTest
             Nested + "func f(x: ref/i32 during a, y: ref/i32 during b) -> S.Item(a, b)\n    $abort(\"unused\")\n" + Main,
             Nested + "func f(x: ref/i32 during a, y: ref/i32 during b, keep: uniq/(ref/i32 during b)) -> S.Item(a, b)\n    $abort(\"unused\")\n" +
                 "func g(x: ref/i32 during c, y: ref/i32 during d, keep: uniq/(ref/i32 during d)) -> i32\n    let r = f(x, y, keep)\n    return 0\n" + Main
+        },
+        // SPEC 8.5.4, 15.6.1 (PLAN G2498): the domain of an associated Type applied among a nested signature's inputs is a relation of the
+        // signature, which its body assumes.
+        {
+            nameof(OriginPremiseRule.Domain),
+            Viewed + "func f<X>(x: ref/i32 during a, y: ref/i32 during b, h: (Option<X.(KV).View(a, b)>) -> i32) -> ref/i32 during b\n    X is KV\n    return x\n" + Main,
+            Viewed + "func f<X>(x: ref/i32 during a, y: ref/i32 during b, h: (Option<i32>) -> i32) -> ref/i32 during b\n    X is KV\n    return x\n" + Main
         },
         {
             // R6, SPEC 8.2.3: OwnedOrigins(U) is OwnedOrigins(T), which outlive t's Origin (R2).
@@ -336,19 +345,22 @@ public partial class OriginPremiseCatalogTest
     }
 
     // SPEC 15.2.3 (PLAN G2264): an input's, a result's and a local Place's layer over an unresolved projection is one edge, from the atom of
-    // what the projection stores, and no row keeps that atom: the premises state it, or its parts' rows stand for it. P's own owned atom
-    // (O-757 C1, PLAN G2134) is another atom, whose rows are C1's.
+    // what the projection stores. A row keeps that atom where the local's omitted layer is a region, whose bound it is (`regions`; PLAN
+    // G2422), and none does beside a fixed end: the premises state it, or its parts' rows stand for it. P's own owned atom (O-757 C1, PLAN
+    // G2134) is another atom, whose rows are C1's.
     [Theory]
-    [InlineData(nameof(OriginPremiseRule.Input), "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/P.(K).X(y) during b\n    P is K\n    return t\n")]
-    [InlineData(nameof(OriginPremiseRule.Result), "func f<P>(a: ref/i32 during b, y: ref/i32) -> Option<ref/P.(K).X(y) during b>\n    P is K\n    return .None\n")]
-    [InlineData(nameof(OriginPremiseRule.Input), "func f<P>(y: ref/i32, t: P.(K).X(y)) -> i32\n    P is K\n    let u = t@ref\n    let w: ref/P.(K).X(y) = u\n    return 0\n")]
-    public void AProjectionsStoredOriginsAreOneEdgeAndNoRowsEnd(string rule, string program)
+    [InlineData(nameof(OriginPremiseRule.Input), "func f<P>(t: ref/P.(K).X(y) during b, y: ref/i32) -> ref/P.(K).X(y) during b\n    P is K\n    return t\n", 0)]
+    [InlineData(nameof(OriginPremiseRule.Result), "func f<P>(a: ref/i32 during b, y: ref/i32) -> Option<ref/P.(K).X(y) during b>\n    P is K\n    return .None\n", 0)]
+    [InlineData(nameof(OriginPremiseRule.Input), "func f<P>(y: ref/i32, t: P.(K).X(y)) -> i32\n    P is K\n    let u = t@ref\n    let w: ref/P.(K).X(y) = u\n    return 0\n", 1)]
+    public void AProjectionsStoredOriginsAreOneEdgeAndARegionsBound(string rule, string program, int regions)
     {
         program = "contract K\n    associate X(step)\n" + program + Main;
         var (codes, metrics, _) = Check(program);
         Assert.Empty(codes);
         Assert.NotEqual(0, metrics.EdgesOf(Enum.Parse<OriginPremiseRule>(rule)));
-        Assert.DoesNotContain(MinimalEmissionTest.Analyze(program).Binding.Obligations, static x => x.Longer?.Projection is not null || x.Shorter?.Projection is not null);
+        var rows = MinimalEmissionTest.Analyze(program).Binding.Obligations.Where(static x => x.Longer?.Projection is not null || x.Shorter?.Projection is not null).ToArray();
+        Assert.Equal(regions, rows.Length);
+        Assert.All(rows, static x => Assert.True(x.Shorter!.Binder is VariableKoto, $"{x.Longer} outlives {x.Shorter}"));
     }
 
     // A program's one Closure body and its receiver input's Type as its contract states it (`R/Env during ρ`, or `Env` under owner/Self;

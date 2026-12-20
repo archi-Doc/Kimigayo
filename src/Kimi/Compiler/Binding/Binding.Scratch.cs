@@ -110,8 +110,11 @@ public sealed partial class Binding
     }
 
     // A set of the region solver's scratch (above): Nodes, Open, Path and Index, the binders walk's (RegionBinders); Work, the call's
-    // Origins (the walk's edges, a fill's work list, Choices' products and reached ends); Sets, GatheredEnds' linked sets; Reads, the
-    // entries a call has read (EntriesInTurn's regions by joined Condition, Choices' distinct choices at None).
+    // Origins (the walk's edges, a fill's work list, Choices' operand's own ends); Sets, GatheredEnds' linked sets; Reads, the
+    // entries a call has read (EntriesInTurn's regions by joined Condition); Atoms, Own, Met and Choices, Choices' ends as sets of the
+    // numbers Index gives: each atom with its own ends' range of Own, the ends met, the ends still to read, the next one last; Apart,
+    // Joined's proofs by the atoms' numbers. In AddBodyRelations' ways, Work holds the Origins entered, Open each one's way (Down or Up)
+    // and Index the ways each was entered on.
     private sealed class RegionScratch
     {
         internal List<BinderNode> Nodes { get; } = new();
@@ -128,6 +131,16 @@ public sealed partial class Binding
 
         internal HashSet<RegionEntry> Reads { get; } = new();
 
+        internal List<(BoundOrigin Atom, int Start, int End)> Atoms { get; } = new();
+
+        internal List<OrdinalSet> Own { get; } = new();
+
+        internal List<OrdinalSet> Met { get; } = new();
+
+        internal List<OrdinalSet> Choices { get; } = new();
+
+        internal Dictionary<(int Longer, int Shorter), bool> Apart { get; } = new();
+
         internal void Clear()
         {
             this.Nodes.Clear();
@@ -137,6 +150,11 @@ public sealed partial class Binding
             this.Index.Clear();
             this.Sets.Clear();
             this.Reads.Clear();
+            this.Atoms.Clear();
+            this.Own.Clear();
+            this.Met.Clear();
+            this.Choices.Clear();
+            this.Apart.Clear();
         }
     }
 }

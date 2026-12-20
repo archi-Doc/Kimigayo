@@ -150,16 +150,21 @@ public sealed partial class Binding
     // input's well-formedness or a result premise, ContractRelations' Owed), so a conjunct the gate refused for such an end is the limit at every
     // one (the owner's O-661 (C); PLAN G1815). Its ends arrive as written and are read as LeavesBodyRows reads them (ComparedEnd), a
     // direction's shorter end as its row names it: a required per-call Origin lifted to its bound (LiftedShorter, in the condition's
-    // cases; the end itself where no lift applies).
+    // cases; the end itself where no lift applies). Which directions the comparison cannot decide is ComparedAtRegion's answer.
     internal bool ComparedRegionLimit(BoundOrigin longer, BoundOrigin shorter, bool equality, Koto use, in CallableInstance comparison, BorrowPattern condition)
     {
         (longer, shorter) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
-        var literal = comparison.LiteralAlone;
-        var atShorter = this.ReadsLetValue(this.LiftedShorter(shorter, use, comparison, condition) ?? shorter, use);
-        var atLonger = equality && this.ReadsLetValue(this.LiftedShorter(longer, use, comparison, condition) ?? longer, use);
-        return (atShorter || atLonger) && (atShorter || Proven(longer, shorter)) && (!equality || atLonger || Proven(shorter, longer));
+        return this.RegionLimit(longer, shorter, equality, use, comparison, condition);
+    }
 
-        bool Proven(BoundOrigin a, BoundOrigin b) => this.JudgeOriginRelation(a, b, use, this.formingBody, condition, literal) == OriginJudgment.Proven;
+    // ComparedRegionLimit's class over ends already read (ComparedEnd): also a comparison row's at its close (ComparedRowHolds), whose ends the
+    // comparison read and lifted, in no comparison.
+    internal bool RegionLimit(BoundOrigin longer, BoundOrigin shorter, bool equality, Koto use, in CallableInstance comparison, BorrowPattern condition)
+    {
+        var atShorter = this.ComparedAtRegion(longer, shorter, use, comparison, condition);
+        var atLonger = equality && this.ComparedAtRegion(shorter, longer, use, comparison, condition);
+        return (atShorter || atLonger) && (atShorter || this.JudgeCompared(longer, shorter, use, comparison, condition) == OriginJudgment.Proven) &&
+            (!equality || atLonger || this.JudgeCompared(shorter, longer, use, comparison, condition) == OriginJudgment.Proven);
     }
 
     // Whether `end` holds a region of the use's body that may lie inside the value a use reads for it (RegionValueAtUse): a value published
@@ -212,8 +217,9 @@ public sealed partial class Binding
     }
 
     // A cursor before the first of a Type's clauses (NextClause): the row to read next, and the pair-slot operand of the row before it
-    // to state next (1 for the first; 0 for none).
-    private static (Koto? Declaration, int Next, int Slot) ClausesOf(BoundType type) => (type.Symbol?.Declaration, 0, 0);
+    // to state next (1 for the first; 0 for none). A Function Item's Type states none (SPEC 15.6.1, 15.6.4 step 3): its function's relations are
+    // conditions of each call of it and of each comparison (FormCallClauses, OweClauses), over per-call Origins that no Type fixes.
+    private static (Koto? Declaration, int Next, int Slot) ClausesOf(BoundType type) => (type.Kind == BoundTypeKind.FunctionItem ? null : type.Symbol?.Declaration, 0, 0);
 
     // Whether a use of `type` may owe a clause (NextClause): its Origin arguments are complete, so a slot left open (an omitted Origin that
     // a construction or an annotation binds later, SPEC 10.8, 15.4.4) owes nothing here and its clauses are owed where it is bound, and it
@@ -234,6 +240,54 @@ public sealed partial class Binding
     private OriginDeclaration? FormationOf(in (Koto? Declaration, int Next, int Slot) cursor)
         => this.originDeclarations.TryGetValue(cursor.Declaration!, out var stated) && cursor.Next > stated.Relations.Length ? stated : null;
 
+    // ComparedRegionLimit's one question of a direction, its ends read (ComparedEnd): whether its shorter end is a region that the comparison
+    // cannot decide. Where a later use of the compared Type decides, a `let` region read as the region is one (ReadsLetValue, O-400 (b)). In a
+    // Constraint's proof (CallableInstance.Proof) it is one that the relation judge, reading both ends as the body reads them, leaves to the
+    // body: neither Refuted nor, between fixed Origins, unproven by the premises. So a `let` region is read as the Origin its declaration fixes
+    // (SPEC 15.6.1: "is no such region, but is read as that Origin"), and a region of a body around this one that this one does not carry is
+    // fixed with no premise (15.6.5). Two qualifiers: one that the body carries stays open, since 15.6.5 makes it "a fixed Origin equal to its
+    // candidate" and the comparison does not read that candidate (MayCarryRegion; PLAN G2397's second form is to read it); and a longer end
+    // that no relation of the body names, operand by operand (ClassedIn), is decided, since 15.6.1 says of the required signature's per-call
+    // Origin: "it follows from premises alone". Every other direction is decided here: its failure keeps its record.
+    private bool ComparedAtRegion(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
+    {
+        var bound = this.LiftedShorter(shorter, use, comparison, condition);
+        var valued = this.ReadsLetValue(bound ?? shorter, use);
+        if (!comparison.Proof || !this.formingBody.IsBody)
+        {
+            return valued;
+        }
+
+        if (bound is null || !(valued || HasLocalRegionIn(this.OriginAtUse(bound, use, condition), this.formingBody)))
+        {
+            return false;
+        }
+
+        var carried = this.MayCarryRegion(this.OriginAtUse(bound, use, condition), this.formingBody);
+        var conjuncts = longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1;
+        for (var i = 0; i < conjuncts; i++)
+        {
+            var operand = conjuncts == 1 ? longer : longer.Operands[i];
+            if (this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, condition))
+            {
+                continue;
+            }
+
+            var judgment = this.JudgeCompared(operand, bound, use, comparison, condition);
+            if (!this.ClassedIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // ComparedRegionLimit's one question to the relation judge (OJ4), of a whole direction or of a conjunct: what the body that forms the
+    // comparison answers for it from the literal's own side alone (LiteralAlone).
+    private OriginJudgment JudgeCompared(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition)
+        => this.JudgeOriginRelation(longer, shorter, use, this.formingBody, condition, comparison.LiteralAlone);
+
     // An end of a Callable comparison's condition, as the comparison reads it: resolved at the use with a region that its declaration
     // published as an inclusion kept as the slot (OriginAtUse with the comparison, O-363 (a)); the implementation's per-call inputs are its
     // image's already. The one reading of LeavesBodyRows and ComparedRegionLimit.
@@ -250,7 +304,7 @@ public sealed partial class Binding
             return OriginJudgment.Proven;
         }
 
-        var answer = this.AnswerOriginOutlives(longer, shorter, use, body, comparison, condition, default);
+        var answer = this.AnswerRequired(longer, shorter, use, body, comparison, condition);
         if (answer == OriginEntailment.Proven)
         {
             return OriginJudgment.Proven;
@@ -323,21 +377,11 @@ public sealed partial class Binding
 
     // An end of a body row at its use, as the row's producer read it (the owner's O-385 (a): one reading per stored Origin): a Callable
     // comparison's row (Compared) as the comparison does, the slot unless it equals its value (EqualValue), every other row as its value
-    // at its Condition (SuppliedAtUse). A row of a nested function's written result, a Type of the body around the function (SPEC
-    // 15.3.4) at a node of the function's own, names that body's slot, read first as the row's body reads it (EqualValue at the function), so
-    // that a premise shortens the meet with the slot's value in it (PremiseMeet), as where the value is written in the slot's place. The one
-    // reading of a row's ends and the one reader of Compared: every reader of a row (the C1-F4 view, the local-region graph, the pending
-    // list) reads its ends so, and what it stores from them it keeps as read.
+    // at its Condition (SuppliedAtUse). The one reading of a row's ends and the one reader of Compared: every reader of a row (the C1-F4
+    // view, the local-region graph, the pending list) reads its ends so, and what it stores from them it keeps as read.
     private BoundOrigin SuppliedAtUse(BoundOrigin origin, in BindingObligation obligation)
-    {
-        if (BodyOwner(obligation.Use) is { } function && !ReferenceEquals(obligation.Body.Definition?.Declaration, function))
-        {
-            origin = this.EqualValue(this.DeclaredAtUse(origin, obligation.Use), function, obligation.Condition);
-        }
-
-        return obligation.Compared ? this.EqualValue(this.DeclaredAtUse(origin, obligation.Use), obligation.Use, obligation.Condition)
+        => obligation.Compared ? this.EqualValue(this.DeclaredAtUse(origin, obligation.Use), obligation.Use, obligation.Condition)
             : this.SuppliedAtUse(origin, obligation.Use, obligation.Condition);
-    }
 
     // A row's end as its producer read it (SuppliedAtUse with the row), its receivers resolved: OriginAtUse's composition for a row.
     private BoundOrigin OriginAtUse(BoundOrigin origin, in BindingObligation obligation)
@@ -352,9 +396,24 @@ public sealed partial class Binding
     // the two are one variable, so a relation on the region, at either end, is one on the value, and one written on the region's row alone
     // would reach nobody (every walk reads the value in its place). A region published as an inclusion stays, as it may lie inside its value
     // (O-363 (a)), and so does any other Origin. The one decision for what a Callable comparison reads: its ends (OriginAtUse), its rows'
-    // (SuppliedAtUse with the row) and its premises' (PremiseNode); and for a nested function's written result, the other row that names the slot.
+    // (SuppliedAtUse with the row) and its premises' (PremiseNode).
     private BoundOrigin EqualValue(BoundOrigin origin, Koto use, BorrowPattern least)
     {
+        if (this.regionValues != 0 && origin.Projection is { } projection)
+        {
+            // The owner's O-363 (a): an atom is read through its projection where an equality fixed each region of the body it names. Never split
+            // into its parts here (AtomsAtUse): a premise and a row's first reading at the function around it pass through this.
+            foreach (var node in this.SummaryOf(projection).Nodes)
+            {
+                if (this.ValueRow(node, BodyOwner(use)) is { Equality: false })
+                {
+                    return origin;
+                }
+            }
+
+            return this.ProjectionAtom(this.RegionValuesAt(projection, use));
+        }
+
         if (this.regionValues == 0 || origin.Kind is not (OriginKind.Inference or OriginKind.Intersection))
         {
             return origin;
@@ -462,17 +521,13 @@ public sealed partial class Binding
         BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition = default, OriginPremiseRules excluded = default)
         => this.AnswerOriginOutlives(longer, shorter, use, body, comparison, condition, excluded) == OriginEntailment.Proven;
 
-    // Whether `longer`, a projection's atom or a meet, outlives `shorter` by 15.2.3's parts or by its operands, each proven by `leaf`.
-    private bool ProvesByParts(BoundOrigin longer, BoundOrigin shorter, Koto use, BorrowPattern condition, ProofLeaf leaf, in CallableInstance comparison)
+    // SPEC 15.2.2: whether the meet `longer` outlives `shorter`, where each operand does, proven by the same request.
+    private bool ProvesByOperands(
+        BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRules excluded)
     {
-        if (longer.Projection is { } projection)
-        {
-            return this.PartsOutlive(projection, shorter, use, comparison, condition, leaf);
-        }
-
         for (var i = 0; i < longer.Operands.Count; i++)
         {
-            if (!leaf.Holds(longer.Operands[i], shorter, condition))
+            if (!this.ProvesOriginOutlives(longer.Operands[i], shorter, use, body, comparison, condition, excluded))
             {
                 return false;
             }
@@ -491,16 +546,8 @@ public sealed partial class Binding
         this.OriginProofMetrics?.Enter(this.originPremiseDepth);
         var answer = this.EntailsOrigin(longer, shorter, use, body, comparison, condition, excluded);
 
-        // SPEC 15.2.3 Unresolved projections (PLAN G2421): at the proof's longer end, the atom of an unresolved projection outlives `shorter`
-        // when each of its parts does (PartsOutlive), each proven by this request (its body and exclusions), a projection part by this rule
-        // again: a published formation row over `T.Next` then gives the row over `T.Next.Next` that a substituted occurrence asks (an
-        // accessor's result, a nested occurrence's clauses), and a comparison's owed row (FirstUnproven) through ComparedFit.
-        // A meet at the longer end outlives `shorter` where each operand does (SPEC 15.2.2), so each operand takes this rule too.
-        // The same law is an edge of the graph (AddProjectionPremises), for a projection in the middle of a chain. It does not replace this
-        // step: a part here is read at the use, a region of the body as its value, which an edge's end outside a comparison is not
-        // (PremiseNode): a local of a struct whose Field publishes such a row (PLAN G2452, f-ty-v).
-        if (answer != OriginEntailment.Proven && (longer.Projection is not null || longer.Kind == OriginKind.Intersection) &&
-            this.ProvesByParts(longer, shorter, use, condition, new ProofLeaf(this, use, body, comparison, excluded), comparison))
+        // A projection's atom at the longer end needs no step of its own: its parts are edges of the graph (AddProjectionPremises).
+        if (answer != OriginEntailment.Proven && longer.Kind == OriginKind.Intersection && this.ProvesByOperands(longer, shorter, use, body, comparison, condition, excluded))
         {
             answer = OriginEntailment.Proven;
         }
@@ -511,6 +558,49 @@ public sealed partial class Binding
         }
 
         return answer;
+    }
+
+    // SPEC 15.6.5, 5.2.2: whether `longer outlives shorter`, a relation that `body` requires and leaves as its row, holds at the use: the
+    // premises prove it, or each end left begins no chain. A raw Borrow's region in the body that formed it is such an end
+    // (AnchorsTopIn): the requirement asks nothing of it, but that an exclusive one, whose bound excludes `static`, never reaches an Origin
+    // at `static` (OriginPremiseClosure.AtStatic). It proves nothing else: what A5 finds on the chains through the region decides. A request
+    // that leaves no row asks the proof (ProvesOriginOutlives), where the region is as any inferred region, one that a use may narrow.
+    private OriginEntailment AnswerRequired(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition)
+    {
+        var answer = this.AnswerOriginOutlives(longer, shorter, use, body, comparison, condition, default);
+        longer = answer == OriginEntailment.Proven ? longer : this.OriginAtUse(longer, use, comparison, condition);
+        if (answer == OriginEntailment.Proven || !HasAnchor(longer))
+        {
+            return answer;
+        }
+
+        if (longer.Kind != OriginKind.Intersection)
+        {
+            return AnchorsTopIn(longer, body) && !(longer.Exclusive && this.AtStatic(this.OriginAtUse(shorter, use, comparison, condition), use, body, comparison, condition)) ? OriginEntailment.Proven : answer;
+        }
+
+        var least = OriginEntailment.Proven;
+        for (var i = 0; i < longer.Operands.Count && least != OriginEntailment.Unproven; i++)
+        {
+            least = Least(least, this.AnswerRequired(longer.Operands[i], shorter, use, body, comparison, condition));
+        }
+
+        return least;
+    }
+
+    // Whether `origin` is at `static` by the premises of a request at `use` (OriginPremiseClosure.AtStatic).
+    private bool AtStatic(BoundOrigin origin, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition)
+    {
+        var environment = this.BeginRequest(use, body, comparison, origin, null) ??
+            throw new InvalidOperationException($"The premise environment of `{origin}` is not ready: its construction depends on itself (PLAN G74).");
+        try
+        {
+            return environment.Closure.AtStatic(environment.Closure.Node(origin, out _), condition);
+        }
+        finally
+        {
+            this.EndRequest(environment);
+        }
     }
 
     // SPEC 15.4.4 (PLAN G74 U1): the constraint a fit collects. A fit that requires a value to outlive an Origin omitted in a local's
@@ -524,7 +614,7 @@ public sealed partial class Binding
             return true;
         }
 
-        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
+        return this.AnswerRequired(longer, shorter, use, this.formingBody, comparison, condition) == OriginEntailment.Proven;
     }
 
     // SPEC 15.4.4, 10.1: the answer of FitOriginOutlives without its side effects, for applicability. The requirement that a value
@@ -542,7 +632,7 @@ public sealed partial class Binding
             return true;
         }
 
-        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
+        return this.AnswerRequired(longer, shorter, use, this.formingBody, comparison, condition) == OriginEntailment.Proven;
     }
 
     // SPEC 15.4.4, 15.3.4, 15.3.7 (PLAN G2269): the local whose open initializer omits `shorter`, where a fit bounds that Origin with
@@ -679,9 +769,7 @@ public sealed partial class Binding
                 // have yet (a later use, the Closure's classification), so the judge's Proven there fails the condition too (the owner's
                 // O-661 (C); PLAN G1815) until PLAN G1100 removes the gate. A row over regions with no value at the use (`var` regions,
                 // body inference variables, an enclosing body's regions) alone needs no gate.
-                if ((this.ReadsAsValue(operand, use, condition) || this.ReadsAsValue(bound, use, condition)) &&
-                    (this.JudgeOriginRelation(this.OriginAtUse(operand, use, condition), this.OriginAtUse(bound, use, condition), use, this.formingBody, condition, comparison.LiteralAlone) != OriginJudgment.Proven ||
-                    (this.ReadsLetValue(bound, use) && ConstrainsRegions(this.OriginAtUse(operand, use, condition), this.OriginAtUse(bound, use, condition), this.formingBody))))
+                if (!this.ValuesProve(operand, bound, use, condition, comparison))
                 {
                     return false;
                 }
@@ -696,6 +784,34 @@ public sealed partial class Binding
         // longer end the view classes (the shorter end's class is the guard's, above).
         bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody);
         bool Row(BoundOrigin operand) => Chained(operand) && this.ClassedIn(operand, this.formingBody);
+    }
+
+    // O-400 (b)'s gate on a comparison's row `operand outlives bound` (LeavesBodyRows, above): false where an end reads as a value of the
+    // use's body and the values do not prove the row (or, at a `let` value read as its region, take part in region inference).
+    private bool ValuesProve(BoundOrigin operand, BoundOrigin bound, Koto use, BorrowPattern condition, in CallableInstance comparison)
+        => !((this.ReadsAsValue(operand, use, condition) || this.ReadsAsValue(bound, use, condition)) &&
+            (this.JudgeOriginRelation(this.OriginAtUse(operand, use, condition), this.OriginAtUse(bound, use, condition), use, this.formingBody, condition, comparison.LiteralAlone) != OriginJudgment.Proven ||
+            (this.ReadsLetValue(bound, use) && ConstrainsRegions(this.OriginAtUse(operand, use, condition), this.OriginAtUse(bound, use, condition), this.formingBody))));
+
+    // O-799 (P), O-400 (b) (M's G2188 ruling 9.2): a comparison's row over a `Pending` region, left at the comparison as the region had no
+    // value (ReadsAsValue), is gated at its close, once the value is published, by the same rule (ValuesProve; its comparison asked with no
+    // required sides, as the row keeps none). Where the values do not prove it, the comparison's condition fails there, classed once by
+    // ComparedRegionLimit's class (RegionLimit) over the row's ends, which the comparison read and lifted, an equality where the condition's
+    // other direction is a row too (obligationSet): a limit is recorded at the use as the comparison records one (RecordComparisonFacts), and
+    // the condition's rows record no bound. Another failure keeps its rows, which the view judges at their place (A5's
+    // UnprovenOriginRelation_Kd: the comparison's own kind, which needs its Types, is not formed again).
+    private bool ComparedRowHolds(in BindingObligation row)
+    {
+        var (longer, shorter) = (row.Longer!, row.Shorter!);
+        var equality = row.Compared && this.obligationSet.Contains(new(row with { Longer = shorter, Shorter = longer }));
+        if (!row.Compared || (this.ValuesProve(longer, shorter, row.Use, row.Condition, default) && (!equality || this.ValuesProve(shorter, longer, row.Use, row.Condition, default))) ||
+            !this.RegionLimit(longer, shorter, equality, row.Use, default, row.Condition))
+        {
+            return true;
+        }
+
+        this.Fail(row.Use, BindingFailure.Unsupported);
+        return false;
     }
 
     // The shorter end as a row names it (the L1 lift): a required per-call Origin j of `comparison`, the end or a meet's operand, is rigid:
@@ -740,7 +856,7 @@ public sealed partial class Binding
         {
             var closure = environment.Closure;
             var target = closure.Node(slot, out _);
-            _ = closure.Close(target, -1, CaseSet(condition, BorrowPattern.None));
+            _ = closure.Close(target, -1, CaseSet(condition, BorrowPattern.None), OriginPremiseRules.Of(OriginPremiseRule.Anchor));
             var first = true;
             for (var node = 0; node < closure.NodeCount; node++)
             {
@@ -890,18 +1006,22 @@ public sealed partial class Binding
     // its per-call Origins fixed, so for every choice of them) is Binding's direct proof and forms no row (2a0-D D1; as
     // CollectDeclarationRows); each other, a body chain included (a local's inferred Origin, which region inference reads), is an
     // obligation at the Type occurrence that ownership judges and reports as a declared relation with the Type's clause related; it is
-    // never a premise of the body. A Function Type's inputs are its callee's premises, judged at each call's input (RequireInputPremises), so they are not entered;
+    // never a premise of the body. A Function Type's inputs are its callee's premises, judged at each call's input (RequireInputPremises), so they are not entered,
+    // but for the domains of the associated Types they apply, which count as outside it, as a signature's (StateDomains; PLAN G2498): each is
+    // asked of the premises that stand where the outermost written Type does (PublishedPremise), so of the inputs of the signature whose
+    // result it is, which alone can prove one on that signature's own per-call Origin;
     // a nested signature's written result, a Function Type's or an anonymous function's, is formed at its own occurrence (DECISIONS
-    // R4-M162). Its callers: a local's entry (BindVariable), FormNestedResult, and the declaration judge's roots (ValidateOriginRelations).
+    // R4-M162). Its callers: a local's entry (BindVariable), FormNestedResult, a literal's inputs (BindClosureHeader, `at` 2), and the
+    // declaration judge's roots (ValidateOriginRelations).
     // DECISIONS BU-19: one call is a query of `visitedParts`, its occurrence and frame fixed, so each distinct part is decided once. A part
     // met again forms nothing new: its rows are a function of the part, the occurrence and the frame (the obligation set keeps one), and
     // the premises at the occurrence only grow during the walk (a row adds a region bound), so a clause its first visit proved stays proven.
-    private void AddTypeClauseObligations(BoundType type, Koto occurrence)
+    private void AddTypeClauseObligations(BoundType type, Koto occurrence, byte at = Outside)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            this.ClauseObligationPart(type, occurrence, query);
+            this.ClauseObligationPart(type, occurrence, query, at);
         }
         finally
         {
@@ -909,14 +1029,16 @@ public sealed partial class Binding
         }
     }
 
-    private void ClauseObligationPart(BoundType type, Koto occurrence, uint query)
+    // `at`, where the part stands and its bit in `visitedParts` (NestedPart): outside it owes every clause, among a nested signature's inputs a
+    // domain alone (CountsOutside), which a container's formation keeps as one (BindingObligation.Domain).
+    private void ClauseObligationPart(BoundType type, Koto occurrence, uint query, byte at)
     {
         this.termWalks++;
-        var cursor = this.StatesClauses(type) ? ClausesOf(type) : default;
+        var cursor = this.StatesClauses(type) && (at == Outside || CountsOutside(type, at)) ? ClausesOf(type) : default;
         while (this.NextClause(type, ref cursor, occurrence, out var clause))
         {
             var (a, b) = (clause.Longer, clause.Shorter);
-            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: clause.Condition);
+            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: clause.Condition, Domain: at == NestedInput);
             if (!ReferenceEquals(a, b) &&
                 (ConstrainsRegions(this.OriginAtUse(a, occurrence, BorrowPattern.None), this.OriginAtUse(b, occurrence, BorrowPattern.None), this.formingBody) || !this.PublishedPremise(obligation, a, b)))
             {
@@ -924,16 +1046,17 @@ public sealed partial class Binding
             }
         }
 
-        if (type.Kind == BoundTypeKind.Function)
+        if ((at != Outside || type.Kind == BoundTypeKind.Function) && !type.NamesAssociatedProjection)
         {
             return;
         }
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            if (FirstVisit(this.visitedParts, type.Components[i], query, 1))
+            var part = NestedPart(type, i, at);
+            if (FirstVisit(this.visitedParts, type.Components[i], query, part))
             {
-                this.ClauseObligationPart(type.Components[i], occurrence, query);
+                this.ClauseObligationPart(type.Components[i], occurrence, query, part);
             }
         }
     }
@@ -970,12 +1093,11 @@ public sealed partial class Binding
             => binding.FitConjunct(longer, shorter, use, comparison, condition);
     }
 
-    // The proof's leaf of HoldsResting and of 15.2.3's parts (AnswerOriginOutlives): one conjunct's proof at `use` in `body` and `comparison`,
-    // without the `excluded` premise rules (ProvesOriginOutlives), for the Origin inference's bounds (SolveOriginInference), an
-    // implementation's claims (ClaimHolds) and a projection atom's parts, which keep their request's body and exclusions (PLAN G2421).
-    private readonly struct ProofLeaf(Binding binding, Koto use, ExecutableBody body, CallableInstance comparison, OriginPremiseRules excluded = default) : IOriginConjunct
+    // The proof's leaf of HoldsResting: one conjunct's proof at `use` in `body` and `comparison` (ProvesOriginOutlives), for the Origin
+    // inference's bounds (SolveOriginInference) and an implementation's claims (ClaimHolds).
+    private readonly struct ProofLeaf(Binding binding, Koto use, ExecutableBody body, CallableInstance comparison) : IOriginConjunct
     {
         public bool Holds(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
-            => binding.ProvesOriginOutlives(longer, shorter, use, body, comparison, condition, excluded);
+            => binding.ProvesOriginOutlives(longer, shorter, use, body, comparison, condition);
     }
 }

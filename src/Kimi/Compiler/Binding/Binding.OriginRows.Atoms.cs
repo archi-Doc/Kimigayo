@@ -204,8 +204,7 @@ public sealed partial class Binding
     // An atom's index in the slice's table, classed and given its part on its first appearance, as the unit of part `unit` names it (a
     // row's, or for an atom MIR reads its own); a class no precedence row gives, or a Dependent one, is a broken contract (BrokenContract),
     // checked before the atom is stored; in an incomplete compilation an atom no row classes rests on a Binding failure and is Dependent.
-    // An owned atom, a projection's included, is classed as any declaration's atom (O-757 C1; a row over a projection's atom that
-    // RelateProjections consumes never reaches a view).
+    // An owned atom, a projection's included, is classed as any declaration's atom (O-757 C1).
     private int InternAtom(OriginRowSet slice, BoundOrigin atom, Koto site, byte unit)
     {
         atom = this.CompletedOrigin(atom); // R7-O2 O2-F: a deferred slot's atom Final proved enters the view as its completion.
@@ -244,7 +243,8 @@ public sealed partial class Binding
             case OriginKind.Static:
                 return new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.ConstraintSet:
-                // DECISIONS BU-100: fixed in every body; its callers prove every choice, so only `static` can carry it into one.
+                // DECISIONS BU-100: fixed in every body; its callers prove every choice, so only `static` can carry it into one. A Closure
+                // result's (PLAN G1982) is fixed outside the literal's body, whose check holds for every choice, `static` among them.
                 return new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.Parameter or OriginKind.Input:
                 return this.ForeignDeclarationAtom(atom, slice.Body) ? null : new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
@@ -385,7 +385,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 ("a fixed Origin contains every point of the body"): whether an Origin is fixed in `body` by a contract that encloses it or by
     // an enclosing body, a meet when each operand is. Not an Origin of a declaration that does not enclose `body` (ForeignDeclarationAtom) or a set's
-    // that its Constraint names, for which a caller may choose an Origin of `body`.
+    // that its Constraint names, for which a caller may choose an Origin of `body`; nor, conservatively, a Closure result's (FixedByResult).
     private bool FixedAround(BoundOrigin origin, ExecutableBody body)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -419,8 +419,8 @@ public sealed partial class Binding
         return new(meet, kind, ProjectionRole.None, region, byValue);
     }
 
-    // SPEC 15.3.4: a declaration atom is B's contract when its Declaration owns B's definition or a scope enclosing it; SPEC 8.13.2: a
-    // verified specialization keeps its original's call contract, so the original's atoms (an inherited result-only Origin) are its too.
+    // SPEC 15.3.4: a declaration atom is B's contract when its Declaration owns B's definition or a scope enclosing it. An implementation
+    // holds its inherited contract in atoms of its own (InheritOrigins).
     private bool InContract(Koto? declaration, ExecutableBody body)
     {
         if (this.BodyRoot(body) is not { } root)
@@ -436,6 +436,6 @@ public sealed partial class Binding
             }
         }
 
-        return ReferenceEquals(root, declaration) || (root is FunctionKoto function && ReferenceEquals(this.GetSpecializationOriginal(function), declaration));
+        return ReferenceEquals(root, declaration);
     }
 }

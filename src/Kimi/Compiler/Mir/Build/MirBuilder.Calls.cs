@@ -123,8 +123,7 @@ internal sealed partial class MirBuilder
                 out _);
             var slot = defaults ? this.Slot(parameter, receiver) : (MirPlace?)null;
             var view = ReferenceEquals(direct, function) ? call.ReceiverOperation.AdaptedType ?? parameter : parameter;
-            var operand = GivenOperand(given, receiver) ?? (call is { Kind: CalleeKind.Virtual, VirtualIsDirect: false }
-                ? this.Dispatched(receiver, view!, slot) : this.Operand(receiver, view, input: true, slot));
+            var operand = GivenOperand(given, receiver) ?? this.Operand(receiver, view, input: true, slot);
             operand = slot is null && last > -2 ? this.Secure(operand, receiver) : operand;
             this.arguments[start] = slot is { } place ? this.Pending(place, operand, receiver) : operand;
         }
@@ -217,26 +216,6 @@ internal sealed partial class MirBuilder
         }
 
         return last;
-    }
-
-    // SPEC 6.4.5: a virtual receiver's borrow covers the whole payload, so the receiver is borrowed as the view of its payload's own Type
-    // and that view upcast to the slot's (SPEC 13.6.1), the Loan on the payload rather than on its base subobject (DECISIONS R5-M49).
-    private MirOperand Dispatched(Koto receiver, BoundType view, MirPlace? slot)
-    {
-        var payload = TypeOf(receiver);
-        while (TyCtxt.Layer(payload, out var below, out _) != HirPlaceKind.Value && below is not null)
-        {
-            payload = below;
-        }
-
-        var whole = compilation.Types.Reference(view.Semantics, payload, view.Origin);
-        if (view.Components is not [var referent] || MirTypes.Agree(compilation.Types, payload, referent))
-        {
-            return this.Operand(receiver, view, input: true, slot);
-        }
-
-        var borrowed = this.body.AddOperand(this.Operand(receiver, whole, input: true));
-        return this.Temporary(view, MirRvalue.Cast(MirCastKind.Upcast, borrowed, view) with { Proven = true }, receiver, slot);
     }
 
     // SPEC 5.3, 8.15.3 (PLAN G597's L2; the owner's O-490 (a)): a Form function's call, the MIR form its lang item names, on the operands

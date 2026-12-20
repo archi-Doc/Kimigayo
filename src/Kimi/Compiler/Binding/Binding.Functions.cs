@@ -160,7 +160,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.formingBody = saved;
+            this.LeaveBody(saved);
         }
 
         // SPEC 8.13: PrepareSpecializations judged every specialization; one it did not verify keeps the verdict it recorded there (a failure,
@@ -289,7 +289,7 @@ public sealed partial class Binding
         var visitor = this.failedSignaturePartVisitor ??= new();
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            if (visitor.Find(function.Parameters[i].Type, invalidState: true) is { } part)
+            if (visitor.Find(function.Parameters[i].Type, IsInvalid) is { } part)
             {
                 return part;
             }

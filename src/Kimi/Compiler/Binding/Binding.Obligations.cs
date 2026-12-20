@@ -20,6 +20,9 @@ namespace Kimi.Compiler;
 // its use as InternalInvariant_Kd. Prohibitions: no consumer decides an obligation's verdict from its own reading; it reads Binding's.
 public sealed partial class Binding
 {
+    // The rows over an atom that names a slot which the local being bound has not fixed yet, until its declaration does (AddOwnAtomRows).
+    private readonly List<BindingObligation> ownAtomRows = new();
+
     internal bool IsVerifiedLengthObligation(BindingObligation obligation)
     {
         if (obligation is not { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.Instantiation, Length: { } length } ||
@@ -133,6 +136,71 @@ public sealed partial class Binding
 
     private void AddObligation(BindingObligation obligation)
     {
+        if (obligation is { Longer.Projection: { } projection, Equality: false })
+        {
+            // SPEC 15.3.6: a declaration's own relation is checked against its candidates, so one over a slot it has yet to fix waits for it.
+            if (this.NamesOpenSlot(projection))
+            {
+                this.ownAtomRows.Add(obligation);
+                return;
+            }
+
+            this.AddAtomRow(obligation, projection);
+            return;
+        }
+
+        this.AddRow(obligation);
+    }
+
+    // The row over the atom of `projection` (SPEC 8.2.3, 15.2.3, 15.6.5; PLAN G2414): whole, over the atom as it is read at the row's use; where
+    // that still names an Origin not fixed in the body (AtomsAtUse), its parts' rows, each in its own Semantics cases.
+    private void AddAtomRow(in BindingObligation obligation, BoundType projection)
+    {
+        if (this.SuppliedAtUse(obligation.Longer!, obligation) is { Projection: { } read } atom && this.FixedNodes(read))
+        {
+            this.AddRow(obligation with { Longer = atom });
+        }
+        else
+        {
+            this.RetainParts(obligation, projection);
+        }
+    }
+
+    // SPEC 15.3.6, 15.4.4: whether a projection names a slot of a `let` local that its declaration has not fixed yet (FixDeclaredRegions).
+    private bool NamesOpenSlot(BoundType projection)
+    {
+        foreach (var node in this.SummaryOf(projection).Nodes)
+        {
+            if (SlotRegion(node) && !IsMutableDeclaration(node.Binder) && this.Region(node) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Declaration })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The rows a local's declaration kept until it fixed its slots (AddObligation), each formed now.
+    private void AddOwnAtomRows()
+    {
+        for (var i = 0; i < this.ownAtomRows.Count; i++)
+        {
+            var row = this.ownAtomRows[i];
+            this.AddAtomRow(row, row.Longer!.Projection!);
+        }
+
+        this.ownAtomRows.Clear();
+    }
+
+    // The one door of the rows: a projection's atom is read and split before it (AddAtomRow), and what a nested signature proves by itself is
+    // no row (ProvenInSignature).
+    private void AddRow(BindingObligation obligation)
+    {
+        if (this.ProvenInSignature(obligation))
+        {
+            return;
+        }
+
         obligation = this.Stamped(obligation);
         if (this.obligationSet.Add(new(obligation)))
         {
