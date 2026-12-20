@@ -28,6 +28,9 @@ public class ErasureOwnedDiagnosticTest
 
     private const string Main = "public func main() -> ()\n";
 
+    // A Closure Type through which each link names the last: pass's result has the expected signature (ref/F) -> i32 (Links).
+    private const string Pass = "func pass<F, G>(f: ref/F, g: G) -> G\n    G is Callable<(ref/F) -> i32>\n    return g@move\n";
+
     private const string CaptureS = "    func inspect(a: S) -> ()\n        let g: () -> () = func [a@move] () => ()\n        return\n";
 
     // R7-C6 c's later-step twins (DECISIONS R7-M233, N1'): PH reads `T.(Has2).Out.(M<U>).B`; Q binds M's B over M<i32> (closed) or M<X>.
@@ -504,6 +507,23 @@ public class ErasureOwnedDiagnosticTest
         Assert.Contains("the capture c100 depends on the borrow v, which is not static", error.Note, StringComparison.Ordinal);
     }
 
+    // R7-D3 C c1 (the Front reader's F1): the walk leaves a deep branch with no refuted leaf and goes on at its parent's next part. In
+    // g<T>, c0 captures a20, whose 20 signatures end at a0's `x: T` (Unknown with no premise, never refuted), then r; c1..c30 follow
+    // through signatures. Invalid: the record names c30 and the borrow v; valid with `T is Owned` and c0 capturing a value (labels:
+    // r7-d3c review-f bkmid30-i, bkmid30-v).
+    [Theory]
+    [InlineData(false, "UnsatisfiedConstraint_Kd d@move")]
+    [InlineData(true, "")]
+    public void TheOwnedWalkGoesOnAfterADeepBranchWithNoRefutedLeaf(bool valid, string records)
+    {
+        var source = Pass + "func g<T>(t: ref/T) -> i32\n" + (valid ? "    T is Owned\n    let k = 1\n" : "    let v = 1\n    let r = v@ref\n") +
+            "    let a0 = func [] (x: T) -> i32 => 0\n" + Links("a", 20) + $"    let c0 = func [a20, {(valid ? "k" : "r")}] () -> i32 => 1\n" + Links("c", 30) +
+            "    let d = func [c30] () -> i32 => 0\n    let f: () -> i32 = d@move\n    return 0\npublic func main() => ()\n";
+        var output = DiagnosticCorpus.Check(source);
+        Assert.Equal(records, string.Join("; ", output.Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}")));
+        Assert.All(output.Diagnostics, static x => Assert.Contains("the capture c30 depends on the borrow v, which is not static", x.Note, StringComparison.Ordinal));
+    }
+
     // R7-D3 C c1 (DECISIONS BU-135): the walk that explains the failure (OwnedMember's RefutedLeaf) holds the chain's depth on its own
     // frames, never the host's stack. At 1,000 links, the erasure's Owned proof run again after Bind on a thread whose 256 KB stack a
     // recursion of about four host frames a link would overflow completes with the fact it has on a 64 MB stack: the record's member
@@ -551,10 +571,12 @@ public class ErasureOwnedDiagnosticTest
     // (a concrete Closure's fixed signature Origins), so its OwnedOrigins reach c0's capture through n signatures: not Owned when c0
     // captures a borrow of a local (one record at `d@move`), Owned when it captures nothing.
     internal static string OwnChain(int links, bool capture)
-        => "func pass<F, G>(f: ref/F, g: G) -> G\n    G is Callable<(ref/F) -> i32>\n    return g@move\n" + Main +
-            (capture ? "    let v = 1\n    let r = v@ref\n    let c0 = func [r] () -> i32 => 1\n" : "    let c0 = func [] () -> i32 => 1\n") +
-            string.Concat(Enumerable.Range(1, links).Select(static i => $"    let c{i} = pass(c{i - 1}@ref, func [] (x) -> i32 => 1)\n")) +
-            $"    let d = func [c{links}] () -> i32 => 0\n    let f: () -> i32 = d@move\n";
+        => Pass + Main + (capture ? "    let v = 1\n    let r = v@ref\n    let c0 = func [r] () -> i32 => 1\n" : "    let c0 = func [] () -> i32 => 1\n") +
+            Links("c", links) + $"    let d = func [c{links}] () -> i32 => 0\n    let f: () -> i32 = d@move\n";
+
+    // The locals name1..name<links>, each a Closure whose fixed signature names a borrow of the last (Pass).
+    private static string Links(string name, int links)
+        => string.Concat(Enumerable.Range(1, links).Select(i => $"    let {name}{i} = pass({name}{i - 1}@ref, func [] (x) -> i32 => 1)\n"));
 
     private static string[] Records(string source) => [.. DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}")];
 
