@@ -855,17 +855,19 @@ public class ClosureEnvironmentOriginTest
     // Reborrow through such an input passed on is valid (T1, T2b; SPEC 15.6.3, 15.6.4) and an independent error beside it is its own
     // record alone (T1x; T2, whose getter sees no document-local `read`, SPEC 6.1.1). The default template's edge (SPEC 7.2.3; F's O3-21
     // (4)): g, declared in a capture-free Closure literal that is f's default for `action`, has the Closure as its declaring body, whose
-    // evaluating body is (f, 1): g's `during r` and `during q` name the Closure's local regions, fixed in g with no premise, so returning
-    // x as `during q` is the relation's record (dt_lift4) and the pass-through twin is valid (dt_ok4); dev gave both the located limit.
-    // The counted moves pinned (F's O3-22 C5; labels from SPEC 15.3.4, 15.6.5 written before their runs, o3\labels.tsv, z9r and the
-    // review's rv-impl\labels.tsv): a name of the enclosing f's local reached through two named levels (nest2) or a Closure (clo), an
-    // annotated local (ann, a_ann_res), a function value (a_fval) and the borrowed local bl: each invalid twin is the relation's record at
-    // the returned value, each valid twin accepted. A member of a Type declared in a body (C6's form) is misplaced syntax, so the
+    // evaluating body is (f, 1): g's `during r` and `during q` name the Closure's `let` local regions, in g fixed Origins equal to their
+    // candidate, y's Borrow (SPEC 15.6.5; the owner's O-948 (3)), so returning x as `during q` (dt_lift4) is valid as the pass-through twin
+    // is (dt_ok4); dev gave both the located limit. The counted moves pinned (F's O3-22 C5; labels from SPEC 15.3.4, 15.6.5 written before
+    // their runs, o3\labels.tsv, z9r and the review's rv-impl\labels.tsv): a name of the enclosing f's `let` local reached through two named
+    // levels (nest2) or a Closure (clo), an annotated local (ann, a_ann_res) and a function value (a_fval): r's region is a fixed Origin
+    // equal to p there, so each `lift` twin returning it `during p` is valid (a_nf_lift_nest2, nest2_lift, clo_lift, ann_lift; PLAN G2514:
+    // V by the blind label, each refused before), as each pass-through twin is; the borrowed local bl, whose candidate is y's Borrow, keeps
+    // the relation's record at the returned value (z_bl). A member of a Type declared in a body (C6's form) is misplaced syntax, so the
     // declaring-body chain is the only answer RegionBounded reads. A call of such a function in r's own body reads `during r` there as r's
     // value (DECISIONS R8-M56; SPEC 15.4.4), so passing a block's borrow is Refuted for a `let` r (t7d_fn, t7e_blk,
     // t7_leak beside its Loan conflict, F's O3-25) and judged through the region for a `var` r (t7v_fn, t7v_leak), as for a root pass (t7c_top).
     [Theory]
-    [InlineData("func f(a: i32, action: () -> i32 = func [] () -> i32\n    let y: i32 = 1\n    let q = y@ref\n    let r = q\n    func g(x: ref/i32 during r) -> ref/i32 during q => x\n    return 0\n) -> i32 => action()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd x\n    return")]
+    [InlineData("func f(a: i32, action: () -> i32 = func [] () -> i32\n    let y: i32 = 1\n    let q = y@ref\n    let r = q\n    func g(x: ref/i32 during r) -> ref/i32 during q => x\n    return 0\n) -> i32 => action()\npublic func main() => ()\n")] // dt_lift4: PLAN G2514, V by the blind label
     [InlineData("func f(a: i32, action: () -> i32 = func [] () -> i32\n    let y: i32 = 1\n    let q = y@ref\n    let r = q\n    func g(x: ref/i32 during r) -> ref/i32 during r => x\n    return 0\n) -> i32 => action()\npublic func main() => ()\n")]
     [InlineData(NestedHead + PutStore + NestedStore, "UnprovenOriginRelation_Kd v)")]
     [InlineData(NestedHead + PutBoth + NestedStore, "ComparisonLoanConflict_Kd let inner")]
@@ -909,16 +911,16 @@ public class ClosureEnvironmentOriginTest
     [InlineData("func outer(p: ref/i32) -> i32\n    let y: i32 = 1\n    let r = y@ref\n    func h(a: ref/i32 during r, b: ref/i32) -> ref/i32 => b\n    return h(r, p)@follow\npublic func main() => ()\n")] // x1_meet
     [InlineData("func outer(p: ref/i32) -> i32\n    let y: i32 = 1\n    let r = y@ref\n    func h(a: ref/i32 during r, b: ref/i32) -> ref/i32 during a => b\n    return h(r, p)@follow\npublic func main() => ()\n", "UnprovenOriginRelation_Kd b\n")] // x1i_meet
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func outer(v: ref/i32 during r) -> i32\n        func inner(w: ref/i32 during r) -> ref/i32 during r => w\n        return inner(v)@follow\n    return outer(r)\npublic func main() => ()\n")] // a_nf_nest2
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func outer(v: ref/i32 during r) -> i32\n        func inner(w: ref/i32 during r) -> ref/i32 during p => w\n        return inner(v)@follow\n    return outer(r)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd w\n")] // a_nf_lift_nest2
+    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func outer(v: ref/i32 during r) -> i32\n        func inner(w: ref/i32 during r) -> ref/i32 during p => w\n        return inner(v)@follow\n    return outer(r)\npublic func main() => ()\n")] // a_nf_lift_nest2: PLAN G2514, V by the blind label
     [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    let r: ref/i32 = p\n    func pick(v: ref/i32 during r) -> ref/i32 during r => v\n    let w = pick(r)\n    return w@follow\n")] // a_ann_res
     [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref/i32 during r) -> ref/i32 during r => v\n    let g = pick\n    let w = g(r)\n    return w@follow\n")] // a_fval
     [InlineData("func outer(p: ref/i64, q: ref/i64) -> i32\n    let y: i64 = 1\n    let x = y@ref\n    let z = x@ref\n    func inner(w: ref/(ref/i64 during z) during q, v: ref/i64 during x) -> ref/i64 during q\n        return v\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd v\n")] // z_bl
     [InlineData("func outer(p: ref/i64, q: ref/i64) -> i32\n    let y: i64 = 1\n    let x = y@ref\n    let z = x@ref\n    func inner(w: ref/(ref/i64 during z) during q, v: ref/i64 during x) -> ref/i64 during x\n        return v\n    return 0\npublic func main() => ()\n")] // z_bl_ok
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func g() -> i32\n        func h(v: ref/i32 during r) -> ref/i32 during p => v\n        return 0\n    return g()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd v\n")] // nest2_lift
+    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func g() -> i32\n        func h(v: ref/i32 during r) -> ref/i32 during p => v\n        return 0\n    return g()\npublic func main() => ()\n")] // nest2_lift: PLAN G2514, V by the blind label
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func g() -> i32\n        func h(v: ref/i32 during r) -> ref/i32 during r => v\n        return 0\n    return g()\npublic func main() => ()\n")] // nest2_ok
-    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    let c = func [] () -> i32\n        func h(v: ref/i32 during r) -> ref/i32 during p => v\n        return 0\n    return c()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd v\n")] // clo_lift
+    [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    let c = func [] () -> i32\n        func h(v: ref/i32 during r) -> ref/i32 during p => v\n        return 0\n    return c()\npublic func main() => ()\n")] // clo_lift: PLAN G2514, V by the blind label
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    let c = func [] () -> i32\n        func h(v: ref/i32 during r) -> ref/i32 during r => v\n        return 0\n    return c()\npublic func main() => ()\n")] // clo_ok
-    [InlineData("func f(p: ref/i32) -> ref/i32 during p\n    let r: ref/i32 = p\n    func lift(v: ref/i32 during r) -> ref/i32 during p => v\n    return lift(r)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd v\n")] // ann_lift
+    [InlineData("func f(p: ref/i32) -> ref/i32 during p\n    let r: ref/i32 = p\n    func lift(v: ref/i32 during r) -> ref/i32 during p => v\n    return lift(r)\npublic func main() => ()\n")] // ann_lift: PLAN G2514, V by the blind label
     [InlineData("func f(p: ref/i32) -> ref/i32 during p\n    let r: ref/i32 = p\n    func pass(v: ref/i32 during r) -> ref/i32 during r => v\n    let w = pass(r)\n    return p\npublic func main() => ()\n")] // ann_ok
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    struct S\n        public func get(self: ref/Self, x: ref/i32 during r) -> i32 => x@follow\n    return 0\npublic func main() => ()\n", "MisplacedSyntax_Kd struct S\n")] // mt_member
     [InlineData(LetPass + "    let inner: i32 = 41\n    let k = pass(inner@ref)\n    return k@follow\npublic func main() => ()\n", "UnsatisfiedOriginRelation_Kd inner@ref")] // t7d_fn
@@ -927,12 +929,13 @@ public class ClosureEnvironmentOriginTest
     [InlineData("func pass(v: ref/i32) -> ref/i32 during v => v\nfunc f(p: ref/i32) -> i32\n    var keep = p\n" + PassBlock, "ComparisonLoanConflict_Kd let inner")] // t7c_top
     [InlineData("func f(p: ref/i32) -> i32\n    var r = p\n    func pass(v: ref/i32 during r) -> ref/i32 during r => v\n    let inner: i32 = 41\n    let k = pass(inner@ref)\n    return k@follow\npublic func main() => ()\n")] // t7v_fn
     [InlineData("func f(p: ref/i32) -> i32\n    var r = p\n    func pass(v: ref/i32 during r) -> ref/i32 during r => v\n    var keep = r\n" + PassBlock, "ComparisonLoanConflict_Kd let inner")] // t7v_leak
-    // PLAN G1369 (SPEC 15.3.3's Local row, 15.6.1, 15.6.5): a local's clause assumes nothing, so its equality is no premise of a nested
-    // signature that names the slot: k.at is c's region, fixed in lift (t4_clause, accepted before G1369). lift's own clause is its
-    // contract (15.3.3's function row): a premise of lift's body (t4_sig). A nested clause naming a local's omitted set slot demands the
+    // PLAN G1369 (SPEC 15.3.3's Local row, 15.6.1) and PLAN G2514 (SPEC 15.3.6, 15.6.5; the owner's O-948 (3)): a local's clause
+    // assumes nothing in a nested signature, but its equality fixes k.at to p, and a `let` local's region with a candidate is a fixed
+    // Origin equal to it in a nested body, so lift's `k.at outlives p` holds (t4_clause: V by the blind label, refused from G1369 to
+    // G2514). lift's own clause is its contract (15.3.3's function row): a premise of lift's body (t4_sig). A nested clause naming a local's omitted set slot demands the
     // local (PLAN G230-H's rule D), so k.at is c's region with the initializer's value: lift's requirement `k.at outlives p` holds at the
     // call for c of p (t4_fwd_ok, valid) and is Unknown there for c of q (t4_fwd, one record at the call; SPEC 15.3.3, 15.6.5).
-    [InlineData(CursorLocal + "    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd v\n")] // t4_clause
+    [InlineData(CursorLocal + "    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\npublic func main() => ()\n")] // t4_clause: PLAN G2514, V by the blind label
     [InlineData(CursorLocal + "    func lift(v: ref/i32 during k.at) -> ref/i32 during p\n        origin k.at outlives p\n        return v\n    return lift(c.item)\npublic func main() => ()\n")] // t4_sig
     [InlineData(
         LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> ref/i32 during p\n    let c: Cursor{k} = Cursor.init(q)\n    let w = lift(c.item)\n" +
@@ -941,39 +944,65 @@ public class ClosureEnvironmentOriginTest
     [InlineData(
         LocalOriginClauseTest.CursorType + "func f(p: ref/i32, q: ref/i32) -> ref/i32 during p\n    let c: Cursor{k} = Cursor.init(p)\n    let w = lift(c.item)\n" +
             "    func lift(v: ref/i32 during s) -> ref/i32 during p\n        origin s == k.at\n        origin k.at outlives p\n        return v\n    return w\npublic func main() => ()\n")] // t4_fwd_ok
-    // PLAN G1369 rule 4 (SPEC 15.3.6, 15.4.4; DECISIONS R8-M56 as amended): a `var` slot an equality fixes is its region as a `let`
-    // slot is, so lift reads it fixed there with no premise (t4_clause_var). A clause equating the slot with a `let` local of the body
+    // PLAN G1369 rule 4 (SPEC 15.3.6, 15.4.4; DECISIONS R8-M56 as amended) and the owner's O-1042 (A) (SPEC 15.6.5; PLAN G2514): a
+    // `var` slot that an equality of its declaration fixes is read as a `let` slot is, in lift a fixed Origin equal to p, since every
+    // later assignment must fit the equality: valid (t4_clause_var, refused before), in a Closure literal's signature (q-var-clo), after
+    // such an assignment (q-var-run) and where the slot must outlive `static`, which makes it equal to `static` (q-var-static-v). It stays
+    // an error without the equality (q-var-noeq), with an equality to a `var` local's region, which remains that region (q-var-eqvar), and
+    // where an assignment does not fit the equality, Refuted beside the borrowed local's Loan conflict (q-var-asgn); labels in
+    // artifacts/units/g2514/d41/owner-q/labels.md and land/labels.md. A clause equating the slot with a `let` local of the body
     // (t4_q) is valid: lift's header demands c, whose clause demands q (PLAN G230-H's rule D), so k.at's value is q's, p, in f's body.
     [InlineData(
         LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    var c: Cursor{k} = Cursor.init(p)\n        origin k.at == p\n" +
+            "    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\npublic func main() => ()\n")] // t4_clause_var: PLAN G2514, V by O-1042 (A)
+    [InlineData(
+        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> i32\n    var c: Cursor{k} = Cursor.init(p)\n        origin k.at == p\n" +
+            "    let g = func [] (v: ref/i32 during k.at) -> ref/i32 during p => v\n    return g(c.item)@follow\npublic func main() => ()\n")] // q-var-clo
+    [InlineData(
+        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    var c: Cursor{k} = Cursor.init(p)\n        origin k.at == p\n" +
+            "    c = Cursor.init(p)\n    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\npublic func main()\n" +
+            "    let x: i32 = 42\n    let r = f(x@ref)\n    Console.writeLine(\"\\(r@follow)\")\n")] // q-var-run
+    [InlineData(
+        LocalOriginClauseTest.CursorType + "func make() -> ref/i32 during static => $abort(\"unused\")\nfunc f() -> ref/i32 during static\n" +
+            "    var c: Cursor{k} = Cursor.init(make())\n        origin k.at outlives static\n" +
+            "    func lift(v: ref/i32 during k.at) -> ref/i32 during static => v\n    return lift(c.item)\npublic func main() => ()\n")] // q-var-static-v
+    [InlineData(
+        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    var c: Cursor{k} = Cursor.init(p)\n" +
             "    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\npublic func main() => ()\n",
-        "UnprovenOriginRelation_Kd v\n")] // t4_clause_var
+        "UnprovenOriginRelation_Kd v\n")] // q-var-noeq
+    [InlineData(
+        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    var b = p\n    var c: Cursor{k} = Cursor.init(b)\n        origin k.at == b\n" +
+            "    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\npublic func main() => ()\n",
+        "UnprovenOriginRelation_Kd v\n")] // q-var-eqvar
+    [InlineData(
+        LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    var c: Cursor{k} = Cursor.init(p)\n        origin k.at == p\n" +
+            "    let one: i32 = 1\n    c = Cursor.init(one@ref)\n    func lift(v: ref/i32 during k.at) -> ref/i32 during p => v\n    return lift(c.item)\n" +
+            "public func main() => ()\n",
+        "ComparisonLoanConflict_Kd let one: i32 = 1",
+        "UnsatisfiedOriginRelation_Kd Cursor.init(one@ref)")] // q-var-asgn
     [InlineData(
         LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    let q = p\n    let c: Cursor{k} = Cursor.init(q)\n        origin k.at == q\n" +
             "    func lift(v: ref/i32 during k.at) -> ref/i32 during k.at => v\n    return lift(c.item)\npublic func main() => ()\n")] // t4_q
-    // Other forms of the same rule (SPEC 15.3.3's Local row, 15.6.1, 15.6.5): a Closure's signature (t4_clo_sig); an equality of two
-    // unfixed slots, which fixes neither, so lift reads two regions with no premise (t4_two); an equality with another local's
-    // equality-fixed slot (rv_chain_x: m.at is k.at's region, read in lift with no premise); a top-level local that a Closure literal's
-    // signature names, no environment binding of it carrying c (rv_root_clo; lift's own `=> v` needs no relation). A Closure carrying a
+    // Other forms of the same rule (SPEC 15.3.6, 15.6.5; PLAN G2514: V by the blind label, each refused before): a Closure literal's
+    // signature (t4_clo_sig); an equality of two slots, solved as one variable whose candidate is p, so lift reads both as fixed Origins
+    // equal to p (t4_two); an equality with another local's equality-fixed slot (rv_chain_x: m.at equal to k.at, equal to p); a top-level
+    // `let` local fixed to `static` that a Closure literal's signature names, no environment binding carrying it (rv_root_clo; lift's own
+    // `=> v` needs no relation). A Closure carrying a
     // slot an equality fixes to a `var` local's region reads it at its candidate (SPEC 15.6.5's Closure sentence; DECISIONS R8-M56 (ii)
     // fact (a): the value holds that `var` region, read through its bounds), so rvi_var_carry is valid and accepted.
     [InlineData(
         LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> i32\n    let c: Cursor{k} = Cursor.init(p)\n        origin k.at == p\n" +
-            "    let g = func [] (v: ref/i32 during k.at) -> ref/i32 during p => v\n    return g(c.item)@follow\npublic func main() => ()\n",
-        "UnprovenOriginRelation_Kd v\n")] // t4_clo_sig
+            "    let g = func [] (v: ref/i32 during k.at) -> ref/i32 during p => v\n    return g(c.item)@follow\npublic func main() => ()\n")] // t4_clo_sig: PLAN G2514, V by the blind label
     [InlineData(
         LocalOriginClauseTest.TwoType + "func f(p: ref/i32) -> i32\n    let t: Two{s} = Two.init(p, p)\n        origin s.a == s.b\n" +
-            "    func lift(v: ref/i32 during s.a) -> ref/i32 during s.b => v\n    return lift(t.x)@follow\npublic func main() => ()\n",
-        "UnprovenOriginRelation_Kd v\n")] // t4_two
+            "    func lift(v: ref/i32 during s.a) -> ref/i32 during s.b => v\n    return lift(t.x)@follow\npublic func main() => ()\n")] // t4_two: PLAN G2514, V by the blind label
     [InlineData(
         CursorLocal + "    let b: Cursor{m} = Cursor.init(c.item)\n        origin m.at == k.at\n" +
-            "    func lift(v: ref/i32 during m.at) -> ref/i32 during p => v\n    return lift(b.item)\npublic func main() => ()\n",
-        "UnprovenOriginRelation_Kd v\n")] // rv_chain_x
+            "    func lift(v: ref/i32 during m.at) -> ref/i32 during p => v\n    return lift(b.item)\npublic func main() => ()\n")] // rv_chain_x: PLAN G2514, V by the blind label
     [InlineData(
         LocalOriginClauseTest.CursorType + "func make() -> ref/i32 during static => $abort(\"unused\")\nlet c: Cursor{k} = Cursor.init(make())\n    origin k.at == static\n" +
             "func lift(v: ref/i32 during k.at) -> ref/i32 during k.at => v\nlet g = func [] (v: ref/i32 during k.at) -> ref/i32 during static => v\n" +
-            "Console.writeLine(\"\\(g(c.item)@follow)\")\n",
-        "UnprovenOriginRelation_Kd v\n")] // rv_root_clo
+            "Console.writeLine(\"\\(g(c.item)@follow)\")\n")] // rv_root_clo: PLAN G2514, V by the blind label
     [InlineData(
         LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    var r = p\n    let c: Cursor{k} = Cursor.init(r)\n        origin k.at == r\n" +
             "    r = c.item\n    let h = func [c@move] () -> ref/i32 during p => c.item\n    return h()\npublic func main() => ()\n")] // rvi_var_carry
@@ -982,7 +1011,8 @@ public class ClosureEnvironmentOriginTest
     // it does. A call before the declaration is valid (a_fwd_par, a_two_par, nest2_fwd; the root form rf_fwd, SPEC 6.1.1; a getter's
     // local, acc_fwd, and one borrowing the receiver, acc_self, SPEC 11.3), an unrelated argument is the relation's record (a_fwd_inv).
     // A function clause naming the local is its requirement at the call (a_clause; a_clause_inv, the call's record; SPEC 15.3.3); a
-    // local's clause is no premise of a root function naming its slot (t4_root, 15.3.3's Local row). Two equal overloads naming the
+    // top-level `let` local's equality-fixed slot is, in a root function naming it, a fixed Origin equal to q (t4_root, SPEC 15.6.5, 22.4.1;
+    // PLAN G2514: V by the blind label, refused before). Two equal overloads naming the
     // local are a duplicate (dup_let, SPEC 9.1). A named function in a Closure body naming a local that borrows a capture is valid
     // (clo_cap, SPEC 7.7.2; an omitted list's, clo_cap_om), as is one naming a local of a parameter the literal writes (clo_par,
     // SPEC 7.7.1): the local demands its literal's environment (PLAN G230-H (i)); a parameter the literal omits is given by its expected
@@ -1018,8 +1048,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData("struct M\n    var n: i32 = 0\n    public computed v: i32\n        get() -> i32\n            let r = self.n@ref\n            let k = h(r)\n            func h(x: ref/i32 during r) -> i32 => x@follow\n            return k\npublic func main() => ()\n")] // acc_self
     [InlineData(
         LocalOriginClauseTest.CursorType + "let y: i32 = 1\nlet q = y@ref\nlet c: Cursor{k} = Cursor.init(q)\n    origin k.at == q\n" +
-            "func lift(v: ref/i32 during k.at) -> ref/i32 during q => v\nConsole.writeLine(\"\\(lift(c.item)@follow)\")\n",
-        "UnprovenOriginRelation_Kd v\n")] // t4_root
+            "func lift(v: ref/i32 during k.at) -> ref/i32 during q => v\nConsole.writeLine(\"\\(lift(c.item)@follow)\")\n")] // t4_root: PLAN G2514, V by the blind label
     [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    let r = p\n    func pick(v: ref/i32 during r) -> i32 => v@follow\n    func pick(v: ref/i32 during r) -> i32 => v@follow\n    return pick(r)\n", "DuplicateBinding_Kd pick(v")] // dup_let
     [InlineData("func f(p: ref/i32) -> i32\n    let n: i32 = 1\n    let c = func [n] () -> i32\n        let r = n@ref\n        let w = h(r)\n        func h(v: ref/i32 during r) -> i32 => v@follow\n        return w\n    return c()\npublic func main() => ()\n")] // clo_cap
     [InlineData("func f(p: ref/i32) -> i32\n    let n: i32 = 1\n    let c = func () -> i32\n        let r = n@ref\n        let w = h(r)\n        func h(v: ref/i32 during r) -> i32 => v@follow\n        return w\n    return c()\npublic func main() => ()\n")] // clo_cap_om
