@@ -502,7 +502,9 @@ public sealed partial class Binding
     private bool SolveOriginInferenceInSession(
         OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues, bool select)
     {
-        var use = inference.Use;
+        // `former`: the node that forms the solve's variables for SPEC 15.3.6's exclusion (CandidateMeet), a call's use; none for a contract
+        // comparison's (15.3.7), whose variables are no variable of a declaration, so their candidates take every bound as recorded.
+        var (use, former) = (inference.Use, InComparison(inference.Comparison) ? null : inference.Use);
         inference.Failure = default;
         CloseStatics(inference.Statics, inference.StaticClauses, InComparison(inference.Comparison) ? inference.StaticClauses.Count : 0); // A call's alone (SPEC 15.3.6).
 
@@ -646,7 +648,7 @@ public sealed partial class Binding
                     var bound = inference.Bounds[i];
                     if (bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit)
                     {
-                        upper = upper is null ? limit : this.CandidateMeet(upper, limit, use);
+                        upper = upper is null ? limit : this.CandidateMeet(upper, limit, former);
                     }
 
                     if (Floor(i, variable, origins, inputs, slotValues) is { } floor)
@@ -701,7 +703,7 @@ public sealed partial class Binding
                 if (!bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit &&
                     (unconditional is null || !Outlives(limit, unconditional, bound.Condition)))
                 {
-                    (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : upper is null ? limit : this.CandidateMeet(upper, limit, use), true);
+                    (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : upper is null ? limit : this.CandidateMeet(upper, limit, former), true);
                 }
             }
 
@@ -721,7 +723,7 @@ public sealed partial class Binding
                     (upper is null || this.Candidateless(upper, this.formingBody) || !Outlives(stored, upper, condition)))
                 {
                     folds |= !condition.IsNone && !CaseOpened(variable);
-                    upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.CandidateMeet(upper, stored, use);
+                    upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.CandidateMeet(upper, stored, former);
                 }
             }
 
@@ -1224,7 +1226,7 @@ public sealed partial class Binding
                     if (u != v && cycle[u] && cycle[count + u] && SolvedValue(inference.Variables[u].Origin, origins, inputs, slotValues) is null &&
                         (Partner(inference.Variables[u]) ?? Limits(inference.Variables[u].Origin, inference.Variables[u].Polarity != 3, origins, inputs, slotValues).Upper) is { } more)
                     {
-                        upper = upper is null ? more : this.CandidateMeet(upper, more, use);
+                        upper = upper is null ? more : this.CandidateMeet(upper, more, former);
                     }
                 }
             }

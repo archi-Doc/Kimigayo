@@ -1227,7 +1227,11 @@ public partial class CallableOriginForwardingTest
     // Type proven Callable at a Type argument (cal2) are valid. Equality by one clause (eq2) holds without premises. two2_n and uniq2_n are
     // valid too (the owner's O-802 (A), SPEC 15.3.7): the Closure's per-call input is bounded by its input's well-formedness, which the
     // comparison's solve reads (RR-1 c2 commit 3), and so is cal2_n's Function Type in its Callable proof, a nested comparison, which
-    // solves as a root does (RR-1 c2 commit 3b). So is a Function value's at a conversion (b1-st-i, rr1c2/fix2/b1/; b1-st-v adds
+    // solves as a root does (RR-1 c2 commit 3b). The holder's T has an omitted outer Origin t whose only relation is its own layer's, so t has no
+    // candidate (SPEC 15.3.6, the owner's O-984 (A)); the comparison's per-call input then takes t and its own well-formedness a as recorded,
+    // (t and a), never leaving t out: a contract comparison's variable is no variable of the local's declaration (15.3.6's exclusion, 15.3.7;
+    // RS-7f c1b-1 round 7). So cal2_n and its smallest form cal2_min, and the same Constraint at a call over a Function Type (cal2_gen) or a
+    // Closure (cal2_clo), are valid; without `b outlives a` each is not (the _none rows). So is a Function value's at a conversion (b1-st-i, rr1c2/fix2/b1/; b1-st-v adds
     // `b outlives e`): its per-call input is solved as the meet of e and b, its own input's well-formedness among the bounds (O-802 (A),
     // k-owner/owner-answers-o802.md), a gain of RR-1 c2's 3b that dev refuses. The invalid twins lack a clause the relation needs (one1_n,
     // two2_none).
@@ -1246,6 +1250,12 @@ public partial class CallableOriginForwardingTest
     [InlineData("arg2", ValueRun + InnerHead + BothWays + "    return run(" + InnerClosure + ", w)\n", "")]
     [InlineData("cal2", CallableHolder + InnerHead + BothWays + InnerHolder, "")]
     [InlineData("cal2_n", CallableHolder + InnerHead + BOutlivesA + InnerHolder, "")]
+    [InlineData("cal2_min", CallableHolder + "func k(x: ref/i32 during b, y: ref/i32 during a) -> i32\n" + BOutlivesA + InnerHolder, "")]
+    [InlineData("cal2_min_none", CallableHolder + "func k(x: ref/i32 during b, y: ref/i32 during a) -> i32\n" + InnerHolder, "UnprovenConstraint_Kd H<(ref/(ref/i32 during a)) -> i32, ref/(ref/i32 during b)>")]
+    [InlineData("cal2_gen", "func use<F, T>(f: F, t: Option<T>) -> i32\n    F is Callable<(T) -> i32>\n    return 0\n" + "func k(h: (ref/(ref/i32 during a)) -> i32, x: ref/i32 during b, y: ref/i32 during a) -> i32\n" + BOutlivesA + "    let o: Option<ref/(ref/i32 during b)> = .None\n" + "    return use(h@move, o)\n", "")]
+    [InlineData("cal2_gen_none", "func use<F, T>(f: F, t: Option<T>) -> i32\n    F is Callable<(T) -> i32>\n    return 0\n" + "func k(h: (ref/(ref/i32 during a)) -> i32, x: ref/i32 during b, y: ref/i32 during a) -> i32\n" + "    let o: Option<ref/(ref/i32 during b)> = .None\n" + "    return use(h@move, o)\n", "UnprovenConstraint_Kd h@move")]
+    [InlineData("cal2_clo", "func use<F, T>(f: F, t: Option<T>) -> i32\n    F is Callable<(T) -> i32>\n    return 0\n" + "func k(x: ref/i32 during b, y: ref/i32 during a) -> i32\n" + BOutlivesA + "    let o: Option<ref/(ref/i32 during b)> = .None\n" + "    let c = func (p: ref/(ref/i32 during a)) -> i32 => 0\n    return use(c, o)\n", "")]
+    [InlineData("cal2_clo_none", "func use<F, T>(f: F, t: Option<T>) -> i32\n    F is Callable<(T) -> i32>\n    return 0\n" + "func k(x: ref/i32 during b, y: ref/i32 during a) -> i32\n" + "    let o: Option<ref/(ref/i32 during b)> = .None\n" + "    let c = func (p: ref/(ref/i32 during a)) -> i32 => 0\n    return use(c, o)\n", "UnprovenConstraint_Kd c")]
     [InlineData("b1-st-i", "func f(h: (ref/(ref/i32 during b)) -> i32, x: ref/i32 during b, y: ref/i32 during d, w: ref/i32 during e) -> i32\n    origin d outlives b\n    let g: (ref/(ref/i32 during d) during e) -> i32 = h@move\n    return 0\n", "")]
     [InlineData("b1-st-v", "func f(h: (ref/(ref/i32 during b)) -> i32, x: ref/i32 during b, y: ref/i32 during d, w: ref/i32 during e) -> i32\n    origin d outlives b\n    origin b outlives e\n    let g: (ref/(ref/i32 during d) during e) -> i32 = h@move\n    return 0\n", "")]
     [InlineData("pnest1", NestedClauseHead + "func host() -> i32\n    let a = 1\n    return k(a@ref, func [] (g) => 5)\n", "UnprovenOriginContract_Kd func [] (g) => 5; UnprovenOriginRelation_Kd Option<T during q>")]
