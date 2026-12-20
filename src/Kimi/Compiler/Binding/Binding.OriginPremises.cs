@@ -54,12 +54,14 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.5 ("the equality of two enclosing regions that are fixed Origins equal to the same candidate there"): the raw Borrow's region that
-    // `origin`, a region of a body enclosing `body`, was fixed to be ("remains that region"; a `var` one by FixRawRegions), else `origin`. In its
-    // own body every reader reads the value in the region's place.
+    // SPEC 15.6.5 ("the equality of two enclosing regions that are fixed Origins equal to the same candidate there"; PLAN G2514, rule D): the
+    // value, completed, that `origin`, a region of a body enclosing `body`, was fixed to be (a raw Borrow's region "remains that region"; a `var`
+    // one by FixRawRegions), where its one entry is that value in every Semantics case (LocalRegion.OneValueInEveryCase, until RS-7f), else `origin`.
+    // In its own body every reader reads the value in the region's place, as a judging reader reads it: ResolveReceiver over CompletedOrigin
+    // (DECISIONS R4-M133), so a Borrow of an environment binding is ρ there (15.8.2).
     internal BoundOrigin EqualRaw(BoundOrigin origin, ExecutableBody body)
         => this.regionValues != 0 && origin.Kind == OriginKind.Inference && body.IsBody && !RegionIn(origin, body) &&
-            this.Region(origin) is { Published: [{ Origin: { Kind: OriginKind.Anchor } raw, Condition.IsNone: true }] } ? raw : origin;
+            this.Region(origin) is { OneValueInEveryCase: true, Published: [{ Origin: var value, Condition.IsNone: true }] } ? this.ResolveReceiver(this.CompletedOrigin(value)) : origin;
 
     // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases `cases`
     // (CaseSet: a premise's Condition c as CaseSet(c, None), None every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
@@ -515,8 +517,8 @@ public sealed partial class Binding
     // (ExtractHeldPremises), the endpoint's image under that instance first, a projection's atom (OwnedOrigin) that of its Type's image, or
     // `static`, a premise without content, where the Type has none; then as the request's ends are read, so a premise and a request that
     // name one slot of the request's body name one node: in a Callable comparison by EqualValue, otherwise a region of that body as its
-    // value (SuppliedAtUse; a nested signature's premise over a `let` region, PLAN G974, G2309). An enclosing body's `let` region stays
-    // itself, beside its value (PLAN G2514). A row's stored end is no premise endpoint (AddBodyRelations).
+    // value (SuppliedAtUse; a nested signature's premise over a `let` region, PLAN G974, G2309). An enclosing body's region is its value
+    // at the node alone, where it is that value in every case (EqualRaw; PLAN G2514). A row's stored end is no premise endpoint (AddBodyRelations).
     private int PremiseNode(OriginPremiseEnvironment environment, BoundOrigin origin)
     {
         if (environment.Instance is { Symbol: { } held } instance)

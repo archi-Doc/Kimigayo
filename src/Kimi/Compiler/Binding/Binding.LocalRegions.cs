@@ -884,8 +884,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4, 8.15.2: whether `region`, a row, publishes a value that differs by Semantics case: entries, none of which stands in
     // every case (LocalRegion.Value null). Its own body reads it at each case (ReadByCase, ReadValueIn, EntryIn, OrderedByBody, the
-    // publication's valuesByCase); a nested body does not yet, so the view's row 6 marks it EnclosingUnread (A5's nested-body limit; RS-7f
-    // c1b-2's option (A), until RS-7f c2's per-case reading, PLAN G2760).
+    // publication's valuesByCase); a nested body does not yet, so the view's row 6 marks it EnclosingUnread (LocalRegion.OneValueInEveryCase
+    // is false for it; A5's nested-body limit; RS-7f c1b-2's option (A), until RS-7f c2's per-case reading, PLAN G2760).
     private static bool CasedValue([NotNullWhen(true)] LocalRegion? region) => region is { Published.IsEmpty: false, Value: null };
 
     // SPEC 15.4.4: whether `region`, a row, is a region of `body` that publishes its value, which ValueIn reads in its place. The one test of
@@ -3415,7 +3415,7 @@ public sealed partial class Binding
     {
         var record = this.WrittenRegion(region);
         record.Body = BodyOwner(region.Binder!);
-        record.Publish();
+        record.Publish([], BorrowPattern.None);
         (record.Equality, record.Merged) = (false, false);
         record.FixedBy = this.RecordedFailure(region.Binder!) == BindingFailure.None ? RegionFixing.Declaration : RegionFixing.None;
         this.regionSteps++;
@@ -3459,7 +3459,7 @@ public sealed partial class Binding
         ReadOnlySpan<RegionEntry> published = CollectionsMarshal.AsSpan(entries)[start..];
         if (this.ValueReaches(region, this.EveryEntry(published)!))
         {
-            record.Publish(published);
+            record.Publish(published, this.MovingCases(region, record, this.EveryEntry(published)!));
             if (CasedValue(record))
             {
                 this.valuesByCase = true;
@@ -3573,6 +3573,32 @@ public sealed partial class Binding
         }
 
         return read;
+    }
+
+    // SPEC 15.6.5, 8.15.2 (PLAN G2514, rule D as the Middle's B3 widens it, board 12-20 11:48; DECISIONS R7-M500): the case with every pair
+    // binder that can move `value`, the value published for `region` (row `row`; the meet of its entries, EveryEntry), a borrow, which
+    // LocalRegion.Publish reads for one entry with no Condition: None where the entry is one value in every case: no pair binder is in
+    // scope, or the region is a local's and the entry names no Origin of a pair binder: the region is no pair layer's outer slot (its row
+    // names no binder), and each atom of the entry is a fixed Origin other than a pair's outer Origin, or a region published as one value
+    // in every case. A call's region keeps every binder in scope.
+    private BorrowPattern MovingCases(BoundOrigin region, LocalRegion row, BoundOrigin value)
+    {
+        var every = this.EveryBorrow(region.Binder!);
+        if (every.IsNone || region.Binder is not VariableKoto || !(row.Row.Covariant.Binders | row.Row.Contravariant.Binders).IsNone)
+        {
+            return every;
+        }
+
+        for (var i = 0; i < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); i++)
+        {
+            var atom = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
+            if (atom.Kind is OriginKind.Inference or OriginKind.Unbound ? this.Region(atom) is not { OneValueInEveryCase: true } : atom is { Kind: OriginKind.Parameter, Slot: < 0 })
+            {
+                return every;
+            }
+        }
+
+        return BorrowPattern.None;
     }
 
     // SPEC 15.3.6 (the owner's O-940 (A)): "where the upper bounds of a `var` local's covariant region, own relations aside, lead through upper
@@ -4536,7 +4562,7 @@ public sealed partial class Binding
             region.Sources.Clear();
             region.Row = default;
             region.Version = -1;
-            region.Publish();
+            region.Publish([], BorrowPattern.None);
             (region.Equality, region.Merged, region.FixedBy) = (false, false, RegionFixing.None);
             region.Body = null;
             (region.Solved, region.Unevidenced, region.StaticClause) = (null, false, null);
@@ -4993,7 +5019,7 @@ public sealed partial class Binding
             {
                 var row = this.WrittenRegion(regions[i]);
                 (row.Body, row.Equality) = (BodyOwner(call), true);
-                row.Publish(new RegionEntry(value, BorrowPattern.None));
+                row.Publish([new(value, BorrowPattern.None)], this.MovingCases(regions[i], row, value));
                 this.regionValues++;
             }
         }
@@ -5235,6 +5261,15 @@ public sealed partial class Binding
         private RegionEntry published; // Published's one entry; an Origin of null: none, or several (entries)
         private List<RegionEntry>? entries; // Published's entries where there are several, reused
 
+        // SPEC 15.6.5 (PLAN G2514, rule D; DECISIONS R7-M500): whether the one entry is the region's value in every Semantics case, so that a
+        // body nested in the region's own reads the region as it (EqualRaw), and the view's row 6 marks a region with a published value that
+        // is not EnclosingUnread (Binding.OriginRows.Atoms; the Middle's ruling p-4074): an Anchor, or any value where no pair binder is in
+        // scope of the region's declaration. With one in scope the entry can hold in the case with every binder a borrow alone (a pair slot's
+        // fit recorded with no Condition, PLAN G2741), though every reader reads it at every case until P2. Written with the entry (Publish);
+        // removed by RS-7f c2 (a nested body reads the entry of each case, PLAN G2760), with PLAN G2741 closed.
+        [Transitional("RS-7f c2", Reason = "The one entry stands for every case; EqualRaw and row 6 read the entry of each case once RS-7f c2 reads it in a nested body (PLAN G2760).")]
+        internal bool OneValueInEveryCase { get; private set; }
+
         internal List<RegionBound> Parents { get; } = new();
 
         internal List<RegionEntry> Targets { get; } = new();
@@ -5317,8 +5352,10 @@ public sealed partial class Binding
         // Reset with Solved.
         internal Koto? StaticClause { get; set; }
 
-        // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none.
-        internal void Publish(params ReadOnlySpan<RegionEntry> value)
+        // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none,
+        // and OneValueInEveryCase by `every`, the case with every pair binder in scope of the region's declaration a borrow (Binding.EveryBorrow),
+        // for one entry with no Condition alone (Value).
+        internal void Publish(ReadOnlySpan<RegionEntry> value, BorrowPattern every)
         {
             this.published = value.Length == 1 ? value[0] : default;
             this.entries?.Clear();
@@ -5326,6 +5363,8 @@ public sealed partial class Binding
             {
                 (this.entries ??= new()).AddRange(value);
             }
+
+            this.OneValueInEveryCase = this.Value is { } one && (one.Kind == OriginKind.Anchor || every.IsNone);
         }
 
         // The `i`-th lower bound, below BelowCount.
