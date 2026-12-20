@@ -88,7 +88,10 @@ public sealed partial class Binding
             }
 
             var bound = declaration.Forming.Replacements.ContainsKey(pending);
-            var some = this.Region(pending) is { Parents: var parents } && parents.Exists(static x => !x.Condition.IsNone); // a bound of some cases alone
+            // The Origin is a region of the local, never the one Origin its bounds meet in, where a bound stands in some cases alone, and where
+            // the local is a `var`, whose region later uses bound too (SPEC 15.3.6, 15.6.5: "a slot of an unannotated `var` local's Type").
+            var some = this.Region(pending) is { Parents: var parents } && parents.Exists(static x => !x.Condition.IsNone) ||
+                (IsMutableDeclaration(local) && IsWithin(pending.Binder!, local.InitializerKoto!));
             if (!bound || some || declaration.Forming.Replacements.ContainsKey(this.ResolveOrigin(pending, declaration)))
             {
                 if ((some || IsWithin(pending.Binder!, local.InitializerKoto!)) && ReferenceEquals(this.OpenInitializer(pending, obligation.Use), local))
