@@ -38,6 +38,10 @@ public enum OriginKind : byte
     // no relation fixes; Binder is the set occurrence, Slot the set Type's aggregate slot, Name the set's (shown `set.slot`). A fixed
     // Origin about which only its declaration's clauses say anything: no caller, conformance or nested signature substitutes it, and
     // storage rejects it.
+    // SPEC 15.8.2, 15.3.6 (PLAN G1982): also the Origin that a Closure's inferred result publishes for a region of the body without a
+    // value (Binding.FixedResultOrigin): Binder is the literal, Slot 0. No clause says anything about it; the literal's body holds with it at
+    // `static`, so it outlives every Origin. Binding.FixedByResult tells the two producers apart by the Binder, and every reader of that rule
+    // asks it, so the rule never reaches the first producer's Origin, whose callers prove every choice.
     ConstraintSet,
 }
 
@@ -424,8 +428,7 @@ public sealed class BoundOrigin
     internal bool IsOwned => this.OwnedType is not null;
 
     // SPEC 15.2.3, Unresolved projections (PLAN G2264): the unresolved projection whose stored Origins this owned atom stands for; null for
-    // every other atom, a Type parameter's and a pair target's included. The premise graph and the rows of a layer that ask a projection's
-    // atom whole read it. Temporary, as those readers, until O-757's 2c makes the atom a Fixed atom of A5's view.
+    // every other atom, a Type parameter's and a pair target's included. The readers that relate such an atom by its parts read it.
     internal BoundType? Projection => this.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } type ? type : null;
 
     // SPEC 15.6.5, 15.3.4 (DECISIONS R7-M363): the declaration whose contract this atom belongs to, set when the atom is created: its

@@ -114,12 +114,13 @@ public sealed partial class Binding
         return order != 0 ? order : StringComparer.Ordinal.Compare(left.CodeContext.SourceDocument?.SourceText, right.CodeContext.SourceDocument?.SourceText);
     }
 
-    /// <summary>Proves only context-independent outlives facts; lack of proof is not equality. A raw anchor has none but its own identity:
+    /// <summary>Proves only context-independent outlives facts; lack of proof is not equality. `static` outlives every Origin, and so does the
+    /// fixed Origin that a Closure's inferred result publishes (FixedByResult). A raw anchor has none but its own identity:
     /// its Origin is an inferred region (SPEC 15.6.5, 5.2.2), above every Origin of its own body only as that body's relation, which the
     /// premise closure reads (OriginPremiseRule.Anchor) and a fit records as its row.</summary>
     private static bool OriginOutlives(BoundOrigin a, BoundOrigin b)
     {
-        if (ReferenceEquals(a, b) || a.Kind == OriginKind.Static)
+        if (ReferenceEquals(a, b) || IsTop(a))
         {
             return true;
         }
@@ -155,8 +156,9 @@ public sealed partial class Binding
     // An anchor is above every Origin of its body as an end of its own, yet it names the Loan of a raw Place's Borrow, so a meet keeps it,
     // and a relation over it is a relation of the body, which relates what is put above it (SPEC 15.6.5; PLAN G1997, G2002). `static`
     // outlives every Origin, yet `static outlives v` is a variable v's upper bound, which SPEC 15.3.6 follows bounds to: its candidate
-    // where it is the only one (PLAN G1944). A relation so formed between fixed Origins is Proven where it is judged.
-    private static bool HeldAlone(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (a.Kind != OriginKind.Static && !HasAnchor(a) && OriginOutlives(a, b));
+    // where it is the only one (PLAN G1944); so is a Closure result's fixed Origin (FixedByResult), which a meet keeps, as it is never `static`. A
+    // relation so formed between fixed Origins is Proven where it is judged.
+    private static bool HeldAlone(BoundOrigin a, BoundOrigin b) => ReferenceEquals(a, b) || (!IsTop(a) && !HasAnchor(a) && OriginOutlives(a, b));
 
     private static bool HasAnchor(BoundOrigin origin)
     {
@@ -185,7 +187,7 @@ public sealed partial class Binding
     // SPEC 15.2.3, Unresolved projections (PLAN G2264): the one atom for what the unresolved projection `type` stores, whatever that is:
     // O-757 C1's owned atom (OwnedOrigin, keyed by the projection's root). A layer over the projection relates this atom, never the Origins
     // that the projection names: their relations imply the atom's, and neither implication holds in reverse. Any other Type is a broken
-    // contract. Its readers are temporary until O-757's 2c makes it a Fixed atom of A5's view.
+    // contract.
     private BoundOrigin ProjectionAtom(BoundType type)
         => type.Kind == BoundTypeKind.AssociatedProjection && this.OwnedOrigin(type) is { } atom ? atom
             : throw new InvalidOperationException($"`{type}` is no unresolved projection, which alone has an atom for what it stores (InternalInvariant; PLAN G2264).");

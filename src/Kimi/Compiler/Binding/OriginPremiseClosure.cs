@@ -8,7 +8,8 @@ internal enum OriginPremiseRule : byte
     /// <summary>I1: the target itself.</summary>
     Target,
 
-    /// <summary>I2: `static` outlives every target (a solver rule of SPEC 15.3.6).</summary>
+    /// <summary>I2: `static` outlives every target (a solver rule of SPEC 15.3.6), and so does the fixed Origin that a Closure's inferred result
+    /// publishes, whose body holds at `static` (SPEC 15.8.2; Binding.FixedByResult).</summary>
     Top,
 
     /// <summary>I3: a raw-borrow anchor in its own body outlives every target, an exclusive borrow's every one not at `static`
@@ -73,8 +74,9 @@ internal enum OriginPremiseRule : byte
 /// <summary>A set of premise rules: those a request may not rest on, as an edge or as a top seed (OriginPremiseClosure.Close's `excluded`;
 /// DECISIONS R7-M413). The empty set excludes none; a body's request excludes Anchor, Type identity's Origin attribute Identity too, a definition's
 /// set-aside Result (WellFormedPremises.DefinitionProves), retention's untie test Associated, under which a reading of a contract also
-/// enters the Types its where clause names and the Origins that a Type identity makes equal (Binding.TieLeavesOut, AddWherePremises,
-/// AddFormPremises), and Domain, which SPEC 15.5's fact leaves out too (Binding.LendingLeavesOut).</summary>
+/// enters the Types its where clause names, the Origins that a Type identity makes equal and what the scope that wrote an instance's abstract
+/// parts states of them (Binding.TieLeavesOut, AddWherePremises, AddFormPremises, AddInstancePremises), and Domain, which SPEC 15.5's fact
+/// leaves out too (Binding.LendingLeavesOut).</summary>
 /// <param name="Bits">One bit for each rule, at the rule's value.</param>
 internal readonly record struct OriginPremiseRules(ushort Bits)
 {
@@ -217,7 +219,7 @@ internal sealed class OriginPremiseClosure
     /// a meet's operands then name one node for them; null in a graph of no body.</summary>
     internal Binding? Regions { get; set; }
 
-    /// <summary>I2 and I3 against a target (SPEC 15.2.3, 15.6.5, 5.2.2): whether a top-like Origin, `static` or an anchor of the body,
+    /// <summary>I2 and I3 against a target (SPEC 15.2.3, 15.6.5, 5.2.2): whether a top-like Origin, I2's or an anchor of the body,
     /// outlives a target that is at `static` where <paramref name="atStatic"/> (<see cref="AtStatic"/>): every one does but an exclusive
     /// anchor over a target at `static`. Close seeds by it, and the body's oracle reads an anchor its graph does not name by it.</summary>
     /// <param name="top">The top-like Origin.</param>
@@ -299,7 +301,7 @@ internal sealed class OriginPremiseClosure
         node = this.Node();
         this.nodes[node] = origin;
         this.index.Add(origin, node);
-        if (origin.Kind == OriginKind.Static || (origin.Kind == OriginKind.Anchor && Binding.AnchorsTopIn(origin, this.Body)))
+        if (Binding.IsTop(origin) || (origin.Kind == OriginKind.Anchor && Binding.AnchorsTopIn(origin, this.Body)))
         {
             Grow(ref this.topNodes, this.topCount + 1);
             this.topNodes[this.topCount++] = node;
@@ -348,12 +350,12 @@ internal sealed class OriginPremiseClosure
     /// (Binding's retention: Lasts, Fitted and Conjunction read a position's marks; PLAN G2519).
     /// <para>Inputs: the node; <paramref name="marks"/>, the nodes that closure reached, which the reader copied at
     /// <paramref name="stamp"/>, shorter than the graph where the reader interned nodes after it. Output: whether the node was reached, is
-    /// `static` (I2), or is a meet each of whose operands outlives the target (I4, "`(a and b) outlives c` exactly when `a outlives c` and
+    /// top by I2, or is a meet each of whose operands outlives the target (I4, "`(a and b) outlives c` exactly when `a outlives c` and
     /// `b outlives c`").</para>
     /// <para>Invariants: these two are the only rules that reach a node without an edge, and a node interned after the closure has no edge
     /// (every premise is entered before the first closure), so its answer does not depend on when it was interned or asked. They suffice
     /// because such a node composes Origins that the inputs' Types state, interned with their edges and top seeds before that closure: an
-    /// anchor (I3) and a local region (R5) arrive early, so a late node is a meet of early nodes or `static`. For a node the closure saw,
+    /// anchor (I3) and a local region (R5) arrive early, so a late node is a meet of early nodes or I2's. For a node the closure saw,
     /// the answer is the closure's own, since no reader of marks excludes Top or MeetCompletion.</para>
     /// <para>Prohibitions: it never writes <paramref name="marks"/> or the closure's own reached set, never closes and never adds a
     /// node.</para>
@@ -364,7 +366,7 @@ internal sealed class OriginPremiseClosure
     /// <returns>Whether it outlives the closure's target.</returns>
     internal bool Outlives(int node, ReadOnlySpan<int> marks, int stamp)
     {
-        if ((node < marks.Length && marks[node] == stamp) || this.nodes[node] is { Kind: OriginKind.Static })
+        if ((node < marks.Length && marks[node] == stamp) || (this.nodes[node] is { } origin && Binding.IsTop(origin)))
         {
             return true;
         }

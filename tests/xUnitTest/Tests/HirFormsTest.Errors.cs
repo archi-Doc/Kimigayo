@@ -707,7 +707,7 @@ public sealed partial class HirFormsTest
         Assert.True(fact.Length == 0 ? facts.Length == 0 : facts.Any(x => x.ToString()!.StartsWith(fact, StringComparison.Ordinal)), string.Join(", ", facts.Select(static x => x.ToString())));
     }
 
-    // PLAN G1184 (DECISIONS BU-<n>, Z28; SPEC 23.1.2, 6.3.4, 11.3, 11.7, 13.7.1, 15.1.3): a use Binding resolved to a stored Field whose
+    // PLAN G1184 (DECISIONS BU-250, Z28; SPEC 23.1.2, 6.3.4, 11.3, 11.7, 13.7.1, 15.1.3): a use Binding resolved to a stored Field whose
     // own slot failed (FailedSlot's `w`, the Weak limit's Field, BU-234) and that it accesses directly, over a receiver of a Type, is that
     // Field's Place of no Type (Binding.FailedField): a member access published Field, an accessor's `storage` a Name, each with no Type
     // and the Place kind Field. Rows: the constructor's first placement (q01), through a custom `set` (r23, SPEC 11.7: no setter call)

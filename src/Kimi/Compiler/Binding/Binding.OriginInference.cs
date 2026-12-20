@@ -366,10 +366,10 @@ public sealed partial class Binding
             if (relation.Domain)
             {
                 // SPEC 15.6.4 step 3, 8.5.4 (PLAN G2498): a written Type's own condition shortens the solution as an input's well-formedness does.
-                BoundOrigins(inference, (longer, false, shorter, false), result: false);
+                this.BoundOrigins(inference, (longer, false, shorter, false), result: false);
                 if (relation.Equality)
                 {
-                    BoundOrigins(inference, (shorter, false, longer, false), result: false);
+                    this.BoundOrigins(inference, (shorter, false, longer, false), result: false);
                 }
 
                 continue;
@@ -643,7 +643,7 @@ public sealed partial class Binding
 
         // Conditional's question, whether `value`, read from the solution reached, outlives `meet`, the meet so far, in the cases
         // `condition` names: ProvesOriginOutlives' answer, a meet at the use by its operands alone (SPEC 15.2.2: it outlives `meet`
-        // where each operand does, ProvesByParts), each request asked once in the solve (OriginInference.Proofs). A value's operands
+        // where each operand does, ProvesByOperands), each request asked once in the solve (OriginInference.Proofs). A value's operands
         // recur across the variables and the stages of a solve while the meets that hold them are new at each reading; asked whole, each
         // such meet is one more node of the session's graph that every later closure reaching an operand walks (PLAN G2485, s-call).
         bool Outlives(BoundOrigin value, BoundOrigin meet, BorrowPattern condition)
@@ -1227,14 +1227,15 @@ public sealed partial class Binding
             => inference.ReadsMarked(end) ? null : this.SolvedOrigin(inference, end, substitute, origins, inputs, slotValues);
     }
 
-    // SolveOriginInferenceInSession's reading of an end: a variable as its value, a meet operand by operand (none where an operand has
-    // none), any other Origin itself; unread where `substitute` is false.
+    // SolveOriginInferenceInSession's reading of an end: a variable as its value, a projection's atom with the variables it names so read, a
+    // meet operand by operand (none where an operand has none), any other Origin itself; unread where `substitute` is false. Each atom of a
+    // projection is then read at the call (AtomsAtUse).
     private BoundOrigin? SolvedOrigin(
         OriginInference inference, BoundOrigin expression, bool substitute, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
     {
         if (!substitute)
         {
-            return expression;
+            return this.AtomsAtUse(expression, inference.Use);
         }
 
         if (inference.IsVariable(expression))
@@ -1242,9 +1243,24 @@ public sealed partial class Binding
             return SolvedValue(expression, origins, inputs, slotValues);
         }
 
+        if (expression.Projection is { } projection && this.AtomNamesVariable(inference, expression))
+        {
+            // SPEC 8.2.3 (PLAN G2414): the atom of the projection with each variable it names read as its value; open while one is.
+            foreach (var node in this.SummaryOf(projection).Nodes)
+            {
+                if (inference.NamesVariable(node) && this.SolvedOrigin(inference, node, substitute: true, origins, inputs, slotValues) is null)
+                {
+                    return null;
+                }
+            }
+
+            return this.SubstituteType(this.SlotValuesOf(projection, inference, slotValues), inference.Binder, [], default, origins, inputs) is { Kind: BoundTypeKind.AssociatedProjection } read
+                ? this.AtomsAtUse(this.ProjectionAtom(read), inference.Use) : expression;
+        }
+
         if (expression.Kind != OriginKind.Intersection)
         {
-            return expression;
+            return this.AtomsAtUse(expression, inference.Use);
         }
 
         var image = new SolvedImage(this, inference, origins, inputs, slotValues);

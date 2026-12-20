@@ -101,6 +101,16 @@ public sealed partial class TyCtxtTest
         Assert.Equal("i64 Address Its Raw", ShownAt(c, p["uniqSlot"], 1, []));
     }
 
+    // SPEC 15.3.5 (PLAN G2594): a library Loan's argument is a Type argument that also stands for storage whose Places no Type shows;
+    // any other nominal's argument is a dependency alone (rows "empty", "generic").
+    [Fact]
+    public void ALoansArgumentStandsForStorageOfNoShownType()
+    {
+        var (c, p) = HoldingsLayers();
+        Assert.Equal("ref/i32 Loan Owned holder", ShownAt(c, p["refSlot"], 0, []));
+        Assert.Equal("uniq/i64 Loan Owned holder", ShownAt(c, p["uniqSlot"], 0, []));
+    }
+
     // DECISIONS BU-58 (rows moved from TyCtxtTest's two WrittenAt tests, which raw-c C1c deleted with WrittenAt): a stored part's entries
     // carry the Type its declaration writes there (Hold.Written): a struct Field's root, a Case payload's component at its first position,
     // a Tuple's component and a fixed array's element below them, a raw-free written Tuple included; down a closed projection's written

@@ -132,7 +132,11 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.5: whether `origin`, or every operand of it, is an inferred region of `body` without a candidate: the Origin of a shared
     // Borrow of a raw Place, which has "no upper bound of its own", a `let` local's region whose declaration fixed none, or a call's region
     // that has none by G2334's answer (CallRegionComplete: complete with no published value, open or fixed at its call, PLAN G2369). A call's
-    // region with none yet takes the safe answer, undecided: it has a candidate (F's ruling R4).
+    // region with none yet takes the safe answer, undecided: it has a candidate (F's ruling R4). A `let` region whose close waits for its
+    // body (RegionFixing.Pending; O-799 (P)) has none where the bounds recorded on it, followed without passing the asker's members, reach
+    // nothing (ReachesNothing). They are its declaration's bounds alone: a later use's, which 15.3.6 follows too where the asker is of an
+    // earlier declaration, is recorded only after the close (RecordAfterClose), so a region that only a later use bounds takes no part. This
+    // answer is the exclusion's alone, never Stands': a walk asks Stands of what it meets, and this one starts a walk.
     private bool Candidateless(BoundOrigin origin, ExecutableBody body)
     {
         for (var i = 0; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
@@ -143,9 +147,10 @@ public sealed partial class Binding
             }
         }
 
-        return origin.Kind == OriginKind.Intersection || this.Stands(origin, body) ||
-            (origin.IsOpenStandIn && RegionIn(origin, body) && this.RecordedFailure(origin.Binder!) == BindingFailure.None && this.CallRegionComplete(origin) &&
-                this.Region(origin) is not { Published.IsEmpty: false });
+        return origin.Kind == OriginKind.Intersection || this.Stands(origin, body) || (RegionIn(origin, body) &&
+            ((this.Region(origin) is { FixedBy: RegionFixing.Pending } && this.ReachesNothing(origin, body)) ||
+                (origin.IsOpenStandIn && this.RecordedFailure(origin.Binder!) == BindingFailure.None && this.CallRegionComplete(origin) &&
+                    this.Region(origin) is not { Published.IsEmpty: false })));
     }
 
     // SPEC 15.3.6: whether `bound`, one whole bound of a variable formed at `former` in `body`, takes no part in that variable's candidate:
@@ -298,8 +303,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5: whether `meet`, an end of the open member list's variable in the case whose borrows are `borrows` (EndsIn) each operand of which is left
-    // out, has another choice there that takes part in the variable's candidate: an operand leads on, below itself, to a fixed or finite Origin, or to
-    // a meet that has a choice and is not left out either (Expand). An inner node that is left out leaves the ends below it ends of the variable; a
+    // out, has another choice there that takes part in the variable's candidate: an operand leads on, below itself, to a fixed or finite Origin, to a
+    // region without a candidate that is not left out (Meets), or to a meet that has a choice and is not left out either (Expand). An inner node that is left out leaves the ends below it ends of the variable; a
     // meet is no inner node, so what its operands lead to would be no bound at all.
     private bool LeadsOn(BoundOrigin meet, ExecutableBody body, BorrowPattern borrows)
     {
@@ -405,21 +410,23 @@ public sealed partial class Binding
     }
 
     // What `atom`, met in the case by `node` of `walk`, below a region read by its lower bounds (`below`) or to be read by its own row, is to it
-    // (NodeOf): an end reaches it, and a region that stands where one counts (ReachCase.Stands); else that one ends
-    // the way by its own row, and below leads on as an inner node (15.6.5); an inner node
+    // (NodeOf): an end reaches it, and a region that stands where one counts (ReachCase.Stands) or, below in LeadsOn's walk, where the open member
+    // list's variable does not leave it out (TakesNoPart: one declared before that variable, "gives itself as a choice", which stays a bound);
+    // else that one ends the way by its own row, and below leads on as an inner node (15.6.5); an inner node
     // leads on, "that other" and the starts that the walk does not pass apart; one that rests on a failure is none, so the failure's
     // record stands alone (23.1.2). A `var` region whose body still gives it bounds counts as reached: not all of them are known.
     private void Meets(ReachWalk walk, int node, BoundOrigin atom, bool below, ReachCase at, ExecutableBody body)
     {
         var (kind, stands) = (this.NodeOf(atom, body), this.Stands(atom, body));
-        if (kind == RelationNode.None || (stands && !below && !at.Stands) ||
+        var choice = stands && (at.Stands || (below && ReferenceEquals(walk, this.exclusionBelow) && !this.TakesNoPart(atom, this.exclusionFormer!, body)));
+        if (kind == RelationNode.None || (stands && !below && !choice) ||
             (at.Other < 0 ? this.exclusionMembers.Contains(atom) : this.caseMembers.GetValueOrDefault((atom, at.Borrows), -1) == at.Other) ||
             (ReferenceEquals(walk, this.exclusionOwn) && this.exclusionStarts.Contains(atom)))
         {
             return;
         }
 
-        if ((stands && at.Stands) || (!stands && (kind & RelationNode.End) != 0 && !((kind & RelationNode.Inner) != 0 && this.FixedAtCall(atom))) ||
+        if (choice || (!stands && (kind & RelationNode.End) != 0 && !((kind & RelationNode.Inner) != 0 && this.FixedAtCall(atom))) ||
             (RegionVariable(atom) && !this.RegionBounded(atom) && !this.Waiting(atom)))
         {
             walk.Reach(node);
@@ -522,7 +529,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: removes from `bounds`, past `tail`, the whole bounds of the variable whose members are exclusionMembers (a region, or the
-    // members of a case variable), each present under its Condition and read in `body` (RegionValueIn), that take no part in its candidate;
+    // members of a case variable), each present under its Condition and read in `body` (ReadTarget), that take no part in its candidate;
     // false where none does. The variable's bounds are those past `start`, which `tail` is or follows (EndsIn: its ends, those that stand past
     // `tail`). Left out: each that takes no part for the earliest declared member ("variables solved as one take the earliest declaration
     // among them"; a meet takes part where one operand does, of which the others stay operands), its bounds followed without passing the member
