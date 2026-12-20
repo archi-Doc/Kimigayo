@@ -666,46 +666,55 @@ public sealed partial class Binding
     {
         var longer = this.OriginAtUse(writtenLonger, use, comparison, condition);
         var shorter = this.OriginAtUse(writtenShorter, use, comparison, condition);
-        if (this.FitConjunct(longer, shorter, use, comparison, condition) != ConjunctFit.None)
+        var fit = this.FitConjunct(longer, shorter, use, comparison, condition);
+        if (fit == ConjunctFit.None && this.HoldsResting(longer, shorter, condition, new FitLeaf(this, use, comparison)))
         {
-            // SPEC 15.3.6, 8.15.2 (OpenUnsolvedOrigins' contract; FormBodyRelation's rule (3); PLAN G1544 2a): a recording fit's body chain
-            // bounds the region graph whether or not the premises prove it, since a variable's candidate is formed from its bounds as
-            // recorded. The bound takes the row's writer with no obligation, as a local's clause does (FixDeclaredRegions). Where the fit
-            // forms a row (a local region takes part, FitsValueAt's RegionalAt; PLAN G1526 P2a), the row writes the same entry and this
-            // write is MergeEntry's no-op. A comparison's conjuncts are its query's reader's (SPEC 15.6.1: a selection forms none;
-            // LeavesBodyRows, DECISIONS R4-M222). The bound exists in the Semantics cases its fit requires (`condition`, SPEC 15.6.5), as a
-            // row's does: RecordLocalRegionBound tests it in the body (InBody). The candidate's CaseValue and LowerEnds test it
-            // (BorrowPattern.PresentIn), LocalRegionSources carries it as a source's minimal Condition, and the body oracle judges it under
-            // `k | C` (R7-M186). The fit leaves the row too (fitLeavesRows) where an end is an inner node of the body's chains, one not fixed in
-            // the body: the premises prove a raw anchor above every Origin, not the Origins that the body's own relations put above the
-            // anchor, which only A5's chains read (SPEC 15.6.5; PLAN G1997).
-            if (this.RecordsFacts && !InComparison(comparison))
-            {
-                var (from, to) = (this.RegionValueAtUse(writtenLonger, use, condition), this.RegionValueAtUse(writtenShorter, use, condition));
-                if (ConstrainsRegions(from, to, this.formingBody))
-                {
-                    this.RecordLocalRegionBound(this.Stamped(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, writtenLonger, writtenShorter, Condition: condition)));
-                    this.fitLeavesRows |= !FixedIn(from, this.formingBody) || !FixedIn(to, this.formingBody);
-                }
-            }
-
+            this.fitLeavesRows |= this.RecordsFacts;
             return true;
         }
 
-        if (!this.HoldsResting(longer, shorter, condition, new FitLeaf(this, use, comparison)))
+        // SPEC 15.6.1 (DECISIONS R7-M<m>, PLAN G2819): a comparison's conjunct over a body region is that body's relation whether or not
+        // the premises at the use prove it, unless the requirement's own premises do: LeavesBodyRows decides it for every conjunct, and
+        // the premises decide only one that leaves no row. An open initializer's bound keeps its place (BoundedInitializer; PLAN G74 U1,
+        // G2269): that bound is the fit's one row.
+        if (fit != ConjunctFit.Initializer && this.LeavesBodyRows(writtenLonger, writtenShorter, use, comparison, condition, null))
         {
-            return this.LeavesBodyRows(writtenLonger, writtenShorter, use, comparison, condition, null);
+            return true;
         }
 
-        this.fitLeavesRows |= this.RecordsFacts;
-        return true;
+        // SPEC 15.3.6, 8.15.2 (OpenUnsolvedOrigins' contract; FormBodyRelation's rule (3); PLAN G1544 2a): a recording fit's body chain
+        // bounds the region graph whether or not the premises prove it, since a variable's candidate is formed from its bounds as
+        // recorded. The bound takes the row's writer with no obligation, as a local's clause does (FixDeclaredRegions). Where the fit
+        // forms a row (a local region takes part, FitsValueAt's RegionalAt; PLAN G1526 P2a), the row writes the same entry and this
+        // write is MergeEntry's no-op. A comparison's conjuncts are its query's reader's (SPEC 15.6.1: a selection forms none;
+        // LeavesBodyRows above, DECISIONS R4-M222, R7-M<m>): one LeavesBodyRows declined (exempt, no body relation, refused by O-400 (b)'s
+        // gate, or a query with no sink) is never recorded here. The bound exists in the Semantics cases its fit requires (`condition`,
+        // SPEC 15.6.5), as a row's does: RecordLocalRegionBound tests it in the body (InBody). The candidate's CaseValue and LowerEnds test
+        // it (BorrowPattern.PresentIn), LocalRegionSources carries it as a source's minimal Condition, and the body oracle judges it under
+        // `k | C` (R7-M186). The fit leaves the row too (fitLeavesRows) where an end is an inner node of the body's chains, one not fixed in
+        // the body: the premises prove a raw anchor above every Origin, not the Origins that the body's own relations put above the
+        // anchor, which only A5's chains read (SPEC 15.6.5; PLAN G1997).
+        if (fit != ConjunctFit.None && this.RecordsFacts && !InComparison(comparison))
+        {
+            var (from, to) = (this.RegionValueAtUse(writtenLonger, use, condition), this.RegionValueAtUse(writtenShorter, use, condition));
+            if (ConstrainsRegions(from, to, this.formingBody))
+            {
+                this.RecordLocalRegionBound(this.Stamped(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, writtenLonger, writtenShorter, Condition: condition)));
+                this.fitLeavesRows |= !FixedIn(from, this.formingBody) || !FixedIn(to, this.formingBody);
+            }
+        }
+
+        return fit != ConjunctFit.None;
     }
 
-    // SPEC 15.6.1 under the owner's O-261 Q2 (a) and O-655 (a) (DECISIONS <G492-a (iii)>, R7-M252, R7-M257): the one decision for a
-    // condition of a comparison that its premises (J1 first, the owner's O-264 Q5 (a)) did not prove, called by the condition's owning
-    // check (the walk's leaf, the clause check, the well-formedness visit; never the solve). Split at its longer end into one conjunct per
-    // operand of a meet (SPEC 15.3.6), a conjunct is that body's relation, a row A5 judges by SPEC 15.6.5, when RegionChain holds for it: a
-    // local region of the body or of an enclosing body at either end, or as an operand of a meet at the shorter end; a body inference
+    // SPEC 15.6.1 under the owner's O-261 Q2 (a) and O-655 (a) (DECISIONS <G492-a (iii)>, R7-M252, R7-M257, R7-M<m>): the one decision for
+    // every condition of a comparison, proven at the use or not, asked first by the condition's owning check (the walk's leaf, the clause
+    // check, the well-formedness visit; never the solve), whose premises decide only a condition that leaves no row. Split at its longer
+    // end into one conjunct per operand of a meet (SPEC 15.3.6), a conjunct is that body's relation, a row A5 judges by SPEC 15.6.5,
+    // unless the requirement's own premises prove it (CallableInstance.RequirementAlone; SPEC 15.6.1: "unless the requirement's own
+    // premises prove it"; PLAN G2819, G2827): the premises of the place (the enclosing definitions' clauses and well-formedness) and the
+    // body's relations (J1, the owner's O-264 Q5 (a); R5; the owed rows) may prove it but never exempt it. It is one when RegionChain
+    // holds for it: a local region of the body or of an enclosing body at either end, or as an operand of a meet at the shorter end; a body inference
     // variable (solved, SPEC 15.3.7) or a local's region (a later use that constrains it, SPEC 15.4.4) among them. A shorter end a use
     // reads as its value (ReadsAsValue, itself or a meet's operand: any region published as an inclusion in the use's body, a `let` local's
     // region with a candidate among them, SPEC 15.3.6) is none of them, and a relation that requires an Origin to outlive a `let` local's
@@ -717,7 +726,7 @@ public sealed partial class Binding
     // shorter end arrives whole from every caller (FitOrigin hands it whole) and is never split
     // (15.3.6): A5's meet law judges its row. The row bounds the body's own region (15.3.6), and A5 reads an enclosing body's as SPEC
     // 15.6.5 does. A nested body's region is none (no relation of the body names it), and every other conjunct keeps the premises alone;
-    // the condition fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M252, R7-M257).
+    // the condition fails with it. This member owns which ends leave a row (DECISIONS R4-M222, R7-M252, R7-M257, R7-M<m>).
     // The comparison forms no row: it publishes each to its query's row sink (CallableInstance.Rows), whose reader forms or drops them; a
     // query without one (a Constraint's proof, conformance, specialization, a contract match) reads the conjunct as not proven: premises
     // alone.
@@ -750,7 +759,7 @@ public sealed partial class Binding
             return true;
         }
 
-        var valued = this.ReadsAsValue(shorter, use, condition);
+        var (valued, requirement) = (this.ReadsAsValue(shorter, use, condition), comparison.RequirementAlone);
         if (!Chained(longer) || this.LiftedShorter(shorter, use, comparison, condition) is not { } bound)
         {
             return false;
@@ -761,7 +770,7 @@ public sealed partial class Binding
         for (var i = 0; i < conjuncts; i++)
         {
             var operand = conjuncts == 1 ? longer : longer.Operands[i];
-            var row = Row(operand) && (conjuncts == 1 || !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, condition));
+            var row = Row(operand);
 
             // O-400 (b): a row over a region of the use's body with a value only where its ends' values prove it too, as every use of
             // the compared Type reads them; otherwise the condition fails (ComparedRegionLimit classes it). Where the shorter end is a
@@ -784,10 +793,10 @@ public sealed partial class Binding
 
         return true;
 
-        // A conjunct the body judges: its ends chain (RegionChain; the longer end alone where the shorter end reads as its value), and a
-        // longer end the view classes (the shorter end's class is the guard's, above).
+        // A conjunct the body judges: its ends chain (RegionChain; the longer end alone where the shorter end reads as its value), a
+        // longer end the view classes (the shorter end's class is the guard's, above), and the requirement's own premises do not prove it.
         bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody);
-        bool Row(BoundOrigin operand) => Chained(operand) && this.ClassedIn(operand, this.formingBody);
+        bool Row(BoundOrigin operand) => Chained(operand) && this.ClassedIn(operand, this.formingBody) && !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, requirement, condition);
     }
 
     // O-400 (b)'s gate on a comparison's row `operand outlives bound` (LeavesBodyRows, above): false where an end reads as a value of the

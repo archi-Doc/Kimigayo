@@ -278,8 +278,8 @@ public sealed partial class Binding
                 comparison) with { Part = part };
 
     // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses under its solution (`origins`,
-    // `inputs`), each proven from the premises at `use` or left to the body's rows; the first that is not, with its substituted ends and its
-    // syntax, or null.
+    // `inputs`), each left to the body's rows (LeavesBodyRows, asked first: DECISIONS R7-M<m>) or proven from the premises at `use`; the
+    // first that is neither, with its substituted ends and its syntax, or null.
     private ComparisonFailure OweClauses(
         Koto function, BoundOrigin[] origins, BoundOrigin[] inputs, Koto use, BoundType? declaringType, in CallableInstance comparison)
     {
@@ -293,8 +293,8 @@ public sealed partial class Binding
         {
             var a = Substitute(relation.Longer);
             var b = Substitute(relation.Shorter);
-            if ((!this.ProvesOriginOutlives(a, b, use, this.formingBody, comparison) && !this.LeavesBodyRows(a, b, use, comparison, BorrowPattern.None, relation.Syntax)) ||
-                (relation.Equality && !this.ProvesOriginOutlives(b, a, use, this.formingBody, comparison) && !this.LeavesBodyRows(b, a, use, comparison, BorrowPattern.None, relation.Syntax)))
+            if ((!this.LeavesBodyRows(a, b, use, comparison, BorrowPattern.None, relation.Syntax) && !this.ProvesOriginOutlives(a, b, use, this.formingBody, comparison)) ||
+                (relation.Equality && !this.LeavesBodyRows(b, a, use, comparison, BorrowPattern.None, relation.Syntax) && !this.ProvesOriginOutlives(b, a, use, this.formingBody, comparison)))
             {
                 var kind = this.ComparedRegionLimit(a, b, relation.Equality, use, comparison, BorrowPattern.None) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause;
                 if (Decides(new(kind, a, b, relation.Equality, comparison) { Clause = relation.Syntax }, comparison, ref limit) is { } failure)
@@ -382,11 +382,13 @@ public sealed partial class Binding
     // The leaf of every comparison (RelationWalk.OriginFits under a required signature, FirstUnproven, the record's operand): `longer` outlives
     // `shorter` in a comparison where the fit says so (FitOrigin), but for the comparison's own readings (F's ruling of 12-17 02:1x, (b)):
     // - SPEC 15.3.6 ("a meet on the right is never split into separate requirements"; `x outlives a` proves `x outlives (a and b)`): a meet
-    //   at the shorter end is proven operand by operand by the premises alone (the comparison without its row sink), the longer end operand
-    //   by operand, else the meet whole is the body's row (LeavesBodyRows), never proven whole by a premise that names the meet;
-    // - SPEC 15.3.7: a required per-call Origin at either end relates to another only through the required signatures' own well-formedness
-    //   (ProvesOriginOutlives) or the comparison's row (LeavesBodyRows), so no fit bounds an open initializer with it (FitOrigin's
+    //   at the shorter end is the body's row whole (LeavesBodyRows), else proven operand by operand by the premises alone (the comparison
+    //   without its row sink), the longer end operand by operand, never proven whole by a premise that names the meet;
+    // - SPEC 15.3.7: a required per-call Origin at either end relates to another only through the comparison's row (LeavesBodyRows) or the
+    //   required signatures' own well-formedness (ProvesOriginOutlives), so no fit bounds an open initializer with it (FitOrigin's
     //   BoundedInitializer).
+    // - SPEC 15.6.1 (DECISIONS R7-M<m>, PLAN G2819): each asks LeavesBodyRows first, as FitOrigin does, and the premises decide only a
+    //   conjunct that leaves no row.
     // - a meet at the longer end is read operand by operand, so each operand meets the two readings above.
     // Temporary: it goes when FitOrigin reads these so at every comparison with 0 moves. Measured on 12-17: FitOrigin alone as the rows'
     // leaf accepts rr1c1/p-er/er-inner-v (V, class 3), and as the members' leaf it moves OriginRelationDiagnosticTest's def, eq and con
@@ -401,7 +403,7 @@ public sealed partial class Binding
         if (shorter.Kind != OriginKind.Intersection && longer.Kind != OriginKind.Intersection)
         {
             return comparison.IsRequiredSlot(longer) || comparison.IsRequiredSlot(shorter)
-                ? this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition) || this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause)
+                ? this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition)
                 : this.FitOrigin(longer, shorter, use, comparison, condition);
         }
 
@@ -418,6 +420,11 @@ public sealed partial class Binding
             return true;
         }
 
+        if (this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause))
+        {
+            return true;
+        }
+
         var premises = comparison with { Rows = null };
         for (var i = 0; i < shorter.Operands.Count; i++)
         {
@@ -427,7 +434,7 @@ public sealed partial class Binding
             }
         }
 
-        return this.LeavesBodyRows(longer, shorter, use, comparison, condition, clause);
+        return false;
     }
 
     // SPEC 15.3.7, 15.6.1 (RR-1 c2 design 1.2, 2.2 step 4): what the implementation `actual`, under its comparison's solution, owes once its

@@ -583,6 +583,18 @@ internal readonly struct CallableInstance
     // false for it and it has no row sink, so it reads values as a request outside a comparison does.
     internal CallableInstance LiteralAlone => new() { Literal = this.Literal };
 
+    // SPEC 15.6.1 ("unless the requirement's own premises prove it"; DECISIONS R7-M<m>, PLAN G2819), the mirror of LiteralAlone: the same
+    // comparison without the place where it is made: its required sides (Expected, its binder, Outer, Scope, Conforming), no row sink and
+    // no literal. A request in it assumes what the comparison itself brings (Binding.Assume: the required signatures' own well-formedness,
+    // a required definition's result clauses, the conformance) with the solver's premise-free rules, and nothing of the place: no
+    // enclosing definition's premises and no relation of the body (R5, J1, the owed rows), which are no premises (15.6.1 Errors). Its one
+    // reader is LeavesBodyRows' Row: a conjunct it proves is exempt, any other conjunct over a body region is the body's relation.
+    internal CallableInstance RequirementAlone => new(this.expected, this.expectedBinder, this.outer) { Scope = this.Scope, Conforming = this.Conforming, RequirementOnly = true };
+
+    // Whether the request is RequirementAlone's: the premise session keys its environment apart (OriginPremiseSession.Environment) and
+    // BeginRequest builds it from Assume alone.
+    internal bool RequirementOnly { get; private init; }
+
     // The enclosing premises of a comparison nested in this one: this comparison's required signature before its own enclosing ones.
     // A signature that carries no Origin has no well-formedness, so it adds no node.
     internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.outer) : this.outer;
