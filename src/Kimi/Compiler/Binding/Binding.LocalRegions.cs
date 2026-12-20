@@ -1421,10 +1421,11 @@ public sealed partial class Binding
     // through ArgumentOrigin's first question, the one way a walk meets an anchor whose own walk is open: it reads it in place, as a region in a cycle,
     // so the regions above it with their candidates (no program of the review's 60 reaches it; PLAN G2722 keeps it open).
     // Beside either stands what a region publishes where the Closure takes an argument (ArgumentOrigin): an argument that outlives that comes out below
-    // it, and no bound of the body says so. `from` is the region with the Condition it is reached under. Each region is read once per root, `borrows` and
-    // joined Condition (sourcesAbove): a walk that does not start at a raw anchor takes the reading of each region on its way whole, as that region's own
-    // walk is the rest of its walk, and reads in its place only one being read, so relations that lead back to a region end (the Front's review B1: a
-    // chain of n regions read n times each was cubic).
+    // it, and no bound of the body says so. `from` is the region with the Condition it is reached under; each entry read through it joins that
+    // Condition and the slots it passes (Through, R7-M507, as ReadEntries joins them), so a reader of its presence in a case (EntryIn) reads both.
+    // Each region is read once per root, `borrows` and joined Condition (sourcesAbove): a walk that does not start at a raw anchor takes the reading of
+    // each region on its way whole, as that region's own walk is the rest of its walk, and reads in its place only one being read, so relations that
+    // lead back to a region end (the Front's review B1: a chain of n regions read n times each was cubic).
     private void SourcesAbove(BoundOrigin region, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
         var start = into.Count;
@@ -1492,7 +1493,7 @@ public sealed partial class Binding
                         into[i] = default;
                         for (var k = 0; k < entry.Origin.Operands.Count; k++)
                         {
-                            into.Add(new(entry.Origin.Operands[k], entry.Condition));
+                            into.Add(entry with { Origin = entry.Origin.Operands[k] });
                         }
                     }
                     else if (FollowedIn(entry.Origin, body))
@@ -1537,14 +1538,20 @@ public sealed partial class Binding
                         {
                             into.Add(new(value, BorrowPattern.None));
                         }
-                        else if (this.Region(entry.Origin) is not { Published.IsEmpty: false } || !this.ReadEntries(entry.Origin, default, borrows, into))
+                        else if (this.Region(entry.Origin) is not { Published.IsEmpty: false })
                         {
                             this.BoundAtoms(entry.Origin, this.RegionBody(entry.Origin), into);
+                        }
+                        else
+                        {
+                            // A row with published entries is no CandidateRegion, so it never reads its lower bounds and its floor reads covariant.
+                            var covariant = this.ReadEntries(entry.Origin, default, borrows, into);
+                            Debug.Assert(covariant, "SourcesAbove reads a published row by its floor, which no lower row has.");
                         }
 
                         for (var k = at; k < into.Count; k++)
                         {
-                            into[k] = new(into[k].Origin, into[k].Condition | entry.Condition);
+                            into[k] = into[k] with { Condition = into[k].Condition | entry.Condition, Through = this.BothSlots(into[k].Through, entry.Through) };
                         }
                     }
                 }
