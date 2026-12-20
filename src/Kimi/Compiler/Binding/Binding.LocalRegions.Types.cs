@@ -667,8 +667,8 @@ public sealed partial class Binding
 
         // `origin`, an operand of a meet (a region Resolve reads as one, MeetAt's limits aside, or a region's value), read for a region at
         // `position` as ResolveAt reads a whole Origin, but as PositionValue's Value where its values differ, never the limit at its own
-        // position: an operand's variation alone is not the slot's, the meet's is (R7-M251, R7-M254; PLAN G1801). A value that names the
-        // region itself is its ends, read already (SourcesAbove: a region with no source of its own is its own end, its per-call Origin).
+        // position: an operand's variation alone is not the slot's, the meet's is (R7-M251, R7-M254; PLAN G1801). A region met again on its own
+        // path stays itself (InTurn).
         internal BoundOrigin OperandAt(BoundOrigin origin, RegionPosition position)
         {
             if (origin.Kind == OriginKind.Intersection)
@@ -677,22 +677,42 @@ public sealed partial class Binding
                 return binding.MeetImage(origin, ref image, out _);
             }
 
-            return !RegionIn(origin, body) ? origin
+            return !RegionIn(origin, body) || OnPath(binding.operandPath, origin) ? origin
                 : this.StandingRead(origin, position) is { } standing ? standing
                 : binding.PositionValue(origin, position, body).Value is not { } value ? origin
-                : Names(value, origin) ? value : this.OperandAt(value, position);
+                : this.InTurn(origin, value, position);
 
-            static bool Names(BoundOrigin value, BoundOrigin region)
+            static bool OnPath(List<BoundOrigin> path, BoundOrigin region)
             {
-                for (var i = 0; i < value.Operands.Count; i++)
+                for (var i = 0; i < path.Count; i++)
                 {
-                    if (ReferenceEquals(value.Operands[i], region))
+                    if (ReferenceEquals(path[i], region))
                     {
                         return true;
                     }
                 }
 
-                return ReferenceEquals(value, region);
+                return false;
+            }
+        }
+
+        // SPEC 15.3.6 ("whose own candidate is read in turn"; on a reading cycle "a bound that is another of them stays that variable"), 15.8.2
+        // (PLAN G2722; rs-reader's ending rule): `value`, the value published for `origin` at `position`, read in turn, each region at most once on a
+        // path: `origin` is on the path while its value is read, so a region met again on its own path stays itself, the per-call Origin that
+        // AdmissibleSources gives a region of the body still named. The one ending rule of a published value read in turn; the walks over bounds keep
+        // their visited sets (SourcesAbove's open mark), and the table's chains never meet their path (R7-M510's InternalInvariant in LastInTurn).
+        // The path is one list on Binding, empty between reads, as each read pops what it pushed.
+        private BoundOrigin InTurn(BoundOrigin origin, BoundOrigin value, RegionPosition position)
+        {
+            var path = binding.operandPath;
+            path.Add(origin);
+            try
+            {
+                return this.OperandAt(value, position);
+            }
+            finally
+            {
+                path.RemoveAt(path.Count - 1);
             }
         }
 
@@ -727,7 +747,7 @@ public sealed partial class Binding
         private BoundOrigin ResolveAt(BoundOrigin origin, RegionPosition position)
         {
             var (value, exact, differs) = binding.PositionValue(origin, position, body);
-            return differs ? binding.RegionLimit(origin) : value is null ? origin : exact ? value : this.OperandAt(value, position);
+            return differs ? binding.RegionLimit(origin) : value is null ? origin : exact ? value : this.InTurn(origin, value, position);
         }
     }
 

@@ -158,6 +158,9 @@ public sealed partial class Binding
     private readonly Dictionary<BoundOrigin, BoundOrigin?> argumentOrigins = new(ReferenceEqualityComparer.Instance); // ArgumentOrigin's answers for the running root
     private readonly Dictionary<(BoundOrigin, OriginVariance, BorrowPattern, bool), (BoundOrigin? Value, bool Exact, bool Differs)> positionReads = new();
 
+    // LocalResultReading.InTurn's path: the regions whose published value is being read in turn, innermost last; empty between reads.
+    private readonly List<BoundOrigin> operandPath = new();
+
     // SourcesAbove's reading of each region entry for the running root by the walk's borrows, its range of sourceReadings, Count -1 while it is
     // read (PLAN G2722): cleared with positionReads, as what stands above a region holds ArgumentOrigin's answers, which are the root's. The
     // readings share one list that every root reuses, so a warm Bind stores them without allocating.
