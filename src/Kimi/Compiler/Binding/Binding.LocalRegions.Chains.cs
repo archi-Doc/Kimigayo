@@ -1112,7 +1112,14 @@ public sealed partial class Binding
     // SPEC 15.3.6 (PLAN G2267, W-612's OutlivesOpenMeets; rs-6g ruling 12-20 09:32): the entry of `operand`, a meet operand followed in the body,
     // over every case at or above the case whose borrows are `borrows` (RegionTable.At over that case's up-set); null where it has no one entry
     // over them, so the operand stays open in that case or a larger one. The one read of a meet's operand over an up-set (IsOpen, HasCandidate).
-    private BoundOrigin? OperandAbove(BoundOrigin operand, BorrowPattern borrows) => this.Table.At(operand, CaseSet(borrows, BorrowPattern.None));
+    // Where no binder its row depends on lies above `borrows` (RegionBinders, as ChainCandidate's u), every case of the up-set has its value
+    // there, so it is that case's row (OperandAt): one solve per operand and case where the two reads agree.
+    private BoundOrigin? OperandAbove(BoundOrigin operand, BorrowPattern borrows)
+    {
+        var above = this.PairMask(operand).Less(borrows);
+        return above.IsNone || (this.RegionBinders(operand) & above).IsNone
+            ? this.OperandAt(operand, borrows) : this.Table.At(operand, CaseSet(borrows, BorrowPattern.None));
+    }
 
     // SPEC 15.6.5 ("as one Origin, the regions it names read in turn"): `origin`, a meet that `region` outlives, with each operand followed in the
     // body as its value in the case (OperandAt), at every level, so that no region with a candidate is left in it. Each Origin is read once, so
