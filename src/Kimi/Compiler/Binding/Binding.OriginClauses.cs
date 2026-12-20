@@ -25,7 +25,8 @@ namespace Kimi.Compiler;
 //   relation, which A5 judges, DECISIONS R7-M66).
 // - Invariants: a clause is taken by its owner's part only, and FailedDeclaredRelation takes no steering flag; a clause's rows are its
 //   owner's body's (a local's, or none for a declaration's); the declaration judge judges in its own frame (ExecutableBody.Declarations,
-//   DECISIONS BU-89), a judged or published declaration row leaves the obligations (a row is published or judged, never both), and a row
+//   DECISIONS BU-89), a judged or published declaration row leaves the obligations (a row is published or judged, never both, and no
+//   site holds one unjudged: a nested signature's result is judged wherever it is written, SPEC 15.3.4, 15.6.1), and a row
 //   whose ends are not declaration atoms stays for the view's validation (R4-M101 E2).
 // - Prohibitions: no proof or judgment of its own (the proof and the judge decide); no message text (the diagnostics adapter writes it).
 public sealed partial class Binding
@@ -95,13 +96,17 @@ public sealed partial class Binding
     // formation's: a Type written directly as one of its Field's (instance storage) or payload's declared Types, as the requirement of one of
     // its where clauses or as its base. A conformance's (Conformance), whose own rows its column publishes (PublishConformanceConditions)
     // and no formation holds: a Type written as an associated specification, at the declaration's level or in a conditional conformance's
-    // block, or as a conformance's bound reference `Self is C<...>` (ConformingDeclaration). It is FormationOwner's first step, which
-    // FormationOwner reads at the end of its walk; null for every other node, a Type nested in a root included.
+    // block, or as a conformance's bound reference `Self is C<...>` (ConformingDeclaration); a Contract's fixed right-hand side too (an
+    // implementation requirement that fixes a Type identity, `associate Item is Option<W<E>>`, `Self.(K).Item is ...`), whose well-formedness
+    // SPEC 8.5.4 publishes and each conformance's column owes at its uses (8.6.1), the Contract the declaration whose parameters it names. It
+    // is FormationOwner's first step, which FormationOwner reads at the end of its walk; null for every other node, a Type nested in a root
+    // included.
     private static (Koto Declaration, bool Conformance)? FormationRoot(Koto node) => node.Parent switch
     {
         PropertyKoto { Parent: StructKoto container } field => IsStoredVariable(field) && ReferenceEquals(field.TypeKoto, node) ? (container, false) : null,
         SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: EnumKoto container } } => (container, false),
         IsKoto clause when !ReferenceEquals(clause.Right, node) => null,
+        IsKoto { Parent: ContractKoto contract } clause when HirTables.Constraint(clause) is { Kind: ConstraintKind.TypeIdentity } fixedRight && Role(clause, fixedRight) == ConstraintRole.ImplementationRequirement => (contract, true),
         IsKoto clause when clause.IsAssociatedConstraint || IsSelfConstraint(clause) => ConformingDeclaration(clause) is { } declaration ? (declaration, true) : null, // Parser.ParseAssociatedTypeItem's form too.
         IsKoto { Parent: StructKoto or EnumKoto } clause => (clause.Parent!, false),
         StructKoto { BaseClause: { } clause } heir => ReferenceEquals(clause, node) ? (heir, false) : null,
@@ -556,8 +561,10 @@ public sealed partial class Binding
     // and the rejected clauses never decide a row. A fixed-fixed row waits to be judged at once, one with an Unbound end for JudgeChains.
     // One with an Unbound end rests on its atom's failed cause with no record (rule W), and is the limit where its atom has none
     // (JudgeDeclarationRows). A formation root's row over a projection without evidence (FormationRow) rests on that projection's record.
-    // An abstract Type's owned atom forms no row at a held declaration site (StoredTypeSite, PLAN G2134), whichever walk formed it: a
-    // layer's stored Origins or a nested Type's clause or formation (NextClause), so the site's condition has one verdict (owner O-875 (A)).
+    // Every other row is judged here, an abstract Type's owned atom's included (PLAN G2134): a nested signature's result, in a Field, an
+    // associated binding, a Contract's fixed binding or a conformance's argument as at a parameter, is a Type of the declaration that
+    // contains it, its conditions published by none and judged where it is written, for every choice of its per-call Origins (SPEC 15.3.4
+    // "Nested signatures", 15.6.1 "Published conditions"), so the same Type has one verdict wherever it is written.
     private void CollectDeclarationRows()
     {
         var remaining = 0;
@@ -577,8 +584,7 @@ public sealed partial class Binding
 
                 this.obligationSet.Remove(new(obligation));
                 if (obligation.Discharge == OriginDischarge.CallBorrows || this.PublishedPremise(obligation, longer, shorter) ||
-                    (FormationOwner(obligation.Use) is { } owner && FormationRow(longer, shorter, owner.Declaration) is null) ||
-                    (HoldsOwnedAtom(longer) && this.StoredTypeSite(obligation.Use)))
+                    (FormationOwner(obligation.Use) is { } owner && FormationRow(longer, shorter, owner.Declaration) is null))
                 {
                     continue;
                 }

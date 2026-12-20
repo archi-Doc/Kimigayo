@@ -28,6 +28,19 @@ public class ConformanceConditionTest
     private const string OnOp = "s: ref/Op<S{t}>";
     private const string Pa = "contract PA\n    func pa(self: ref/Self) -> i32\ncontract CA: PA\ncontract CB: PA\nfunc gp<T>(t: ref/T) -> i32\n    T is PA\n    return 0\n";
     private const string Kp = "struct Rf<T> {z}\n    public let d: ref/T during z\ncontract Keep<X>\n    func size(self: ref/Self) -> i32\n";
+    private const string Fn = "contract Fn\n    associate T0\n";
+    private const string Nf = "(V, ref/i32) -> (Option<ref/V>, Option<ref/i32>)";
+    private const string Wv = Fn + "struct Wv<V>\n    Self is Fn\n    associate Fn.T0 is " + Nf + "\n";
+
+    // wf-i1's use: h's result, read through V = ref/i32 during b, is stored into y's target, which outlives b.
+    private const string Give = "func give(v: ref/i32 during m, x: ref/i32 during n) -> (Option<ref/(ref/i32 during m) during n>, Option<ref/i32 during m>) => (.None, .Some(v))\n" +
+        "func outer(w: ref/i32 during b, y: uniq/(ref/i32 during c) during d)\n    let h: Wv<ref/i32 during b>.(Fn).T0 = give\n    match h(w, y@follow).1\n        .Some(let r) => y@follow = r\n        .None => ()\n";
+
+    // A Contract that fixes Item to a Type over its Self, its conformance S, and a use of that conformance (k's call of g).
+    private const string FixedSelf = "contract K\n    associate Item is Option<W<Self>>\n    func num(self: ref/Self) -> i32\nstruct S {a}\n    Self is K\n";
+    private const string UseK = "    public init(x: ref/i32 during a) => self.x = x\n    public func num(self: ref/Self) -> i32 => 0\nfunc g<T>(t: ref/T) -> i32\n    T is K\n    return t.num()\n" +
+        "func k(p: ref/i32, s: ref/S{t}) -> i32\n    origin t.a == p\n";
+
     private const string Take = "func take<T>(t: ref/T, x: ref/i32 during a, q: ref/i32 during b) -> i32\n    T is Keep<Rf<ref/i32 during a> during b>\n    return t.size()\nfunc outer(x: ref/i32 during m, q: ref/i32 during e) -> i32\n";
     private const string Lent = "contract Mark<E>\ncontract Kid<E> : Mark<ref/E during static>\ncontract Lend\n    func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x\n";
     private const string Call = "    let s: H0<ref/i32 during m> during e = H0.init()\n    return take(s@ref, x, q)\n";
@@ -311,6 +324,37 @@ public class ConformanceConditionTest
     [InlineData("conf-ref2-v", "struct H1 {x, c}\n    Self is Keep<ref/(ref/i32 during x) during c>\n", "", "")]
     public void ABoundReferencesConditionsAreOwedAtEachUse(string form, string conformance, string use, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, Kp + conformance + "    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n" + use, records, null);
+
+    // SPEC 15.3.4 "Nested signatures", 15.6.1 "Published conditions" (PLAN G2134, G2242; `class1-study/d1220`): a nested signature's result
+    // needs `OwnedOrigins(V) outlives p` for its per-call p, which no premise of the declaration proves; it is published by none and judged
+    // where the Function Type is written, as at a parameter (wfp-decl-i): an associated binding (wfb-decl-i; wf-i1, whose use read a dead
+    // local), through a parent Contract (wfb-par-i), a Field (wfb-fld-i), a Contract's fixed binding (wfb-spec-i), a conformance's argument
+    // (wfb-arg-i). Valid: `V is Owned` (wfb-own-v) and a result over the one input's Origin, its well-formedness the signature's own premise
+    // (wfb-in-v, wfp-in-v). The bindings were accepted before the declaration's hold of an abstract Type's owned atom went.
+    [Theory]
+    [InlineData("wfb-decl-i", Wv, "UnprovenOriginRelation_Kd ref/V")]
+    [InlineData("wf-i1", Wv + Give, "UnprovenOriginRelation_Kd ref/V")]
+    [InlineData("wfb-par-i", Fn + "contract Gn: Fn\n    func gn(self: ref/Self) -> i32\nstruct Wv<V>\n    Self is Gn\n    associate Fn.T0 is " + Nf + "\n    public func gn(self: ref/Self) -> i32 => 0\n", "UnprovenOriginRelation_Kd ref/V")]
+    [InlineData("wfb-fld-i", "struct Hf<V>\n    public let f: Option<" + Nf + ">\n", "UnprovenOriginRelation_Kd ref/V")]
+    [InlineData("wfb-spec-i", "contract Fn<V>\n    associate T0 is " + Nf + "\n", "UnprovenOriginRelation_Kd ref/V")]
+    [InlineData("wfb-arg-i", "contract Mark<E>\nstruct Wv<V>\n    Self is Mark<" + Nf + ">\n", "UnprovenOriginRelation_Kd ref/V")]
+    [InlineData("wfp-decl-i", "func run<V>(h: " + Nf + ") -> i32 => 0\n", "UnprovenOriginRelation_Kd ref/V")]
+    [InlineData("wfb-own-v", Fn + "struct Wv<V>\n    V is Owned\n    Self is Fn\n    associate Fn.T0 is " + Nf + "\n", "")]
+    [InlineData("wfb-in-v", Fn + "struct Wv<V>\n    Self is Fn\n    associate Fn.T0 is (ref/V) -> Option<ref/V>\n", "")]
+    [InlineData("wfp-in-v", "func run<V>(h: (ref/V) -> Option<ref/V>, w: ref/V) -> i32\n    let r = h(w)\n    return 0\n", "")]
+    public void ANestedSignaturesResultIsJudgedWhereItIsWritten(string form, string declarations, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, declarations, records, null);
+
+    // SPEC 8.5.4 "Formation conditions", 8.6.1 (O-820 (B'); PLAN G2134, G2242): a Contract's fixed right-hand side publishes its
+    // well-formedness (W<E> needs `OwnedOrigins(E) outlives static`), never judged at the Contract (`o757/g2242/p/fixw-v`, `fixrw-v`, where
+    // a child Contract fixes it), and each use of a conformance owes it substituted (fixs-use-i, refused at the call; fixs-use-v proves it).
+    [Theory]
+    [InlineData("fixw-v", "contract K<E>\n    associate Item is Option<W<E>>\nstruct S {a}\n    Self is K<ref/i32 during a>\n", "", "")]
+    [InlineData("fixrw-v", "contract K\n    associate Item\ncontract J<E>: K\n    Self.(K).Item is Option<W<E>>\nstruct S {a}\n    Self is J<ref/i32 during a>\n", "", "")]
+    [InlineData("fixs-use-i", FixedSelf, UseK + "    return g(s)\n", "UnprovenOriginRelation_Kd g(s)")]
+    [InlineData("fixs-use-v", FixedSelf, UseK + "    origin p outlives static\n    return g(s)\n", "")]
+    public void AContractsFixedRightHandSideIsOwedAtEachUse(string form, string declarations, string use, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, "struct W<T>\n    public let d: Option<ref/T during static>\n" + declarations + "    public let x: ref/i32 during a\n" + use, records, null);
 
     // SPEC 8.5.4, 8.6.1 (O-820 (B'); M's o757 ruling 31's g79 guard at its use, PLAN G2242): a family specification's row that names no
     // parameter of the family, the uniq case's `U outlives static`, belongs to the conformance, so forming H owes nothing (g79-uniq-v) and

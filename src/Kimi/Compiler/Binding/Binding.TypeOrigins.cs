@@ -404,7 +404,7 @@ public sealed partial class Binding
     // SPEC 15.6.1: each relation is the well-formedness of the Type occurrence `use` (WellFormed), never a fit of a value: every Origin
     // of OwnedOrigins(inner) (SPEC 15.2.3; StoredOrigins, a held Function Type's fixed Origins included) outlives `outer`, its own
     // stored Type the row's Type. `discharge` applies to the Origins stored directly in `inner`; those of its parts are judged, an abstract
-    // Type's owned atom among them (PLAN G2134); CollectDeclarationRows consumes its row in a held declaration site. `condition` is the
+    // Type's owned atom among them (PLAN G2134), wherever the Type is written (CollectDeclarationRows). `condition` is the
     // Semantics case in which `outer` stores `inner`; a stored slot is stored only in its binder's borrow cases (RequiredCondition of its
     // item's Case, SPEC 15.6.5). The layers below one written layer share its use's scope; a written Type's retention is in no comparison
     // (default). A revisit would form the same rows, which the obligation list keeps once (DECISIONS BU-19). An unresolved projection is
