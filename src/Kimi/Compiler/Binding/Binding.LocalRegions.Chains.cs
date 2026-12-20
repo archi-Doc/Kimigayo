@@ -224,8 +224,8 @@ public sealed partial class Binding
         var ceiling = this.SourcesAreValue(least.End) ? least.Read! : least.End;
         var value = ReferenceEquals(ceiling, least.End) || this.OneValueAbove(least.End, (k, cases.Free), ceiling, least.End.Body) is true ? ceiling : least.End;
         var chains = new ChainCases(this, member, variable, body, borrows, k, least, ceiling);
-        var (all, exact) = this.RequestEnds(k, u, ref chains);
-        return !all ? (null, null, true) : (value, !exact ? null : ceiling.Kind == OriginKind.Intersection ? this.MeetCeiling(ceiling, least.Read!, member, u) : ceiling, true);
+        var (all, exact, lowest) = this.RequestEnds(k, u, ref chains);
+        return !all || !lowest ? (null, null, true) : (value, !exact ? null : ceiling.Kind == OriginKind.Intersection ? this.MeetCeiling(ceiling, least.Read!, member, u) : ceiling, true);
     }
 
     // SPEC 15.3.6, 8.15.2: the ceiling of an exact request of `member` whose end is the meet `end`: `read`, its read at the least case (LongerRead), where
@@ -455,9 +455,9 @@ public sealed partial class Binding
             {
                 for (var p = 0; this.Region(work[i]) is { } row && p < row.Parents.Count; p++)
                 {
-                    conditions |= row.Parents[p].Condition;
+                    conditions |= row.Parents[p].Condition | this.EntryConditions(row.Parents[p].Origin, body) | this.EntryConditions(row.Parents[p].Through, body);
                     var start = atoms.Count;
-                    this.BoundEntries(row.Parents[p].Origin, row.Parents[p].Condition, body, atoms);
+                    this.BoundEntries(row.Parents[p].Entry, body, atoms);
                     for (var a = start; a < atoms.Count; a++)
                     {
                         AddAtoms(work, atoms[a].Origin);
@@ -659,7 +659,7 @@ public sealed partial class Binding
             }
         }
 
-        return origin.Kind == OriginKind.Anchor ? FormedIn(origin, body) : this.FixedWithNoCandidate(origin) && !EnclosingAtom(origin, body);
+        return origin.Kind == OriginKind.Anchor ? FormedIn(origin, body) : (this.FixedWithNoCandidate(origin) || CasedValue(this.Region(origin))) && !EnclosingAtom(origin, body);
     }
 
     // SPEC 15.3.6: whether `origin` is a region of `body` without a candidate that a variable's candidate may name itself, a `let` local's or, "in
@@ -1100,7 +1100,7 @@ public sealed partial class Binding
                 var row = this.Region(work[i]);
                 for (var p = 0; row is not null && p < row.Parents.Count; p++)
                 {
-                    if (row.Parents[p].Condition.PresentIn(borrows))
+                    if (row.Parents[p].Condition.PresentIn(borrows) && this.SlotsAlone(row.Parents[p].Through, borrows))
                     {
                         Add(this.ReadTarget(row.Parents[p].Origin, body, borrows));
                     }
@@ -1195,7 +1195,7 @@ public sealed partial class Binding
             for (var i = 0; row is not null && i < row.BelowCount; i++)
             {
                 var target = row.Below(i);
-                conditions |= target.Condition;
+                conditions |= target.Condition | this.EntryConditions(target.Origin, body);
                 if (!target.Condition.PresentIn(borrows))
                 {
                     continue;
