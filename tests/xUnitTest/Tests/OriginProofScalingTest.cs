@@ -364,6 +364,23 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 2.5, static x => x.CandidateSteps);
     }
 
+    // PLAN G2722 (SPEC 15.8.2, 15.3.6; the Front's review B1): c.s over m0.s over .. over m(n-1).s, each a `var` region, an input at c.s, and a
+    // Closure's result that names every m_i.s at a covariant position, from the top (down) or from the bottom (up): what stands above each region
+    // (SourcesAbove) is read once per root and case, and a region's reading is composed of the one above it, so the requests grow linearly in n in
+    // both orders, and the steps keep dev's own n^2 term of the chain's other reads (7eed499a4: 4,840, 17,304, 65,272, 253,368 at n = 16 to 128;
+    // with a walk per region, 10,962, 57,698, 356,994: cubic). Each size is valid.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APublishedChainsSourcesAreReadOncePerRegion(bool up)
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(n => Measured(PublishedChain(n, up))).ToArray();
+        output.WriteLine($"published chain (up {up}), n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        AssertGrowsIn(rows, 4.1, static x => x.CandidateSteps);
+        AssertGrowsIn(rows, 2.5, static x => x.Requests);
+    }
+
     // PLAN G1904 (RS-F1a; SPEC 15.3.6, 8.15.2): q3-v's cycle as a ring of n `var` regions, r_i over r_{i-1} and w's layer closing
     // r0 over r{n-1} where s is ref, so the ring is one outlives variable only there; d reads r0 (near) or r{n-1} (far, F's N1: where s
     // is owner every member is read in turn), or w closes the ring where t is ref and w1 closes {r0, r1} where s is ref (partial, the
@@ -2418,6 +2435,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             string.Concat(each.Select(i => $"    let c{i}: Option<ref/(ref/i32 during q{i}.s) during {(i + 1 < n ? $"q{i + 1}.s" : "z")}> = .None\n")) +
             "    let e0: Option<ref/(ref/i32 during x.s) during u.s> = .None\n    let e1: Option<ref/(ref/i32 during x.s) during y> = .None\n" +
             "    let d = func [h@move] (w: ref/i32 during u.s) -> ref/i32 during x.s => w\n    return 0\npublic func main() => ()\n";
+    }
+
+    // APublishedChainsSourcesAreReadOncePerRegion's chain (the Front's gen3.py): r_i names m_{i-1}.s above m_i.s, the result names r_0 .. r_{n-1}, or
+    // r_{n-1} .. r_0 (`up`).
+    private static string PublishedChain(int n, bool up)
+    {
+        var each = Enumerable.Range(0, n).ToArray();
+        var named = up ? each.Reverse() : each;
+        return "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            "func k(b: ref/i32) -> i32\n    let f = func [] ()\n        var cc: Option<C{c}> = .None\n        let e0: Option<ref/(ref/i32 during c.s) during b> = .None\n" +
+            string.Concat(each.Select(static i => $"        var q{i}: Option<C{{m{i}}}> = .None\n        let r{i}: Option<ref/(ref/i32 during {(i == 0 ? "c" : $"m{i - 1}")}.s) during m{i}.s> = .None\n")) +
+            "        let w = func [] (z: ref/i32 during c.s) -> i32 => 0\n" +
+            $"        return (w@move, {string.Join(", ", named.Select(static i => $"r{i}"))})\n    let g = f@move()\n    return 0\npublic func main() => ()\n";
     }
 
     // ARegionThatStandsOnAMeetRingIsReadOncePerRegion's ring: each r_i.s over v_i.s, a `let` region without a candidate declared before it.
