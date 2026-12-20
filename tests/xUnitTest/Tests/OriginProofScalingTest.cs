@@ -1026,8 +1026,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // SPEC 15.6.5's Closure sentence (R7-O2 A1; the Front's T4): n nested Closures, each capturing the `let` binding of the level above's
-    // capture, the innermost returning it at p (chain); and each capturing two, whose values at the next level are both meets of the two
-    // above (dag: two carried paths per level, 2^n paths in all; the code review's N5). Each Closure's carried regions are walked once per
+    // capture, the innermost returning it at p (chain); and each capturing two `var` bindings, whose values at the next level are both meets
+    // of the two above (dag: two carried paths per level, 2^n paths in all; the code review's N5; `var`, as a `let` binding is p in each
+    // nested body under the owner's O-948 (3), PLAN G2514, and carries nothing to walk). Each Closure's carried regions are walked once per
     // region-graph version once no body is being bound (BoundClosure.Walk, which the body's oracle reads too) and each body's oracle reads
     // each region once, in turn included: the region reads grow linearly with n (the row asserts them; the time is printed). n is 15, 30, 60 for the chain; the dag's is 5,
     // 10, 20, below the knee of a compile time exponential in its depth that dev has without A1 (PLAN G1209: about 36 s at
@@ -1879,13 +1880,13 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     private static string CarriedDag(int depth)
     {
-        var source = new StringBuilder("func see(p: ref/i32) => ()\nfunc f(p: ref/i32, k: bool)\n    let a0 = p\n    let b0 = p\n");
+        var source = new StringBuilder("func see(p: ref/i32) => ()\nfunc f(p: ref/i32, k: bool)\n    var a0 = p\n    var b0 = p\n");
         var indent = "    ";
         for (var i = 1; i <= depth; i++)
         {
             source.Append($"{indent}let c{i} = func [a{i - 1}, b{i - 1}, k] ()\n");
             indent += "    ";
-            source.Append($"{indent}let a{i} = if k => a{i - 1} else => b{i - 1}\n{indent}let b{i} = if k => b{i - 1} else => a{i - 1}\n");
+            source.Append($"{indent}var a{i} = if k => a{i - 1} else => b{i - 1}\n{indent}var b{i} = if k => b{i - 1} else => a{i - 1}\n");
         }
 
         source.Append($"{indent}let w: ref/i32 during p = a{depth}\n{indent}see(w)\n");

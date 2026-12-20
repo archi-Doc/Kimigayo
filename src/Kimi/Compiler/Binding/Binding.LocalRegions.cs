@@ -4687,7 +4687,7 @@ public sealed partial class Binding
     {
         private RegionEntry published; // Published's one entry until P2 (RS-7f); an Origin of null: no entry (default)
 
-        // SPEC 15.6.5 (PLAN G2514, rule D; DECISIONS R7-M<m>): whether the one entry is the region's value in every Semantics case, so that a
+        // SPEC 15.6.5 (PLAN G2514, rule D; DECISIONS R7-M500): whether the one entry is the region's value in every Semantics case, so that a
         // body nested in the region's own reads the region as it (EqualRaw): an Anchor, or any value where no pair binder is in scope of the
         // region's declaration. With one in scope the entry can hold in the case with every binder a borrow alone (LetValue's last arm, a pair
         // slot's fit recorded with no Condition), though every reader reads it at every case until P2. Written with the entry (Publish); removed
