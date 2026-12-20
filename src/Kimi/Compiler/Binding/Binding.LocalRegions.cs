@@ -674,7 +674,7 @@ public sealed partial class Binding
                     {
                         if (reads[j].Value is { } other)
                         {
-                            var same = this.SameAt(reads[i].Value!, other, Binder(), reads[j].Case);
+                            var same = this.SameAt(reads[i].Value!, other, RegionPart(), reads[j].Case);
                             unresolved |= same is null;
                             all = !unresolved && same is true;
                         }
@@ -764,16 +764,16 @@ public sealed partial class Binding
             return false;
         }
 
-        // The binder whose premises SameIn reads: the first region part's. Harmless for a meet: every region part is a region of `body`,
+        // The region whose premises SameIn reads: the first region part. Harmless for a meet: every region part is a region of `body`,
         // and SameIn compares values over fixed atoms only (Unresolved), whose premises (the contract's and the case's pair layers') every
         // binder in `body` sees alike. Every caller reads a region of `body` or a meet naming one (Resolve checks RegionIn first).
-        Koto Binder()
+        BoundOrigin RegionPart()
         {
             for (var i = 0; i < count; i++)
             {
                 if (RegionIn(Part(i), body))
                 {
-                    return Part(i).Binder!;
+                    return Part(i);
                 }
             }
 
@@ -1092,9 +1092,9 @@ public sealed partial class Binding
     }
 
     // Whether `a` and `b`, two weakest cases' values over fixed atoms (PositionValue), are one Origin in the case whose borrows are
-    // `borrows`, from that case's premises as the region's binder sees them (SPEC 15.3.6's solver, 15.6.5).
-    private bool SameIn(BoundOrigin a, BoundOrigin b, Koto binder, BorrowPattern borrows)
-        => this.ProvesOriginOutlives(a, b, binder, this.formingBody, borrows) && this.ProvesOriginOutlives(b, a, binder, this.formingBody, borrows);
+    // `borrows`, from that case's premises as the binder of `region`, in its own body, sees them (SPEC 15.3.6's solver, 15.6.5).
+    private bool SameIn(BoundOrigin a, BoundOrigin b, BoundOrigin region, BorrowPattern borrows)
+        => this.ProvesOriginOutlives(a, b, region.Binder!, region.Body, borrows) && this.ProvesOriginOutlives(b, a, region.Binder!, region.Body, borrows);
 
     // Whether a value PositionValue would compare is not over fixed atoms (DECISIONS R7-M251): it holds a region or a pending atom
     // (HasLocalRegion: a region of the body is read in turn only after the position's read; outside a comparison the solver reads no
@@ -1105,8 +1105,8 @@ public sealed partial class Binding
     // Whether `a` and `b` are one Origin in the case whose borrows are `borrows`: identity, else SameIn over fixed atoms, null where either
     // is not over fixed atoms (Unresolved). PositionValue's comparison of two weakest values, and LocalRegions.Types' OneOrigin's of a
     // key's image with a group's exact value (DECISIONS R7-M276).
-    private bool? SameAt(BoundOrigin a, BoundOrigin b, Koto binder, BorrowPattern borrows)
-        => ReferenceEquals(a, b) ? true : this.Unresolved(a) || this.Unresolved(b) ? null : this.SameIn(a, b, binder, borrows);
+    private bool? SameAt(BoundOrigin a, BoundOrigin b, BoundOrigin region, BorrowPattern borrows)
+        => ReferenceEquals(a, b) ? true : this.Unresolved(a) || this.Unresolved(b) ? null : this.SameIn(a, b, region, borrows);
 
     // RecordCarriedWithin's value as a carrying body reads it; null where it names an anchor.
     private BoundOrigin? CarriedRead(BoundOrigin value)
@@ -1287,7 +1287,7 @@ public sealed partial class Binding
         var start = entries.Count;
         try
         {
-            return this.EntriesInTurn(origin, cases.Fixed, body, entries) ? this.AbsentAbove(entries, start, cases, value, origin.Binder!) : null;
+            return this.EntriesInTurn(origin, cases.Fixed, body, entries) ? this.AbsentAbove(entries, start, cases, value, origin) : null;
         }
         finally
         {
@@ -1297,10 +1297,10 @@ public sealed partial class Binding
 
     // Whether `value` is the value in each case of the request `cases`: each entry of `entries` from `start` (each a leaf: no meet, no
     // region read in turn) absent at its least case and present in some case of it is proven, in the case where it appears, to outlive `value` from
-    // `binder`'s premises, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does); null where `value` or such
+    // the premises of `region`'s binder in its own body, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does); null where `value` or such
     // an entry is a pending or resting atom or a region (Unresolved). OneValueAbove's proof over EntriesInTurn's leaves (DECISIONS
     // R7-M280).
-    private bool? AbsentAbove(List<RegionEntry> entries, int start, (BorrowPattern Fixed, BorrowPattern Free) cases, BoundOrigin value, Koto binder)
+    private bool? AbsentAbove(List<RegionEntry> entries, int start, (BorrowPattern Fixed, BorrowPattern Free) cases, BoundOrigin value, BoundOrigin region)
     {
         var one = true;
         for (var i = start; i < entries.Count; i++)
@@ -1320,7 +1320,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            one = one && this.ProvesOriginOutlives(entries[i].Origin, value, binder, this.formingBody, cases.Fixed | condition);
+            one = one && this.ProvesOriginOutlives(entries[i].Origin, value, region.Binder!, region.Body, cases.Fixed | condition);
         }
 
         return one;

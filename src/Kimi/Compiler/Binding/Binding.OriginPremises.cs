@@ -179,7 +179,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 (the owner's O-788 (A); PLAN G2477): whether `longer` outlives `shorter` where `region`'s candidate orders its ends, each end as
-    // it is read in the case whose borrows are `borrows` (EndOutlives and the cases' readers): the premises prove it or, where an end names a
+    // it is read in the case whose borrows are `borrows` (EndOutlives and the cases' readers): the premises of the region's own body prove it or, where an end names a
     // region that the body alone orders (OrderedByBody), "the body's Proven relations, with the premises, also prove the one they lead from to outlive the other",
     // read on the ways down from the longer and up into the shorter (AddBodyRelations; PLAN G2199 U3). This
     // request alone asks them: "they are no premise" (15.6.1), so the graph is cut back once it is answered, and no other request of a shared
@@ -190,13 +190,12 @@ public sealed partial class Binding
     // chains).
     private bool OrderedInBody(BoundOrigin longer, BoundOrigin shorter, BoundOrigin region, BorrowPattern borrows)
     {
-        var use = region.Binder!;
-        if (this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, borrows))
+        var (use, body) = (region.Binder!, region.Body);
+        if (this.ProvesOriginOutlives(longer, shorter, use, body, borrows))
         {
             return true;
         }
 
-        var body = region.Body;
         (longer, shorter) = (this.OriginAtUse(longer, use, borrows), this.OriginAtUse(shorter, use, borrows));
         if (!this.OrderedByBody(longer, body) && !this.OrderedByBody(shorter, body))
         {
@@ -217,7 +216,7 @@ public sealed partial class Binding
         }
 
         var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
-        var environment = this.BeginRequest(use, this.formingBody, default, shorter, longer) ??
+        var environment = this.BeginRequest(use, body, default, shorter, longer) ??
             throw new InvalidOperationException($"The premise environment of `{longer} outlives {shorter}` is not ready: its construction depends on itself (PLAN G74).");
         var (closure, mark, ordered) = (environment.Closure, environment.Closure.Mark, this.OrderedByBody(longer, body));
         try
@@ -418,15 +417,15 @@ public sealed partial class Binding
     private bool OriginPremisesAvailable => this.originPremiseDepth < MaxOriginPremiseDepth;
 
     // SPEC 15.6.5 (RS-6b's Binders column, M's rs-6b ruling 11.1): the binders that a comparison of `region`'s row may vary by: those that a
-    // graph holds in some cases only (OriginPremiseClosure.Cases) that its requests build at their use, the region's binder, from all their
-    // ends at once: the premises visible there, the Origins compared, `ends` from `start`, and R5 over them (BeginRequest); where one names an
+    // graph holds in some cases only (OriginPremiseClosure.Cases) that its requests build at their use, the region's binder in its own body, from
+    // all their ends at once: the premises visible there, the Origins compared, `ends` from `start`, and R5 over them (BeginRequest); where one names an
     // Origin that the body alone orders (OrderedByBody), also the relations that do (OrderedInBody; PLAN G2477), on the ways down from and up
     // into each of `ends` (AddBodyRelations), as any of them may be either side of a comparison: the union of every request's. A request's
     // session environment may hold more nodes, which earlier requests at its anchor left; their premises cost no cover, as the premise that a
     // chain between fixed Origins rests on is in this graph with its Cases. All where no environment can be rented now.
     private BorrowPattern PremiseCases(BoundOrigin region, List<BoundOrigin> ends, int start)
     {
-        if (this.RentPremises(region.Binder!, this.formingBody) is not { } environment)
+        if (this.RentPremises(region.Binder!, region.Body) is not { } environment)
         {
             return BorrowPattern.All;
         }
