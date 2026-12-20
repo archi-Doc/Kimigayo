@@ -1557,9 +1557,8 @@ public sealed partial class Binding
     // the body's oracle, StaticOrigin through ValueIn), the case-free value at the row's own polarity and for reach (the carried walk, row
     // 6): every entry for an upper row, L_∅ for a lower one; a Closure's published position reads PositionValue
     // (DECISIONS R7-M249). A value naming a call region still forming (FormingCallRegion; PLAN G936's J2: the waiting part gives its bounds
-    // after selection) is a value here: A5's split meets that region as the located limit (MirOrigins.NestedLimit); no region is carried in
-    // turn through it and the body's oracle does not equate it (CarriedRegions and UniversalRelations.Reads), so that no premise proves what
-    // the limit leaves open, until G936's late solve. No read of a value ends in itself: an upper reader's names no member of its cycle, and
+    // after selection) is a value here, read as recorded by every reader (PLAN G2678): A5's split meets that region as the located limit
+    // (MirOrigins.NestedLimit). No read of a value ends in itself: an upper reader's names no member of its cycle, and
     // no lower reader's is a meet that names it in turn (StrongestEnd). Each result is read as a judging reader reads it, its receivers
     // resolved over its completion (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2), as stored values are raw:
     // so every reader of a value, the view's row 6, the oracle's and ValueIn's included, reads a classified Closure's receiver atoms by its
@@ -1670,7 +1669,8 @@ public sealed partial class Binding
     // a meet), with Condition 0, also where it has no candidate; `Opposite` that request's every-case end. A region RegionValue's gate
     // refuses (ReadsVarPath) reads its published entries alone, none without a value: one with no candidate (SPEC 15.3.6, 15.4.4, 15.6.5;
     // R7-M305, for every reader), or one with no answer yet (RS-4b R3's located Binding-time limit), as RegionValue reads it (R7-M352). The
-    // oracle (behind J2's gate, Reads) and PositionValue's parts (ReadPublishedEnd, ReadEntries) read it so.
+    // oracle and PositionValue's parts (ReadPublishedEnd, ReadEntries) read it so. A value that names a call's region without a source is
+    // an entry as recorded (FormingCallRegion; PLAN G2678).
     private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into)
     {
         var region = this.Region(origin)!;
@@ -1716,7 +1716,7 @@ public sealed partial class Binding
                     into[i] = new(this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)), BorrowPattern.None);
                 }
 
-                if (lower is { Kind: OriginKind.Intersection } && !this.FormingCallRegion(lower))
+                if (lower is { Kind: OriginKind.Intersection })
                 {
                     into.Add(new(lower, BorrowPattern.None));
                 }
