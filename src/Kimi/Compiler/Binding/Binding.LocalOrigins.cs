@@ -30,6 +30,10 @@ public sealed partial class Binding
     // are kept apart from declared Origin contracts, which are completed before bodies bind; entries are reused across binds.
     private readonly InitializerOriginRows initializerOrigins;
 
+    // ResolveInitializerOrigins' omitted Origins that reach only one another, each with the number of Origins it reaches; reused, so a warm
+    // rebind allocates nothing.
+    private readonly List<(BoundOrigin Variable, int Reach)> initializerCycles = new();
+
     // One bound of an Origin a local's initializer omits (SPEC 15.4.4), met with its earlier bounds that take part (CandidateMeet).
     private void MeetInitializerBound(OriginDeclaration pending, BoundOrigin variable, BoundOrigin bound)
     {
@@ -60,7 +64,8 @@ public sealed partial class Binding
         // An Origin whose bounds lead to no other takes its region before any is solved, so that the order of solving does not decide whether a
         // cycle that reaches nothing stands in another's meet: it does, as an Origin without a bound does. Of those that lead to each other, the one
         // that leads to the fewest is first: it is on a cycle that leads to none of the rest, whose region all that lead to it then reach.
-        List<(BoundOrigin Variable, int Reach)>? cycles = null;
+        var cycles = this.initializerCycles;
+        cycles.Clear();
         for (var i = this.obligations.Count - 1; i >= 0; i--)
         {
             if (this.obligations[i] is { Kind: BindingObligationKind.OriginInference, Longer: { } pending } inference && IsWithin(pending.Binder!, local.InitializerKoto!) &&
@@ -72,13 +77,13 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    (cycles ??= []).Add((pending, this.regionVisited.Count));
+                    cycles.Add((pending, this.regionVisited.Count));
                 }
             }
         }
 
-        cycles?.Sort(static (x, y) => x.Reach.CompareTo(y.Reach));
-        foreach (var (variable, _) in cycles ?? [])
+        cycles.Sort(static (x, y) => x.Reach.CompareTo(y.Reach));
+        foreach (var (variable, _) in cycles)
         {
             if (this.BoundLeaves(variable, declaration).Count == 0)
             {
