@@ -1369,10 +1369,12 @@ public sealed partial class Binding
     // what it is, whether anything comes in there or not. One that reads its lower bounds in the case (`borrows` with its entry's Condition) is its
     // candidate, as a bound that is another variable is that variable, "whose own candidate is read in turn", and each bound above it is checked against
     // that where it is recorded; but not one whose candidate stands (StandsIn), as what stands above that never enters the region. A `let` region with a
-    // candidate is that candidate (15.6.5), and a pending slot is none, as the chain read has them. A raw anchor the body formed is no end: a shared raw
-    // Borrow "gives the published Origin no bound and is not judged against it" (15.8.2), so what leads to it stands in its place, and no reader of the
-    // walk (PublishedEnd, StandingRead, AnchorSources, FittedSource through the resolved Type) meets it there, so none walks it again (round 3: the
-    // anchors that the walk kept were each walked again by AnchorSources, n^2/2 steps for a chain of n anchors).
+    // candidate is that candidate (15.6.5), and a pending slot is none, as the chain read has them. A raw anchor the body formed is a source that gives
+    // no bound: a shared raw Borrow "gives the published Origin no bound and is not judged against it" (15.8.2). The reading every consumer gets
+    // (PublishedEnd, StandingRead, AnchorSources, FittedSource through the resolved Type) names none beside another source, and where raw Borrows are all
+    // that leads there, one, the first the walk meets, which ClosureResults publishes as the call's own region (R7-M307) as it would each of them; the
+    // cached walk (ReadAbove) keeps them all, so a walk that meets a region whose sources are raw Borrows alone reaches a source. So no reader walks
+    // each anchor again (round 3: the anchors that the reading kept were each walked again by AnchorSources, n^2/2 steps for a chain of n anchors).
     // A region whose own reading reaches no source, a raw anchor among them, is its own end, itself, its per-call Origin, beside what an argument brings there (read after that
     // decision, never as its source): 15.8.2 publishes a region that has no source, "alone or as an operand of a meet", as one per-call Origin, which
     // ClosureResults' AdmissibleSources gives a region of the body still named; a walk that meets such a region keeps it where its own reading names it
@@ -1380,8 +1382,9 @@ public sealed partial class Binding
     // What stands above a raw anchor is, wherever the walk starts, the anchor's own walk: the bounds that lead there as recorded, no candidate due on
     // the way. That is dev's AnchorSources reading ("the meet of the sources that the body's relations put above it"), one reading of an anchor for
     // every walk that meets it, interim until PLAN G2168 ends the walk at the anchor; 15.6.5 ("constrains it but takes no part in its candidate")
-    // gives the anchor itself no candidate and says nothing of a region above it. An anchor is never met while its own walk is open: an anchor's walk
-    // reads its way in place and starts no other walk, and ArgumentOrigin starts none.
+    // gives the anchor itself no candidate and says nothing of a region above it. An anchor's walk reads its way in place and starts no other walk but
+    // through ArgumentOrigin's first question, the one way a walk meets an anchor whose own walk is open: it reads it in place, as a region in a cycle,
+    // so the regions above it with their candidates (no program of the review's 60 reaches it; PLAN G2722 keeps it open).
     // Beside either stands what a region publishes where the Closure takes an argument (ArgumentOrigin): an argument that outlives that comes out below
     // it, and no bound of the body says so. `from` is the region with the Condition it is reached under. Each region is read once per root, `borrows` and
     // joined Condition (sourcesAbove): a walk that does not start at a raw anchor takes the reading of each region on its way whole, as that region's own
@@ -1391,13 +1394,22 @@ public sealed partial class Binding
     {
         var start = into.Count;
         this.ReadAbove(new(region, BorrowPattern.None), borrows, body, into);
-        var kept = start;
+        var (kept, raw) = (start, -1);
         for (var i = start; i < into.Count; i++)
         {
             if (!(into[i].Origin.Kind == OriginKind.Anchor && FormedIn(into[i].Origin, body)))
             {
                 into[kept++] = into[i];
             }
+            else if (raw < 0)
+            {
+                raw = i;
+            }
+        }
+
+        if (kept == start && raw >= 0)
+        {
+            into[kept++] = into[raw]; // raw Borrows alone: the first stands for them, the call's own region (R7-M307)
         }
 
         into.RemoveRange(kept, into.Count - kept);
