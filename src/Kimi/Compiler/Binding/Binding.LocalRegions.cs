@@ -1027,6 +1027,22 @@ public sealed partial class Binding
         return true;
     }
 
+    // A walk's own range of `into`, from `start`, without the entries that it replaced (no Origin), in their order: the reads of one list nest, so an
+    // enclosing walk's entries stay as they are.
+    private static void DropReplaced(List<RegionEntry> into, int start)
+    {
+        var kept = start;
+        for (var i = start; i < into.Count; i++)
+        {
+            if (into[i].Origin is not null)
+            {
+                into[kept++] = into[i];
+            }
+        }
+
+        into.RemoveRange(kept, into.Count - kept);
+    }
+
     // SPEC 15.3.6, 15.4.4 (RS-4b R3): whether the value of `origin`, whose row is `region`, is read by RegionValue's `var` path, its candidate
     // over all its recorded bounds: a CandidateRegion, not a row of the call-fixed column (SourcesAreValue: its value is its call's sources;
     // such a row is never a CandidateRegion today, so the test states RegionValue's arm order), with an answer (NoAnswerYet: RS-4b R3's
@@ -1303,7 +1319,8 @@ public sealed partial class Binding
                 this.positionReads.Clear();
                 foreach (var (key, read) in this.sourcesAbove)
                 {
-                    if (read is not null) // a walk still open keeps its mark
+                    // A walk still open keeps its mark.
+                    if (read is not null)
                     {
                         this.sourcesAbove.Remove(key);
                     }
@@ -1527,7 +1544,8 @@ public sealed partial class Binding
         try
         {
             // A lower row (false) is one above already: ValueIn read it as its `every`.
-            if (!this.SourcesAreValue(origin) && this.StandsIn(origin, cases.Fixed, body)) // a call's region: its row asks this (Request)
+            // A call's region is not read here: its row asks this (Request).
+            if (!this.SourcesAreValue(origin) && this.StandsIn(origin, cases.Fixed, body))
             {
                 this.SourcesAbove(new(origin, BorrowPattern.None), cases.Fixed, body, entries);
             }
@@ -1630,22 +1648,6 @@ public sealed partial class Binding
         {
             this.ReturnRegionScratch(scratch);
         }
-    }
-
-    // A walk's own range of `into`, from `start`, without the entries that it replaced (no Origin), in their order: the reads of one list nest, so an
-    // enclosing walk's entries stay as they are.
-    private static void DropReplaced(List<RegionEntry> into, int start)
-    {
-        var kept = start;
-        for (var i = start; i < into.Count; i++)
-        {
-            if (into[i].Origin is not null)
-            {
-                into[kept++] = into[i];
-            }
-        }
-
-        into.RemoveRange(kept, into.Count - kept);
     }
 
     // SPEC 15.8.2, 15.3.6: the meet of the sources above `region` present in the case whose borrows are `borrows` (SourcesAbove), what a published
