@@ -68,8 +68,8 @@ namespace Kimi.Compiler;
 // of a `let` slot, ChainCandidate of a `var` region). A request names the borrows of its least case, never its non-borrows; RegionValue
 // and CandidateEntries clip it to the region's pair binders once where it enters (EveryBorrow), so the case with every pair binder
 // an owner is None and every value below the entry is one key per case (an entry's own memo, requestRows, keys a lower row
-// by the request before the clip and an upper row by its clipped least case, RegionTable's partition rule, and LetValue's CaseSet may pass
-// All; the clipped value read below is the same). Cases and Conditions are BorrowPatterns, tested by its one
+// by the request before the clip and an upper row by its clipped least case, RegionTable's partition rule; the clipped value read below
+// is the same). Cases and Conditions are BorrowPatterns, tested by its one
 // presence test (PresentIn); the one complement is the cycle walk's key (All.Less(cycleConditions)). The entry rule (SPEC 15.6.5): a
 // conjunctive reading over the up-set of a request's case k judges each entry (o, c) at k | c (the join, its least case there).
 // An outlives cycle is one variable only in the cases whose bounds close it (CaseSet, the one membership test): a case request's upper
@@ -175,9 +175,8 @@ public sealed partial class Binding
 
     // The case variables (CaseSet): each member's state in a case, keyed by (member, the case's borrows): its preorder index complemented
     // while its visit is open, its set once closed, the set's first row in caseSets, which holds each closed set's members together
-    // (CaseMember); one range of rows and keys per reader (UpperEntries, FixWaiting's close, RegionValue's stored region, LetValue), read
-    // by index and removed at its end (EndCaseSets), as runs nest; the visit's stack. UpperEntries' reads in turn: (member, joined
-    // Condition) in caseWork and the case variables read, (set, joined Condition), in caseReads, cleared at its return. Reused.
+    // (CaseMember); one range of rows and keys per reader (UpperEntries, FixWaiting's close, RegionValue's stored region), read by index
+    // and removed at its end (EndCaseSets), as runs nest; the visit's stack. Reused.
     private readonly Dictionary<(BoundOrigin, BorrowPattern), int> caseMembers = new();
     private readonly List<CaseMember> caseSets = new();
 
@@ -189,6 +188,10 @@ public sealed partial class Binding
     // The rings of a close at its body's end (VisitRing; its stack is a range of caseStack): each region's preorder complemented while its visit
     // is open, then its set's root's with the set's `var` region, at a case's borrows. Cleared at the close's end. Reused.
     private readonly Dictionary<(BoundOrigin, BorrowPattern), (int Open, BoundOrigin? Var)> ringWalk = new();
+
+    // UpperEntries' reads in turn, cleared at its return: (member, joined Condition, Through) in caseWork, Through the slot, or the meet of
+    // several, that handed the bounds read on (RegionEntry.Through; null: none); the case variables read, (set, joined Condition, Through),
+    // and each fellow kept as an entry, (its set complemented, its joined Condition, Through), in caseReads, each read or kept once. Reused.
     private readonly List<(BoundOrigin Member, BorrowPattern Joined, BoundOrigin? Through)> caseWork = new();
     private readonly HashSet<(int, BorrowPattern, BoundOrigin?)> caseReads = new();
 
@@ -1422,7 +1425,8 @@ public sealed partial class Binding
         }
     }
 
-    // The entries of `origin`, a region of a body, appended to `into` under `condition` joined to each one's: its floor in the table
+    // The entries of `origin`, a region of a body, appended to `into` under `under`, the entry naming it, whose Condition is joined to each
+    // one's and whose Through to each one's (BothSlots, the meet of the slots that handed the bounds on): its floor in the table
     // (Floor), a call's region's sources that take part (ValueSources, the call-fixed column's fill), a region variable's upper entries
     // (CandidateEntries), none for a `let` region with no candidate, never read by its sources (15.4.4; PLAN G2191); false for a row
     // reading its lower bounds.
@@ -3377,10 +3381,13 @@ public sealed partial class Binding
     }
 
     // What a `let` region's declaration fixes (SPEC 15.3.6: "a `let` local's region has only the candidate its declaration fixes"; 15.4.4),
-    // once per binding of it: the region's value (RegionValueAtUse), `value` read through the earlier regions of the same body, also the
-    // region's one bound so far (the bounds its declaration recorded on it before are those of the regions it names too, HandBounds); or,
-    // where `value` is null (a slot with no candidate, PublishWaiting, ResolveInitializerOrigins) or reaches nothing (ValueReaches), the region
-    // with no value, fixed so (FixedWithNoCandidate), `value` its bound alone. One call region, or one meet, that reaches nothing is one
+    // once per binding of it: the region's value (RegionValueAtUse), `value`'s entries, each under the Condition of the cases it stands in
+    // (a value per case, LetCandidate), read through the earlier regions of the same body at its Condition (ValueEntries), one entry per
+    // Condition (MeetEntry), and one entry in every case where the slot has one Origin in each case it exists in (OneValue); also the
+    // region's bounds so far (the bounds its declaration recorded on it before are those of the regions it names too, HandBounds); or,
+    // where `value` is none (a slot with no candidate, PublishWaiting, ResolveInitializerOrigins) or the meet of the entries read reaches
+    // nothing (ValueReaches), the region with no value, fixed so (FixedWithNoCandidate), the entries read its bounds alone, each under its
+    // Condition. Where the value is one entry in every case (EarlierSlot), one call region, or one meet, that reaches nothing is one
     // variable at each slot of the declaration (15.3.6: "equal and solved as one"; DECISIONS R7-M305): the first slot's region is the value
     // of every later one. A failed declaration fixes none: its record stands alone. A re-binding publishes the same region again (the same
     // slot) with its value read anew. Published as an inclusion; FixedRegion sets an equality-fixed slot's relation (LocalRegion.Equality).
@@ -4313,12 +4320,20 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.4.4, 15.3.6, 15.6.5 (PLAN G1584 P1, removed by P2, a per-case `let` value): the one value the declaration of `member`, a `let`
-    // slot of `variable`, fixes, from its case-free request's `candidate`, or null with none. Where the variable is equal to a `var` region
-    // with no borrow, so in every case (VarEqual): that region, which is one variable with it and takes its positions. Where the variable
-    // reads its lower bounds in the case with no borrow: the request's two ends where they are one Origin, else the located
-    // limit (RegionLimit), also where it is a `var` region in a case with a borrow alone, which no proof here compares with that end. Where
-    // it reads its upper bounds there: LetValue.
+    // SPEC 15.4.4, 15.3.6, 15.6.5 (PLAN G1584; RS-7f c1b-2, a value per case): the value the declaration of `member`, a `let` slot of
+    // `variable`, fixes, from its case-free request's `candidate`, appended to `into` (the close's waitingEntries, which PublishWaiting
+    // publishes) as entries, each under the Condition of the cases it stands in; nothing with none. Where the variable is equal to a `var`
+    // region with no borrow, so in every case (VarEqual): that region, which is one variable with it and takes its positions. Where a pair
+    // binder is in scope and the variable reads its upper bounds in the case with no borrow: its upper entries there (UpperEntries), each
+    // under its Condition, its Origin completed and its receivers resolved, so a value per case; the located limit (RegionLimit) alone
+    // where one came Through a slot that handed it on (no program has one); with none, ValuedInSomeCase where the request has a candidate,
+    // else nothing. Where a pair binder is in scope, the variable reads its lower bounds there and the request's two ends are not one
+    // Origin: the earlier `let` region with a value per case that is its strongest lower bound in every case (LowerRegion), whose entries
+    // the publication reads at each case (ValueEntries). Else, with a candidate: the request's two ends where they are one Origin, else
+    // the located limit; with none: nothing where no pair binder is in scope or the request in the case with every borrow has no
+    // candidate, else the located limit where the variable is equal to a `var` region in that case (VarEqual) and has a value of its own
+    // in the case with none (CaseStrongest), which no proof here compares (PLAN G2718 (b)), else ValuedInSomeCase. Only UpperEntries'
+    // entries may carry a Condition other than None; every other arm appends one case-free entry or none.
     private void LetCandidate(BoundOrigin member, int variable, Koto? body, (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) candidate, List<RegionEntry> into)
     {
         var every = this.EveryBorrow(member.Binder!); // the case with every pair binder a borrow (0: none in scope); 0 is the one with none
@@ -4409,7 +4424,7 @@ public sealed partial class Binding
 
     // What a `let` slot with a value in some cases alone is fixed with (SPEC 15.4.4, 15.3.6): no candidate where its own positions are the
     // same in every case, so that each reader takes the region itself, in every case (PLAN G2191: never by its recorded bounds, so a
-    // relation required only in its valued cases is rejected, a named narrowing until RS-7f c1b's per-case publication); the located limit
+    // relation required only in its valued cases is rejected, a named narrowing until RS-7f c2, PLAN G2760); the located limit
     // where they vary, as the cases then ask different values of it.
     private BoundOrigin? ValuedInSomeCase(BoundOrigin member)
         => this.Region(member)!.Row is var row && row.At(BorrowPattern.None) == row.At(BorrowPattern.All) ? null : this.RegionLimit(member);
