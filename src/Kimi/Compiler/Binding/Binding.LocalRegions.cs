@@ -3131,7 +3131,7 @@ public sealed partial class Binding
 
         if (this.Reaches(region, read))
         {
-            record.Publish(read, this.EveryBorrow(region.Binder!));
+            record.Publish(read, this.MovingCases(region, record, read));
             Debug.Assert(this.formingBody.IsBody, "A value is published only while a body is being bound (RS-3 R2).");
             this.regionValues++;
             for (var i = 0; i < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); i++)
@@ -3148,6 +3148,31 @@ public sealed partial class Binding
 
         this.RecordRegionBound(read, region, evidence, BorrowPattern.None, this.formingBody);
         return record;
+    }
+
+    // SPEC 15.6.5, 8.15.2 (PLAN G2514, rule D as the Middle's B3 widens it, board 12-20 11:48; DECISIONS R7-M500): the case with every pair
+    // binder that can move `value`, the entry published for `region` (row `row`), a borrow, which LocalRegion.Publish reads: None where the
+    // entry is one value in every case: no pair binder is in scope, or the region is a local's and the entry names no Origin of a pair
+    // binder: the region is no pair layer's outer slot (its row names no binder), and each atom of the entry is a fixed Origin other than a
+    // pair's outer Origin, or a region published as one value in every case. A call's region keeps every binder in scope.
+    private BorrowPattern MovingCases(BoundOrigin region, LocalRegion row, BoundOrigin value)
+    {
+        var every = this.EveryBorrow(region.Binder!);
+        if (every.IsNone || region.Binder is not VariableKoto || !(row.Row.Covariant.Binders | row.Row.Contravariant.Binders).IsNone)
+        {
+            return every;
+        }
+
+        for (var i = 0; i < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); i++)
+        {
+            var atom = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
+            if (atom.Kind is OriginKind.Inference or OriginKind.Unbound ? this.Region(atom) is not { OneValueInEveryCase: true } : atom is { Kind: OriginKind.Parameter, Slot: < 0 })
+            {
+                return every;
+            }
+        }
+
+        return BorrowPattern.None;
     }
 
     // SPEC 15.3.6 (the owner's O-940 (A)): "where the upper bounds of a `var` local's covariant region, own relations aside, lead through upper
@@ -4464,7 +4489,7 @@ public sealed partial class Binding
             {
                 var row = this.WrittenRegion(regions[i]);
                 (row.Body, row.Equality) = (BodyOwner(call), true);
-                row.Publish(value, this.EveryBorrow(call));
+                row.Publish(value, this.MovingCases(regions[i], row, value));
                 this.regionValues++;
             }
         }
