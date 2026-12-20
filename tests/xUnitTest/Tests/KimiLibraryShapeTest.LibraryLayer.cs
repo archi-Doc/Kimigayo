@@ -403,6 +403,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.types.topLevelCopies"] = Rule.Memo, // The top-level statements' Copy facts (no definition), each a function of the Type proven.
             ["Binding.types.retentions"] = Rule.Memo, // A callee's retention by callee, Subst, premise scope, region version and Closure receiver.
             ["Binding.types.handedCallables"] = Rule.Memo, // HandedCallables' answer per interned Type.
+            ["Binding.types.handing"] = Rule.Memo, // Whether a callee's contract hands its body a callable (Solved): a function of the callee, its scope chain's facts and its signature.
             ["Binding.types.comparisons"] = Rule.Memo, // A comparison's composition by Contract, Type and operator form.
             ["Binding.types.witnesses"] = Rule.Memo, // A requirement's target by requirement, Contract and Subst.
             ["Binding.types.erasedTypes"] = Rule.Memo, // A Type's erased form, structural.
