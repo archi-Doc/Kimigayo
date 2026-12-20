@@ -1403,8 +1403,9 @@ public sealed partial class Binding
     // took part in a candidate or not, is read through to the Origins that lead there, and each region on the way, `region` itself among them, counts by
     // what it is, whether anything comes in there or not. One that reads its lower bounds in the case (`borrows` with its entry's Condition) is its
     // candidate, as a bound that is another variable is that variable, "whose own candidate is read in turn", and each bound above it is checked against
-    // that where it is recorded; but not one whose candidate stands (StandsIn), as what stands above that never enters the region. A `let` region with a
-    // candidate is that candidate (15.6.5), and a pending slot is none, as the chain read has them. A raw anchor the body formed is a source that gives
+    // that where it is recorded; but not one whose candidate stands (StandsIn, asked of that candidate, so the region is requested once), as what
+    // stands above that never enters the region. A `let` region with a candidate is that candidate (15.6.5), and a pending slot is none, as the chain
+    // read has them. A raw anchor the body formed is a source that gives
     // no bound: a shared raw Borrow "gives the published Origin no bound and is not judged against it" (15.8.2). The reading every consumer gets
     // (PublishedEnd, StandingRead, AnchorSources, FittedSource through the resolved Type) names none beside another source, and where raw Borrows are all
     // that leads there, for each Condition they are reached under the first the walk meets, which ClosureResults publishes as the call's own region
@@ -1537,7 +1538,7 @@ public sealed partial class Binding
                             }
                         }
 
-                        if (from.Origin.Kind != OriginKind.Anchor && this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(entry.Origin, cases.Fixed, body))
+                        if (from.Origin.Kind != OriginKind.Anchor && this.Table.Request(entry.Origin, cases) is ({ } value, _, true) && !this.StandsIn(value, cases.Fixed, body))
                         {
                             into.Add(new(value, BorrowPattern.None));
                         }
