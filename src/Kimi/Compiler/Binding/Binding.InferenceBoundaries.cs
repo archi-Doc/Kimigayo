@@ -121,6 +121,25 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 10.8 (PLAN G2824): the same question of a length part, a fixed array's length (MentionsLength): Infer's MisfitLength.
+    private bool NamesOpenSlot(BoundLength length, in FixedSlots fixedSlots)
+    {
+        if (fixedSlots.Owner is not { } owner)
+        {
+            return false;
+        }
+
+        var open = this.OpenSlots(owner, fixedSlots, default);
+        try
+        {
+            return MentionsLength(length, owner, open);
+        }
+        finally
+        {
+            this.ReturnSlotSet(open);
+        }
+    }
+
     // The slots of `owner` (CallSlotCount) that `fixedSlots` does not fix (FixedSlots.Fixes) and in which FittedPattern formed no layer
     // (`formed`), rented (ReturnSlotSet): the open slots NamesOpenSlot reads.
     private SlotSet OpenSlots(Koto owner, in FixedSlots fixedSlots, in SlotSet formed)

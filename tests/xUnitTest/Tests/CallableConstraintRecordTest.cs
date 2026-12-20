@@ -70,6 +70,20 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "f@ref"), (error.Code, Text(source, error.Span)));
     }
 
+    // SPEC 10.8, 10.1 (PLAN G2824): a part of S with no unbound slot is no evidence, so a lone candidate whose clause is Unknown there (U
+    // fixed to T, at the argument's B) is selected and its obligation unproven: the Constraint record at the call (dev refused the
+    // candidate, NoApplicableOverload_Kd). An open own slot is matched: V bound to T by `t` and to B by the signature is conflicting
+    // evidence, and the candidate stays inapplicable (10.8 Solving).
+    [Theory]
+    [InlineData("struct H<U>\n    public func each<F>(f: ref/F) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\nfunc go<T>() -> i32\n    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref)\n", "H<T>.each(g@ref)", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData("func each<V, F>(v: ref/V, f: ref/F) -> i32\n    F is Callable<ref, (V) -> i32>\n    return 1\nfunc go<T>(t: ref/T) -> i32\n    let g = func (x: B) -> i32 => 1\n    return each(t, g@ref)\n", "each(t, g@ref)", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
+    public void ALoneCandidatesUnknownPartIsItsObligation(string program, string at, string code)
+    {
+        var source = "struct B\n    public init() => ()\n" + program + "public func main() => ()\n";
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((code, at), (error.Code, Text(source, error.Span)));
+    }
+
     // SPEC 10.5, 8.3: a Callable clause on an F that an independent argument binds waits on no argument, so its Unknown proof keeps the
     // candidate pending even beside a waiting anonymous argument: another candidate is never selected (the first row printed 0), and
     // the record is the Constraint record at the argument also when the candidate is the only one or would win (they were a fact-less

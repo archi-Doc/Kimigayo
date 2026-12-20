@@ -100,6 +100,9 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         ScalarEmissionTest.EmitFixture("CallableSignatureContainer", Source, string.Empty);
     }
 
+    // SPEC 10.8, 10.7: T is fixed to i32 by the receiver, so the part `(T)` of S holds no unbound slot and flag's `(bool)` is no evidence
+    // there: R alone is inferred, and the Callable Constraint refutes flag at step 5 (PLAN G2824; the step-3 misfit's signatures named
+    // the record before).
     [Fact]
     public void AFixedContainerInputCannotBeInferredFromTheCallable()
     {
@@ -117,23 +120,25 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         c.Binding.ReportDiagnostics();
         var error = Assert.Single(TestDiagnostics.Of(c));
         Assert.Equal("NoApplicableOverload_Kd", error.Code);
-        Assert.Contains("(bool) -> i64", error.Note, StringComparison.Ordinal);
-        Assert.Contains("(i32) -> R", error.Note, StringComparison.Ordinal);
+        Assert.Contains("accept requires F is Callable<(T) -> R>; this condition is refuted for function item flag", error.Note, StringComparison.Ordinal);
     }
 
     // SPEC 10.5.2, 10.8: a misfit's record says what the candidate requires of the argument; the argument's own call signature shapes no
-    // part of that requirement, after the misfit or before it.
+    // part of that requirement, after the misfit or before it. A misfit at a part holding an unbound slot is the match's (T bound to i32,
+    // then met by i64); one at a part holding none is no evidence, and the Callable Constraint refuting it at step 5 names the clause as
+    // declared (PLAN G2824; the match's record before).
     [Theory]
-    [InlineData("(p: i32) -> i32 => p", "(i64) -> T")]
-    [InlineData("(p: i32, q: i32) -> () => ()", "(i64, T) -> ()")]
-    [InlineData("(p: i32, q: i32) -> () => ()", "(T, i64) -> ()")]
-    public void AMisfittingSignatureShapesNoRequirement(string argument, string required)
+    [InlineData("(p: i32) -> i32 => p", "(i64) -> T", "f requires F is Callable<(i64) -> T>; this condition is refuted")]
+    [InlineData("(p: i32, q: i32) -> () => ()", "(i64, T) -> ()", "f requires F is Callable<(i64, T) -> ()>; this condition is refuted")]
+    [InlineData("(p: i32, q: i32) -> () => ()", "(T, i64) -> ()", "f requires F is Callable<(T, i64) -> ()>; this condition is refuted")]
+    [InlineData("(p: i32, q: i64) -> () => ()", "(T, T) -> ()", "the candidate requires (T, T) -> () from")]
+    public void AMisfittingSignatureShapesNoRequirement(string argument, string required, string note)
     {
         var c = MinimalEmissionTest.Analyze($"func h{argument}\nfunc f<T, F>(g: F) -> T\n    F is Callable<{required}>\n    return $abort(\"no\")\nlet r = f(h)");
         c.Binding.ReportDiagnostics();
         var error = Assert.Single(TestDiagnostics.Of(c));
         Assert.Equal("NoApplicableOverload_Kd", error.Code);
-        Assert.Contains("the candidate requires " + required + " from", error.Note, StringComparison.Ordinal);
+        Assert.Contains(note, error.Note, StringComparison.Ordinal);
     }
 
     [Theory]

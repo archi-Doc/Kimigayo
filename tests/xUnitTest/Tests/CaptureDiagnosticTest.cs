@@ -23,6 +23,8 @@ public class CaptureDiagnosticTest
 
     private const string Count = "let start = 0\nvar count = func [var start] () -> i32\n    start += 1\n    return start\n";
 
+    private const string Refuted = "run requires F is Callable<() -> i32>; this condition is refuted for closure () -> string";
+
     private const string Text = "let start = 0\nvar text = func [var start] () -> string\n    start += 1\n    return \"a\"\n";
 
     private const string Main = "\npublic func main() => ()";
@@ -393,13 +395,15 @@ public class CaptureDiagnosticTest
     }
 
     // The receivers are named only for a candidate that applies once the closure's receiver is permitted. A candidate that fails for
-    // another reason keeps its own label: a missing argument, an argument of another Type, or a call signature, whose Note stays the
-    // signature's (the receiver Note displaced it). A common Function parameter has no Callable Constraint (its conversion condition is
-    // SPEC 7.7.4), so no Callable receiver is claimed for it (it named one).
+    // another reason keeps its own label: a missing argument, an argument of another Type, or a Callable Constraint its call signature
+    // refutes, whose Note stays the Constraint's (the receiver Note displaced it). S `() -> i32` holds no slot, so the signature is no
+    // evidence (SPEC 10.8; PLAN G2824: the step-3 misfit's "callable signature is () -> string" labels and Note before), and the
+    // candidate missing `n` is refused before its Constraints. A common Function parameter has no Callable Constraint (its conversion
+    // condition is SPEC 7.7.4), so no Callable receiver is claimed for it (it named one).
     [Theory]
     [InlineData(Run + "func run<F>(f: ref/F, n: i32) -> i32\n    F is Callable<() -> i32>\n    return f() + n\n" + Count + "Console.writeLine(\"\\(run(count@ref))\")", "run(count@ref)", new[] { "run: closure requires uniq; Callable requires ref", "run" }, "run: closure requires uniq; Callable requires ref. The closure argument of f needs an Exclusive call, and the Callable Constraint of F permits Shared calls only (SPEC 7.7.3, 8.10)")]
     [InlineData("func run<F>(f: ref/F, n: i32) -> i32\n    F is Callable<() -> i32>\n    return f() + n\n" + Count + "Console.writeLine(\"\\(run(count@ref, true))\")", "run(count@ref, true)", new[] { "run" }, null)]
-    [InlineData(Run + "func run<F>(f: ref/F, n: i32) -> i32\n    F is Callable<() -> i32>\n    return f() + n\n" + Text + "Console.writeLine(\"\\(run(text@ref))\")", "run(text@ref)", new[] { "run: callable signature is () -> string; requires () -> i32", "run: callable signature is () -> string; requires () -> i32" }, "The argument's known call signature is () -> string; the candidate requires () -> i32 from the supplied Type evidence")]
+    [InlineData(Run + "func run<F>(f: ref/F, n: i32) -> i32\n    F is Callable<() -> i32>\n    return f() + n\n" + Text + "Console.writeLine(\"\\(run(text@ref))\")", "run(text@ref)", new[] { Refuted, "run", Refuted }, Refuted)]
     public void AClosureReceiverIsNamedOnlyWhereItIsTheFailure(string source, string text, string[] labels, string? note)
     {
         var output = DiagnosticCorpus.Check(source);
