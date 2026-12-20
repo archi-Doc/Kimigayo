@@ -604,13 +604,14 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // The region read through a Closure, where an accepted program returned `n` during r with nothing between them: the call's value (np), a limit
     // whose own region is the every-case bound (w-chain), no every-case bound (r-none: the region has no candidate where s is owner, so the
     // Closure has no premise; where s is ref its candidate m is a choice at `d(n)`, n outlives (m and r), a record of its own: SPEC 15.6.5,
-    // O-728 (A), 23.1.2), the same named by the input's well-formedness in a `let` (cn-app2-i) and a `var` (cn-var2-i: the located limit)
+    // O-728 (A), 23.1.2), the same named by the input's well-formedness in a `let` (cn-app2-i) and a `var` (cn-var2-i: the located limit);
+    // in both the call puts a varying s at p0's split-reading slot, the located limit of its own (PLAN G2158; counted, DECISIONS Q13)
     [InlineData(G5 + CallR + "    origin p outlives r\n    let t = g5<s/i32>(.Some(p), z@move)\n" + ReadT, "UnprovenOriginRelation_Kd@n)")]
     [InlineData(G5 + CallR + "    origin p outlives r\n    origin n outlives p\n    let t = g5<s/i32>(.Some(p), z@move)\n" + ReadT, "")]
     [InlineData("func p1<s1/U1>(a: s1/U1 during q) -> ref/i32 during q\n    s1 is owner or ref\n    return $abort(\"no\")\n" + G5 + "func k<s/T, u/V>(z: s/i32 during m, y: u/i32 during o, n: ref/i32, r: ref/i32) -> ref/i32 during r\n    s is owner or ref\n    u is owner or ref\n    origin m outlives r\n    origin o outlives r\n    let a = p1<u/i32>(y@move)\n    let t = g5<s/i32>(.Some(a), z@move)\n" + ReadT, "UnprovenOriginRelation_Kd@n)")]
     [InlineData(G5 + CallR + "    let t = g5<s/i32>(.None, z@move)\n" + ReadT, "UnprovenOriginRelation_Kd@w|UnprovenOriginRelation_Kd@n)")]
-    [InlineData(G5C + "    let t = p0<s/(ref/i32 during i)>(.None, z@move)\n    let g = func [t@move] (w: ref/i32 during (t.s and r)) -> ref/i32 during r => w\n    return g(v)\n", "UnprovenOriginRelation_Kd@w")]
-    [InlineData(G5C + "    var t: C{x} = p0<s/(ref/i32 during i)>(.None, z@move)\n    let g = func [t@move] (w: ref/i32 during (x.s and r)) -> ref/i32 during r => w\n    return g(v)\n", "Unsupported_Kd@w")]
+    [InlineData(G5C + "    let t = p0<s/(ref/i32 during i)>(.None, z@move)\n    let g = func [t@move] (w: ref/i32 during (t.s and r)) -> ref/i32 during r => w\n    return g(v)\n", "Unsupported_Kd@p0<s/(ref/i32 during|UnprovenOriginRelation_Kd@w")]
+    [InlineData(G5C + "    var t: C{x} = p0<s/(ref/i32 during i)>(.None, z@move)\n    let g = func [t@move] (w: ref/i32 during (x.s and r)) -> ref/i32 during r => w\n    return g(v)\n", "Unsupported_Kd@p0<s/(ref/i32 during|Unsupported_Kd@w")]
     // f4-vr5f-i, f4-vr5f-v: a value call; r-late2-i: two waiting arguments
     [InlineData(G5 + CallG5 + "    origin n outlives m\n    let g = g5<s/i32>\n    let t = g(.Some(p), z@move)\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
     [InlineData(G5 + CallG5 + "    origin n outlives p\n    let g = g5<s/i32>\n    let t = g(.Some(p), z@move)\n" + NeedsT, "")]
@@ -1475,11 +1476,12 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
 
     // SPEC 8.1.2, 8.15.2, 15.6.1 (PLAN G2130): the same layer in a Closure body under its enclosing binder's case (a record in s's ref case);
     // an annotated original at an Evidence position keeps its argument's Origin (no record); an owner binding forms no layer (no record).
+    // gz2's call also puts a varying s at gz2's split-reading slot: the located limit of its own (PLAN G2158; counted, DECISIONS Q13).
     [Theory]
     [InlineData(
         "func gz2<s2/U>(x: ref/i32 during q, d: s2/U, y: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
         "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during o), oo: ref/i32 during o) -> i32\n    s is owner or ref\n    let c = func [p, d] () -> ref/i32 during e => gz2(p, d, .None)\n    return 0\n",
-        "UnprovenOriginRelation_Kd@gz2(p, d, .None)")]
+        "UnprovenOriginRelation_Kd@gz2(p, d, .None)|Unsupported_Kd@gz2(p, d, .None)")]
     [InlineData(
         AnnBox + "func ge<s2/U>(x: ref/i32 during q, y: s2/U during q) -> ref/i32 during q\n    s2 is ref\n    return x\n" +
         "func k(p: ref/i32 during e, o: ref/i32, b: ref/(Bx during o) during e) -> ref/i32 during e\n    let t = ge<ref/(Bx during o) during o>(p, b)\n    return t\n",
