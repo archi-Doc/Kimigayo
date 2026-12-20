@@ -960,10 +960,12 @@ public sealed partial class Binding
             AddClause(declaration.Relations[i]);
         }
 
+        Koto? read = null; // The slots of one Type use follow each other, and its clauses are the same for each.
         foreach (var pending in slots)
         {
-            if (Own(pending) is { } type)
+            if (!ReferenceEquals(pending.Use, read) && Own(pending) is { } type)
             {
+                read = pending.Use;
                 var cursor = ClausesOf(type);
                 while (this.NextClause(type, ref cursor, pending.Use, out var clause))
                 {
@@ -973,6 +975,11 @@ public sealed partial class Binding
                     }
                 }
             }
+        }
+
+        if (declaration.IsLocal)
+        {
+            this.CloseEqualities(this.staticClauses, start, declaration.Equal);
         }
 
         CloseStatics(this.statics, this.staticClauses, start);
@@ -1010,7 +1017,7 @@ public sealed partial class Binding
                 StaticEnd(end.Operands[i]);
             }
 
-            var read = end.Binder is { } binder ? this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.None) : end;
+            var read = end.Binder is { } binder && !ReferenceEquals(this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.None), end) ? this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.All) : end;
             if (!ReferenceEquals(read, end))
             {
                 this.staticClauses.Add((end, read, null));

@@ -46,6 +46,11 @@ public partial class OriginProofScalingTest
             // A published `let` (15.4.4; labels.md): x1's declaration fixes x.r at its one lower bound a in each case, and k's later bound
             // where s is ref (`a outlives b`) does not reopen it.
             { "let-pub-v", "x1", "Input0", "Input0" },
+            // A call's region, the call-fixed column's row (rs-6g/build-prep/labels.md §2; R7-M369, rs-6g ruling (i)): g5's call region has
+            // the source p (Input0) in every case and lv where s is ref, lv read in turn as m (Parameter0). Over the owner case's up-set lv is
+            // not proven to outlive p where it appears, so the region is no Origin of its sources there and its Value is the region itself
+            // (its k-read, p, before G2175's rule reached the column); the ref case alone is their meet.
+            { "cnf-v", "call", "call", "(Parameter0 and Input0)" },
         };
 
         // SPEC 15.6.5, 15.3.6 (the owner's O-730 (A); labels: rs-3/impl-c4/labels.md): the floor of the region of the local `region` in the
@@ -64,7 +69,7 @@ public partial class OriginProofScalingTest
         // §2 (bits by number, `.`-joined, s = 0): a row that may read its lower bounds, its request's bits (x1's x.r: k's Condition s; h's
         // x.s: k under s); a row reading its upper bounds, its run's Split and bound Conditions (m: the ring's Split s; b: also t, the
         // Condition of the bound x of k.s, a fellow its floor keeps as itself, rs-6b/c1b/labels.md); a published `let` value, none (x1's x.r,
-        // fixed at a); a call's region, read by its sources, their Conditions (cr-src-v's call of g6, its open region named by kind and slot,
+        // fixed at a); a call's region, read by its sources, their Conditions (cr-src-v's call of g6, its region labelled `call` (Label),
         // which t's `let` row publishes: v's bound u2 under s; artifacts/units/g2191/impl/twins/labels.md); a raw anchor, which no reader keyed by Binders reads by its sources (PLAN G2191;
         // DECISIONS R7-M359 as amended), none (la-v's `(*p)@ref`); a meet, read as its operands, and a Borrow's Origin, read as itself, none
         // (lr-inv-v's `(k.s and y)`; adapt-poke-v's `slot@objuniq/Base`, golden/adaptations' poke; M's rs-6b ruling 7); a row that may read
@@ -77,13 +82,27 @@ public partial class OriginProofScalingTest
             { "cf-none-v", "h", "0" },
             { "mid-ring-v", "m", "0" },
             { "p2a-none-t-i", "b", "0.1" },
-            { "cr-src-v", "Inference-1073741824", "0" },
+            { "cr-src-v", "call", "0" },
             { "la-v", "Anchor0", string.Empty },
             { "la-v", "h", "0" },
             { "pv-v", "h", "0" },
             { "lr-inv-v", "(Input3 and kk)", string.Empty },
             { "adapt-poke-v", "slot@", string.Empty },
             { "let-pub-v", "x1", string.Empty },
+            // D-1's pair (rs-6g/build-prep/labels.md §1): la-v with a second binder t and the anchor's third source u3 under t. A raw anchor
+            // is no row read by its sources (SourcesAreValue; rs-7 ruling 44.3, DECISIONS R7-M376), so its Binders are none, as
+            // la-v's; h's name s and t, under which the body orders the anchor (as la-v's h).
+            { "la2-v", "Anchor0", string.Empty },
+            { "la2-v", "h", "0.1" },
+            // C-a (rs-6g ruling 03:0x item 4): a row of the call-fixed column with no published value is read by a floor proof where a source has a
+            // Condition. ca-two-v's call region has the source p in every case and lv where s is ref, read in turn as m, and the premise
+            // `m outlives p` at its use holds where t is ref alone, so its value over the owner case's up-set needs both binders. ca-pre-v's has one
+            // source v, in every case, through the `var` local c, whose bounds its body still gives, so its call publishes no value (DECISIONS
+            // R7-M395) and no floor is proven: none, though hv's `v outlives w` holds where s is ref only. ca-pub-v passes v itself: the call
+            // publishes its value v, whose entry has no Condition.
+            { "ca-two-v", "call", "0.1" },
+            { "ca-pre-v", "call", string.Empty },
+            { "ca-pub-v", "call", string.Empty },
         };
 
         // The programs of Programs and of Values, and RS-6a c3-1c's twins whose ends read a region of the body in turn (Named: lr-inv-v's x.s
@@ -94,7 +113,7 @@ public partial class OriginProofScalingTest
         public static TheoryData<string> AllPrograms => new()
         {
             "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v", "lower-partner-v", "let-pub-v",
-            "p2a-none-t-i", "lr-inv-v", "lr-up-v", "lr-leak2-i", "la-v", "pv-v", "ta5-i", "cr-src-v",
+            "p2a-none-t-i", "lr-inv-v", "lr-up-v", "lr-leak2-i", "la-v", "pv-v", "ta5-i", "cr-src-v", "cnf-v", "la2-v", "ca-two-v", "ca-pre-v", "ca-pub-v",
         };
 
         [Theory]
@@ -308,11 +327,12 @@ public partial class OriginProofScalingTest
             _ => Named(program),
         };
 
-        // An Origin by the local whose Type holds it or the parameter it is, a Borrow's by the local it borrows and `@`, a meet by its
-        // operands, `-` for none.
+        // An Origin by the local whose Type holds it or the parameter it is, a Borrow's by the local it borrows and `@`, a call's region as
+        // `call`, a meet by its operands, `-` for none.
         private static string Label(BoundOrigin? origin) => origin switch
         {
             null => "-",
+            { Binder: InvocationKoto } => "call",
             { Kind: OriginKind.Intersection } => $"({string.Join(" and ", origin.Operands.Select(Label))})",
             { Kind: OriginKind.Projection, Binder: VariableKoto { NameKoto: var borrowed } } => $"{borrowed}@",
             { Binder: VariableKoto { NameKoto: var name } } => name.ToString()!,
@@ -324,7 +344,9 @@ public partial class OriginProofScalingTest
         private static string AnyOf(params string[] origins) => string.Join(" or ", origins.Select(static x => $"Contravariant [{x}]"));
 
         // The named kinds' programs (artifacts/units: rs-3/coverage-c2c3/p/mid-ring-v and cf-none-v, rs-f5/q14-pos-v, rs-3/impl-c3/labels.md's
-        // two, rs-6b/c1b/p/lr-inv-v and lr-up-v, rs-6b/q13-c2a/p/m5x2-v, g2191/impl/twins' cr-src-v), each valid, rs-6b/rv4/p/m5x11-i, and rs-6b/c1b/labels.md's p2a-none-t-i and rs-6a/c3/p/lr-leak2-i, rejected (Read).
+        // two, rs-6b/c1b/p/lr-inv-v and lr-up-v, rs-6b/q13-c2a/p/m5x2-v, g2191/impl/twins' cr-src-v, rs-6g/build-prep/p/cnf-v,
+        // rs-6g/impl/p595's two), each valid, rs-6b/rv4/p/m5x11-i, and rs-6b/c1b/labels.md's p2a-none-t-i and rs-6a/c3/p/lr-leak2-i, rejected (Read), and
+        // rs-6g/build-prep/p/la2-v, valid.
         private static string Named(string program)
         {
             const string d = "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\n";
@@ -382,6 +404,23 @@ public partial class OriginProofScalingTest
                     "    let e = func [d@move] (vv: ref/i32 during y) -> ref/i32 during w => d(vv)\n" +
                     "    let r = e(y)\n" +
                     "    return 0\n",
+                "cnf-v" => "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+                    "func k<s/T>(p: ref/i32, z: s/i32 during m, x0: s/T during static, t0: ref/i32) -> i32\n    s is owner or ref\n    origin p outlives t0\n" +
+                    "    origin m outlives t0\n    let f = func [p, z@move] (x2: s/T during static)\n        var lv: s/i32 = z@move\n" +
+                    "        let t = g5<s/i32>(.Some(p), lv@move)\n        return t\n    let g = f@move(x0@move)\n    let h: ref/i32 during t0 = g\n    return 0\n",
+                "ca-two-v" => "func g5<s2/U>(x: Option<ref/i32 during q>, y: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+                    "func k<s/T, t/V>(p: ref/i32, z: s/i32 during m, hm: Option<t/(ref/i32 during m) during p>) -> i32\n    s is owner or ref\n    t is owner or ref\n" +
+                    "    var lv: s/i32 = z@move\n    let r = g5<s/i32>(.Some(p), lv@move)\n    return 0\n",
+                "ca-pre-v" or "ca-pub-v" => "func g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return $abort(\"no\")\n" +
+                    "func f<s/T>(v: ref/i32, w: ref/i32, hv: Option<s/(ref/i32 during v) during w>) -> i32\n    s is owner or ref\n" +
+                    (program == "ca-pub-v" ? "    let t = g6(.Some(v))\n" : "    var c = v\n    let t = g6(.Some(c))\n") + "    return 0\n",
+                "la2-v" => "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+                    "func f<s/T, t/U>(w: ref/i32, y: ref/i32, u1: ref/i32, u2: ref/i32, u3: ref/i32, p: raw/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n" +
+                    "    origin u1 outlives y\n    origin y outlives w\n    origin w outlives u2\n    origin w outlives u3\n    var h: Option<C{x}> = .None\n" +
+                    "    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    unsafe\n        let u = (*p)@ref\n" +
+                    "        let b0: Option<ref/(ref/i32 during u1) during u> = .None\n        let b1: Option<s/(ref/i32 during u2) during u> = .None\n" +
+                    "        let b2: Option<t/(ref/i32 during u3) during u> = .None\n        let e1: Option<ref/(ref/i32 during x.s) during (u and y)> = .None\n" +
+                    "        let d = func [h@move] (z: ref/i32 during x.s) -> ref/i32 during w => z\n    return 0\n",
                 "cr-src-v" => "func g6(x: Option<ref/i32 during q>) -> ref/i32 during q\n    return match x@move\n        .Some(let vv) => vv\n" +
                     "        .None => $abort(\"no\")\nfunc f<s/T>(w: ref/i32, u2: ref/i32) -> i32\n    s is owner or ref\n    var v = w\n" +
                     "    let b1: Option<s/(ref/i32 during u2) during v> = .None\n    let t = g6(.Some(v))\n    return 0\n",
