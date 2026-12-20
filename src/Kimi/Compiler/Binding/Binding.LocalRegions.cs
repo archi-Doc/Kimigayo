@@ -1369,14 +1369,19 @@ public sealed partial class Binding
     // what it is, whether anything comes in there or not. One that reads its lower bounds in the case (`borrows` with its entry's Condition) is its
     // candidate, as a bound that is another variable is that variable, "whose own candidate is read in turn", and each bound above it is checked against
     // that where it is recorded; but not one whose candidate stands (StandsIn), as what stands above that never enters the region. A `let` region with a
-    // candidate is that candidate (15.6.5), a raw anchor is an end beside what leads to it, and a pending slot is none, as the chain read has them.
-    // A region with no source of its own, no value and no recorded bound, is an end too, itself, beside what an argument brings there: 15.8.2 publishes a
-    // region that has no source, "alone or as an operand of a meet", as one per-call Origin, which ClosureResults' AdmissibleSources gives a region of the
-    // body still named (round 3: the walk dropped it, so a meet at a covariant position lost it while every other position kept it); a walk that meets
-    // such a region keeps it where its own reading names it (OwnEnd).
-    // No candidate is due above a raw anchor, wherever the walk starts: a shared raw Borrow "gives the published Origin no bound and is not judged against
-    // it" (15.8.2) and a later bound on it "constrains it but takes no part in its candidate" (15.6.5), so what stands above an anchor is the anchor's own
-    // walk, the bounds that lead there as recorded (round 3: the walk that meets it on the way reads it so too), until PLAN G2168 ends the walk at the anchor.
+    // candidate is that candidate (15.6.5), and a pending slot is none, as the chain read has them. A raw anchor the body formed is no end: a shared raw
+    // Borrow "gives the published Origin no bound and is not judged against it" (15.8.2), so what leads to it stands in its place, and no reader of the
+    // walk (PublishedEnd, StandingRead, AnchorSources, FittedSource through the resolved Type) meets it there, so none walks it again (round 3: the
+    // anchors that the walk kept were each walked again by AnchorSources, n^2/2 steps for a chain of n anchors).
+    // A region whose own reading reaches nothing is its own end, itself, its per-call Origin, beside what an argument brings there (read after that
+    // decision, never as its source): 15.8.2 publishes a region that has no source, "alone or as an operand of a meet", as one per-call Origin, which
+    // ClosureResults' AdmissibleSources gives a region of the body still named; a walk that meets such a region keeps it where its own reading names it
+    // (OwnEnd), and an anchor's walk reads it so too, as it reads every region on its way by its own reading.
+    // What stands above a raw anchor is, wherever the walk starts, the anchor's own walk: the bounds that lead there as recorded, no candidate due on
+    // the way. That is dev's AnchorSources reading ("the meet of the sources that the body's relations put above it"), one reading of an anchor for
+    // every walk that meets it, interim until PLAN G2168 ends the walk at the anchor; 15.6.5 ("constrains it but takes no part in its candidate")
+    // gives the anchor itself no candidate and says nothing of a region above it. An anchor is never met while its own walk is open: an anchor's walk
+    // reads its way in place and starts no other walk, and ArgumentOrigin starts none.
     // Beside either stands what a region publishes where the Closure takes an argument (ArgumentOrigin): an argument that outlives that comes out below
     // it, and no bound of the body says so. `from` is the region with the Condition it is reached under. Each region is read once per root, `borrows` and
     // joined Condition (sourcesAbove): a walk that does not start at a raw anchor takes the reading of each region on its way whole, as that region's own
@@ -1420,7 +1425,7 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        if (from.Origin.Kind != OriginKind.Anchor && entry.Origin.Kind is OriginKind.Inference or OriginKind.Anchor && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open.Count < 0))
+                        if (from.Origin.Kind != OriginKind.Anchor && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open.Count < 0))
                         {
                             this.SourcesAbove(entry, borrows, body, into); // its Conditions joined, its ends read
                             into[i] = entry.Origin.Kind == OriginKind.Inference && !this.OwnEnd(entry, borrows) ? default : entry;
@@ -1474,7 +1479,7 @@ public sealed partial class Binding
 
                 // A region whose own reading reaches nothing is its own end, its per-call Origin (15.8.2; 15.3.6: "where there is none, the region
                 // itself, which then counts as reached"); then what an argument brings there.
-                if (from.Origin.Kind == OriginKind.Inference && !Reaches(into, start + 1))
+                if (from.Origin.Kind == OriginKind.Inference && !Reaches(into, start + 1, body))
                 {
                     into[start] = from;
                 }
@@ -1488,7 +1493,7 @@ public sealed partial class Binding
             var kept = start; // its own range alone, as reads of `into` nest
             for (var i = start; i < into.Count; i++)
             {
-                if (into[i].Origin is { } origin && (origin.Kind != OriginKind.Inference || IsLocalRegion(origin)))
+                if (Ends(into[i], body))
                 {
                     into[kept++] = into[i];
                 }
@@ -1503,12 +1508,12 @@ public sealed partial class Binding
             this.ReturnRegionScratch(scratch);
         }
 
-        // Whether an entry of `entries` from `at` is an end the walk keeps (the final filter's test).
-        static bool Reaches(List<RegionEntry> entries, int at)
+        // Whether an entry of `entries` from `at` is an end the walk keeps.
+        static bool Reaches(List<RegionEntry> entries, int at, ExecutableBody body)
         {
             for (var k = at; k < entries.Count; k++)
             {
-                if (entries[k].Origin is { } origin && (origin.Kind != OriginKind.Inference || IsLocalRegion(origin)))
+                if (Ends(entries[k], body))
                 {
                     return true;
                 }
@@ -1516,6 +1521,10 @@ public sealed partial class Binding
 
             return false;
         }
+
+        // An entry the walk keeps as an end: any Origin but a variable that is no local region and a raw anchor the body formed.
+        static bool Ends(RegionEntry entry, ExecutableBody body)
+            => entry.Origin is { } origin && (origin.Kind != OriginKind.Inference || IsLocalRegion(origin)) && !(origin.Kind == OriginKind.Anchor && FormedIn(origin, body));
     }
 
     // Whether the reading of `entry`'s region (SourcesAbove, read already for the running root) names the region itself: it has no source of its own.
