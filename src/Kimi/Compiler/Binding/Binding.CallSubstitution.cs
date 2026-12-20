@@ -135,6 +135,10 @@ public sealed partial class Binding
             init => this.declaring = value?.Symbol is null ? null : value;
         }
 
+        // SPEC 8.6.4: the conforming Type that a requirement's declared Types write as Self, mapped in the same one pass, never substituted
+        // again; null for every other substitution (no builder sets it yet: PLAN G2798).
+        internal BoundType? Self { get; init; }
+
         // Whether the slot owner's column binds the slot.
         internal bool OwnsSlot(int slot) => (uint)slot < (uint)this.Types.Length;
 

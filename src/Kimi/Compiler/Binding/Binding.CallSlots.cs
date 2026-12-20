@@ -68,6 +68,9 @@ public sealed partial class Binding
             ? function.GenericArguments.Count + ((DeclaringContainer(function) is { } declaring ? HirTables.Symbol(declaring) : null)?.Schema?.GenericSlots.Count ?? 0)
             : HirTables.Symbol(CallSlotOwner(binder))!.Schema!.GenericSlots.Count;
 
+    // The width of a solve's frame, which every frame rent and clear reads: its slots (CallSlotCount). A slot set indexes the slots alone.
+    private static int FrameWidth(Koto binder) => CallSlotCount(binder);
+
     // selfcall F1, SPEC 9.7.1 (a frame fact only): a slot's index in a solve's frame: the slot owner's own (ContainerSlot), else a method's
     // or a requirement's container slot after its own slots; -1 for none. Every substitution reads a container slot from its declaring
     // occurrence instead (CallSubstitution.Slot).
@@ -228,8 +231,8 @@ public sealed partial class Binding
         var explicitLengths = solution.ExplicitLengths;
         var slots = solution.Frame;
         var count = CallSlotCount(function);
-        slots.ClearTypes(count);
-        slots.ClearLengths(count);
+        slots.ClearTypes(FrameWidth(function));
+        slots.ClearLengths(FrameWidth(function));
         if (function.IsConstructor)
         {
             return declaringType is null ? new(CallSlotOwner(function), default, default)
