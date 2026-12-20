@@ -59,6 +59,50 @@ public sealed partial class Binding
             FixedConstruction = true,
         };
 
+    // SPEC 15.3.6, 15.6.4 steps 1, 3 (J2, DECISIONS BU-223; PLAN G2808 piece 3): the one step list of a call's Origin solve, after its
+    // inputs' premises (CollectPositionPremises): the binder's declared relations, then the callee's result premises (AddResultBounds),
+    // then J2's opening of the Origin parameters (SlotSolution.OpenWaited), which reads every bound before it, then the solve, whose values
+    // replace the slot variables (G1128 R1.3 (e)). Its caller: a candidate's late solve (SolveLate), which opens the Type slots' half
+    // after it (OpenWaitedSlots). The call's judgment then records the openings (RecordOpenings) and fixes the call's regions after its
+    // last relation (FixCallRegions). False when the candidate is inapplicable.
+    private bool SolveCallOrigins(ref SlotSolution solution)
+    {
+        var function = solution.Function;
+        BoundType? frame = null;
+        if (solution.OriginInference is { } collected)
+        {
+            this.CollectDeclaredRelations(collected, solution.DeclaringType); // Before the opening, as the result premises' after them (AddResultBounds).
+            if (CarriesResultPremises(function))
+            {
+                frame = solution.FrameType(HirTables.Symbol(function)!.Type!);
+                this.AddResultBounds(function, collected, solution.DeclaringType, solution.Pairs, frame);
+            }
+        }
+
+        solution.OpenWaited(); // J2: the Origin parameters' half, after every premise of the solve, before the solve.
+        // G1128 R1.3 (e) 2: the slot variables' values, a span of the width measured at the slot step, for this solve only (the common
+        // path rents nothing).
+        var slotCount = solution.OriginInference?.SlotVariableCount ?? 0;
+        var slotValues = this.originScratch.Rent(slotCount);
+        try
+        {
+            var applicable = solution.OriginInference is not { } solved ||
+                this.SolveCallOriginInference(
+                    solved, solution.Origins, solution.Inputs, slotValues.AsSpan(0, slotCount), solution.DeclaringType, solution.Pairs, frame, select: true);
+            // G1128: the solve's values replace the slot variables; the root rows read them.
+            if (solution.RestoreSlotValues(slotValues.AsSpan(0, slotCount)))
+            {
+                solution.Contribute();
+            }
+
+            return applicable;
+        }
+        finally
+        {
+            this.originScratch.Return(slotValues, clearArray: true);
+        }
+    }
+
     // The SPEC 10.8 solve state of one candidate or one Case construction (DECISIONS BU-2): its Type, length and Origin slots and its
     // input Origins, with what substitution reads (scope, Self, declaring Type), its explicit Type arguments (their syntax and their
     // Types and lengths, bound once per call), whether a construction's inferred Type is checked fixed (ValidateFixedConstruction), the
