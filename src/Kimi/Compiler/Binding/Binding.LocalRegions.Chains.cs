@@ -198,7 +198,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.5, 8.15.2 (the owner's O-730 (A)): the candidate of `member`, a `var` region of `variable` that reads its lower bounds in
     // the case whose borrows are `borrows`, in the request over the case set `cases` (CL's (Fixed, Free), least case Fixed; RS-6b c2a): the
-    // cases k | s for each s within u, the set's Free bits RegionTable.Binders names (no other bit changes a case): every bit above k for an
+    // cases k | s for each s within u, the set's Free bits RegionTable.Binders names (RequestBinders: no other bit changes a case): every bit above k for an
     // up-set, none for a class whose F covers them. Value: the strongest end at k, where every case k | s has a candidate: its own strongest end, or, where
     // the variable reads its upper bounds there, their meet, proven to outlive it; each comparison reads both ends at its own case (RS-6a c3
     // R1 (a)). Value is an Origin the region outlives in every case of the request (PLAN G2175; SPEC 15.3.6, 15.6.5, 15.4.4): the end, or for an
@@ -213,7 +213,7 @@ public sealed partial class Binding
     {
         var (mask, borrows) = (this.EveryBorrow(member.Binder!), cases.Fixed);
         var k = borrows & mask;
-        var u = (cases.Free & mask).IsNone ? BorrowPattern.None : this.RegionBinders(member) & cases.Free;
+        var u = this.RequestBinders(member, cases.Free);
         var least = this.StrongestEnd(member, body, k);
         if (least.End is null)
         {
@@ -1112,13 +1112,12 @@ public sealed partial class Binding
     // SPEC 15.3.6 (PLAN G2267, W-612's OutlivesOpenMeets; rs-6g ruling 12-20 09:32): the entry of `operand`, a meet operand followed in the body,
     // over every case at or above the case whose borrows are `borrows` (RegionTable.At over that case's up-set); null where it has no one entry
     // over them, so the operand stays open in that case or a larger one. The one read of a meet's operand over an up-set (IsOpen, HasCandidate).
-    // Where no binder its row depends on lies above `borrows` (RegionBinders, as ChainCandidate's u), every case of the up-set has its value
-    // there, so it is that case's row (OperandAt): one solve per operand and case where the two reads agree.
+    // Where the up-set's other bits change no row of it (RequestBinders), the request is that case alone, its row OperandAt's: one solve per
+    // operand and case where the two reads agree.
     private BoundOrigin? OperandAbove(BoundOrigin operand, BorrowPattern borrows)
     {
-        var above = this.PairMask(operand).Less(borrows);
-        return above.IsNone || (this.RegionBinders(operand) & above).IsNone
-            ? this.OperandAt(operand, borrows) : this.Table.At(operand, CaseSet(borrows, BorrowPattern.None));
+        var cases = CaseSet(borrows, BorrowPattern.None);
+        return this.RequestBinders(operand, cases.Free).IsNone ? this.OperandAt(operand, borrows) : this.Table.At(operand, cases);
     }
 
     // SPEC 15.6.5 ("as one Origin, the regions it names read in turn"): `origin`, a meet that `region` outlives, with each operand followed in the
