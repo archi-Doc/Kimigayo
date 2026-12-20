@@ -1217,7 +1217,10 @@ public sealed partial class Binding
             }
 
             var r3 = this.EveryEntry(CollectionsMarshal.AsSpan(entries)[start..]);
-            TraceR3($"RPE {TO(region)} borrows={borrows} -> {TO(r3)}");
+            if (TraceR3On)
+            {
+                TraceR3($"RPE {TO(region)} borrows={borrows} -> {TO(r3)}");
+            }
             return (r3, false);
         }
         finally
@@ -1484,7 +1487,10 @@ public sealed partial class Binding
                     {
                         var sb = new System.Text.StringBuilder();
                         for (var t = at; t < into.Count; t++) { sb.Append(TO(into[t].Origin)).Append("; "); }
-                        TraceR3($"  SA[{TO(from.Origin)}] at {TO(entry.Origin)} adds [{sb}]");
+                        if (TraceR3On)
+                        {
+                            TraceR3($"  SA[{TO(from.Origin)}] at {TO(entry.Origin)} adds [{sb}]");
+                        }
                     }
 
                     for (var k = at; k < into.Count; k++)
@@ -1510,7 +1516,10 @@ public sealed partial class Binding
             {
                 var sb = new System.Text.StringBuilder();
                 for (var t = start; t < into.Count; t++) { sb.Append(TO(into[t].Origin)).Append('/').Append(into[t].Condition).Append("; "); }
-                TraceR3($"SA from={TO(from.Origin)} cond={from.Condition} borrows={borrows} -> [{sb}]");
+                if (TraceR3On)
+                {
+                    TraceR3($"SA from={TO(from.Origin)} cond={from.Condition} borrows={borrows} -> [{sb}]");
+                }
             }
         }
         finally
@@ -1533,7 +1542,10 @@ public sealed partial class Binding
         {
             this.SourcesAbove(new(region, BorrowPattern.None), borrows, body, entries);
             var r3 = this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], borrows) is { } meet && !this.EachStands(meet, body) ? meet : null;
-            TraceR3($"SIC {TO(region)} borrows={borrows} -> {TO(r3)}");
+            if (TraceR3On)
+            {
+                TraceR3($"SIC {TO(region)} borrows={borrows} -> {TO(r3)}");
+            }
             return r3;
         }
         finally

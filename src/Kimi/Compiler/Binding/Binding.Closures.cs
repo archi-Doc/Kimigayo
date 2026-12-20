@@ -797,11 +797,20 @@ public sealed partial class Binding
         var closureBody = new ExecutableBody(symbol);
         if (publishes)
         {
-            TraceR3($"PUB {function.Name} raw {TT(symbol.Type)}");
+            if (TraceR3On)
+            {
+                TraceR3($"PUB {function.Name} raw {TT(symbol.Type)}");
+            }
             var r3resolved = this.ResolveLocalResultOrigins(symbol.Type!, closureBody);
-            TraceR3($"PUB {function.Name} resolved {TT(r3resolved)}");
+            if (TraceR3On)
+            {
+                TraceR3($"PUB {function.Name} resolved {TT(r3resolved)}");
+            }
             symbol.Type = this.PublishedResult(function, closureBody, r3resolved);
-            TraceR3($"PUB {function.Name} published {TT(symbol.Type)}");
+            if (TraceR3On)
+            {
+                TraceR3($"PUB {function.Name} published {TT(symbol.Type)}");
+            }
         }
 
         // SPEC 23.1.2 (PLAN G1110, DECISIONS R5-M63 (1) as amended): a parameter or result slot that failed (the failed-slot fact) leaves the

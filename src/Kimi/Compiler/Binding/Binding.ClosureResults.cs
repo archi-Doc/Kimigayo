@@ -134,7 +134,10 @@ public sealed partial class Binding
     {
         var r3in = origin;
         origin = this.AnchorSources(this.ResolveReceiver(this.CompletedOrigin(origin)), body);
-        TraceR3($"ADM {TO(r3in)} anchorSources-> {TO(origin)}");
+        if (TraceR3On)
+        {
+            TraceR3($"ADM {TO(r3in)} anchorSources-> {TO(origin)}");
+        }
         BoundOrigin? kept = null;
         var omitted = false;
         var unbound = false;
