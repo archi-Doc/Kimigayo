@@ -501,9 +501,9 @@ public sealed partial class Binding
         foreach (var entry in column ? this.LocalRegionSources(origin) : region.Published)
         {
             binders |= entry.Condition;
-            if (column)
+            for (var k = 0; column && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
             {
-                into.AddRange(entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands : [entry.Origin]);
+                into.Add(entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[k] : entry.Origin); // each atom, no list of one
             }
         }
 
