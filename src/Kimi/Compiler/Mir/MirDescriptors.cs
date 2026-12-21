@@ -296,8 +296,13 @@ internal static class MirUses
     /// validator's Placed reports); none for a terminator but a Call.</summary>
     /// <param name="terminator">The terminator.</param>
     /// <returns>The number of its inputs.</returns>
-    internal static int Inputs(in MirTerminator terminator) => terminator.Kind != MirTerminatorKind.Call ? 0
-        : terminator.Places ? Math.Min(terminator.Count, 1) : terminator.Count + (terminator.Callee.Kind == MirCalleeKind.Value ? 1 : 0);
+    internal static int Inputs(in MirTerminator terminator) => terminator switch
+    {
+        { Kind: not MirTerminatorKind.Call } => 0,
+        { Places: true } => Math.Min(terminator.Count, 1),
+        { Callee.Kind: MirCalleeKind.Value } => terminator.Count + 1,
+        _ => terminator.Count,
+    };
 
     /// <summary>Gets an input of a Call: a Value callee's operand first, then its operands in order.</summary>
     /// <param name="body">The body.</param>
