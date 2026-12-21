@@ -1,0 +1,77 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Xunit;
+
+namespace XunitTest;
+
+// The row of a relation between two of a call's own regions (Binding.CallRelationRow; PLAN G2090; SPEC 15.3.6, 15.6.4 step 3, 10.8.1).
+public partial class CallOriginRelationTest
+{
+    // One contract, `a outlives b`, by each way a call states it: the callee's clause, a clause or a borrow layer of its result Type, an Enum's.
+    private const string OwnRegions =
+        "struct D1 {a, b}\n    Self is Copy\n    origin a outlives b\n    public let p: Option<ref/i32 during a>\n    public let q: ref/i32 during b\n" +
+        "    public init(p: Option<ref/i32 during a>, q: ref/i32 during b)\n        self.p = p\n        self.q = q\n" +
+        "struct P1 {a, b}\n    Self is Copy\n    public let p: Option<ref/i32 during a>\n    public let q: ref/i32 during b\n" +
+        "    public init(p: Option<ref/i32 during a>, q: ref/i32 during b)\n        self.p = p\n        self.q = q\n" +
+        "enum E1 {a, b}\n    Self is Copy\n    origin a outlives b\n    Two(Option<ref/i32 during a>, ref/i32 during b)\n    Wait(Option<ref/i32 during a>, Option<ref/i32 during b>)\n    Nil\n" +
+        "struct M0\n    Self is Copy\n    public init() => ()\n    public func pub(self: ref/Self, p: Option<ref/i32 during a1>, q: ref/i32 during b1) -> D1{x}\n" +
+        "        origin x.a == a1\n        origin x.b == b1\n        return D1.init(p: p, q: q)\n" +
+        "func wr(p: Option<ref/i32 during a1>, q: ref/i32 during b1) -> P1{z}\n    origin a1 outlives b1\n    origin z.a == a1\n    origin z.b == b1\n    return P1.init(p: p, q: q)\n" +
+        "func pub(p: Option<ref/i32 during a1>, q: ref/i32 during b1) -> D1{x}\n    origin x.a == a1\n    origin x.b == b1\n    return D1.init(p: p, q: q)\n" +
+        "func lay(p: Option<ref/i32 during a>, q: ref/i32 during b) -> (Option<ref/(Option<ref/i32 during a>) during b>, ref/i32 during b)\n    return (.None, q)\n" +
+        "func mk(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>) -> Option<ref/i32 during b>\n    origin a outlives b\n    return q\n" +
+        "func mks(q: Option<ref/i32 during b>, p: Option<ref/i32 during a>) -> Option<ref/i32 during b>\n    origin a outlives b\n    return q\n";
+
+    // SPEC 15.3.6: a, whose own bound is the region of an earlier `let` without a candidate, takes no part in b's candidate, so b is y however
+    // the call states `a outlives b` and however its callee is spelled: -v reads t at y in a nested body, -st stores a Borrow of a local at b
+    // (Refuted: b is the fixed y); -i, where a is w, needs `w outlives y` where t is read (`at`: the arm that gives it). Each value or construction form is beside its call twin. A struct
+    // construction is PLAN G2090's open half. Labels: blind for written, published, value-written, value-published, waiting and case
+    // (`artifacts/units/m-blind-1222b`), the author's for the others.
+    [Theory]
+    [InlineData("written", "let t = wr(e, y)", "ref/i32", "t.q", "t.b")]
+    [InlineData("published", "let t = pub(e, y)", "ref/i32", "t.q", "t.b")]
+    [InlineData("layer", "let t = lay(e, y)", "ref/i32", "t.1", null)]
+    [InlineData("method", "let h = M0.init()\n    let t = h.pub(e, y)", "ref/i32", "t.q", "t.b")]
+    [InlineData("value-written", "let g = wr\n    let t = g(e, y)", "ref/i32", "t.q", "t.b")]
+    [InlineData("value-published", "let g = pub\n    let t = g(e, y)", "ref/i32", "t.q", "t.b")]
+    [InlineData("value-layer", "let g = lay\n    let t = g(e, y)", "ref/i32", "t.1", null)]
+    [InlineData("waiting", "let t = mk(e, .Some(y))", "Option<ref/i32>", "t", null)]
+    [InlineData("waiting-swapped", "let t = mks(.Some(y), e)", "Option<ref/i32>", "t", null)]
+    [InlineData("case", "let t = E1.Two(e, y)", "ref/i32", "match t\n        .Two(_, let q) => q\n        .Wait(_, _) => $abort(\"no\")\n        .Nil => $abort(\"no\")", "t.b", ".Two(_, let q) => q")]
+    [InlineData("case-waiting", "let t = E1.Wait(e, .Some(y))", "Option<ref/i32>", "match t\n        .Wait(_, let q) => q@follow@copy\n        .Two(_, _) => .None\n        .Nil => .None", "t.b", ".Wait(_, let q) => q@follow@copy")]
+    public void ACallsOwnRegionTakesNoPartHoweverTheCallStatesTheRelation(string form, string call, string type, string read, string? stored, string? at = null)
+    {
+        var result = type.Replace("ref/i32", "ref/i32 during y");
+        var use = $"\n    {call}\n    let k = func [t] () -> {result} => {read}\n    return k()\n{Main}";
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", $"{OwnRegions}func f(y: ref/i32) -> {result}\n    let e: Option<ref/i32> = .None{use}", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(
+            form + "-i", $"{OwnRegions}func f(y: ref/i32, w: ref/i32) -> {result}\n    let e: Option<ref/i32> = .Some(w){use}", "UnprovenOriginRelation_Kd: " + (at ?? $"let k = func [t] () -> {result} => {read}"));
+        if (stored is not null)
+        {
+            CompilationTestHelper.AssertRecordsAtLines(
+                form + "-st",
+                $"{OwnRegions}func f(y: ref/i32) -> i32\n    let e: Option<ref/i32> = .None\n    {call}\n    let w: i32 = 3\n    let m: ref/i32 during {stored} = w@ref\n    return m@follow\n{Main}",
+                $"UnsatisfiedOriginRelation_Kd: let m: ref/i32 during {stored} = w@ref");
+        }
+    }
+
+    // The same rule where one theory row cannot spell it (SPEC 15.3.6): a bound that is a raw Borrow's region in a generic caller (pair-raw), a
+    // region that only a later use bounds (later-bound), a waiting argument at a value call (value-waiting; its I twin records one more
+    // relation at the argument, as on dev), two borrow layers below one region (two-layers) and a Subject's Case (subject). waited-atom: a
+    // takes no part in z's candidate beside the published `s/U outlives z`, so z keeps e and the abstract Type's borrow; read at e alone it
+    // is dead storage (R7-M535's leak with one more relation of the call). Labels: blind for value-waiting and waited-atom
+    // (`artifacts/units/m-blind-1222b`), the author's for the others.
+    [Theory]
+    [InlineData("pair-raw-v", "func mkg<s2/U>(p: Option<ref/i32 during a>, q: ref/i32 during b, z: Option<s2/U during b>) -> ref/i32 during b\n    s2 is owner or ref\n    origin a outlives b\n    return q\nfunc f<s/T>(y: ref/i32, z: s/i32 during m, rp: raw/i32) -> ref/i32 during y\n    s is owner or ref\n    origin m outlives y\n    unsafe\n        let e0: Option<ref/i32> = .Some((*rp)@ref)\n        let e = e0\n        let t = mkg<s/i32>(e, y, .Some(z@move))\n        let k = func [t] () -> ref/i32 during y => t\n        return k()\n", "")]
+    [InlineData("pair-raw-i", "func mkg<s2/U>(p: Option<ref/i32 during a>, q: ref/i32 during b, z: Option<s2/U during b>) -> ref/i32 during b\n    s2 is owner or ref\n    origin a outlives b\n    return q\nfunc f<s/T>(y: ref/i32, z: s/i32 during m, rp: raw/i32) -> i32\n    s is owner or ref\n    origin m outlives y\n    unsafe\n        let e0: Option<ref/i32> = .Some((*rp)@ref)\n        let e = e0\n        let t = mkg<s/i32>(e, y, .Some(z@move))\n        let w: i32 = 3\n        let m: ref/i32 during t = w@ref\n        return m@follow\n", "UnsatisfiedOriginRelation_Kd: let m: ref/i32 during t = w@ref")]
+    [InlineData("later-bound-v", "struct N {n}\n    Self is Copy\n    public let v: Option<ref/i32 during n>\n    public init(v: Option<ref/i32 during n>)\n        self.v = v\nfunc mk(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>) -> Option<ref/i32 during b>\n    origin a outlives b\n    return q\nfunc f(y: ref/i32) -> Option<ref/i32 during y>\n    let e = N.init(.None)\n    let t = mk(e.v, .Some(y))\n    let m0: ref/i32 during e.n = y\n    let k = func [t] () -> Option<ref/i32 during y> => t\n    return k()\n", "")]
+    [InlineData("value-waiting-v", "func mk(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>) -> Option<ref/i32 during b>\n    origin a outlives b\n    return q\nfunc f(y: ref/i32) -> Option<ref/i32 during y>\n    let e: Option<ref/i32> = .None\n    let g = mk\n    let t = g(e, .Some(y))\n    let k = func [t] () -> Option<ref/i32 during y> => t\n    return k()\n", "")]
+    [InlineData("two-layers-v", "func mklay2(p: Option<ref/i32 during a>, q: ref/i32 during b, r: ref/i32 during c) -> (Option<ref/(Option<ref/i32 during a>) during b>, ref/i32 during b, Option<ref/(Option<ref/i32 during a>) during c>)\n    return (.None, q, .None)\nfunc f(y: ref/i32, z: ref/i32) -> ref/i32 during y\n    let e: Option<ref/i32> = .None\n    let t = mklay2(e, y, z)\n    let k = func [t] () -> ref/i32 during y => t.1\n    return k()\n", "")]
+    [InlineData("two-layers-i", "func mklay2(p: Option<ref/i32 during a>, q: ref/i32 during b, r: ref/i32 during c) -> (Option<ref/(Option<ref/i32 during a>) during b>, ref/i32 during b, Option<ref/(Option<ref/i32 during a>) during c>)\n    return (.None, q, .None)\nfunc f(y: ref/i32, z: ref/i32, w: ref/i32) -> ref/i32 during y\n    let e: Option<ref/i32> = .Some(w)\n    let t = mklay2(e, y, z)\n    let k = func [t] () -> ref/i32 during y => t.1\n    return k()\n", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t.1")]
+    [InlineData("subject-v", "enum E2 {a, b}\n    Self is Copy\n    origin a outlives b\n    Two(Option<ref/i32 during a>, Option<ref/i32 during b>)\n    Nil\nfunc f(y: ref/i32) -> Option<ref/i32 during y>\n    let e: Option<ref/i32> = .None\n    match E2.Two(e, .Some(y))\n        .Two(_, let q)\n            let k = func [q] () -> Option<ref/i32 during y> => q\n            return k()\n        .Nil => return .None\n", "")]
+    [InlineData("subject-i", "enum E2 {a, b}\n    Self is Copy\n    origin a outlives b\n    Two(Option<ref/i32 during a>, Option<ref/i32 during b>)\n    Nil\nfunc f(y: ref/i32) -> i32\n    let e: Option<ref/i32> = .None\n    match E2.Two(e, .Some(y))\n        let d\n            let w: i32 = 3\n            let m: ref/i32 during d.b = w@ref\n            return m@follow\n", "UnsatisfiedOriginRelation_Kd: let m: ref/i32 during d.b = w@ref")]
+    [InlineData("waited-atom-i", "group P0\n    contract Lend\n        func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x\n    struct Vv {a}\n        Self is Lend\n        public let r: ref/i32 during a\n        public init(r: ref/i32 during a) => self.r = r\n        public func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x => self.r\n    contract Sr\n        associate Item\n        func low(x: Self.Item, w: Option<ref/Self.Item during k>) -> ref/i32 during k\n    struct Sp<s/U>\n        s is owner or ref\n        U is Lend\n        Self is Sr\n        associate Item is s/U\n        public func low(x: s/U, w: Option<ref/(s/U) during k>) -> ref/i32 during k => x.lend(.None)\n    struct Ph<T>\n        public init() => ()\n    func pick<T>(w: Ph<ref/(T.(Sr).Item) during z>, v: T.(Sr).Item, p: ref/i32 during z, q: Option<ref/i32 during z>, n: Option<ref/i32 during a>) -> ref/i32 during z\n        T is Sr\n        origin a outlives z\n        return T.low(v@move, .None)\n    func carry<s/U>(o: s/U, p: ref/i32 during e) -> ref/i32 during e\n        s is owner or ref\n        U is Lend\n        let n: Option<ref/i32> = .None\n        let t = pick<Sp<s/U>>(Ph.init(), o@move, p, .Some(p), n)\n        return t\n    func outer(p: ref/i32 during e) -> ref/i32 during e\n        let short: i32 = 7\n        return carry(Vv.init(short@ref), p)\n    public func run() -> i32\n        let one: i32 = 1\n        let d = outer(one@ref)\n        return d@follow\n", "UnprovenOriginRelation_Kd: return t")]
+    [InlineData("waited-atom-v", "group P0\n    contract Lend\n        func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x\n    struct Vv {a}\n        Self is Lend\n        public let r: ref/i32 during a\n        public init(r: ref/i32 during a) => self.r = r\n        public func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x => self.r\n    contract Sr\n        associate Item\n        func low(x: Self.Item, w: Option<ref/Self.Item during k>) -> ref/i32 during k\n    struct Sp<s/U>\n        s is owner or ref\n        U is Lend\n        Self is Sr\n        associate Item is s/U\n        public func low(x: s/U, w: Option<ref/(s/U) during k>) -> ref/i32 during k => x.lend(.None)\n    struct Ph<T>\n        public init() => ()\n    func pick<T>(w: Ph<ref/(T.(Sr).Item) during z>, v: T.(Sr).Item, p: ref/i32 during z, q: Option<ref/i32 during z>, n: Option<ref/i32 during a>) -> ref/i32 during z\n        T is Sr\n        origin a outlives z\n        return T.low(v@move, .None)\n    func carry<s/U>(o: s/U, p: ref/i32 during e, w8: Option<ref/(s/U) during e>) -> ref/i32 during e\n        s is owner or ref\n        U is Lend\n        let n: Option<ref/i32> = .None\n        let t = pick<Sp<s/U>>(Ph.init(), o@move, p, .Some(p), n)\n        return t\n    public func run() -> i32\n        let short: i32 = 7\n        let one: i32 = 1\n        let d = carry(Vv.init(short@ref), one@ref, .None)\n        return d@follow\n", "")]
+    public void ACallsOwnRegionTakesNoPartInEachFormOfItsBound(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+}
