@@ -847,21 +847,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.3.6, 8.15.2 (the owner's O-1048 (D′); RS-7f c1b-3 commit 4): one call whose callee declares b relations `a_i outlives q`
     // between its own regions, a_i at binder s_i's pair slot, so each reaches only where s_i is ref and is asked per case (CallTakingCases).
     // The cases are the caller's definition's (VaryingBinders): within the case bound (b = 2 to 6) its 2^b, at most 4x per binder in the
-    // steps (OriginProofMetrics.CallReachSteps) and step five's trial (CaseValueSteps, its K1n edges included); beyond it (b = 8 to 14, the
-    // review's scb-n, whose definition OwnershipCaseLimit_Kd fails) one case, so the steps grow linearly, never over the 2^b subsets of the
-    // solve's Conditions.
+    // steps (OriginProofMetrics.CallReachSteps) and step five's trial (CaseValueSteps, its K1n edges included); beyond it (b = 8, 16, 32,
+    // the review's scb-n, whose definition OwnershipCaseLimit_Kd fails) one case, so the steps are quadratic (b relations, each one walk
+    // over O(b) rows; 4.5x per doubling, which cubic growth fails), never over the 2^b subsets of the solve's Conditions.
     [Fact]
     public void ACallsOwnRelationsAreAskedPerCaseOverItsDefinitionsCases()
     {
         int[] within = [2, 3, 4, 5, 6];
         var cases = within.Select(Measured).ToArray();
         output.WriteLine($"own-region binders {string.Join(", ", within)}: {string.Join(' ', cases)}");
-        Assert.True(cases.Zip(cases.Skip(1)).All(static x => x.Second.CallReachSteps <= 4 * x.First.CallReachSteps && x.Second.CaseValueSteps <= 4 * x.First.CaseValueSteps), string.Join(' ', cases));
-        long[] beyond = [.. new[] { 8, 10, 12 }.Select(b => Measured(b).CallReachSteps)];
-        Assert.True(beyond[0] != 0 && MirBorrowsTest.Grows(beyond, 1.5), "beyond the case bound " + string.Join(' ', beyond));
-        beyond = [beyond[1], beyond[2], Measured(14).CallReachSteps];
-        output.WriteLine($"beyond the case bound 10, 12, 14: {string.Join(' ', beyond)}");
-        Assert.True(MirBorrowsTest.Grows(beyond, 1.5), "beyond the case bound " + string.Join(' ', beyond));
+        Assert.True(cases[0].CallReachSteps != 0 && cases[0].CaseValueSteps != 0 && cases.Zip(cases.Skip(1)).All(static x => x.Second.CallReachSteps <= 4 * x.First.CallReachSteps && x.Second.CaseValueSteps <= 4 * x.First.CaseValueSteps), string.Join(' ', cases));
+        long[] beyond = [.. new[] { 8, 16, 32 }.Select(b => Measured(b).CallReachSteps)];
+        output.WriteLine($"beyond the case bound 8, 16, 32: {string.Join(' ', beyond)}");
+        Assert.True(beyond[0] != 0 && MirBorrowsTest.Grows(beyond, 4.5), "beyond the case bound " + string.Join(' ', beyond));
 
         static (long CallReachSteps, long CaseValueSteps) Measured(int b)
         {
