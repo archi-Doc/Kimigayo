@@ -1368,7 +1368,7 @@ public sealed partial class Binding
 
         if (selection.Error is { } rest)
         {
-            _ = this.JoinOrSettle(ConstraintProof.Error, new PremiseFailure(rest, null), null); // the record the selection rests on, as a failed input's join
+            _ = this.JoinOrSettle(ConstraintProof.Error, this.ConstraintScope(rest).FailedCause(rest), null); // the record the selection rests on, as a failed input's join
             return new(null, null, pending, null, default, Completion.Provisional) { Failed = true, Rest = rest, Undecided = undecided };
         }
 
@@ -1441,7 +1441,7 @@ public sealed partial class Binding
             return undecided;
         }
 
-        this.ScopeReads.Limit ??= new PremiseFailure(type.Rest!, null);
+        this.ScopeReads.Limit ??= this.ConstraintScope(type.Rest!).FailedCause(type.Rest!);
         this.heldPairs++;
         return true;
     }

@@ -1398,7 +1398,7 @@ public sealed partial class Binding
     {
         if ((RestOf(a) ?? RestOf(b)) is { } rest)
         {
-            return new PremiseFailure(rest, null);
+            return this.ConstraintScope(rest).FailedCause(rest);
         }
 
         if (this.contractRests.Count == 0)

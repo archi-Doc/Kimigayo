@@ -297,7 +297,7 @@ public sealed partial class Binding
             this.CheckCaseBound(definition);
         }
 
-        return new(definition, null);
+        return this.ConstraintScope(definition).FailedCause(definition);
     }
 
     // SPEC 8.15.2, 23.1.1: CheckCaseBound's record (ReportProblem's CaseLimit row): the count, recomputed as this file's contract says, and
