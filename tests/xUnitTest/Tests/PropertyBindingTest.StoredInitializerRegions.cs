@@ -11,17 +11,21 @@ public partial class PropertyBindingTest
     private const string MainUnit = "public func main() => ()\n";
 
     // SPEC 15.3.2 ("initializers never infer it"), 11.6 ("Storage binds every required Origin explicitly"), 15.4.2; the owner's O-1066
-    // (B): an initializer is an executable body for its own inference regions, but none of them leaves as an Origin of the stored
-    // Type. I (MissingOriginBinding_Kd at the initializer, the node that delivers the value; no record at a use): a Field `let` and `var`
-    // and a group `var` of a payload-free Case, a Case with a Never payload (r28), a constructor and a function call whose Origin no argument
-    // gives (a Field and a group; dev accepted the Field twins), a generic call's Type slot, a `match` join, a `do` local's region, a
-    // generic struct's Case, a Case nested in `.Some` (r27), the generic Field (r30), a generic struct with its own Origin slot, which only an
-    // annotation binds (q02), an array literal of two Cases (q03), and a group Property reading another that failed, which reads a failed
-    // declaration (q05, rule W). O-1066 (B): where the region was nested, the record moves from the construction to the stored Property's
-    // initializer (r27 5:32, p-f-id-i 9:25, p-f-match-i 9:15 and 10:15, q03 5:22 and 5:27 on dev). V: the stored Type names no local region
-    // (`i32` read from a call, O-1066 (B)'s four, a default value, which has no stored Type), a `do` initializer whose value is `i32`, a Type
-    // parameter, an annotation, a function value, an explicit `static`, and an inferred `static`: a call returning `E during static` (q09)
-    // and a Case whose enum's clause `origin a outlives static` fixes its Origin (q28). EnumBindingTest holds the group `let` pair.
+    // (B): an initializer is an executable body for its own inference regions, but none of them leaves as a hidden Origin of the stored
+    // Type; a region whose published value is no local region leaves as that value. I (MissingOriginBinding_Kd at the initializer, the
+    // node that delivers the value; no record at a use): a Field `let` and `var` and a group `var` of a payload-free Case, a Case with a
+    // Never payload (r28), a constructor and a function call whose Origin no argument gives (a Field and a group; dev accepted the Field
+    // twins), a generic call's Type slot, a `match` join, a `do` local's region, a generic struct's Case, a Case nested in `.Some` (r27),
+    // the generic Field (r30), a generic struct with its own Origin slot, which only an annotation binds (q02), an array literal of two
+    // Cases (q03), a group Property reading another that failed, which reads a failed declaration (q05, rule W), and a `do` local `t`
+    // leaving through the stored Type whose region's value is a call's region with no candidate (also in a struct with its own slot) or
+    // another local's region (`t = u@move`). O-1066 (B): where the region was nested, the record moves from the construction
+    // to the stored Property's initializer (r27 5:32, p-f-id-i 9:25, p-f-match-i 9:15 and 10:15, q03 5:22 and 5:27 on dev). V: the stored
+    // Type names no local region (`i32` read from a call, O-1066 (B)'s four, a default value, which has no stored Type), a `do` initializer
+    // whose value is `i32`, a Type parameter, an annotation, a function value, an explicit `static`, an inferred `static` (a call returning
+    // `E during static`, q09; an enum's clause `origin a outlives static`, q28), and a `do` local `let t` whose region's published value is
+    // `static` or the struct's own slot `a`, which the stored Type names in its place (m-dost-v, w-dorefst-v, k-dovarsl-v: CheckFaulted_Kd
+    // on dev). EnumBindingTest holds the group `let` pair.
     [Theory]
     [InlineData(PayloadE + "struct S\n    public let e = E.B\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // l-field-i
     [InlineData(PayloadE + "struct S\n    public var e = E.B\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // p-f-case-var-i
@@ -38,6 +42,9 @@ public partial class PropertyBindingTest
     [InlineData(PayloadE + "struct S<T> {r}\n    public let e = E.B\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // q02
     [InlineData(PayloadE + "struct S\n    public let xs = [E.B, E.B]\n" + MainUnit, "MissingOriginBinding_Kd 5:21")] // q03
     [InlineData(PayloadE + "group G\n    public var g = E.B\n    public var h = G.g\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // q05
+    [InlineData("struct O {a}\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\n\nstruct S\n    public let d = label w: do\n        let t = O.init(p: .None)\n        exit to w t@move\n    public init() => ()\n\nfunc h(x: ref/i32) -> Option<ref/i32 during x>\n    var s = S.init()\n    return s.d.p\n\n" + MainUnit, "MissingOriginBinding_Kd 6:20")] // p-m-dost-i
+    [InlineData("struct O {a}\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\n\nstruct S\n    public let d = label w: do\n        let u = O.init(p: .None)\n        let t = u@move\n        exit to w t@move\n    public init() => ()\n\nfunc h(x: ref/i32, z: ref/i32 during static) -> Option<ref/i32 during x>\n    var s = S.init()\n    return s.d.p\n\n" + MainUnit, "MissingOriginBinding_Kd 6:20")] // p-w-dorefst-i
+    [InlineData("struct O {a}\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\n\nstruct S {a}\n    public let d = label w: do\n        let t = O.init(p: .None)\n        exit to w t@move\n    public init() => ()\n\nfunc h(s: ref/S{q}) -> Option<ref/i32 during q.a> => s.d.p\n\n" + MainUnit, "MissingOriginBinding_Kd 6:20")] // p-k-dovarsl-i
     [InlineData(PayloadE + "struct S\n    public let o = Option.Some(E.B)\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // r27-field-nested-i
     [InlineData(PayloadE + "struct S<T>\n    public let e = E.B\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // r30-field-generic-i
     [InlineData("struct H {a}\n    public let n: i32\n    public init(x: ref/i32 during a) => self.n = 1\nstruct S\n    public let n = H.init($abort(\"x\")).n\n" + MainUnit, "")] // s-field-n
@@ -53,7 +60,24 @@ public partial class PropertyBindingTest
     [InlineData("struct S\n    public let o = Option<ref/i32 during static>.None\n" + MainUnit, "")] // p-f-opt-static-v
     [InlineData(PayloadE + "group F\n    public func st() -> E during static => E.B\nstruct S\n    public let e = F.st()\n" + MainUnit, "")] // q09
     [InlineData("enum K {a}\n    origin a outlives static\n    A(ref/i32 during a)\n    B\nstruct S\n    public let e = K.B\n" + MainUnit, "")] // q28
+    [InlineData("struct O {a}\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\n\nstruct S\n    public let d = label w: do\n        let t = O.init(p: Option<ref/i32 during static>.None)\n        exit to w t@move\n    public init() => ()\n\nfunc h(x: ref/i32) -> Option<ref/i32 during x>\n    var s = S.init()\n    return s.d.p\n\n" + MainUnit, "")] // m-dost-v
+    [InlineData("struct O {a}\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\n\nstruct S\n    public let d = label w: do\n        let t = O.init(p: Option<ref/i32 during static>.None)\n        exit to w t@move\n    public init() => ()\n\nfunc h(x: ref/i32, z: ref/i32 during static) -> Option<ref/i32 during x>\n    var s = S.init()\n    return s.d.p\n\n" + MainUnit, "")] // w-dorefst-v
+    [InlineData("struct O {a}\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\n\nstruct S {a}\n    public let d = label w: do\n        let t = O.init(p: Option<ref/i32 during a>.None)\n        exit to w t@move\n    public init() => ()\n\nfunc h(s: ref/S{q}) -> Option<ref/i32 during q.a> => s.d.p\n\n" + MainUnit, "")] // k-dovarsl-v
     public void AStoredTypeFromItsInitializerNamesNoLocalRegion(string source, string records) => AssertRecordsAt(source, records);
+
+    // SPEC 15.3.2, 11.6, 15.3.6 (O-1066 (B); O-799 (P)): where the stored Type still names a local region whose value is pending
+    // (Binding.ReadRegionState, Undecided), the initializer is the located Unsupported_Kd: a `do` local `var t`, whose region answers only
+    // once the layer unit is bound (k-dovarrd-v: CheckFaulted_Kd on dev; its twin p-k-dovarrd-i, I by SPEC: no value). A value that exists
+    // but no one Origin can name is no pending value: MissingOriginBinding_Kd (Absent), for a call's region that is `static` where `s` is
+    // owner and `b` where it is ref, which would be a hidden slot of the stored Type (p-case-v: the name is the author's, the blind label is
+    // I; accepted on dev), one with no value where `s` is owner (p-case-i, I; accepted on dev) and a temporary of the body (q23, I).
+    [Theory]
+    [InlineData("struct O {a}\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\n\nstruct S\n    public let d = label w: do\n        var t = O.init(p: Option<ref/i32 during static>.None)\n        exit to w t@move\n    public init() => ()\n\nfunc h(x: ref/i32) -> Option<ref/i32 during x>\n    var s = S.init()\n    return s.d.p\n\n" + MainUnit, "Unsupported_Kd 6:20")] // k-dovarrd-v
+    [InlineData("struct O {a}\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\n\nstruct S\n    public let d = label w: do\n        var t = O.init(p: .None)\n        exit to w t@move\n    public init() => ()\n\nfunc h(x: ref/i32) -> Option<ref/i32 during x>\n    var s = S.init()\n    return s.d.p\n\n" + MainUnit, "Unsupported_Kd 6:20")] // p-k-dovarrd-i
+    [InlineData("group G\n    public func f<s2/U>(x: Option<s2/U during q>, y: Option<ref/i32 during q>) -> Option<ref/i32 during q>\n        s2 is owner or ref\n        return y\n\nstruct S<s/T> {b}\n    s is owner or ref\n    public let k: ref/i32 during b\n    public let d = G.f(Option<s/i32 during b>.None, Option<ref/i32 during static>.None)\n    public init(k: ref/i32 during b) => self.k = k\n\n" + MainUnit, "MissingOriginBinding_Kd 9:20")] // p-case-v
+    [InlineData("group G\n    public func f<s2/U>(x: Option<s2/U during q>, y: Option<ref/i32 during q>) -> Option<ref/i32 during q>\n        s2 is owner or ref\n        return y\n\nstruct S<s/T> {b}\n    s is owner or ref\n    public let k: ref/i32 during b\n    public let d = G.f(Option<s/i32 during b>.None, .None)\n    public init(k: ref/i32 during b) => self.k = k\n\n" + MainUnit, "MissingOriginBinding_Kd 9:20")] // p-case-i
+    [InlineData("enum E {a}\n    A(ref/i32 during a)\n    B\ngroup G\n    public let e = E.A(7)\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // q23-tmp-group
+    public void AStoredTypeWhoseLocalRegionIsPendingIsTheLocatedLimit(string source, string records) => AssertRecordsAt(source, records);
 
     // SPEC 15.3.2, 11.6, 15.6 (O-1066 (B); the route attacker's programs of c1b-3 commit L): a Field `var e = E.B` written, read, moved,
     // borrowed, held by a Closure, an Owned use, a generic struct, a constructor, a static Property, and the call twins (a-call-var-i,

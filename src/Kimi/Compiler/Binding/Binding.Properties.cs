@@ -145,14 +145,31 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.2 ("initializers never infer it"), 11.6 ("Storage binds every required Origin explicitly"), 15.4.2; the owner's O-1066 (B):
-    // an initializer is an executable body for its own inference regions, but no such local region leaves as an Origin of the stored Type.
-    // So a stored Type taken from its initializer names no local region (HasLocalRegion: a construction's or call's region, an evidence
-    // variable, a local's region, a pending atom; a Function part keeps its own). Otherwise MissingOriginBinding_Kd fails the initializer,
-    // the node that delivers the value (as a misfit does, BindVariableCore), so the Property has no Type and its uses read a failed
-    // declaration (rule W). Both publications of an inferred stored Type ask it: the header's, and the variable binding's wherever the
+    // an initializer is an executable body for its own inference regions, but no such local region leaves as a hidden Origin of the stored
+    // Type; only an Origin that is no local region of that body leaves. So the stored Type is the initializer's Type with each region of the
+    // initializer's body read as its published value (RegionValuesAt: a `let` region's value, a call's region fixed at its call), read
+    // inside the body once its waiting closes have published (CompletePendingCloses). Where it still names a local region, the regions'
+    // published state decides (ReadRegionState; a Function part keeps its own): one with no value one Origin can name (Absent: a
+    // construction's or call's region with none, a local's region with none or a local one, a value per Semantics case, which would be a
+    // hidden slot of the stored Type) is MissingOriginBinding_Kd at the initializer, the node that delivers the value (as a misfit does,
+    // BindVariableCore); one whose value is pending (Undecided: a `var` region, which publishes no value before its body, the layer unit,
+    // is bound (O-799 (P)), a waiting close or a pending atom) is the located Unsupported_Kd there (an open issue). Either way the Property
+    // has no Type and its uses read a failed declaration (rule W). Both publications of an inferred stored Type ask it: the header's, and the variable binding's wherever the
     // header published none (BindVariableCore).
     private BoundType? StoredInitializerType(Koto initializer, BoundType? type)
-        => type is not null && this.HasLocalRegion(type) ? this.Record(initializer, BindingFailure.MissingOrigin, []) : type;
+    {
+        if (type is null)
+        {
+            return null;
+        }
+
+        this.CompletePendingCloses(); // The body's relations are complete: its waiting `let` closes publish their values (O-799 (P)).
+        var stored = this.RegionValuesAt(type, initializer);
+        var state = this.ReadRegionState(stored);
+        return state == RegionValueState.None ? stored
+            : this.RecordedFailure(initializer) != BindingFailure.None ? null // Rule W: it failed already, the header's own record included.
+            : this.Record(initializer, state == RegionValueState.Absent ? BindingFailure.MissingOrigin : BindingFailure.Unsupported, []);
+    }
 
     // The header's accessor signatures (SignaturesWaitForType: where the Property's Type is published).
     private void BindAccessorSignatures(BoundProperty property)
