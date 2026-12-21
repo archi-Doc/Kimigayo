@@ -28,6 +28,9 @@ public class ErasureOwnedDiagnosticTest
 
     private const string Main = "public func main() -> ()\n";
 
+    // A Closure Type through which each link names the last: pass's result has the expected signature (ref/F) -> i32 (Links).
+    private const string Pass = "func pass<F, G>(f: ref/F, g: G) -> G\n    G is Callable<(ref/F) -> i32>\n    return g@move\n";
+
     private const string CaptureS = "    func inspect(a: S) -> ()\n        let g: () -> () = func [a@move] () => ()\n        return\n";
 
     // R7-C6 c's later-step twins (DECISIONS R7-M233, N1'): PH reads `T.(Has2).Out.(M<U>).B`; Q binds M's B over M<i32> (closed) or M<X>.
@@ -491,6 +494,89 @@ public class ErasureOwnedDiagnosticTest
         Assert.Equal($"{form}: UnprovenConstraint_Kd {at}", Shown(string.Empty));
         Assert.Equal($"{form}: ", Shown(premise));
     }
+
+    // R7-D3 C (DECISIONS BU-73): the erasure's Owned failure explained through n Closure signatures (OwnChain). Invalid: the record at the
+    // converted value names d's capture c100 and c0's captured borrow of v, reached through 100 signatures; valid with c0 capturing nothing.
+    [Fact]
+    public void AnOwnedFailureIsExplainedThroughClosureSignatures()
+    {
+        Assert.Empty(Records(OwnChain(100, capture: false)));
+        var source = OwnChain(100, capture: true);
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.UnsatisfiedConstraint_Kd), "d@move"), (error.Code, Text(source, error.Span)));
+        Assert.Contains("the capture c100 depends on the borrow v, which is not static", error.Note, StringComparison.Ordinal);
+    }
+
+    // R7-D3 C c1 (the Front reader's F1): the walk leaves a deep branch with no refuted leaf and goes on at its parent's next part. In
+    // g<T>, c0 captures a20, whose 20 signatures end at a0's `x: T` (Unknown with no premise, never refuted), then r; c1..c30 follow
+    // through signatures. Invalid: the record names c30 and the borrow v; valid with `T is Owned` and c0 capturing a value (labels:
+    // r7-d3c review-f bkmid30-i, bkmid30-v).
+    [Theory]
+    [InlineData(false, "UnsatisfiedConstraint_Kd d@move")]
+    [InlineData(true, "")]
+    public void TheOwnedWalkGoesOnAfterADeepBranchWithNoRefutedLeaf(bool valid, string records)
+    {
+        var source = Pass + "func g<T>(t: ref/T) -> i32\n" + (valid ? "    T is Owned\n    let k = 1\n" : "    let v = 1\n    let r = v@ref\n") +
+            "    let a0 = func [] (x: T) -> i32 => 0\n" + Links("a", 20) + $"    let c0 = func [a20, {(valid ? "k" : "r")}] () -> i32 => 1\n" + Links("c", 30) +
+            "    let d = func [c30] () -> i32 => 0\n    let f: () -> i32 = d@move\n    return 0\npublic func main() => ()\n";
+        var output = DiagnosticCorpus.Check(source);
+        Assert.Equal(records, string.Join("; ", output.Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}")));
+        Assert.All(output.Diagnostics, static x => Assert.Contains("the capture c30 depends on the borrow v, which is not static", x.Note, StringComparison.Ordinal));
+    }
+
+    // R7-D3 C c1 (DECISIONS BU-135): the walk that explains the failure (OwnedMember's RefutedLeaf) holds the chain's depth on its own
+    // frames, never the host's stack. At 1,000 links, the erasure's Owned proof run again after Bind on a thread whose 256 KB stack a
+    // recursion of about four host frames a link would overflow completes with the fact it has on a 64 MB stack: the record's member
+    // (capture 0, c1000) and its refuted leaf.
+    [Fact]
+    public void TheOwnedWalkHoldsAChainsDepthOnItsOwnStack()
+    {
+        var c = CompilationTestHelper.ParseSuccess(OwnChain(1000, capture: true));
+        Assert.False(c.Bind().IsComplete);
+        var use = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "f").InitializerKoto!;
+        var main = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "main");
+        var prove = typeof(Binding).GetMethod("ProveErasedOwned", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var expected = Owned(64 << 20);
+        var fact = expected.GetType();
+        Assert.Equal((0, true), ((int)fact.GetProperty("Member")!.GetValue(expected)!, (bool)fact.GetProperty("Refuted")!.GetValue(expected)!));
+        Assert.Equal(expected, Owned(256 << 10));
+
+        object Owned(int stack)
+        {
+            object?[] arguments = [use.TypeOf(), use, new ExecutableBody(main.SymbolOf()), null];
+            Exception? fault = null;
+            var thread = new Thread(() => fault = Record.Exception(() => prove.Invoke(c.Binding, arguments)), stack);
+            thread.Start();
+            thread.Join();
+            Assert.Null(fault);
+            return arguments[3]!;
+        }
+    }
+
+    // R7-D3 C c1: the walk's frames are Binding's scratch, kept across passes, so a warm Bind that explains the failure through 100
+    // signatures, its frames more than the links, allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmBindExplainsAnOwnedFailureThroughSignaturesWithoutAllocating()
+    {
+        var c = CompilationTestHelper.ParseSuccess(OwnChain(100, capture: true));
+        Assert.False(c.Binding.Bind(BindingMode.Final).IsComplete);
+        c.Binding.Bind(BindingMode.Final);
+        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
+        var frames = typeof(Binding).GetField("ownedFrames", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
+        Assert.True((int)frames.GetType().GetProperty("RetainedCapacity", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(frames)! > 100);
+    }
+
+    // SPEC 7.7.4, 15.2.3 (labels: r7-d3c ownchain-i, ownchain-v): d's environment holds c_n, and each c_i's signature names ref/c_(i-1)
+    // (a concrete Closure's fixed signature Origins), so its OwnedOrigins reach c0's capture through n signatures: not Owned when c0
+    // captures a borrow of a local (one record at `d@move`), Owned when it captures nothing.
+    internal static string OwnChain(int links, bool capture)
+        => Pass + Main + (capture ? "    let v = 1\n    let r = v@ref\n    let c0 = func [r] () -> i32 => 1\n" : "    let c0 = func [] () -> i32 => 1\n") +
+            Links("c", links) + $"    let d = func [c{links}] () -> i32 => 0\n    let f: () -> i32 = d@move\n";
+
+    // The locals name1..name<links>, each a Closure whose fixed signature names a borrow of the last (Pass).
+    private static string Links(string name, int links)
+        => string.Concat(Enumerable.Range(1, links).Select(i => $"    let {name}{i} = pass({name}{i - 1}@ref, func [] (x) -> i32 => 1)\n"));
 
     private static string[] Records(string source) => [.. DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}")];
 

@@ -646,7 +646,8 @@ public sealed partial class Binding
     // of its body, which each use proves under its substitution, as a default's Type (no argument writes them): a selected call under its
     // solve (JudgeSelectedCall), a Function Item where it is formed (CompleteFunctionItem). An Item's substitution has no per-call image,
     // so a per-call Origin a where Type names stays the callee's own and is proven for every choice of it (SPEC 15.3.4), as the Item's
-    // Constraints are (ReferenceArgumentProof).
+    // Constraints are (ReferenceArgumentProof). Self after the pass (SPEC 15.6.1, 8.6.1: Self's image is in the caller's terms), as
+    // CheckConstraints and OweEvidence read the same clause.
     private void RequireWhereTypes(Koto use, FunctionKoto callee, in CallSubstitution substitution, BindingScope scope, BoundType? self, OriginInference? solved)
     {
         if (this.scopes.GetValueOrDefault(callee)?.Constraints is not { } clauses)
@@ -656,7 +657,7 @@ public sealed partial class Binding
 
         foreach (var fact in clauses.DirectFacts)
         {
-            if (WhereType(fact) is { } type && this.Substitute(self is null ? type : this.ContractType(type, scope, self, normalize: false), substitution) is { } instance)
+            if (WhereType(fact) is { } type && this.Substitute(type, substitution) is { } instance)
             {
                 var pattern = this.ContractType(this.CallMemberPattern(type, substitution.Declaring), scope, self, normalize: false);
                 this.RequireInputPremises(use, pattern, substitution, this.ContractType(instance, scope, self), null, Contribution.Signature, solved);
@@ -753,7 +754,7 @@ public sealed partial class Binding
         if (pattern is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref, Origin: { } origin } &&
             (this.KindOf(part) == PartKind.Aggregate || this.Materialization(part, pattern, scope) is not null))
         {
-            this.AddInputBound(inference, origin, this.PlaceOrigin(part));
+            this.AddInputBound(inference, origin, this.BorrowRegion(new(part, false), this.PlaceOrigin(part)));
         }
     }
 

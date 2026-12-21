@@ -99,7 +99,7 @@
 //   checks: a known limit against SPEC 8.3.3 (STATUS) until R7-C3 removes the syntax-triggered supply (O-413 (a)). A nested request,
 //   walk or build reads the base table, the grounds and the use supply alone (G1406-16 C1).
 // - Prohibitions: no judgment, lookup, normalization or inference rule here but the request boundary's normalization of a fact, which
-//   only Reading calls (temporary until R7-C2c3 removes its binding completion), and of a leaf row's atom, which only the reader
+//   only Reading calls (J1's canonical reading of a fact, the owner's O-1029 (A)), and of a leaf row's atom, which only the reader
 //   normalizes (ExactAssumption: as the proposition's intake reads it, NormalizeProofConstraint);
 //   Enumerate's walk and what it calls never
 //   reach ProveConformance, ProveConstraint, ResolveAssociated, NormalizeProof*, ClassForm or RequestCapability
@@ -116,7 +116,7 @@
 // derivation is Complete. Any other request forms its readings itself.
 // - Completion (C1 §5's, without Resource until f): each function of the normalization gives its answer with one; its zero is
 //   Provisional, a composite rule's answer is the meet of its parts', and only these members give Complete (W1-W8;
-//   ArchitectureRulesTest): NormalizeProofConstraint, NormalizeProofType (W1); ClassForm (as MemberOf: Complete without an identity
+//   ArchitectureRulesTest): NormalizeProofConstraint (W1); ClassForm (as MemberOf: Complete without an identity
 //   premise in the view, else the view's table's W7; a re-entered build answers the Type itself, Provisional, and keeps nothing; forms
 //   are kept by their table alone; R7-C2c2 c2-4b, whose deletion of SubstituteIdentity and IdentityPremise left W7 for W2 and W3);
 //   ContractType, ContractPart, ContractTypeCore, ContractLength, SubstituteContractReference, and
@@ -180,7 +180,7 @@
 //   request, its row kinds' rows have no class key and no reading, so no request may read it, and it goes back to the pool when the
 //   read ends. A Kept entry serves a read as it is.
 // - Retained memory is the pool's high water: an entry keeps the largest buckets and lists any view gave it, flat across warm
-//   rebinds. Temporary: the readings go when R7-C2c3 removes Reading's binding completion. A view whose identity table is not
+//   rebinds. The readings stay (the owner's O-1029 (A)). A view whose identity table is not
 //   Final has its entry formed per request: an identity premise read Provisional (W6: a derived fact not found available, even
 //   when every source it read was final; a failed or unresolved source context), or a class W7's finality rule leaves open (an
 //   Origin "no" while a declaration it read is not complete or the premise environment cannot be rented).

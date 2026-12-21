@@ -130,7 +130,7 @@ public sealed partial class Binding
             proof = CombineProof(
                 proof,
                 this.CheckConstraints(
-                    CandidateClauses(function, slotOwner, 1)!, new CallSubstitution(openOwner, bindings.Slots), scope, QuerySite.Nested, incomplete: true, skipUnresolved: !bindings.Unbound.IsEmpty),
+                    CandidateClauses(function, slotOwner, 1)!, new CallSubstitution(openOwner, bindings.Slots) { Selectors = bindings.Substitution.Selectors }, scope, QuerySite.Nested, incomplete: true, skipUnresolved: !bindings.Unbound.IsEmpty),
                 true);
         }
 
@@ -213,7 +213,7 @@ public sealed partial class Binding
                     }
 
                     var atCase = SubstitutionOf(
-                        substitution.Binder, substitution.Declaring, substitution.Types, substitution.Lengths, columns.AsSpan(0, origins), columns.AsSpan(origins, inputs));
+                        substitution.Binder, substitution.Declaring, substitution.Types, substitution.Lengths, columns.AsSpan(0, origins), columns.AsSpan(origins, inputs)) with { Selectors = substitution.Selectors };
                     this.ScopeReads.Clause = null;
                     var verdict = this.CheckConstraints(clauses, atCase, scope, QuerySite.Nested, bindings.Self, incomplete, skipUnresolved);
                     if (verdict == ConstraintProof.Unknown && this.ScopeReads.Clause is { Limit: false } unknown &&

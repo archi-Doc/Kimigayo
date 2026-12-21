@@ -15,7 +15,7 @@ namespace Kimi.Compiler;
 //   variables its rows name, by CollectPositionNames (J2, PLAN G936), and whether a candidate has a position without evidence at all
 //   (HasWaitingPosition, the same rows).
 // - Inputs: the arguments, the candidate's parameter patterns, solution and contributions (SlotSolution.Contribute);
-//   the position composition (Binding.ArgumentKinds.Positions.cs) and each part's contribution (PartContribution) for child rows.
+//   the position composition (Binding.ArgumentKinds.Positions.cs) and each part's contribution (OwnContribution) for child rows.
 // - Outputs: PositionRow; SlotSolution.Rows, the candidate's root rows, a slice of CallEvaluation.Rows (rowScratch); childRows, the
 //   retained child rows, each candidate's slice (SlotSolution.ChildSlice: start and count, count -1 until composed); positionRows, a
 //   judgment's reading of one argument's rows with their Types.
@@ -483,7 +483,7 @@ public sealed partial class Binding
                 var node = this.positionParts[j].Node!;
                 if (!this.PartFailed(KotoHelper.UnwrapParentheses(node)))
                 {
-                    this.childRows.Add(new(argument, parent, i, node, elementPattern, null, this.PartContribution(node, element)));
+                    this.childRows.Add(new(argument, parent, i, node, elementPattern, null, this.OwnContribution(node)));
                     element = this.ComposePositionRows(sliceStart, argument, this.childRows.Count - 1 - sliceStart, node, elementPattern!, element) ? element : null;
                 }
             }

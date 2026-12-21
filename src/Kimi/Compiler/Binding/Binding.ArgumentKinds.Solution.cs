@@ -263,7 +263,7 @@ public sealed partial class Binding
 
         // The candidate's substitution over `slots`, its Type slots as solved or as a proof supposes them (Binding.CallSubstitution).
         internal readonly CallSubstitution Substitution(ReadOnlySpan<BoundType?> slots)
-            => SubstitutionOf(this.Binder, this.DeclaringType, slots, this.Lengths, this.Origins, this.Inputs);
+            => SubstitutionOf(this.Binder, this.DeclaringType, slots, this.Lengths, this.Origins, this.Inputs) with { Selectors = this.Frame.IsSet ? this.Frame.Selectors : default };
 
         // SPEC 10.8, 9.7.1 (selfcall F1): a pattern under the frame's Type and length slots alone, a method's container slots read from the
         // declaring occurrence its frame is seeded from (CallSubstitution.Slot), then normalized in the caller's terms (CallType's order,

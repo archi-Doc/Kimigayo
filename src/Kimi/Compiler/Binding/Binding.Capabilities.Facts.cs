@@ -10,7 +10,8 @@ namespace Kimi.Compiler;
 //   part that is not Proven with its member, Origin and Type (CapabilityPart, recorded through CapabilityWork.Part on every path that
 //   combines an Owned verdict); the judgment of one OwnedOrigins Origin against `static` in each borrow pattern of the cases its read
 //   varies by and that have the slot it stands at (StaticOrigin); the payload's one reader, an Owned query's rest (ProveOwned with
-//   OwnedRest: the subject's work, whose parts the erasure walks through each part's own work, OwnedWork).
+//   OwnedRest: the subject's work, whose parts the erasure walks through each part's own work, OwnedWork, on the walk's own frames,
+//   RefutedLeaf).
 // - Inputs: the engine's evaluations (Binding.Capabilities: RequestCapability's dequeue loop writes a work's verdict and payload; the
 //   Origin slot of the proof scope in progress, ProofReads.Origin of the channel-owned stack through ScopeReads,
 //   Binding.ConstraintValidation.Proofs).
