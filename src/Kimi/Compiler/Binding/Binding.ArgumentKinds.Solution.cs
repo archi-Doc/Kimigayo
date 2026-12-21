@@ -201,7 +201,7 @@ public sealed partial class Binding
 
         // The call's binding of its pair binders as the premise walk reads them (WellFormedPremises.PatternPart): its substitution; a call
         // without a frame (a getter's) has its declaring occurrence's alone.
-        internal readonly CallSubstitution Pairs => this.Frame.IsSet ? this.Substitution(this.Types) : SubstitutionOf(this.Binder, this.DeclaringType, default, default);
+        internal readonly CallSubstitution Pairs => this.Frame.IsSet ? this.Substitution(this.Types) : SubstitutionOf(this.Binder, this.DeclaringType, default, default) with { Self = this.Self };
 
         internal readonly ReadOnlySpan<BoundLength?> Lengths => this.Frame.Lengths;
 
@@ -261,15 +261,17 @@ public sealed partial class Binding
         // The candidate's function, for the operations of a call.
         internal readonly FunctionKoto Function => (FunctionKoto)this.Binder;
 
-        // The candidate's substitution over `slots`, its Type slots as solved or as a proof supposes them (Binding.CallSubstitution).
+        // The candidate's substitution over `slots`, its Type slots as solved or as a proof supposes them, a requirement's Self its column
+        // (Binding.CallSubstitution).
         internal readonly CallSubstitution Substitution(ReadOnlySpan<BoundType?> slots)
-            => SubstitutionOf(this.Binder, this.DeclaringType, slots, this.Lengths, this.Origins, this.Inputs) with { Selectors = this.Frame.IsSet ? this.Frame.Selectors : default };
+            => SubstitutionOf(this.Binder, this.DeclaringType, slots, this.Lengths, this.Origins, this.Inputs) with { Self = this.Self, Selectors = this.Frame.IsSet ? this.Frame.Selectors : default };
 
-        // SPEC 10.8, 9.7.1 (selfcall F1): a pattern under the frame's Type and length slots alone, a method's container slots read from the
-        // declaring occurrence its frame is seeded from (CallSubstitution.Slot), then normalized in the caller's terms (CallType's order,
-        // selfcall SF-18); null where a slot it names is unbound.
+        // SPEC 10.8, 9.7.1, 8.6.4 (selfcall F1, PLAN G2798): a pattern under the frame's Type and length slots alone, a method's container
+        // slots read from the declaring occurrence its frame is seeded from (CallSubstitution.Slot) and a requirement's Self from its
+        // column, then normalized in the caller's terms (CallType's order, selfcall SF-18); null where a slot it names is unbound.
         internal readonly BoundType? FrameType(BoundType pattern)
-            => this.Binding.Substitute(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths)) is { } t ? this.Binding.ContractType(t, this.Scope, this.Self) : null;
+            => this.Binding.Substitute(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self }) is { } t
+                ? this.Binding.ContractType(t, this.Scope) : null;
 
         // The pattern with the solution substituted, or null while it holds an unbound slot.
         internal readonly BoundType? Type(BoundType pattern)
@@ -577,7 +579,7 @@ public sealed partial class Binding
                 ? (constructor ? binding.ConstructionType(function, declaringType, this.Types) : declaringType) : null;
             var kept = this.Kept is [{ } state] ? state : null; // A candidate that opened nothing holds no region of its call (G944).
             var bindings = new CandidateBindings(
-                function, HirTables.Symbol(function)!, this.Substitution(arguments), this.Self, this.DeclaringType, closedOwner, unbound, constructor)
+                function, HirTables.Symbol(function)!, this.Substitution(arguments), this.DeclaringType, closedOwner, unbound, constructor)
             {
                 Call = kept is null ? null : this.Call,
                 Opened = kept?.Opened,
@@ -673,7 +675,7 @@ public sealed partial class Binding
                 if (this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
                     BoundTypeOf(source) is null ||
                     !binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _) ||
-                    this.Type(binding.ContractType(binding.CallMemberPattern(requiredSignature, this.DeclaringType), this.Scope, this.Self, normalize: false)) is not { } required ||
+                    this.Type(binding.CallMemberPattern(requiredSignature, this.DeclaringType)) is not { } required ||
                     binding.PerCallStandIn(required, source.Node!, required) is null)
                 {
                     continue;

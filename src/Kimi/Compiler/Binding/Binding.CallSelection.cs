@@ -126,7 +126,7 @@ public sealed partial class Binding
         {
             var function = row.Signature.Function!;
             shape.Parameters = Math.Max(shape.Parameters, function.Parameters.Count);
-            shape.Generics = Math.Max(shape.Generics, CallSlotCount(function));
+            shape.Generics = Math.Max(shape.Generics, FrameWidth(function));
             shape.Origins = Math.Max(shape.Origins, function.Origins.Count);
             shape.InputOrigins = Math.Max(shape.InputOrigins, InputOriginCount(function));
             shape.SolveOrigins |= function.Origins.Count != 0 || (row.Symbol!.Type is { } resultPattern && resultPattern.CarriesOrigin);

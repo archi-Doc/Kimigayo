@@ -212,7 +212,8 @@ public partial class SyntaxIdTest
     // clause whose subject failed, which IsDerived takes in the Bind; DuplicateDeclarations, a repeated `let`; B1b-1's ResolvingTypes,
     // a written Type's BindType, whose rows are reset as it returns, so the column holds carved pages, not rows; SynthesizedCalls,
     // Milestone23's range calls; R7-O2 O2-F's DeferredDefaults, a Closure header's result default over an omitted list's own capture,
-    // judged at Final; R7-E3 E3e's JudgedOccurrences, a parameter's written `Box<i32>` judged once in each pass; P11d-3a's
+    // a `var` local, judged at Final (a `let` local's region is its value there, SPEC 15.6.5; PLAN G2514); R7-E3 E3e's
+    // JudgedOccurrences, a parameter's written `Box<i32>` judged once in each pass; P11d-3a's
     // PropertyUpdateInputs, a custom set's update; G2342's EvidenceVariables, a call whose argument's known signature quantifies an Origin).
     // Checked after each edit (N5-5's review C1):
     // a kept family's two arenas alternate, so after an even number of edits a kept column's arena is again its first.
@@ -257,7 +258,7 @@ public partial class SyntaxIdTest
     [InlineData("ResolvedSlices", "let values: [4 of i32] = [1, 2, 3, 4]\nlet inner = 1..^1\nlet part = values[inner]\n")]
     [InlineData("ResolvingTypes", "let x: i32 = 1\n")]
     [InlineData("SynthesizedCalls", "milestone:Milestone23")]
-    [InlineData("DeferredDefaults", "struct Box {a}\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\npublic func main() => ()\nfunc f(p: ref/i32 during static) -> i32\n    let r = p\n    let c = func (k: Option<ref/i32 during r>) -> Box => Box.init(r)\n    return 0\n")]
+    [InlineData("DeferredDefaults", "struct Box {a}\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\npublic func main() => ()\nfunc f(p: ref/i32 during static) -> i32\n    var r = p\n    let c = func (k: Option<ref/i32 during r>) -> Box => Box.init(r)\n    return 0\n")]
     [InlineData("PropertyUpdateInputs", "struct HY<S>\n    public var x: S\n        set(value: S) -> ()\n            storage = value@move\n    public init(x: S) => self.x = x@move\npublic func main()\n    var h = HY<i32>.init(x: 3)\n    h.x += 4\n")]
     [InlineData("EvidenceVariables", "func idf(n: ref/i32) -> ref/i32 => n\nfunc via<T>(g: (T) -> T, x: T) -> T => g(x@move)\nfunc use(k: ref/i32) -> i32\n    let z = via(idf, k)\n    return z@follow\n")]
     public void AStampedFamilyKeepsItsArenaAcrossEdits(string family, string program, DiagnosticCode? reported = null)

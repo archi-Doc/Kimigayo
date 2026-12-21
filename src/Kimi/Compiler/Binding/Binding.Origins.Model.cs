@@ -654,7 +654,7 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   inference, a function's inherited contract), made only through `Forming` in the formation's files (ArchitectureRulesTest). An
 //   occurrence of that name forms the declaration it names: it reads no other declaration and answers no other component.
 // - Outputs: `Resolves`, `Substitution`, `Substitutions` and `SubstitutionPairs` (ResolveOrigin follows them; a function's inherited
-//   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`;
+//   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`; `PendingUse`;
 //   `Set`; a struct's or enum's `FormationRows`, the rows of its stored Types, its base included, the declaration judge publishes
 //   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)). Each is the state as the formation left it, with no judgment.
 // - A failed clause's answers (SPEC 15.3.3, 23.1.2; H11b-0 B1): a clause that does not bind fails itself, never its owner or the
@@ -696,6 +696,10 @@ public sealed partial class Binding
         // The bound Origins of each clause that failed, null where an operand is unavailable (FailOriginClause): it leaves Unbound only
         // the inference variables they name (RestsOnFailedClause; DECISIONS BU-68). Kept across binds.
         private List<(BoundOrigin? Left, BoundOrigin? Right)>? failedClauses;
+
+        // ProvenAtUse's sites, the first one CloseEqualities finds for each written clause (ProveAtUse), made at the first: the declaration's
+        // own rows, found by clause (R7-N5: no node-keyed table in Binding).
+        private List<(Koto Clause, Koto Use, Koto Condition)>? provenAtUse;
 
         internal Koto Owner { get; } = owner;
 
@@ -746,10 +750,49 @@ public sealed partial class Binding
         // CloseEqualities), which FixDeclaredRegions records as written ones.
         internal List<(BoundOrigin Longer, BoundOrigin Shorter)> Equal { get; } = new();
 
+        // A local's written clauses that its own relations alone satisfy while their slots take another value through a condition that a
+        // declared Type publishes (CloseEqualities): each one's record is at that Type's use, the condition related (SPEC 15.3.x "Published
+        // conditions": proven at each use), whatever value the slot takes (LocalClauseRow).
+        internal (Koto Use, Koto Condition)? ProvenAtUse(Koto clause)
+        {
+            foreach (var site in CollectionsMarshal.AsSpan(this.provenAtUse))
+            {
+                if (ReferenceEquals(site.Clause, clause))
+                {
+                    return (site.Use, site.Condition);
+                }
+            }
+
+            return null;
+        }
+
+        internal void ProveAtUse(Koto clause, Koto use, Koto condition)
+        {
+            if (this.ProvenAtUse(clause) is null)
+            {
+                (this.provenAtUse ??= new(2)).Add((clause, use, condition));
+            }
+        }
+
+        // The use of the pending slot `slot` in the declaration's own Type, none in a nested signature (CloseEqualities' site, UseOf).
+        internal Koto? PendingUse(BoundOrigin slot)
+        {
+            foreach (var pending in this.pending)
+            {
+                if (ReferenceEquals(pending.Origin, slot) && ReferenceEquals(pending.Context.Owner, this.Owner))
+                {
+                    return pending.Use;
+                }
+            }
+
+            return null;
+        }
+
         internal void Reset()
         {
             this.state = 0;
             this.Equal.Clear();
+            this.provenAtUse?.Clear();
             this.pendingFailure = null;
             this.failedClauses?.Clear();
             this.scope = null;

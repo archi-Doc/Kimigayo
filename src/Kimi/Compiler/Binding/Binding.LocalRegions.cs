@@ -63,13 +63,13 @@ namespace Kimi.Compiler;
 // its call with no bound there (ReachedWithoutBound), counts as reached: a source, never followed (ReachedRegion). A `let` region with no
 // candidate and a raw anchor have no value of their own: a value reader keeps the region itself. From any other start the walk is the
 // chain read, which no value reader reads: 15.8.2's publication (StandingRead, ReadPublishedEnd), AnchorSources, Retention's
-// AddRegionMeet (an Origin with no value and no lower reading) and the body's own chain judgments. Their root-scoped memos
-// (regionPositions, positionReads) are cleared at each root's query.
+// AddRegionMeet (an Origin with no value and no lower reading) and the body's own chain judgments. A position (regionPositions) is its
+// root's, its read (positionValues) a row of the region table.
 // Each bound and target holds the Condition of the Semantics
 // cases it exists in (R1), and Sources each source's minimal Conditions; a request (Table.Request) reads its cases (LowerEnds
 // of a `let` slot, ChainCandidate of a `var` region). A request names the borrows of its least case, never its non-borrows; RegionValue
 // and CandidateEntries clip it to the region's pair binders once where it enters (EveryBorrow), so the case with every pair binder
-// an owner is None and every value below the entry is one key per case (an entry's own memo, requestRows or nestedReads, keys a lower row
+// an owner is None and every value below the entry is one key per case (an entry's own memo, requestRows, keys a lower row
 // by the request before the clip and an upper row by its clipped least case, RegionTable's partition rule; the clipped value read below
 // is the same). Cases and Conditions are BorrowPatterns, tested by its one
 // presence test (PresentIn); the one complement is the cycle walk's key (All.Less(cycleConditions)). The entry rule (SPEC 15.6.5): a
@@ -154,12 +154,9 @@ public sealed partial class Binding
     // reader, read by index and removed, as runs nest; reused.
     private readonly List<RegionEntry> valueAtoms = new();
 
-    // LocalRegions.Types' Resolve's positions, one per region of the body per resolved root (PositionOf; DECISIONS R7-M249, R7-M251),
-    // and the reads at them (PositionValue), keyed by the region, the position's variance and its weakest cases: cleared at each root's
-    // query, so a region's OccurrenceOf walk and its case passes run once per root and position. positionReads is kept until RS-4b (the
-    // owner's O-752 (A)): removed once a nested body's table holds during its enclosing body's binding.
+    // LocalRegions.Types' Resolve's positions, one per region of the body per resolved root (PositionOf; DECISIONS R7-M249, R7-M251):
+    // cleared at each root's query, so a region's OccurrenceOf walk runs once per root.
     private readonly Dictionary<BoundOrigin, RegionPosition> regionPositions = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(BoundOrigin, OriginVariance, BorrowPattern, bool), (BoundOrigin? Value, bool Exact, bool Differs)> positionReads = new();
 
     // PositionValue's Read: the cases it reads, the weakest cases and those above a case with no value (AboveCases), each with its value
     // once read; one range per Read, read by index and removed, as valueAtoms' ranges are; reused.
@@ -205,30 +202,24 @@ public sealed partial class Binding
     // The one reading-cycle partition (ReadingCycle; O-758 (B), RS-4b R1) over the read edges present at a borrows, keyed by (region,
     // borrows), one entry per member of a variable, as a variable's number is its run's and goes back with it (EndOutlivesRun; PLAN G2458):
     // its preorder complemented while its visit is open, its set's root preorder once closed. Its nodes at each completion time:
-    // a close's open variables (OpenInPass), kept for the close's members and cleared at the close's start and end (FixWaiting), as a
+    // a close's open variables (OpenInPass), kept for the members of the set it closes (FixWaiting), as a
     // reader's case variables are kept for its range; at body time the variables of the body's regions with a candidate and an answer
-    // (CycleNode), kept with the table (cleared at KeepTable's clear) and, where it does not hold, removed once read (cycleKeys: the
-    // body-time keys, a scratch use of the store). The visit's stack, and the Conditions of
+    // (CycleNode), kept with the table. Both are cleared with the table's rows (KeepTable; a close's set reads at a key of its own), and, where
+    // the table does not hold, the body-time ones are removed once read (cycleKeys: their keys). The visit's stack, and the Conditions of
     // a close's edges followed (cycleConditions, below); reused.
     private readonly Dictionary<(BoundOrigin, BorrowPattern), int> cycleWalk = new();
     private readonly List<int> cycleStack = new();
     private readonly List<(BoundOrigin, BorrowPattern)> cycleKeys = new();
 
     // The reading-cycle pass's scratch (FixWaiting, FixDeclaredRegions' pass, which is not reentrant): the visit's stack of the variables not
-    // yet fixed (waitingSet), each member's two ends (VarCandidate: its candidate, its other end in every case) and direction at its
-    // outlivesMembers index, read at its set's close (waitingCandidates, grown at a close, emptied at the pass's end), the members a close
-    // publishes (waitingMembers, PublishWaiting) and the visit counter (waitingVisits, below); reused.
+    // yet fixed (waitingSet), the value each `let` member's declaration fixes (LetCandidate: its entries in waitingEntries; none for a `var`
+    // member, which publishes none) as a range at its outlivesMembers index, read at its set's close (waitingCandidates, grown at a close,
+    // emptied at the pass's end), the members a close publishes (waitingMembers, PublishWaiting) and the visit counter (waitingVisits,
+    // below); reused.
     private readonly List<int> waitingSet = new();
     private readonly List<(int Start, int Count)> waitingCandidates = new();
     private readonly List<RegionEntry> waitingEntries = new();
     private readonly Dictionary<BoundOrigin, int> waitingMembers = new(ReferenceEqualityComparer.Instance);
-
-    // RegionValue's answers within its outermost open read (openReads), per region and request (an upper row per region and least case,
-    // RegionTable's partition rule), which is all that a nested read depends on
-    // there; emptied with it. A diamond of meets read in turn costs its regions, not its paths. Read for a case request only where the
-    // region table does not hold (requestRows serve it there). Kept until RS-4b (the owner's O-752 (A)): removed once a nested body's table
-    // holds during its enclosing body's binding.
-    private readonly Dictionary<(BoundOrigin Region, (BorrowPattern Fixed, BorrowPattern Free)? Request), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers)> nestedReads = new();
 
     // SPEC 15.3.6, 15.4.4 (the owner's O-799 (P), within O-758 (B)): the `let` regions whose close waits for their body's relations
     // (RegionFixing.Pending: Unanswered, PublishRegionValue), in formation order, the slots of the declaration being fixed last while its
@@ -268,8 +259,6 @@ public sealed partial class Binding
     // PLAN G1801, G1904: the first region whose value at a published position has no end the position can name (ValueAt), which PositionValue
     // takes and resets per weakest case and records as the located limit (RegionLimit).
     private BoundOrigin? limitedRead;
-
-    private int openReads;
 
     // A row's entry (RegionBound, RegionEntry) as R1's one merge (MergeEntry) reads and replaces it.
     private interface IRegionEntry<TEntry>
@@ -583,8 +572,8 @@ public sealed partial class Binding
     // a named fallback, a covariant floor read at another variance (PLAN G1801 (3)'s kept part, no program; removal PLAN G1584's P2). The
     // two Differs rules there stay (review C4): ValueAt's located limit (limitedRead) and an invariant position's lower row with no
     // candidate (LowerWithoutCandidate). The floor is case-free, so a region it names need not be the region's value in the cases the slot
-    // is read in (recheck-r4 C1: tw-dev-atom-v); ResolveAt reads it as an operand. Value is null only where that floor is null. Memoized
-    // per root, variance and weakest cases (positionReads), since a region read in turn takes the position it is
+    // is read in (recheck-r4 C1: tw-dev-atom-v); ResolveAt reads it as an operand. Value is null only where that floor is null. A row of
+    // the region table per origin, body, variance and weakest cases (positionValues), since a region read in turn takes the position it is
     // read at; NoAnswer checks each region part before the memo, so MeetAt's n reads of a meet of n regions cost O(n^2) there (no counter);
     // k cases, the weakest ones and those above a valueless one, cost k reads, each proving every entry absent there once (OneValueAbove)
     // and, at a valueless case, reading each region part's value once more (Above's ValueAt), and at most k^2 SameIn proofs. k is at most
@@ -605,10 +594,19 @@ public sealed partial class Binding
             return (ValueIn(null), false, false); // no occurrence exists in any case
         }
 
-        if (!this.positionReads.TryGetValue((origin, position.At, binders, zero), out var read))
+        this.KeepTable();
+        var (key, at) = ((origin, body, position.At, binders, zero), this.tableAt);
+        if (!this.positionValues.TryGetValue(key, out var read))
         {
             read = shorter ? Shorter() : Read();
-            this.positionReads[(origin, position.At, binders, zero)] = read;
+            if (this.TableHolds() && this.tableAt == at)
+            {
+                this.positionValues.TryAdd(key, read);
+            }
+        }
+        else
+        {
+            Debug.Assert(this.Recomputes(read, (origin, position, body), static (b, s) => b.PositionValue(s.origin, s.position, s.body)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
         }
 
         return read;
@@ -682,7 +680,7 @@ public sealed partial class Binding
                     {
                         if (reads[j].Value is { } other)
                         {
-                            var same = this.SameAt(reads[i].Value!, other, Binder(), reads[j].Case);
+                            var same = this.SameAt(reads[i].Value!, other, RegionPart(), reads[j].Case);
                             unresolved |= same is null;
                             all = !unresolved && same is true;
                         }
@@ -772,16 +770,16 @@ public sealed partial class Binding
             return false;
         }
 
-        // The binder whose premises SameIn reads: the first region part's. Harmless for a meet: every region part is a region of `body`,
+        // The region whose premises SameIn reads: the first region part. Harmless for a meet: every region part is a region of `body`,
         // and SameIn compares values over fixed atoms only (Unresolved), whose premises (the contract's and the case's pair layers') every
         // binder in `body` sees alike. Every caller reads a region of `body` or a meet naming one (Resolve checks RegionIn first).
-        Koto Binder()
+        BoundOrigin RegionPart()
         {
             for (var i = 0; i < count; i++)
             {
                 if (RegionIn(Part(i), body))
                 {
-                    return Part(i).Binder!;
+                    return Part(i);
                 }
             }
 
@@ -795,7 +793,7 @@ public sealed partial class Binding
     internal BoundOrigin? SourcesValue(BoundOrigin origin, BorrowPattern borrows) => this.PresentMeet(this.ValueSources(origin), borrows);
 
     // SPEC 15.3.6, 15.8.2, 15.6.5 (DECISIONS R7-M249): the position of `origin`, a region of a Closure's body, in `root`, the Type the
-    // Closure publishes (OccurrenceOf), once per root (regionPositions, which Resolve clears with positionReads at its root's query).
+    // Closure publishes (OccurrenceOf), once per root (regionPositions, which Resolve clears at its root's query).
     internal RegionPosition PositionOf(BoundType root, BoundOrigin origin)
     {
         if (!this.regionPositions.TryGetValue(origin, out var position))
@@ -892,8 +890,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4, 8.15.2: whether `region`, a row, publishes a value that differs by Semantics case: entries, none of which stands in
     // every case (LocalRegion.Value null). Its own body reads it at each case (ReadByCase, ReadValueIn, EntryIn, OrderedByBody, the
-    // publication's valuesByCase); a nested body does not yet, so the view's row 6 marks it EnclosingUnread (A5's nested-body limit; RS-7f
-    // c1b-2's option (A), until RS-7f c2's per-case reading, PLAN G2760).
+    // publication's valuesByCase); a nested body does not yet, so the view's row 6 marks it EnclosingUnread (LocalRegion.OneValueInEveryCase
+    // is false for it; A5's nested-body limit; RS-7f c1b-2's option (A), until RS-7f c2's per-case reading, PLAN G2760).
     private static bool CasedValue([NotNullWhen(true)] LocalRegion? region) => region is { Published.IsEmpty: false, Value: null };
 
     // SPEC 15.4.4: whether `region`, the row of `origin`, publishes a value that `body` reads in its place (ReadsAsValue). The one test of
@@ -1066,7 +1064,8 @@ public sealed partial class Binding
     // over all its recorded bounds: a CandidateRegion, not a row of the call-fixed column (SourcesAreValue: its value is its call's sources;
     // such a row is never a CandidateRegion today, so the test states RegionValue's arm order), with an answer (NoAnswerYet: RS-4b R3's
     // located Binding-time limit). The one test of that path's readers: RegionValue's gate (its arms apart), the floor fill (CandidateEntries),
-    // PathRegions, ReadEnds, the case-set harvests (RegionValue's, EndCaseSets'), RowBinders and the exclusion's check (LeavesOut).
+    // PathRegions, ReadEnds, the case-set harvests (RegionValue's, and ReadsSetAt's: EndCaseSets', FloorOf's), RowBinders and the exclusion's
+    // check (LeavesOut).
     private bool ReadsVarPath(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
         => !this.SourcesAreValue(origin) && CandidateRegion(origin, region) && !this.NoAnswerYet(origin);
 
@@ -1097,9 +1096,9 @@ public sealed partial class Binding
     }
 
     // Whether `a` and `b`, two weakest cases' values over fixed atoms (PositionValue), are one Origin in the case whose borrows are
-    // `borrows`, from that case's premises as the region's binder sees them (SPEC 15.3.6's solver, 15.6.5).
-    private bool SameIn(BoundOrigin a, BoundOrigin b, Koto binder, BorrowPattern borrows)
-        => this.ProvesOriginOutlives(a, b, binder, this.formingBody, borrows) && this.ProvesOriginOutlives(b, a, binder, this.formingBody, borrows);
+    // `borrows`, from that case's premises as the binder of `region`, in its own body, sees them (SPEC 15.3.6's solver, 15.6.5).
+    private bool SameIn(BoundOrigin a, BoundOrigin b, BoundOrigin region, BorrowPattern borrows)
+        => this.ProvesOriginOutlives(a, b, region.Binder!, region.Body, borrows) && this.ProvesOriginOutlives(b, a, region.Binder!, region.Body, borrows);
 
     // Whether a value PositionValue would compare is not over fixed atoms (DECISIONS R7-M251): it holds a region or a pending atom
     // (HasLocalRegion: a region of the body is read in turn only after the position's read; outside a comparison the solver reads no
@@ -1110,8 +1109,8 @@ public sealed partial class Binding
     // Whether `a` and `b` are one Origin in the case whose borrows are `borrows`: identity, else SameIn over fixed atoms, null where either
     // is not over fixed atoms (Unresolved). PositionValue's comparison of two weakest values, and LocalRegions.Types' OneOrigin's of a
     // key's image with a group's exact value (DECISIONS R7-M276).
-    private bool? SameAt(BoundOrigin a, BoundOrigin b, Koto binder, BorrowPattern borrows)
-        => ReferenceEquals(a, b) ? true : this.Unresolved(a) || this.Unresolved(b) ? null : this.SameIn(a, b, binder, borrows);
+    private bool? SameAt(BoundOrigin a, BoundOrigin b, BoundOrigin region, BorrowPattern borrows)
+        => ReferenceEquals(a, b) ? true : this.Unresolved(a) || this.Unresolved(b) ? null : this.SameIn(a, b, region, borrows);
 
     // RecordCarriedWithin's value as a carrying body reads it; null where it names an anchor.
     private BoundOrigin? CarriedRead(BoundOrigin value)
@@ -1202,19 +1201,26 @@ public sealed partial class Binding
     // as `return o`). Any other row's floor names regions of the body that are each read so in turn at that case, and one with no end
     // there leaves the meet, or gives the meet of its sources where it has some. Differs, the located limit (ResolveAt, so only where the position
     // names the region whole; an operand of a meet leaves it): some case has a candidate and no one Origin holds in all, or lower bounds and
-    // no candidate, where 15.8.2 does not say what is published. Null with no bound that gives one. Each region is read once per root and
-    // case (positionReads, as that position's one weakest case), so a diamond of regions costs its regions.
+    // no candidate, where 15.8.2 does not say what is published. Null with no bound that gives one. Each region is read once per
+    // case (publishedRows, a row of the region table), so a diamond of regions costs its regions.
     private (BoundOrigin? Value, bool Differs) PublishedEnd(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
     {
-        var key = (region, OriginVariance.Covariant, borrows, borrows.IsNone);
-        if (!this.positionReads.TryGetValue(key, out var known))
+        this.KeepTable();
+        var (key, at) = ((region, borrows), this.tableAt);
+        if (!this.publishedRows.TryGetValue(key, out var known))
         {
-            var (value, differs) = this.ReadPublishedEnd(region, borrows, body);
-            known = (value, false, differs);
-            this.positionReads[key] = known;
+            known = this.ReadPublishedEnd(region, borrows, body);
+            if (this.TableHolds() && this.tableAt == at)
+            {
+                this.publishedRows.TryAdd(key, known);
+            }
+        }
+        else
+        {
+            Debug.Assert(this.Recomputes(known, (region, borrows, body), static (b, s) => b.PublishedEnd(s.region, s.borrows, s.body)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
         }
 
-        return (known.Value, known.Differs);
+        return known;
     }
 
     // PublishedEnd's one reading. Two case-free reads stay (review C3), each a region's sources' meet over every source where the table
@@ -1285,7 +1291,7 @@ public sealed partial class Binding
         var start = entries.Count;
         try
         {
-            return this.EntriesInTurn(origin, cases.Fixed, body, entries) ? this.AbsentAbove(entries, start, cases, value, origin.Binder!) : null;
+            return this.EntriesInTurn(origin, cases.Fixed, body, entries) ? this.AbsentAbove(entries, start, cases, value, origin) : null;
         }
         finally
         {
@@ -1295,10 +1301,10 @@ public sealed partial class Binding
 
     // Whether `value` is the value in each case of the request `cases`: each entry of `entries` from `start` (each a leaf: no meet, no
     // region read in turn) absent at its least case and present in some case of it is proven, in the case where it appears, to outlive `value` from
-    // `binder`'s premises, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does); null where `value` or such
+    // the premises of `region`'s binder in its own body, so the meet there is `value` (`(a and b) outlives c` exactly when each operand does); null where `value` or such
     // an entry is a pending or resting atom or a region (Unresolved). OneValueAbove's proof over EntriesInTurn's leaves (DECISIONS
     // R7-M280).
-    private bool? AbsentAbove(List<RegionEntry> entries, int start, (BorrowPattern Fixed, BorrowPattern Free) cases, BoundOrigin value, Koto binder)
+    private bool? AbsentAbove(List<RegionEntry> entries, int start, (BorrowPattern Fixed, BorrowPattern Free) cases, BoundOrigin value, BoundOrigin region)
     {
         var one = true;
         for (var i = start; i < entries.Count; i++)
@@ -1318,7 +1324,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            one = one && this.ProvesOriginOutlives(entries[i].Origin, value, binder, this.formingBody, cases.Fixed | condition);
+            one = one && this.ProvesOriginOutlives(entries[i].Origin, value, region.Binder!, region.Body, cases.Fixed | condition);
         }
 
         return one;
@@ -1664,22 +1670,21 @@ public sealed partial class Binding
         // The memo key, RegionTable's partition rule: an upper row at its least case's key `least`, a lower or case-free row at its request's.
         var read = (origin, request);
         this.KeepTable();
-        var kept = this.TableHolds();
-        var rows = kept ? this.requestRows : this.nestedReads;
-        if (rows.TryGetValue(read, out var ends))
+        if (this.requestRows.TryGetValue(read, out var ends))
         {
+            Debug.Assert(this.Recomputes(ends, read, static (b, s) => b.RegionValue(s.origin, s.request)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return ends;
         }
 
         var mask = this.EveryBorrow(origin.Binder!);
         var least = request is { } asked ? (origin, CaseSet(asked.Fixed & mask, BorrowPattern.None)) : read;
-        if (rows.TryGetValue(least, out ends) && !ends.Lowers)
+        if (this.requestRows.TryGetValue(least, out ends) && !ends.Lowers)
         {
+            Debug.Assert(this.Recomputes(ends, read, static (b, s) => b.RegionValue(s.origin, s.request)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return ends;
         }
 
         var (body, sets, (members, variables, at)) = (this.RegionBody(origin), this.caseSets.Count, this.BeginOutlivesRun());
-        this.openReads++;
         try
         {
             this.OutlivesCycles(origin, body);
@@ -1699,7 +1704,7 @@ public sealed partial class Binding
 
             ends = (ends.Value is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Value)), ends.Every is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Every)), ends.Lowers);
             var key = ends.Lowers ? read : least;
-            if (kept && this.TableHolds() && this.tableAt == at)
+            if (this.TableHolds() && this.tableAt == at)
             {
                 this.requestRows.TryAdd(key, ends);
                 if (request is null && !ends.Lowers && !fellow)
@@ -1718,10 +1723,6 @@ public sealed partial class Binding
                     }
                 }
             }
-            else
-            {
-                this.nestedReads[key] = ends;
-            }
 
             return ends;
         }
@@ -1729,10 +1730,6 @@ public sealed partial class Binding
         {
             this.EndCaseSets(sets, at);
             this.EndOutlivesRun(members, variables, at);
-            if (--this.openReads == 0)
-            {
-                this.nestedReads.Clear();
-            }
         }
 
         static (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) Both(BoundOrigin? value) => (value, value, false);
@@ -1750,8 +1747,13 @@ public sealed partial class Binding
     // refuses (ReadsVarPath) reads its published entries alone, none without a value: one with no candidate (SPEC 15.3.6, 15.4.4, 15.6.5;
     // R7-M305, for every reader), or one with no answer yet (RS-4b R3's located Binding-time limit), as RegionValue reads it (R7-M352). The
     // oracle and PositionValue's parts (ReadPublishedEnd, ReadEntries) read it so. A value that names a call's region without a source is
-    // an entry as recorded (FormingCallRegion; PLAN G2678).
-    private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into)
+    // an entry as recorded (FormingCallRegion; PLAN G2678). For a row reading its upper
+    // bounds whose case variable at `borrows` is the whole joined variable (its Split present: CaseSet), `mates` gets each other member whose
+    // own fill at `borrows` is this one (ReadsSetAt; SPEC 15.3.6: one variable, one candidate): that set stands in the run's order whichever
+    // member asks, so the row, its entries' order too, is each mate's own. A set that is a part of a split variable stands in the order of
+    // the read that formed it (CaseMembers), and PositionValue reads that order (AboveCases: the first case wins), so each of its members
+    // fills its own row. A row reading its lower bounds has no mates: what a region is told to outlive is its own (ToldEnds).
+    private (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, BorrowPattern borrows, List<RegionEntry> into, List<BoundOrigin> mates)
     {
         var region = this.Region(origin);
         if (region is { Published.IsEmpty: false })
@@ -1782,9 +1784,18 @@ public sealed partial class Binding
         try
         {
             this.OutlivesCycles(origin, body);
-            var (variable, sets) = (this.regionVariables[origin], this.caseSets.Count);
+            var (variable, sets, least) = (this.regionVariables[origin], this.caseSets.Count, borrows);
             borrows &= this.EveryBorrow(origin.Binder!);
-            var lowers = this.CaseLowers(this.CaseSet(origin, variable, body, borrows), variable, body);
+            var set = this.CaseSet(origin, variable, body, borrows);
+            var (lowers, whole) = (this.CaseLowers(set, variable, body), this.outlivesVariables[variable].Split.PresentIn(borrows));
+            for (var m = set; !lowers && whole && m < this.caseSets.Count && this.caseSets[m].Set == set; m++)
+            {
+                if (this.caseSets[m].Member is var mate && !ReferenceEquals(mate, origin) && this.ReadsSetAt(mate, least, borrows))
+                {
+                    mates.Add(mate);
+                }
+            }
+
             this.EndCaseSets(sets, at);
             if (lowers)
             {
@@ -2120,7 +2131,7 @@ public sealed partial class Binding
     // The end of a caller's range of case variables, the rows of caseSets from `start`, with their keys: a run nested in another removes
     // its own alone. Where the region table holds at the key the range began at (`at`), the range's upper sets first write their members'
     // request rows (HarvestCaseSets).
-    private void EndCaseSets(int start, (int Version, int Values, int Defaults) at)
+    private void EndCaseSets(int start, RegionTableKey at)
     {
         if (this.TableHolds() && this.tableAt == at)
         {
@@ -2665,7 +2676,7 @@ public sealed partial class Binding
         }
     }
 
-    // The partition, emptied at a close's start and end (FixWaiting) and at the table's clear (KeepTable, its body-time entries).
+    // The partition, emptied with the table (KeepTable), so at the set's own key in a close (FixWaiting).
     private void ClearCycleWalk()
     {
         this.cycleWalk.Clear();
@@ -2732,9 +2743,21 @@ public sealed partial class Binding
         return this.regionVariables.TryGetValue(origin, out var variable) && variable >= 0 && !this.OpenInPass(variable) ? variable : null;
     }
 
+    // The one writer of a closed outlives variable's Visit after its creation, in a close: each change is a waiting step of the table's key
+    // (RegionTableKey.Waits).
+    private void WaitsAt(int variable, int visit)
+    {
+        this.outlivesVariables[variable] = this.outlivesVariables[variable] with { Visit = visit };
+        this.waitingSteps++;
+    }
+
     // Whether `variable` waits open in the running pass: visited by FixWaiting and not closed (a `let` close's variable: VarCandidate,
-    // ReadingCycle).
-    private bool OpenInPass(int variable) => this.outlivesVariables[variable].Visit is >= 0 and not int.MaxValue;
+    // ReadingCycle). No existence question reads it: those read a visit through Waiting alone (reachWaits).
+    private bool OpenInPass(int variable)
+    {
+        Debug.Assert(this.reachOpen == 0, "An existence question reads a close's visits through Waiting alone (InternalInvariant; reachWaits).");
+        return this.outlivesVariables[variable].Visit is >= 0 and not int.MaxValue;
+    }
 
     // SPEC 15.3.6 ("a `let` local's region has only the candidate its declaration fixes"), 15.6.5: the lower-bound candidate of a `let` slot's
     // variable in its close, in each case (judged from that case's premises) of the request whose least case has the
@@ -3132,15 +3155,18 @@ public sealed partial class Binding
             lowers = (!up.Zero && (down.Zero || !down.Binders.Less(up.Binders).IsNone)) || (both && !always);
         }
 
-        this.outlivesVariables.Add(new OutlivesVariable(first, stack.Count - own, uppers, lowers, split, int.MaxValue));
+        // The variables a close's own visits form hold its waiting `let` regions and local inputs (ReadThrough) and, at the body's end, its
+        // own `var` regions with an answer: each that waits for FixWaiting (WaitsInClose) is born waiting (Waiting).
+        var waits = this.VisitsInClose && this.WaitsInClose(first, stack.Count - own);
+        this.outlivesVariables.Add(new OutlivesVariable(first, stack.Count - own, uppers, lowers, split, waits ? -1 : int.MaxValue));
         stack.RemoveRange(own, stack.Count - own);
         return own;
     }
 
     // The start of an outlives-cycle run: the list counts its EndOutlivesRun returns to, and the key it began at (after KeepTable). A run
-    // that begins on the kept variables where the region table does not hold (TableHolds; a new key, or a body being bound) drops them
+    // that begins on the kept variables where the region table does not hold (TableHolds; a new key) drops them
     // (KeepTable). Kept variables beyond the lists are a broken contract (InternalInvariant).
-    private (int Members, int Variables, (int Version, int Values, int Defaults) At) BeginOutlivesRun()
+    private (int Members, int Variables, RegionTableKey At) BeginOutlivesRun()
     {
         if (this.outlivesKept.Variables > this.outlivesVariables.Count)
         {
@@ -3154,7 +3180,7 @@ public sealed partial class Binding
     // The end of an outlives-cycle run that began at these list counts and key: a run that began below the kept variables, or on them while
     // they hold at that key, adds its closed variables to them; any other has the keys of the members it added removed and both lists
     // truncated, so the enclosing run's entries stay. O(the run's members).
-    private void EndOutlivesRun(int members, int variables, (int Version, int Values, int Defaults) at)
+    private void EndOutlivesRun(int members, int variables, RegionTableKey at)
     {
         var kept = this.outlivesKept;
         if (variables < kept.Variables || (variables == kept.Variables && this.TableHolds() && this.tableAt == at))
@@ -3197,12 +3223,25 @@ public sealed partial class Binding
     // Whether a `let` close runs (ClosePending): at a declaration, or at its body's end (CompletePendingCloses).
     private bool Closing => this.closeStart >= 0;
 
+    // Whether the open visit is the running close's own: its root is a region the close fixes (ClosePending's OutlivesCycles), so the sets
+    // it forms are the close's.
+    private bool VisitsInClose
+        => this.Closing && this.outlivesStack.Count != 0 && this.pendingIndex.TryGetValue(this.outlivesStack[0].Region, out var at) && at >= this.closeStart;
+
     // Whether `origin` is a region a pass is fixing that has no value fixed yet: a `let` region FixDeclaredRegions fixes unvisited or open
-    // in the pass, or a member of a variable that is not closed (at a set's close, the set's members). In OutlivesCycles a closed set's
-    // members have no value yet but are not waiting: their variable is created fixed (Visit int.MaxValue), so an edge to them marks the
-    // visit Bounded; the close then marks its variables waiting (FixDeclaredRegions), and a pass's admission a `var` variable.
+    // in the pass, or a member of a variable that is not closed (at a set's close, the set's members), or of a variable a close formed that
+    // waits (WaitsInClose): a close decides its sets at one moment, so each is born waiting and stays so until the close ends (M 12-21
+    // 02:22). Any other closed set's members have no value yet but are not waiting: their variable is created fixed (Visit int.MaxValue),
+    // so an edge to them marks the visit Bounded; a pass's admission marks a `var` variable waiting.
+    // An existence question that reads it says so (reachWaits), and counts a read that a run makes and undoes (reachVisits): a member of an
+    // open visit, but one that makes the set a close forms wait (the rule in Binding.LocalRegions.Table.cs's Validity).
     private bool Waiting(BoundOrigin origin)
-        => this.regionVariables.TryGetValue(origin, out var entry) && (entry < 0 || this.outlivesVariables[entry].Visit != int.MaxValue);
+    {
+        var waits = this.regionVariables.TryGetValue(origin, out var entry) && (entry < 0 || this.outlivesVariables[entry].Visit != int.MaxValue);
+        this.reachWaits |= this.reachOpen != 0;
+        this.reachVisits += this.reachOpen != 0 && entry is < 0 and not Unvisited && !(this.VisitsInClose && this.WaitsInClose(origin)) ? 1 : 0;
+        return waits;
+    }
 
     // Whether `atom` is a member of `variable` (the case variables, NamesWaiting).
     private bool InVariable(BoundOrigin atom, int variable) => this.regionVariables.TryGetValue(atom, out var entry) && entry == variable;
@@ -3273,12 +3312,11 @@ public sealed partial class Binding
     // Whether `variable` waits in a close (FixWaiting): it has a `let` slot (LetVariable), which the close publishes, or a member that is an
     // own `var`-path region with an answer (RegionBounded: at its body's end, CompletePendingCloses), which the close reads in turn and
     // never publishes (SPEC 15.3.6, O-799 (P)). A local input joined with neither stays inferred, as at a declaration.
-    private bool WaitsInClose(int variable)
+    private bool WaitsInClose(int start, int count)
     {
-        var run = this.outlivesVariables[variable];
-        for (var m = run.Start; m < run.Start + run.Count; m++)
+        for (var m = start; m < start + count; m++)
         {
-            if (!VarRegion(this.outlivesMembers[m]) || this.RegionBounded(this.outlivesMembers[m]))
+            if (this.WaitsInClose(this.outlivesMembers[m]))
             {
                 return true;
             }
@@ -3287,10 +3325,13 @@ public sealed partial class Binding
         return false;
     }
 
+    // Whether `member` makes the variable a close forms with it wait (WaitsInClose).
+    private bool WaitsInClose(BoundOrigin member) => !VarRegion(member) || this.RegionBounded(member);
+
     // SPEC 15.3.6 (r2.7; RS-4b R3, "no table yet" is one fact): whether reading `origin` has no answer yet, so it stays the region: a
     // deferred atom (DeferredIn), or a local region whose bounds are incomplete (RegionBounded). It is never asked of a region whose
     // variable waits open in a pass (OpenInPass) with complete bounds (asserted), an own `var` region at its body's end apart. The one pass
-    // is a `let` close (ClosePending), run while the local's body is being bound (TableContext). Its members are waiting `let` slots, local
+    // is a `let` close (ClosePending), run while the local's body is being bound. Its members are waiting `let` slots, local
     // inputs and, at the body's end, own `var` regions, none a call region. RegionBounded's body arms are false for them at a declaration (a
     // Closure's body is classified only once bound); at the body's end the `var` regions have an answer (completedBody) and a `Pending`
     // slot has none until it is published. RegionBounded's per-region arm bounds one member, a `let` initializer slot fixed with no
@@ -3380,10 +3421,10 @@ public sealed partial class Binding
     {
         var record = this.WrittenRegion(region);
         record.Body = BodyOwner(region.Binder!);
-        record.Publish();
-        this.EndExistence();
+        record.Publish([], BorrowPattern.None);
         (record.Equality, record.Merged) = (false, false);
         record.FixedBy = this.RecordedFailure(region.Binder!) == BindingFailure.None ? RegionFixing.Declaration : RegionFixing.None;
+        this.regionSteps++;
         if (value.IsEmpty)
         {
             return record;
@@ -3412,6 +3453,7 @@ public sealed partial class Binding
                 }
 
                 record.FixedBy = RegionFixing.Pending;
+                this.regionSteps++; // a region fixed (RegionTableKey.Steps), as HoldWaiting's
                 this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, value[0].Origin, this.WaitingValue(entries[i].Origin, record.Body), evidence, null));
                 entries.RemoveRange(start, entries.Count - start);
                 return record;
@@ -3423,7 +3465,7 @@ public sealed partial class Binding
         ReadOnlySpan<RegionEntry> published = CollectionsMarshal.AsSpan(entries)[start..];
         if (this.ValueReaches(region, this.EveryEntry(published)!))
         {
-            record.Publish(published);
+            record.Publish(published, this.MovingCases(region, record, this.EveryEntry(published)!));
             if (CasedValue(record))
             {
                 this.valuesByCase = true;
@@ -3537,6 +3579,32 @@ public sealed partial class Binding
         }
 
         return read;
+    }
+
+    // SPEC 15.6.5, 8.15.2 (PLAN G2514, rule D as the Middle's B3 widens it, board 12-20 11:48; DECISIONS R7-M500): the case with every pair
+    // binder that can move `value`, the value published for `region` (row `row`; the meet of its entries, EveryEntry), a borrow, which
+    // LocalRegion.Publish reads for one entry with no Condition: None where the entry is one value in every case: no pair binder is in
+    // scope, or the region is a local's and the entry names no Origin of a pair binder: the region is no pair layer's outer slot (its row
+    // names no binder), and each atom of the entry is a fixed Origin other than a pair's outer Origin, or a region published as one value
+    // in every case. A call's region keeps every binder in scope.
+    private BorrowPattern MovingCases(BoundOrigin region, LocalRegion row, BoundOrigin value)
+    {
+        var every = this.EveryBorrow(region.Binder!);
+        if (every.IsNone || region.Binder is not VariableKoto || !(row.Row.Covariant.Binders | row.Row.Contravariant.Binders).IsNone)
+        {
+            return every;
+        }
+
+        for (var i = 0; i < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); i++)
+        {
+            var atom = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
+            if (atom.Kind is OriginKind.Inference or OriginKind.Unbound ? this.Region(atom) is not { OneValueInEveryCase: true } : atom is { Kind: OriginKind.Parameter, Slot: < 0 })
+            {
+                return every;
+            }
+        }
+
+        return BorrowPattern.None;
     }
 
     // SPEC 15.3.6 (the owner's O-940 (A)): "where the upper bounds of a `var` local's covariant region, own relations aside, lead through upper
@@ -3871,6 +3939,7 @@ public sealed partial class Binding
     {
         this.pendingIndex.Add(member.Region, this.pendingCloses.Count);
         this.pendingCloses.Add(member);
+        this.waitingSteps++;
     }
 
     // pendingCloses' one remover, at a close's end: the entries from `start` on whose regions it published; one that waits keeps its order.
@@ -4015,6 +4084,8 @@ public sealed partial class Binding
     // Waiting read the per-close table (regionVariables) that this call fills and, at its end, removes (EndOutlivesRun).
     private void ClosePending(int start)
     {
+        Debug.Assert(this.formingBody.IsBody, "A close runs only while its body is being bound: the key names its steps there alone (RegionTableKey).");
+        this.regionSteps++; // no row of before is read in the close, nor one of it after (below)
         var (table, (members, variables, at), body) = (this.regionVariables, this.BeginOutlivesRun(), BodyOwner(this.pendingCloses[start].Region.Binder!));
         this.closeStart = start;
         try
@@ -4023,7 +4094,7 @@ public sealed partial class Binding
             {
                 if (this.pendingCloses[i] is { Value: null, Region: var region })
                 {
-                    table.TryAdd(region, Unvisited);
+                    this.waitingSteps += table.TryAdd(region, Unvisited) ? 1 : 0; // a closing region waits (RegionTableKey.Waits)
                 }
             }
 
@@ -4033,13 +4104,6 @@ public sealed partial class Binding
                 {
                     this.OutlivesCycles(region, body);
                 }
-            }
-
-            // The variables created from `variables` on hold the closing declarations' waiting `let` regions and local inputs (ReadThrough)
-            // and, at the body's end, its own `var` regions with an answer. Each now waits for FixWaiting (WaitsInClose).
-            for (var v = variables; v < this.outlivesVariables.Count; v++)
-            {
-                this.outlivesVariables[v] = this.WaitsInClose(v) ? this.outlivesVariables[v] with { Visit = -1 } : this.outlivesVariables[v];
             }
 
             for (var i = start; i < this.pendingCloses.Count; i++)
@@ -4079,6 +4143,7 @@ public sealed partial class Binding
             this.ringWalk.Clear();
             this.waitingEntries.Clear();
             this.waitingVisits = 0;
+            this.regionSteps++;
             this.EndOutlivesRun(members, variables, at);
         }
     }
@@ -4121,17 +4186,18 @@ public sealed partial class Binding
     // One waiting variable's visit in a close's reading-cycle pass (ClosePending; Tarjan's strongly connected sets over the
     // variables, the reading cycles): the variable is the root of a set of its own until a bound reaches below it. The visit follows the
     // bounds VarCandidate reads (SPEC 15.3.6) in some case, for every member: the upper bounds where the variable may read them
-    // (OutlivesVariable.Uppers) and the lower ones where it may read them (Lowers). The root closes the set: each member's candidate
+    // (OutlivesVariable.Uppers) and the lower ones where it may read them (Lowers). The root closes the set: each `let` member's candidate
     // (VarCandidate, each case variable read once) is read while every variable of the set is still waiting, so no member is read through
-    // another variable's candidate and no slot order enters (C1, LowerEnds); a `let` member's candidate becomes the value its declaration
-    // fixes (LetCandidate), before any is published; and each variable is then published (PublishWaiting). Where a bound the visits of the
+    // another variable's candidate and no slot order enters (C1, LowerEnds), and becomes the value its declaration
+    // fixes (LetCandidate), before any is published; a `var` member publishes none (O-799 (P), R1), so none is read for it. Each variable is
+    // then published (PublishWaiting). Where a bound the visits of the
     // set read needs an answer that has not formed (Unanswered, the one reading of the bounds), the set waits instead (HoldWaiting; the
     // owner's O-799 (P), M's G2188 ruling 17). Returns the low link and, of a visit in an open set, whether the set so far waits.
     private (int Low, bool Waits) FixWaiting(int variable, Koto? body)
     {
         var (set, run, own) = (this.waitingSet, this.outlivesVariables[variable], this.waitingVisits++);
         var (link, start) = ((Low: own, Waits: false), set.Count);
-        this.outlivesVariables[variable] = run with { Visit = own };
+        this.WaitsAt(variable, own);
         set.Add(variable);
         for (var m = run.Start; m < run.Start + run.Count; m++)
         {
@@ -4163,28 +4229,26 @@ public sealed partial class Binding
             this.waitingCandidates.Add(default);
         }
 
-        var (sets, at) = (this.caseSets.Count, this.tableAt);
+        var sets = this.caseSets.Count;
         this.waitingStart = start;
-        this.ClearCycleWalk(); // the partition is this close's (above)
+        this.KeepTable(); // the set's own key, its partition included (cycleWalk): every row of the loop reads the set as it stands here
         for (var k = start; k < set.Count; k++)
         {
             var each = this.outlivesVariables[set[k]];
             for (var m = each.Start; m < each.Start + each.Count; m++)
             {
                 var member = this.outlivesMembers[m];
-                var candidate = this.VarCandidate(member, set[k], body, CaseSet(this.EveryCase(member, set[k], body), BorrowPattern.None));
                 var first = this.waitingEntries.Count;
                 if (!VarRegion(member))
                 {
-                    this.LetCandidate(member, set[k], body, candidate, this.waitingEntries);
+                    this.LetCandidate(member, set[k], body, this.VarCandidate(member, set[k], body, CaseSet(this.EveryCase(member, set[k], body), BorrowPattern.None)), this.waitingEntries);
                 }
 
                 this.waitingCandidates[m] = (first, this.waitingEntries.Count - first);
             }
         }
 
-        this.ClearCycleWalk();
-        this.EndCaseSets(sets, at); // before a value is published
+        this.EndCaseSets(sets, NoTableKey); // before a value is published; a close's case variables give no member's row (InTurn reads its value)
         for (var k = start; k < set.Count; k++)
         {
             this.PublishWaiting(set[k]);
@@ -4202,12 +4266,13 @@ public sealed partial class Binding
         for (var k = start; k < this.waitingSet.Count; k++)
         {
             var run = this.outlivesVariables[this.waitingSet[k]];
-            this.outlivesVariables[this.waitingSet[k]] = run with { Visit = int.MaxValue };
+            this.WaitsAt(this.waitingSet[k], int.MaxValue);
             for (var m = run.Start; m < run.Start + run.Count; m++)
             {
                 if (!VarRegion(this.outlivesMembers[m]))
                 {
                     this.WrittenRegion(this.outlivesMembers[m]).FixedBy = RegionFixing.Pending;
+                    this.regionSteps++; // a region fixed (RegionTableKey.Steps)
                 }
             }
         }
@@ -4230,7 +4295,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.outlivesVariables[variable] = run with { Visit = int.MaxValue };
+        this.WaitsAt(variable, int.MaxValue);
         for (var m = run.Start; m < run.Start + run.Count; m++)
         {
             for (var e = this.waitingCandidates[m].Start; e < this.waitingCandidates[m].Start + this.waitingCandidates[m].Count; e++)
@@ -4445,7 +4510,7 @@ public sealed partial class Binding
                 this.OutlivesCycles(atom, body);
                 for (var v = first; v < this.outlivesVariables.Count; v++)
                 {
-                    this.outlivesVariables[v] = this.outlivesVariables[v] with { Visit = -1 };
+                    this.WaitsAt(v, -1);
                 }
             }
 
@@ -4503,7 +4568,7 @@ public sealed partial class Binding
             region.Sources.Clear();
             region.Row = default;
             region.Version = -1;
-            region.Publish();
+            region.Publish([], BorrowPattern.None);
             (region.Equality, region.Merged, region.FixedBy) = (false, false, RegionFixing.None);
             region.Body = null;
             (region.Solved, region.Unevidenced, region.StaticClause) = (null, false, null);
@@ -4516,7 +4581,7 @@ public sealed partial class Binding
 
         this.regionValues = ReferenceEquals(this.localRegions, this.Library.Layer.Part.Regions) ? 0 : this.Library.Layer.RegionValues;
         this.pathSlots?.Clear();
-        this.EndExistence();
+        this.reachOpen = 0;
         this.regionWork.Clear();
         this.regionVisited.Clear();
         this.regionVariables.Clear();
@@ -4581,6 +4646,7 @@ public sealed partial class Binding
         }
 
         row.FixedBy = fixing;
+        this.regionSteps++;
     }
 
     // SPEC 15.3.6, 15.4.4 (O-747 (A): "a solved region fixed by its call or by a `let` declaration takes no later bound through its
@@ -4697,6 +4763,7 @@ public sealed partial class Binding
         {
             EnsureWritable(region);
             region.Row = joined;
+            this.regionSteps++;
         }
     }
 
@@ -5059,7 +5126,7 @@ public sealed partial class Binding
             {
                 var row = this.WrittenRegion(regions[i]);
                 (row.Body, row.Equality) = (BodyOwner(call), true);
-                row.Publish(new RegionEntry(value, BorrowPattern.None));
+                row.Publish([new(value, BorrowPattern.None)], this.MovingCases(regions[i], row, value));
                 this.regionValues++;
             }
         }
@@ -5301,6 +5368,15 @@ public sealed partial class Binding
         private RegionEntry published; // Published's one entry; an Origin of null: none, or several (entries)
         private List<RegionEntry>? entries; // Published's entries where there are several, reused
 
+        // SPEC 15.6.5 (PLAN G2514, rule D; DECISIONS R7-M500): whether the one entry is the region's value in every Semantics case, so that a
+        // body nested in the region's own reads the region as it (EqualRaw), and the view's row 6 marks a region with a published value that
+        // is not EnclosingUnread (Binding.OriginRows.Atoms; the Middle's ruling p-4074): an Anchor, or any value where no pair binder is in
+        // scope of the region's declaration. With one in scope the entry can hold in the case with every binder a borrow alone (a pair slot's
+        // fit recorded with no Condition, PLAN G2741), though every reader reads it at every case until P2. Written with the entry (Publish);
+        // removed by RS-7f c2 (a nested body reads the entry of each case, PLAN G2760), with PLAN G2741 closed.
+        [Transitional("RS-7f c2", Reason = "The one entry stands for every case; EqualRaw and row 6 read the entry of each case once RS-7f c2 reads it in a nested body (PLAN G2760).")]
+        internal bool OneValueInEveryCase { get; private set; }
+
         internal List<RegionBound> Parents { get; } = new();
 
         internal List<RegionEntry> Targets { get; } = new();
@@ -5308,12 +5384,6 @@ public sealed partial class Binding
         // ValueSources' list of the sources that take part, where one does not (SPEC 15.3.6; Binding.LocalRegions.Exclusion.cs), refilled at each
         // read; null before the first.
         internal List<RegionEntry>? Taking { get; set; }
-
-        // TakenBounds' list of the upper bounds as the region's candidate reads them, where one is an own relation, and the stamp of the answers it was
-        // filled at (Binding.LocalRegions.Exclusion.cs); null before the first.
-        internal List<RegionBound>? Taken { get; set; }
-
-        internal int TakenAt { get; set; } = -1;
 
         // The Origins a meet with this region as an operand is recorded to outlive, each of which the region outlives (RecordRegionTarget;
         // SPEC 15.3.6), null before the first. Apart from Targets, which a `let` slot's LowerEnds compares: a call's region there is compared
@@ -5389,8 +5459,10 @@ public sealed partial class Binding
         // Reset with Solved.
         internal Koto? StaticClause { get; set; }
 
-        // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none.
-        internal void Publish(params ReadOnlySpan<RegionEntry> value)
+        // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none,
+        // and OneValueInEveryCase by `every`, the case with every pair binder in scope of the region's declaration a borrow (Binding.EveryBorrow),
+        // for one entry with no Condition alone (Value).
+        internal void Publish(ReadOnlySpan<RegionEntry> value, BorrowPattern every)
         {
             this.published = value.Length == 1 ? value[0] : default;
             this.entries?.Clear();
@@ -5398,6 +5470,8 @@ public sealed partial class Binding
             {
                 (this.entries ??= new()).AddRange(value);
             }
+
+            this.OneValueInEveryCase = this.Value is { } one && (one.Kind == OriginKind.Anchor || every.IsNone);
         }
 
         // The `i`-th lower bound, below BelowCount.

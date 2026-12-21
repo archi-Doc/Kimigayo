@@ -424,8 +424,7 @@ public sealed partial class Binding
     private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);
-        this.regionPositions.Clear(); // positions and their reads are the root's (PositionOf, PositionValue)
-        this.positionReads.Clear();
+        this.regionPositions.Clear(); // positions are the root's (PositionOf)
         try
         {
             return this.ResolveLocalResultOrigins(type, type, body, query);
@@ -594,7 +593,7 @@ public sealed partial class Binding
 
                 return same;
 
-                bool? In(BorrowPattern borrows) => KeyAt(key, x, borrows, group.At) is { } image ? this.SameAt(image, value, region.Binder!, borrows) : null;
+                bool? In(BorrowPattern borrows) => KeyAt(key, x, borrows, group.At) is { } image ? this.SameAt(image, value, region, borrows) : null;
             }
 
             // `key` with `x` for the region in the case whose borrows are `borrows`, each other operand read in turn there (ValueAt, as an
@@ -709,7 +708,7 @@ public sealed partial class Binding
 
             var cases = binding.WeakestCases(position.Pairs, body).Common;
             var common = this.StandingSources(origin, cases);
-            return position.At == OriginVariance.Invariant && binding.SameAt(common ?? BoundOrigin.Static, every ?? BoundOrigin.Static, origin.Binder!, cases) is false
+            return position.At == OriginVariance.Invariant && binding.SameAt(common ?? BoundOrigin.Static, every ?? BoundOrigin.Static, origin, cases) is false
                 ? binding.RegionLimit(origin) : common is null ? origin : binding.Meet(common, origin);
         }
 
