@@ -1878,11 +1878,11 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 15.3.6, 8.15.2 (G2842): a variable opened through a conditional case limit whose longer end is another variable of the solve
-        // (any producer's: TakeCallBounds' upper sides, a result premise's) stays opened only where that variable is opened too or solved
-        // fixed (SolvedFixed). The loops above start optimistic, FixedLimit taking a callee Origin as fixed by its Kind; this keeps the
-        // greatest set closed under the rule, so a cycle of such limits opens together (lasso-pos) and a limit naming a variable that cannot
-        // open (own-low-v's a0, whose every-case bound is a `let` region) keeps the fold.
+        // SPEC 15.3.6, 8.15.2 (G2842): a variable opened through a declared relation's case limit (its upper side, TakeCallBounds) whose longer
+        // end is another variable of the solve stays opened only where that variable is opened too or solved fixed (SolvedFixed). A result
+        // premise's case limit (a bound with no Clause) opens whatever its longer end's value (DECISIONS R7-M358). The loops above start
+        // optimistic, FixedLimit taking a callee Origin as fixed by its Kind; this keeps the greatest set closed under the rule, so a cycle of
+        // such limits opens together and a limit naming a variable that cannot open keeps the fold.
         for (var pruned = inference.CaseLimited.Count > 0; pruned;)
         {
             pruned = false;
@@ -1890,7 +1890,7 @@ public sealed partial class Binding
             {
                 foreach (var bound in inference.Bounds)
                 {
-                    if (bound is { Condition.IsNone: false, ShorterVariable: true, LongerVariable: true } &&
+                    if (bound is { Condition.IsNone: false, ShorterVariable: true, LongerVariable: true, Clause: not null } &&
                         ReferenceEquals(OriginInference.UpperBounded(bound), inference.CaseLimited[c]) && inference.IsVariable(bound.Longer) && !inference.CaseLimited.Contains(bound.Longer) &&
                         !SolvedFixed(bound.Longer))
                     {
