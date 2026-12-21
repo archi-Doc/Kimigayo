@@ -340,6 +340,35 @@ public class ComparisonCompositionTest
         Assert.False(c.Generate(TextWriter.Null));
     }
 
+    // SPEC 3.4.3, 13.4.1, 8.1.3, 12.4.3: a safe value-reference layer forwards its referent's Equatable and Comparable, `uniq` as `ref`
+    // (BoundType.SafeReferent): a Dictionary key, a written key Type, a Tuple part, two layers, a generic argument, a generic comparison and
+    // a Tuple order at a `uniq` layer are accepted and generated (fail-before: UnprovenConstraint_Kd), and a key read again in its value
+    // gets its Loan conflict (fail-before: UnprovenConstraint_Kd at the literal). A missing capability is the referent's, with the
+    // referent's record (`uniq/bool` as `bool`); an object handle forwards none (SPEC 13.4) and a struct derives
+    // none, a reference Field notwithstanding. An accepted row is also generated: the collector and the shim at a `uniq` composite.
+    [Theory]
+    [InlineData("func f(u: uniq/i64)\n    let j = [u: 1]", "")]
+    [InlineData("func f()\n    let d: Dictionary<uniq/i64, i32> = [:]", "")]
+    [InlineData("func f(u: uniq/i64)\n    let j = [(u, 1): 2]", "")]
+    [InlineData("func f(u: uniq/(uniq/i64 during q))\n    let j = [u: 1]", "")]
+    [InlineData("func need<K>(k: K) -> i32\n    K is Equatable\n    return 1\nfunc f(u: uniq/i64 during p) -> i32 => need<uniq/i64 during p>(u)", "")]
+    [InlineData("func same<K>(a: ref/K, b: ref/K) -> bool\n    K is Equatable\n    return a == b\nfunc f(u: uniq/i64 during p, v: uniq/i64 during p) -> bool => same<uniq/i64 during p>(u@ref, v@ref)", "")]
+    [InlineData("func f(a: (uniq/i64 during p, i32), b: (uniq/i64 during p, i32)) -> bool => a < b", "")]
+    [InlineData("func f(u: uniq/i64)\n    let j = [u: u@follow@copy]", "ComparisonLoanConflict_Kd 2:17")]
+    [InlineData("func f(a: (uniq/bool during p, i32), b: (uniq/bool during p, i32)) -> bool => a < b", "UnsatisfiedConstraint_Kd 1:79")]
+    [InlineData("func f(a: (bool, i32), b: (bool, i32)) -> bool => a < b", "UnsatisfiedConstraint_Kd 1:51")]
+    [InlineData("func f(o: objuniq/i64)\n    let j = [o: 1]", "UnprovenConstraint_Kd 2:13")]
+    [InlineData("struct S {a}\n    public let r: ref/i64 during a\n    public init(r: ref/i64 during a) => self.r = r\nfunc f(r: ref/i64)\n    let j = [S.init(r): 1]", "UnsatisfiedConstraint_Kd 5:13")]
+    public void ASafeReferenceLayerForwardsItsReferentsComparison(string source, string records)
+    {
+        source += "\npublic func main() => ()\n";
+        Assert.Equal(records, string.Join("; ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
+        if (records.Length == 0)
+        {
+            Assert.True(MinimalEmissionTest.Analyze(source).Generate(TextWriter.Null));
+        }
+    }
+
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData(false)]
@@ -459,7 +488,7 @@ public class ComparisonCompositionTest
         static bool Has(SortedDictionary<string, int> kinds, params string[] names) => names.All(kinds.ContainsKey);
     }
 
-    // SPEC 13.4, 13.4.1: tuples and `ref` layers compose elementwise, built-in Types natively, a closed leaf by its witness under its declaring
+    // SPEC 13.4, 13.4.1: tuples and safe reference layers compose elementwise, built-in Types natively, a closed leaf by its witness under its declaring
     // instance (a conditional conformance's too), a leaf with an abstract part by the Contract's requirement on it; each mode and key has its own
     // node, asked again the same one.
     // A leaf whose storage nests past Binding's depth bound composes as its shallow form does, by its witness: what it runs does not depend

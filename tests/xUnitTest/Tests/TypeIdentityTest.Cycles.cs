@@ -657,8 +657,17 @@ public partial class TypeIdentityTest
     // (FileClosure). A publication forgets an earlier serial's filings (E27-BOUND (P), R7-M20), so a later serial's request re-roots
     // again. Term by term: Q's view (serial 1, at contract Q) re-roots `Self.(Q).X.(Q).Up` to `Self.(Q).X.(Q).A` for X = A, B, C (3);
     // f's validation request (serial 2) closes its part `T.(Q).C.(Q).C.(Q).Up` in two steps, to `T.(Q).C.(Q).C.(Q).A` and then
-    // `T.(Q).C.(Q).B.(Q).A` (R7-M44: an extending request counts its own closure's re-roots, 2). mate-v: 3 + 2 = 5. mate-i adds f's
-    // `T.(Q).B.(Q).Up` to `T.(Q).B.(Q).A` in serial 1 and again in serial 2 (1 + 1): 7. spm-a's x at `T.(Pq).Up` re-roots once: the
+    // `T.(Q).C.(Q).B.(Q).A` (R7-M44: an extending request counts its own closure's re-roots, 2). PLAN G2588 (rule O): f's header
+    // binds after the gates; the use supply in x's Type first proves `T.(Q).C is Q` in serial 1, which re-roots `T.(Q).B.(Q).Up` to
+    // `T.(Q).B.(Q).A` (1), then supplies Q at `T.(Q).C`, which moves f's view to serial 2; the document-local cut before
+    // SettlePremiseFailures (E27-BOUND (P)) forgets the filing kept for serial 1, so the validation's two steps are serial 2's and Check
+    // reads its filing (0). mate-v: 3 + 1 + 2 = 6 (7 without the cut: the final publication forgets the serial-1 filing the validation
+    // read, and Check re-roots `T.(Q).B.(Q).Up` again). mate-i re-roots `T.(Q).B.(Q).Up` in serial 1 and again in its validation's
+    // serial 2 (1 + 1): 3 + 2 + 2 = 7. mate-sel (f with a Callable parameter whose effect item selects P at `T.(Q).A.(Q).B`, a projection
+    // the header does not use; misplaced, SPEC 8.11.1): the selector's use supply proves its use in serial 2, re-rooting x's part in its
+    // two steps (2), and moves f's view to serial 3; after the cut the validation (serial 3) closes that class and `T.(Q).A.(Q).C.(Q).Up`
+    // (2 + 2): 3 + 1 + 2 + 4 = 10 (11 without the cut: 3 + 1 + 2, the validation's 2 for `T.(Q).A.(Q).C.(Q).Up` alone as it reads the
+    // serial-2 filing, and Check's 3, that class again and `T.(Q).B.(Q).Up`). spm-a's x at `T.(Pq).Up` re-roots once: the
     // premise's member `T.Next^68.Up`, first seen at round 68, to `T.Up`, its class's least key (serial 1). spm-b (x at `T.Next^2.Up`)
     // re-roots that member in its signature's serial 1 and again in its validation's serial 3: 2. Dev's 2, 2, 0 and 0 counted one
     // request's steps alone; e2-7's head before the fix measured 9, 9, 1 and 5, a class closed again by a later request of the same
@@ -675,13 +684,19 @@ public partial class TypeIdentityTest
 
     public static TheoryData<string, string, int, string> ReRootRows => new()
     {
-        { "mate-v", Mate("T.(Q).B.(Q).A"), 5, string.Empty }, // e2-7 (G1406-55 S3 (a)): Q's 3 and f's validation's 2, derived above
-        { "mate-i", Mate("T.(Q).B.(Q).B.(Q).A"), 7, "UnprovenConstraint_Kd" }, // e2-7 (G1406-55 S3 (a)): mate-v's 5 and `T.(Q).B.(Q).Up`'s re-root in serials 1 and 2
+        { "mate-v", Mate("T.(Q).B.(Q).A"), 6, string.Empty }, // e2-7 (G1406-55 S3 (a)): Q's 3 and f's validation's 2; G2588: the header's serial-1 re-root, 1; derived above
+        { "mate-i", Mate("T.(Q).B.(Q).B.(Q).A"), 7, "UnprovenConstraint_Kd" }, // e2-7 (G1406-55 S3 (a)); G2588: Q's 3, `T.(Q).B.(Q).Up`'s re-root in serials 1 and 2 and the validation's 2, derived above
+        { "mate-sel", MateSelector, 10, "InvalidEffectBound_Kd" }, // G2588: Q's 3, the header's 1, the selector's use proof's 2 and the validation's 4 after the cut, derived above
         { "spm-a", Spm(0, string.Empty, "    need(x)\n"), 0, string.Empty }, // R7-C3 (C-c): keyed by its class from the start; e2-7 (G1406-20, G1406-53 S3; Q13 named class 1 acceptance move): valid by SPEC 8.2.3 and accepted, as RoundBoundProgramRows' spm-a; its one re-root was `T.Next^68.Up`'s to `T.Up`, which dev's limit stopped before (0) and k32fix's shared closure leaves none (0)
         { "spm-b", Spm(2, string.Empty, "    need(x)\n"), 0, string.Empty }, // e2-7 (G1406-20; Q13 named class 1 acceptance move): valid by SPEC 8.2.3 and accepted, as RoundBoundProgramRows' spm-b; 2 re-roots before k32fix, derived above (G1406-55 S3 (a)), 0 since
     };
 
     private const string PqUses = "func f<T>(x: ref/T.(Pq).Up, y: ref/T.(Pq).Up)\n    T is Pq\n";
+
+    private const string MateSelector = "contract Inner\ncontract P<T>\n    func value(self: ref/Self, x: T) -> T\ncontract Q\n    associate A is Q\n" +
+        "    associate B is Q\n    associate C is Q\n    associate Up\n    Self.(Q).C.(Q).Up is Self.(Q).B.(Q).Up\n    Self.(Q).Up is Self.(Q).A\n" +
+        "func need<X>(x: ref/X)\n    X is Inner\n    return\nfunc f<T, F>(x: ref/T.(Q).C.(Q).Up, g: ref/F)\n    T is Q\n    T.(Q).B.(Q).A is Inner\n" +
+        "    F is Callable<() -> i32>\n        effect (P<T.(Q).A.(Q).B>).value confined\n    need(x)\npublic func main() => ()\n";
 
     private const string HasItems = "contract Has1\n    associate Item is Inner\ncontract Has2\n    associate Item is Inner\ncontract Has3\n    associate Item is Inner\n";
 

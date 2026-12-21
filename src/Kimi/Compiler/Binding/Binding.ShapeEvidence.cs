@@ -12,7 +12,8 @@ namespace Kimi.Compiler;
 //   evidence); an extra source in one candidate fails.
 // - Inputs: the evaluation's candidates, mappings, explicit arguments and frames (the slots the expected result filled at 10.1 step 4,
 //   SlotFrame.ExpectedTypes, those their wholes bound, SlotFrame.WholeMarks, and the bindings the record shows); the contracts
-//   (shapeContractHeads, shapeContracts, shapeDependencies); the one position classification (KindOf, PositionKind, ChildPositions,
+//   (shapeContractHeads, shapeContracts, shapeDependencies), which the candidates' pairs form when first judged (JudgeCandidatePairs
+//   judges them before the read); the one position classification (KindOf, PositionKind, ChildPositions,
 //   AddChildPosition, ExpectedChild); the expected result.
 // - Outputs: true, or one UnprovenAcquisitionCorrelation_Kd record (RecordCorrelation) and false.
 // - Prohibitions: no second position classification; no inference, adaptation or fill decided here (EV's, TryCandidate); no formed Type
@@ -432,6 +433,7 @@ public sealed partial class Binding
         var (call, scope, expected) = (evaluation.Call, evaluation.Scope, evaluation.Expected);
         var explicitCount = evaluation.ExplicitCount;
         ReadOnlySpan<EvaluatedCandidate> candidates = evaluation.Evaluated.AsSpan(0, evaluation.Count);
+        this.JudgeCandidatePairs(candidates);
         var needed = false;
         for (var i = 0; i < candidates.Length; i++)
         {
