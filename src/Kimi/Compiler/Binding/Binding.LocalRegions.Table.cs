@@ -371,7 +371,9 @@ public sealed partial class Binding
             Debug.Assert(this.Recomputes((true, row.Reading, row.Meet), (region, least, row.Range), static (b, s) => b.FloorOf(s.region, s.least) is var again ? (again.Entries.SequenceEqual(b.FloorEntries(s.Range)), again.Reading, again.Meet) : default), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
         }
 
-        return new(this.FloorEntries(row.Range), row.Reading, row.Meet);
+        var entries = this.FloorEntries(row.Range);
+        Debug.Assert(entries.Length != 1 || this.ExactReadHolds(region, (least, BorrowPattern.All.Less(least)), entries[0].Origin), "An exact row's floor holds an entry that does not stand in every case above its key (InternalInvariant; RS-7f c2, S-presence S-p1).");
+        return new(entries, row.Reading, row.Meet);
     }
 
     private ReadOnlySpan<RegionEntry> FloorEntries((int Block, int Start, int Length) range)
@@ -586,7 +588,7 @@ public sealed partial class Binding
         var (column, first) = (region.Published.IsEmpty && this.SourcesAreValue(origin), into.Count);
         foreach (var entry in column ? this.LocalRegionSources(origin) : region.Published)
         {
-            binders |= entry.Condition;
+            binders |= entry.Condition | entry.Absent; // RS-7f c2, R-4: an exact row's binders are its E
             for (var k = 0; column && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
             {
                 into.Add(entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands[k] : entry.Origin); // each atom, no list of one
@@ -623,7 +625,12 @@ public sealed partial class Binding
     {
         // The row of the request over the case set `cases` (CL's (Fixed, Free)): At, its value in its least case Fixed; Ceiling, its other
         // end in every case of the set; Lowers, whether the least case reads the lower bounds (the floor's reading).
-        internal (BoundOrigin? At, BoundOrigin? Ceiling, bool Lowers) Request(BoundOrigin region, (BorrowPattern Fixed, BorrowPattern Free) cases) => binding.RegionValue(region, cases);
+        internal (BoundOrigin? At, BoundOrigin? Ceiling, bool Lowers) Request(BoundOrigin region, (BorrowPattern Fixed, BorrowPattern Free) cases)
+        {
+            var read = binding.RegionValue(region, cases);
+            Debug.Assert(binding.ExactReadHolds(region, cases, read.Value), "An exact row's request read an entry that does not stand in every case of its set (InternalInvariant; RS-7f c2, S-presence S-p1).");
+            return read;
+        }
 
         internal BoundOrigin? At(BoundOrigin region, (BorrowPattern Fixed, BorrowPattern Free) cases) => this.Request(region, cases).At;
 

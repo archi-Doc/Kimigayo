@@ -142,6 +142,7 @@ public sealed partial class Binding
             this.targetNode = closure.Node(target, out _);
             this.Equate(from);
             this.CloseUnder(this.condition);
+            Debug.Assert(fixedBinders.IsNone || (closure.OwnerCases & CaseSet(borrows, fixedBinders).Free).IsNone, "An A5 class's graph fixes as no borrow a binder the class leaves free (InternalInvariant; RS-7f c2, S-presence S-F).");
         }
 
         internal UniversalRelations Open(Koto root, ExecutableBody body)
@@ -189,7 +190,7 @@ public sealed partial class Binding
         {
             foreach (var entry in entries)
             {
-                if (entry.Condition.PresentIn(k))
+                if (entry.In(k))
                 {
                     return true;
                 }
@@ -225,7 +226,7 @@ public sealed partial class Binding
             // local input included (SPEC 15.3.4, 15.6.5: a region variable read only as its value, PLAN G1756). Each region's answer once
             // per Close and condition. A region is read so where every case of the Close's case set under `k` carries it (Carried).
             var isCarried = this.Carried(source, CaseSet(k, this.fixedBinders), inTurn);
-            if (IsLocalRegion(source) && (isCarried || source.IsOpenStandIn || !EnclosingAtom(source, this.body)) && !binding.FixedWithNoCandidate(source))
+            if (IsLocalRegion(source) && (isCarried || source.IsOpenStandIn || !EnclosingAtom(source, this.body)) && !binding.FixedWithNoCandidate(source, k))
             {
                 if (this.solved.TryGetValue((source, k, inTurn), out var known))
                 {
@@ -301,6 +302,7 @@ public sealed partial class Binding
                 all = this.OutlivesWhere(origin, at, k, inTurn, !any);
                 if (any && all)
                 {
+                    Debug.Assert((this.entries[i].Absent & (k | CaseSet(k, this.fixedBinders).Free)).IsNone, "A lower reading's entry proved a relation over cases where it does not stand (InternalInvariant; RS-7f c2, S-presence S-p3).");
                     break;
                 }
 

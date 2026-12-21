@@ -637,8 +637,8 @@ public sealed partial class Binding
         // Null for any other region, and at any other position without a source, which read the candidate.
         internal BoundOrigin? StandingRead(BoundOrigin origin, RegionPosition position)
         {
-            if (!binding.Stands(origin, body) && !binding.CovariantWithNoCandidate(origin) &&
-                (binding.LastInTurn(origin, BorrowPattern.All, body) is not ({ } region, { } candidate) || !binding.EachStands(candidate, body) || !binding.ReadsLowers(region, BorrowPattern.All)))
+            if (!binding.Stands(origin, body, null) && !binding.CovariantWithNoCandidate(origin) &&
+                (binding.LastInTurn(origin, BorrowPattern.All, body) is not ({ } region, { } candidate) || !binding.EachStands(candidate, body, null) || !binding.ReadsLowers(region, BorrowPattern.All)))
             {
                 return null;
             }
@@ -674,7 +674,7 @@ public sealed partial class Binding
         // StandingRead's sources present in the case whose borrows are `cases`, met; none where each stands: a shared raw Borrow "gives the published
         // Origin no bound and is not judged against it" (SPEC 15.8.2).
         private BoundOrigin? StandingSources(BoundOrigin origin, BorrowPattern cases)
-            => binding.SourcesValue(origin, cases) is { } sources && !binding.EachStands(sources, body) ? sources : null;
+            => binding.SourcesValue(origin, cases) is { } sources && !binding.EachStands(sources, body, cases) ? sources : null;
 
         // `origin`, a region `meet` names as an operand: the meet is those slots' Origin, judged case by case at its own occurrences
         // (PositionValue over the meet; K's (a) within O-656 (A), PLAN G1801 (14), DECISIONS R7-M254). Where its values provably differ,

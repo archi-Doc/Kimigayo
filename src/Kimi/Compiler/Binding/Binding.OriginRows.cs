@@ -211,7 +211,11 @@ public sealed partial class Binding
             {
                 foreach (var entry in row.Published)
                 {
-                    unit.Add(new(obligation.Site ?? obligation.Use, this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), region, false, OriginRowSource.Fit, null, null, condition | entry.Condition, null, entry.Origin));
+                    // RS-7f c2, R-3
+                    if (EntryRelations(row.Published, entry).Longer is { } longer)
+                    {
+                        unit.Add(new(obligation.Site ?? obligation.Use, this.ResolveReceiver(this.CompletedOrigin(entry.Origin)), region, false, OriginRowSource.Fit, null, null, condition | longer, null, entry.Origin));
+                    }
                 }
             }
         }

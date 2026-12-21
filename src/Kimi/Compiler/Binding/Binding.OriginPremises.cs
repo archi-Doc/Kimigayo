@@ -211,7 +211,7 @@ public sealed partial class Binding
         }
 
         (longer, shorter) = (this.OriginAtUse(longer, use, borrows), this.OriginAtUse(shorter, use, borrows));
-        if (!this.OrderedByBody(longer, body) && !this.OrderedByBody(shorter, body))
+        if (!this.OrderedByBody(longer, body, borrows) && !this.OrderedByBody(shorter, body, borrows))
         {
             return false;
         }
@@ -232,7 +232,7 @@ public sealed partial class Binding
         var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
         var environment = this.BeginRequest(use, body, default, shorter, longer) ??
             throw new InvalidOperationException($"The premise environment of `{longer} outlives {shorter}` is not ready: its construction depends on itself (PLAN G74).");
-        var (closure, mark, ordered) = (environment.Closure, environment.Closure.Mark, this.OrderedByBody(longer, body));
+        var (closure, mark, ordered) = (environment.Closure, environment.Closure.Mark, this.OrderedByBody(longer, body, borrows));
         try
         {
             this.AddBodyRelations(environment, body, [longer], [shorter]);
@@ -240,7 +240,7 @@ public sealed partial class Binding
             for (var i = 0; !entailed && i < (ordered || shorter.Operands.Count == 0 ? 1 : shorter.Operands.Count); i++)
             {
                 var asked = ordered || shorter.Operands.Count == 0 ? shorter : shorter.Operands[i];
-                entailed = (ordered || this.OrderedByBody(asked, body)) &&
+                entailed = (ordered || this.OrderedByBody(asked, body, borrows)) &&
                     closure.Entails(closure.Node(longer, out _), closure.Node(asked, out _), CaseSet(borrows, BorrowPattern.None), OriginPremiseRules.Of(OriginPremiseRule.Anchor)) == OriginEntailment.Proven;
             }
 
@@ -470,7 +470,7 @@ public sealed partial class Binding
         for (var i = start; i < ends.Count; i++)
         {
             environment.Closure.Node(ends[i], out _);
-            ordered |= this.OrderedByBody(ends[i], region.Body);
+            ordered |= this.OrderedByBody(ends[i], region.Body, null);
         }
 
         if (ordered)
@@ -564,7 +564,8 @@ public sealed partial class Binding
         {
             resolved = this.ResolvedAtUse(environment, origin);
             resolved = InComparison(environment.Comparison) ? this.EqualValue(resolved, environment.Use, BorrowPattern.None)
-                : environment.Closure.Body is { IsBody: true } body && this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.None) is var read && ReferenceEquals(read, this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.All))
+                : environment.Closure.Body is { IsBody: true } body && this.RegionValueIn(resolved, this.BodyFunction(body), BorrowPattern.None) is var read &&
+                    this.ReadsOneAbove(resolved, this.BodyFunction(body), read, BorrowPattern.None, BorrowPattern.All) // RS-7f c2, R-6 (d)
                     ? this.CompletedOrigin(read)
                 : resolved;
             environment.Resolved.Add(origin, resolved);

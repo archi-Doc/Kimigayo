@@ -265,7 +265,6 @@ public sealed partial class Binding
     // compared by the one comparison of two ends (EndOutlives).
     private readonly struct ChainCases(
         Binding binding, BoundOrigin member, int variable, Koto? body, BorrowPattern borrows, BorrowPattern k, (BoundOrigin? End, BoundOrigin? Read) least, BoundOrigin ceiling)
-        : IRequestCases
     {
         public (BoundOrigin? End, BoundOrigin? Read) End(BorrowPattern s)
         {
@@ -344,7 +343,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (this.RegionInTurn(work[i], body) is not { } region || !read.Add(new(region, BorrowPattern.None)) ||
+                if (this.RegionInTurn(work[i], body, borrows) is not { } region || !read.Add(new(region, BorrowPattern.None)) ||
                     this.Table.At(region, CaseSet(borrows, BorrowPattern.None)) is not { } candidate)
                 {
                     continue;
@@ -380,7 +379,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < end.Operands.Count; i++)
             {
-                if (RegionIn(end.Operands[i], body) && !this.Stands(end.Operands[i], body) &&
+                if (RegionIn(end.Operands[i], body) && !this.Stands(end.Operands[i], body, borrows) &&
                     (this.OperandAbove(end.Operands[i], at) is null || this.OperandAbove(end.Operands[i], every) is null))
                 {
                     return true;
@@ -547,7 +546,7 @@ public sealed partial class Binding
         for (var i = start; floor is not null && i < ends.Count; i++)
         {
             var end = ends[i].Origin;
-            if (end.Kind != OriginKind.Intersection && (strongest.End is null ? !this.Stands(end, region.Body) : ReferenceEquals(end, strongest.End)))
+            if (end.Kind != OriginKind.Intersection && (strongest.End is null ? !this.Stands(end, region.Body, borrows) : ReferenceEquals(end, strongest.End)))
             {
                 floor.Add(new(end, BorrowPattern.None));
                 if (this.FixedAtCall(end) && this.SourcesValue(end, BorrowPattern.All) is { } sources)
@@ -617,7 +616,7 @@ public sealed partial class Binding
         for (var i = set.Start; i < set.Start + set.Count; i++)
         {
             var end = this.keptEnds[i].End;
-            var standing = this.EachStands(end, region.Body); // last, so that LeaveOut reads them alone; each part keeps the tie rule's order
+            var standing = this.EachStands(end, region.Body, borrows); // last, so that LeaveOut reads them alone; each part keeps the tie rule's order
             if (standing || !this.LeadsUp(end, region, body, borrows))
             {
                 into.Insert(into.Count - (standing ? 0 : stands), new(end, BorrowPattern.None));
@@ -649,52 +648,54 @@ public sealed partial class Binding
     // lower bounds (CloseChains) and to the exclusion's (Meets): one row per kind, the first that holds; the one place that decides it. A meet is
     // no inner node; an Origin resting on a failure is an end only where it is fixed or finite, and else followed by neither walk, so that no
     // second record arises (23.1.2).
-    private RelationNode NodeOf(BoundOrigin origin, ExecutableBody body)
+    private RelationNode NodeOf(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows)
     {
         // Ends: a fixed Origin (an enclosing body's region too), a Borrow's Origin, an exclusive one's of a raw Place too (a finite Origin: 15.6.5), a
         // call's region (its value is its sources), a region that stands (Stands), and a pending Origin that rests on no failure. Any other inner
         // node is followed only: a `var` region, a local input, an open call's, a `let` one with a value, an omitted Origin.
         var inner = origin.Kind != OriginKind.Intersection && InnerNodeIn(origin, body) ? RelationNode.Inner : RelationNode.None;
-        return FixedIn(origin, body) || BodyLocalIn(origin, body) || this.FixedAtCall(origin) || (inner != RelationNode.None && (origin.Exclusive || this.Stands(origin, body))) ? RelationNode.End | inner
+        return FixedIn(origin, body) || BodyLocalIn(origin, body) || this.FixedAtCall(origin) || (inner != RelationNode.None && (origin.Exclusive || this.Stands(origin, body, borrows))) ? RelationNode.End | inner
             : this.Rests(origin) ? RelationNode.None
             : inner == RelationNode.None ? RelationNode.End : inner;
     }
 
     // SPEC 15.3.6, 5.2.2: whether `origin`, or an operand of it, is an Origin of `body` that nothing but the body's relations orders: "a region
     // without a candidate or a finite Origin whose bound excludes only `static`", so a raw Borrow's, shared or exclusive, or a `let` region whose
-    // declaration fixed no candidate. Those relations order it (OrderedInBody).
-    private bool OrderedByBody(BoundOrigin origin, ExecutableBody body)
+    // declaration fixed no candidate. Those relations order it (OrderedInBody). SPEC 8.15.2 (RS-7f c2, R-6 (c)): a `let` region's "without a
+    // candidate" is a fact of the case whose borrows are `borrows` (FixedWithNoCandidate); null: in some case (the union, R-6 (f)).
+    private bool OrderedByBody(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
         {
-            if (this.OrderedByBody(origin.Operands[i], body))
+            if (this.OrderedByBody(origin.Operands[i], body, borrows))
             {
                 return true;
             }
         }
 
-        return origin.Kind == OriginKind.Anchor ? FormedIn(origin, body) : (this.FixedWithNoCandidate(origin) || CasedValue(this.Region(origin))) && !EnclosingAtom(origin, body);
+        return origin.Kind == OriginKind.Anchor ? FormedIn(origin, body)
+            : (borrows is { } at ? this.FixedWithNoCandidate(origin, at) : this.FixedWithNoEntry(origin) || CasedValue(this.Region(origin))) && !EnclosingAtom(origin, body);
     }
 
     // SPEC 15.3.6: whether `origin` is a region of `body` without a candidate that a variable's candidate may name itself, a `let` local's or, "in
     // every rule" as one, a shared raw Borrow's: it is a bound of each region that outlives it (NodeOf) and takes part in its candidate (LeaveOut),
     // "gives itself as a choice", and is no "end of a chain", so no choice of an operand that outlives it (OwnEnds).
-    private bool Stands(BoundOrigin origin, ExecutableBody body) => origin.Kind != OriginKind.Intersection && !origin.Exclusive && this.OrderedByBody(origin, body);
+    private bool Stands(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows) => origin.Kind != OriginKind.Intersection && !origin.Exclusive && this.OrderedByBody(origin, body, borrows);
 
     // SPEC 15.3.6: whether `end` stands, or each operand of it does, so that EndsIn asks the exclusion whether it takes part, a meet whole: it takes none
     // where no operand does (TakesNoPart) and none leads on to another choice (LeadsOn). It reads Stands, the fact that the exclusion reads
     // (Candidateless), and decides neither itself.
-    private bool EachStands(BoundOrigin end, ExecutableBody body)
+    private bool EachStands(BoundOrigin end, ExecutableBody body, BorrowPattern? borrows)
     {
         for (var i = 0; i < end.Operands.Count; i++)
         {
-            if (!this.Stands(end.Operands[i], body))
+            if (!this.Stands(end.Operands[i], body, borrows))
             {
                 return false;
             }
         }
 
-        return end.Operands.Count != 0 || this.Stands(end, body);
+        return end.Operands.Count != 0 || this.Stands(end, body, borrows);
     }
 
     // SPEC 15.3.6 ("a meet once for each choice of its operands"; "every variable on that reading cycle ... takes its own candidate, in which a
@@ -871,7 +872,7 @@ public sealed partial class Binding
         this.GatheredEnds(this.ChainsOf(operand, region, body, borrows), borrows, own);
         for (var i = own.Count - 1; i >= 0; i--)
         {
-            if (this.Stands(own[i], region.Body) || this.LeadsUp(own[i], operand, body, borrows))
+            if (this.Stands(own[i], region.Body, borrows) || this.LeadsUp(own[i], operand, body, borrows))
             {
                 own.RemoveAt(i);
             }
@@ -908,7 +909,7 @@ public sealed partial class Binding
         var (set, stands) = (this.ChainsOf(operand, region, body, borrows), false);
         for (var i = set.Start; !stands && i < set.Start + set.Count; i++)
         {
-            stands = this.Stands(this.keptEnds[i].End, region.Body);
+            stands = this.Stands(this.keptEnds[i].End, region.Body, borrows);
         }
 
         if (!stands || this.CovariantIn(operand, borrows))
@@ -922,7 +923,7 @@ public sealed partial class Binding
         {
             var (ends, start) = (this.valueAtoms, this.valueAtoms.Count);
             this.EndsIn(operand, body, borrows, ends, true);
-            candidate = this.StrongestOf(start, operand, body, borrows).End is { } end && this.Stands(end, region.Body) ? end : null;
+            candidate = this.StrongestOf(start, operand, body, borrows).End is { } end && this.Stands(end, region.Body, borrows) ? end : null;
             ends.RemoveRange(start, ends.Count - start);
             if (holds && this.TableHolds() && this.tableAt == at)
             {
@@ -1121,7 +1122,7 @@ public sealed partial class Binding
             var work = scratch.Work;
             for (var k = end.Operands.Count == 0 ? -1 : 0; k < end.Operands.Count; k++)
             {
-                if (k < 0 || !this.OrderedByBody(end.Operands[k], region.Body))
+                if (k < 0 || !this.OrderedByBody(end.Operands[k], region.Body, borrows))
                 {
                     Add(k < 0 ? end : end.Operands[k]);
                 }
@@ -1241,7 +1242,7 @@ public sealed partial class Binding
 
                 owns |= target.Own;
                 var read = this.ReadTarget(target.Origin, body, borrows);
-                var node = this.NodeOf(read, asked.Body);
+                var node = this.NodeOf(read, asked.Body, borrows);
                 var inner = (node & RelationNode.Inner) != 0;
                 if ((node & RelationNode.End) != 0)
                 {
@@ -1303,7 +1304,7 @@ public sealed partial class Binding
         var members = this.endMembers.Count;
         foreach (var member in CollectionsMarshal.AsSpan(this.endStack)[own..])
         {
-            if (member.Kind == OriginKind.Inference && (this.NodeOf(member, asked.Body) & RelationNode.End) == 0)
+            if (member.Kind == OriginKind.Inference && (this.NodeOf(member, asked.Body, borrows) & RelationNode.End) == 0)
             {
                 this.endMembers.Add(member);
             }
@@ -1326,7 +1327,7 @@ public sealed partial class Binding
             ends.Add((origin, length));
         }
 
-        bool ComparedLater(BoundOrigin end) => NamesBodyRegion(end, asked.Body) || this.Stands(end, asked.Body);
+        bool ComparedLater(BoundOrigin end) => NamesBodyRegion(end, asked.Body) || this.Stands(end, asked.Body, borrows);
 
         bool Outlives(int a, int b) => this.ProvesOriginOutlives(
             this.LongerRead(ends[a].End, asked, body, borrows), this.LongerRead(ends[b].End, asked, body, borrows), asked.Binder!, asked.Body, borrows);

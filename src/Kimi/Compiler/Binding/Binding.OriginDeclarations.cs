@@ -1026,7 +1026,8 @@ public sealed partial class Binding
                 StaticEnd(end.Operands[i]);
             }
 
-            var read = end.Binder is { } binder && !ReferenceEquals(this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.None), end) ? this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.All) : end;
+            var read = end.Binder is { } binder && this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.None) is var none && !ReferenceEquals(none, end) &&
+                this.ReadsOneAbove(end, BodyOwner(binder), none, BorrowPattern.None, BorrowPattern.All) ? none : end; // RS-7f c2, R-6 (d): its one value in every case
             if (!ReferenceEquals(read, end))
             {
                 this.staticClauses.Add((end, read, null));

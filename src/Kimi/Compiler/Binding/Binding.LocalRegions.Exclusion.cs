@@ -137,7 +137,7 @@ public sealed partial class Binding
         {
             foreach (var origin in types[i].CarriesOrigin ? this.SummaryOf(types[i]).Nodes : [])
             {
-                if (this.Candidateless(origin, this.formingBody))
+                if (this.Candidateless(origin, this.formingBody, null))
                 {
                     return true;
                 }
@@ -170,17 +170,17 @@ public sealed partial class Binding
     // nothing (ReachesNothing). They are its declaration's bounds alone: a later use's, which 15.3.6 follows too where the asker is of an
     // earlier declaration, is recorded only after the close (RecordAfterClose), so a region that only a later use bounds takes no part. This
     // answer is the exclusion's alone, never Stands': a walk asks Stands of what it meets, and this one starts a walk.
-    private bool Candidateless(BoundOrigin origin, ExecutableBody body)
+    private bool Candidateless(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows)
     {
         for (var i = 0; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
         {
-            if (!this.Candidateless(origin.Operands[i], body))
+            if (!this.Candidateless(origin.Operands[i], body, borrows))
             {
                 return false;
             }
         }
 
-        return origin.Kind == OriginKind.Intersection || this.Stands(origin, body) || (RegionIn(origin, body) &&
+        return origin.Kind == OriginKind.Intersection || this.Stands(origin, body, borrows) || (RegionIn(origin, body) &&
             ((this.Region(origin) is { FixedBy: RegionFixing.Pending } && this.ReachesNothing(origin, body)) ||
                 (origin.IsOpenStandIn && this.RecordedFailure(origin.Binder!) == BindingFailure.None && this.CallRegionComplete(origin) &&
                     this.Region(origin) is not { Published.IsEmpty: false })));
@@ -203,7 +203,7 @@ public sealed partial class Binding
 
         // SPEC 15.8.2: an Origin without a candidate that an anonymous function's body forms "gives the published Origin no bound".
         var function = former is FunctionKoto { IsAnonymous: true };
-        if (bound.Kind == OriginKind.Intersection || !this.Candidateless(bound, body) || (function ? former : this.RawPart(bound) ?? FormingPart(bound)) is not { } part)
+        if (bound.Kind == OriginKind.Intersection || !this.Candidateless(bound, body, null) || (function ? former : this.RawPart(bound) ?? FormingPart(bound)) is not { } part)
         {
             return bound.Kind == OriginKind.Intersection;
         }
@@ -375,7 +375,7 @@ public sealed partial class Binding
             return;
         }
 
-        start |= !met.Below && this.Stands(met.Origin, body);
+        start |= !met.Below && this.Stands(met.Origin, body, met.At.Borrows);
         var (position, exists) = (row.Row.At(met.At.Borrows), ReferenceEquals(walk, this.reachExists));
         var either = position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && (row.Row != default || RegionVariable(met.Origin));
         var lowers = start || met.Below || position == OriginVariance.Contravariant || (either && (exists || !this.Bounded(met.Origin, body, met.At.Borrows)));
@@ -469,7 +469,7 @@ public sealed partial class Binding
         }
 
         // Whether `operand` needs nothing reached: it stands, so it is a choice itself, or is no operand in the case.
-        bool GivesItself(BoundOrigin operand) => this.Stands(operand, body) || this.AtNoPosition(operand, at.Borrows);
+        bool GivesItself(BoundOrigin operand) => this.Stands(operand, body, at.Borrows) || this.AtNoPosition(operand, at.Borrows);
     }
 
     // What `atom`, met in the case by `node` of `walk`, below a region read by its lower bounds (`below`) or to be read by its own row, is to it
@@ -480,7 +480,7 @@ public sealed partial class Binding
     // record stands alone (23.1.2). A `var` region whose body still gives it bounds counts as reached: not all of them are known.
     private void Meets(ReachWalk walk, int node, BoundOrigin atom, bool below, ReachCase at, BoundOrigin reader, ExecutableBody body)
     {
-        var (kind, stands) = (this.NodeOf(atom, body), this.Stands(atom, body));
+        var (kind, stands) = (this.NodeOf(atom, body, at.Borrows), this.Stands(atom, body, at.Borrows));
         walk.Binders |= this.Region(atom) is { Row: var row } ? row.Covariant.Binders | row.Contravariant.Binders : BorrowPattern.None;
         walk.Stood |= stands;
         if (stands && !at.Stands && ReferenceEquals(walk, this.reachExists))
@@ -501,7 +501,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (choice || this.IsOrigin(atom, body) ||
+        if (choice || this.IsOrigin(atom, body, at.Borrows) ||
             (RegionVariable(atom) && !this.RegionBounded(atom) && !this.Waiting(atom)))
         {
             walk.Reach(node);
@@ -517,8 +517,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: whether `atom` is a "fixed or finite Origin ... or `static`" to `body`'s candidates: an end (NodeOf) that does not stand, and no region that
     // a call fixed, which is read by its sources.
-    private bool IsOrigin(BoundOrigin atom, ExecutableBody body)
-        => this.NodeOf(atom, body) is var kind && (kind & RelationNode.End) != 0 && !this.Stands(atom, body) && !((kind & RelationNode.Inner) != 0 && this.FixedAtCall(atom));
+    private bool IsOrigin(BoundOrigin atom, ExecutableBody body, BorrowPattern? borrows)
+        => this.NodeOf(atom, body, borrows) is var kind && (kind & RelationNode.End) != 0 && !this.Stands(atom, body, borrows) && !((kind & RelationNode.Inner) != 0 && this.FixedAtCall(atom));
 
     // DEBUG (Recomputes): the existence walk is a store of the table (M 12-21 00:58): a check with no question open reads an empty spare walk,
     // and the walk, its standing regions and its facts come back as they were (PutExistenceBack). Under an open question, which holds indices
@@ -623,7 +623,7 @@ public sealed partial class Binding
                     {
                         var next = split ? bound.Origin.Operands[k] : bound.Origin;
                         if (next.Kind == OriginKind.Inference && FollowedIn(next, body) && this.Region(next) is { Published.IsEmpty: true } &&
-                            !this.Stands(next, body) && (up || this.exclusionAbove.Contains(next)) && into.Add(next))
+                            !this.Stands(next, body, borrows) && (up || this.exclusionAbove.Contains(next)) && into.Add(next))
                         {
                             work.Add(next);
                         }
@@ -938,7 +938,7 @@ public sealed partial class Binding
         var (row, body, some) = (this.Region(origin), this.RegionBody(origin), false);
         for (var i = 0; !some && i < row?.Parents.Count; i++)
         {
-            some = this.Candidateless(this.ReadTarget(row.Parents[i].Origin, body, row.Parents[i].Condition), origin.Body);
+            some = this.Candidateless(this.ReadTarget(row.Parents[i].Origin, body, row.Parents[i].Condition), origin.Body, borrows);
         }
 
         if (!some)
