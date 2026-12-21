@@ -104,33 +104,31 @@ public sealed partial class Binding
         => part.Node is { } node ? this.OwnedLending(node, scope, exclusive, explicitBorrow, receiver, fixedExpectation) : exclusive ? null : BindingFailure.None;
 
     // A temporary's one path step is its Root, which adds no containment where a layer was dereferenced (ContainedOrigin).
-    private PlaceReach? PathReborrowOrigin(in ArgumentPart part, BoundOrigin? origin)
-        => part.Node is { } node ? this.PathReborrowOrigin(node, origin) : origin is null ? null : new PlaceReach(origin, ReachRow.Borrowed);
+    private BoundOrigin? PathReborrowOrigin(in ArgumentPart part, BoundOrigin? origin) => part.Node is { } node ? this.PathReborrowOrigin(node, origin) : origin;
 
-    // SPEC 10.2: LayersOrigin at a part, its Place's own where nothing is dereferenced (FollowOrigin's composition).
-    private PlaceReach LayersOrigin(in ArgumentPart part, BoundType? actual, int layers)
+    private BoundOrigin FollowOrigin(in ArgumentPart part, BoundType? layer, int layers = 1)
     {
         if (part.Node is { } node)
         {
-            return this.LayersOrigin(node, actual, layers) ?? this.PlaceOrigin(node);
+            return this.FollowOrigin(node, layer, layers);
         }
 
-        // ReferentWalk's rule over a temporary at no path (SPEC 15.6.3): a Type that is no layer keeps its own Origin; else its layers
+        // ReferentOrigin's rule over a temporary at no path (SPEC 15.6.3): a Type that is no layer keeps its own Origin; else its layers
         // alone, each one met dereferenced (a prepared Type has no pair layer, the contract), so its Root step adds no containment
-        // (MeetStep); its own atom where nothing is met (PlaceOrigin).
-        if (!FollowsLayer(actual))
+        // (MeetStep); its own atom where nothing is met (FollowOrigin's PlaceOrigin).
+        if (!FollowsLayer(layer))
         {
-            return actual?.Origin is { } own ? new(own, ReachRow.Own) : this.PlaceOrigin(part);
+            return layer?.Origin ?? this.PlaceOrigin(part);
         }
 
         var walk = default(ContainmentWalk);
-        var ended = this.MeetLayers(actual, layers, ref walk);
-        return this.WalkOrigin(walk) is { } origin ? new(origin, ended ? walk.Row : ReachRow.Borrowed) : this.PlaceOrigin(part);
+        _ = this.MeetLayers(layer, layers, ref walk);
+        return this.WalkOrigin(walk) ?? this.PlaceOrigin(part);
     }
 
     // A Borrow of a prepared input is its call's Projection atom at the prepared position's slot (PreparedPositionSlot).
-    private PlaceReach PlaceOrigin(in ArgumentPart part)
-        => part.Node is { } node ? this.PlaceOrigin(node) : new(this.OriginAtom(part.Location, OriginKind.Projection, PreparedPositionSlot), ReachRow.Own);
+    private BoundOrigin PlaceOrigin(in ArgumentPart part)
+        => part.Node is { } node ? this.PlaceOrigin(node) : this.OriginAtom(part.Location, OriginKind.Projection, PreparedPositionSlot);
 
     // The pair-layer and object-form facts: a prepared Type has neither (the contract), so it answers as the callees' first Type tests
     // do (the actual, no adaptation).
