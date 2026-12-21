@@ -85,7 +85,8 @@ public partial class ClosureResultOriginTest
     // ret, fn, era, arg-st), and a clause of the Type holds wherever its shorter slot is taken (clause, at x; clause-st, stay) or the maker is handed on
     // (body), whatever lower ends the region has (end, fin, case). No argument but one at `static` is proven to outlive it, whatever lower ends
     // the argument outlives ("proving that an argument's Origin outlives each of those lower bounds does not establish that it outlives the
-    // region itself"), and it is asked where it is given (ret, arg, low, clause-arg), never at the call that makes the value.
+    // region itself"), and it is asked where it is given (low, clause-arg), never at the call that makes the value. A region with no bound at
+    // all is a per-call Origin at a contravariant position too, which the call solves (ret-pc, arg-pc; the owner's O-1028 (B), PLAN G2772).
     [Theory]
     [InlineData("one-v", "func g(x: ref/i32) -> V during x\n    let f = func [] () => V.init()\n    return f()\n", "")]
     [InlineData("two-v", "func g(x: ref/i32, y: ref/i32) -> (V during x, V during y)\n    let f = func [] () => (V.init(), V.init())\n    return f()\n", "")]
@@ -107,8 +108,8 @@ public partial class ClosureResultOriginTest
     [InlineData("case-v", "func g<s/T>(x: s/T during o)\n    s is owner or ref\n    let f = func [] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<s/(ref/i32 during t.s) during o> = .None\n        return u@move\n    let v = f()\n", "")]
     [InlineData("low-v", "func g(z: ref/i32 during static, hy: C) -> i32\n    let f = func [hy@move] ()\n        let ll: Option<C{l}> = .None\n        let e: Option<ref/(ref/i32 during l.s) during hy.s> = .None\n        return func [] (x: ref/i32 during l.s) -> i32 => 0\n    let h = f@move()\n    return h(z)\n", "")]
     [InlineData("ring-v", MeetRing + "        a0 = a1\n        a1 = a2\n        a2 = a0\n        return a0\n    let k: ref/i32 during p0 = c(p0)\n", "")]
-    [InlineData("ret-i", "func g(a: ref/i32) -> Option<C during a>\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    return f()\n", "UnprovenOriginRelation_Kd: return f()")]
-    [InlineData("arg-i", "func g(a: ref/i32) -> i32\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] (x: ref/i32 during m.s) -> i32 => 0\n    let h = f()\n    return h(a)\n", "UnprovenOriginRelation_Kd: return h(a)")]
+    [InlineData("ret-pc-v", "func g(a: ref/i32) -> Option<C during a>\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    return f()\n", "")] // valid since PLAN G2772 (O-1028 (B)); was ret-i
+    [InlineData("arg-pc-v", "func g(a: ref/i32) -> i32\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] (x: ref/i32 during m.s) -> i32 => 0\n    let h = f()\n    return h(a)\n", "")] // valid since PLAN G2772 (O-1028 (B)); was arg-i
     [InlineData("low-i", "func g(z: ref/i32, hy: C) -> i32\n    let f = func [hy@move] ()\n        let ll: Option<C{l}> = .None\n        let e: Option<ref/(ref/i32 during l.s) during hy.s> = .None\n        return func [] (x: ref/i32 during l.s) -> i32 => 0\n    let h = f@move()\n    return h(z)\n", "UnprovenOriginRelation_Kd: return h(z)")]
     [InlineData("clause-arg-i", "func ap(c: ref/Below{k}, r: ref/i32 during k.s) -> i32 => 1\nfunc g(x: ref/i32) -> i32\n    let f = func [] () => Below.init()\n    let v = f()\n    return ap(v@ref, x)\n", "UnprovenOriginRelation_Kd: return ap(v@ref, x)")]
     [InlineData("fown-v", "func g(a: ref/i32) -> ref/i32 during a\n    let mk = func [] ()\n        let h: (ref/i32) -> ref/i32 = func [] (x: ref/i32) -> ref/i32 => x\n        return h@move\n    let h = mk()\n    return h(a)\n", "")]
@@ -117,15 +118,16 @@ public partial class ClosureResultOriginTest
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + RelatedSlots + program + "public func main() => ()\n", records);
 
     // Temporary (M's g1982 rulings 22, 24, 25; removal: PLAN G1982, once PLAN G2433 and PLAN G2664 have landed): valid programs that keep the
-    // record they had, or lose Owned (inv-if). By SPEC 15.8.2 each call solves a region at an invariant position too, so x takes the result at x
-    // (SPEC's emptySink) and the local's region has `static` alone (inv-if); with a fixed lower end n it is n (end; 15.3.6). A Closure that is
+    // record they had, or lose Owned. By SPEC 15.8.2 each call solves a region at an invariant position too; since PLAN G2772 it does where the
+    // positions are invariant alone and the region has no source and no lower bound, so x takes the result at x (SPEC's emptySink) and the local's
+    // region has `static` alone (inv-if); with a fixed lower end n it is n (end; 15.3.6), not yet. A Closure that is
     // handed on is called at the Type that its reader has, which names the fixed Origin (else: by or_make).
     // What both units close is refused by this Origin alone until then: a Closure that such a result gives, through which a callee stores a borrow
     // of a, and then a write to a (keep; keep-end, with a lower end).
     [Theory]
-    [InlineData("x-v", "func g(x: ref/i32) -> Inv during x\n    let f = func [] () => Inv.init()\n    return f()\n", "UnprovenOriginRelation_Kd: return f()")]
+    [InlineData("x-v", "func g(x: ref/i32) -> Inv during x\n    let f = func [] () => Inv.init()\n    return f()\n", "")] // accepted since PLAN G2772 (G1982 (1))
     [InlineData("end-v", "func g(n: ref/i32) -> Option<Inv during n>\n    let f = func [n] ()\n        var t = mv()\n        let u: Option<Inv during t.s> = .None\n        let e: Option<ref/(ref/i32 during t.s) during n> = .None\n        return u@move\n    return f()\n", "UnprovenOriginRelation_Kd: return f()")]
-    [InlineData("inv-if-v", "func g(s: Inv during static, t: bool)\n    let mk = func [] () => Inv.init()\n    let v: Inv{m} = if t => s@move else => mk()\n    hold(v@move)\n", "UnprovenConstraint_Kd: hold(v@move)")]
+    [InlineData("inv-if-v", "func g(s: Inv during static, t: bool)\n    let mk = func [] () => Inv.init()\n    let v: Inv{m} = if t => s@move else => mk()\n    hold(v@move)\n", "")] // accepted since PLAN G2772 (G1982 (1))
     [InlineData("else-v", "func or_make<T>(o: Option<T>, f: () -> T) -> T => match o@move\n    .Some(let v) => v@move\n    .None => f()\nfunc g(o: Option<V during static>)\n    let mk = func [] () => V.init()\n    let v = or_make(o@move, mk)\n    hold(v@move)\n", "UnprovenConstraint_Kd: hold(v@move)")]
     [InlineData("keep-i", "func feed<F, A>(c: uniq/F, x: A)\n    F is Callable<uniq, (A) -> Option<A>>\n    _ = c(x@move)\nfunc g(n: ref/i32 during static)\n    let mk = func [] ()\n        var t = mv()\n        var last: Option<ref/i32 during t.s> = .None\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    var a: Array<i32> = [7, 8]\n    feed(c@uniq, a[0]@ref)\n    a = [1, 2, 3, 4]\n    _ = c(n)\n", "UnsatisfiedOriginRelation_Kd: var c = mk()")]
     [InlineData("keep-end-i", "func feed<F, A>(c: uniq/F, x: A)\n    F is Callable<uniq, (A) -> Option<A>>\n    _ = c(x@move)\nfunc g(n: ref/i32 during static)\n    let l: i32 = 9\n    let m = l@ref\n    let mk = func [m] ()\n        var t = mv()\n        let e: Option<ref/(ref/i32 during t.s) during m> = .None\n        var last: Option<ref/i32 during t.s> = .None\n        return func [var last] (w: ref/i32 during t.s) -> Option<ref/i32 during t.s>\n            let old = last\n            last = .Some(w)\n            return old\n    var c = mk()\n    var a: Array<i32> = [7, 8]\n    feed(c@uniq, a[0]@ref)\n    a = [1, 2, 3, 4]\n    _ = c(n)\n", "UnsatisfiedOriginRelation_Kd: var c = mk()")]
