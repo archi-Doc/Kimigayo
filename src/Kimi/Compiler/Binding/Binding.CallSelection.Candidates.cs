@@ -1111,11 +1111,7 @@ public sealed partial class Binding
         this.CollectPositionPremises(ref solution);
         try
         {
-            if (solution.OriginInference is null && this.originDeclarations.GetValueOrDefault(function) is { Relations.Length: > 0 })
-            {
-                solution.BeginInference();
-            }
-
+            solution.BeginDeclaredInference();
             for (var i = 0; solution.OriginInference is { } inference && i < function.Parameters.Count; i++)
             {
                 if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } parameter && solution.Pattern(parameter) is { } pattern &&
