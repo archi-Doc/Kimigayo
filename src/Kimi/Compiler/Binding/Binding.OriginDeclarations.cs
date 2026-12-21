@@ -1039,12 +1039,13 @@ public sealed partial class Binding
             if (origin.Kind == OriginKind.Unbound)
             {
                 // An enclosing input can complete an equality class containing a nested
-                // signature or result. Such dependent occurrences must not elide first.
+                // signature or result. Such dependent occurrences must not elide first. A body
+                // expression's Type (Expression, owned by its expression) is the declaration's own.
                 foreach (var pending in slots)
                 {
                     if (ReferenceEquals(pending.Origin, origin))
                     {
-                        return !ReferenceEquals(pending.Context.Owner, declaration.Owner) ? 4 :
+                        return pending.Context.Position != TypePosition.Expression && !ReferenceEquals(pending.Context.Owner, declaration.Owner) ? 4 :
                             pending.Context.Position == TypePosition.Parameter ? 2 : 3;
                     }
                 }

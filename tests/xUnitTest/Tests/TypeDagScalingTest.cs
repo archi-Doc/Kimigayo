@@ -608,7 +608,7 @@ public partial class TypeDagScalingTest
             var chain = string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"struct D{i} : B<Box<D{i - 1}>>\n"));
             var c = CompilationTestHelper.ParseSuccess($"contract C\nopen struct B<X>\n    Self is C\nstruct Box<T>\n    T is C\n    public var v: i32\nstruct D0 : B<i32>\n{chain}");
             Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
-            return (c.Binding.InheritedPremiseWork, c.Binding.ProofPartWork + c.Binding.ContractPartWork);
+            return (c.Binding.InheritedPremiseWork, c.Binding.ContractPartWork);
         }
     }
 

@@ -137,14 +137,17 @@ public class AcquisitionCorrelationTest
     }
 
     // SPEC 10.1 (TryCandidate's first refusal): a candidate its argument count refuses gives the record no later fact, though its trial
-    // goes on to the call signature that misfits; one a missing parameter refuses keeps that fact, met before its refusal.
+    // goes on to the call signature that misfits; one a missing parameter refuses keeps that fact, met before its refusal. The misfit
+    // is a fact only at a part of S holding an unbound slot (SPEC 10.8; PLAN G2824): `(i32) -> ()` holds none, so h's signature is no
+    // evidence there and the record names none (it named the misfit before), while `(T) -> T` misfits at T, bound to string.
     [Theory]
-    [InlineData("f(h, 1, 2)", false)]
-    [InlineData("f(h)", true)]
-    public void ARefusedCandidatesFactsAreItsFirstRefusals(string call, bool signature)
+    [InlineData("f(h, 1, 2)", "<T, F>", "(T) -> T", false)]
+    [InlineData("f(h)", "<T, F>", "(T) -> T", true)]
+    [InlineData("f(h)", "<F>", "(i32) -> ()", false)]
+    public void ARefusedCandidatesFactsAreItsFirstRefusals(string call, string slots, string required, bool signature)
     {
         var path = Path.GetFullPath("FirstRefusal.kimi");
-        var c = MinimalEmissionTest.Analyze("func h(q: string) -> () => ()\nfunc f<F>(a: F, b: i32)\n    F is Callable<(i32) -> ()>\n    return\n" + Body + "    " + call, path);
+        var c = MinimalEmissionTest.Analyze("func h(q: string) -> () => ()\nfunc f" + slots + "(a: F, b: i32)\n    F is Callable<" + required + ">\n    return\n" + Body + "    " + call, path);
         c.Binding.ReportDiagnostics();
         c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
         var record = Assert.Single(c.Diagnostics.Finalize(rejected: true).Diagnostics);
