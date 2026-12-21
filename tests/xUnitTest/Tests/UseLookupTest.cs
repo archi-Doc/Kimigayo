@@ -13,6 +13,9 @@ namespace XunitTest;
 public class UseLookupTest
 {
     private const string BoundEffect = "contract P<T>\n    func value(self: ref/Self, x: T) -> T\n";
+    private const string ConditionalItem = "contract C\n    associate Item\ncontract K<X>\nstruct P\n    public init() => ()\nstruct S<T>\n" +
+        "    public init() => ()\n    Self is C when T is Copy\n        associate C.Item is P\n    public struct Item\n        public init() => ()\n";
+
     private const string CoreX = "struct X\n    public let n: i32 = 1\n";
     private const string NearerContract = "group G\n    contract X\n        func m(self: ref/Self) -> i32\n";
     private const string NearerTake = "contract Take\n    func take(self: ref/Self) -> i32\ngroup G\n    group Take\n        func z() -> i32 => 0\n    contract Q: ::Take\n";
@@ -377,9 +380,10 @@ public class UseLookupTest
     // nested Type, a nested enum, two conditions, a requirement's result; inh2, inh3, an inherited conditional one; a member of the
     // conditional block, whose condition is its premise (SPEC 7.5, 8.8.1), and an opening alias's target). Each such row was accepted or
     // reported Unsupported_Kd (PLAN G728); a refuted condition stays no evidence, and a later Bind reports the same records.
-    // PLAN G2588: a document-local function's header and Constraints bind after the proofs answer, so its judgment is timely: a clause
-    // naming the Type both ways fails, and the function keeps its premise's InvalidConstraint_Kd, as for any failed clause Type; a header
-    // Type failed at its generic head and bound again keeps the head's record (a root and a nested function's `S<Q>.Item<i32>`).
+    // PLAN G2588: a document-local function's header and Constraints bind after the proofs answer; a clause's 9.7.3 judgment still waits
+    // until the function's clauses close (r2.4: ClausesOpen, before and after the proofs answer), so a clause naming the Type both ways is
+    // ambiguous and the function keeps no InvalidConstraint_Kd of its own, as a member function and dev; a header Type failed at its
+    // generic head and bound again keeps the head's record (a root and a nested function's `S<Q>.Item<i32>`).
     [Theory]
     [InlineData(BothWays + "func g(x: S.Item) -> i32 => 0", "AmbiguousBinding_Kd S.Item")]
     [InlineData(BothWays + "func g() -> i32\n    let x = S.Item.init()\n    return 0", "AmbiguousBinding_Kd S.Item")]
@@ -446,14 +450,14 @@ public class UseLookupTest
             "struct S\n    Self is C<i32>\n    associate C<i32>.Item is P\n    associate C<i32>.Elem is P\n" +
             "    public struct Item\n        public init() => ()\nfunc f<U>(u: U) -> i32\n    U is D<S.Item>\n" +
             "    return 0",
-        "AmbiguousBinding_Kd S.Item|InvalidConstraint_Kd func f<U>(u: U) -> i32\n    U is D<S.Item>\n    return 0")]
+        "AmbiguousBinding_Kd S.Item")]
     [InlineData(
         "contract C<T>\n    associate Item\ncontract D<T>\nstruct P\n    public init() => ()\n" +
             "    public struct Inner\n        public init() => ()\nstruct S\n    Self is C<i32>\n" +
             "    associate C<i32>.Item is P\n    public struct Item\n        public init() => ()\n" +
             "        public struct Inner\n            public init() => ()\nstruct T\n    Self is D<S.Item.Inner>\n" +
             "func f<U>(u: U) -> i32\n    U is D<S.Item.Inner>\n    return 0",
-        "AmbiguousBinding_Kd S.Item|AmbiguousBinding_Kd S.Item|InvalidConstraint_Kd func f<U>(u: U) -> i32\n    U is D<S.Item.Inner>\n    return 0")]
+        "AmbiguousBinding_Kd S.Item|AmbiguousBinding_Kd S.Item")]
     [InlineData(
         "contract C\n    associate Item\nopen struct P\n    public init() => ()\nstruct S\n    Self is C\n" +
             "    associate C.Item is P\n    public open struct Item\n        public init() => ()\nstruct T : S.Item\n" +
@@ -523,9 +527,7 @@ public class UseLookupTest
         "")]
     [InlineData(InheritedConformance + "open struct Base\n    Self is C\n    associate C.Item is P\n    public init() => ()\n" + InheritingItem + "struct H\n    Self is K<S.Item>", "AmbiguousBinding_Kd S.Item")]
     [InlineData(InheritedConformance + "open struct Base\n    public init() => ()\n" + InheritingItem + "struct H\n    Self is K<S.Item>", "")]
-    [InlineData(
-        InheritedConformance + "open struct Base\n    Self is C\n    associate C.Item is P\n    public init() => ()\n" + InheritingItem + "func f<U>(u: U) -> i32\n    U is K<S.Item>\n    return 0",
-        "AmbiguousBinding_Kd S.Item|InvalidConstraint_Kd func f<U>(u: U) -> i32\n    U is K<S.Item>\n    return 0")]
+    [InlineData(InheritedConformance + "open struct Base\n    Self is C\n    associate C.Item is P\n    public init() => ()\n" + InheritingItem + "func f<U>(u: U) -> i32\n    U is K<S.Item>\n    return 0", "AmbiguousBinding_Kd S.Item")]
     [InlineData(InheritedConformance + "open struct Base\n    public init() => ()\n" + InheritingItem + "func f<U>(u: U) -> i32\n    U is K<S.Item>\n    return 0", "")]
     [InlineData(
         "contract D\nstruct Q\n    Self is D\n" + InheritedConformance + "open struct Base<T>\n    public init() => ()\n    Self is C when T is D\n        associate C.Item is P\n" +
@@ -535,6 +537,14 @@ public class UseLookupTest
         "contract D\nstruct Q\n    public init() => ()\n" + InheritedConformance + "open struct Base<T>\n    public init() => ()\n    Self is C when T is D\n        associate C.Item is P\n" +
             "struct S: Base<Q>\n    public struct Item\n        public init() => ()\n    public init(): base() => ()\nfunc g(x: S.Item) -> i32\n    return 0",
         "")]
+    // PLAN G2588 r2.4 (SPEC 8.3.2, 9.7.3): a Constraint region's premises hold for the whole declaration, so `T is Copy` makes
+    // `S<T>` C and `S<T>.Item` names both Items in every order: the clause's 9.7.3 judgment, read while the function's clauses are
+    // open, waits until they close (ClausesOpen), before and after the proof gate, in a root, a nested and a member function.
+    [InlineData(ConditionalItem + "func f<T, U>(a: ref/T, b: ref/U) -> ()\n    U is K<S<T>.Item>\n    T is Copy\n    ()", "AmbiguousBinding_Kd S<T>.Item")]
+    [InlineData(ConditionalItem + "func f<T, U>(a: ref/T, b: ref/U) -> ()\n    T is Copy\n    U is K<S<T>.Item>\n    ()", "AmbiguousBinding_Kd S<T>.Item")]
+    [InlineData(ConditionalItem + "func g() -> i32\n    func f<T, U>(a: ref/T, b: ref/U) -> ()\n        U is K<S<T>.Item>\n        T is Copy\n        ()\n    return 0", "AmbiguousBinding_Kd S<T>.Item")]
+    [InlineData(ConditionalItem + "func g() -> i32\n    func f<T, U>(a: ref/T, b: ref/U) -> ()\n        T is Copy\n        U is K<S<T>.Item>\n        ()\n    return 0", "AmbiguousBinding_Kd S<T>.Item")]
+    [InlineData(ConditionalItem + "group G9\n    public func f<T, U>(a: ref/T, b: ref/U) -> ()\n        U is K<S<T>.Item>\n        T is Copy\n        ()", "AmbiguousBinding_Kd S<T>.Item")]
     public void ANestedTypeNamedBothWaysIsAmbiguous(string source, string records)
     {
         var c = CompilationTestHelper.Parse(source);
