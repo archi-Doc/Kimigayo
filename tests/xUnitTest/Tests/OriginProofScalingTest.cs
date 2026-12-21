@@ -875,6 +875,24 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.3.6, 8.15.2 (O-1048 (D′)): one call whose callee declares a chain of n relations between its own regions (`a_i outlives
+    // a_(i+1)`, then `a_n outlives q`), each a_i at its own pair slot of one binder: each relation is asked per case and, as a case limit
+    // naming the region before it, is an edge of step five's trial (K1n), whose steps (CaseValueSteps) are quadratic. A ratchet at the
+    // counts of 2026-12-21 (F's ruling): CallReaches, the Temporary of the DECISIONS draft for RS-7f c1b-3 commit 4, rescans every bound
+    // and polarity per variable met, so its steps (CallReachSteps) are cubic in n until the "one walk" unit removes it. Its bounds may
+    // fall, never rise; that unit replaces them with its own class.
+    [Fact]
+    public void ACallsOwnRelationChainIsAskedPerCase()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        long[] ratchet = [711, 4811, 35475, 272675];
+        var chain = sizes.Select(static n => CarriedMetrics(OwnRegionChain(n))).Select(static m => (m.CallReachSteps, m.CaseValueSteps)).ToArray();
+        output.WriteLine($"own-region chain N {string.Join(", ", sizes)}: {string.Join(' ', chain)}");
+        var (rows, steps) = (chain.Select(static x => x.CallReachSteps).ToArray(), chain.Select(static x => x.CaseValueSteps).ToArray());
+        Assert.True(rows[0] != 0 && rows.Zip(ratchet).All(static x => x.First <= x.Second), "reach steps " + string.Join(' ', rows));
+        Assert.True(steps[0] != 0 && MirBorrowsTest.Grows(steps[..3], 4.5) && MirBorrowsTest.Grows(steps[1..], 4.5), "trial steps " + string.Join(' ', steps));
+    }
+
     // SPEC 15.3.6, 10.5.1 (PLAN G1801 (13); DECISIONS BU-223, R7-M266's Cost): a chain of n J2 calls of a clause reader
     // (`t_i = f7(.Some(w), t_{i-1}, d)`, `origin q outlives c`), so call i's `c` reads its waited `q`, `(E and region_i)`, in turn, and
     // its value names i regions; `u` needs `d` (valid). The stated bound is quadratic on both heads (before R7-M266 the last run read
@@ -1762,6 +1780,18 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(CultureInfo.InvariantCulture, $"    let w: ref/i32 during o = t{n}\n    return 0\n").ToString();
+    }
+
+    // ACallsOwnRelationChainIsAskedPerCase's chain: jc's n relations between its own regions, each a_i at its own slot.
+    private static string OwnRegionChain(int n)
+    {
+        var source = new StringBuilder("public func main() => ()\nfunc jc<s2/U>(wp: ref/i32 during p0, ")
+            .AppendJoin(", ", Enumerable.Range(1, n).Select(static i => $"w{i}: s2/U during a{i}"))
+            .Append(") -> ref/i32 during q\n    s2 is owner or ref\n    origin p0 outlives q\n");
+        source.AppendJoin(string.Empty, Enumerable.Range(1, n).Select(i => i < n ? $"    origin a{i} outlives a{i + 1}\n" : $"    origin a{i} outlives q\n"));
+        source.Append("    return $abort(\"no\")\nfunc f<s/T>(wp: ref/i32, ").AppendJoin(", ", Enumerable.Range(1, n).Select(static i => $"w{i}: s/T during m{i}"));
+        source.Append(") -> i32\n    s is owner or ref\n    let t = jc<s/T>(wp, ").AppendJoin(", ", Enumerable.Range(1, n).Select(static i => $"w{i}@move"));
+        return source.Append(")\n    return 0\n").ToString();
     }
 
     // ACallsOwnRelationsAreAskedPerCaseOverItsDefinitionsCases' program (the review's scb-n): jb's b relations `a_i outlives q`, a_i at
