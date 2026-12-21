@@ -147,9 +147,10 @@ public sealed partial class Binding
     // SPEC 15.3.2 ("initializers never infer it"), 11.6 ("Storage binds every required Origin explicitly"), 15.4.2; the owner's O-1066 (B):
     // an initializer is an executable body for its own inference regions, but no such local region leaves as an Origin of the stored Type.
     // So a stored Type taken from its initializer names no local region (HasLocalRegion: a construction's or call's region, an evidence
-    // variable, a local's region; a Function part keeps its own). Otherwise MissingOriginBinding_Kd fails the initializer, the node that
-    // delivers the value (as a misfit does, BindVariableCore), so the Property has no Type and its uses read a failed declaration (rule W).
-    // Both publications of an inferred stored Type ask it: the header's and, where the header's rested, the variable binding's.
+    // variable, a local's region, a pending atom; a Function part keeps its own). Otherwise MissingOriginBinding_Kd fails the initializer,
+    // the node that delivers the value (as a misfit does, BindVariableCore), so the Property has no Type and its uses read a failed
+    // declaration (rule W). Both publications of an inferred stored Type ask it: the header's, and the variable binding's wherever the
+    // header published none (BindVariableCore).
     private BoundType? StoredInitializerType(Koto initializer, BoundType? type)
         => type is not null && this.HasLocalRegion(type) ? this.Record(initializer, BindingFailure.MissingOrigin, []) : type;
 
