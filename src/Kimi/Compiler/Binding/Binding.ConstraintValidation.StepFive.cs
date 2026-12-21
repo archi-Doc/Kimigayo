@@ -526,6 +526,7 @@ public sealed partial class Binding
         // The node `origin` is: its region's first opening and whether the region has a case limit; -1 where no opening stands for it.
         (int First, bool Case) Node(BoundOrigin origin)
         {
+            this.OriginProofMetrics?.CaseValueStep(n);
             var (first, limited) = (-1, false);
             for (var k = 0; k < n; k++)
             {

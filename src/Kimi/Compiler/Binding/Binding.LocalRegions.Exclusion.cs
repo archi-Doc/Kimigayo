@@ -224,33 +224,36 @@ public sealed partial class Binding
     // every-case bound between two of the call's own fresh regions (its variables), takes part in its shorter end's candidate, appended to
     // `taking` as their least cases (Conditions: None, every case; none, no case). The existing exclusion within its existing scope, a call a
     // `let` declaration forms (FormingPart; R7-M409), its reach check asked in each case alone (CallReaches), so reach in another case keeps
-    // no bound in this one. It forms candidates only: what each case's check judges is the solve's (CollectCaseLimits, the one writer).
-    // Outside the scope, and for an equality, every case. The one answer for a call's own regions: Candidateless' call-region arm answers
-    // a region outside its call's solve.
+    // no bound in this one: the cases of the definition's varying binders (VaryingBinders, as ReachesNothing reads them; beyond the case
+    // bound one case is read). It forms candidates only: what each case's check judges is the solve's (CollectCaseLimits, the one writer).
+    // Outside the scope, for a solve none of whose bounds and premises has a Condition (temporary with CallReaches: G2842, the follow-up
+    // one-walk unit), and for an equality, every case. The one answer for a call's own regions: Candidateless' call-region arm answers a
+    // region outside its call's solve.
     private void CallTakingCases(OriginInference inference, int index, WaitedNames? waited, List<BorrowPattern> taking)
     {
         var bound = inference.Bounds[index];
-        var every = BorrowPattern.None;
+        var cased = false;
         foreach (var other in inference.Bounds)
         {
-            every |= other.Condition;
+            cased |= !other.Condition.IsNone;
         }
 
         foreach (var premise in inference.WellFormed)
         {
-            every |= premise.Condition;
+            cased |= !premise.Condition.IsNone;
         }
 
-        if (bound.Equality || every.IsNone || FormingPart(inference.Use) is null)
+        if (bound.Equality || !cased || FormingPart(inference.Use) is null)
         {
             taking.Add(BorrowPattern.None);
             return;
         }
 
-        var (cases, start) = (BorrowPattern.None, taking.Count);
+        var (cases, start, every) = (BorrowPattern.None, taking.Count, this.VaryingBinders(Definition(inference.Use)) ?? BorrowPattern.None);
         do
         {
             var least = false;
+            this.OriginProofMetrics?.CallReachStep();
             for (var i = start; !least && i < taking.Count; i++)
             {
                 least = taking[i].PresentIn(cases);
@@ -296,6 +299,7 @@ public sealed partial class Binding
 
                 foreach (var bound in inference.Bounds)
                 {
+                    this.OriginProofMetrics?.CallReachStep();
                     if (bound.Condition.PresentIn(borrows) &&
                         (((row & 1) != 0 && bound.ShorterVariable && ReferenceEquals(bound.Shorter, at) && Reaches(bound.Longer, bound.LongerVariable)) ||
                             ((row & 2) != 0 && bound.LongerVariable && ReferenceEquals(bound.Longer, at) && Reaches(bound.Shorter, bound.ShorterVariable))))

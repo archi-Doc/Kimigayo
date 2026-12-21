@@ -844,6 +844,37 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
     }
 
+    // SPEC 15.3.6, 8.15.2 (the owner's O-1048 (D′); RS-7f c1b-3 commit 4): one call whose callee declares b relations `a_i outlives q`
+    // between its own regions, a_i at binder s_i's pair slot, so each reaches only where s_i is ref and is asked per case (CallTakingCases).
+    // The cases are the caller's definition's (VaryingBinders): within the case bound (b = 2 to 6) its 2^b, at most 4x per binder in the
+    // steps (OriginProofMetrics.CallReachSteps) and step five's trial (CaseValueSteps, its K1n edges included); beyond it (b = 8 to 14, the
+    // review's scb-n, whose definition OwnershipCaseLimit_Kd fails) one case, so the steps grow linearly, never over the 2^b subsets of the
+    // solve's Conditions.
+    [Fact]
+    public void ACallsOwnRelationsAreAskedPerCaseOverItsDefinitionsCases()
+    {
+        int[] within = [2, 3, 4, 5, 6];
+        var cases = within.Select(Measured).ToArray();
+        output.WriteLine($"own-region binders {string.Join(", ", within)}: {string.Join(' ', cases)}");
+        Assert.True(cases.Zip(cases.Skip(1)).All(static x => x.Second.CallReachSteps <= 4 * x.First.CallReachSteps && x.Second.CaseValueSteps <= 4 * x.First.CaseValueSteps), string.Join(' ', cases));
+        long[] beyond = [.. new[] { 8, 10, 12 }.Select(b => Measured(b).CallReachSteps)];
+        Assert.True(beyond[0] != 0 && MirBorrowsTest.Grows(beyond, 1.5), "beyond the case bound " + string.Join(' ', beyond));
+        beyond = [beyond[1], beyond[2], Measured(14).CallReachSteps];
+        output.WriteLine($"beyond the case bound 10, 12, 14: {string.Join(' ', beyond)}");
+        Assert.True(MirBorrowsTest.Grows(beyond, 1.5), "beyond the case bound " + string.Join(' ', beyond));
+
+        static (long CallReachSteps, long CaseValueSteps) Measured(int b)
+        {
+            var (c, metrics) = (Carried(OwnRegionBinders(b)), new OriginProofMetrics());
+            c.Binding.OriginProofMetrics = metrics;
+            c.Bind();
+            c.Binding.CheckStartup(OutputKind.Application);
+            c.Analyze();
+            Assert.Equal(b > 6 ? [DiagnosticCode.OwnershipCaseLimit_Kd] : [], c.Binding.Issues.Select(static x => x.Code).Concat(c.Problems.Select(static x => x.Code)).Distinct());
+            return (metrics.CallReachSteps, metrics.CaseValueSteps);
+        }
+    }
+
     // SPEC 15.3.6, 10.5.1 (PLAN G1801 (13); DECISIONS BU-223, R7-M266's Cost): a chain of n J2 calls of a clause reader
     // (`t_i = f7(.Some(w), t_{i-1}, d)`, `origin q outlives c`), so call i's `c` reads its waited `q`, `(E and region_i)`, in turn, and
     // its value names i regions; `u` needs `d` (valid). The stated bound is quadratic on both heads (before R7-M266 the last run read
@@ -1731,6 +1762,22 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(CultureInfo.InvariantCulture, $"    let w: ref/i32 during o = t{n}\n    return 0\n").ToString();
+    }
+
+    // ACallsOwnRelationsAreAskedPerCaseOverItsDefinitionsCases' program (the review's scb-n): jb's b relations `a_i outlives q`, a_i at
+    // binder s_i's slot, called from a definition of b binders.
+    private static string OwnRegionBinders(int b)
+    {
+        var range = Enumerable.Range(1, b).ToArray();
+        var source = new StringBuilder("public func main() => ()\nfunc jb<").AppendJoin(", ", range.Select(static i => $"s{i}/U{i}"))
+            .Append(">(wp: ref/i32 during p0, ").AppendJoin(", ", range.Select(static i => $"w{i}: s{i}/U{i} during a{i}")).Append(") -> ref/i32 during q\n")
+            .AppendJoin(string.Empty, range.Select(static i => $"    s{i} is owner or ref\n")).Append("    origin p0 outlives q\n")
+            .AppendJoin(string.Empty, range.Select(static i => $"    origin a{i} outlives q\n"))
+            .Append("    return $abort(\"no\")\nfunc f<").AppendJoin(", ", range.Select(static i => $"s{i}/T{i}"))
+            .Append(">(wp: ref/i32, ").AppendJoin(", ", range.Select(static i => $"w{i}: s{i}/T{i} during m{i}")).Append(") -> i32\n")
+            .AppendJoin(string.Empty, range.Select(static i => $"    s{i} is owner or ref\n"))
+            .Append("    let t = jb<").AppendJoin(", ", range.Select(static i => $"s{i}/T{i}")).Append(">(wp, ").AppendJoin(", ", range.Select(static i => $"w{i}@move"));
+        return source.Append(")\n    return 0\n").ToString();
     }
 
     // ACallChainOpenedForItsCaseLimitsAloneGrowsLinearly's program: n calls of `pc`, each given the one before (x first).
