@@ -88,7 +88,7 @@ public class NormalizedConstraintProofBindingTest
     // chains in T(G), and a later request at such a link reads the filed closure (identityRoots) instead of closing it again, so the
     // entries that closure's rounds formed are not formed. Only a view with a projection identity premise falls (Derived's
     // `T.(K).X is i32`, supplied by `T is K`): 358 -> 350 (inferred from which rows move, not traced pair by pair).
-    // PLAN G2588 (R7-M<m>): a root function binds its header and Constraints after every step of the Container declarations, after the
+    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
     // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
     // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
     // publication / between it and ValidateConformances' / after; dev -> head): 298 + 33 + 19 -> 0 + 76 + 19: 350 -> 95. The
@@ -153,7 +153,7 @@ public class NormalizedConstraintProofBindingTest
     // per view per serial (GroundsEntry), 3 formations, 26 pairs and 4 readings: 134 -> 164.
     // O-639 (e) A4-2 (DECISIONS R7-M275; design-a4-2 §2, P1): the route proves no path conditions (PathConditions, PathEvidence,
     // InstanceFormation) inside the normalization's request: 164 -> 140.
-    // PLAN G2588 (R7-M<m>): a root function binds its header and Constraints after every step of the Container declarations, after the
+    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
     // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
     // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
     // publication / between it and ValidateConformances' / after; dev -> head): 84 + 35 + 21 -> 0 + 53 + 21: 140 -> 74 (after it 33
@@ -175,7 +175,7 @@ public class NormalizedConstraintProofBindingTest
     // R7-C2c2 c2-5b2 (F's CC-27 (1), CC-15 Q5 (a)): the rows reader's own requests for every atom proposition: 79 -> 133.
     // R7-C2e2 e2-7 (G1406-49 (4), G1406-50): the requests' pairs stay dev's (133), and the view's identity closure forms one T(G) entry
     // per view per serial (GroundsEntry), 15 formations, 52 pairs and 8 readings: 133 -> 193.
-    // PLAN G2588 (R7-M<m>): a root function binds its header and Constraints after every step of the Container declarations, after the
+    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
     // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
     // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
     // publication / between it and ValidateConformances' / after; dev -> head): 162 + 20 + 11 -> 0 + 62 + 11: 193 -> 73 (re-traced with
@@ -198,7 +198,7 @@ public class NormalizedConstraintProofBindingTest
     // chains in T(G), and a later request at such a link reads the filed closure (identityRoots) instead of closing it again, so the
     // entries that closure's rounds formed are not formed. Only the rows with the projection identity premise `T.(K).E is i32`
     // (read) fall: 13, 7, 12 -> 11, 6, 12 (inferred from which rows move, not traced pair by pair).
-    // PLAN G2588 (R7-M<m>): a root function binds its header and Constraints after every step of the Container declarations, after the
+    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
     // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
     // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
     // publication / between it and ValidateConformances' / after; dev -> head): 7 + 2 + 2 -> 0 + 4 + 2, 4 + 1 + 1 -> 0 + 2 + 1,
