@@ -1527,21 +1527,19 @@ public sealed partial class Binding
         var rawAlone = true;
         for (var i = start; i < into.Count && rawAlone; i++)
         {
-            rawAlone = Raw(into[i], body);
+            rawAlone = RawFormedIn(into[i].Origin, body);
         }
 
         var kept = start;
         for (var i = start; i < into.Count; i++)
         {
-            if (rawAlone ? !StandsUnder(into, start, kept, into[i].Condition) : !Raw(into[i], body))
+            if (rawAlone ? !StandsUnder(into, start, kept, into[i].Condition) : !RawFormedIn(into[i].Origin, body))
             {
                 into[kept++] = into[i];
             }
         }
 
         into.RemoveRange(kept, into.Count - kept);
-
-        static bool Raw(RegionEntry entry, ExecutableBody body) => entry.Origin.Kind == OriginKind.Anchor && FormedIn(entry.Origin, body);
 
         // Whether a kept raw Borrow already stands under `condition`.
         static bool StandsUnder(List<RegionEntry> entries, int start, int kept, BorrowPattern condition)
@@ -1557,6 +1555,10 @@ public sealed partial class Binding
             return false;
         }
     }
+
+    // SPEC 15.8.2: whether `origin` is a raw anchor that `body` formed, a source that gives no bound ("a shared raw Borrow gives the published Origin
+    // no bound and is not judged against it"): SourcesAbove's test of what it keeps.
+    private static bool RawFormedIn(BoundOrigin origin, ExecutableBody body) => origin.Kind == OriginKind.Anchor && FormedIn(origin, body);
 
     // SourcesAbove's walk from `from`, its reading cached for the running root (sourcesAbove): a raw anchor the body formed stays in it, a source
     // that gives no bound, so a walk that meets it through another region's reading reaches a source there.
@@ -1722,12 +1724,16 @@ public sealed partial class Binding
     // position reads for a region that stands (PartValueImage) and for a raw anchor (ClosureResults' AnchorSources); null with none, and where each
     // stands: a shared raw Borrow "gives the published Origin no bound and is not judged against it" (15.8.2).
     private BoundOrigin? SourcesInCase(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
+        => this.PresentSources(region, borrows, body) is { } meet && !this.EachStands(meet, body) ? meet : null;
+
+    // The meet of the sources above `region` present in the case whose borrows are `borrows` (SourcesAbove), whether they stand or not; null with none.
+    private BoundOrigin? PresentSources(BoundOrigin region, BorrowPattern borrows, ExecutableBody body)
     {
         var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
         try
         {
             this.SourcesAbove(region, borrows, body, entries);
-            return this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], borrows) is { } meet && !this.EachStands(meet, body) ? meet : null;
+            return this.PresentMeet(CollectionsMarshal.AsSpan(entries)[start..], borrows);
         }
         finally
         {
