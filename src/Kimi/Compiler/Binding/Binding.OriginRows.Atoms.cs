@@ -6,7 +6,8 @@
 // with its regions read as their candidates).
 // Input: an atom, the slice it is interned in and the use or MIR site it is resolved at. Output: the atom's index in the slice's table and
 // its part (OriginRowSet.InLayer).
-// Invariants: an atom is classed once, on its first appearance in a slice; an atom read by value (rows 5 and 6) is marked so, its value
+// Invariants: a meet holds each Origin once, as the premise graph has it (DistinctOperands, read before an atom is interned; PLAN G2801);
+// an atom is classed once, on its first appearance in a slice; an atom read by value (rows 5 and 6) is marked so, its value
 // and kind read per class (ClassKindIn), never when it is classed (PLAN G2146);
 // a class no precedence row gives, and a Dependent atom (an end a Binding failure left Unbound, DECISIONS R4-M118, an unclassified
 // Closure's pending atom, R4-M126 §2.5 (c), or an enclosing body's region whose carried value is Dependent), is a broken contract in
@@ -232,6 +233,7 @@ public sealed partial class Binding
     private int InternAtom(OriginRowSet slice, BoundOrigin atom, Koto site, byte unit)
     {
         atom = this.CompletedOrigin(atom); // R7-O2 O2-F: a deferred slot's atom Final proved enters the view as its completion.
+        atom = this.DistinctOperands(atom, slice);
         IOriginRowSetBuilder builder = slice;
         if (!builder.Index.TryGetValue(atom, out var index))
         {
@@ -254,6 +256,64 @@ public sealed partial class Binding
         }
 
         return index;
+    }
+
+    // SPEC 15.2.2, 15.6.5 (PLAN G2801): a meet as the premise graph has it, each operand read as OriginPremiseClosure.Node reads it
+    // (DistinctRead) and the meet formed again, so two operands that are one node of the graph are one operand and MeetNode's rule forms
+    // one edge, one judgment and one record for them: a waiting body's call value that names an enclosing call's waited region beside its
+    // evidence, `(E and region)`, once that call has fixed the region, at any depth of waiting bodies. Any other atom is interned as written,
+    // so its record names the Origin as the body wrote it. Each meet is read once per slice (Distinct, as Node's index reads each node once),
+    // so a dag of values is read in linear time and a warm read is one lookup; a meet whose operands all read as they are is itself, with no
+    // Meet.
+    private BoundOrigin DistinctOperands(BoundOrigin atom, OriginRowSet slice)
+    {
+        if (atom.Kind != OriginKind.Intersection)
+        {
+            return atom;
+        }
+
+        IOriginRowSetBuilder builder = slice;
+        if (builder.Distinct.TryGetValue(atom, out var known))
+        {
+            return known;
+        }
+
+        var operands = atom.Operands;
+        var first = 0;
+        var meet = atom;
+        while (first < operands.Count && ReferenceEquals(meet = this.DistinctRead(operands[first], slice), operands[first]))
+        {
+            first++;
+        }
+
+        if (first == operands.Count)
+        {
+            meet = atom;
+        }
+        else
+        {
+            for (var i = first + 1; i < operands.Count; i++)
+            {
+                meet = this.Meet(meet, this.DistinctRead(operands[i], slice));
+            }
+
+            for (var i = 0; i < first; i++)
+            {
+                meet = this.Meet(meet, operands[i]);
+            }
+        }
+
+        builder.Distinct.Add(atom, meet);
+        return meet;
+    }
+
+    // SPEC 15.6.5 (PLAN G2801): an operand as the premise graph names it, EqualRaw's read, where that read is a meet with its operands read
+    // in turn (OriginPremiseClosure.Node interns each operand of a meet it reads through Node again). It ends: each EqualRaw step leaves a
+    // body outward and none returns to a region it left (EqualRaw's contract).
+    private BoundOrigin DistinctRead(BoundOrigin operand, OriginRowSet slice)
+    {
+        var read = this.EqualRaw(operand, slice.Body);
+        return ReferenceEquals(read, operand) ? operand : this.DistinctOperands(read, slice);
     }
 
     // SPEC 15.6.5 and 2a0-D §3's precedence (E4, E5): an atom's class in body B, the first row matching; null when none does (a broken
