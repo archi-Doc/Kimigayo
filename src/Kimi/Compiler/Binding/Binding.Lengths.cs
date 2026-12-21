@@ -329,7 +329,7 @@ public sealed partial class Binding
             // A term's rebuilt slots carry no open substitution: Refold substitutes declared parameter patterns only,
             // and a term forms only in MIR build. If an open substitution ever reaches this arm (G814's rule, folded
             // into R7-I2), an unbound slot must keep itself here.
-            var slots = new CallSubstitution(substitution.SlotOwner, substitution.Types, substitution.Lengths) { SlotOwner = substitution.SlotOwner, Declaring = substitution.Declaring, Chain = substitution.Chain };
+            var slots = new CallSubstitution(substitution.SlotOwner, substitution.Types, substitution.Lengths) { SlotOwner = substitution.SlotOwner, Declaring = substitution.Declaring, Self = substitution.Self, Chain = substitution.Chain };
             return this.Substitute(values, slots) is { } image ? this.types.Refold(expression, image) : null;
         }
 

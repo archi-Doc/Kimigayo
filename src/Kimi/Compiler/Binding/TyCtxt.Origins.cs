@@ -81,8 +81,9 @@ internal readonly record struct OriginRow(
     BoundOrigin Supplier);
 
 /// <summary>An atom of a body's table with its class there; <c>EnclosingUnread</c>: the atom is an enclosing body's region whose value only
-/// that body decides, a call region still forming (Binding.FormingCallRegion) or a `let` region with a value per Semantics case
-/// (Binding.CasedValue), or a meet with such an operand (row 6), which A5's failing chains read (the nested-body limit);
+/// that body decides, a call region still forming (Binding.FormingCallRegion) or a region with a published value that is not one value
+/// in every case (LocalRegion.OneValueInEveryCase false; each `let` region with a value per Semantics case, Binding.CasedValue, among them;
+/// PLAN G2514 D, the row-6 switch), or a meet with such an operand (row 6), which A5's failing chains read (the nested-body limit);
 /// <c>ByValue</c>: the atom is read by value (RS-6b rule 7; PLAN G492-a (ii), G2146; DECISIONS BU-127, O-422 (a)), a region the body
 /// carries (row 6) or one of its own regions fixed at its call (row 5), or a meet naming one: its kind and value are its class's
 /// (TyCtxt.ClassKind), and <c>Kind</c> is its kind where the class gives it no value.</summary>

@@ -364,16 +364,17 @@ public sealed partial class Binding
     // turn at that position until no region of the body is left. An enclosing region is fixed in `body` (BU-28), so it stays: the result
     // and the environment name one Origin, solved over all its bounds. One call is one query of rewrittenParts (DECISIONS BU-19), as
     // PublishedResult is: a part's resolution is a function of the part and `body`, so each distinct part is resolved once (PLAN G492-a
-    // (ii)).
-    private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body)
+    // (ii)). `result` is the body's published inferred result, whose inputs bring the arguments that ArgumentOrigin reads, whichever root is
+    // resolved; null where the body publishes none yet.
+    private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body, BoundType? result)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);
-        this.regionPositions.Clear(); // positions and their reads are the root's (PositionOf, PositionValue)
-        this.positionReads.Clear();
+        this.regionPositions.Clear(); // positions are the root's (PositionOf)
+        this.argumentOrigins.Clear(); // ArgumentOrigin's collection's scratch, with SourcesAbove's readings
         this.sourcesAbove.Clear();
         this.sourceReadings.Clear();
         Debug.Assert(this.operandPath.Count == 0, "OperandAt's path is empty between reads (InTurn pops what it pushed; rs-reader re-read N4).");
-        this.publishedType = type;
+        this.publishedType = result;
         try
         {
             return this.ResolveLocalResultOrigins(type, type, body, query);
@@ -549,7 +550,7 @@ public sealed partial class Binding
 
                 return same;
 
-                bool In(BorrowPattern borrows) => KeyAt(key, x, borrows, group.At) is { } image && this.SameAt(image, value, region.Binder!, borrows) is true;
+                bool In(BorrowPattern borrows) => KeyAt(key, x, borrows, group.At) is { } image && this.SameAt(image, value, region, borrows) is true;
             }
 
             // `key` with `x` for the region in the case whose borrows are `borrows`, each other operand read in turn there (ValueAt, as an
