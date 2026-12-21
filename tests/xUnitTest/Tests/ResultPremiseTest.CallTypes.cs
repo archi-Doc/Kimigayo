@@ -7,7 +7,7 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 15.6.1, 15.6.4 step 3: the Types that a call instantiates are well formed at the call, a value call of a Function Item (PLAN G2226) and a
-// projection that the call binds (PLAN G2227) included.
+// projection that the call binds (PLAN G2227) and the owned atom it holds (PLAN G2863) included.
 public partial class ResultPremiseTest
 {
     private const string Ends = "struct D {m, n}\n    origin m outlives n\n    public let x: ref/i32 during m\n    public let y: ref/i32 during n\n";
@@ -57,6 +57,22 @@ public partial class ResultPremiseTest
     private const string GetterNoIdentity = SourceItem + PickItem + TakeAt + ItemGetter + ItemGetterBy + ItemGetterIt + SinkAt + OuterE + "#\n    U is Source\n    let k = G.init(s, y)\n    let w = k.it\n    sink(w@move, y)\n";
 
     private const string Pk = "func pk(self: ref/Self, y: uniq/(ref/i32 during z)) -> Option<ref/Self.Item during z>";
+
+    private const string LendSr = "contract Lend\n    func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x\ncontract Sr\n    associate Item\n";
+
+    private const string LowSr = LendSr + "    func low(x: Self.Item, w: Option<ref/Self.Item during k>) -> ref/i32 during k\nstruct Ph<T>\n    public init() => ()\n";
+
+    private const string LowSp = LowSr + "struct Sp<s/U>\n    s is owner\n    U is Lend\n    Self is Sr\n    associate Item is s/U\n    public func low(x: s/U, w: Option<ref/(s/U) during k>) -> ref/i32 during k => x.lend(.None)\n";
+
+    private const string PickLow = "func pick<T>(w: Ph<ref/(T.(Sr).Item) during z>, v: T.(Sr).Item, p: ref/i32 during z) -> ref/i32 during z\n    T is Sr\n    return T.low(v@move, .None)\n";
+
+    private const string CarryOwner = "func carry<s/U>(o: s/U, p: ref/i32 during e#) -> ref/i32 during e\n    s is owner\n    U is Lend\n";
+
+    private const string NeedItem = "func need<T>(w: Ph<ref/(T.(Sr).Item) during z>, p: ref/i32 during z) -> ref/i32 during z\n    T is Sr\n    return p\n";
+
+    private const string NeedSlot = "func need<T>(w: Ph<ref/T during z>, p: ref/i32 during z) -> ref/i32 during z\n    // The slot form, line for line.\n    return p\n";
+
+    private const string W8 = ", w8: Option<ref/(s/U) during e>";
 
     // SPEC 15.3.7, 15.6.4 step 3 (PLAN G2227): a comparison's solve takes the bound of every row that it owes, a projection's or a slot's layer
     // included. bound-bare-v and slot-bare-v (formerly bound-i, slot-i) are valid by SPEC 10.8 sentence 2 (O-854 (I); PLAN G2342): pick's instantiation bounds R's
@@ -223,4 +239,62 @@ public partial class ResultPremiseTest
     [InlineData("function-var-receiver-identity", SourceItem + PickItem + TakeAt + ItemGetter + ItemGetterBy + ItemMethod + PickG + OuterU + ItemIdentity + "    var k = G.init(s, y)\n    let w = pickg(k@ref)\n    take(w@move, x, y)\n", Chain + "var k = G.init(s, y) | " + Chain + "take(w@move, x, y)")]
     public void AnAbstractSubjectsProjectionAtACall(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+
+    // SPEC 15.6.1, 15.6.4 step 3, 15.2.3 (PLAN G2863): below a borrow layer a call owes the owned atom of every abstract Type that the layer
+    // holds, read in a bound projection's binding (the routes `U/g2863/p/<route>-i`, whose natives read dead storage; a pair's binder `rc`,
+    // `arc`, `obj`; a requirement; a projection nested in the binding) or in a held Function Type (a slot's solution, a binding, and an
+    // unresolved projection naming the callee's per-call Origin `y`). Each row is invalid with its record at the call, and valid with `#`
+    // replaced: a premise that the atom outlives e. Fail first on dev d19ea490d: every invalid row was accepted.
+    public static TheoryData<string, string, string, string> HeldAtomRows => new()
+    {
+        { "plain-option", LendSr + "struct Sq<U>\n    Self is Sr\n    associate Item is U\nfunc pick<T>(w: Option<ref/(T.(Sr).Item) during z>, v: T.(Sr).Item, p: ref/i32 during z) -> ref/i32 during z\n    T is Sr\n    T.(Sr).Item is Lend\n    return v.lend(.None)\nfunc carry<U>(o: U, p: ref/i32 during e#) -> ref/i32 during e\n    U is Lend\n    return pick<Sq<U>>(.None, o@move, p)\n", ", w8: Option<ref/U during e>", "return pick<Sq<U>>(.None, o@move, p)" },
+        { "owner-pair", LowSp + PickLow + CarryOwner + "    return pick<Sp<s/U>>(Ph.init(), o@move, p)\n", W8, "return pick<Sp<s/U>>(Ph.init(), o@move, p)" },
+        { "plain-ph", LowSr + "struct Sq<U>\n    U is Lend\n    Self is Sr\n    associate Item is U\n    public func low(x: U, w: Option<ref/(U) during k>) -> ref/i32 during k => x.lend(.None)\n" + PickLow + "func carry<U>(o: U, p: ref/i32 during e#) -> ref/i32 during e\n    U is Lend\n    return pick<Sq<U>>(Ph.init(), o@move, p)\n", ", w8: Option<ref/(U) during e>", "return pick<Sq<U>>(Ph.init(), o@move, p)" },
+        { "result", LowSp + "func pick<T>(v: T.(Sr).Item, p: ref/i32 during z) -> (ref/i32 during z, Option<ref/(T.(Sr).Item) during z>)\n    T is Sr\n    return (T.low(v@move, .None), .None)\n" + CarryOwner + "    return pick<Sp<s/U>>(o@move, p).0\n", W8, "return pick<Sp<s/U>>(o@move, p).0" },
+        { "method", LowSp + "struct M\n    public init() => ()\n    public func pick<T>(self: ref/Self, w: Ph<ref/(T.(Sr).Item) during z>, v: T.(Sr).Item, p: ref/i32 during z) -> ref/i32 during z\n        T is Sr\n        return T.low(v@move, .None)\n" + CarryOwner + "    return M.init().pick<Sp<s/U>>(Ph.init(), o@move, p)\n", W8, "return M.init().pick<Sp<s/U>>(Ph.init(), o@move, p)" },
+        { "generic-init", LowSp + "struct H<T> {z}\n    T is Sr\n    public let r: ref/i32 during z\n    public init(w: Ph<ref/(T.(Sr).Item) during z>, v: T.(Sr).Item, p: ref/i32 during z)\n        self.r = T.low(v@move, .None)\n" + CarryOwner + "    return H<Sp<s/U>>.init(Ph.init(), o@move, p).r\n", W8, "return H<Sp<s/U>>.init(Ph.init(), o@move, p).r" },
+        { "closure", LowSp + PickLow + CarryOwner + "    let f = func [p] (q: s/U) -> ref/i32 during e => pick<Sp<s/U>>(Ph.init(), q@move, p)\n    return f(o@move)\n", W8, "let f = func [p] (q: s/U) -> ref/i32 during e => pick<Sp<s/U>>(Ph.init(), q@move, p)" },
+        { "objuniq", LowSp + "struct Ob<T>\n    public let x: T\n    public init(x: T) => self.x = x@move\nfunc pick<T>(w: Ph<objuniq/Ob<T.(Sr).Item> during z>, v: T.(Sr).Item, p: ref/i32 during z) -> ref/i32 during z\n    T is Sr\n    return T.low(v@move, .None)\n" + CarryOwner + "    return pick<Sp<s/U>>(Ph.init(), o@move, p)\n", W8, "return pick<Sp<s/U>>(Ph.init(), o@move, p)" },
+        { "binder-rc", Carried("rc", "s/U", NeedItem, "Sp<s/U>"), W8, "return need<Sp<s/U>>(Ph.init(), p)" },
+        { "binder-arc", Carried("arc", "s/U", NeedItem, "Sp<s/U>"), W8, "return need<Sp<s/U>>(Ph.init(), p)" },
+        { "binder-obj", Carried("obj", "s/U", NeedItem, "Sp<s/U>"), W8, "return need<Sp<s/U>>(Ph.init(), p)" },
+        { "requirement", LendSr + "struct Ph<T>\n    public init() => ()\nstruct Sp<s/U>\n    s is owner\n    U is Lend\n    Self is Sr\n    associate Item is s/U\ncontract K2<T>\n    T is Sr\n    func need(w: Ph<ref/(T.(Sr).Item) during z>, p: ref/i32 during z) -> ref/i32 during z\nfunc carry<C, s/U>(o: s/U, p: ref/i32 during e#) -> ref/i32 during e\n    s is owner\n    U is Lend\n    C is K2<Sp<s/U>>\n    return C.need(Ph.init(), p)\n", W8, "return C.need(Ph.init(), p)" },
+        { "nested", "contract Sr\n    associate Item\ncontract Src\n    associate Item\nstruct Ph<T>\n    public init() => ()\nstruct Bt<U>\n    public init() => ()\nstruct Sq<U>\n    Self is Sr\n    associate Item is Bt<U>\n" + NeedItem + "func carry<T>(p: ref/i32 during e#) -> ref/i32 during e\n    T is Src\n    return need<Sq<T.(Src).Item>>(Ph.init(), p)\n", ", w8: Option<ref/(T.(Src).Item) during e>", "return need<Sq<T.(Src).Item>>(Ph.init(), p)" },
+        { "held-slot", Carried("owner", "s/U", NeedSlot, "(s/U) -> i32"), W8, "return need<(s/U) -> i32>(Ph.init(), p)" },
+        { "held-binding", Carried("owner", "(s/U) -> i32", NeedItem, "Sp<s/U>"), W8, "return need<Sp<s/U>>(Ph.init(), p)" },
+        { "held-per-call", "contract K\n    associate View(a)\nstruct Ph<T>\n    public init() => ()\nfunc need<T>(w: Ph<ref/((T.(K).View(y)) -> i32) during z>, y: ref/i32, p: ref/i32 during z) -> ref/i32 during z\n    T is K\n    return p\nfunc carry<P>(t: ref/P during e, q: ref/i32#, p: ref/i32 during e) -> ref/i32 during e\n    P is K\n    return need<P>(Ph.init(), q, p)\n", " during e", "return need<P>(Ph.init(), q, p)" },
+    };
+
+    [Theory]
+    [MemberData(nameof(HeldAtomRows))]
+    public void ACallOwesTheAtomOfEveryAbstractTypeItsLayerHolds(string form, string program, string valid, string call)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", string.Empty, StringComparison.Ordinal) + Main, Chain + call);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("#", valid, StringComparison.Ordinal) + Main, string.Empty);
+    }
+
+    // SPEC 15.6.1, 23.1.2 (PLAN G2863): a projection that the call binds to the caller's pair reports what the same Type reports as a slot's
+    // solution, record for record: the atom's relation in every case and the slot's in a borrow case. Fail first on dev d19ea490d: `owner`
+    // 0 against 1, `owner or ref` 1 against 2.
+    [Theory]
+    [InlineData("owner")]
+    [InlineData("ref")]
+    [InlineData("owner or ref")]
+    public void ABoundProjectionReportsAsItsSlotSolution(string binder)
+    {
+        var slot = Records(Carried(binder, "s/U", NeedSlot, "s/U"));
+        Assert.NotEqual(string.Empty, slot);
+        Assert.Equal((binder, slot), (binder, Records(Carried(binder, "s/U", NeedItem, "Sp<s/U>"))));
+
+        static string Records(string program)
+        {
+            var source = program.Replace("#", string.Empty, StringComparison.Ordinal) + Main;
+            return string.Join("; ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {source.AsSpan(0, x.Span!.Value.Start).Count('\n') + 1}").Order(StringComparer.Ordinal));
+        }
+    }
+
+    // A generic `carry` over the pair `s/U` (binder `binder`) whose call binds `need`'s T to `subject`, with Sp's Item `item`.
+    private static string Carried(string binder, string item, string need, string subject)
+        => LendSr + "struct Ph<T>\n    public init() => ()\nstruct Sp<s/U>\n    s is " + binder + "\n    U is Lend\n    Self is Sr\n    associate Item is " + item + "\n    public init() => ()\n" + need +
+            "func carry<s/U>(o: s/U, p: ref/i32 during e#) -> ref/i32 during e\n    s is " + binder + "\n    U is Lend\n    return need<" + subject + ">(Ph.init(), p)\n";
 }

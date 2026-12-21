@@ -473,18 +473,17 @@ public sealed partial class Binding
 
             if (step == 1)
             {
-                // SPEC 15.2.3, 15.6.1 (PLAN G2134): an abstract Type's owned atom, stored in every case. A body's inferred Type takes the
+                // SPEC 15.2.3, 15.6.1, 15.6.4 (PLAN G2134, G2863): an abstract Type's owned atom, stored in every case, is asked wherever
+                // the walk reads the Type: in the pattern, in a slot's solution, in a bound projection's binding (Projection says only
+                // which of its Origins are the callee's) and in a held callable signature's part (15.2.3: OwnedOrigins(U) of an abstract
+                // Type U in a Function Type is one of its fixed Origins). The one exception is a body's inferred Type, which takes the
                 // atom step only beside no evidence: the expression that formed its initializer relates the atom (a call's result
                 // obligation, a premise, a finite Borrow, a Field read under its holder's published well-formedness), but a raw Borrow
                 // states nothing (NextPart drops that evidence: EndsAtAnchor), nor does a value that the binding's Type is not read from (a
-                // Pattern binding, a for slot, a Closure's carried binding; PLAN G2439). A held
-                // callable signature's part stores none (SPEC 15.2.3: a callable signature alone stores only its fixed Origins), nor does
-                // a part read in a bound projection's binding (Projection; PLAN G2227): the binding is its subject's Type, the caller's,
-                // whose atoms the projection's own question stands for (one obligation, one record: M's joint triage J1). An
-                // unresolved projection is one question, its atom, asked where the whole is not held (StatedWhole, whose Premise formed
-                // the item then), in a bound of a solve (Bounds) too, whose instance images the atom through its projection (PLAN G2414).
-                var asked = (this.subject != WellFormedSubject.InferredType || argument is null) &&
-                    !frame.Signature && frame.Projection is null;
+                // Pattern binding, a for slot, a Closure's carried binding; PLAN G2439). An unresolved projection is one question, its
+                // atom, asked where the whole is not held (StatedWhole, whose Premise formed the item then), in a bound of a solve
+                // (Bounds) too, whose instance images the atom through its projection (PLAN G2414).
+                var asked = this.subject != WellFormedSubject.InferredType || argument is null;
                 if (type.Kind == BoundTypeKind.AssociatedProjection)
                 {
                     this.depth--;
