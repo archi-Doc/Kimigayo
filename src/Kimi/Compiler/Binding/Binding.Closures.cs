@@ -149,7 +149,7 @@ public sealed partial class Binding
         var body = this.NodeScope(closure, scope);
         if (this.BeginClosureBinding(closure, body, ref signature, ref open))
         {
-            if (signature is { Kind: BoundTypeKind.Function } && (ReferenceEquals(signature.Components[0], BoundType.Unit) ? 0 : signature.Components[0].Components.Count) != closure.Parameters.Count)
+            if (signature is { Kind: BoundTypeKind.Function } && signature.Components[0].Components.Count != closure.Parameters.Count)
             {
                 throw new InvalidOperationException("A waiting anonymous function's header has its call signature's arity (InternalInvariant).");
             }
