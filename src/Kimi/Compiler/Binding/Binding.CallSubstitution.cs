@@ -144,9 +144,10 @@ public sealed partial class Binding
             init => this.declaring = value?.Symbol is null ? null : value;
         }
 
-        // SPEC 8.4, 8.6.4 (PLAN G2798): a requirement call's conforming Type (its solve's and its plan's), which its callee's
+        // SPEC 8.4, 8.6.4, 18.2.1 (PLAN G2798): a requirement call's conforming Type (its solve's and its plan's), which its callee's
         // declared Types write as Self, applied in the same one pass: its image is in the caller's terms, so no slot of either binder maps
-        // it; null for every other substitution.
+        // it. Where a Name selects the requirement with no subject Type (an opened Contract's member), its trial's fixed slots carry Self's
+        // own parameter (FixedSlots.Self), which maps Self to itself, as null does. Null for every other substitution.
         internal BoundType? Self { get; init; }
 
         // Whether the slot owner's column binds the slot.
