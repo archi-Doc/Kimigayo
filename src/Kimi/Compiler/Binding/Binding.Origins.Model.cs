@@ -514,6 +514,11 @@ internal enum TypePosition : byte
 
     // SPEC 15.4.2 ("Adaptation Target: From the operand"), 13.5.1: a conversion's target outside a local's declaration; Owner is the conversion.
     AdaptationTarget,
+
+    // SPEC 15.3.6, 15.4.2 (PLAN G2771): a Type written in an expression of an executable body (a function's or an accessor's), outside a
+    // local and a Pattern; Owner is the expression it parameterizes or qualifies (Binding.IntroducingExpression). Every reader reads it as
+    // it read a body's Explicit (OmittedOrigin's MissingOrigin) until G2771 c2 gives it the expression's inferred Origins.
+    Expression,
 }
 
 // SPEC 15.3.7, the owner's (a): the required signatures of the Callable comparisons that enclose one, innermost first. A proof request
@@ -582,6 +587,18 @@ internal readonly struct CallableInstance
     // later use of the compared Type has no such premise (LeavesBodyRows' gate, ComparedRegionLimit, the walk's Regional). InComparison is
     // false for it and it has no row sink, so it reads values as a request outside a comparison does.
     internal CallableInstance LiteralAlone => new() { Literal = this.Literal };
+
+    // SPEC 15.6.1 ("unless the requirement's own premises prove it"; DECISIONS R7-M516, PLAN G2819), the mirror of LiteralAlone: the same
+    // comparison without the place where it is made: its required sides (Expected, its binder, Outer, Scope, Conforming), no row sink and
+    // no literal. A request in it assumes what the comparison itself brings (Binding.Assume: the required signatures' own well-formedness,
+    // a required definition's result clauses, the conformance) with the solver's premise-free rules, and nothing of the place: no
+    // enclosing definition's premises and no relation of the body (R5, J1, the owed rows), which are no premises (15.6.1 Errors). Its one
+    // reader is LeavesBodyRows' Row: a conjunct it proves is exempt, any other conjunct over a body region is the body's relation.
+    internal CallableInstance RequirementAlone => new(this.expected, this.expectedBinder, this.outer) { Scope = this.Scope, Conforming = this.Conforming, RequirementOnly = true };
+
+    // Whether the request is RequirementAlone's: the premise session keys its environment apart (OriginPremiseSession.Environment) and
+    // BeginRequest builds it from Assume alone.
+    internal bool RequirementOnly { get; private init; }
 
     // The enclosing premises of a comparison nested in this one: this comparison's required signature before its own enclosing ones.
     // A signature that carries no Origin has no well-formedness, so it adds no node.

@@ -254,8 +254,8 @@ public partial class KimiLibraryShapeTest
         var (target, row) = c.Library.Layer.Part.Regions.First(static x => x.Value.Parents.Count != 0);
         var source = c.Library.Layer.Part.Regions.Keys.First(x => !ReferenceEquals(x, target) && !row.Parents.Exists(p => ReferenceEquals(p.Origin, x)));
         var record = typeof(Binding).GetMethod("RecordRegionBound", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        _ = record.Invoke(c.Binding, [row.Parents[0].Origin, target, row.Parents[0].Evidence, row.Parents[0].Condition, default(ExecutableBody)]);
-        Refused(() => record.Invoke(c.Binding, [source, target, node, default(BorrowPattern), default(ExecutableBody)]));
+        _ = record.Invoke(c.Binding, [row.Parents[0].Origin, target, row.Parents[0].Evidence, row.Parents[0].Condition, default(ExecutableBody), row.Parents[0].Own]);
+        Refused(() => record.Invoke(c.Binding, [source, target, node, default(BorrowPattern), default(ExecutableBody), false]));
         Assert.DoesNotContain(row.Parents, p => ReferenceEquals(p.Origin, source));
 
         // A new solution: RecordOpening on a library row and one of its parents, so its bound is an identical re-record and only the
@@ -276,7 +276,7 @@ public partial class KimiLibraryShapeTest
         // A row of frozen library atoms only: a bound on a library atom that has no row makes none, in either part.
         var atom = LibraryLayer.Families().Where(static x => x.Name == "OriginAtoms")
             .SelectMany(x => LibraryLayer.RowObjects(x.GetValue(HirTables.In(table).Families)!, c.Binding)).OfType<BoundOrigin>().First(x => x.Binder is not null && !regions.ContainsKey(x));
-        Refused(() => record.Invoke(c.Binding, [source, atom, node, default(BorrowPattern), default(ExecutableBody)]));
+        Refused(() => record.Invoke(c.Binding, [source, atom, node, default(BorrowPattern), default(ExecutableBody), false]));
         var program = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.False(regions.ContainsKey(atom) || program.Regions.ContainsKey(atom));
 

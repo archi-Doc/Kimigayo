@@ -116,13 +116,13 @@ public class LiteralExpressionTest
         });
     }
 
-    // SPEC 10.5.1, 14.9.1 (DECISIONS R7-M314; the owner's O-732 (A)): a control-flow argument whose results other than Never are literals
-    // is a Literal once its tree is bound, whatever its Never sources are and wherever they stand, so it has the verdict its literals have
-    // as arguments of their own: at a range slot beside an overload, at one slot beside a borrow, and in one array beside it.
+    // SPEC 10.5.1, 14.9.1 (DECISIONS R7-M314; the owner's O-732 (A), O-1038 (B)): a control-flow argument whose results other than Never are
+    // literals is a Literal once its tree is bound, whatever its Never sources are and wherever they stand, so it has the verdict its
+    // literals have as arguments of their own: at a range slot beside an overload, at one slot beside a borrow, and in one array beside it.
     [Theory]
     [InlineData("let j = start(", ")", "0..3", "1..2", "")]
     [InlineData("pick(", ")", "0..3", "1..2", "AmbiguousBinding_Kd")]
-    [InlineData("same(", ", m)", "1", "2", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("same(", ", m)", "1", "2", "")]
     [InlineData("let j = id([", ", m])", "1", "2", "")]
     public void AControlFlowArgumentOfLiteralsIsDecidedByItsBoundTree(string call, string rest, string first, string second, string record)
     {
@@ -251,26 +251,27 @@ public class LiteralExpressionTest
         Assert.Equal(expected, CompilationTestHelper.BindInEveryTargetMode(source));
     }
 
-    // SPEC 10.2 row 2, 10.5.1, 10.8 (PLAN G2095; the owner's O-732 (A)): an integer literal at a borrow is a temporary that ends with its
-    // statement, whose Origin is its own evidence, so beside `m: ref/i32 during a` the slot is m's Type and the temporary does not
-    // outlive a, alone and as control flow of literals. In one array beside m, and as `null` at a raw slot, it takes its position's Type.
+    // SPEC 10.2 row 2, 10.5.1, 10.8 Solving (PLAN G2095, G2789; the owner's O-1038 (B)): an integer literal at a borrow is a temporary that
+    // ends with its statement, an argument checked against the expected Type, so beside `m: ref/i32 during a` its fit bounds the slot's
+    // solution as a binding does (the meet of a and the temporary), alone and as control flow of literals, as `idr(1)`'s does. In one array
+    // beside m, and as `null` at a raw slot, it takes its position's Type.
     [Theory]
-    [InlineData("same(1, m)", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData("same(if c => 1 else => 2, m)", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData("let j: i32 = pk(1, m)", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData("let j: i32 = pk(if c => 1 else => 2, m)", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData("sopt(1, om)", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData("sopt(if c => 1 else => 2, om)", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData("pair(1, m)", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData("pair(if c => 1 else => 2, m)", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData("let j = id([1, m])", "")]
-    [InlineData("same(null, rp)", "")]
-    [InlineData("same(if c => null else => null, rp)", "")]
-    public void ALiteralsTemporaryIsItsOwnEvidence(string line, string record)
+    [InlineData("same(1, m)")]
+    [InlineData("same(if c => 1 else => 2, m)")]
+    [InlineData("let j: i32 = pk(1, m)")]
+    [InlineData("let j: i32 = pk(if c => 1 else => 2, m)")]
+    [InlineData("sopt(1, om)")]
+    [InlineData("sopt(if c => 1 else => 2, om)")]
+    [InlineData("pair(1, m)")]
+    [InlineData("pair(if c => 1 else => 2, m)")]
+    [InlineData("let j = id([1, m])")]
+    [InlineData("same(null, rp)")]
+    [InlineData("same(if c => null else => null, rp)")]
+    public void ALiteralsTemporaryIsACheckedArgumentsFit(string line)
     {
         const string Prelude = "func pk<T>(a: T, b: T) -> T => a@move\nfunc same<T>(a: T, b: T) -> () => ()\nfunc sopt<T>(a: T, b: Option<T>) -> () => ()\n" +
             "func pair<s/T>(a: s/T, b: s/T) -> () => ()\nfunc id<T>(v: T) -> T => v@move\n" +
             "func f(c: bool, m: ref/i32 during a, om: Option<ref/i32 during a>, rp: raw/i32) -> ()\n    ";
-        CompilationTestHelper.AssertRecordsAtLines(line, Prelude + line + "\npublic func main() => ()", record.Length == 0 ? string.Empty : $"{record}: {line}");
+        CompilationTestHelper.AssertRecordsAtLines(line, Prelude + line + "\npublic func main() => ()", string.Empty);
     }
 }

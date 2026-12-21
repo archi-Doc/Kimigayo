@@ -121,7 +121,7 @@ public sealed partial class Binding
         }
 
         // SPEC 15.6.3: the shared view of a borrowed operand is contained in the operand and the layers reaching it; of a handle, its Place's.
-        var origin = ReferenceEquals(operand, BoundType.Never) ? null : operand.Origin is null ? this.PlaceOrigin(test.Left) : this.ReferentOrigin(test.Left, operand);
+        var origin = ReferenceEquals(operand, BoundType.Never) ? null : this.BorrowRegion(new(test.Left, false), operand.Origin is null ? this.PlaceOrigin(test.Left) : this.ReferentOrigin(test.Left, operand));
         var runtimeTest = plan with
         {
             SharedType = ReferenceEquals(operand, BoundType.Never) ? null :
