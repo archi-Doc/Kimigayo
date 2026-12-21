@@ -10,6 +10,15 @@ namespace XunitTest;
 
 public class EnumBindingTest
 {
+    private const string Case = "enum E {a}\n    A(ref/i32 during a)\n    B\n";
+    private const string Both = "enum Both<s2/U> {r}\n    s2 is owner or ref\n    Pair(s2/U during r)\n    Nil\n";
+    private const string Signature = "func f<s/T>(wa: s/i32 during a, x: ref/i32 during c) -> i32\n";
+    private const string OwnerNotRef = "s is owner or ref\n    s is not ref";
+    private const string Need = "func need<A>(v: A) -> ()\n    A is Owned\n    return ()\n";
+    private const string Fit = "    let e: Option<ref/i32 during t.r> = .Some(x)\n";
+    private const string Read = "    let m: Option<ref/i32 during t.r> = .None\n    let e: Option<ref/i32 during c> = m\n";
+    private const string Main = "public func main() => ()\n";
+
     [Theory]
     [InlineData("let x = Message.Quit")]
     [InlineData("let x = Message.Write(\"text\")")]
@@ -107,7 +116,6 @@ public class EnumBindingTest
     }
 
     [Theory]
-    [InlineData("enum V<T> {a}\n    Some(ref/T during a)\n    None\nlet v = V<i32>.None")]
     [InlineData("enum V<T> {a}\n    Some(ref/T during a)\nfunc f<T>(x: ref/T) -> V<T>{result}\n    origin result.a == static\n    return .Some(x)")]
     [InlineData("enum V\n    Some(ref/i32)")]
     [InlineData("enum E\n    A\n    A(i32)")]
@@ -124,17 +132,69 @@ public class EnumBindingTest
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
     }
 
-    // SPEC 15.3.6, 15.2.3 (R7-E4 E4c, the solved construction's unsolved payload Origin): a group's static Property is no executable
-    // body, so `E.B`'s slot `a` has no local region, and static storage could not hold one: one MissingOriginBinding_Kd at the
-    // construction, a fact-less record.
-    [Fact]
-    public void AConstructionInAStaticPropertyLeavesItsPayloadOriginUnsolved()
+    // SPEC 15.3.6, 15.2.3, 11.8 (O-1054 (L)): a group's static Property initializer forms its Case construction as its call twin
+    // `H.init($abort("x"))` forms its call, so `E.B`'s and `E.A($abort("x"))`'s slot `a` is the construction's region, never replaced by
+    // static; the Property's inferred Type names it, and static storage needs an Owned complete Type: one UnprovenConstraint_Kd at the
+    // Property, as the call twin's (MissingOriginBinding_Kd at the construction before; I either way).
+    [Theory]
+    [InlineData("E.B")]
+    [InlineData("E.A($abort(\"x\"))")]
+    public void AConstructionInAStaticPropertyIsNoOwnedStorage(string construction)
     {
-        const string Source = "enum E {a}\n    A(ref/i32 during a)\n    B\ngroup G\n    public let g = E.B\npublic func main() => ()\n";
-        var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
-        Assert.Equal(nameof(DiagnosticCode.MissingOriginBinding_Kd), error.Code);
-        Assert.Equal(new SourceSpan(Source.IndexOf("E.B", StringComparison.Ordinal), 3), error.Span);
+        var source = Case + "group G\n    public let g = " + construction + "\n" + Main;
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.UnprovenConstraint_Kd), error.Code);
+        Assert.Equal(source.IndexOf("let g", StringComparison.Ordinal), error.Span!.Value.Start);
     }
+
+    // SPEC 6.5.2, 15.3.6 (O-1054 (L)): a Case construction's Origins are inferred from the expected Type and the payloads as any
+    // construction's; in an executable body an Origin neither determines is the construction's local region, for a payload-free Case too,
+    // and nothing here reads it (MissingOriginBinding_Kd at the construction before, each V): an Application's top-level `let` (its
+    // startup body), and `E.B` at a `var`, in an `if` block, in an anonymous function's and a nested function's body, and with a written
+    // Type argument. ConstructorTypeInferenceTest holds the Never payload, the `let` and the concrete Pair (PLAN G463's rows).
+    [Theory]
+    [InlineData("enum V<T> {a}\n    Some(ref/T during a)\n    None\nlet v = V<i32>.None")]
+    [InlineData(Case + "func f() -> i32\n    var e = E.B\n    return 0\n" + Main)]
+    [InlineData(Case + "func f(b: bool) -> i32\n    if b\n        let e = E.B\n    return 0\n" + Main)]
+    [InlineData(Case + "func f() -> i32\n    let k = func () -> i32\n        let e = E.B\n        return 0\n    return k()\n" + Main)]
+    [InlineData(Case + "func f() -> i32\n    func g() -> i32\n        let e = E.B\n        return 0\n    return g()\n" + Main)]
+    [InlineData("enum E2<T> {a}\n    A(ref/T during a)\n    B\nfunc f() -> i32\n    let e = E2<i32>.B\n    return 0\n" + Main)]
+    public void AnUnsolvedCaseOriginIsALocalRegionOfTheConstruction(string source)
+    {
+        var check = DiagnosticCorpus.Check(source);
+        Assert.True(check.Accepted, string.Join("\n", check.Diagnostics.Select(static x => $"{x.Code}: {x.Label}")));
+    }
+
+    // SPEC 6.5.2, 8.15.2, 15.3.6 (O-1054 (L)): per Semantics case, as any call's: where `s` is owner the payload `wa@move` gives `r` no
+    // bound, so there `r` is the construction's local region, at a `let` and at a `var`, with no clause or with one that relates the
+    // other Origins, fitted by `.Some(x)` (F) or read through a `.None` local (L) (MissingOriginBinding_Kd before; dev accepted all ten).
+    [Theory]
+    [InlineData(OwnerNotRef, "var", "", 'F')]
+    [InlineData(OwnerNotRef, "let", "origin c outlives a", 'F')]
+    [InlineData(OwnerNotRef, "var", "origin c outlives a", 'F')]
+    [InlineData(OwnerNotRef, "let", "origin a outlives c", 'L')]
+    [InlineData(OwnerNotRef, "var", "origin a outlives c", 'L')]
+    [InlineData("s is owner", "var", "", 'F')]
+    [InlineData("s is owner", "let", "origin c outlives a", 'F')]
+    [InlineData("s is owner", "var", "origin c outlives a", 'F')]
+    [InlineData("s is owner", "let", "origin a outlives c", 'L')]
+    [InlineData("s is owner", "var", "origin a outlives c", 'L')]
+    public void AnUnsolvedCaseOriginIsALocalRegionInEachSemanticsCase(string constraints, string declaration, string clause, char tail)
+    {
+        var check = DiagnosticCorpus.Check(PerCase(constraints, clause, declaration, tail == 'F' ? Fit : Read));
+        Assert.True(check.Accepted, string.Join("\n", check.Diagnostics.Select(static x => $"{x.Code}: {x.Label}")));
+    }
+
+    // SPEC 15.3.6, 15.2.3, 15.6 (O-1054 (L)): the invalid twins: the construction's local region is never static, so Owned over it is not
+    // proven (`need`, also where `s` is owner under `a outlives static`), and a capture's result `t.r` from `c` fails there, where
+    // `c outlives a` gives `r` no bound: each record at its reader (MissingOriginBinding_Kd at the construction before; dev accepted the
+    // two per-case twins).
+    [Theory]
+    [InlineData(Case + Need + "func f() -> i32\n    let e = E.B\n    need(e@move)\n    return 0\n", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData(Both + Need + Signature + "    " + OwnerNotRef + "\n    origin a outlives static\n    let t = Both<s/i32>.Pair(wa@move)\n    let m: Option<ref/i32 during t.r> = .None\n    need(m)\n    return 0\n", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData(Both + Signature + "    s is owner\n    origin c outlives a\n    var t = Both<s/i32>.Pair(wa@move)\n    let h = func [t@move] (z: ref/i32 during c) -> ref/i32 during t.r => z\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    public void TheInvalidTwinsOfAnUnsolvedCaseOriginFailAtTheirReader(string body, string code)
+        => Assert.Equal([code], DiagnosticCorpus.Check(body + Main).Diagnostics.Select(static x => x.Code));
 
     // SPEC 6.5.2, 3.5: a bare Non-Copy or Copy-unproven Place never Moves into a payload.
     [Theory]
@@ -422,6 +482,11 @@ public class EnumBindingTest
         c.Kotonoha.CreateCodeContext().Parse(c.Kotonoha.RootKoto, "enum E\n    A\n" + member);
         Assert.True(TestDiagnostics.Of(c).Length != 0 || !c.Bind().IsComplete);
     }
+
+    // A per-case construction `Both<s/i32>.Pair(wa@move)` in `f` (O-1054 (L)'s `one` and `two`): its constraints, clause, declaration and tail.
+    private static string PerCase(string constraints, string clause, string declaration, string tail)
+        => Both + Signature + "    " + constraints + "\n" + (clause.Length == 0 ? string.Empty : "    " + clause + "\n") + "    " + declaration +
+            " t = Both<s/i32>.Pair(wa@move)\n" + tail + "    return 0\n" + Main;
 
     private static string Describe(Compilation c) => string.Join("\n", c.Binding.Issues.Select(x => $"{x.Code}: {x.Node} ({x.Node.GetType().Name}, parent {x.Node.Parent?.GetType().Name})"));
 
