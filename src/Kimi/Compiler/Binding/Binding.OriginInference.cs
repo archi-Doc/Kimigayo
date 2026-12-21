@@ -1991,8 +1991,9 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 8.15.2 (the owner's O-1048 (D′); M's rulings 12-21 points 1-3, 4r and 13:4x; PLAN G2456 K1, G2842): each every-case
-    // declared relation `X outlives Y` of the solve between two of the call's own variables (an equality aside) enters two sides, each in
+    // SPEC 15.3.6, 8.15.2 (the owner's O-1048 (D′); M's rulings 12-21 points 1-3, 4r and 13:4x; PLAN G2456 K1, G2842, G2090): each every-case
+    // relation `X outlives Y` that the call states between two of its own variables, by a written clause or a premise that its result publishes
+    // (the bounds with a Clause, an equality aside), enters two sides, each in
     // the least cases where it takes part (CallTakingCases, the one answer, asked twice): Y's upper side where X takes part in Y's
     // candidate, X's lower side where Y takes part in X's. One entry per least case (OriginInference.Bounds' Sides), both sides in one
     // entry where their cases agree, none for a side that takes part in no case. An upper side present in some cases only is a case limit,
