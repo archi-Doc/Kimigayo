@@ -65,8 +65,8 @@ public sealed partial class Binding
     // PROTOTYPE (PLAN G2772 P-b; SPEC 15.3.5): whether every occurrence of `x` in `type` is at an invariant position by itself, read per
     // position before any join: a Closure Type's argument and a held slot through their signature's occurrences of the slot's atom, each
     // composed with the argument's polarity, never at the joined variance OriginArgumentOccurrence gives them (cov + contra is not one
-    // variance); a premise of that signature that names the atom counts as another position. A declared Type's slot is its own fixed point
-    // (SPEC 15.3.5: never by expanding the instance).
+    // variance). Positions are the Types' own: an input's well-formedness premise is no position a value passes. A declared Type's slot is
+    // its own fixed point (SPEC 15.3.5: never by expanding the instance).
     private bool InvariantAlone(BoundType type, BoundOrigin x, OriginVariance polarity)
     {
         if (!type.CarriesAnyOrigin)
@@ -116,7 +116,6 @@ public sealed partial class Binding
         }
 
         BoundOrigin atom;
-        Koto use;
         if (index < type.OriginArguments.Count)
         {
             if (closure.EnvironmentType is not { } definition || index >= definition.OriginArguments.Count)
@@ -124,7 +123,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            (atom, use) = (definition.OriginArguments[index], definition.Symbol!.Declaration!);
+            atom = definition.OriginArguments[index];
         }
         else
         {
@@ -135,10 +134,10 @@ public sealed partial class Binding
                 return false;
             }
 
-            (atom, use) = (self.OriginArguments[slot], declaration.Declaration!);
+            atom = self.OriginArguments[slot];
         }
 
-        return this.PremisePosition(signature, atom, null, use).Every.At == OriginVariance.Unused && this.InvariantAlone(signature, atom, polarity);
+        return this.InvariantAlone(signature, atom, polarity);
     }
 
     // PROTOTYPE (PLAN G2772 P-a): whether each region of the body that `type` names, outside a Function Type part, has no recorded bound at all.
