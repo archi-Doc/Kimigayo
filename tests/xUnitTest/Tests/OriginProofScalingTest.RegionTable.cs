@@ -20,10 +20,12 @@ public partial class OriginProofScalingTest
         // OriginProofScalingTest's programs at small sizes, each valid: a `var` ring under one binder (every slot judged), the lower floor at
         // two bits (x1 a `var`; with a reading-cycle partner; x1 a `let`), the floor whose request is neither exact nor dominated, and the
         // reading-cycle ladder with kept members; and the design's named kinds (RS-3 ruling 14 C4 (a); labels below): a split ring
-        // (mid-ring-v), the mixed row's V twin (q14-pos-v) and a call-fixed region beside a case with no value (cf-none-v).
+        // (mid-ring-v), the mixed row's V twin (q14-pos-v) and a call-fixed region beside a case with no value (cf-none-v); and a split ring of
+        // three members (split-ring3-v; PLAN G2208): where s is owner, a0, a1 and a2 are one variable and b another, parts of the variable
+        // they join where s is ref, so each of the three fills its own floor there, in the order of its own read, whichever is read first.
         public static TheoryData<string> Programs => new()
         {
-            "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v",
+            "ring", "floor-var", "floor-partner", "floor-let", "every", "ladder", "mid-ring-v", "q14-pos-v", "cf-none-v", "split-ring3-v",
         };
 
         // SPEC 15.3.6, 15.6.5, 8.15.2 (one expectation per row kind from its label; the owner case is BorrowPattern.None, the ref case s's
@@ -296,12 +298,11 @@ public partial class OriginProofScalingTest
             }
         }
 
-        // B2's `let` fix (design §3.2): no row is read under fixingLocal, as FixDeclaredRegions runs while its body is being bound, where the
-        // table does not hold by its first conjunct (TableContext asserts so in DEBUG); so no program reaches a held row there. The closest
-        // program, RS-2's pub-d1-v (valid; SPEC 15.6.5, 15.8.2): u's declaration is fixed by reading the published position of d, a classified
-        // Closure whose body holds the `var` regions y.s and w.s; its reads are the same in both orders.
+        // B2's `let` fix (RS-4b c3b): a `let` close reads rows at its own key, and none of them is read after it (the steps of the key). RS-2's
+        // pub-d1-v (valid; SPEC 15.6.5, 15.8.2): u's declaration is fixed by reading the published position of d, a classified Closure whose
+        // body holds the `var` regions y.s and w.s; its reads are the same in both orders.
         [Fact]
-        public void ALetsFixReadsNoRowOfAClassifiedClosure()
+        public void ALetsFixOverAClassifiedClosureLeavesEachReadAsItIs()
         {
             const string source = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
                 "func f<s/T>(t0: ref/i32, hq: C, z0: ref/i32) -> i32\n    s is owner or ref\n    origin hq.s outlives t0\n    let d = func [hq@move, z0] ()\n" +
@@ -363,6 +364,9 @@ public partial class OriginProofScalingTest
                     "    var h: Option<D{x}> = .None\n    let k0: Option<ref/(ref/i32 during x.s) during m> = .None\n    let k1: Option<s/(ref/i32 during m) during x.s> = .None\n" +
                     "    let d = func [h@move] (w: Option<ref/(ref/i32 during p2) during x.s>) -> i32\n        let q: Option<s/(ref/i32 during p2) during t0> = .None\n" +
                     "        return 0\n    return 0\n",
+                "split-ring3-v" => "func f<s/T>(p0: ref/i32, p1: ref/i32, p2: ref/i32, q: ref/i32) -> i32\n    s is owner or ref\n    var a0 = p0\n    var a1 = a0\n" +
+                    "    a1 = p1\n    var a2 = a1\n    a2 = p2\n    a0 = a2\n    var b = q\n    let k0: Option<ref/(ref/i32 during b) during a0> = .None\n" +
+                    "    let k1: Option<s/(ref/i32 during a0) during b> = .None\n    return 0\n",
                 "p2a-none-t-i" => "struct C {s}\n    public let r: ref/i32 during s\n    public init(r: ref/i32 during s) => self.r = r\n" +
                     "func f<s/T, t/U>(x: ref/i32, y: ref/i32) -> i32\n    s is owner or ref\n    t is owner or ref\n    origin y outlives x\n" +
                     "    var b: ref/i32 = y\n    var kk: Option<C{k}> = .None\n    let e1: Option<ref/(ref/i32 during k.s) during b> = .None\n" +

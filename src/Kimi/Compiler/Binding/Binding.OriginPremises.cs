@@ -54,12 +54,28 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.5 ("the equality of two enclosing regions that are fixed Origins equal to the same candidate there"): the raw Borrow's region that
-    // `origin`, a region of a body enclosing `body`, was fixed to be ("remains that region"; a `var` one by FixRawRegions), else `origin`. In its
-    // own body every reader reads the value in the region's place.
+    // SPEC 15.6.5 ("the equality of two enclosing regions that are fixed Origins equal to the same candidate there"; "each region that
+    // candidate reaches ... is read in turn"; PLAN G2514, rule D): the value, completed, that `origin`, a region of a body enclosing `body`, was
+    // fixed to be (a raw Borrow's region "remains that region"; a `var` one by FixRawRegions), where its one entry is that value in every
+    // Semantics case (LocalRegion.OneValueInEveryCase, until RS-7f), read in turn to its end: the first value that is no such region (none of
+    // `body`'s own, an Origin of another kind, or one with no value or a value per case); `origin` where it is none. So a region reached at a
+    // step reads as it does when named directly, and one Origin is one node of the premise graph (OriginPremiseClosure.Node, TryNode). In its
+    // own body every reader reads the value in the region's place, as a judging reader reads it: ResolveReceiver over CompletedOrigin
+    // (DECISIONS R4-M133), so a Borrow of an environment binding is ρ there (15.8.2). A value names only regions declared (or formed by its
+    // call) before it, in its body or an enclosing one, and those of its own body are read through at publication (ValueEntries), so each
+    // step leaves a body outward and none returns to a region it left; a chain longer than the values published (regionValues) is a cycle, a
+    // broken contract.
     internal BoundOrigin EqualRaw(BoundOrigin origin, ExecutableBody body)
-        => this.regionValues != 0 && origin.Kind == OriginKind.Inference && body.IsBody && !RegionIn(origin, body) &&
-            this.Region(origin) is { Published: [{ Origin: { Kind: OriginKind.Anchor } raw, Condition.IsNone: true }] } ? raw : origin;
+    {
+        for (var steps = 0; this.regionValues != 0 && origin.Kind == OriginKind.Inference && body.IsBody && !RegionIn(origin, body) &&
+            this.Region(origin) is { OneValueInEveryCase: true, Published: [{ Origin: var value, Condition.IsNone: true }] }; steps++)
+        {
+            origin = steps < this.regionValues ? this.ResolveReceiver(this.CompletedOrigin(value))
+                : throw new InvalidOperationException("A region's published value reads back to a region it was read from (InternalInvariant; PLAN G2514).");
+        }
+
+        return origin;
+    }
 
     // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases `cases`
     // (CaseSet: a premise's Condition c as CaseSet(c, None), None every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a
@@ -177,7 +193,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 (the owner's O-788 (A); PLAN G2477): whether `longer` outlives `shorter` where `region`'s candidate orders its ends, each end as
-    // it is read in the case whose borrows are `borrows` (EndOutlives and the cases' readers): the premises prove it or, where an end names a
+    // it is read in the case whose borrows are `borrows` (EndOutlives and the cases' readers): the premises of the region's own body prove it or, where an end names a
     // region that the body alone orders (OrderedByBody), "the body's Proven relations, with the premises, also prove the one they lead from to outlive the other",
     // read on the ways down from the longer and up into the shorter (AddBodyRelations; PLAN G2199 U3). This
     // request alone asks them: "they are no premise" (15.6.1), so the graph is cut back once it is answered, and no other request of a shared
@@ -188,13 +204,12 @@ public sealed partial class Binding
     // chains).
     private bool OrderedInBody(BoundOrigin longer, BoundOrigin shorter, BoundOrigin region, BorrowPattern borrows)
     {
-        var use = region.Binder!;
-        if (this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, borrows))
+        var (use, body) = (region.Binder!, region.Body);
+        if (this.ProvesOriginOutlives(longer, shorter, use, body, borrows))
         {
             return true;
         }
 
-        var body = region.Body;
         (longer, shorter) = (this.OriginAtUse(longer, use, borrows), this.OriginAtUse(shorter, use, borrows));
         if (!this.OrderedByBody(longer, body) && !this.OrderedByBody(shorter, body))
         {
@@ -215,7 +230,7 @@ public sealed partial class Binding
         }
 
         var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
-        var environment = this.BeginRequest(use, this.formingBody, default, shorter, longer) ??
+        var environment = this.BeginRequest(use, body, default, shorter, longer) ??
             throw new InvalidOperationException($"The premise environment of `{longer} outlives {shorter}` is not ready: its construction depends on itself (PLAN G74).");
         var (closure, mark, ordered) = (environment.Closure, environment.Closure.Mark, this.OrderedByBody(longer, body));
         try
@@ -436,15 +451,15 @@ public sealed partial class Binding
     private bool OriginPremisesAvailable => this.originPremiseDepth < MaxOriginPremiseDepth;
 
     // SPEC 15.6.5 (RS-6b's Binders column, M's rs-6b ruling 11.1): the binders that a comparison of `region`'s row may vary by: those that a
-    // graph holds in some cases only (OriginPremiseClosure.Cases) that its requests build at their use, the region's binder, from all their
-    // ends at once: the premises visible there, the Origins compared, `ends` from `start`, and R5 over them (BeginRequest); where one names an
+    // graph holds in some cases only (OriginPremiseClosure.Cases) that its requests build at their use, the region's binder in its own body, from
+    // all their ends at once: the premises visible there, the Origins compared, `ends` from `start`, and R5 over them (BeginRequest); where one names an
     // Origin that the body alone orders (OrderedByBody), also the relations that do (OrderedInBody; PLAN G2477), on the ways down from and up
     // into each of `ends` (AddBodyRelations), as any of them may be either side of a comparison: the union of every request's. A request's
     // session environment may hold more nodes, which earlier requests at its anchor left; their premises cost no cover, as the premise that a
     // chain between fixed Origins rests on is in this graph with its Cases. All where no environment can be rented now.
     private BorrowPattern PremiseCases(BoundOrigin region, List<BoundOrigin> ends, int start)
     {
-        if (this.RentPremises(region.Binder!, this.formingBody) is not { } environment)
+        if (this.RentPremises(region.Binder!, region.Body) is not { } environment)
         {
             return BorrowPattern.All;
         }
@@ -535,8 +550,8 @@ public sealed partial class Binding
     // (ExtractHeldPremises), the endpoint's image under that instance first, a projection's atom (OwnedOrigin) that of its Type's image, or
     // `static`, a premise without content, where the Type has none; then as the request's ends are read, so a premise and a request that
     // name one slot of the request's body name one node: in a Callable comparison by EqualValue, otherwise a region of that body as its
-    // value (SuppliedAtUse; a nested signature's premise over a `let` region, PLAN G974, G2309). An enclosing body's `let` region stays
-    // itself, beside its value (PLAN G2514). A row's stored end is no premise endpoint (AddBodyRelations).
+    // value (SuppliedAtUse; a nested signature's premise over a `let` region, PLAN G974, G2309). An enclosing body's region is its value
+    // at the node alone, where it is that value in every case (EqualRaw; PLAN G2514). A row's stored end is no premise endpoint (AddBodyRelations).
     private int PremiseNode(OriginPremiseEnvironment environment, BoundOrigin origin)
     {
         if (environment.Instance is { Symbol: { } held } instance)

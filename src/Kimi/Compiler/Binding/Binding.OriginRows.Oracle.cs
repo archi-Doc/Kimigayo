@@ -34,8 +34,8 @@
 // outlives r` (the ends of the request with no borrow and of the request over (B, F), ChainCandidate). An A5 class whose F covers a
 // region's Binders so reads `r == At(r, (B, F))`, its one value in every case of the class (SPEC 8.15.2, 15.3.6, 15.6.5). Each
 // entry and edge reads its own case, where a region with no candidate or no answer yet reads
-// none (Table.Floor); which regions it reads is its callers' admission (Carried, OwnFixed; an enclosing region fixed at its call that
-// an admitted value names, at its shorter end: its value outlives it, R7-M357).
+// none (Table.Floor); which regions it reads is its callers' admission (Carried; a region fixed at its call that the graph names, own
+// or enclosing, an enclosing one at its shorter end alone: its value outlives it, R7-M357).
 // Output: Outlives' bool.
 // Must not: be used after its disposal or after a change of Origin state (an InvalidOperationException).
 
@@ -325,9 +325,10 @@ public sealed partial class Binding
         private bool Carried(BoundOrigin source, (BorrowPattern Fixed, BorrowPattern Free) cases, bool inTurn)
             => binding.CarriedIn(source, this.carrier, out var varying) is not 0 and var carried && (inTurn || (PatternsIn(varying, cases) & ~carried) == 0);
 
-        // R7-M256 (amended; SPEC 15.3.6, 15.4.4): whether `origin` is a call's region of this body fixed at its call (FixedAtCall), equated
-        // with its value in each case as a carried region is (Equate, ValueEdge: its upper bounds are its call's); in a nested body such a
-        // region is read in turn at its shorter end alone (Equate, ValueEdge; R7-M357), its value's sources at a longer end (R7-M225).
+        // R7-M256 (amended; SPEC 15.3.6, 15.4.4): whether `origin` is a call's region of this body fixed at its call (FixedAtCall), whose
+        // value edges are both ends as a carried region's are (ValueEdge: its upper bounds are its call's); Equate admits any region fixed
+        // at its call that the graph names, and an enclosing one gets its shorter end alone (ValueEdge; R7-M357), its value's sources at a
+        // longer end (R7-M225).
         private bool OwnFixed(BoundOrigin origin) => binding.FixedAtCall(origin) && !EnclosingAtom(origin, this.body);
 
         // Whether the Close's target is at `static` (OriginPremiseClosure.AtStatic), asked once per Close, the live closure formed again.
@@ -539,17 +540,20 @@ public sealed partial class Binding
             AddPremiseEdge(this.environment, outlives ? node : other, outlives ? other : node, OriginPremiseRule.Value, cases);
         }
 
-        // Each node from `from` on that is a region the body carries in some case (CarriedIn) or a call's region of this body fixed at its call
-        // (OwnFixed) is equated (EquateWork): it gets its value edges under each closed condition over whose case set every case carries it
-        // (SPEC 15.3.6's candidate; the header's R5 reading: ValueEdge), and so does each such region, or region fixed at its call (R7-M357),
-        // that its value names there (O-466 (b); Walk), whether the graph named it before or not. Each region once per Open.
+        // Each node from `from` on that is a region the body carries in some case (CarriedIn) or a region fixed at its call (FixedAtCall) is
+        // equated (EquateWork): it gets its value edges under each closed condition over whose case set every case carries it (SPEC 15.3.6's
+        // candidate; the header's R5 reading: ValueEdge), and so does each such region, or region fixed at its call (R7-M357), that its value
+        // names there (O-466 (b); Walk), whether the graph named it before or not. Each region once per Open. An enclosing body's region fixed
+        // at its call enters the graph as a value that a region names, by the walk or at the node of a region of that body that is that value
+        // in every case (EqualRaw; SPEC 15.6.5: "a region fixed by a call is read as the value the call fixed"), or as a premise's or a
+        // request's end; on any path it is read in turn at its shorter end alone (ValueEdge; R7-M357).
         private void Equate(int from)
         {
             var closure = this.environment!.Closure;
             this.equating.Clear();
             for (var node = from; node < closure.NodeCount; node++)
             {
-                if (closure.Origin(node) is { } origin && (binding.CarriedIn(origin, this.carrier, out _) != 0 || this.OwnFixed(origin)))
+                if (closure.Origin(node) is { } origin && (binding.CarriedIn(origin, this.carrier, out _) != 0 || binding.FixedAtCall(origin)))
                 {
                     this.equating.Add(origin);
                 }
