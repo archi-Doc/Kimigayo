@@ -125,9 +125,10 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.3.6, 15.3.5 (G1504 design.md r2.8's C4): the chain row in Sink form, each slot contravariant (a stored Function Type's
     // parameter, the Callback row) and fit to `Sink<T> during a`: r_i outlives a, and r_{i+1} outlives r_i, with no outlives cycle, so
     // each r_i is its own variable whose candidate is its strongest lower bound, a. Each size is valid. A contravariant row reads no upper
-    // bound (ReadsLowerBounds), so its bounds are read once by OutlivesCycles; a set a close forms is born waiting and stays waiting
-    // until that close ends (the RS key), so each slot is also expanded once on each side (CandidateSteps 3n - 2, linear, nothing
-    // repeats). AssertLinearChain asserts it at n = 8 to 64 with at most three steps per slot, this row alone (the owner's O-1055 (A)).
+    // bound (ReadsLowerBounds), so its bounds are read once by OutlivesCycles (n steps); a set a close forms is born waiting and stays
+    // waiting until that close ends (the RS key), so each slot but the last also reads the next slot's row once on each side (2(n - 1)
+    // steps; CandidateSteps n + 2(n - 1) = 3n - 2, linear, nothing repeats). AssertLinearChain asserts it at n = 8 to 64 with at most
+    // three steps per slot, this row alone (the owner's O-1055 (A)).
     [Fact]
     public void ALetsContravariantChainOfOmittedSlotsGrowsLinearly()
         => this.AssertLinearChain([8, 16, 32, 64], 3, static n => LetChain(ChainView + SinkView, "Sink<T> during a", "Sink<T>", "input", n, string.Empty));
