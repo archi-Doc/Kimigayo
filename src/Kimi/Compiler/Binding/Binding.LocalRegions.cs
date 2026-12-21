@@ -59,10 +59,12 @@ namespace Kimi.Compiler;
 // BodyLocal and AddRegionMeet; those sources are the region's candidate: the walk from a
 // call's region reads a met region whose value is published as that value, and follows any other met node's recorded bounds only where
 // they bound that node's own value, never a raw anchor's or a meet's own row, whose later bounds stay requirements (FollowsRow; the
-// owner's O-766 (B); PLAN G2164). A `let` region with no candidate and a raw anchor have no value of their own: a value reader keeps the
-// region itself. From any other start the walk is the chain read, which no value reader reads: 15.8.2's publication (StandingRead,
-// ReadPublishedEnd), AnchorSources, Retention's AddRegionMeet (an Origin with no value and no lower reading) and the body's own chain
-// judgments. Their root-scoped memos (regionPositions, positionReads) are cleared at each root's query.
+// owner's O-766 (B); PLAN G2164); a met region with no candidate in the walk's cases, a `let` one fixed so or a call's region fixed at its
+// call with no bound there (NoCandidateIn), counts as reached: a source, never followed (ReachedRegion). A `let` region with no candidate
+// and a raw anchor have no value of their own: a value reader keeps the region itself. From any other start the walk is the chain read,
+// which no value reader reads: 15.8.2's publication (StandingRead, ReadPublishedEnd), AnchorSources, Retention's AddRegionMeet (an Origin
+// with no value and no lower reading) and the body's own chain judgments. Their root-scoped memos (regionPositions, positionReads) are
+// cleared at each root's query.
 // Each bound and target holds the Condition of the Semantics
 // cases it exists in (R1), and Sources each source's minimal Conditions; a request (Table.Request) reads its cases (LowerEnds
 // of a `let` slot, ChainCandidate of a `var` region). A request names the borrows of its least case, never its non-borrows; RegionValue
@@ -313,7 +315,7 @@ public sealed partial class Binding
         {
             foreach (var source in this.LocalRegionSources(expression))
             {
-                if (ReferenceEquals(source.Origin, origin) || (this.ReachedRegion(source.Origin, expression) && this.RegionContains(source.Origin, origin)))
+                if (ReferenceEquals(source.Origin, origin) || (this.ReachedRegion(source.Origin, source.Condition, expression) && this.RegionContains(source.Origin, origin)))
                 {
                     return true;
                 }
@@ -363,7 +365,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (!ReferenceEquals(current, origin) && (EnclosingAtom(current, origin.Body) || this.ReachedRegion(current, origin)))
+                if (!ReferenceEquals(current, origin) && (EnclosingAtom(current, origin.Body) || this.ReachedRegion(current, condition, origin)))
                 {
                     MergeEntry(region, region.Sources, new RegionEntry(current, condition)); // SPEC 15.6.5, 15.3.6: fixed in the region's own body, or reached, so a source there, never followed.
                     continue;
@@ -4561,6 +4563,31 @@ public sealed partial class Binding
     private bool FixedWithNoCandidate(BoundOrigin origin)
         => SlotRegion(origin) && !IsMutableDeclaration(origin.Binder) && this.Region(origin) is { FixedBy: RegionFixing.Declaration, Published.IsEmpty: true };
 
+    // SPEC 15.3.6 ("If its row has no candidate, the variable is a local region"), 15.6.5, 8.15.2 (rs-7 c1b-3 ruling C, amending rs-6g
+    // ruling 03:0x B2 for the own body): whether `region` has no candidate in the cases whose least is `least`: a `let` region its
+    // declaration fixed with none (FixedWithNoCandidate), in every case, or a call's region fixed at its call (FixedAtCall) with no bound
+    // present there, so no source: its value there (SourcesValue) is none. The own-body half of both kinds, one test (ReachedRegion): its
+    // own body reads it as itself, a local region that counts as reached, so as a meet operand it offers no choice (SPEC's earlierLet), and
+    // a reader reads it in turn in each case (where a call's region has a value, that value). Any other body reads either as a fixed Origin
+    // with no premise (15.6.5; rs-6g B2 stands there).
+    private bool NoCandidateIn(BoundOrigin region, BorrowPattern least)
+    {
+        if (!this.FixedAtCall(region))
+        {
+            return this.FixedWithNoCandidate(region);
+        }
+
+        foreach (var bound in this.Region(region)!.Parents)
+        {
+            if (bound.Condition.PresentIn(least))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // SPEC 15.3.6, 15.4.4, 8.15.2 (rs-6g rulings 17:3x item 2 and 05:3x (2): D4's one test; PLAN G2191): whether `origin`, a region of a
     // body, is a row of the region table's call-fixed column, whose value in a case is its sources' meet there (SourcesValue): a call's
     // region fixed at its call (FixedAtCall) or a call's open region (BoundOrigin.IsOpenStandIn). The first test of RegionValue's column
@@ -4577,20 +4604,21 @@ public sealed partial class Binding
     // (its value is its operands', read in turn; a meet on the right is never split: what outlives `(A and y)` is a requirement over it, no
     // bound of the region below). A meet that holds `from` is no such node: the walk reached it as an Origin that outlives `from`, which
     // outlives it as its operand, so the two are one variable and its bounds are `from`'s (15.3.6; PLAN G2338). Each other one stays as
-    // the walk otherwise reads it: an anchor a source, a meet its operands; with ReachedRegion's `let` region with no candidate, these
+    // the walk otherwise reads it: an anchor a source, a meet its operands; with ReachedRegion's region with no candidate, these
     // are the nodes a call's value reads as fixed. A walk that starts at the node follows them (AnchorSources, a `let` region's sources:
     // 15.8.2), and its own body's chains judge them.
     private bool FollowsRow(BoundOrigin node, BoundOrigin from)
         => !this.SourcesAreValue(from) || (node.Kind == OriginKind.Intersection ? HoldsOrigin(node, from) : node.Kind != OriginKind.Anchor);
 
-    // SPEC 15.3.6: whether `region`, a region of the body met while following the bounds of `from`, a call's region, ends that
-    // following: a `let` region with no candidate counts as reached, whatever bound a later use records on it, so it is a source of `from`
-    // and the call's value names it (a `var` b = wait(.Some(t))), where `from` is formed outside the region's declaration; one its declaring
-    // part formed (DeclaringPart: a local's initializer, a match's Subject, a for's Iterable) is a variable of that declaration, followed
-    // (15.3.6: its own fit at an invariant slot reaches nothing). What such a source holds is read through its own sources (RegionContains,
+    // SPEC 15.3.6: whether `region`, a region of the body met while following the bounds of `from`, a call's region, in the cases whose
+    // least is `least`, ends that following: a region with no candidate there (NoCandidateIn) counts as reached, whatever bound a later use
+    // records on it, so it is a source of `from` and the call's value names it (a `var` b = wait(.Some(t)); `jw(.Some(p1(y)), z)` where
+    // p1's region has no bound in the case), where `from` is formed outside the region's declaration; one its declaring part formed
+    // (DeclaringPart: a local's initializer, a match's Subject, a for's Iterable) is a variable of that declaration, followed (15.3.6: its
+    // own fit at an invariant slot reaches nothing). What such a source holds is read through its own sources (RegionContains,
     // JudgeLocalRegion, Retention's AddRegionMeet).
-    private bool ReachedRegion(BoundOrigin region, BoundOrigin from)
-        => this.SourcesAreValue(from) && !EnclosingAtom(region, from.Body) && this.FixedWithNoCandidate(region) && !IsWithin(from.Binder!, DeclaringPart(region.Binder!)!);
+    private bool ReachedRegion(BoundOrigin region, BorrowPattern least, BoundOrigin from)
+        => this.SourcesAreValue(from) && !EnclosingAtom(region, from.Body) && this.NoCandidateIn(region, least) && !IsWithin(from.Binder!, DeclaringPart(region.Binder!)!);
 
     // A write's row: the one the find returns, else a new row in the running pass's part, so an Origin has one row.
     private LocalRegion WrittenRegion(BoundOrigin origin)
@@ -5044,7 +5072,7 @@ public sealed partial class Binding
         var result = OriginJudgment.Proven;
         foreach (var source in sources)
         {
-            var judgment = this.ReachedRegion(source.Origin, longer) ? this.JudgeLocalRegion(source.Origin, shorter, use, body, condition | source.Condition, comparison)
+            var judgment = this.ReachedRegion(source.Origin, source.Condition, longer) ? this.JudgeLocalRegion(source.Origin, shorter, use, body, condition | source.Condition, comparison)
                 : this.JudgeOriginAtoms(source.Origin, shorter, use, body, condition | source.Condition, comparison);
             if (judgment == OriginJudgment.Refuted)
             {
