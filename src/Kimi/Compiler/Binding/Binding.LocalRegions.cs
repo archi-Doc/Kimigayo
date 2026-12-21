@@ -1275,7 +1275,7 @@ public sealed partial class Binding
                 var (value, lowers) = this.FloorEnd(turn, borrows, this.WalkedRow(turn, borrows, body));
                 if (value is null)
                 {
-                    return (lowers && this.HasLowerEnds(turn, borrows)) || this.Table.At(turn, CaseSet(BorrowPattern.All, BorrowPattern.None)) is not null;
+                    return this.LowerEndsAlone(turn, borrows, lowers);
                 }
 
                 turn = this.RegionInTurn(value, body);
@@ -1288,6 +1288,13 @@ public sealed partial class Binding
             this.ReturnRegionScratch(scratch);
         }
     }
+
+    // SPEC 15.8.2 (the owner's O-726 (A), O-1040 (A)): whether `region`, with no value in the case whose borrows are `borrows`, where its row reads
+    // its lower bounds or not (`lowers`), has lower bounds that reach an end and no candidate there, or a candidate in another case alone. Such a
+    // region is published neither from its sources nor as a per-call Origin, which 15.8.2 gives only a region "whose lower bounds reach no fixed or
+    // finite Origin": whole, it is the located limit (NoOneEnd); reached above another region, it is no end of that region's walk (ReadAbove).
+    private bool LowerEndsAlone(BoundOrigin region, BorrowPattern borrows, bool lowers)
+        => (lowers && this.HasLowerEnds(region, borrows)) || this.Table.At(region, CaseSet(BorrowPattern.All, BorrowPattern.None)) is not null;
 
     // The request that the walk of `region` (SourcesAbove's, under no Condition) made of it in the case whose borrows are `borrows`: the
     // walk's record for the running root, the region walked first where no walk has read it.
@@ -1478,7 +1485,8 @@ public sealed partial class Binding
     // entries alone (SourcesInCase's PresentMeet) reads one where the whole reading would. The cached walk (ReadAbove) keeps them all, so a walk that
     // meets a region whose sources are raw Borrows alone reaches a source. So no reader walks each anchor again (round 3: the anchors that the reading
     // kept were each walked again by AnchorSources, n^2/2 steps for a chain of n anchors).
-    // A region whose own reading reaches no source, a raw anchor among them, is its own end, itself, its per-call Origin, beside what an argument brings
+    // A region whose own reading reaches no source, a raw anchor among them, and whose lower bounds reach no end (LowerEndsAlone; one that has them
+    // has no source and is no per-call Origin either, so it gives nothing) is its own end, itself, its per-call Origin, beside what an argument brings
     // there (read after that decision, never as its source): 15.8.2 publishes a region at a position of the result that has no source, "alone or as an
     // operand of a meet", as one per-call Origin, which ClosureResults' AdmissibleSources gives a region of the body still named. The walk decides it
     // once, after its own reading, and a walk that meets such a region keeps it where that reading names it (EndsItself). An anchor's walk decides none:
@@ -1640,8 +1648,9 @@ public sealed partial class Binding
                 }
 
                 // A region whose own reading reaches nothing is its own end, its per-call Origin (15.8.2; 15.3.6: "where there is none, the region
-                // itself, which then counts as reached"); then what an argument brings there.
-                if (from.Origin.Kind == OriginKind.Inference && !Reaches(into, start + 1))
+                // itself, which then counts as reached"), where its lower bounds reach no end either (LowerEndsAlone); then what an argument brings there.
+                if (from.Origin.Kind == OriginKind.Inference && !Reaches(into, start + 1)
+                    && !(fromRow.At is null && this.LowerEndsAlone(from.Origin, borrows | from.Condition, fromRow.Lowers)))
                 {
                     into[start] = from;
                 }
