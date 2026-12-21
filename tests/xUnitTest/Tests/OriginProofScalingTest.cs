@@ -120,16 +120,17 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // AssertLinearChain asserts it at n = 16 to 128.
     [Fact]
     public void ALetsChainOfOmittedSlotsGrowsLinearly()
-        => this.AssertLinearChain([16, 32, 64, 128], static n => LetChain(ChainView, "View<T>", "View<T>", "source", n, string.Empty));
+        => this.AssertLinearChain([16, 32, 64, 128], 2, static n => LetChain(ChainView, "View<T>", "View<T>", "source", n, string.Empty));
 
     // SPEC 15.3.6, 15.3.5 (G1504 design.md r2.8's C4): the chain row in Sink form, each slot contravariant (a stored Function Type's
     // parameter, the Callback row) and fit to `Sink<T> during a`: r_i outlives a, and r_{i+1} outlives r_i, with no outlives cycle, so
     // each r_i is its own variable whose candidate is its strongest lower bound, a. Each size is valid. A contravariant row reads no upper
-    // bound (ReadsLowerBounds), so its bounds are read once, by OutlivesCycles (CandidateSteps n). AssertLinearChain asserts it at n = 8
-    // to 64.
+    // bound (ReadsLowerBounds), so its bounds are read once by OutlivesCycles; a set a close forms is born waiting and stays waiting
+    // until that close ends (the RS key), so each slot is also expanded once on each side (CandidateSteps 3n - 2, linear, nothing
+    // repeats). AssertLinearChain asserts it at n = 8 to 64 with at most three steps per slot, this row alone (the owner's O-1055 (A)).
     [Fact]
     public void ALetsContravariantChainOfOmittedSlotsGrowsLinearly()
-        => this.AssertLinearChain([8, 16, 32, 64], static n => LetChain(ChainView + SinkView, "Sink<T> during a", "Sink<T>", "input", n, string.Empty));
+        => this.AssertLinearChain([8, 16, 32, 64], 3, static n => LetChain(ChainView + SinkView, "Sink<T> during a", "Sink<T>", "input", n, string.Empty));
 
     // SPEC 15.3.6, chapter 15 :445 (G1502's ring, a4l-c1 S1; G1504 design.md r2.8's C4): the chain row closed into a ring by
     // `origin r0.source outlives r{n-1}.source`, so the n slots are one outlives cycle, one covariant variable V, the meet of every
@@ -138,7 +139,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // n = 16 to 128.
     [Fact]
     public void ALetsRingOfOmittedSlotsGrowsLinearly()
-        => this.AssertLinearChain([16, 32, 64, 128], static n => LetChain(ChainView, "View<T>", "View<T>", "source", n, $"        origin r0.source outlives r{n - 1}.source\n"));
+        => this.AssertLinearChain([16, 32, 64, 128], 2, static n => LetChain(ChainView, "View<T>", "View<T>", "source", n, $"        origin r0.source outlives r{n - 1}.source\n"));
 
     // SPEC 15.3.6, chapter 15 :445 (LR-cyc's l9-chain): a `var a` over `p: ref/i32 during static` and n - 1 contravariant slots, each
     // fit to the one before it, a fit to the last: a -> x1.s -> ... -> x{n-1}.s -> a is one outlives cycle, one invariant variable of n
@@ -146,7 +147,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // by its CaseValue (CandidateSteps 2n). AssertLinearChain asserts it at n = 16 to 128.
     [Fact]
     public void AVarRingThroughContravariantSlotsGrowsLinearly()
-        => this.AssertLinearChain([16, 32, 64, 128], static n => VarRing(n, 0, 1));
+        => this.AssertLinearChain([16, 32, 64, 128], 2, static n => VarRing(n, 0, 1));
 
     // SPEC 15.3.6, 15.4.4, 15.6.1 (the owner's O-799 (P); PLAN G2188): a `let` slot that waits for its body's end, in five forms of size n,
     // each valid: one waiting slot over a `var` chain of n, n slots each over its own `var`, one slot over a `var` ring of n, n equality
@@ -2761,8 +2762,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             "    let h: () -> i32 = func [a1] () -> i32 => a1@follow\n    let d = func [a2] () -> ref/i32 during static => a2\n    return g()\n"));
 
     // A chain row's term walks (TermWalkWork), candidate steps (CandidateSteps) and the proof's worklist insertions at each
-    // size, each growing linearly, and the steps at most two per slot (G1504 design.md r2.8's C4); the time is printed.
-    private void AssertLinearChain(int[] sizes, Func<int, string> program)
+    // size, each growing linearly, and the steps at most stepsPerSlot per slot (two, G1504 design.md r2.8's C4; three for the
+    // contravariant chain, O-1055 (A)); the time is printed.
+    private void AssertLinearChain(int[] sizes, int stepsPerSlot, Func<int, string> program)
     {
         var rows = sizes.Select(n =>
         {
@@ -2778,7 +2780,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
         }
 
-        Assert.True(rows.All(static x => x.Steps <= 2 * x.Slots), string.Join(' ', rows));
+        Assert.True(rows.All(x => x.Steps <= stepsPerSlot * x.Slots), string.Join(' ', rows));
     }
 
     // One run's work (Measured): the counters RegionSolution's measurement reads, and the time.
