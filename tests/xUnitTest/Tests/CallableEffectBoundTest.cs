@@ -318,13 +318,15 @@ public class CallableEffectBoundTest
 
     // SPEC 8.11.4, 8.6.4 (PLAN G671): a selected requirement call's Callable clause reads the Contract's parameters at its reference, so under
     // `C is Mapper<i32>` map's `F is Callable<(T) -> i32>` is `(i32) -> i32`, which G's premise meets; only its bound decides the call. Under
-    // `D is Mapper<bool>` it is `(bool) -> i32`, which G's premise does not meet.
+    // `D is Mapper<bool>` it is `(bool) -> i32`, which G's premise does not prove: the part holds no unbound slot, so call-signature matching
+    // does not refute it (SPEC 10.8, PLAN G2824); the lone candidate is selected with the clause Unknown, unproven at the call (10.1), and g,
+    // with no premise at that signature and bound, fails the bound at g (8.11.4), as with no premise on G.
     [Theory]
     [InlineData("<C, G>(c: uniq/C, g: ref/G) -> i32\n        C is Mapper<i32>\n        G is Callable<(i32) -> i32>\n            effect confined\n        return c.map(g)\n", "clean")]
     [InlineData("<C, G>(c: uniq/C, g: ref/G) -> i32\n        C is Mapper<i32>\n        G is Callable<(i32) -> i32>\n        return c.map(g)\n", "UnsatisfiedEffectBound_Kd@g")]
     [InlineData(
         "<C, D, G>(c: uniq/C, d: uniq/D, g: ref/G) -> i32\n        C is Mapper<i32>\n        D is Mapper<bool>\n        G is Callable<(i32) -> i32>\n            effect confined\n        return d.map(g)\n",
-        "NoApplicableOverload_Kd@d.map(g)")]
+        "UnprovenConstraint_Kd@d.map(g) | UnsatisfiedEffectBound_Kd@g")]
     // Two references in scope: `c.map(g)`'s effect site reads C's, so G's bound at `(i32) -> i32` decides; D's would read `(bool) -> i32` and
     // swap the two verdicts.
     [InlineData(

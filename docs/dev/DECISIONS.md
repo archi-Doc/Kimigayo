@@ -33527,6 +33527,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     signature's own clauses **and well-formedness** alone.
   - **Not joined:** an occurrence inside the binding of the callee's own Type parameter (`RetentionAtom.Own`, per occurrence: SPEC 8.15.1 makes it opaque to every implementation). A requirement's Self and Contract
     reference need no join of their own: without Type parameters of its own it relates only Origins that its inputs or outputs name.
+  - **Superseded in part by R7-M517** (the next two bullets: the bar in the closure replaces the second node, and no doubt merges).
   - **The second node:** the finite Origins of the calling body meet below the fixed ones: an Origin whose bound is that body (`Binding.BoundByItsBody`: a Borrow rooted in a local, a parameter, a temporary or a
     constructor's or `drop`'s receiver, in mutable static storage, or in an environment binding in a Consuming call), a meet with one as an operand, and a region that one outlives among the bounds the body recorded in every
     Semantics case. SPEC 15.6.5: a chain that requires a finite Origin to outlive a fixed one outside its bound is Refuted, so no implementation relates them so; a lookup with a key of the body keeps its row alone.
@@ -37023,24 +37024,9 @@ edges; the call-region reading (FixedAtCall) stays.
   - **Rejected.** (a) Binding the pair slot at the trial to a partial `s/?` Type: a new representation every substituting phase reads. (b) Letting `CheckDefaulted` turn a Refuted clause into an inapplicable candidate after selection: 10.1 "Selection is never deferred or retried". (c) Reading `CallSlots.Selector(frame, slot)` inside `CheckConstraints`: the judging phase has the `CallSubstitution`, not the frame, so the frame's owner publishes the fact as a column every trial path already passes.
   - Moves counted (Q13): see the commit messages `claude/b-g2793-land` 73facdca7 and 3fefea39d (`artifacts/units/g2793/design.md` section 5; `docs.md` section 4 adds the Ready folders' `g2553/tw6/litrefty`).
 
-- **R7-M514 What a Borrow of a Place reaches is published with its row, and one function names the Borrow's Origin from it (G2807 C0)** (Front design, Back implementation, 2026-12-21; Q-1408, D-2039, W-619; design
-  `artifacts/units/g2807/design.md` §3.5 (r2.2 to r2.5) and its reviews `artifacts/units/g2807/review/review.md`; restructuring, behavior unchanged: every Origin, record and verdict is dev's). SPEC 10.2, 15.6.3, 15.6.5, 5.2.2.
-  - **Representation.** `ReachRow` (Own, Copy, Layers, Borrowed; public, beside `BoundPattern`) and `PlaceReach(BoundOrigin Origin, ReachRow Row)` (public): what a Borrow of a Place reaches, the Origin PlaceOrigins computes and the row
-    of the return arm that produced it. Own: reached through no borrow (a root's atom, a raw anchor, a temporary's, the helper's, the Subject Place's). Copy: 10.2's innermost shared layer with nothing exclusive below it. Layers: 10.2's
-    shared layer above an exclusive one (the meet; removal: the owner's answer on the 10.2 / 15.6.5 split, design §3.4). Borrowed: reached through a borrow (15.6.5): the containment, the bound of the Borrow's own region from C1 on.
-    `ReachRow` is no closed-vocabulary entry (the r2.3 re-read).
-  - **The entries publish it.** `PlaceOrigin`, `FollowOrigin`, `ReferentOrigin`, `PathReborrowOrigin`, `SlotOrigin`, `BorrowOrigin`, `PairOrigin`, `PreparedOrigin` and ArgumentParts' part overloads return a `PlaceReach`
-    (design §3.5.2's return-arm table); their names are kept. `ReferentWalk` is the one computation of `ReferentOrigin` and the new `LayersOrigin` (10.2's rows: the receiver through layers, a value call's callee, the in-place
-    read through layers); `ArgumentParts.FollowOrigin(in part)` is gone (its node-less branch is `LayersOrigin(in part)`'s).
-  - **One 10.2 table, read in two directions.** `ContainmentWalk.Row` with `InnerRow` (the walk, inside out; at a layer that meets an Origin) and `MeetLayer` (a Pattern step, outside in; a step with no layer Origin keeps the
-    reach, row included). `PatternReach.Reach : PlaceReach?`; SelectLayers' pair switch is `MeetLayer` with the Subject arm Own; **`BoundPattern.Dependency` is a `PlaceReach?`**.
-  - **One owner of the naming.** `BorrowRegion(in BorrowSite site, PlaceReach? reach)` (Binding.PlaceOrigins) names the Origin of the Borrow that `site` forms; `BorrowSite(Koto Node, bool Exclusive)` (private) is the Borrow: its
-    operand's node and the mode it is lent in (one local where that mode also feeds `LentOrigin`). Every Borrow site of design §3.5.4 calls it once; the walk (the element step), ElementRead's selection,
-    ExplicitAdaptations' object-creation input and ReachOf read `.Origin` and name nothing. In C0 its body is the reach's Origin for every row. C1 changes no Borrow site, only `BorrowRegion`'s body and the mint of design §3.5.5 (a Borrowed reach mints the Borrow's own region bounded by
-    `LentOrigin(containment, site.Exclusive)`), and then supersedes BU-27's naming sentence ("a Borrow reached through safe borrow layers is named by the meet").
-  - **Rejected:** S1 (pass the Borrow into the entries: a nullable Borrow steering the walk's and ElementRead's reads, or eight naming wrappers); S2's (Origin, Contained) pair (a bool where 10.2 needs four rows); keying the
-    later mint by (site, Semantics case) (two bounds at one site under AdaptationFamily's object cases).
-
+- **R7-M514** (2026-12-21; G2807 C0, Q-1408, D-2039, W-619) What a Borrow of a Place reaches was published with its row (`ReachRow`,
+  `PlaceReach`) and named through `BorrowRegion(in BorrowSite, PlaceReach?)` for a later mint: superseded by R7-M521 (G2807 C1-R,
+  a0ceb9747), the seam removed and C0's kept facts restated there; full text: 9853cf34e.
 - **R7-M515 An own relation that a Type written in a `let`'s initializer forms is recorded, at the initializer's close, on the Origins the initializer infers, and joins their candidate (PLAN G2799 closes)** (Front, 2026-12-21; Q-1409, D-2040; the owner's O-1041 (B); design `artifacts/units/g2799/design.md` r2, review `artifacts/units/g2799/review-r2/review.md`, landing `artifacts/units/g2799/land/`; class 3). SPEC 15.3.6, 15.4.4.
   - **The rule.** A borrow layer's own well-formedness or a declared Type's published condition (no equality), formed by a local's declaration between its start and its initializer's close in the declaring body, is an own relation of the local where an end, read as the row reads it (`SuppliedAtUse`), is an Origin the initializer infers (O-1041 (B): a Type written in a local's initializer is the local's). The close (`ResolveInitializerOrigins`) records it on that Origin alone, own and never met (`RecordOmittedOwnBound`: an upper bound of the shorter end; a lower one of the longer end), and makes an Origin with an own upper bound a region of the local, whose candidate the declaration's one solver forms (existence and exclusion without own relations, then joined: PLAN G2483's `TakenBounds`). The close reads the declaration's rows from its start (`begin` before `BeginOriginDeclaration`): a set Type written in the initializer binds with the declaration's sets and forms its published conditions there (15.4.4; `g99-pub-v`).
   - **Shared, not copied.** `OwnRelationForm` is the one test of an own relation's form (`OwnRelation`, of a slot region, and the close both read it; `OwnRelation`/`OwnEnd` are otherwise unchanged). `RecordTarget` is the one write of a region's lower bound (Targets; MeetTargets for an operand of a meet at the longer end; Waited for a `Pending` region, O-799 (P); the graph's version): `RecordRegionTarget` and `RecordOmittedOwnBound` call it and differ only in admission (`InnerNodeIn` for a body's relation; an Origin the open initializer infers, which no chain reaches before the close). `InitializerInfers` is the one test, for the close's two arms, of an Origin the open initializer infers (a nested body's published bound, an own relation of the declaring body).
@@ -37057,6 +37043,94 @@ edges; the call-region reading (FixedAtCall) stays.
   - **Removes:** the premises at the use as a decider of a comparison's row; the second order (`Proves || LeavesBodyRows`) at four checks and inside `LeavesBodyRows` (its second loop's `conjuncts == 1 || !ProvesOriginOutlives`); `FormBodyRelation`'s second ask of `BoundedInitializer` (`FitConjunct` answers `ConjunctFit` None, Initializer or Proven).
   - **Moves (both ways):** 11 VALID programs accepted (vs-erase-c, t-reterase-v, f-pay-v, f-tup-v, f-asg-v, f-conv-v, f-field-v, f-free-v, r-eq-v, r-nested-v, o-second-v); 12 INVALID programs refused (r-joint-i, j-ret-i, G2827's attacker witnesses ret-ok-i, ret-first-i, two-ok-i, none-first-i, rc-i, fs2-ok-i, and the code review's x-aparg-i, x-nest-i, x-pay-i, x-tup-i; PLAN G2827 closes); 17 refused INVALID programs gain the J form's own records (Q13); frame V 0 moves; G2699's twins unchanged; 0 new located limits at `ComparedRowHolds`. `t-argerase-v` keeps its records (PLAN G2837).
   - **Rejected:** a premise rule for `Assume`'s edges (they carry the frame's tags); recording in `FitOrigin` inside a comparison (a selection or a failed comparison would keep the bound); reading W (every conjunct the premises at the use prove is exempt: one contract, two verdicts; refuses `vs-erase-c`, which the owner's O-1046 page shows VALID); a bound-only entry beside the row (a second channel).
+- **R7-M517 A retention enters no finite Origin of the calling body from one fixed around it** (Front, 2026-12-20; Q-1412, D-2043; PLAN G2692 closes; class 1, native; amends R7-M389 "The second node" and "The two nodes are one", and R4-M154 rule 3) SPEC 15.6.4, 15.6.5, 15.2.2, 15.2.3.
+  - **Rule:** (1) `OriginPremiseClosure.Close` reaches a node of kind Finite by no chain through a node of kind Fixed (`Bar`; kinds: `OriginAtomKind`), whatever relation makes the chain: the required relation is Refuted (15.6.5).
+    A meet that every operand outlives is no such chain, though a fixed operand completes it: the meet is at most each of them.
+    (2) `Binding.BarFinite` gives the kinds for the innermost body that formed a finite Origin among the nodes. An Origin that a call chooses (the callee's own, its host's, a handed callable's) is never Fixed. An abstract Type's owned atom is Fixed around the body only where every Origin its Type names is (`FixedAround`, `PartsFixedAround`: the summary's nodes, Origin and Contract reference arguments included, and each abstract part's owned atom; SPEC 15.2.3), so `OwnedOrigins(P.(K).X(r.p))` with r.p a region of the body is neither fixed nor finite.
+    (3) A directly called function's own Origin is read at the value that the call fixed: the record's key holds one bit per own Origin that is finite in the calling body (`SolvedOrigins`; the Middle's word, 12-20 02:53).
+    (4) What an erased callable writes is given with all that the written value carries, past every layer (`RetentionAtom.Carried`).
+  - **The four conditions on the solved Origins (the Middle's):** they are asked once the call's Origins are solved and the bodies checked (`RetentionComplete`), never before; an Origin whose value is not known bars nothing, so its row keeps;
+    the bits stand in the key (`RetentionView.Solved`), so a record stays a function of its key; `TyCtxt.Retention.cs`'s "Must not" says so.
+  - **Not known:** a callee that encloses the calling body (a recursive call, also from a function or a Closure nested in it): the body's fixed Origins and the call's own are then the same Origins, and a Type argument may name either. The
+    record of a callable whose Types name own Origins of the callee that hands it, where the key does not hold their values, bars nothing at all (`SolvedOrigins.Unknown`, `TyCtxt.Handing`).
+  - **Replaces** `JoinLent`'s second node and `JoinCarried`'s exception (PLAN G2641).
+  - **Refused at the owner's price (O-1016 (A), 20 programs that dev accepts, INVALID by 15.6.4's letter; their `-v` names read I and the next unit that touches them renames them `-i`):** one shape, a named layer Origin shared by the slot and by what may be stored there, in three forms: (A) `uniq/(C during a) during a` (13); (B) a lens at a named u over a local slot (2, `o16-v`); (C) an open K beside a named u (5, `o17-v`).
+    15.6.4 reads the contract, and a twin with the same contract stores the borrow. **Way out (run, accepted):** leave the layer's Origin out, or hand the Field itself.
+  - **Rejected:** a pair carried through the composition (its ends are the callee's own Origins, which A5 cannot resolve); a test at each edge (a chain through an undecided Origin passes it).
+- **R7-M520 Call-signature matching matches only the parts of S that hold an unbound slot (`Infer`'s Misfit)** (2026-12-21; Q-1415, D-2046; PLAN
+  G2824; Front, Binding; Major; design `artifacts/units/g2824/design.md` r2.1, review ACCEPT IF C1-C6; the header route
+  `artifacts/units/g2824/an/design.md` r2.1, review `an/review.md` ACCEPT IF C1-C2, met) SPEC 10.8, 10.7, 10.1, 10.5.2, 10.5.4, 8.2.3. Generalizes BU-294 (b) (an identical fixed part holds without binding) to every fixed part under a known
+  call signature.
+  - Under `evidence` (InferCallableSignatures, InferClosureHeader, InferFrom), a misfit at a part of S that names no slot the
+    seeding left open holds and binds nothing; its fit is 10.7's, judged by its own owner: the Callable Constraint at step 5 (Proven;
+    Refuted: inapplicable; Unknown: an unproven candidate, never dropped so that another wins), an erasure or a subtyping by its
+    adaptation; a written header's, before selection, by the header's judge below (InferClosureHeader at F, the erasure's header fit at a
+    common Function Type). A misfit at a part naming an open slot fails (10.8 Solving: conflicting evidence).
+  - One fact: `NamesOpenSlot` over the solve's fixed slots (`FrameFixedSlots`: the frame's fixed columns and open marks), never a
+    binding's presence (`frame.Types` is set at every slot misfit). Its length form reads the same OpenSlots.
+  - "Parts" are read recursively: in `(P2<U, V>) -> i32` with U fixed, U holds and V binds (nx-i); a fixed array's length is a part
+    of its own (`[4 of U]`: the length holds, U binds).
+  - Exits: the slot, the leaf, the length place, the pair target and the layer target. The sourced layer and the occurrence ask
+    nothing: they fail only at an open pair binder.
+  - Rejected: a decision at Infer's head (it either walks the fixed part to learn whether it fits, leaving AtPlace's refused places
+    behind, or runs NamesOpenSlot at every level: d² on a deep S); scoping the rule by contract (the 10.8 sentence names the
+    Callable Constraint and erasure alike; an adaptation that accepts a misfit is its own defect, C3); reading fixedness from the
+    frame's bindings (clf-i and clo2-v would move).
+  - **The written header at F (InferClosureHeader).** At F, `ref/F` or `uniq/F`, its written parts at the parts of S the solve has
+    closed are judged by 10.7's refutation (`CallableSignatureRefuted`, Binding.TypeRelations.cs: the Callable judge's IdentityRefuted
+    part, extracted; the judge keeps its storage test and its open-Origin stand-in arm around it), one function read by
+    `JudgeConstraintAtom` and `InferClosureHeader`, top-level and nested literals alike. Refuted refuses the header (10.5.4); at F any
+    other difference waits, and the Callable Constraint is proven on the bound Closure after selection (Unknown: UnprovenConstraint_Kd at
+    the call). TryCandidate's waiting-callable storage drop is removed, and `BindClosureArgument` (both callers: `CompleteWaitingPart`
+    and `FailUnboundSlots`) binds the header without `ClosureSignatureFits` (`BeginClosureBinding`, then `BindConcreteClosure`); a header
+    arity other than S's there is an InternalInvariant (the trial refuses it).
+  - **The written header at a common Function Type (the erasure).** Its one pre-selection fit is `ClosureSignatureFits` in
+    `FitArgumentPart`'s Function arm, at the closed Type or, with S open, at the position's OpenType (an awaited anonymous function takes
+    the open-position block's OpenType row, as a Literal or a nested call does); it holds only at an atom (a written part whose expected
+    part holds one is compared by `FitsStructuralPart`, every other sub-part judged: 10.8's recursive parts), any other part by storage.
+    An Unknown or Refuted closed part makes the candidate inapplicable (an adaptation needs established compatibility).
+    `CallableSignatureRefuted` is not read there: the erasure fails on Unknown too, and a Refuted part is a storage misfit already. One
+    judge per contract before selection.
+  - Rejected (header route): the drop's replacement in the waiting branch alone (it sees only top-level literals, tupr-v, and the
+    post-selection gate must go anyway); a Refuted test inside `Misfit` (a Never result; a second judgment of typed arguments before step
+    5); the refutation at the erasure positions (it cannot say Unknown fails; it would judge a Refuted part a second time).
+  - Limit: a part of S closed only by late evidence (an expected result, a default) at a written part matching cannot invert is judged
+    only by the Callable proof after selection (an error, never a reselection).
+  - Moves: §3 above (acceptance moves of 22 I programs; record moves on refused programs) and §8 (c4): an-i, ano-i, anrs2-i -> UC at the
+    call; andx-i -> Ambiguous; an1-i NoApplicable -> UC; rqa-i NoApplicable -> UC (G832's limit stays); ann-v's selection corrected (dev
+    selects the second `each`; rv-nv-sel-v, its value form, was corrected by 15bf6e542); anos-v, rv-ane-v, rv-ane-sel-v, tupr-v and
+    aneuo-v, refused by 15bf6e542 alone, accepted again; opt-v (AmbiguousBinding_Kd on dev and head) accepted, prints 2; tup-i and ubr-i
+    lose the gate's TypeMismatch (ubr-i keeps UnboundTypeArgument_Kd 8:12, its own record, and stays refused). 0 V lost against dev.
+  - Open: none of the header route (ann-v (F3) closed by c4). Findings outside it, for K: F1 (an anonymous header at a common Function
+    Type with a Never result refused: aen-o-v, aenl-o-v), F2 (a literal at `uniq/F` refused: uq1-v, uq2-v), F5 (tupp-v), design §9.
+- **R7-M521 A Borrow reached through safe borrow layers is named by the meet of their Origins, which every fixed reading of its own region reads under O-1051 (B); C0's naming seam goes (G2807 C1-R)** (Front design, Back implementation, 2026-12-21; Q-1416, D-2047, W-621; the owner's O-1051 (B); design
+  `artifacts/units/g2807/design.md` r2.6 §1, §3.1, §3.2 and its re-read `artifacts/units/g2807/review/review.md` "Re-read r2.6" (ACCEPT); restructuring, behaviour unchanged: every Origin, record and verdict is dev 7a9215b15's). SPEC 15.6.4 step 3, 15.6.5, 15.6.3, 15.3.6, 10.2.
+  Supersedes R7-M514 whole: the reason that no longer holds is "C1 mints a region from the row at the site", since O-1051 (B) withdrew the mint. BU-27 stands, its naming sentence included.
+  - **Reason (O-1051 (B)).** A value that a call or a `let` declaration fixes to name a Borrow's own inferred region is read in turn to that region's candidate, the meet of its upper bounds:
+    the Borrow's containment (15.6.4 step 3, 15.6.5, 15.3.6). A `var` slot (O-725 (a)) takes the Borrow only as a lower bound; a covariant fit (an argument, a return, a write, a Case payload) gives the region and its
+    candidate one verdict, because a chain a -> r -> X holds exactly when a outlives X; in a nested body a `let` region is its candidate read in turn and a `var` or Pattern `var` region gives no premise (O-948 (3)).
+    So Binding's naming by the meet (BU-27) gives SPEC's verdict on every program, and no program separates a minted region from it.
+  - **Removed (R7-M514's seam; nothing read it).** `ReachRow`, `PlaceReach`, `BorrowSite`, `BorrowRegion`, `ContainmentWalk.Row`, `InnerRow`, `MeetLayer`'s row, `ReferentWalk`'s `out` row and `LayersOrigin`'s row,
+    `PatternReach.Reach` (`PatternReach.Origin : BoundOrigin?` again). **`BoundPattern.Dependency` is a `BoundOrigin?`** again. The entries (`PlaceOrigin`, `FollowOrigin`, `ReferentOrigin`, `PathReborrowOrigin`, `SlotOrigin`,
+    `BorrowOrigin`, `PairOrigin`, `PreparedOrigin` and ArgumentParts' part overloads) return their Origin, and each Borrow site passes its entry's Origin where it called `BorrowRegion` (38 sites, 18 files). `Shortened`
+    loses the node C0 gave it for `BorrowSite`, and every mode local C0 introduced for `BorrowSite` is inlined back (ArgumentOperations' object receiver through layers, InPlaceReads' read through layers, and the
+    three `lent` locals of ExplicitAdaptations and SemanticsAdaptations).
+  - **Kept from C0 (current facts).**
+    - `ReferentOrigin` (BU-27's entry name) is the one function for a Borrow of the referent that safe borrow layers reach, 10.2's one shared reference through layers included: `ReferentWalk`, `ReferentOrigin` and
+      `LayersOrigin` were one computation with one Origin, null included. ValueCalls' reference callee reads it; ArgumentOperations' object receiver through layers and its ref-through-layers row and
+      InPlaceReads' read through layers read `FollowOrigin`, which is `ReferentOrigin` and, where nothing is dereferenced, the Place's own.
+    - **C0's `LayersOrigin(in part)` is `ArgumentParts.FollowOrigin(in part)` again** (F's round-1 N1, superseding design r2.6 §3.2's "FollowOrigin(in part) stays deleted"): one name per contract, since the
+      Koto `ReferentOrigin` may return null and the part overload never does. C0 deleted it only for LayersOrigin's row; its node-less branch is unchanged (a temporary at no path: a Type that is no layer keeps
+      its own Origin, else its layers alone are met, else the prepared position's atom).
+    - `MeetLayer` returns the met Origin (a shared layer restarts at its own, an exclusive one meets; a step with no layer Origin keeps what was reached), and SelectLayers' pair arm is one `MeetLayer` call, with the
+      Subject Place's atom where an owned part has reached no layer.
+  - **Rejected.**
+    - The mint (design-r2.5.1.md §3.5.5: `BoundedRegion`, `borrowRegions`, `BorrowRegionKey`, the bound row, the `JoinRow` amendment, the adapter name "the borrow <site>", the region-table key; BU-27's rejected option
+      stays rejected): under O-1051 (B) it changes no verdict of a correct program, and as designed it implements reading A (its VarEqual arm and its call-fixed slots keep the atom), so it would accept 25
+      INVALID programs (design r2.6 §3.1) and refuse again 8 VALID ones; a mint that reads in turn everywhere equals the meet, a mechanism without semantics.
+    - Keeping the seam "for a later mint": a speculative mechanism and a temporary structure without a removal condition.
+    - Keeping `ReachRow` for 10.2's Copy and Layers rows: no reader decides by it, and O-1051 (B) removes the 10.2 / 15.6.5 split that would have used it (`ret-refuq2-v` is INVALID under both).
+  - **Guard.** The G2807 route twins stay at their labels on every head that changes a `let`'s close or a call's fixed region; C1-T adds them as Binding Theories with M's SPEC sentence.
 - **R4-M222 gains:** "Amended by R7-M516 (PLAN G2819, G2827): a conjunct over a body region that the requirement's own premises do not prove is the body's row whether or not the premises at the use, J1 for a region at the shorter end among them, prove it."
 - **R7-M170 gains:** "Amended by R7-M516: a comparison's conjunct that the premises at the use prove is its body's row through the sink (LeavesBodyRows), unless the requirement's own premises prove it."
 
