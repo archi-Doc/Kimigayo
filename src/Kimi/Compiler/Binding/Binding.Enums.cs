@@ -536,9 +536,10 @@ public sealed partial class Binding
                 this.SolveConstructionOrigins(ref solution);
             }
 
-            // SPEC 6.5.2, 15.3.6 (O-1054 (L)): as every call's, an Origin the solve leaves unsolved (neither the expected Type nor a payload
-            // determines it) is the construction's own region, never static and needing no annotation (OpenUnsolvedOrigins), keyed by the
-            // construction: the call that RecordOpenings and FixCallRegions read, or a payload-free Case's member or leading-dot node.
+            // SPEC 6.5.2, 15.3.6 (O-1054 (L)): as every call's, an Origin the solve leaves unsolved (neither the expected Type, a payload nor
+            // the enum's clauses determine it) is, in an executable body, the construction's own region, never static (OpenUnsolvedOrigins),
+            // keyed by the construction: the call that RecordOpenings and FixCallRegions read, or a payload-free Case's member or leading-dot
+            // node. Outside an executable body an annotation is still required: a stored Property's initializer is commit P's (PLAN).
             this.OpenUnsolvedOrigins(use, origins.AsSpan(0, originCount), []);
             var result = this.FormConstruction(enumeration.Owner, frame, origins);
             if (expected is not null && !this.FitsType(result, expected))
@@ -767,6 +768,7 @@ public sealed partial class Binding
     {
         this.CollectPositionPremises(ref solution);
         this.ReturnSlotSet(solution.EvidenceNamed); // Read by the discoveries above only.
+        solution.BeginDeclaredInference(); // The enum's clauses bound and close its Origins with no evidence too, as a callee's (SolveLate).
         _ = this.SolveCallOrigins(ref solution); // A selection's solve never fails; the payload walk and the Type-formation check judge it.
     }
 

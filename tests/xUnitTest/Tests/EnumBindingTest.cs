@@ -132,10 +132,11 @@ public class EnumBindingTest
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
     }
 
-    // SPEC 15.3.6, 15.2.3, 11.8 (O-1054 (L)): a group's static Property initializer forms its Case construction as its call twin
-    // `H.init($abort("x"))` forms its call, so `E.B`'s and `E.A($abort("x"))`'s slot `a` is the construction's region, never replaced by
-    // static; the Property's inferred Type names it, and static storage needs an Owned complete Type: one UnprovenConstraint_Kd at the
-    // Property, as the call twin's (MissingOriginBinding_Kd at the construction before; I either way).
+    // SPEC 15.3.6, 15.2.3, 11.8 (O-1054 (L)): outside an executable body an annotation is still required, so both are I. The record is the
+    // current one, not the rule: a static Property initializer still forms its Case construction as its call twin `H.init($abort("x"))`
+    // forms its call (InitializerBody is a body), so `a` is the construction's region and static storage needs an Owned complete Type:
+    // one UnprovenConstraint_Kd at the Property, as the call twin's (MissingOriginBinding_Kd at the construction before). 15.3.6's
+    // annotation record for a stored Property's initializer is commit P's (PLAN), which moves this row.
     [Theory]
     [InlineData("E.B")]
     [InlineData("E.A($abort(\"x\"))")]
@@ -149,9 +150,11 @@ public class EnumBindingTest
 
     // SPEC 6.5.2, 15.3.6 (O-1054 (L)): a Case construction's Origins are inferred from the expected Type and the payloads as any
     // construction's; in an executable body an Origin neither determines is the construction's local region, for a payload-free Case too,
-    // and nothing here reads it (MissingOriginBinding_Kd at the construction before, each V): an Application's top-level `let` (its
-    // startup body), and `E.B` at a `var`, in an `if` block, in an anonymous function's and a nested function's body, and with a written
-    // Type argument. ConstructorTypeInferenceTest holds the Never payload, the `let` and the concrete Pair (PLAN G463's rows).
+    // and nothing here reads it (MissingOriginBinding_Kd at the construction before, each V); outside an executable body an annotation is
+    // still required (commit P). Rows: an Application's top-level `let` (its startup body); `E.B` at a `var`, in an `if` block, in an
+    // anonymous function's, a nested function's, a group function's and a constructor's body, in a `do`, captured by a Closure and as a
+    // `match` Subject; a nested Case and a nested Never payload; a Case as a generic and as a typed argument; a written Type argument and a
+    // generic body's. ConstructorTypeInferenceTest holds the Never payload, the `let` and the concrete Pair (PLAN G463's rows).
     [Theory]
     [InlineData("enum V<T> {a}\n    Some(ref/T during a)\n    None\nlet v = V<i32>.None")]
     [InlineData(Case + "func f() -> i32\n    var e = E.B\n    return 0\n" + Main)]
@@ -159,6 +162,16 @@ public class EnumBindingTest
     [InlineData(Case + "func f() -> i32\n    let k = func () -> i32\n        let e = E.B\n        return 0\n    return k()\n" + Main)]
     [InlineData(Case + "func f() -> i32\n    func g() -> i32\n        let e = E.B\n        return 0\n    return g()\n" + Main)]
     [InlineData("enum E2<T> {a}\n    A(ref/T during a)\n    B\nfunc f() -> i32\n    let e = E2<i32>.B\n    return 0\n" + Main)]
+    [InlineData("enum G2<T> {a}\n    Some(ref/T during a)\n    None\nfunc g<T>() -> i32\n    let e = G2<T>.None\n    return 0\n" + Main)]
+    [InlineData(Case + "group G\n    public func h() -> i32\n        let e = E.B\n        return 0\n" + Main)]
+    [InlineData(Case + "struct S\n    public let n: i32\n    public init()\n        let e = E.B\n        self.n = 1\n" + Main)]
+    [InlineData(Case + "func f() -> i32\n    let n = label w: do\n        let e = E.B\n        exit to w 0\n    return n\n" + Main)]
+    [InlineData(Case + "func f() -> i32\n    let e = E.B\n    let k = func [e@move] () -> i32 => 0\n    return k()\n" + Main)]
+    [InlineData(Case + "func f() -> i32\n    return match E.B\n        .A(let r) => 0\n        .B => 1\n" + Main)]
+    [InlineData(Case + "func f() -> i32\n    let o = Option.Some(E.B)\n    return 0\n" + Main)]
+    [InlineData(Case + "func f() -> i32\n    let o = Option.Some(E.A($abort(\"x\")))\n    return 0\n" + Main)]
+    [InlineData(Case + "func take<T>(x: T) -> i32\n    return 0\nfunc f() -> i32\n    return take(E.B)\n" + Main)]
+    [InlineData(Case + "func takeE(e: E) -> i32 => 0\nfunc f() -> i32\n    return takeE(E.B)\n" + Main)]
     public void AnUnsolvedCaseOriginIsALocalRegionOfTheConstruction(string source)
     {
         var check = DiagnosticCorpus.Check(source);
@@ -167,8 +180,16 @@ public class EnumBindingTest
 
     // SPEC 6.5.2, 8.15.2, 15.3.6 (O-1054 (L)): per Semantics case, as any call's: where `s` is owner the payload `wa@move` gives `r` no
     // bound, so there `r` is the construction's local region, at a `let` and at a `var`, with no clause or with one that relates the
-    // other Origins, fitted by `.Some(x)` (F) or read through a `.None` local (L) (MissingOriginBinding_Kd before; dev accepted all ten).
+    // other Origins, fitted by `.Some(x)` (F) or read through a `.None` local (L): the sixteen E-a-{n,o}-*-{F,L}-v (MissingOriginBinding_Kd
+    // before; dev accepted the ten with a `var` or a clause, and refused the six with neither by UnprovenOriginRelation_Kd at the reader).
+    // The owner's `one` is ("s is owner", "let", none, F), and the owner's `two` (`s` owner or ref, no `not ref`) is the last row.
     [Theory]
+    [InlineData(OwnerNotRef, "let", "", 'F')]
+    [InlineData(OwnerNotRef, "let", "", 'L')]
+    [InlineData(OwnerNotRef, "var", "", 'L')]
+    [InlineData("s is owner", "let", "", 'F')]
+    [InlineData("s is owner", "let", "", 'L')]
+    [InlineData("s is owner", "var", "", 'L')]
     [InlineData(OwnerNotRef, "var", "", 'F')]
     [InlineData(OwnerNotRef, "let", "origin c outlives a", 'F')]
     [InlineData(OwnerNotRef, "var", "origin c outlives a", 'F')]
@@ -179,6 +200,7 @@ public class EnumBindingTest
     [InlineData("s is owner", "var", "origin c outlives a", 'F')]
     [InlineData("s is owner", "let", "origin a outlives c", 'L')]
     [InlineData("s is owner", "var", "origin a outlives c", 'L')]
+    [InlineData("s is owner or ref", "let", "origin c outlives a", 'F')]
     public void AnUnsolvedCaseOriginIsALocalRegionInEachSemanticsCase(string constraints, string declaration, string clause, char tail)
     {
         var check = DiagnosticCorpus.Check(PerCase(constraints, clause, declaration, tail == 'F' ? Fit : Read));
@@ -195,6 +217,20 @@ public class EnumBindingTest
     [InlineData(Both + Signature + "    s is owner\n    origin c outlives a\n    var t = Both<s/i32>.Pair(wa@move)\n    let h = func [t@move] (z: ref/i32 during c) -> ref/i32 during t.r => z\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     public void TheInvalidTwinsOfAnUnsolvedCaseOriginFailAtTheirReader(string body, string code)
         => Assert.Equal([code], DiagnosticCorpus.Check(body + Main).Diagnostics.Select(static x => x.Code));
+
+    // SPEC 15.3.6 Equalities, 15.2.3 (O-1054 (L), O-1048 (D′)): as a callee's and a constructor's owner's, the enum's declared relations are
+    // its construction's solve's bounds with no evidence too, so `origin a outlives static` makes the payload-free Case's `a` `static`
+    // and Owned holds, directly and through a `let` (UnprovenConstraint_Kd at `need` on the first revision of commit L; MissingOriginBinding_Kd
+    // before, both V). The relation stays an obligation: a payload from `c` does not outlive `static` (UnprovenOriginRelation_Kd, I).
+    [Theory]
+    [InlineData("func f() -> i32\n    need(K.B)\n    return 0\n", "")]
+    [InlineData("func f() -> i32\n    let e = K.B\n    need(e@move)\n    return 0\n", "")]
+    [InlineData("func f(x: ref/i32 during c) -> i32\n    let e = K.A(x)\n    return 0\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    public void TheEnumsOwnClauseFixesACaseOriginNoEvidenceGives(string body, string code)
+    {
+        const string Static = "enum K {a}\n    origin a outlives static\n    A(ref/i32 during a)\n    B\n";
+        Assert.Equal(code.Length == 0 ? Array.Empty<string>() : new[] { code }, DiagnosticCorpus.Check(Static + Need + body + Main).Diagnostics.Select(static x => x.Code));
+    }
 
     // SPEC 6.5.2, 3.5: a bare Non-Copy or Copy-unproven Place never Moves into a payload.
     [Theory]

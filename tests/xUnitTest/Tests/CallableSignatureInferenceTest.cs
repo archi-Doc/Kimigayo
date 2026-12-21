@@ -408,6 +408,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // construction whose Origin is missing (a failure without a fact) is reported as a fresh compilation reports it: no per-call label
     // and no related argument. The table had no reset, so the edited compilation's Check read the earlier pass's fact. An AST edit keeps
     // the call's source span, so the row compares the code, the label and the related roles, not the text.
+    // O-1054 (L): the donor is now accepted (its Origin a local region), so both sides have no record; no call fails it without a fact now.
     [Fact]
     public void AnEditedCallKeepsNoPerCallOriginOfAnEarlierPass()
     {
