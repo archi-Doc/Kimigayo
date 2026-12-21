@@ -146,9 +146,12 @@ public sealed partial class Binding
         try
         {
             inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
+            // SPEC 15.3.2, 11.6 (StoredInitializerType): an inferred stored Type the header did not publish, because the header rested, its
+            // query failed, or its own check failed the initializer. The last is load-bearing: a failed node keeps its Type, so BindExpected
+            // returns the region's Type again, which `declared ?? inferred` below would publish; asked again, the same record is kept once.
             if (symbol.Property is not null && variable.TypeKoto is null && declared is null && variable.InitializerKoto is { } stored)
             {
-                inferred = this.StoredInitializerType(stored, inferred); // The header's rested (SPEC 15.3.2, 11.6).
+                inferred = this.StoredInitializerType(stored, inferred);
             }
 
             symbol.Resolving = false;

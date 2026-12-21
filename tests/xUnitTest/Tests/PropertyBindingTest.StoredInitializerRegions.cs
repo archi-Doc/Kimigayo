@@ -15,11 +15,13 @@ public partial class PropertyBindingTest
     // Type. I (MissingOriginBinding_Kd at the initializer, the node that delivers the value; no record at a use): a Field `let` and `var`
     // and a group `var` of a payload-free Case, a Case with a Never payload (r28), a constructor and a function call whose Origin no argument
     // gives (a Field and a group; dev accepted the Field twins), a generic call's Type slot, a `match` join, a `do` local's region, a
-    // generic struct's Case, a Case nested in `.Some` (r27), and the generic Field (r30). O-1066 (B): where the region was nested, the
-    // record moves from the construction to the stored Property's initializer (r27 5:32, p-f-id-i 9:25, p-f-match-i 9:15 and 10:15 on dev).
-    // V: the stored Type names no local region (`i32` read from a call, O-1066 (B)'s four, a default value, which has no stored Type), a
-    // `do` initializer whose value is `i32`, a Type parameter, an annotation, a function value and an explicit `static`.
-    // EnumBindingTest holds the group `let` pair.
+    // generic struct's Case, a Case nested in `.Some` (r27), the generic Field (r30), a generic struct with its own Origin slot, which only an
+    // annotation binds (q02), an array literal of two Cases (q03), and a group Property reading another that failed, which reads a failed
+    // declaration (q05, rule W). O-1066 (B): where the region was nested, the record moves from the construction to the stored Property's
+    // initializer (r27 5:32, p-f-id-i 9:25, p-f-match-i 9:15 and 10:15, q03 5:22 and 5:27 on dev). V: the stored Type names no local region
+    // (`i32` read from a call, O-1066 (B)'s four, a default value, which has no stored Type), a `do` initializer whose value is `i32`, a Type
+    // parameter, an annotation, a function value, an explicit `static`, and an inferred `static`: a call returning `E during static` (q09)
+    // and a Case whose enum's clause `origin a outlives static` fixes its Origin (q28). EnumBindingTest holds the group `let` pair.
     [Theory]
     [InlineData(PayloadE + "struct S\n    public let e = E.B\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // l-field-i
     [InlineData(PayloadE + "struct S\n    public var e = E.B\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // p-f-case-var-i
@@ -33,6 +35,9 @@ public partial class PropertyBindingTest
     [InlineData(PayloadE + "enum K\n    X\n    Y\nstruct S\n    public let e = match K.X\n        .X => E.B\n        .Y => E.B\n" + MainUnit, "MissingOriginBinding_Kd 8:20")] // p-f-match-i
     [InlineData(PayloadE + "struct S\n    public let e = label w: do\n        let x = E.B\n        exit to w x@move\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // p-f-do-i
     [InlineData("enum EW<T> {a}\n    A(ref/T during a)\n    B\nstruct S<T>\n    public let e = EW<T>.B\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // p-gen-case-i
+    [InlineData(PayloadE + "struct S<T> {r}\n    public let e = E.B\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // q02
+    [InlineData(PayloadE + "struct S\n    public let xs = [E.B, E.B]\n" + MainUnit, "MissingOriginBinding_Kd 5:21")] // q03
+    [InlineData(PayloadE + "group G\n    public var g = E.B\n    public var h = G.g\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // q05
     [InlineData(PayloadE + "struct S\n    public let o = Option.Some(E.B)\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // r27-field-nested-i
     [InlineData(PayloadE + "struct S<T>\n    public let e = E.B\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // r30-field-generic-i
     [InlineData("struct H {a}\n    public let n: i32\n    public init(x: ref/i32 during a) => self.n = 1\nstruct S\n    public let n = H.init($abort(\"x\")).n\n" + MainUnit, "")] // s-field-n
@@ -46,6 +51,8 @@ public partial class PropertyBindingTest
     [InlineData("struct S\n    public let f = func (x: ref/i32) => 1\n" + MainUnit, "")] // p-f-clo-v
     [InlineData("group F\n    public func id<T>(v: T) -> T => v@move\n    public func one(x: ref/i32) -> i32 => 1\nstruct S\n    public let f = F.one\n" + MainUnit, "")] // p-f-fnref-v
     [InlineData("struct S\n    public let o = Option<ref/i32 during static>.None\n" + MainUnit, "")] // p-f-opt-static-v
+    [InlineData(PayloadE + "group F\n    public func st() -> E during static => E.B\nstruct S\n    public let e = F.st()\n" + MainUnit, "")] // q09
+    [InlineData("enum K {a}\n    origin a outlives static\n    A(ref/i32 during a)\n    B\nstruct S\n    public let e = K.B\n" + MainUnit, "")] // q28
     public void AStoredTypeFromItsInitializerNamesNoLocalRegion(string source, string records) => AssertRecordsAt(source, records);
 
     // SPEC 15.3.2, 11.6, 15.6 (O-1066 (B); the route attacker's programs of c1b-3 commit L): a Field `var e = E.B` written, read, moved,
