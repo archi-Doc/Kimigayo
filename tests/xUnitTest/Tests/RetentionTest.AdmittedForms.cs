@@ -229,6 +229,80 @@ public sealed partial class RetentionTest
             "contract Sink\n    func take(self: ref/Self, d: (uniq/(Cn during a) during a, uniq/(Cn during a) during a))\n" +
             "func use<K>(k: ref/K)\n    K is Sink\n    let w: i32 = 0\n    let e = Nd.init(w@ref)\n    var c = Cn.init(e@ref)\n    var d = Cn.init(e@ref)\n    k@follow.take((c@uniq, d@uniq))\n    d.n = 2\n    see(c@ref)\npublic func main() => ()\n"));
 
+    // SPEC 15.6.4 (PLAN G2692, class 1, native): an erased callee gives what it writes with all that the written value carries, so what stands
+    // behind a shared layer of the slot keeps the slot's own borrow (at one Origin) and another argument's, also where a body hands it on.
+    [Theory]
+    [InlineData("func use(f: (uniq/(Cn during a) during a) -> (), c: uniq/(Cn during a) during a)\n    f(c@follow@uniq)\n    let t = c@follow.s\n", "c@follow.n = 2")]
+    [InlineData("func use(f: (uniq/(ref/(Nd during b) during a) during c, ref/i32 during c) -> (), s: uniq/(ref/(Nd during b) during a) during c, x: uniq/i32 during c)\n    f(s@follow@uniq, x@follow@ref)\n    let t = s@follow\n", "x@follow = 2")]
+    [InlineData(
+        "func app(f: (uniq/(ref/(Nd during b) during a) during c, ref/i32 during c) -> (), s: uniq/(ref/(Nd during b) during a) during c, x: ref/i32 during c) => f(s@move, x)\n" +
+            "func use(f: (uniq/(ref/(Nd during b) during a) during c, ref/i32 during c) -> (), s: uniq/(ref/(Nd during b) during a) during c, x: uniq/i32 during c)\n    app(f@move, s@follow@uniq, x@follow@ref)\n    let t = s@follow\n",
+        "x@follow = 2")]
+    public void AnErasedCalleeGivesWhatItsWrittenValueCarries(string use, string write)
+    {
+        const string Holders = "struct Nd {b}\n    public let r: ref/i32 during b\n    public init(r: ref/i32 during b) => self.r = r\n" +
+            "struct Cn {a}\n    public var s: ref/(Nd during a) during a\n    public var n: i32\n    public init(s: ref/(Nd during a) during a)\n        self.s = s\n        self.n = 1\n";
+        Assert.Contains($"ComparisonLoanConflict_Kd {write}", Ordered(Holders + use, write, "see(t)", "    "));
+    }
+
+    // SPEC 15.6.4, 15.6.5 (PLAN G2692): no implementation makes a borrow of the calling body outlive an Origin fixed around it, so a handed `at`
+    // leaves the slot of an open K usable.
+    [Fact]
+    public void ARetentionEntersNoFiniteOriginFromAFixedOne()
+        => Assert.Equal(string.Empty, MirBorrowsTest.Records("func slotT<T>(s: uniq/T during u) -> uniq/T during u => s@move\nfunc writeAt<T>(at: (uniq/T during u) -> uniq/T during u, v: T, s: uniq/T during u)\n" +
+            "    let p = at(s@move)\n    p@follow = v@move\nfunc run<K>(a: K, b: K, show: (ref/K) -> ())\n    K is Owned\n    var s = a@move\n    writeAt(slotT<K>, b@move, s@uniq)\n    show(s@ref)\npublic func main() => ()\n"));
+
+    // SPEC 15.2.2 (PLAN G2692, class 1, native): a meet of a fixed and a finite Origin outlives what both outlive, so a value at it, or one above
+    // it, is kept by the slot: the bar holds a chain through the fixed operand, not the meet that it completes. Last: the fixed operand reached
+    // through another fixed Origin.
+    [Theory]
+    [InlineData("e, g", "x: ref/i32 during (e and g)", "origin e outlives c\n        origin g outlives c", "w, loc@ref", "v@ref")]
+    [InlineData("e, g", "x: ref/i32 during h", "origin h outlives (e and g)\n        origin e outlives c\n        origin g outlives c", "w, loc@ref", "v@ref")]
+    [InlineData("e, g", "x: ref/i32 during (e and b), y: ref/i32 during b, f: (i32) -> ()", "origin e outlives c\n        origin b outlives c", "w, w", "v@ref, loc@ref, nop")]
+    [InlineData("e, k", "x: ref/i32 during (e and b), y: ref/i32 during b, f: (i32) -> ()", "origin e outlives k\n        origin k outlives c\n        origin b outlives c", "w, z", "v@ref, loc@ref, nop")]
+    public void AMeetWithAFixedOperandIsKept(string origins, string inputs, string clauses, string holder, string arguments)
+    {
+        var second = origins.Split(", ")[1];
+        var program = $"func nop(n: i32) => ()\nstruct Sh {{{origins}}}\n    public let p: ref/i32 during e\n    public let q: ref/i32 during {second}\n" +
+            $"    public init(p: ref/i32 during e, q: ref/i32 during {second})\n        self.p = p\n        self.q = q\n" +
+            $"    public func put(self: ref/Self, s: uniq/(ref/i32 during c), {inputs})\n        {clauses}\n        s@follow = x\n" +
+            $"func use(w: ref/i32 during a, z: ref/i32 during d)\n    origin a outlives d\n    let loc: i32 = 5\n    var v: i32 = 1\n    var s: ref/i32 = loc@ref\n    Sh.init({holder}).put(s@uniq, {arguments})\n";
+        Assert.Equal("ComparisonLoanConflict_Kd v = 2", Ordered(program, "v = 2", "see(s)", "    "));
+        Assert.Equal(string.Empty, Ordered(program, "see(s)", "v = 2", "    "));
+    }
+
+    // SPEC 15.6.4 step 3 (PLAN G2692, class 1, native): where the callee encloses the calling body, a Type argument that names the body's fixed
+    // `a` names the Origin that the call fixes anew at a local: neither value is read for it, and the borrow at K stays kept. In the function's own
+    // body, in a function and in a Closure nested in it.
+    [Theory]
+    [InlineData("", "", "        ")]
+    [InlineData("        func inner(s: uniq/(ref/i32 during e), hk: (uniq/(ref/i32 during e), ref/i32 during a) -> (), p: uniq/i32 during a)\n", "        inner(s@follow@uniq, hk@move, p@follow@uniq)\n", "            ")]
+    [InlineData("        let inner = func (s: uniq/(ref/i32 during e), hk: (uniq/(ref/i32 during e), ref/i32 during a) -> (), p: uniq/i32 during a) -> ()\n", "        inner(s@follow@uniq, hk@move, p@follow@uniq)\n", "            ")]
+    public void ARecursiveCallReadsNoSolvedOriginOfItsOwnBody(string header, string last, string indent)
+        => Assert.Contains("ComparisonLoanConflict_Kd p@follow = 2", MirBorrowsTest.Records("func nop(s: uniq/(ref/i32 during c), x: ref/i32) => ()\nfunc outer(w: ref/i32 during e)\n" +
+            "    func rec<K>(n: i32, s: uniq/(ref/i32 during e), k: K, h: (uniq/(ref/i32 during e), K) -> (), hk: (uniq/(ref/i32 during e), ref/i32 during a) -> (), p: uniq/i32 during a)\n" +
+            $"        if n == 0\n            h(s@follow@uniq, k@move)\n            return ()\n{header}{indent}var loc: i32 = 3\n{indent}rec(0, s@follow@uniq, p@follow@ref, hk@move, nop, loc@uniq)\n{indent}p@follow = 2\n{last}    ()\npublic func main() => ()\n"));
+
+    // SPEC 15.2.3, 15.6.5 (PLAN G2692, class 1, native): OwnedOrigins of a projection whose Origin argument is a region of the calling body
+    // stands for that region, so it is no Origin fixed around the body: keep's result keeps n through it (k outlives z by the premise), in
+    // the body, for a `var` region, through a projection chain, and in a Closure and a function nested in the body.
+    [Theory]
+    [InlineData("", "let d", "P.(K).X(r.p)", "    ")]
+    [InlineData("", "var d", "P.(K).X(r.p)", "    ")]
+    [InlineData("", "let d", "P.(J).Y.(K).X(r.p)", "    ")]
+    [InlineData("    let g = func () -> ()\n", "let d", "P.(K).X(r.p)", "        ")]
+    [InlineData("    func g()\n", "let d", "P.(K).X(r.p)", "        ")]
+    public void AnOwnedAtomNamingARegionOfTheBodyIsNotFixedAroundIt(string header, string holder, string projection, string indent)
+    {
+        var program = "contract Has<E>\n    associate Z\ncontract K\n    associate X(step) is Has<ref/i32 during step>\ncontract J\n    associate Y is K\n" +
+            "struct D {p}\n    Self is Copy\n    public let v: ref/i32 during p\n    public init(v: ref/i32 during p) => self.v = v\n" +
+            "func keep<T>(x: Option<ref/T during z>, n: ref/i32 during k) -> ref/i32 during z\n    T is Has<ref/i32 during k>\n    return n\n" +
+            $"func f<P>()\n    P is K\n    P is J\n{header}{indent}var m: i32 = 1\n{indent}{holder}: D{{r}} = D.init(m@ref)\n" +
+            $"{indent}let w: Option<ref/{projection}> = .None\n{indent}let q = keep(w, d.v)\n";
+        Assert.Equal("ComparisonLoanConflict_Kd m = 2", Ordered(program, "m = 2", "see(q)", indent));
+        Assert.Equal(string.Empty, Ordered(program, "see(q)", "m = 2", indent));
+    }
+
     private static string Ordered(string program, string first, string last, string indent)
         => MirBorrowsTest.Records($"func see<T>(t: ref/T) => ()\n{program}{indent}{first}\n{indent}{last}\npublic func main() => ()\n");
 
