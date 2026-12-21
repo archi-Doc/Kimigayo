@@ -32,7 +32,8 @@ namespace Kimi.Compiler;
 // - The place rule (SPEC 10.5.1, 10.8; design v3-A 11.8.3 and its Rev, ArgFlow rulings 159 and 160): a checked part that is not a
 //   nested call (a literal form, a Dictionary literal one while its position forms its Type, a join, a leading-dot Case, an awaited
 //   anonymous function or function reference) whose place is a bare atom holds there and binds nothing; it is completed after
-//   selection (PlacedAtOpenSlot, read at FitArgumentPart's entry and by FitsPosition's hold, PLAN G814 R). Its
+//   selection (PlacedAtOpenSlot, read at FitArgumentPart's entry and by FitsPosition's hold, PLAN G814 R); at an open Function Type an
+//   awaited anonymous function's header fit holds only at the atom (ClosureSignatureFits, SPEC 10.8's recursive parts). Its
 //   place is the owner temporary's Type for an owner value by its form, else the position's Type; an atom has no borrow value's outer
 //   Semantics for the place only (HasBorrowSemantics answers no, so the place at `ref/T°` is `T°`), the after-selection check reading
 //   the bound Type. A nested call, a construction included, is checked at the position's Type itself, a bare atom included, by its

@@ -266,7 +266,7 @@ public sealed partial class Binding
         if (mode == SubjectMode.Exclusive)
         {
             // SPEC 15.1.6, 15.6.3: the stored exclusive reference's Reborrow, contained in it and in the layers reaching the Subject.
-            borrow = this.BorrowType(type!.Semantics, type.Components[0], this.BorrowRegion(new(expression, IsExclusive(type.Semantics)), this.ReferentOrigin(expression, type)));
+            borrow = this.BorrowType(type!.Semantics, type.Components[0], this.ReferentOrigin(expression, type));
         }
         else if (this.PairSubject(expression, type, this.ConstraintScope(expression)) is { } followed)
         {
@@ -278,11 +278,11 @@ public sealed partial class Binding
         {
             // SPEC 15.1.6, 15.6.2: a stored exclusive reference reached through a shared layer is shared-Reborrowed.
             var semantics = type.Semantics == SemanticsKind.Uniq ? SemanticsKind.Ref : SemanticsKind.ObjRef;
-            borrow = this.types.Intern(BoundTypeKind.Semantics, null, semantics, [type.Components[0]], origin: this.BorrowRegion(new(expression, false), this.ReferentOrigin(expression, type)));
+            borrow = this.types.Intern(BoundTypeKind.Semantics, null, semantics, [type.Components[0]], origin: this.ReferentOrigin(expression, type));
         }
         else if (type.Semantics is SemanticsKind.Owner or SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc)
         {
-            borrow = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [type], origin: this.BorrowRegion(new(expression, false), this.PlaceOrigin(expression)));
+            borrow = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [type], origin: this.PlaceOrigin(expression));
         }
 
         return this.SubjectRegion(construct, expression, borrow ?? type!);
@@ -462,7 +462,7 @@ public sealed partial class Binding
             ImplicitFollows = layers,
             OwnedPart = reach.OwnedPart,
             SelectedType = type,
-            Dependency = reach.Reach,
+            Dependency = reach.Origin,
         };
         plan.PositionStorage[index] = position;
         if (position.Kind == BoundPatternKind.Invalid)
@@ -701,7 +701,7 @@ public sealed partial class Binding
                         source is not IdentifierNameKoto { IdentifierName: "_" })
                     {
                         declares = true;
-                        opening.Store(position.Dependency?.Origin);
+                        opening.Store(position.Dependency);
                         opening.Store(position.SelectedType!, visit);
                     }
                 }
@@ -728,7 +728,7 @@ public sealed partial class Binding
                 }
 
                 var selected = opening.Part(position.SelectedType!, OriginVariance.Covariant);
-                var dependency = position.Dependency is { } reached ? reached with { Origin = opening.Origin(reached.Origin, OriginVariance.Covariant) } : (PlaceReach?)null;
+                var dependency = position.Dependency is { } reached ? opening.Origin(reached, OriginVariance.Covariant) : null;
                 symbol.Type = this.BindingTypeOf(selected, new(position.AccessMode, dependency, position.OwnedPart), position.Source);
                 if (position.CandidateSymbol is { } candidate)
                 {

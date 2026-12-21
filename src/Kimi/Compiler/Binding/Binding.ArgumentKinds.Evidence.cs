@@ -97,12 +97,22 @@ public sealed partial class Binding
         internal bool InferInput(BoundType pattern, BoundType actual, in ArgumentPart source, BoundMemberPath? path = null, bool receiver = false)
             => this.Pattern(pattern) is { } member && this.InferAdapted(member, actual, source, path, receiver);
 
-        // SPEC 10.5.4: the parameter and result Types an anonymous function's header writes are evidence for the slots of its signature.
-        // SPEC 10.8, 15.3.5 (G147 ruling 52): each is a binding at its position's polarity in the signature, as matching the signature
-        // whole composes it (ComponentPolarity): a written parameter Type at the parameters' (-1, a lower bound), the result at 1.
-        internal readonly bool InferClosureHeader(BoundType signature, FunctionKoto literal)
+        // SPEC 10.5.4: the parameter and result Types an anonymous function's header writes are evidence for the slots of the call signature
+        // of its position's pattern, where it has one. SPEC 10.8, 15.3.5 (G147 ruling 52): each is a binding at its position's polarity in
+        // the signature, as matching the signature whole composes it (ComponentPolarity): a written parameter Type at the parameters' (-1, a
+        // lower bound), the result at 1. SPEC 10.5.4 ("Header arity and Types may filter candidates"), 10.8 ("header Types need only be
+        // compatible"), 10.7: at F, `ref/F` or `uniq/F` (a pattern that is no Function Type) the written parts at the parts of S the solve
+        // has closed are then judged by 10.7's refutation (HeaderRefuted): Refuted refuses the header; any other difference is the Callable
+        // Constraint's, proven on the bound Closure after selection. At a common Function Type the erasure's own fit judges them
+        // (ClosureSignatureFits, FitArgumentPart), never this.
+        internal readonly bool InferClosureHeader(BoundType pattern, FunctionKoto literal)
         {
             var binding = this.Binding;
+            if (!binding.TryCallable(pattern, binding.ConstraintScope(this.Binder), out var signature, out _))
+            {
+                return true;
+            }
+
             if (this.Pattern(signature) is not { } memberSignature)
             {
                 return false;
@@ -134,7 +144,14 @@ public sealed partial class Binding
             var last = binding.EvidenceMark;
             var returns = literal.ReturnType is null || (binding.BindType(literal.ReturnType, headerScope) is { } result &&
                 binding.Infer(memberSignature.Components[1], result, this.Solve, this.Frame, lengths: true, structural: true, evidence: header));
-            return binding.AtPlace(last, returns) && fits;
+            fits = binding.AtPlace(last, returns) && fits;
+            if (!fits || pattern.Kind == BoundTypeKind.Function)
+            {
+                return fits;
+            }
+
+            var refutation = binding.EvidenceMark;
+            return binding.AtPlace(refutation, !this.HeaderRefuted(memberSignature, literal, headerScope));
         }
 
         // SPEC 10.8: the Type bound to F also supplies its independently known call signature. This is evidence alongside ordinary
@@ -380,11 +397,73 @@ public sealed partial class Binding
         }
 
         // An anonymous function: once bound, its Type at any pattern but a Function Type (where its signature meets the pattern after
-        // selection); always the Types its header writes, at a pattern with a call signature.
+        // selection); always the Types its header writes, at a pattern with a call signature (InferClosureHeader).
         private bool InferAnonymous(BoundType pattern, Koto part, FunctionKoto closure)
             => (HirTables.TypeOf(closure) is not { } actual || pattern.Kind == BoundTypeKind.Function || this.InferAdapted(pattern, actual, part)) &&
-                (!this.Binding.TryCallable(pattern, this.Binding.ConstraintScope(this.Binder), out var header, out _) ||
-                this.InferClosureHeader(header, closure));
+                this.InferClosureHeader(pattern, closure);
+
+        // InferClosureHeader's refutation (SPEC 10.7, 8.2.3): whether the written parts, each beside the part of S the solve has closed there
+        // (ClosedPart), form a signature Refuted against those parts (CallableSignatureRefuted; an uncompared result is Unit on both
+        // sides). Nothing is formed where every compared pair's storage matches. The reading writes nothing of the trial (unformedWrites
+        // is put back), and an Unknown records no limit: the Callable judge reads its own on the bound Closure.
+        private readonly bool HeaderRefuted(BoundType memberSignature, FunctionKoto literal, BindingScope headerScope)
+        {
+            var binding = this.Binding;
+            var count = literal.Parameters.Count;
+            var writes = binding.unformedWrites;
+            var differs = false;
+            for (var i = 0; i <= count && !differs; i++)
+            {
+                differs = this.ClosedPart(memberSignature, literal, headerScope, i, out var written) is { } closed && !TyCtxt.StorageMatches(closed, written);
+            }
+
+            if (!differs)
+            {
+                binding.unformedWrites = writes;
+                return false;
+            }
+
+            var parts = binding.RentTypes(2 * count);
+            try
+            {
+                var compared = 0;
+                var (headerResult, closedResult) = (BoundType.Unit, BoundType.Unit);
+                for (var i = 0; i <= count; i++)
+                {
+                    if (this.ClosedPart(memberSignature, literal, headerScope, i, out var written) is not { } closed)
+                    {
+                        continue;
+                    }
+
+                    if (i == count)
+                    {
+                        (headerResult, closedResult) = (written!, closed);
+                        continue;
+                    }
+
+                    (parts[compared], parts[count + compared]) = (written!, closed);
+                    compared++;
+                }
+
+                return binding.CallableSignatureRefuted(
+                    binding.HeaderSignature(parts.AsSpan(0, compared), headerResult), binding.HeaderSignature(parts.AsSpan(count, compared), closedResult), this.Scope, out _);
+            }
+            finally
+            {
+                binding.unformedWrites = writes;
+                binding.typeScratch.Return(parts, clearArray: true);
+            }
+        }
+
+        // The pair HeaderRefuted compares at parameter `i` (the result at `i` == the literal's parameter count): the part of S the solve has
+        // closed there, with the written part (`written`); null where the literal omits the part (S's own) or S leaves it open (the match's).
+        private readonly BoundType? ClosedPart(BoundType memberSignature, FunctionKoto literal, BindingScope headerScope, int i, out BoundType? written)
+        {
+            var result = i == literal.Parameters.Count;
+            var syntax = result ? literal.ReturnType : literal.Parameters[i].Type;
+            written = syntax is null or SyntaxFormKoto { Akind: KotoKind.InferredType } ? null : this.Binding.BindType(syntax, headerScope);
+            return written is null ? null : this.Type(result ? memberSignature.Components[1] : memberSignature.Components[0].Components[i]);
+        }
 
         // SPEC 10.8, 10.2: a Type at the pattern of its position, through the common adaptation.
         private bool InferAdapted(BoundType pattern, BoundType actual, in ArgumentPart source, BoundMemberPath? path = null, bool receiver = false)
@@ -657,7 +736,7 @@ public sealed partial class Binding
             }
 
             var binding = this.Binding;
-            var place = binding.BorrowRegion(new(part, false), binding.PlaceOrigin(part));
+            var place = binding.PlaceOrigin(part);
             binding.MatchInputOrigin(origin, place, this.Binder, this.Origins, this.Inputs);
             this.Binding.AddInputBound(this.BeginInference(), origin, place);
         }

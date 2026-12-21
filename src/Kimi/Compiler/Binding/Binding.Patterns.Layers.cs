@@ -36,7 +36,7 @@ public sealed partial class Binding
                 // SPEC 10.2: a ref layer is a Copy that restarts the dependency at its own Origin; a uniq layer below it
                 // is Reborrowed, so its Origin is met with the dependency reached so far.
                 var readOnly = type.Semantics == SemanticsKind.Ref || reach.Access == PatternAccessMode.Shared;
-                var restarted = this.MeetLayer(reach.Reach, type.Origin, shared: type.Semantics == SemanticsKind.Ref);
+                var restarted = this.MeetLayer(reach.Origin, type.Origin, shared: type.Semantics == SemanticsKind.Ref);
                 reach = new(readOnly ? PatternAccessMode.Shared : PatternAccessMode.Exclusive, restarted, OwnedPart: false);
                 type = referent;
                 layers++;
@@ -60,8 +60,8 @@ public sealed partial class Binding
             // is the weakest over its admitted cases; its dependency is PairSlot's: the Place reached, which a part of an owned Subject
             // or item reached by no layer has in its Subject Place, or the slot met with the borrows reached so far.
             var slot = this.PairSlot(type, admitted, out var met);
-            var dependency = slot is null && reach.Reach is null && reach.OwnedPart
-                ? new PlaceReach(this.OriginAtom(plan.Syntax, OriginKind.Projection, 0), ReachRow.Own) : this.MeetLayer(reach.Reach, slot, shared: !met);
+            var dependency = slot is null && reach.Origin is null && reach.OwnedPart
+                ? this.OriginAtom(plan.Syntax, OriginKind.Projection, 0) : this.MeetLayer(reach.Origin, slot, shared: !met);
             var shared = (admitted & SemanticsMask.Ref) != 0 || reach.Access == PatternAccessMode.Shared;
             reach = new(shared ? PatternAccessMode.Shared : PatternAccessMode.Exclusive, dependency, reach.OwnedPart && (admitted & SemanticsMask.Owner) != 0);
             type = target;
@@ -81,9 +81,8 @@ public sealed partial class Binding
             return this.FormInferredType(this.LocalBorrowType(selected, declaration, declaration, -1), declaration, declaration);
         }
 
-        var named = this.BorrowRegion(new(declaration, reach.Access == PatternAccessMode.Exclusive), reach.Reach);
-        var origin = named is { } reached && !IsMutableDeclaration(declaration)
-            ? this.ValuedRegion(declaration, -1, RegionRow.Of(OriginVariance.Covariant), reached, declaration) : named;
+        var origin = reach.Origin is { } reached && !IsMutableDeclaration(declaration)
+            ? this.ValuedRegion(declaration, -1, RegionRow.Of(OriginVariance.Covariant), reached, declaration) : reach.Origin;
         var bound = this.types.Intern(
             BoundTypeKind.Semantics, null, reach.Access == PatternAccessMode.Shared ? SemanticsKind.Ref : SemanticsKind.Uniq, [selected], origin: origin);
         return this.FormInferredType(this.LocalBorrowType(bound, declaration, declaration, -1), declaration, declaration);
@@ -92,7 +91,7 @@ public sealed partial class Binding
     /// <summary>What a Pattern path has reached (SPEC 13.5.5's mode M and dependencies p, 15.1.6): the access the Place reached so far
     /// grants, Owned before any layer; the dependency of that Place; and whether it may lie in the owned Subject or iteration item.</summary>
     /// <param name="Access">The mode reached so far.</param>
-    /// <param name="Reach">The dependency reached so far, with its row (SPEC 10.2), or null when no layer gave one.</param>
+    /// <param name="Origin">The dependency reached so far, or null when no layer gave one.</param>
     /// <param name="OwnedPart">Whether the Place may lie in the owned Subject or item (<see cref="BoundPattern.OwnedPart"/>).</param>
-    private readonly record struct PatternReach(PatternAccessMode Access, PlaceReach? Reach, bool OwnedPart);
+    private readonly record struct PatternReach(PatternAccessMode Access, BoundOrigin? Origin, bool OwnedPart);
 }
