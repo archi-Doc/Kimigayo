@@ -40198,7 +40198,7 @@ current plan's prefix (R7-M* during R7).
     shortcut; G2842's family is the follow-up's).
   - **Temporary (F's SIMPLIFY 12-21, M's amendment):** `CallReaches` is a second walk of 15.3.6's reach (its own row rule beside the region
     table's Expand), and it asks one question per bound (X as Y's upper bound alone, not also Y as X's lower bound). Removal condition: the
-    landing of the follow-up "one walk" unit (Expand over one row source, the call's per-case position column; review B2/B3; PLAN G2456).
+    landing of the follow-up "one walk" unit (Expand over one row source, the call's per-case position column; review B2/B3; PLAN G2842).
     Cost while it stands: a chain of n relations between one call's own regions is cubic in n (CallReachSteps 711, 4811, 35475, 272675 at
     n = 8, 16, 32, 64; each walk rescans every bound and polarity per variable met), held by the ratchet
     `OriginProofScalingTest.ACallsOwnRelationChainIsAskedPerCase` at those counts (they may fall, never rise; F's ruling 12-21: no index).
