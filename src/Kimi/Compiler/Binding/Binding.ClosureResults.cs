@@ -62,10 +62,14 @@ public sealed partial class Binding
         return type;
     }
 
-    // PROBE P6 (PLAN G2772 P-b): whether every occurrence of `x` in `type` is at an invariant position (no covariant or contravariant one).
+    // PROTOTYPE (PLAN G2772 P-b; SPEC 15.3.5): whether every occurrence of `x` in `type` is at an invariant position by itself, read per
+    // position before any join: a Closure Type's argument and a held slot through their signature's occurrences of the slot's atom, each
+    // composed with the argument's polarity, never at the joined variance OriginArgumentOccurrence gives them (cov + contra is not one
+    // variance); a premise of that signature that names the atom counts as another position. A declared Type's slot is its own fixed point
+    // (SPEC 15.3.5: never by expanding the instance).
     private bool InvariantAlone(BoundType type, BoundOrigin x, OriginVariance polarity)
     {
-        if (!type.CarriesAnyOrigin || type.Kind == BoundTypeKind.Function)
+        if (!type.CarriesAnyOrigin)
         {
             return true;
         }
@@ -78,7 +82,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (NamesX(parts.Origins[i]) && ComposeVariance(polarity, this.OriginArgumentOccurrence(type, i, this).At) != OriginVariance.Invariant)
+            if (NamesX(parts.Origins[i]) && !this.ArgumentInvariantAlone(type, i, polarity))
             {
                 return false;
             }
@@ -95,6 +99,46 @@ public sealed partial class Binding
         return true;
 
         bool NamesX(BoundOrigin origin) => ReferenceEquals(origin, x) || (origin.Kind == OriginKind.Intersection && origin.Operands.Contains(x));
+    }
+
+    // InvariantAlone's argument `index` of `type` at `polarity`.
+    private bool ArgumentInvariantAlone(BoundType type, int index, OriginVariance polarity)
+    {
+        var closure = BoundClosure.Of(type);
+        if (index < type.OriginArguments.Count && type.Kind != BoundTypeKind.Closure)
+        {
+            return ComposeVariance(polarity, this.OriginArgumentOccurrence(type, index, this).At) == OriginVariance.Invariant;
+        }
+
+        if (closure is not { Signature: { } signature })
+        {
+            return false;
+        }
+
+        BoundOrigin atom;
+        Koto use;
+        if (index < type.OriginArguments.Count)
+        {
+            if (closure.EnvironmentType is not { } definition || index >= definition.OriginArguments.Count)
+            {
+                return false;
+            }
+
+            (atom, use) = (definition.OriginArguments[index], definition.Symbol!.Declaration!);
+        }
+        else
+        {
+            var slot = index - type.OriginArguments.Count;
+            if (type.Symbol is not { } symbol || this.types.EnclosingDeclaration(symbol) is not { Kind: BindingSymbolKind.Type } declaration ||
+                this.SelfType(declaration) is not { } self || slot >= self.OriginArguments.Count)
+            {
+                return false;
+            }
+
+            (atom, use) = (self.OriginArguments[slot], declaration.Declaration!);
+        }
+
+        return this.PremisePosition(signature, atom, null, use).Every.At == OriginVariance.Unused && this.InvariantAlone(signature, atom, polarity);
     }
 
     // PROTOTYPE (PLAN G2772 P-a): whether each region of the body that `type` names, outside a Function Type part, has no recorded bound at all.
