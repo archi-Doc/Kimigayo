@@ -1168,8 +1168,9 @@ public sealed partial class Binding
     // PositionValue's ValueIn of a part: a region part's value (ValueAt over `cases`; case-free where that is null: its floor at no borrow,
     // FloorEnd), and where that value stands (EachStands: a `let` region without a candidate, as itself, or a region
     // solved from its lower bounds with such a candidate; an Origin of the body alone that no position can name) what stands above the part
-    // (SourcesInCase; DECISIONS R7-M489), never above its candidate, which bounds the part from below; null where it has none; a fixed part itself,
-    // `static` where the body's view does not class it in a case (the meet's unit, DECISIONS R7-M265).
+    // (SourcesInCase; DECISIONS R7-M489), never above its candidate, which bounds the part from below; null where it has none, and where raw Borrows
+    // under a recorded bound are all that stands there, the located limit (RawUnderBound, until PLAN G2769); a fixed part itself, `static` where the
+    // body's view does not class it in a case (the meet's unit, DECISIONS R7-M265).
     private readonly struct PartValueImage(Binding binding, ExecutableBody body, (BorrowPattern Fixed, BorrowPattern Free)? cases, OriginVariance at) : IOriginImage
     {
         public BoundOrigin? Of(BoundOrigin atom)
@@ -1181,7 +1182,25 @@ public sealed partial class Binding
 
             var value = cases is { } set ? binding.ValueAt(atom, set, at, body)
                 : binding.FixedWithNoCandidate(atom) ? atom : binding.FloorEnd(atom, BorrowPattern.None).Value;
-            return value is not null && binding.EachStands(value, body) ? binding.SourcesInCase(atom, cases?.Fixed ?? BorrowPattern.All, body) : value;
+            if (value is null || !binding.EachStands(value, body))
+            {
+                return value;
+            }
+
+            var sources = binding.PresentSources(atom, cases?.Fixed ?? BorrowPattern.All, body);
+            if (sources is null || !binding.EachStands(sources, body))
+            {
+                return sources;
+            }
+
+            // Temporary, removed by PLAN G2769 (the standing read's contract at a contravariant or invariant position): raw Borrows alone, one under a
+            // recorded bound (RawUnderBound), are the located limit, never "a value in no case" (`o1024/p/c1r`).
+            if (cases is not null && binding.RawUnderBound(sources, body))
+            {
+                binding.limitedRead ??= atom;
+            }
+
+            return null;
         }
     }
 
@@ -1739,6 +1758,28 @@ public sealed partial class Binding
         {
             entries.RemoveRange(start, entries.Count - start);
         }
+    }
+
+    // SPEC 15.8.2, 5.2.2 (the owner's O-1024 (B); PLAN G2769): whether `sources`, the sources present in a case above a region that stands, are raw
+    // Borrows that `body` formed alone (SourcesAbove keeps them only so), one of them under a recorded bound (HasRecordedBound). A raw Borrow gives
+    // no bound and its walk reads no candidate above it, but O-1024 (B)'s contravariant chain reads the fixed Origins that lead to the region through
+    // those bounds and the candidates on the way, so the position has no end that the walk can name. A raw Borrow with no bound above it leads
+    // nothing (`launret-i`): the reading stands.
+    private bool RawUnderBound(BoundOrigin sources, ExecutableBody body)
+    {
+        var bound = false;
+        for (var i = 0; i < Math.Max(sources.Operands.Count, 1); i++)
+        {
+            var atom = sources.Kind == OriginKind.Intersection ? sources.Operands[i] : sources;
+            if (!RawFormedIn(atom, body))
+            {
+                return false;
+            }
+
+            bound |= this.HasRecordedBound(atom);
+        }
+
+        return bound;
     }
 
     // SPEC 15.3.6, 15.8.2 (DECISIONS R7-M489): whether `region` in the case whose borrows are `borrows`, or its value there in turn, stands (EachStands):
