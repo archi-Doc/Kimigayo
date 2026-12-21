@@ -396,7 +396,7 @@ public sealed partial class Binding
         }
     }
 
-    // One later rank's headers, in declaration order.
+    // One later rank's headers, in declaration order; a document-local rank's, after the pass's columns, then state their evidence.
     private void BindLaterHeaders(int rank)
     {
         for (var i = 0; i < this.laterHeaders.Count; i++)
@@ -405,6 +405,11 @@ public sealed partial class Binding
             {
                 this.BindHeader(this.laterHeaders[i]);
             }
+        }
+
+        if (this.publishesConditions == true)
+        {
+            this.StateSignatures(rank, rank);
         }
     }
 

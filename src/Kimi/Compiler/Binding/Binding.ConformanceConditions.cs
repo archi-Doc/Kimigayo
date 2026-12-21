@@ -12,7 +12,8 @@ namespace Kimi.Compiler;
 //   those Types uses as evidence included, the one writer of the column BoundConformancePath.OriginConditions (PublishConformanceConditions;
 //   O-833 (A)); a struct's or enum's formation publishes those of its stored Types the same way, the one writer of
 //   OriginDeclaration.FormationEvidence (PublishEvidence; SPEC 15.6.1, O-826 (A)); a signature states those of its own Types among its clauses
-//   (StateEvidence), which its body assumes and every use of it owes; the conditions of the conformances that any other Type's formation uses
+//   (StateEvidence) once the columns are published and its rank's headers are bound (StateSignatures; PLAN G2588's document-local ranks bind
+//   after the publication), which its body assumes and every use of it owes; the conditions of the conformances that any other Type's formation uses
 //   as evidence are the last rows of the one list of its clauses (NextClause): what a well-formed Type gives (GivenEvidence) and what a use
 //   owes (OwedEvidence); a path's conditions at a Type (PathConditions) and the supplied premises (SupplyPremises), one level, which
 //   select and prove nothing (G2389, O-860 (A)); and whoever proves `T is C` in a body by a declared conformance owes its conditions,
@@ -199,10 +200,10 @@ public sealed partial class Binding
         }
 
         this.publishesConditions = publishes;
-        this.writtenProjections.Clear();
         if (!publishes)
         {
             this.boundInBody.Clear();
+            this.writtenProjections.Clear();
         }
         else
         {
@@ -217,18 +218,7 @@ public sealed partial class Binding
             var saved = this.EnterBody(body);
             try
             {
-                if (constraint is not null)
-                {
-                    this.OweEvidence(constraint, at.Scope, at.Use);
-                }
-                else if (formed is not null)
-                {
-                    this.FormEvidence(this.OwedEvidence(formed, at.Use, at.Every) ?? [], at.Use);
-                }
-                else
-                {
-                    this.StateEvidence((FunctionKoto)at.Use);
-                }
+                this.OweHeld(constraint, formed, at);
             }
             finally
             {
@@ -316,15 +306,7 @@ public sealed partial class Binding
                 }
             }
 
-            foreach (var node in this.nodes)
-            {
-                if (node is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto)
-                {
-                    this.StateEvidence(node);
-                }
-            }
-
-            this.StateProjections();
+            this.StateSignatures(DeclarationRank, InferredRank);
         }
         finally
         {
@@ -361,6 +343,23 @@ public sealed partial class Binding
         }
 
         return rows.Count != count;
+    }
+
+    // SPEC 15.6.1, 8.6.1 (PLAN G2242, G2588): each named signature's evidence of the ranks (StateEvidence) and that of the projections their
+    // headers wrote (StateProjections), once the pass's columns are published and the ranks' headers are bound: the Container ranks' at
+    // the publication, a document-local rank's once its headers are (BindLaterHeaders), before any of its steps.
+    private void StateSignatures(int lowest, int highest)
+    {
+        foreach (var node in this.nodes)
+        {
+            if (node is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto && InRanks(HirTables.Symbol(node), lowest, highest))
+            {
+                this.StateEvidence(node);
+            }
+        }
+
+        this.StateProjections();
+        this.writtenProjections.Clear();
     }
 
     // SPEC 15.6.1 "A definition may assume that the Types of its signature ... are well-formed", 8.6.1 "A declaration that publishes these
@@ -612,6 +611,23 @@ public sealed partial class Binding
         }
 
         return rows;
+    }
+
+    // What an owe held for the publication owes (HoldEvidence) once the pass's columns are published: at the publication, or at once after it.
+    private void OweHeld(BoundConstraint? constraint, BoundType? formed, in EvidenceUse at)
+    {
+        if (constraint is not null)
+        {
+            this.OweEvidence(constraint, at.Scope, at.Use);
+        }
+        else if (formed is not null)
+        {
+            this.FormEvidence(this.OwedEvidence(formed, at.Use, at.Every) ?? [], at.Use);
+        }
+        else
+        {
+            this.StateEvidence((FunctionKoto)at.Use);
+        }
     }
 
     private void HoldEvidence(BoundConstraint? constraint, BoundType? formed, in EvidenceUse at)

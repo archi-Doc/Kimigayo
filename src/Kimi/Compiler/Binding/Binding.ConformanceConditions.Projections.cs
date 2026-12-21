@@ -105,7 +105,7 @@ public sealed partial class Binding
     }
 
     // Those of a signature, once every column is published, as its Types' (StateEvidence); any other is owed where it is written, at the
-    // publication (HoldEvidence).
+    // publication (HoldEvidence), or at once after it (a document-local rank's, StateSignatures).
     private void StateProjections()
     {
         foreach (var projection in this.writtenProjections)
@@ -130,7 +130,14 @@ public sealed partial class Binding
             this.AddProjectionParts(projection, null, projection.Use, projection.Use);
             foreach (var (_, _, use, part, proven) in this.evidenceParts)
             {
-                this.HoldEvidence(proven, proven is null ? part : null, new(scope, use));
+                if (this.publishesConditions is null)
+                {
+                    this.HoldEvidence(proven, proven is null ? part : null, new(scope, use));
+                }
+                else
+                {
+                    this.OweHeld(proven, proven is null ? part : null, new(scope, use)); // A document-local rank's, after the publication.
+                }
             }
         }
     }
