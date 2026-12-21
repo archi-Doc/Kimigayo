@@ -72,6 +72,7 @@ public sealed partial class Binding
         BoundType? frame = null;
         if (solution.OriginInference is { } collected)
         {
+            this.CollectPositions(collected, solution); // The column of the call's per-call Origins' rows (OriginInference.Positions).
             this.CollectDeclaredRelations(collected, solution.DeclaringType); // Before the opening, as the result premises' after them (AddResultBounds).
             if (solution.Binder is FunctionKoto function && CarriesResultPremises(function))
             {

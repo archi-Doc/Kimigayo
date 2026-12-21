@@ -957,10 +957,10 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // SPEC 15.3.6, 8.15.2 (O-1048 (D′)): one call whose callee declares a chain of n relations between its own regions (`a_i outlives
     // a_(i+1)`, then `a_n outlives q`), each a_i at its own pair slot of one binder: each relation is asked per case and, as a case limit
-    // naming the region before it, is an edge of step five's trial (K1n), whose steps (CaseValueSteps) are quadratic. A ratchet at the
-    // counts of 2026-12-21 (F's ruling): CallReaches, the Temporary of the DECISIONS draft for RS-7f c1b-3 commit 4, rescans every bound
-    // and polarity per variable met, so its steps (CallReachSteps) are cubic in n until the "one walk" unit removes it. Its bounds may
-    // fall, never rise; that unit replaces them with its own class.
+    // naming the region before it, is an edge of step five's trial (K1n), whose steps (CaseValueSteps) are quadratic. Each relation is
+    // asked per case and per side, each question one walk over the call's O(n) rows (PLAN G2842; ReachRow), so the reach steps
+    // (CallReachSteps) are quadratic in n too: the class, and the ratchet at the counts of 2026-12-21 (F's ruling; the cubic second walk
+    // that G2842 removed), whose bounds may fall, never rise.
     [Fact]
     public void ACallsOwnRelationChainIsAskedPerCase()
     {
@@ -970,6 +970,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         output.WriteLine($"own-region chain N {string.Join(", ", sizes)}: {string.Join(' ', chain)}");
         var (rows, steps) = (chain.Select(static x => x.CallReachSteps).ToArray(), chain.Select(static x => x.CaseValueSteps).ToArray());
         Assert.True(rows[0] != 0 && rows.Zip(ratchet).All(static x => x.First <= x.Second), "reach steps " + string.Join(' ', rows));
+        Assert.True(MirBorrowsTest.Grows(rows[..3], 4.5) && MirBorrowsTest.Grows(rows[1..], 4.5), "reach steps' class " + string.Join(' ', rows));
         Assert.True(steps[0] != 0 && MirBorrowsTest.Grows(steps[..3], 4.5) && MirBorrowsTest.Grows(steps[1..], 4.5), "trial steps " + string.Join(' ', steps));
     }
 

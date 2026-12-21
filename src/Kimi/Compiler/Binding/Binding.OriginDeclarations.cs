@@ -412,19 +412,17 @@ public sealed partial class Binding
     // outer slot, or one whose binder admits only borrows: Zero), its binder for a pair layer's slot (SPEC 8.1.1, 15.3.6; Binders), none
     // for a slot that never exists. Each occurrence's requirement starts at its own weakest case, so the cases are read one by one, never
     // merged; every one is returned (no Binders and no Zero: no occurrence exists in any case). Each layer's weakest case is None or one
-    // binder (SlotCondition: one layer, one binder), so Binders and Zero name them all. Read by LocalRegions' PositionValue and by RowOf.
+    // binder (SlotCondition: one layer, one binder), so Binders and Zero name them all (PositionCases.With, the one fold). Read by
+    // LocalRegions' PositionValue and by RowOf.
     private PositionCases WeakestCases(PairOccurrences pairs, ExecutableBody body)
     {
-        var (binders, zero) = (BorrowPattern.None, pairs.Unconditional);
+        var cases = new PositionCases(BorrowPattern.None, pairs.Unconditional);
         for (var at = pairs.Layers; at is not null; at = at.Next)
         {
-            if (this.SlotCondition(at.Layer, body) is { } condition)
-            {
-                (binders, zero) = (binders | condition, zero || condition.IsNone);
-            }
+            cases = cases.With(this.SlotCondition(at.Layer, body));
         }
 
-        return new(binders, zero);
+        return cases;
     }
 
     // SPEC 15.3.6, 8.1.2, 15.3.5, 8.15.2 (RS-F5a; DECISIONS R7-M339): a region's row in `type`, its declaration's Type, from OccurrenceOf's
@@ -1268,6 +1266,11 @@ public sealed partial class Binding
         internal BorrowPattern Common => this.Zero || !this.Binders.Less(this.Binders.Lowest).IsNone ? BorrowPattern.None : this.Binders;
 
         internal PositionCases Join(PositionCases other) => new(this.Binders | other.Binders, this.Zero || other.Zero);
+
+        // With one more pair layer's occurrence, whose outer slot exists in the cases `condition` names (its SlotCondition, asked in the
+        // reader's scope): None, a binder that admits only borrows, in every case (Zero); a binder in its borrow cases (Binders); null, a
+        // slot that no admitted case has, no occurrence. The one fold from a group's pair layers (WeakestCases, Binding.PlacePositions).
+        internal PositionCases With(BorrowPattern? condition) => condition is { } c ? new(this.Binders | c, this.Zero || c.IsNone) : this;
     }
 
     // A pair layer of a group of occurrences (PairOccurrences.Layers), one per binder, then the next: a short list, made only where a pair
