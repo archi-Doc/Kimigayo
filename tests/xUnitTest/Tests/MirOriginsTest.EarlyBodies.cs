@@ -9,6 +9,11 @@ namespace XunitTest;
 // slots' variance: each I is its control's record, each V accepted (each labelled from SPEC before its run).
 public sealed partial class MirOriginsTest
 {
+    // A function whose body declares the local `w` and a function that names it; the call of `g` in `w`'s initializer owes `a outlives b`.
+    private const string Around = "func k(a: ref/i32, b: ref/i32) -> ref/i32 during b\n";
+    private const string Proven = "    origin a outlives b\n";
+    private const string NamesW = "    func g(x: ref/i32 during q, y: ref/i32 during r, z: Option<ref/i32 during w>) -> ref/i32 during r\n        origin q outlives r\n        return x\n";
+
     [Theory]
     [InlineData("e1-i", "// e1-i\nstruct Zs<T> {s}\n    public let d: ref/T during static\n    public let v: ref/i32 during s\nfunc f(o: ref/i32) -> i32\n    var w: Option<Zs<ref/i32 during o>{k}> = .None\n    func inner(y: Option<ref/i32 during k.s>) -> i32 => 0\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 6:12")]
     [InlineData("e1n-i", "// e1n-i\nstruct Zs<T> {s}\n    public let d: ref/T during static\n    public let v: ref/i32 during s\nfunc f(p: ref/i32) -> i32\n    func mid(o: ref/i32) -> i32\n        var w: Option<Zs<ref/i32 during o>{k}> = .None\n        func inner(y: Option<ref/i32 during k.s>) -> i32 => 0\n        return 0\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd 7:16")]
@@ -128,6 +133,23 @@ public sealed partial class MirOriginsTest
     [InlineData("gen1-i", "group P12c\n    struct D {s}\n        public let v: ref/i32 during s\n        public init(v: ref/i32 during s) => self.v = v\n    func carry(q: ref/i32, y: ref/i32) -> ref/i32 during y\n        origin q outlives y\n        let f1 = func [q, y] ()\n            var g: Option<D{k}> = .None\n                origin k.s outlives q\n            func inner(w: Option<ref/i32 during k.s>) -> i32 => 0\n            let zz = func [] (w: ref/i32 during k.s) -> ref/i32 during k.s => w\n            let p3: (ref/i32 during k.s) -> ref/i32 during y = zz@move\n            return func [p3@move] (w: ref/i32 during k.s) -> ref/i32 during y => p3(w)\n        let c = f1()\n        return c(q)\n    public func run() -> i32\n        let one: i32 = 1\n        let local: i32 = 7\n        var r: ref/i32 = one@ref\n        if true\n            r = carry(local@ref, one@ref)\n        return r@follow\npublic func main() => Console.writeLine(\"read \\(P12c.run())\")\n", "UnprovenOriginRelation_Kd 15:18")]
     public void ALocalABodysFunctionDemandsOwesThePublishedFormations(string id, string source, string records)
         => Assert.Equal((id, records), (id, LocatedCodes(source)));
+
+    // SPEC 15.3.4, 15.4.4 (PLAN G2869): a local's written Type that states every Origin answers a name of the local without its initializer, so a
+    // signature may name a local whose initializer calls it: in an input, in a Constraint, and in turn with another; the call still owes the
+    // clauses. An omitted Origin is the initializer's to give, which closes the cycle again, and is read from it where there is none. A failed
+    // initializer keeps its one record. Fail-before on 155c7149c: the first four, each the cycle's record at the call.
+    [Theory]
+    [InlineData(Proven + "    let w: ref/i32 during b = g(a, b, .None)\n" + NamesW + "    return w\n", "")]
+    [InlineData("    let w: ref/i32 during b = g(a, b, .None)\n" + NamesW + "    return w\n", "UnprovenOriginRelation_Kd g(a, b, .None)")]
+    [InlineData("    let w: ref/i32 during b = c(b, b)\n    func c<U>(x: ref/i32, u: U) -> ref/i32 during x\n        U is (ref/i32 during w)\n        return x\n    return w\n", "")]
+    [InlineData("    let v: ref/i32 during b = e(b, .None)\n    let w: ref/i32 during b = d(b, .None)\n    func d(y: ref/i32, m: Option<ref/i32 during v>) -> ref/i32 during y => y\n    func e(y: ref/i32, m: Option<ref/i32 during w>) -> ref/i32 during y => y\n    return w\n", "")]
+    [InlineData(Proven + "    let w: ref/i32 = g(a, b, .None)\n" + NamesW + "    return w\n", "PrerequisiteUnavailable_Kd g(a, b, .None)")]
+    [InlineData("    let w: ref/(ref/i32 during b) = b@ref\n    func inner(u: Option<ref/i32 during w>) -> i32 => 0\n    return w@follow\n", "")]
+    [InlineData("    let w: ref/i32 during b = a\n    func inner(u: Option<ref/i32 during w>) -> i32 => 0\n    return b\n", "UnprovenOriginRelation_Kd a")]
+    [InlineData("    let w: ref/i32 during b = missing\n    func inner(u: Option<ref/i32 during w>) -> i32 => 0\n    return b\n", "UnresolvedBinding_Kd missing")]
+    [InlineData("    let w: ref/Missing during b = b\n    func inner(u: Option<ref/i32 during w>) -> i32 => 0\n    return b\n", "UnresolvedBinding_Kd Missing; InvalidOriginBinding_Kd w")]
+    public void AWrittenLocalAnswersANameOfItWithoutItsInitializer(string body, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records($"{Around}{body}public func main() => ()\n"));
 
     // PLAN G2588, G2628 (SPEC 8.3.3 Finality, 10.1, 7.4.4): a body a document-local declaration demands binds after every step of the
     // Container declarations, so it reads the gates its statement reads (the capabilities, the proofs, the groups' shape contracts): each I

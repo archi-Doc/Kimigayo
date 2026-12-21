@@ -557,7 +557,7 @@ public sealed partial class Binding
         {
             var symbol = target.Symbol!;
             HirTables.WriteSymbol(nameNode, symbol);
-            if (!ReferenceEquals(symbol.Declaration, OriginOwner(use)))
+            if (!ReferenceEquals(symbol.Declaration, OriginOwner(use)) && !this.WrittenLocal(symbol))
             {
                 this.QueryValueType(symbol);
             }
@@ -567,6 +567,21 @@ public sealed partial class Binding
         }
 
         return false;
+    }
+
+    // SPEC 15.3.4, 15.4.4 (PLAN G2869): whether a local's written Type states each of its Origins: it has no set or clause, it is no array
+    // annotation (InferArrayAnnotation) and it omits none, so the initializer gives it nothing and a name of the local reads the Type alone. This
+    // binds that Type, since only its binding tells an omitted Origin (OmittedOrigin, which makes the local's declaration); EntersBody, which
+    // binds nothing, takes every local as one whose declaration is demanded.
+    private bool WrittenLocal(BindingSymbol local)
+    {
+        if (local is not { Kind: BindingSymbolKind.Local, Type: null, Declaration: FieldKoto { TypeKoto: { } annotation } variable } ||
+            this.originDeclarations.ContainsKey(variable) || ArrayShapeSyntax(annotation) is FixedArrayTypeKoto)
+        {
+            return false;
+        }
+
+        return this.BindType(annotation, local.Scope) is not null && !this.originDeclarations.ContainsKey(variable);
     }
 
     // FindOriginCandidate's lookup, which demands and writes nothing (one lookup, so a reader that asks only where a name leads reads the
