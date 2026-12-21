@@ -6,7 +6,8 @@
 // with its regions read as their candidates).
 // Input: an atom, the slice it is interned in and the use or MIR site it is resolved at. Output: the atom's index in the slice's table and
 // its part (OriginRowSet.InLayer).
-// Invariants: an atom is classed once, on its first appearance in a slice; an atom read by value (rows 5 and 6) is marked so, its value
+// Invariants: a meet holds each Origin once, as the premise graph has it (DistinctOperands, read before an atom is interned; PLAN G2801);
+// an atom is classed once, on its first appearance in a slice; an atom read by value (rows 5 and 6) is marked so, its value
 // and kind read per class (ClassKindIn), never when it is classed (PLAN G2146);
 // a class no precedence row gives, and a Dependent atom (an end a Binding failure left Unbound, DECISIONS R4-M118, an unclassified
 // Closure's pending atom, R4-M126 §2.5 (c), or an enclosing body's region whose carried value is Dependent), is a broken contract in
@@ -232,6 +233,7 @@ public sealed partial class Binding
     private int InternAtom(OriginRowSet slice, BoundOrigin atom, Koto site, byte unit)
     {
         atom = this.CompletedOrigin(atom); // R7-O2 O2-F: a deferred slot's atom Final proved enters the view as its completion.
+        atom = this.DistinctOperands(atom, slice.Body);
         IOriginRowSetBuilder builder = slice;
         if (!builder.Index.TryGetValue(atom, out var index))
         {
@@ -254,6 +256,30 @@ public sealed partial class Binding
         }
 
         return index;
+    }
+
+    // SPEC 15.2.2, 15.6.5 (PLAN G2801): a meet as the premise graph has it, each operand read as EqualRaw reads it (an enclosing body's
+    // region with one value in every case is that value, in turn) and the meet formed again, so two operands that are one node of the
+    // graph are one operand and MeetNode's rule forms one edge, one judgment and one record for them: a waiting body's call value that
+    // names an enclosing call's waited region beside its evidence, `(E and region)`, once that call has fixed the region. Any other atom
+    // is interned as written, so its record names the Origin as the body wrote it.
+    private BoundOrigin DistinctOperands(BoundOrigin atom, ExecutableBody body)
+    {
+        if (atom.Kind != OriginKind.Intersection)
+        {
+            return atom;
+        }
+
+        BoundOrigin? meet = null;
+        var changed = false;
+        foreach (var operand in atom.Operands)
+        {
+            var read = this.EqualRaw(operand, body);
+            changed |= !ReferenceEquals(read, operand);
+            meet = meet is null ? read : this.Meet(meet, read);
+        }
+
+        return changed ? meet! : atom;
     }
 
     // SPEC 15.6.5 and 2a0-D §3's precedence (E4, E5): an atom's class in body B, the first row matching; null when none does (a broken
