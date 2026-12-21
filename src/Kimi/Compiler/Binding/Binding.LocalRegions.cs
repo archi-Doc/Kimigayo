@@ -821,9 +821,9 @@ public sealed partial class Binding
     // parts of the walk's own root (a Closure argument's signature walk keeps its signature's, which OccurrenceOf's row never reads).
     // Covariant and Contravariant are the root's positions of each polarity, whichever Origin names the target there, with the cases that
     // have them (SPEC 8.1.2, 15.3.5), which RowOf alone reads: Pairs reads a declared Type's slot as a use, where its arguments select it.
-    // Types and Premises are the variances of the target's occurrences before any join (PLAN G2772): each place of the root's Types that names
-    // it, through a Closure Type's argument and a held slot by their signature's own places, and each side of an input premise of such a
-    // signature (SPEC 15.3.5, Input premises), apart. At joins both; PublishedResult reads Types alone (SPEC 15.8.2 asks X's positions).
+    // Types holds the variances of the target's places before any join (PLAN G2772): each place of the root's Types that names it, through a
+    // Closure Type's argument and a held slot by their signature's own places; an input premise's side (SPEC 15.3.5, Input premises) is no
+    // place, and At joins it. PublishedResult reads Types (SPEC 15.8.2 asks X's positions).
     internal readonly record struct RegionPosition(
         OriginVariance At,
         PairOccurrences Pairs,
@@ -831,8 +831,7 @@ public sealed partial class Binding
         OriginPosition? Positions = null,
         PairOccurrences Covariant = default,
         PairOccurrences Contravariant = default,
-        VarianceSet Types = default,
-        VarianceSet Premises = default)
+        VarianceSet Types = default)
     {
         internal RegionPosition Every
         {
@@ -862,7 +861,7 @@ public sealed partial class Binding
         // variances.
         internal RegionPosition Join(RegionPosition other)
         {
-            var joined = this.Join(other.At, other.Pairs) with { Types = this.Types.With(other.Types), Premises = this.Premises.With(other.Premises) };
+            var joined = this.Join(other.At, other.Pairs) with { Types = this.Types.With(other.Types) };
             for (var meet = other.Meets; meet is not null; meet = meet.Next)
             {
                 joined = joined with { Meets = MeetPosition.Join(joined.Meets, meet.Meet, meet.Position.At, meet.Position.Pairs) };
@@ -873,7 +872,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.5 (PLAN G2772): a set of variances, one bit each (Unused has none), as a walk meets a target's occurrences before any join
-    // (RegionPosition's Types and Premises). Composed reads each through an enclosing position (ComposeVariance); One is the variance where
+    // (RegionPosition.Types). Composed reads each through an enclosing position (ComposeVariance); One is the variance where
     // there is exactly one, else Unused.
     internal readonly record struct VarianceSet(byte Bits)
     {

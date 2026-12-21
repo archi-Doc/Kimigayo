@@ -84,7 +84,7 @@ public sealed partial class Binding
 
         // SPEC 15.3.5, Input premises: the premises the signature's inputs supply join the argument's occurrences (the premise scan).
         var atom = definition.OriginArguments[index];
-        var position = this.OccurrenceOf(signature, atom, null, binding).Join(AsPremises(this.PremisePosition(signature, atom, null, definition.Symbol!.Declaration!)));
+        var position = this.OccurrenceOf(signature, atom, null, binding).Join(this.PremisePosition(signature, atom, null, definition.Symbol!.Declaration!));
         if (position.Every.At == OriginVariance.Unused)
         {
             return new(OriginVariance.Invariant, default, Types: VarianceSet.Of(OriginVariance.Invariant));

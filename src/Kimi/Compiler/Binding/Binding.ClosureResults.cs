@@ -51,23 +51,24 @@ public sealed partial class Binding
             this.rewrittenParts.End(query);
         }
 
-        var x = this.FixedResultOrigin(function);
-        var at = this.OccurrenceOf(type, x, null, this).Every.Types.One;
-        function.SetOrigins(at != OriginVariance.Unused && !PerCallRows[(int)at].Meets(this.StandingBounds(resolved, body)) ? SolvedResultOrigins : null);
+        var row = PerCallRows[(int)this.OccurrenceOf(type, this.FixedResultOrigin(function), null, this).Every.Types.One];
+        function.SetOrigins(row is { } refused && (refused == default || !refused.Meets(this.StandingBounds(resolved, body))) ? SolvedResultOrigins : null);
         return type;
     }
 
     // SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4 step 1 (PLAN G2772; DECISIONS R7-M<m>): the per-call table. By the one variance of
     // X's positions in the published Type (RegionPosition.Types: places of the Type, not premise sides), the bounds of a region X stands for
     // (BoundsOf) that keep X from being a per-call Origin, which each call solves: none at a covariant position (`C during X` is a `C during c`
-    // there for every c); any bound at a contravariant one (a bound-free region alone: O-1028 (B)); a source or a lower bound at an invariant one
-    // (15.8.2: "no source and whose lower bounds reach no fixed or finite Origin"; a lower bound is read whatever it reaches, and a source as
-    // U2's chain over every upper bound reads it, until PLAN G2769: both remainders are PLAN G1982 (1)'s). Positions of several variances have
-    // no row: X stays fixed there (R7-M466's temporary row, PLAN G1982 (1)). Indexed by OriginVariance; Unused is never read.
-    private static readonly RegionBounds[] PerCallRows =
+    // there for every c); any bound at a contravariant one (O-1028 (B): a bound-free region; where a bound leads to no fixed or finite Origin
+    // the refusal is temporary, until PLAN G2769's chain read); a source or a lower bound at an invariant one (15.8.2: "no source and whose lower
+    // bounds reach no fixed or finite Origin"). The source column reads LocalRegionSources, where a well-formedness upper bound that reaches a
+    // fixed Origin is a source until PLAN G2769's fits-only source (that remainder is G2769's: its change of the column removes it); a lower
+    // bound is read whatever it reaches (PLAN G1982 (1)'s, with the fixed lower end). Positions of several variances have no row: X stays
+    // fixed there (R7-M466's temporary row, PLAN G1982 (1)). Indexed by OriginVariance; Unused (X not named) has none.
+    private static readonly RegionBounds?[] PerCallRows =
     [
-        default, // Unused
-        default, // Covariant
+        null, // Unused
+        default(RegionBounds), // Covariant
         new(Upper: true, Source: true, Lower: true), // Contravariant
         new(Upper: false, Source: true, Lower: true), // Invariant
     ];
@@ -166,10 +167,12 @@ public sealed partial class Binding
     // for a region of its body without a value (PLAN G1982): a fixed Origin outside the body with no premise, the literal's one atom of the kind
     // that no caller substitutes (OriginKind.ConstraintSet; FixedByResult states what it outlives).
     // A call solves it where the per-call table says it is a per-call Origin (PerCallRows: covariant positions alone; contravariant ones alone
-    // over regions with no bound; invariant ones alone over regions with no source and no lower bound), and it stands for every
-    // caller where a region it stands for has a bound at a contravariant position (15.8.2: only `static` outlives it where a fixed or finite
-    // Origin leads). Temporary in any other result: positions of several variances, and an invariant region with a source or a lower bound, where each call
-    // solves the region too (15.8.2) or it is its strongest lower end (15.3.6). What a callee writes through a Closure that such a result gives is
+    // over regions with no bound; invariant ones alone over regions with no source and no lower bound). It stands for every caller where a
+    // fixed or finite Origin leads to a region it stands for at a contravariant position (15.8.2: only `static` outlives it). Temporary in any
+    // other result, each remainder with one owner: PLAN G2769 (its chain read and fits-only source) for a contravariant region whose bounds lead
+    // to no fixed or finite Origin and an invariant region whose only source is a well-formedness bound; PLAN G1982 (1) for positions of several
+    // variances and an invariant region with a lower bound, where each call solves the region too (15.8.2) or it is its strongest lower end
+    // (15.3.6). What a callee writes through a Closure that such a result gives is
     // lost at its caller, so no argument but one at `static` may reach it (removal: PLAN G1982, once both PLAN G2433, a Closure's own storage,
     // and PLAN G2664 have landed).
     private BoundOrigin FixedResultOrigin(FunctionKoto function) => this.OriginAtom(function, OriginKind.ConstraintSet, 0, CallResultName);

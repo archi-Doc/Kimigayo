@@ -41,11 +41,6 @@ public sealed partial class Binding
     private static OriginVariance PolarityVariance(int polarity)
         => polarity == 0 ? OriginVariance.Invariant : polarity > 0 ? OriginVariance.Covariant : OriginVariance.Contravariant;
 
-    // PLAN G2772: a premise position (PremisePosition) as the premise sides of the target's occurrences (RegionPosition.Premises), no Type
-    // position of it: SPEC 15.3.5 joins an input premise into the slot's variance, and SPEC 15.8.2 asks the positions of the result's Type.
-    private static RegionPosition AsPremises(RegionPosition premises)
-        => premises with { Types = default, Premises = premises.Premises.With(premises.Types).With(VarianceSet.Of(premises.Every.At)) };
-
     // `longer outlives shorter`, supplied at `polarity`: one premise per operand of `longer` (SPEC 15.3.6: `(a and b) outlives c` exactly
     // when `a outlives c` and `b outlives c`; any other Origin is its own one operand), each still named by `longer`, as OccurrenceOf names
     // an operand. An operand that outlives `shorter` by the solver rules alone (OriginOutlives) contributes none, and `shorter` is an

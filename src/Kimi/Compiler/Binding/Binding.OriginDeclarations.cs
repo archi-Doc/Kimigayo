@@ -225,7 +225,7 @@ public sealed partial class Binding
         var self = this.SelfType(declaration);
         var (atom, parameter) = slot < self.OriginArguments.Count ? (self.OriginArguments[slot], (BoundType?)null) : (null, self.Components[slot - self.OriginArguments.Count]);
         var premises = this.PremisePosition(signature, atom, parameter?.Symbol, declaration.Declaration!);
-        return (this.OccurrenceOf(signature, atom, parameter, this).Join(AsPremises(premises)).Every, declaration.Schema);
+        return (this.OccurrenceOf(signature, atom, parameter, this).Join(premises).Every, declaration.Schema);
     }
 
     // A held slot's position (OriginArgumentOccurrence): HeldSlotPosition's, its pair layers of the declaring Type's binders read as the
@@ -399,7 +399,6 @@ public sealed partial class Binding
             position = position.Join(own).Placed(own.Every.At, argument is null ? occurrences.Pairs : new(true, null)) with
             {
                 Types = position.Types.With(occurrences.Types.Composed(polarity)),
-                Premises = position.Premises.With(occurrences.Premises.Composed(polarity)),
             };
             return own.Meets is null ? position : position with { Positions = OriginPosition.Join(position.Positions, part, argument, own) };
 
