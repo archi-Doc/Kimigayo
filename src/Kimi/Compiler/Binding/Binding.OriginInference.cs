@@ -118,12 +118,16 @@ public sealed partial class Binding
     }
 
     // The failure of a solve's bound under its source (OriginInference.Bounds): a declared clause, else a member's position, else a result
-    // premise.
+    // premise, which states no equality.
     private static ComparisonFailure BoundFailure(
-        in CallableInstance comparison, byte member, Koto? clause, BoundOrigin longer, BoundOrigin shorter, bool equality)
+        OriginInference inference, byte member, Koto? clause, BoundOrigin longer, BoundOrigin shorter, bool equality)
     {
         var kind = ComparisonFailureKind.ResultPremise;
-        if (clause is not null)
+        if (ReferenceEquals(clause, inference.Binder))
+        {
+            (clause, equality) = (null, false);
+        }
+        else if (clause is not null)
         {
             kind = ComparisonFailureKind.Clause;
         }
@@ -132,7 +136,7 @@ public sealed partial class Binding
             kind = ComparisonFailureKind.Origin;
         }
 
-        return new(kind, longer, shorter, equality, comparison) { Clause = clause, Path = member, Depth = (byte)(member == 0 ? 0 : 1) };
+        return new(kind, longer, shorter, equality, inference.Comparison) { Clause = clause, Path = member, Depth = (byte)(member == 0 ? 0 : 1) };
     }
 
     // A solve variable's row (SPEC 15.3.6): its polarity's bits (OriginInference.Variables: 1 a position giving an upper bound, 2 one giving
@@ -966,7 +970,7 @@ public sealed partial class Binding
                 // Origin, even through a held representative, the located limit (SPEC 15.3.6: "If none is reached, the variable has no
                 // candidate").
                 var failure = longer is not null && shorter is not null
-                    ? BoundFailure(inference.Comparison, bound.Member, bound.Clause, longer, shorter, bound.Equality)
+                    ? BoundFailure(inference, bound.Member, bound.Clause, longer, shorter, bound.Equality)
                     : Limits(Open(longer is null ? bound.Longer : bound.Shorter, origins, inputs, slotValues), false, origins, inputs, slotValues).Conflict;
                 inference.Failure = failure.Kind == ComparisonFailureKind.None ? new(ComparisonFailureKind.Limit, null, null, false, inference.Comparison) : failure;
                 return false;
@@ -1011,7 +1015,7 @@ public sealed partial class Binding
                     if (Floor(i, variable, origins, inputs, slotValues) is not null && k++ == pair.Floor)
                     {
                         var bound = inference.Bounds[i];
-                        conflict = BoundFailure(inference.Comparison, bound.Member, bound.Clause, floors[pair.Lower], floors[pair.Floor], false);
+                        conflict = BoundFailure(inference, bound.Member, bound.Clause, floors[pair.Lower], floors[pair.Floor], false);
                         break;
                     }
                 }
@@ -2161,7 +2165,8 @@ public sealed partial class Binding
         internal Koto Binder { get; set; } = null!;
 
         // Each bound with its source (SPEC 15.6.1): the comparison's member whose position collected it (a parameter n + 1, the result
-        // ComparisonFailure.ResultStep), else the declared clause; neither, a result premise or a call's bound. Its Condition is the pair
+        // ComparisonFailure.ResultStep), else its Clause, the declared clause or, for a premise that the binder's result publishes, the
+        // binder itself (IsResultPremise); neither, an argument's or an expected result's bound of a call. Its Condition is the pair
         // binders that are borrows in every case of the entry (SPEC 15.6.5, PairSlotCondition), None for every case. A bound's cases are
         // the union of its entries' (Add), so it exists in every case exactly when one entry has Condition None.
         internal List<(BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable,
@@ -2174,6 +2179,10 @@ public sealed partial class Binding
         internal const byte UpperSide = 1;
         internal const byte LowerSide = 2;
         internal const byte BothSides = UpperSide | LowerSide;
+
+        // Whether `bound` is a premise that the binder's result publishes (Binding.AddResultBounds).
+        internal bool IsResultPremise((BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable, byte Member, Koto? Clause, bool Equality, BorrowPattern Condition, byte Sides) bound)
+            => ReferenceEquals(bound.Clause, this.Binder);
 
         // The end `bound` gives an upper bound, its shorter end, where the entry carries that side; else none.
         internal static BoundOrigin? UpperBounded(in (BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable, byte Member, Koto? Clause, bool Equality, BorrowPattern Condition, byte Sides) bound)
@@ -2208,8 +2217,7 @@ public sealed partial class Binding
         internal List<(BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, BorrowPattern Condition)> WellFormed { get; } = new();
 
         // Whether an input premise `longer outlives shorter` is carried in exactly the cases `condition`, its flag aside (SettleSlotVariables
-        // resolves a value to itself and keeps the flag). Binding.BoundOrigins adds it once and no result bound for it, so RemoveResultBounds
-        // removes none for it.
+        // resolves a value to itself and keeps the flag). Binding.BoundOrigins adds it once and no result bound for it.
         internal bool CarriesInput(BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
             => this.WellFormed.Contains((longer, shorter, true, condition)) || this.WellFormed.Contains((longer, shorter, false, condition));
 

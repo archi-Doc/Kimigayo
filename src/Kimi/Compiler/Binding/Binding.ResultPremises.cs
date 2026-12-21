@@ -267,43 +267,21 @@ public sealed partial class Binding
     // SPEC 15.6.4 steps 1-4: a call's fresh Origins satisfy what its callee's result needs to be well formed, its layers' premises and its
     // Types' clauses, where a solution does, so a result over body-local borrows is bounded by every Origin it holds. Otherwise the call is
     // solved without them and the obligation at the selected call reports the relation; a premise never decides applicability (SPEC
-    // 15.6.1). With `select`, candidate applicability, the solve without them judges no bound either (SolveOriginInference). The callee is the inference's binder: a function, or an enum
-    // (a Case construction, SolveCallOrigins), which carries none.
+    // 15.6.1). With `select`, candidate applicability, the solve without them judges no bound either (SolveOriginInference). The run holds
+    // them since before its opening (AddResultBounds), which may have answered one between two of the call's variables (TakeCallBounds,
+    // SPEC 15.3.6), so no solve of the run collects them again; a binder that carries none, an enum's, has none.
     // Their clauses stay in OriginInference.StaticClauses (AddPremiseClause) without the bounds: a clause fixes its ends whether or not the
-    // premise bounds the solve (SPEC 15.3.6), and one added again closes the same.
-    // A call's result premises are read under its binding (R7-M354): `pairs` beside `frame`, the callee's result under the call's Type slots
-    // (a value call's, its Function Item's; a comparison's, its implementation's, under which its rows are read too, so each row has its
-    // bound); a call whose frame a slot leaves unformed passes none (the callee's own walk).
-    private bool SolveCallOriginInference(
-        OriginInference inference,
-        Span<BoundOrigin> origins,
-        Span<BoundOrigin> inputs,
-        Span<BoundOrigin> slotValues,
-        BoundType? declaringType,
-        in CallSubstitution pairs,
-        BoundType? frame,
-        bool select = false)
+    // premise bounds the solve (SPEC 15.3.6), and a variable they alone discovered stays without a bound, so open (SPEC 15.3.6).
+    private bool SolveCallOriginInference(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues, bool select = false)
     {
-        if (inference.Binder is not FunctionKoto function || !CarriesResultPremises(function))
-        {
-            return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
-        }
-
-        this.RemoveResultBounds(function, inference, declaringType, pairs, frame); // Left by an earlier pass or the opening's (AddResultBounds).
-        var count = inference.Bounds.Count;
-        var variables = inference.Variables.Count;
-        this.AddResultBounds(function, inference, declaringType, pairs, frame);
-        if (inference.Bounds.Count != count)
+        if (inference.Bounds.Exists(inference.IsResultPremise))
         {
             if (this.SolveOriginInference(inference, origins, inputs, slotValues))
             {
                 return true;
             }
 
-            this.RemoveResultBounds(function, inference, declaringType, pairs, frame);
-            // The result-only Origins they discovered; none where the opening's AddResultBounds discovered them first (SolveLate, the
-            // value call), which stay without a bound, so open (SPEC 15.3.6).
-            inference.Variables.RemoveRange(variables, inference.Variables.Count - variables);
+            inference.Bounds.RemoveAll(inference.IsResultPremise);
         }
 
         return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
@@ -312,8 +290,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 3, 8.15.2 (PLAN G1945; DECISIONS R7-M358): the result premises of `function` as bounds of a call's solve (BoundsCallSolve,
     // BoundOrigins), among the run's bounds that its opening reads (CollectCaseLimits): a call adds them before it opens, as its inputs'
     // premises and declared relations, so an Origin that a result premise limits only in some cases opens for its case limits and each case
-    // reads its own (R7-M256); its solve adds them again (SolveCallOriginInference). A whole-contract comparison's solve reads them in that
-    // comparison (OriginInference.Comparison), as its proofs do (OweResult).
+    // reads its own (R7-M256), and one between two of its variables is asked as a written clause is (TakeCallBounds). A run adds them once;
+    // a whole-contract comparison's solve reads them in that comparison (OriginInference.Comparison), as its proofs do (OweResult).
     private void AddResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
     {
         var type = HirTables.Symbol(function)!.Type!;
@@ -322,34 +300,13 @@ public sealed partial class Binding
             if (BoundsCallSolve(premise, frame))
             {
                 var bound = this.CallBound(premise, declaringType);
+                inference.Source = (0, inference.Binder, premise.Equality);
                 this.BoundOrigins(inference, bound, result: true, premise.Condition);
                 AddPremiseClause(inference, premise, bound);
             }
         }
-    }
 
-    // The bounds the result premises of `function` added to a call's inference, removed again. A premise equal to a declared relation,
-    // collected before it (CollectDeclaredRelations), added nothing (OriginInference.Add): that bound is the clause's and stays. Read as
-    // the solve read them (the same walk, BoundsCallSolve, CarriesInput, CallBound and flags), each by its ends and Condition: Add keeps
-    // bounds with the same ends apart by Condition, and widens one to a premise's cases.
-    private void RemoveResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
-    {
-        var type = HirTables.Symbol(function)!.Type!;
-        foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, null, WellFormedSubject.Bounds, CalleeDefinition(function), inference.Use, inference.Comparison))
-        {
-            var (longer, longerOwn, shorter, shorterOwn) = this.CallBound(premise, declaringType);
-            var ends = (longer, shorter, !longerOwn || inference.NamesSlotVariable(longer) || this.AtomNamesVariable(inference, longer), !shorterOwn || inference.NamesSlotVariable(shorter));
-            var index = BoundsCallSolve(premise, frame) && !inference.CarriesInput(longer, shorter, premise.Condition) ? inference.IndexOf(ends) : -1;
-            while (index >= 0 && inference.Bounds[index].Condition != premise.Condition)
-            {
-                index = inference.IndexOf(ends, index + 1);
-            }
-
-            if (index >= 0 && inference.Bounds[index].Clause is null)
-            {
-                inference.Bounds.RemoveAt(index);
-            }
-        }
+        inference.Source = default;
     }
 
     // SPEC 15.3.7: the selected call's obligations for its substituted result (FormResultPremises), where its callee's definition assumes
@@ -846,7 +803,7 @@ public sealed partial class Binding
             }
 
             _ = function is not null
-                ? this.SolveCallOriginInference(inference, origins, inputs, [], null, pairs, result, select: true) // The Function Item's binding.
+                ? this.SolveCallOriginInference(inference, origins, inputs, [], select: true)
                 : this.SolveOriginInference(inference, origins, inputs, [], select: true);
             if (function is not null)
             {
