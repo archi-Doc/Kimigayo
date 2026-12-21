@@ -157,7 +157,7 @@ public sealed partial class Binding
             }
 
             var supplied = false;
-            foreach (var item in new StoredOrigins(this, premise.Longer, ref at, default))
+            foreach (var item in new StoredOrigins(this, environment.Stated(premise.Longer), ref at, default))
             {
                 var meet = item.Origin is { Kind: OriginKind.Intersection } origin ? origin : null;
                 for (var i = 0; i < (meet?.Operands.Count ?? 1); i++)

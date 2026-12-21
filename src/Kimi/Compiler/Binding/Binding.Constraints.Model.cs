@@ -195,6 +195,8 @@ internal sealed class ConstraintEnvironment
     // written in several clauses. Allocated at the first Statement and kept across passes (warm Bind allocates nothing, BU-64).
     private List<(BoundConstraint Fact, Koto Owner, BoundConstraint Written)>? statements;
 
+    private Dictionary<BoundType, BoundType>? stated; // Stated's forms, allocated at the first one
+
     internal HashSet<BoundConstraint> Facts { get; } = new(ReferenceEqualityComparer.Instance);
 
     internal HashSet<BoundConstraint> DirectFacts { get; } = new(ReferenceEqualityComparer.Instance);
@@ -250,6 +252,14 @@ internal sealed class ConstraintEnvironment
     // Binding.AddHeadPremises: HeadScope's chain, JointHeadScope's overlap); null in every other environment; Reset clears it. No Version
     // change: no view-keyed table reads it (HeadMatch reads it on the head scope, refilled at its first read in a pass).
     internal IsKoto? HeadError { get; private set; }
+
+    // SPEC 8.2.3, 15.6.1 (PLAN G2863): the Type that a fact names (Binding.WhereType), `written`, as the declaration's contract states it
+    // (Binding.StatedType): what the declaration's premises and each use's proof of them read. The Type as written before the publication, whose
+    // premises are true but weaker (SPEC 15.2.3: the atom of the projection), and where nothing is resolved. Written by Binding.PublishStatedTypes
+    // alone, for the Types it changes; Reset clears it and keeps its capacity.
+    internal BoundType Stated(BoundType written) => this.stated is { } forms && forms.TryGetValue(written, out var form) ? form : written;
+
+    internal void State(BoundType written, BoundType form) => (this.stated ??= new())[written] = form;
 
     // The number of changes of this environment's state.
     internal int Version { get; private set; }
@@ -462,6 +472,7 @@ internal sealed class ConstraintEnvironment
         this.FailedPremises?.Clear();
         this.UnprovenInputs?.Clear();
         this.origins?.Clear();
+        this.stated?.Clear();
         this.HasAssociatedProjection = false;
         this.HasTypeIdentity = false;
     }

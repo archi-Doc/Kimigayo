@@ -225,7 +225,7 @@ public sealed partial class Binding
             {
                 if (this.nodes[i] is { } node && HirTables.TypeOf(node) is { } type && this.DeclarationTypeRoot(node) && FormationOwner(node) is null)
                 {
-                    this.AddTypeClauseObligations(type, node); // A formation root's rows were walked once, by PublishFormations.
+                    this.AddDeclaredTypeObligations(type, node); // A formation root's rows were walked once, by PublishFormations.
                 }
             }
         }
@@ -235,6 +235,17 @@ public sealed partial class Binding
         }
 
         this.JudgeDeclarationRows();
+    }
+
+    // SPEC 15.6.1, 8.2.3: the clauses of the declared Type at the root `node`: as written, whose applied projections state their own domains
+    // (CountsOutside), and as the declaration's contract states it (StatedType; PLAN G2863), whose rows are the same where nothing is resolved.
+    private void AddDeclaredTypeObligations(BoundType type, Koto node)
+    {
+        this.AddTypeClauseObligations(type, node);
+        if (type.NamesAssociatedProjection)
+        {
+            this.AddTypeClauseObligations(this.StatedType(type, this.ConstraintScope(node)), node);
+        }
     }
 
     // SPEC 15.3.2, 15.3.3, 15.3.5, 15.6.1, 8.5.4 (O-757 (A), O-819 (B); PLAN G2138; DECISIONS R7-M422): a struct's or enum's formation, the
@@ -262,7 +273,7 @@ public sealed partial class Binding
                 {
                     if (this.nodes[i] is { } node && HirTables.TypeOf(node) is { } type && FormationOwner(node) is not null && this.DeclarationTypeRoot(node))
                     {
-                        this.AddTypeClauseObligations(type, node);
+                        this.AddDeclaredTypeObligations(type, node);
                     }
                 }
             }

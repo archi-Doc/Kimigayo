@@ -26,6 +26,7 @@ public sealed partial class Binding
     // PremisesProveStatic's published fact per signature (SourceRef.Written) and BindDeclarations run: the signature's entry with
     // `static` marks it formed, each other entry is a declaration Origin its premises prove `static`.
     private readonly HashSet<(SourceRef Signature, BoundOrigin Origin)> staticPremises = new();
+    private readonly List<(BoundType Written, BoundType Form)> statedForms = new(); // PublishStatedTypes' scratch.
     private int originPremiseDepth;
 
     // The retained premise storage between requests (PLAN G74 U5): the environments, a premise session's included, their largest node
@@ -533,6 +534,57 @@ public sealed partial class Binding
     // Whether CollectOriginResolvers may read a declaration at `node`.
     private bool ResolvesAt(Koto node) => this.originDeclarations.ContainsKey(node) || this.initializerOrigins.ContainsKey(node);
 
+    // SPEC 8.2.3, 15.6.1, 15.3.7 (PLAN G2863): the Types that the facts of `scope` name (WhereType), each as the declaration's contract states it
+    // (StatedType), published once for what the declaration's premises and each use's proof read (ConstraintEnvironment.Stated): a clause keeps its
+    // projections as written while the premises are bound, but the Type it names is the Type each resolves to, as in a signature, whose header
+    // binds after them. Run where the scope's premises and the associated Types they read are complete: for the declarations before their formations
+    // (BindDeclarations), for a body's functions with their rank (BindBodyFunctionConstraints), for an override with the premises it inherits
+    // (PrepareVirtualOverridePremises). A request before it reads the Type as written, whose premise is true but weaker (SPEC 15.2.3), and
+    // so does one that a resolution here makes: no form is a premise of its own resolution or of another clause's, whatever their order (as rule
+    // W for a formation, AwaitsPublication), and a changed scope moves the Origin state, so no environment built before is read after.
+    private void PublishStatedTypes()
+    {
+        for (var i = 0; i < this.nodes.Count; i++)
+        {
+            if (this.nodes[i] is FunctionKoto or DeclarationContainerKoto or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto })
+            {
+                this.PublishStatedTypes(this.scopes[this.nodes[i]]);
+            }
+        }
+    }
+
+    private void PublishStatedTypes(BindingScope scope)
+    {
+        if (scope.Constraints is not { HasAssociatedProjection: true } environment)
+        {
+            return;
+        }
+
+        var site = this.OpenQuerySite(scope.Owner);
+        try
+        {
+            foreach (var fact in environment.Facts)
+            {
+                if (WhereType(fact) is { } written && this.StatedType(written, scope) is var form && !ReferenceEquals(form, written))
+                {
+                    this.statedForms.Add((written, form));
+                }
+            }
+
+            foreach (var (written, form) in this.statedForms)
+            {
+                environment.State(written, form);
+            }
+
+            this.originStateVersion += this.statedForms.Count == 0 ? 0 : 1;
+        }
+        finally
+        {
+            this.statedForms.Clear();
+            this.CloseQuerySite(site);
+        }
+    }
+
     // An Origin resolved at the environment's use: I5 resolves `==` substitutions before proof (CollectOriginResolvers' declarations). It
     // is a premise endpoint's first step (PremiseNode) and the whole reading of a row's stored end, which the row's producer read
     // (AddBodyRelations).
@@ -614,7 +666,7 @@ public sealed partial class Binding
             this.AddContractFacts(environment, constraints, from, types, OriginPremiseRule.Declaration);
             for (var i = 0; types is null && i < constraints.IdentityFacts.Count; i++)
             {
-                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.IdentityFacts[i].RequiredType!);
+                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.Stated(constraints.IdentityFacts[i].RequiredType!));
                 this.IdentityPremises(environment, subject, required, from, null);
                 this.IdentityPremises(environment, required, subject, from, null);
             }
@@ -662,7 +714,7 @@ public sealed partial class Binding
                 AddPremiseEdge(environment, owned, environment.Closure.Node(BoundOrigin.Static, out _), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
             }
 
-            if (bounds && this.Instantiated(contract.Type!, types) is { } reference)
+            if (bounds && this.Instantiated(constraints.Stated(contract.Type!), types) is { } reference)
             {
                 this.AddStoredPremises(environment, reference, owned, OriginPremiseRule.Associated);
             }
@@ -684,7 +736,7 @@ public sealed partial class Binding
 
         foreach (var fact in clauses.DirectFacts)
         {
-            if (WhereType(fact) is { } named && this.Instantiated(named, types) is { } type)
+            if (WhereType(fact) is { } named && this.Instantiated(clauses.Stated(named), types) is { } type)
             {
                 this.AddTypePremises(environment, type, rule);
             }

@@ -540,6 +540,14 @@ public sealed partial class Binding
 
         (this.bindingConstraintTypes, this.bindingLaterClauses, this.suppliedRank) = (false, false, rank);
         this.SupplyHeld();
+        for (var i = 0; i < this.laterHeaders.Count; i++)
+        {
+            if (this.laterHeaders[i].Declaration is FunctionKoto function && HeaderRank(this.laterHeaders[i]) == rank)
+            {
+                this.PublishStatedTypes(this.scopes[function]);
+            }
+        }
+
         this.FormDeferredLayers();
         this.VerifyEarlyObjectForms();
         this.VerifyEarlyProjections();

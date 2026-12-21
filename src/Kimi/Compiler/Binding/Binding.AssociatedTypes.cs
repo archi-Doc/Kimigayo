@@ -557,7 +557,7 @@ public sealed partial class Binding
     // Origin arguments that the caller applies. The written Type it publishes holds no rested projection (TyCtxt.Unrested; the owner's
     // O-690 (a)): a declaration keeps the projection as written, and each reader forms it again in its own query.
     private BoundType NormalizedProjection(BoundType projection, BindingScope scope, bool applyingOrigins)
-        => this.bindingConstraintTypes || applyingOrigins ? projection : this.types.Unrested(this.ContractType(projection, scope));
+        => this.bindingConstraintTypes || applyingOrigins ? projection : this.StatedType(projection, scope);
 
     // One associated search (SearchAssociated): the match, its declaring reference, a second distinct match (a use's search's,
     // SearchAssociatedUse), the match's conformance, the classes its premise rows were read in and the form a failed premise rests on.

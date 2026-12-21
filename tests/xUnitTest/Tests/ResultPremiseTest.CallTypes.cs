@@ -24,6 +24,13 @@ public partial class ResultPremiseTest
 
     private const string SourceItem = "contract Source\n    associate Item\n";
 
+    // PLAN G2863: Sq's Item is its Type argument, S2's its first, Sx's a Borrow of its Origin; Keep's one input holds the Type that a Constraint names.
+    private const string KeepPrelude = "contract Sr\n    associate Item\nstruct Ph<T>\n    public init() => ()\nstruct Sq<U>\n    Self is Sr\n    associate Item is U\nstruct S2<U, V>\n    Self is Sr\n    associate Item is U\nstruct Sx {b}\n    Self is Sr\n    associate Item is ref/i32 during b\ncontract Keep<X>\n    func size(self: ref/Self) -> i32\nstruct H<Y> {c}\n    Self is Keep<ref/Y during c>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n";
+
+    private const string NeedKeep = "func need<T, K>(k: ref/K, p: ref/i32 during z) -> ref/i32 during z\n    T is Sr\n    K is Keep<ref/(T.(Sr).Item) during z>\n    return p\n";
+
+    private const string NeedOne = "func one<T>(w: Ph<ref/T during z>, p: ref/i32 during z) -> ref/i32 during z => p\n";
+
     private const string PickItem = "func pick<T>(t: ref/T, y: uniq/(ref/i32 during z)) -> Option<ref/T.(Source).Item during z>\n    T is Source\n    return .None\n";
 
     private const string TakeAt = "func take(w: Option<ref/(ref/i32 during c) during z>, x: ref/i32 during c, y: uniq/(ref/i32 during z))\n    y@follow = x\n";
@@ -271,6 +278,59 @@ public partial class ResultPremiseTest
     {
         CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", string.Empty, StringComparison.Ordinal) + Main, Chain + call);
         CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("#", valid, StringComparison.Ordinal) + Main, string.Empty);
+    }
+
+    // SPEC 8.2.3, 15.6.1, 15.3.3, 15.3.7 (PLAN G2863): the Type that a Constraint names is a premise of its definition, and owed by each use, as the
+    // Type its projections denote: written `Sq<U>.(Sr).Item` or through a subject identical with `Sq<U>`, in a function, a struct, a named function of
+    // a body, a requirement and its implementation, by a conformance or by an identity. `#`: what gives the relation, absent in the invalid half,
+    // whose one record is at `invalid`; a row without it is valid alone. Fail first on 8e04482a7, but for `owed`, which fails on dev 155c7149c; dev
+    // refuses the valid programs of the rows `-slot`, `-local`, `-fixed` and `requirement*` too.
+    public static TheoryData<string, string, string, string> StatedTypeRows => new()
+    {
+        { "where", NeedItem + "func carry<U, K>(k: ref/K, p: ref/i32 during e) -> ref/i32 during e\n    K is Keep<ref/(Sq<U>.(Sr).Item) during e>\n    return need<Sq<U>>(Ph.init(), p)\n", string.Empty, string.Empty },
+        { "where-where", NeedKeep + "func carry<U, K>(k: ref/K, p: ref/i32 during e) -> ref/i32 during e\n    K is Keep<ref/(Sq<U>.(Sr).Item) during e>\n    return need<Sq<U>, K>(k, p)\n", string.Empty, string.Empty },
+        { "where-slot", NeedOne + "func carry<U, K>(k: ref/K, p: ref/i32 during e) -> ref/i32 during e\n    K is Keep<ref/(Sq<U>.(Sr).Item) during e>\n    return one<U>(Ph.init(), p)\n", string.Empty, string.Empty },
+        { "where-local", "func carry<U, K>(k: ref/K, p: ref/i32 during e) -> i32\n    K is Keep<ref/(Sq<U>.(Sr).Item) during e>\n    let w: Option<ref/U during e> = .None\n    return 0\n", string.Empty, string.Empty },
+        { "where-held", NeedItem + "func carry<U, K>(k: ref/K, p: ref/i32 during e) -> ref/i32 during e\n    K is Keep<ref/((Sq<U>.(Sr).Item) -> i32) during e>\n    return need<Sq<U>>(Ph.init(), p)\n", string.Empty, string.Empty },
+        { "identity", NeedItem + "func carry<U, X>(x: ref/X, p: ref/i32 during e) -> ref/i32 during e\n    X is Ph<ref/(Sq<U>.(Sr).Item) during e>\n    return need<Sq<U>>(Ph.init(), p)\n", string.Empty, string.Empty },
+        { "identity-slot", NeedOne + "func carry<U, X>(x: ref/X, p: ref/i32 during e) -> ref/i32 during e\n    X is Ph<ref/(Sq<U>.(Sr).Item) during e>\n    return one<U>(Ph.init(), p)\n", string.Empty, string.Empty },
+        { "struct", NeedItem + "struct C<U, K> {e}\n    K is Keep<ref/(Sq<U>.(Sr).Item) during e>\n    public func go(self: ref/Self, p: ref/i32 during e) -> ref/i32 during e => need<Sq<U>>(Ph.init(), p)\n", string.Empty, string.Empty },
+        { "struct-slot", NeedOne + "struct C<U, K> {e}\n    K is Keep<ref/(Sq<U>.(Sr).Item) during e>\n    public func go(self: ref/Self, p: ref/i32 during e) -> ref/i32 during e => one<U>(Ph.init(), p)\n", string.Empty, string.Empty },
+        { "nested-function", NeedItem + "func outer(p: ref/i32 during a) -> i32\n    func carry<U, K>(k: ref/K, p: ref/i32 during e) -> ref/i32 during e\n        K is Keep<ref/(Sq<U>.(Sr).Item) during e>\n        return need<Sq<U>>(Ph.init(), p)\n    return 0\n", string.Empty, string.Empty },
+        { "subject-named-alone", NeedItem + "func carry<U, V, K>(k: ref/K, p: ref/i32 during e) -> ref/i32 during e\n    K is Keep<ref/(S2<#>.(Sr).Item) during e>\n    return need<Sq<U>>(Ph.init(), p)\n", "U, V|V, U", "return need<Sq<U>>(Ph.init(), p)" },
+        { "subject-identity", NeedItem + "func carry<W, U, V, K>(k: ref/K, p: ref/i32 during e) -> ref/i32 during e\n    W is Sq<#>\n    K is Keep<ref/(W.(Sr).Item) during e>\n    return need<Sq<U>>(Ph.init(), p)\n", "U|V", "return need<Sq<U>>(Ph.init(), p)" },
+        { "where-fixed", "func owe<K>(k: ref/K, q: ref/i32 during c, p: ref/i32 during e) -> ref/i32 during e\n    K is Keep<ref/((Sx during c).(Sr).Item) during e>\n    return q\nfunc mid(q: ref/i32 during c, p: ref/i32 during e) -> ref/i32 during e\n#    return owe<H<ref/i32 during c> during e>(H<ref/i32 during c>.init()@ref, q, p)\n", "    origin c outlives e\n|", "return owe<H<ref/i32 during c> during e>(H<ref/i32 during c>.init()@ref, q, p)" },
+        { "identity-fixed", "func owe<W, K>(w: Ph<W>, k: ref/K, q: ref/i32 during c, p: ref/i32 during e) -> ref/i32 during e\n    W is Sx during c\n    K is Keep<ref/(W.(Sr).Item) during e>\n    return q\nfunc mid(q: ref/i32 during c, p: ref/i32 during e) -> ref/i32 during e\n#    return owe<Sx during c, H<ref/i32 during c> during e>(Ph.init(), H<ref/i32 during c>.init()@ref, q, p)\n", "    origin c outlives e\n|", "return owe<Sx during c, H<ref/i32 during c> during e>(Ph.init(), H<ref/i32 during c>.init()@ref, q, p)" },
+        { "requirement", "contract Rq\n    func run<U, K>(self: ref/Self, k: ref/K, p: ref/i32 during e) -> ref/i32 during e\n        K is Keep<ref/(Sq<U>.(Sr).Item) during e>\nstruct Im\n    Self is Rq\n    public func run<U, K>(self: ref/Self, k: ref/K, p: ref/i32 during e) -> ref/i32 during e\n        K is Keep<ref/U during e>\n        return p\n", string.Empty, string.Empty },
+        { "requirement-fixed", "contract Rq\n    func run<K>(self: ref/Self, k: ref/K, q: ref/i32 during c, p: ref/i32 during e) -> ref/i32 during e\n        K is Keep<ref/((Sx during c).(Sr).Item) during e>\nstruct Im\n    Self is Rq\n    public func run<K>(self: ref/Self, k: ref/K, q: ref/i32 during c, p: ref/i32 during e) -> ref/i32 during e\n        K is Keep<ref/((Sx during c).(Sr).Item) during e>\n        return q\nfunc mid<R>(r: ref/R, q: ref/i32 during c, p: ref/i32 during e) -> ref/i32 during e\n#    R is Rq\n    return r.run<H<ref/i32 during c> during e>(H<ref/i32 during c>.init()@ref, q, p)\n", "    origin c outlives e\n|", "return r.run<H<ref/i32 during c> during e>(H<ref/i32 during c>.init()@ref, q, p)" },
+        { "conformance-formed", "struct Cf {b, c}\n#    Self is Keep<ref/((Sx during b).(Sr).Item) during c>\n    public func size(self: ref/Self) -> i32 => 0\n", "    origin b outlives c\n|", "Self is Keep<ref/((Sx during b).(Sr).Item) during c>" },
+        { "owed", NeedKeep + "func carry<U>(k: Ph<U>, p: ref/i32 during e#) -> ref/i32 during e\n    let h: H<U> during e = H<U>.init()\n    return need<Sq<U>, H<U> during e>(h@ref, p)\n", ", w8: Option<ref/U during e>|", "return need<Sq<U>, H<U> during e>(h@ref, p)" },
+    };
+
+    [Theory]
+    [MemberData(nameof(StatedTypeRows))]
+    public void AConstraintsTypeIsReadAsItsProjectionsDenote(string form, string program, string halves, string invalid)
+    {
+        var bar = halves.IndexOf('|', StringComparison.Ordinal);
+        CompilationTestHelper.AssertRecordsAtLines(form, Grouped(program.Replace("#", bar < 0 ? string.Empty : halves[..bar], StringComparison.Ordinal)), string.Empty);
+        if (bar >= 0)
+        {
+            CompilationTestHelper.AssertRecordsAtLines(form + "-i", Grouped(program.Replace("#", halves[(bar + 1)..], StringComparison.Ordinal)), Chain + invalid);
+        }
+
+        // A member's body reads the functions beside its Type.
+        static string Grouped(string program) => "group P0\n    " + (KeepPrelude + program).TrimEnd('\n').Replace("\n", "\n    ", StringComparison.Ordinal) + "\n" + Main;
+    }
+
+    // SPEC 15.6.1, 15.3.7, 15.2.3 (PLAN G2863; review of 8e04482a7): the owned atom of an abstract Type in a held signature is owed in a whole-contract
+    // comparison (its code is the comparison's), and in the result Type of a call whose T an identity premise binds. Fail first on dev 155c7149c.
+    [Fact]
+    public void AHeldAtomIsOwedInAComparisonAndUnderAnIdentity()
+    {
+        CompilationTestHelper.AssertRecordsAtLines(
+            "comparison", "func layer<U>(anchor: ref/i32 during s, sink: (Option<ref/((U) -> i32) during s>) -> ()) -> i32\n    let g: (Option<ref/((U) -> i32)>) -> () = sink@move\n    return 0\n" + Main, nameof(DiagnosticCode.UnprovenOriginContract_Kd) + ": let g: (Option<ref/((U) -> i32)>) -> () = sink@move");
+        CompilationTestHelper.AssertRecordsAtLines(
+            "identity-result", KeepPrelude + "func need<T>(p: ref/i32 during z) -> (ref/i32 during z, Option<ref/(T.(Sr).Item) during z>)\n    T is Sr\n    return (p, .None)\nfunc carry<W, U>(k: Ph<W>, o: U, p: ref/i32 during e) -> ref/i32 during e\n    W is Sq<U>\n    return need<W>(p).0\n" + Main, Chain + "return need<W>(p).0");
     }
 
     // SPEC 15.6.1, 23.1.2 (PLAN G2863): a projection that the call binds to the caller's pair reports what the same Type reports as a slot's

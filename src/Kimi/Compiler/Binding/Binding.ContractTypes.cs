@@ -115,6 +115,13 @@ public sealed partial class Binding
     private BoundType ContractType(BoundType type, BindingScope scope, BoundType? self = null, bool normalize = true)
         => this.ContractTypeAnswer(type, scope, self, normalize).Image;
 
+    // SPEC 8.2.3 (PLAN G2863): the Type `type`, written in `scope`, as a declaration's contract states it: each projection in it resolved there, on
+    // a constructed subject or one identical with one, and none left in a rested form, whose reader forms it again in its own query (TyCtxt.Unrested).
+    // The one reading of a written Type: where it is bound (NormalizedProjection) or, for a clause, which keeps its projections as written while the
+    // premises it is resolved by are bound, once they are (PublishStatedTypes, FormDeferredLayers, AddDeclaredTypeObligations).
+    private BoundType StatedType(BoundType type, BindingScope scope)
+        => type.NamesAssociatedProjection ? this.types.Unrested(this.ContractType(type, scope)) : type;
+
     // ContractType's answer with its Completion (W4, ContractSolver's): Complete for its own image, else ContractTypeCore's; the
     // associated collection's batch is Provisional whatever it stored. The outer entry: a query of its own over the given inputs. A Type that is not its own image (the inner entry's test) has its scope's Contract
     // environment found once (ContractEnvironment) and begins a substitution frame for it where one is found (Environment) and for the

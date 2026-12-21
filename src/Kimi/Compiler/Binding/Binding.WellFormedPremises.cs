@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 // layer's Origin (a pair layer's slot in its binder's borrow cases: WellFormedLayer, StoredSlot), and each declared clause of its Types,
 // substituted with the Origins of its occurrence, in the order the walk meets them. A signature part is walked as the premise is formed:
 // never into a nested Function Type above a borrow layer (AddResultPremises), and below one into a held Function Type's closed signature
-// (StoredSignature), but inside a whole-contract comparison, which does not discharge that part yet (EnterStored); beside an Evidence
+// (StoredSignature), in a whole-contract comparison too (EnterStored; PLAN G1337); beside an Evidence
 // position's own Type, which is well formed, only where the fit replaced an Origin, below a raw Borrow's own layer, which its formation does
 // not state (EndsAtAnchor), or below a layer whose Origin the fit replaced at a contravariant position, which that Type does not bound
 // (NextPart). Each part takes the call's binding first, then the structure (PatternPart): a pair occurrence with a slot of its
