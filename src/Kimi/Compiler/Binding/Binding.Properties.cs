@@ -128,14 +128,17 @@ public sealed partial class Binding
         if (property.IsStored && property.Type is null && syntax.TypeKoto is null && syntax.InitializerKoto is { } initializer)
         {
             var saved = this.EnterBody(InitializerBody(property.Symbol));
+            BoundType? inferred;
             try
             {
-                property.Symbol.Type = this.StoredInitializerType(initializer, this.BindNode(initializer, scope));
+                inferred = this.BindNode(initializer, scope);
             }
             finally
             {
                 this.LeaveBody(saved);
             }
+
+            property.Symbol.Type = this.StoredInitializerType(initializer, inferred);
         }
 
         if (!SignaturesWaitForType(property))
@@ -145,14 +148,25 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.2 ("initializers never infer it"), 11.6 ("Storage binds every required Origin explicitly"), 15.4.2; the owner's O-1066 (B):
-    // an initializer is an executable body for its own inference regions, but no such local region leaves as an Origin of the stored Type.
-    // So a stored Type taken from its initializer names no local region (HasLocalRegion: a construction's or call's region, an evidence
-    // variable, a local's region, a pending atom; a Function part keeps its own). Otherwise MissingOriginBinding_Kd fails the initializer,
-    // the node that delivers the value (as a misfit does, BindVariableCore), so the Property has no Type and its uses read a failed
-    // declaration (rule W). Both publications of an inferred stored Type ask it: the header's, and the variable binding's wherever the
-    // header published none (BindVariableCore).
+    // an initializer is an executable body for its own inference regions, but no such local region leaves as a hidden Origin of the stored
+    // Type; only an Origin that is no local region of that body leaves. So the stored Type is the initializer's Type with each region of the
+    // initializer's body read as its published value (RegionValuesAt: a `let` region's value, a call's region fixed at its call), read
+    // after the body's exit (LeaveBody: its pending closes ran). Where it still names a local region (HasLocalRegion: a construction's or
+    // call's region with no value, an evidence variable, a local's region whose value is local or none, a pending atom; a Function part
+    // keeps its own), MissingOriginBinding_Kd fails the initializer, the node that delivers the value (as a misfit does, BindVariableCore),
+    // so the Property has no Type and its uses read a failed declaration (rule W). A `var` region publishes no value before its body (the
+    // layer unit) is bound (O-799 (P)), so it is read as itself here (an open issue). Both publications of an inferred stored Type ask it:
+    // the header's, and the variable binding's wherever the header published none (BindVariableCore).
     private BoundType? StoredInitializerType(Koto initializer, BoundType? type)
-        => type is not null && this.HasLocalRegion(type) ? this.Record(initializer, BindingFailure.MissingOrigin, []) : type;
+    {
+        if (type is null)
+        {
+            return null;
+        }
+
+        var stored = this.RegionValuesAt(type, initializer);
+        return this.HasLocalRegion(stored) ? this.Record(initializer, BindingFailure.MissingOrigin, []) : stored;
+    }
 
     // The header's accessor signatures (SignaturesWaitForType: where the Property's Type is published).
     private void BindAccessorSignatures(BoundProperty property)
