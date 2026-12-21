@@ -763,15 +763,15 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // both cases) is accepted, and -i keeps its record at `g(u@move)`; t's least-case sources meet is null, so t is floored and they do not
     // reach LowerWithoutCandidate's walk. n1-v, n1-i (the floor-once review's N1; labels rs-6g/impl/floor-once/n1/labels.md): an invariant
     // slot names v whole, whose least-case meet is t alone, unfloored over the up-set (l, a `let` with no candidate, and m where s is ref),
-    // and whose entries read x.s's lower bounds where s is ref: LowerWithoutCandidate walks v to t's `every`, l, not t's self value, and
-    // ends there with no limit, so -v is accepted and -i keeps its record at `g(u@move)` (w == X needs l). Before, ValueAt's limit at t
-    // (Unsupported_Kd at `var v`); with ValueAt's read alone, the walk's InternalInvariant.
+    // and whose entries read x.s's lower bounds where s is ref: v's value differs by case (l where s is owner, (l and m and x.s) where ref), so the
+    // invariant slot has no one Origin: R7-M251's located limit at `var v` (O-656 (A); the owner's O-1068 (A), G2601's strictness), on which
+    // -i's record at `g(u@move)` rests (DECISIONS Q13). Before G2601, LowerWithoutCandidate's walk ended at t's `every`, l, with no limit.
     [InlineData(Pub3K + "    origin v outlives e\n" + Pub3F, "")]
     [InlineData(Pub3K + Pub3F, "UnprovenOriginRelation_Kd@v)")]
     [InlineData(XsK + "    origin m outlives w\n" + XsArgF, "")]
     [InlineData(XsK + XsArgF, "UnprovenOriginRelation_Kd@u@move)")]
-    [InlineData(Nn + XsK + XsBoundF + "    return 0\n", "")]
-    [InlineData(Nn + XsK + XsBoundF + "    return g(u@move)\n", "UnprovenOriginRelation_Kd@u@move)")]
+    [InlineData(Nn + XsK + XsBoundF + "    return 0\n", "Unsupported_Kd@var v = t")]
+    [InlineData(Nn + XsK + XsBoundF + "    return g(u@move)\n", "Unsupported_Kd@var v = t")]
     // RS-7f c1b-3 commit 2 (PLAN G1957 C2; B's C4 rows, artifacts/units/g834/a2-anchor/read-b/review.md; labels g834/labels.md,
     // g834/read-b/review.md, g834/a2-anchor/design.md, before their cells): a variable whose only upper bounds are case limits opens for them,
     // fixed at its call with each bound under its case, so a case without one reads no candidate there (SPEC 8.15.2, 15.3.6, 15.4.4,
@@ -2089,12 +2089,22 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    origin b1 outlives b2\n    return runab1(p, q, func [] (z) => z)\n", "")]
     // The body whose call owns the solution decides, the innermost that roots one of its operands, not a body further out: t-jn2-i
     // (the call in a `let` Closure g, its y evidence a local of use) keeps the one record at its call, t-dd-i (a waiting Closure inside
-    // the waiting Closure) the record at the inner call, there twice: one relation reported twice, PLAN G2801, as dev reports it (PLAN
-    // G2514: the blind label, one record each; the records at `z` before).
+    // the waiting Closure) the one record at the inner call (PLAN G2514: the blind label, one record each; the records at `z` before).
     // t-jn2-i
     [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc use(q: ref/i32 during b2) -> i32\n    let v1: i32 = 1\n    let c1 = v1@ref\n    let c2 = q\n    let g = func [c1, c2] () -> ref/i32 during b2\n        return runab1(c1, c2, func [] (z) => z)\n    return g()@follow\n", "UnprovenOriginRelation_Kd@runab1(c1, c2, func ")]
     // t-dd-i
-    [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc runx(x: ref/i32 during b, y: ref/i32 during c, f: (ref/i32 during b, ref/i32 during c) -> ref/i32 during c) -> ref/i32 during c => f(x, y)\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    return runx(p, q, func [] (x, y) => runab1(x, y, func [] (z) => z))\n", "UnprovenOriginRelation_Kd@runab1(x, y, func []|UnprovenOriginRelation_Kd@runab1(x, y, func []")] // the second record: PLAN G2801
+    [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc runx(x: ref/i32 during b, y: ref/i32 during c, f: (ref/i32 during b, ref/i32 during c) -> ref/i32 during c) -> ref/i32 during c => f(x, y)\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    return runx(p, q, func [] (x, y) => runab1(x, y, func [] (z) => z))\n", "UnprovenOriginRelation_Kd@runab1(x, y, func []")]
+    // t3-i (t-dd-i one waiting runx level deeper: the outer call region read in turn through the inner one's value, one record)
+    [InlineData("func runab1(x: ref/i32 during a, y: ref/i32 during b, f: (ref/i32 during a) -> ref/i32 during b) -> ref/i32 during b => f(x)\nfunc runx(x: ref/i32 during b, y: ref/i32 during c, f: (ref/i32 during b, ref/i32 during c) -> ref/i32 during c) -> ref/i32 during c => f(x, y)\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2) -> ref/i32 during b2\n    return runx(p, q, func [] (x, y) => runx(x, y, func [] (x2, y2) => runab1(x2, y2, func [] (z) => z)))\n", "UnprovenOriginRelation_Kd@runab1(x2, y2, func ")]
+    // PLAN G2801 (SPEC 15.2.2, 15.6.5, 23.1.2): a meet holds each Origin once, as the premise graph has it. A waiting body's call value names
+    // an enclosing call's waited region beside its evidence, `(E and region)`, which reads as one Origin once that call fixes the region:
+    // one failed requirement, one record (t-dd-i; t3-i, where an operand's read value is a meet whose operands are read in turn; wst-i,
+    // whose z read a as `(b1 and a)`: two records before, at the same place; the blind label, one record each). Two distinct Origins in a
+    // meet keep one record each (choose2-i).
+    // wst-i
+    [InlineData("func runab1(x: ref/i32 during a, y: uniq/(ref/i32 during b), f: (ref/i32 during a) -> ref/i32 during b) -> i32\n    y@follow = f(x)\n    return 0\nfunc use(p: ref/i32 during b1, q: uniq/(ref/i32 during b2)) -> i32\n    return runab1(p, q, func [] (z) => z)\n", "UnprovenOriginRelation_Kd@z)")]
+    // choose2-i
+    [InlineData("func choose(x: ref/i32, y: ref/i32) -> ref/i32 => x\nfunc use(p: ref/i32 during b1, q: ref/i32 during b2, r: ref/i32 during b3) -> ref/i32 during b3\n    return choose(p, q)\n", "UnprovenOriginRelation_Kd@choose(p, q)|UnprovenOriginRelation_Kd@choose(p, q)")]
     public void AWaitedVariableKeepsItsOtherBounds(string body, string records)
     {
         var source = body + Main;

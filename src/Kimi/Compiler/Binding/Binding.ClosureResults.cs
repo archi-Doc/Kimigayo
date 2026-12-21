@@ -172,7 +172,7 @@ public sealed partial class Binding
     {
         for (; body != omitted.Body && body.Definition?.Declaration is FunctionKoto { IsAnonymous: true } literal; body = EvaluatingBody(body))
         {
-            var resolved = this.ResolveLocalResultOrigins(this.types.Reference(SemanticsKind.Ref, BoundType.Unit, bound), body);
+            var resolved = this.ResolveLocalResultOrigins(this.types.Reference(SemanticsKind.Ref, BoundType.Unit, bound), body, null);
             if (this.AdmissibleSources(literal, body, resolved.Origin!) is not { } sources)
             {
                 return null;
@@ -197,13 +197,13 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5, 15.8.2: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
-    // put above it, itself among them (SourcesValue), as the published position reads it. A source above a meet alone is none of its operands': the
-    // value's fit asks it (DECISIONS R7-M312).
+    // put above it (SourcesInCase), as the published position reads it, the anchor itself where they put none. A source above a meet alone is none
+    // of its operands': the value's fit asks it (DECISIONS R7-M312).
     private BoundOrigin AnchorSources(BoundOrigin origin, ExecutableBody body)
     {
         if (origin.Kind != OriginKind.Intersection)
         {
-            return origin.Kind == OriginKind.Anchor && FormedIn(origin, body) && this.SourcesValue(origin, BorrowPattern.All) is { } sources ? sources : origin;
+            return origin.Kind == OriginKind.Anchor && FormedIn(origin, body) && this.SourcesInCase(origin, BorrowPattern.All, body) is { } sources ? sources : origin;
         }
 
         var image = new AnchorSourcesImage(this, body);
@@ -218,8 +218,9 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.6.1, 23.1 (DECISIONS R4-M126 P8, OQ-F7-2 (a)): each returned value of the Closure's result context, its local
     // regions as its Type names them (FittedSource), fitted to the published result in the Closure's body, as an annotated result's
     // return is fitted; a failure is recorded at the returned value: the `return` statement, or an expression body. Every value's Type is
-    // formed before the first fit, whose rows bound the body's regions.
-    private void FitResultSources(FunctionKoto function, ExecutableBody body, BoundType published)
+    // formed before the first fit, whose rows bound the body's regions. `inferred` is the result as inferred, before publication: its inputs
+    // bring the arguments that each value's regions are read with (ArgumentOrigin).
+    private void FitResultSources(FunctionKoto function, ExecutableBody body, BoundType published, BoundType inferred)
     {
         if (!this.resultContexts.TryGetValue(function, out var context))
         {
@@ -234,7 +235,7 @@ public sealed partial class Binding
             {
                 if (context.Sources[i] is { CarriesAnyOrigin: true } source)
                 {
-                    actuals[i] = this.FittedSource(source, body);
+                    actuals[i] = this.FittedSource(source, body, inferred);
                 }
             }
 
@@ -257,10 +258,11 @@ public sealed partial class Binding
     // names is itself related to the published Origin, and the body's chains and meets ask there what they ask of an annotated result.
     // Only a concrete Closure's Origin argument is the meet of itself and its reading (ResolveLocalResultOrigins): it is published at its
     // signature's keys (a meet's value where a meet names the region, R7-M265, R7-M276), which need not outlive the region where an input
-    // alone names it; the region still outlives the published Origin where the argument has any other occurrence.
-    private BoundType FittedSource(BoundType source, ExecutableBody body)
+    // alone names it; the region still outlives the published Origin where the argument has any other occurrence. The regions are read with
+    // the arguments of `inferred`, the body's inferred result (ArgumentOrigin).
+    private BoundType FittedSource(BoundType source, ExecutableBody body, BoundType inferred)
     {
-        var read = this.ResolveLocalResultOrigins(source, body);
+        var read = this.ResolveLocalResultOrigins(source, body, inferred);
         var query = this.rewrittenParts.Begin(this.storageVersion);
         try
         {
