@@ -133,7 +133,7 @@ public sealed partial class Binding
         {
             tuple = this.SelectLayers(decomposition, element!, structural: true, scope, ref reach, out var layers);
             var item = new BoundPattern(HirTables.Iteration(source)!.Item, element!, BoundPatternKind.Tuple, 0, 0, decomposition.PositionStorage[0].End);
-            decomposition.PositionStorage.Add(item with { AccessMode = reach.Access, ImplicitFollows = layers, OwnedPart = reach.OwnedPart, SelectedType = tuple, Dependency = reach.Reach });
+            decomposition.PositionStorage.Add(item with { AccessMode = reach.Access, ImplicitFollows = layers, OwnedPart = reach.OwnedPart, SelectedType = tuple, Dependency = reach.Origin });
         }
 
         var result = this.BeginResult(source, scope, BoundType.Unit);
@@ -163,7 +163,7 @@ public sealed partial class Binding
                     ImplicitFollows = slotLayers,
                     OwnedPart = slotReach.OwnedPart,
                     SelectedType = selected,
-                    Dependency = slotReach.Reach,
+                    Dependency = slotReach.Origin,
                 });
             }
         }

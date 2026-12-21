@@ -567,6 +567,10 @@ public sealed partial class RecursiveContractTest
     [InlineData("vt.alias-flat", G563Tree + G563Src + "contract MA<A>: Tree\n    Self.(Tree).Child is MA<Src<A>.(HasItem).Item>\n", "")]
     [InlineData("vt.alias-flat-assoc", G563Src + "contract NS<A>\n    associate Inner is NS<Src<A>.(HasItem).Item>\n", "")]
     [InlineData("vt.alias-flat-second", G563Tree + G563Src + "contract MA<A>: Tree\n    Self.(Tree).Child is MB<Src<A>.(HasItem).Item>\ncontract MB<B>: Tree\n    Self.(Tree).Child is MA<B>\n", "")]
+    // O-639 (e) U6 c2 (labels from SPEC first, `artifacts\units\o639-e\twins\u6\LABELS.md`): a completed projection of a constructed
+    // Type is its binding too, so `Box<A>.(HasItem).Item` passes A flat (u6r-exp) and `Box<Box<A>>.(HasItem).Item`, Box<A>, expands (u6r-exp-n).
+    [InlineData("u6r-exp", "contract HasItem\n    associate Item\nstruct Box<A>\n    Self is HasItem\n    associate HasItem.Item is A\n    public init() => ()\ncontract K<A>\n    associate Inner is K<Box<A>.(HasItem).Item>\n", "")]
+    [InlineData("u6r-exp-n", "contract HasItem\n    associate Item\nstruct Box<A>\n    Self is HasItem\n    associate HasItem.Item is A\n    public init() => ()\ncontract K<A>\n    associate Inner is K<Box<Box<A>>.(HasItem).Item>\n", "InvalidConstraint_Kd: contract K<A>")]
     [InlineData("n.two", G563Tree + "contract P<A>: Tree\n    Self.(Tree).Child is Q<Option<A>>\ncontract Q<B>: Tree\n    Self.(Tree).Child is P<B>\n", "InvalidConstraint_Kd: contract P<A>: Tree <- Self.(Tree).Child is Q<Option<A>> | InvalidConstraint_Kd: contract Q<B>: Tree <- Self.(Tree).Child is P<B>")]
     [InlineData("n.parent", G563Tree + "contract Q2<B>: Tree\n    Self.(Tree).Child is P2<B>\ncontract P2<A>: Q2<Option<A>>\n", "InvalidConstraint_Kd: contract P2<A>: Q2<Option<A>> | InvalidConstraint_Kd: contract Q2<B>: Tree <- Self.(Tree).Child is P2<B>")]
     [InlineData("n.swap-grow", G563Tree + "contract SX<A, B>: Tree\n    Self.(Tree).Child is SX<B, Option<A>>\n", "InvalidConstraint_Kd: contract SX<A, B>: Tree <- Self.(Tree).Child is SX<B, Option<A>>")]

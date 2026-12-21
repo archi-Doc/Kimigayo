@@ -121,9 +121,11 @@ namespace Kimi.Compiler;
 // (Binding.OriginProof's OriginAtUse with the comparison): a Callable comparison's relation, in its walk and its conditions alike, is a
 // later use that constrains the slot, so it reads the region, an inference variable (the owner's O-363 (a)), unless the region equals its
 // value (LocalRegion.Equality), which it then reads in its ends and premises (EqualValue; PLAN G2255). It constrains
-// the region only where the region is named, so a read elsewhere still takes the value (O-375 Q1 (a)). A nested function's signature or
-// body reads the region, fixed there (SPEC 15.3.4, DECISIONS BU-28), as a fixed Origin equal to its value where the body carries it
-// (CarriedIn; SPEC 15.6.5's Closure sentence). Where a Closure's entries carry a `let` region whose value names a call region fixed at
+// the region only where the region is named, so a read elsewhere still takes the value (O-375 Q1 (a)). A body inside the declaring part
+// of the region's owner (a local's initializer) reads it as its value, as the owner's own body does: the rows it forms over the owner's
+// Origins are the declaration's bounds (SPEC 15.6.5's `let` sentence, 15.8.2; PLAN G2269; ReadsAsValue). Any other nested function's
+// signature or body reads the region, fixed there (SPEC 15.3.4, DECISIONS BU-28), as a fixed Origin equal to its value where the body
+// carries it (CarriedIn; SPEC 15.6.5's Closure sentence). Where a Closure's entries carry a `let` region whose value names a call region fixed at
 // its call, that value outlives, in the region's own body, the value the carrying body reads (the call region as its value): one judged
 // relation at the literal (RecordCarriedWithin; SPEC 15.6.5: "A region whose candidate a Closure body ... takes as its value outlives
 // that candidate in its own body"; PLAN G2167).
@@ -502,9 +504,11 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4 (PLAN G492-a (ii), revision 2): the Origin a region of a `let` local stands for where its own body reads it, its
-    // value, which its declaration fixes (the initializer's Origin at that slot, or the slot's solved annotation candidate): a body nested
-    // in that body, or a named function's signature, reads the region itself, fixed there (15.3.4; DECISIONS BU-28; equal to its value where
-    // the body carries it, which the oracle and ValueIn read, not this). A value holds no region of its own body with a value
+    // value, which its declaration fixes (the initializer's Origin at that slot, or the slot's solved annotation candidate), and so does a
+    // body inside the local's own initializer (ReadsAsValue; 15.6.5's `let` sentence: the rows it forms over the local's Origins are the
+    // declaration's bounds, 15.8.2, PLAN G2269): any other body nested in that body, or a named function's signature, reads the region
+    // itself, fixed there (15.3.4; DECISIONS BU-28; equal to its value where the body carries it, which the oracle and ValueIn read, not
+    // this). A value holds no region of its own body with a value
     // (PublishRegionValue reads each through once), so a read is one step per region and a meet's operands are read once each per read (at
     // `least`, and again at All where that read changes the Origin). A Callable
     // comparison's relation reads the region where that may lie inside its value (EqualValue; the owner's O-363 (a); the contract above).
@@ -890,10 +894,19 @@ public sealed partial class Binding
     // c1b-2's option (A), until RS-7f c2's per-case reading, PLAN G2760).
     private static bool CasedValue([NotNullWhen(true)] LocalRegion? region) => region is { Published.IsEmpty: false, Value: null };
 
-    // SPEC 15.4.4: whether `region`, a row, is a region of `body` that publishes its value, which ValueIn reads in its place. The one test of
-    // ReadValueIn.
-    private static bool OwnPublishedValue(LocalRegion? region, Koto? body)
-        => region is { Published.IsEmpty: false } && ReferenceEquals(region.Body, body);
+    // SPEC 15.4.4: whether `region`, the row of `origin`, publishes a value that `body` reads in its place (ReadsAsValue). The one test of
+    // ValueRow and ReadValueIn.
+    private static bool PublishedValueIn(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region, Koto? body)
+        => region is { Published.IsEmpty: false } && ReadsAsValue(origin, region, body);
+
+    // SPEC 15.6.5 ("in its own body it is read as that candidate, ... and in a nested body it is a fixed Origin equal to that candidate"),
+    // 15.8.2: whether `body` reads `region`, the row of `origin`, as the value its declaration fixes or waits to publish, not as the region:
+    // the region's own body, or a body inside the declaring part of the region's owner (DeclaringPart: a local's initializer), whose rows
+    // over the owner's Origins are the declaration's bounds, which formed the value (PLAN G2269). The one test of PublishedValueIn and
+    // WaitingValueImage. Replaced by the whole `let` sentence for every nested body (PLAN G2397's second form), where the declaring-part
+    // test goes; G2269's rows stop needing it once they are judged in the declaring body (SPEC 15.8.2's split; PLAN G2269's owner).
+    private static bool ReadsAsValue(BoundOrigin origin, LocalRegion region, Koto? body)
+        => ReferenceEquals(region.Body, body) || (body is not null && origin.Binder is { } owner && DeclaringPart(owner) is { } declared && IsWithin(body, declared));
 
     // SPEC 15.3.6, 15.4.4: whether `origin`, whose row is `region`, has a candidate for its value, which a request reads in each Semantics
     // case (RegionValue's pass): a region variable on the `var` path that publishes no value. Any other Origin's value is fixed: a published
@@ -1054,6 +1067,11 @@ public sealed partial class Binding
 
         return true;
     }
+
+    // SPEC 15.3.6: whether `row` has a form an own relation has: a borrow layer's own well-formedness or a one-way Origin condition that a declared Type
+    // publishes. Which local's own relation it is, its ends decide: a slot region's at a row of its Type (OwnRelation), an Origin an open initializer still
+    // infers at a row its declaration formed (RecordOmittedOwnBound).
+    private static bool OwnRelationForm(in BindingObligation row) => !row.Equality && (row.WellFormed || row.Clause is not null);
 
     // Whether the own body of `origin` reads it as its value in each Semantics case: a region fixed at its call, or a `let` one with a value per case.
     private bool ReadByCase(BoundOrigin origin, ExecutableBody body) => this.FixedAtCall(origin) || (CasedValue(this.Region(origin)) && !EnclosingAtom(origin, body));
@@ -1514,9 +1532,9 @@ public sealed partial class Binding
         {
             var region = this.Region(origin);
             var call = this.OwnCallRegion(origin, function);
-            if (OwnPublishedValue(region, function))
+            if (PublishedValueIn(origin, region, function))
             {
-                var published = this.PublishedValue(region!, request);
+                var published = this.PublishedValue(region, request);
                 var value = published is null ? (Read: origin, Cased: true) : this.ValueIn(published, function, request);
                 return (value.Read, call || value.Cased || CasedValue(region));
             }
@@ -3322,9 +3340,9 @@ public sealed partial class Binding
         public BoundOrigin Of(BoundOrigin atom) => binding.RegionValueIn(atom, body, least);
     }
 
-    // The row of `origin` where it is a region of `body` with a published value, which that body reads as the value; null otherwise.
+    // The row of `origin` where it has a published value that `body` reads as the value (PublishedValueIn); null otherwise.
     private LocalRegion? ValueRow(BoundOrigin origin, Koto? body)
-        => this.Region(origin) is { Published.IsEmpty: false } region && ReferenceEquals(region.Body, body) ? region : null;
+        => this.Region(origin) is var region && PublishedValueIn(origin, region, body) ? region : null;
 
     // SPEC 15.3.6, 15.4.4, 8.15.2 (Rule 3's equality over an up-set; RS-7a, RS-7d): a published row's value in the case `least` (All: in
     // every case), its receivers resolved and its defaults completed: the meet of its entries present there (PresentMeet, RegionValueIn's
@@ -3898,8 +3916,8 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("In the body that declares the local ... a bound that is that region is instead that candidate"): a bound as `body` reads
     // it, with each waiting region of `body` minted from a `Pending` one (PendingMember.Read), itself or a meet's operand, read as the value
     // it waits to publish: the regions that value names, read in turn as any bound is. So a slot bounded by a mint needs no answer of the
-    // mint's at the body's end. A nested body reads an enclosing body's mint as itself, a fixed Origin equal to its candidate (15.6.5), as
-    // it reads one with a published value (ValueRow's test).
+    // mint's at the body's end. Any other nested body reads an enclosing body's mint as itself, a fixed Origin equal to its candidate
+    // (15.6.5), as it reads one with a published value (ReadsAsValue, ValueRow's test).
     private BoundOrigin WaitingValue(BoundOrigin origin, Koto? body)
     {
         if (this.pendingCloses.Count == 0)
@@ -3914,7 +3932,7 @@ public sealed partial class Binding
     private readonly struct WaitingValueImage(Binding binding, Koto? body) : IOriginImage
     {
         public BoundOrigin Of(BoundOrigin atom)
-            => binding.pendingIndex.TryGetValue(atom, out var at) && binding.pendingCloses[at].Read is { } read && ReferenceEquals(binding.Region(atom)!.Body, body) ? read : atom;
+            => binding.pendingIndex.TryGetValue(atom, out var at) && binding.pendingCloses[at].Read is { } read && ReadsAsValue(atom, binding.Region(atom)!, body) ? read : atom;
     }
 
     // F1 (SPEC 15.3.6, 15.4.4; O-799 (P), M's G2188 ruling 17): whether a value formed from `atom`, an atom of a bound its set has visited
@@ -4712,9 +4730,42 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("an own relation of the local"): whether `row`, an Origin relation of a body, is one: of the well-formedness of the local's Type or of a
-    // one-way condition that a declared Type in it publishes, an end of it holding a slot region of that local (OwnEnd).
+    // one-way condition that a declared Type in it publishes (OwnRelationForm), an end of it holding a slot region of that local (OwnEnd).
     private bool OwnRelation(in BindingObligation row)
-        => !row.Equality && (row.WellFormed || row.Clause is not null) && (this.OwnEnd(row.Longer!, row.Use) || this.OwnEnd(row.Shorter!, row.Use));
+        => OwnRelationForm(row) && (this.OwnEnd(row.Longer!, row.Use) || this.OwnEnd(row.Shorter!, row.Use));
+
+    // SPEC 15.3.6, 15.4.4 under the owner's O-1041 (B) (PLAN G2799): `row`, a relation of an own relation's form that `local`'s declaration formed, read
+    // at its initializer's close (ResolveInitializerOrigins), is an own relation of the local where an end, read as the row reads it (SuppliedAtUse: a
+    // written Type's pending atom as its Type's declaration completed it), is an Origin that initializer infers (InitializerInfers) in the body forming
+    // the row: a Type written in a local's initializer is the local's. It is recorded on such an Origin alone, own and never met: an upper bound of the
+    // shorter end (Parents), a lower one of the longer end (RecordTarget, the one write of a lower bound). The close makes an Origin with such an upper
+    // bound a region of the local and hands it its bounds (HandOmittedBounds), where the declaration's solver joins them (TakenBounds). No other end's
+    // entry changes: the row is no own relation of another local's region, which RecordLocalRegionBound recorded as it reads it.
+    // Staged removal (plan-r9 §9.1b): the unit that makes every Origin an initializer infers a region of its local removes this writer and the close's
+    // own clause; the own relations are then OwnRelation's, of the local's slot regions.
+    private void RecordOmittedOwnBound(in BindingObligation row, VariableKoto local)
+    {
+        var (longer, shorter) = (this.SuppliedAtUse(row.Longer!, row), this.SuppliedAtUse(row.Shorter!, row));
+        if (ReferenceEquals(longer, shorter))
+        {
+            return;
+        }
+
+        var condition = this.InBody(row.Condition, row.Use, row.Body);
+        if (shorter.Body == row.Body && this.InitializerInfers(shorter, row.Use, local))
+        {
+            this.RecordBound(longer, shorter, row.Use, condition, row.Body, true);
+        }
+
+        for (var i = 0; i < (longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1); i++)
+        {
+            var operand = longer.Kind == OriginKind.Intersection ? longer.Operands[i] : longer;
+            if (operand.Body == row.Body && this.InitializerInfers(operand, row.Use, local))
+            {
+                this.RecordTarget(longer, this.WrittenRegion(operand), new(shorter, condition) { Own = true });
+            }
+        }
+    }
 
     // Whether `end`, as a row at `use` names it, holds a slot region of the local whose Type `use` is or lies in, one that no equality fixes.
     private bool OwnEnd(BoundOrigin end, Koto use)
@@ -4821,10 +4872,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.5: an inner node of a chain (InnerNodeIn) at the longer end of a bound recorded in `body` has its shorter end as a
-    // lower bound (LocalRegion.Targets), a fixed Origin included, which no region row bounds, under the bound's Condition (R1's merge), only
+    // lower bound (RecordTarget), a fixed Origin included, which no region row bounds, under the bound's Condition (R1's merge), only
     // where `body` may bound it (BoundableIn, as the upper end): a relation of a nested body over an enclosing region, fixed there, is
-    // judged, never a bound. A meet at the longer end is recorded on each such operand (MeetTargets: `(a and b) outlives c` exactly when each
-    // operand does). Each new entry moves the graph's version, as a region's value reads every one the walk reaches (ChainsOf).
+    // judged, never a bound; each such operand of a meet at the longer end.
     // SPEC 15.4.4, 15.6.5 (PLAN G2255): where the longer end has a published value, the bound is recorded on that value too, as every walk
     // reads the value in the region's place (ReadTarget): on each published entry, raw, at the bound's Condition joined with the entry's.
     // The region keeps the bound as well, since a comparison's row names a region published as an inclusion after its publication (O-363
@@ -4845,14 +4895,12 @@ public sealed partial class Binding
             }
 
             var region = this.WrittenRegion(longer);
-            var waits = region.FixedBy == RegionFixing.Pending; // O-799 (P), above
-            if (waits && this.WaitingValue(longer, region.Body) is var value && !ReferenceEquals(value, longer))
+            if (region.FixedBy == RegionFixing.Pending && this.WaitingValue(longer, region.Body) is var value && !ReferenceEquals(value, longer))
             {
                 this.RecordRegionTarget(value, target, condition, body, own); // one minted from a waiting region is read as its value
             }
-            else if (MergeEntry(region, waits ? region.Waited ??= new() : meet ? region.MeetTargets ??= new() : region.Targets, new RegionEntry(target, condition) { Own = own }) && !waits)
+            else if (this.RecordTarget(source, region, new(target, condition) { Own = own }))
             {
-                this.regionVersion++;
                 foreach (var entry in region.Published)
                 {
                     if (!ReferenceEquals(entry.Origin, target))
@@ -4862,6 +4910,22 @@ public sealed partial class Binding
                 }
             }
         }
+    }
+
+    // SPEC 15.3.6, 15.6.5: `entry`, a lower bound of `region`, an inner node at `source`, a relation's longer end: one of its Targets, or of its
+    // MeetTargets where `source` is a meet of which it is an operand (`(a and b) outlives c` exactly when each operand does), or of its Waited where
+    // it is `Pending` (O-799 (P), RecordBound). Whether the graph took a new entry, which moves its version, as a region's value reads every one the
+    // walk reaches (ChainsOf). The one write of a region's lower bound (RecordRegionTarget, RecordOmittedOwnBound).
+    private bool RecordTarget(BoundOrigin source, LocalRegion region, RegionEntry entry)
+    {
+        var waits = region.FixedBy == RegionFixing.Pending;
+        if (!MergeEntry(region, waits ? region.Waited ??= new() : source.Kind == OriginKind.Intersection ? region.MeetTargets ??= new() : region.Targets, entry) || waits)
+        {
+            return false;
+        }
+
+        this.regionVersion++;
+        return true;
     }
 
     // J2 (SPEC 15.3.6, 15.2.2; the owner's O-358 (a), O-362 (a); PLAN G936): the record of a region the selected call's late solve

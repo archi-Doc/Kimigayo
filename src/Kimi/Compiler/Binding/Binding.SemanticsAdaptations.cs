@@ -171,8 +171,7 @@ public sealed partial class Binding
         }
 
         // Value borrows and addresses wrap the written slot; object targets select its View Target; a Borrow takes BorrowOrigin's Origin.
-        var lent = exclusive || IsExclusive(semantics);
-        return this.Form(semantics, target, IsBorrow(semantics) ? this.LentOrigin(this.BorrowRegion(new(value, lent), this.BorrowOrigin(value, source, semantics)), lent) : null);
+        return this.Form(semantics, target, IsBorrow(semantics) ? this.LentOrigin(this.BorrowOrigin(value, source, semantics), exclusive || IsExclusive(semantics)) : null);
     }
 
     private static BoundType? FamilyCase(BoundType family, SemanticsKind mode)
