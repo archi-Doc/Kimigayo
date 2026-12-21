@@ -233,7 +233,7 @@ public sealed partial class Binding
     private int InternAtom(OriginRowSet slice, BoundOrigin atom, Koto site, byte unit)
     {
         atom = this.CompletedOrigin(atom); // R7-O2 O2-F: a deferred slot's atom Final proved enters the view as its completion.
-        atom = this.DistinctOperands(atom, slice.Body);
+        atom = this.DistinctOperands(atom, slice);
         IOriginRowSetBuilder builder = slice;
         if (!builder.Index.TryGetValue(atom, out var index))
         {
@@ -258,38 +258,62 @@ public sealed partial class Binding
         return index;
     }
 
-    // SPEC 15.2.2, 15.6.5 (PLAN G2801): a meet as the premise graph has it, each operand read as EqualRaw reads it (an enclosing body's
-    // region with one value in every case is that value, in turn) and the meet formed again, so two operands that are one node of the
-    // graph are one operand and MeetNode's rule forms one edge, one judgment and one record for them: a waiting body's call value that
-    // names an enclosing call's waited region beside its evidence, `(E and region)`, once that call has fixed the region. Any other atom
-    // is interned as written, so its record names the Origin as the body wrote it.
-    private BoundOrigin DistinctOperands(BoundOrigin atom, ExecutableBody body)
+    // SPEC 15.2.2, 15.6.5 (PLAN G2801): a meet as the premise graph has it, each operand read as OriginPremiseClosure.Node reads it
+    // (DistinctRead) and the meet formed again, so two operands that are one node of the graph are one operand and MeetNode's rule forms
+    // one edge, one judgment and one record for them: a waiting body's call value that names an enclosing call's waited region beside its
+    // evidence, `(E and region)`, once that call has fixed the region, at any depth of waiting bodies. Any other atom is interned as written,
+    // so its record names the Origin as the body wrote it. Each meet is read once per slice (Distinct, as Node's index reads each node once),
+    // so a dag of values is read in linear time and a warm read is one lookup; a meet whose operands all read as they are is itself, with no
+    // Meet.
+    private BoundOrigin DistinctOperands(BoundOrigin atom, OriginRowSet slice)
     {
         if (atom.Kind != OriginKind.Intersection)
         {
             return atom;
         }
 
-        // A meet no operand of which EqualRaw reads otherwise is formed already: no Meet, no allocation (a warm read allocates nothing).
+        IOriginRowSetBuilder builder = slice;
+        if (builder.Distinct.TryGetValue(atom, out var known))
+        {
+            return known;
+        }
+
         var operands = atom.Operands;
         var first = 0;
-        while (first < operands.Count && ReferenceEquals(this.EqualRaw(operands[first], body), operands[first]))
+        var meet = atom;
+        while (first < operands.Count && ReferenceEquals(meet = this.DistinctRead(operands[first], slice), operands[first]))
         {
             first++;
         }
 
         if (first == operands.Count)
         {
-            return atom;
+            meet = atom;
         }
-
-        var meet = this.EqualRaw(operands[first], body);
-        for (var i = 0; i < operands.Count; i++)
+        else
         {
-            meet = i == first ? meet : this.Meet(meet, this.EqualRaw(operands[i], body));
+            for (var i = first + 1; i < operands.Count; i++)
+            {
+                meet = this.Meet(meet, this.DistinctRead(operands[i], slice));
+            }
+
+            for (var i = 0; i < first; i++)
+            {
+                meet = this.Meet(meet, operands[i]);
+            }
         }
 
+        builder.Distinct.Add(atom, meet);
         return meet;
+    }
+
+    // SPEC 15.6.5 (PLAN G2801): an operand as the premise graph names it, EqualRaw's read, where that read is a meet with its operands read
+    // in turn (OriginPremiseClosure.Node interns each operand of a meet it reads through Node again). It ends: each EqualRaw step leaves a
+    // body outward and none returns to a region it left (EqualRaw's contract).
+    private BoundOrigin DistinctRead(BoundOrigin operand, OriginRowSet slice)
+    {
+        var read = this.EqualRaw(operand, slice.Body);
+        return ReferenceEquals(read, operand) ? operand : this.DistinctOperands(read, slice);
     }
 
     // SPEC 15.6.5 and 2a0-D §3's precedence (E4, E5): an atom's class in body B, the first row matching; null when none does (a broken
