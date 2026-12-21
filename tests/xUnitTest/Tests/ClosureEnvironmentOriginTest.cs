@@ -138,6 +138,16 @@ public class ClosureEnvironmentOriginTest
     // PLAN G1369's rows: a `let` local whose clause equates its set's slot with f's input (the Cursor: LocalOriginClauseTest.CursorType).
     private const string CursorLocal = LocalOriginClauseTest.CursorType + "func f(p: ref/i32) -> ref/i32 during p\n    let c: Cursor{k} = Cursor.init(p)\n        origin k.at == p\n";
 
+    // PLAN G2514's chain rows (fix-eq): mid's `let h = r`, carried by g, whose `let h2 = h` a body nested in g names; with mid's clause
+    // `q outlives r` (MidChain) or without it (MidChainNoClause), each closed by MidChainEnd.
+    private const string MidChain = "func mid(q: ref/i32, r: ref/i32) -> ref/i32 during r\n    origin q outlives r\n" + MidBody;
+
+    private const string MidChainNoClause = "func mid(q: ref/i32, r: ref/i32) -> ref/i32 during r\n" + MidBody;
+
+    private const string MidBody = "    let h: ref/i32 = r\n    let g = func [h, q] () -> ref/i32 during r\n        let h2 = h\n";
+
+    private const string MidChainEnd = "        return g2(q)\n    return g()\npublic func main() => ()\n";
+
     // PLAN G230-H's G1369 twins: a nested header naming c's slot before f's statements, beside the comparison of a Closure naming it.
     private const string HeaderLift = "    func lift(v: ref/i32 during k.at) -> i32 => 0\n    let h = func [] (v: ref/i32 during k.at) -> i32 => 0\n" +
         "    let g: (ref/i32 during q) -> i32 = h@move\n    return lift(c.item)\npublic func main() => ()\n";
@@ -936,6 +946,13 @@ public class ClosureEnvironmentOriginTest
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func g() -> i32\n        func h(v: ref/i32 during r) -> ref/i32 during r => v\n        return 0\n    return g()\npublic func main() => ()\n")] // nest2_ok
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    let c = func [] () -> i32\n        func h(v: ref/i32 during r) -> ref/i32 during p => v\n        return 0\n    return c()\npublic func main() => ()\n")] // clo_lift: PLAN G2514, V by the blind label
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    let c = func [] () -> i32\n        func h(v: ref/i32 during r) -> ref/i32 during r => v\n        return 0\n    return c()\npublic func main() => ()\n")] // clo_ok
+    // SPEC 15.6.5 (PLAN G2514; artifacts/units/g2514/d41/land5/fix-eq): an enclosing `let` whose value is another enclosing `let` region is
+    // read in turn: in g2, h2 is a fixed Origin equal to h and h one equal to r, so mid's `q outlives r` gives g2's `q outlives h2`, in a
+    // Closure carrying h2 (e2-cap-v, refused on the chain before EqualRaw read the chain to its end) and in a named function (e2-fn-v,
+    // refused before), and Unknown without mid's clause (e2-cap-i).
+    [InlineData(MidChain + "        let g2 = func [h2] (x: ref/i32 during q) -> ref/i32 during h2 => x\n" + MidChainEnd)] // e2-cap-v
+    [InlineData(MidChain + "        func g2(x: ref/i32 during q) -> ref/i32 during h2 => x\n" + MidChainEnd)] // e2-fn-v
+    [InlineData(MidChainNoClause + "        let g2 = func [h2] (x: ref/i32 during q) -> ref/i32 during h2 => x\n" + MidChainEnd, "UnprovenOriginRelation_Kd x\n")] // e2-cap-i
     [InlineData("func f(p: ref/i32) -> ref/i32 during p\n    let r: ref/i32 = p\n    func lift(v: ref/i32 during r) -> ref/i32 during p => v\n    return lift(r)\npublic func main() => ()\n")] // ann_lift: PLAN G2514, V by the blind label
     [InlineData("func f(p: ref/i32) -> ref/i32 during p\n    let r: ref/i32 = p\n    func pass(v: ref/i32 during r) -> ref/i32 during r => v\n    let w = pass(r)\n    return p\npublic func main() => ()\n")] // ann_ok
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    struct S\n        public func get(self: ref/Self, x: ref/i32 during r) -> i32 => x@follow\n    return 0\npublic func main() => ()\n", "MisplacedSyntax_Kd struct S\n")] // mt_member
