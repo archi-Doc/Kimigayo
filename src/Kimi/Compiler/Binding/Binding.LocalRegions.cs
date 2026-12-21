@@ -1166,7 +1166,7 @@ public sealed partial class Binding
 
     private readonly struct SourcesImage(Binding binding, BorrowPattern borrows, ExecutableBody body) : IOriginImage
     {
-        public BoundOrigin? Of(BoundOrigin atom) => RegionIn(atom, body) ? binding.SourcesInCase(atom, borrows, body) ?? atom : atom;
+        public BoundOrigin? Of(BoundOrigin atom) => RegionIn(atom, body) || RawFormedIn(atom, body) ? binding.SourcesInCase(atom, borrows, body) ?? atom : atom;
     }
 
     // PositionValue's ValueIn of a part: a region part's value (ValueAt over `cases`; case-free where that is null: its floor at no borrow,
@@ -1355,7 +1355,8 @@ public sealed partial class Binding
 
     // SPEC 15.8.2: whether every source above `region` (SourcesAbove) outlives `value`, its value in the case whose borrows are `borrows`, each in
     // the cases where it stands: an invariant position is a covariant one too, and a candidate may leave out a bound that a source comes through
-    // (15.3.6's exclusion). A region without a candidate that `value` names is read by its sources.
+    // (15.3.6's exclusion). A region without a candidate that `value` names, or a raw anchor the body formed (a source that gives no bound), is read by
+    // its sources, as the published position reads it (ClosureResults' AnchorSources): a candidate that is a raw anchor publishes what stands above it.
     private bool SourcesOutlive(BoundOrigin region, BorrowPattern borrows, BoundOrigin value, ExecutableBody body)
     {
         var (entries, start) = (this.valueAtoms, this.valueAtoms.Count);
