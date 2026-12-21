@@ -145,7 +145,7 @@ public sealed partial class Binding
         if (proven)
         {
             this.readsUnboundedRegion = held;
-            return rests is null ? ConstraintProof.Proven : this.ReadVerdict(ConstraintProof.Error, new PremiseFailure(rests, null), null);
+            return rests is null ? ConstraintProof.Proven : this.ReadVerdict(ConstraintProof.Error, this.ConstraintScope(rests).FailedCause(rests), null);
         }
 
         if (this.readsUnboundedRegion)

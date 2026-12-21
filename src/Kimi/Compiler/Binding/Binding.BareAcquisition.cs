@@ -125,7 +125,7 @@ public sealed partial class Binding
         limit = ReborrowLimit.None;
         if (StoresConcreteExclusive(stored))
         {
-            return this.Shortened(node, stored, stored.Origin!, reach ?? this.ReachOf(node, cases));
+            return this.Shortened(stored, stored.Origin!, reach ?? this.ReachOf(node, cases));
         }
 
         if (!TryAdaptationSelector(stored, out var whole))
@@ -140,7 +140,7 @@ public sealed partial class Binding
         }
 
         var result = (reborrow & mask & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0 && this.OuterOrigin(stored) is { } slot
-            ? this.Shortened(node, stored, slot, reach ?? this.ReachOf(node, cases)) : null;
+            ? this.Shortened(stored, slot, reach ?? this.ReachOf(node, cases)) : null;
         if ((reborrow & mask & SemanticsMask.Owner) == 0 || !AppliesToTarget(stored))
         {
             return result;
@@ -194,9 +194,8 @@ public sealed partial class Binding
     // A Reborrowed layer's Origin met with `reach`, as each case's Reborrow of its concrete reference is. A pair slot exists only in the
     // borrow cases (PairSlotCondition), and a case that Copies keeps the met slot, which no verdict of it needs longer (SPEC 8.15.2). The
     // stored Type itself when `reach` shortens nothing (the original `s/T` states its `o` implicitly, OuterOrigin).
-    private BoundType Shortened(Koto node, BoundType stored, BoundOrigin layer, BoundOrigin reach)
-        => this.BorrowRegion(new(node, true), new PlaceReach(this.Meet(layer, reach), ReachRow.Borrowed)) is var named && ReferenceEquals(named, layer)
-            ? stored : this.WithOrigins(stored, this.LentOrigin(named, exclusive: true), (BoundOrigin[])stored.OriginArguments);
+    private BoundType Shortened(BoundType stored, BoundOrigin layer, BoundOrigin reach)
+        => this.Meet(layer, reach) is var met && ReferenceEquals(met, layer) ? stored : this.WithOrigins(stored, this.LentOrigin(met, exclusive: true), (BoundOrigin[])stored.OriginArguments);
 
     // SPEC 3.5.1, 10.2: whether the bare acquisition of a node storing `stored` may Reborrow it: a Place storing an exclusive reference at a
     // position without a fixed expected Type.

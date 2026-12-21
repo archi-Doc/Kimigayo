@@ -149,8 +149,8 @@ internal sealed class ImplTable
         /// <summary>The table states it, and the requirement runs the library group's function (SPEC 22.1's witness table).</summary>
         Library,
 
-        /// <summary>A Tuple's or safe `ref` layer's comparison (SPEC 13.4.1): it holds by its parts, and the requirement runs the built-in
-        /// target.</summary>
+        /// <summary>A Tuple's or safe reference layer's (`ref`, `uniq`) comparison (SPEC 13.4.1): it holds by its parts, and the requirement
+        /// runs the built-in target.</summary>
         Composed,
 
         /// <summary>A <c>Wrapping&lt;T&gt;</c>'s arithmetic over a Type parameter or projection T (SPEC 13.3.3): it holds by its head, since
@@ -190,7 +190,7 @@ internal sealed class ImplTable
     // Contract. Arithmetic: each numeric Type to each arithmetic Contract it supports (TyCtxt.HasBuiltinArithmetic), whose bound
     // reference is `C<Self>` (no Left row); a `Wrapping<T>`'s six over a Type parameter or projection T, by its head (`T is
     // PrimitiveInteger` is its formation, SPEC 3.1.1; T's own five are PrimitiveInteger's refinement parents, SPEC 8.7.4). Comparison: by the one composition rule
-    // (Binding.ComparisonKindOf), the operator table's Types and the composed Tuple and safe `ref` layer, Absent under Comparable where
+    // (Binding.ComparisonKindOf), the operator table's Types and the composed Tuple and safe reference layer, Absent under Comparable where
     // only Equatable runs. Library: the witness table (Binding.WitnessGroup). The rows are disjoint. A new built-in conformance adds a row
     // here, never an arm at a reader.
     internal static BuiltinRow Builtin(BoundType? self, BindingSymbol? contract)

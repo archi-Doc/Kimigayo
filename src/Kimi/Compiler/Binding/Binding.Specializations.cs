@@ -183,11 +183,12 @@ public sealed partial class Binding
         }
     }
 
-    private void PrepareSpecializations()
+    // The specializations of the ranks lowest to highest (InRanks).
+    private void PrepareSpecializations(int lowest, int highest)
     {
         foreach (var node in this.nodes)
         {
-            if (node is not FunctionKoto { IsSpecialization: true } function || HirTables.Symbol(function) is not { } symbol)
+            if (node is not FunctionKoto { IsSpecialization: true } function || HirTables.Symbol(function) is not { } symbol || !InRanks(symbol, lowest, highest))
             {
                 continue;
             }

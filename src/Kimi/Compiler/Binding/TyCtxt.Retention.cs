@@ -84,9 +84,10 @@
 // Files: this one (the contract and its records RetentionKind, RetentionUntie, StorageRetention, OutputRetention, CallRetention); TyCtxt.Retention.Calls.cs
 // (TyCtxt.Retains, RetainsErasedDestruction and their memo, the callables handed to a body); Binding.Retention.cs with .Atoms.cs,
 // .Storage.cs, .Sources.cs, .Rows.cs and .Transfers.cs (the computation).
-// Must not: read the call's solved Origins or its arguments, judge an Origin relation, cover unknown callees or the operands an intrinsic
-// takes beyond its library declaration (A5's; an intrinsic's declaration is a callee like any other, A3 E14), or expose its premise walk as
-// a view of its own (A3 9, item 9).
+// Must not: read the call's arguments, or of its solved Origins more than which of the callee's own are finite in the calling body
+// (Binding.SolvedOrigins: in the key, and only once they are solved; what is not known bars no row), judge an Origin relation but
+// 15.6.5's Refuted one (Binding.BarFinite), cover unknown callees or the operands an intrinsic takes beyond its library declaration (A5's;
+// an intrinsic's declaration is a callee like any other, A3 E14), or expose its premise walk as a view of its own (A3 9, item 9).
 
 using Kimi.Compiler.Parsing;
 
