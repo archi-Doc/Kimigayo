@@ -2494,10 +2494,10 @@ public sealed partial class Binding
             this.Conditional |= !condition.IsNone;
         }
 
-        // The index of the first bound from `start` with these ends (its source and Condition aside), or -1.
-        internal int IndexOf((BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable) ends, int start = 0)
+        // The index of the first bound with these ends (its source and Condition aside), or -1.
+        internal int IndexOf((BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable) ends)
         {
-            for (var i = start; i < this.Bounds.Count; i++)
+            for (var i = 0; i < this.Bounds.Count; i++)
             {
                 var bound = this.Bounds[i];
                 if (ReferenceEquals(bound.Longer, ends.Longer) && ReferenceEquals(bound.Shorter, ends.Shorter) &&
@@ -2513,6 +2513,17 @@ public sealed partial class Binding
         // Whether `bound` is a premise that the binder's result publishes (Binding.AddResultBounds).
         internal bool IsResultPremise((BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable, byte Member, Koto? Clause, bool Equality, BorrowPattern Condition, byte Sides) bound)
             => ReferenceEquals(bound.Clause, this.Binder);
+
+        // The index of the first bound from `start` that is such a premise, or -1.
+        internal int ResultPremiseFrom(int start)
+        {
+            while (start < this.Bounds.Count && !this.IsResultPremise(this.Bounds[start]))
+            {
+                start++;
+            }
+
+            return start < this.Bounds.Count ? start : -1;
+        }
 
         // Whether `origin` or an operand of its meet is a marked variable (Marked).
         internal bool ReadsMarked(BoundOrigin origin) => Reads(this.Marked, origin);
@@ -2631,7 +2642,7 @@ public sealed partial class Binding
 
             void Name(BoundOrigin end, bool variable)
             {
-                if (variable && this.IsVariable(end) && !this.Positions.Exists(entry => ReferenceEquals(entry.Variable, end)))
+                if (variable && this.IsVariable(end) && !Named(end))
                 {
                     this.Positions.Add((end, default));
                 }
@@ -2640,6 +2651,19 @@ public sealed partial class Binding
                 {
                     Name(end.Operands[i], variable);
                 }
+            }
+
+            bool Named(BoundOrigin origin)
+            {
+                foreach (var (named, _) in this.Positions)
+                {
+                    if (ReferenceEquals(named, origin))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
             }
         }
 

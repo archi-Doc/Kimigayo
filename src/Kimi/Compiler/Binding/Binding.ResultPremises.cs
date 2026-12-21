@@ -274,14 +274,15 @@ public sealed partial class Binding
     // premise bounds the solve (SPEC 15.3.6), and a variable they alone discovered stays without a bound, so open (SPEC 15.3.6).
     private bool SolveCallOriginInference(OriginInference inference, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues, bool select = false)
     {
-        if (inference.Bounds.Exists(inference.IsResultPremise))
+        var at = inference.ResultPremiseFrom(0);
+        if (at >= 0 && this.SolveOriginInference(inference, origins, inputs, slotValues))
         {
-            if (this.SolveOriginInference(inference, origins, inputs, slotValues))
-            {
-                return true;
-            }
+            return true;
+        }
 
-            inference.Bounds.RemoveAll(inference.IsResultPremise);
+        for (; at >= 0; at = inference.ResultPremiseFrom(at))
+        {
+            inference.Bounds.RemoveAt(at);
         }
 
         return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
