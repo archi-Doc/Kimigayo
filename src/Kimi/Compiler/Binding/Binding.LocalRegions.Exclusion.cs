@@ -302,12 +302,12 @@ public sealed partial class Binding
         {
             if (bound.ShorterVariable && OriginInference.UpperBounded(bound) is { } upper && rows.GetValueOrDefault(upper) is { } shorter)
             {
-                shorter.Parents.Add(new(bound.Longer, inference.Use, bound.Condition));
+                shorter.Parents.Add(new(End(bound.Longer, bound.LongerVariable), inference.Use, bound.Condition));
             }
 
             if (bound.LongerVariable && OriginInference.LowerBounded(bound) is { } lower && rows.GetValueOrDefault(lower) is { } longer)
             {
-                longer.Targets.Add(new(bound.Shorter, bound.Condition));
+                longer.Targets.Add(new(End(bound.Shorter, bound.ShorterVariable), bound.Condition));
             }
         }
 
@@ -315,11 +315,29 @@ public sealed partial class Binding
         {
             if (rows.GetValueOrDefault(premise.Shorter) is { } shorter)
             {
-                shorter.Parents.Add(new(premise.Longer, inference.Use, premise.Condition));
+                shorter.Parents.Add(new(End(premise.Longer, premise.LongerVariable), inference.Use, premise.Condition));
             }
         }
 
         return true;
+
+        // The other end of a bound as the walk reads it. An own end is an Origin of the use; in a recursive call it may be the object that is the
+        // callee's variable too (BoundOrigins), told apart by its flag alone. There it is a fixed Origin of the body, so it reaches: read as
+        // `static`, a meet that holds one too.
+        BoundOrigin End(BoundOrigin end, bool variable) => variable || !NamesRow(end) ? end : BoundOrigin.Static;
+
+        bool NamesRow(BoundOrigin end)
+        {
+            for (var i = 0; i < end.Operands.Count; i++)
+            {
+                if (NamesRow(end.Operands[i]))
+                {
+                    return true;
+                }
+            }
+
+            return rows.ContainsKey(end);
+        }
     }
 
     // The end of TakeCallBounds' questions: the call's rows leave the walk's row source (ReachRow reads the region table alone again).
