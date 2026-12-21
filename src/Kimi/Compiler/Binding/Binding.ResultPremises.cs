@@ -800,6 +800,16 @@ public sealed partial class Binding
             this.AddResultBounds(function, inference, null, pairs, result);
         }
 
+        // The rows of the variables that these relations name (OriginInference.Positions), as a named call's (CollectPositions): this value's
+        // signature, whose Type slots the callee's reference fixed.
+        inference.NamePositions();
+        for (var i = 0; i < parameters.Components.Count; i++)
+        {
+            this.PlacePositions(inference, parameters.Components[i], result: false);
+        }
+
+        this.PlacePositions(inference, result, result: true);
+
         // J2 (SPEC 15.3.6, 15.2.2; PLAN G936; R7-O1 b1, the Middle's ruling of 2026-11-19): the direct call's rule, one member for both
         // paths (SlotSolution.OpenWaited): an Origin parameter that a waiting part's position names is a variable the waiting part's
         // check bounds too, solved as `(E and region)` with the call's region, so the waiting part is completed over the region and its

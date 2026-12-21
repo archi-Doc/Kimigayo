@@ -706,19 +706,21 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 8.1.2 (PLAN G2456 K1): a named call's column of position cases (OriginInference.Positions) from its instantiated
-    // signature: each parameter's Type and the result's (ResultPattern: a construction's owner Type, whose slots are no variable of the
-    // solve), the frame's Type slots substituted (FrameType); a Type with a slot the frame has not bound is read as declared, its callee
-    // binders' layers in every case (PairSlotCondition names no binder of the call's scope: All, every case).
+    // SPEC 15.3.6, 8.1.2, 15.6.4 (PLAN G2456 K1, G2842): a named call's or a Case construction's column of position cases
+    // (OriginInference.Positions) from its instantiated signature: each input's Type (a parameter's, a payload's) and the result's
+    // (ResultPattern: a constructor's owner Type, whose slots are no variable of the solve; a Case's enum over its slots, which are), the
+    // frame's Type slots substituted (FrameType); a Type with a slot the frame has not bound is read as declared, its callee binders'
+    // layers in every case (PairSlotCondition names no binder of the call's scope: All, every case). A value call places its own
+    // signature's (SolveValueCallOrigins).
     private void CollectPositions(OriginInference inference, in SlotSolution solution)
     {
         inference.NamePositions();
-        if (solution.Binder is not FunctionKoto function || inference.Positions.Count == 0)
+        if (inference.Positions.Count == 0)
         {
             return;
         }
 
-        for (var i = 0; i < function.Parameters.Count; i++)
+        for (var i = 0; i < solution.Signature.InputCount; i++)
         {
             if (this.ParameterOf(solution.Signature, i) is { } parameter && solution.Pattern(parameter) is { } pattern)
             {
@@ -726,7 +728,7 @@ public sealed partial class Binding
             }
         }
 
-        if (this.ResultPattern(function) is { } result)
+        if ((solution.Binder is FunctionKoto function ? this.ResultPattern(function) : this.SelfType(HirTables.Symbol(solution.Binder)!)) is { } result)
         {
             this.PlacePositions(inference, solution.FrameType(result) ?? result, result: true);
         }
@@ -2186,12 +2188,12 @@ public sealed partial class Binding
         // a body region's from the region table (row.Row.At).
         // - Key: a variable end of such a bound, and each variable operand of one, by reference (NamePositions).
         // - No entry: no position in any case (RegionRow's default: the covariant candidate, else the contravariant one).
-        // - Writer: Binding.PlacePositions alone, through CollectPositions after the run's relations and before its opening
-        //   (SolveCallOrigins), each write joining; cleared at the run's begin (BeginOriginInference). Readers: the reach walk's row of a call
-        //   variable (RowOf).
+        // - Writer: Binding.PlacePositions alone, after the run's relations and before its opening (CollectPositions in SolveCallOrigins: a
+        //   named call's, a Case construction's; SolveValueCallOrigins: a value call's), each write joining; cleared at the run's begin
+        //   (BeginOriginInference). Readers: the reach walk's row of a call variable (RowOf).
         // - Prohibited: another writer, or position cases derived elsewhere (Discover's Polarity is the union, no case's row); a body
         //   variable's row, which stays the region table's.
-        // - Solves that write none: a comparison's (one Origin for every case, SPEC 15.3.7); a Case construction's (no FunctionKoto binder).
+        // - Solves that write none: a comparison's (one Origin for every case, SPEC 15.3.7).
         internal List<(BoundOrigin Variable, RegionRow Row)> Positions { get; } = new();
 
         // SPEC 15.6.4 step 3: the relations of the call's inputs' well-formedness, each an upper limit of its shorter end only, in the cases
