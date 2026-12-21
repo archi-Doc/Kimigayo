@@ -100,7 +100,7 @@ public sealed partial class Binding
     }
 
     internal BoundType PreparedBorrowType(Koto source, BoundType parameter)
-        => this.types.Rebuild(parameter, [parameter.Components[0]], this.BorrowRegion(new(source, IsExclusive(parameter.Semantics)), this.PreparedOrigin(source)), []);
+        => this.types.Rebuild(parameter, [parameter.Components[0]], this.PreparedOrigin(source), []);
 
     /// <summary>
     /// SPEC 10.2: safe value-reference layers ending in <paramref name="referent"/> yield one shared reference to it, the layers
@@ -370,7 +370,7 @@ public sealed partial class Binding
             // `p@follow@uniq` or `p@follow@objuniq` (a handle's `h@objuniq`) is (SharedPathAccess, or InvalidAssignment for a binding), its
             // Type formed as lent at the receiver's referent with that Borrow's Origin (FollowOrigin, an owning handle's own Place
             // included) so its call is judged; the deferring caller records it (PLAN G453 (c), (d)).
-            adapted = this.BorrowType(pattern.Semantics, lentReferent, this.BorrowRegion(new(source.Location, IsExclusive(pattern.Semantics)), this.FollowOrigin(source.Node!, actual)));
+            adapted = this.BorrowType(pattern.Semantics, lentReferent, this.FollowOrigin(source.Node!, actual));
             return this.RequireAcquisition(source.Node!, denied, pattern.IsObjectBorrow, deferAcquisition);
         }
 
@@ -409,7 +409,7 @@ public sealed partial class Binding
         // (ReachesReferent), as a compound update's storage receiver, `uniq/` of the referent below one layer (BindPropertyUpdate), is the
         // Reborrow's. Here the object borrow the layers reach is formed: exclusive where the path and layers grant it (ExclusivelyAcquirable,
         // a pair layer's weakest case; a denied exclusive receiver is the arm's above), contained in the layers and in the view they reach
-        // (LayersOrigin). The object column below adapts it as it adapts a stored view (a pair terminal at an object-borrow receiver is the
+        // (ReferentOrigin). The object column below adapts it as it adapts a stored view (a pair terminal at an object-borrow receiver is the
         // per-case arm's above), and the result is the receiver read through the layers. A followed pair top layer publishes its admitted set
         // as the row does (RecordLayersFollow). The view reached names its Place's Origin; the result's own mode gives its (BorrowType). PLAN
         // G1137, G179 (5).
@@ -417,9 +417,8 @@ public sealed partial class Binding
             this.LayerBelow(actual, scope) is { } stored && this.LayersTerminal(stored, scope) is var terminal && !ReachesReferent(terminal, selfType) &&
             this.ObjectCases(terminal, scope, out var terminalView) != SemanticsMask.None && this.SharedReferenceThroughLayers(actual, terminal, scope, out var follows) is not null)
         {
-            var exclusive = this.ExclusivelyAcquirable(source.Node!);
-            var origin = this.BorrowRegion(new(source.Location, exclusive), this.LayersOrigin(source, actual, follows + 1));
-            var reached = this.types.Reference(exclusive ? SemanticsKind.ObjUniq : SemanticsKind.ObjRef, terminalView, origin);
+            var origin = this.ReferentOrigin(source, actual, follows + 1);
+            var reached = this.types.Reference(this.ExclusivelyAcquirable(source.Node!) ? SemanticsKind.ObjUniq : SemanticsKind.ObjRef, terminalView, origin);
             if (!this.AdaptInput(source, fixedPattern, reached, scope, path, declaringType, out adapted, out quality, out kind, receiver: true, fixedExpectation: fixedExpectation, recordPair: recordPair, deferAcquisition: deferAcquisition))
             {
                 return false;
@@ -531,7 +530,7 @@ public sealed partial class Binding
             (projected || (pattern.Semantics == SemanticsKind.Ref && ReferenceEquals(view, declaringType))) &&
             this.LendsObjectReceiver(source.Node!, scope, objects, pattern.Semantics == SemanticsKind.Uniq))
         {
-            adapted = this.BorrowType(pattern.Semantics, declaringType, this.BorrowRegion(new(source.Location, IsExclusive(pattern.Semantics)), this.PlaceOrigin(source)));
+            adapted = this.BorrowType(pattern.Semantics, declaringType, this.PlaceOrigin(source));
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = projected ? ArgumentOperationKind.BaseBorrow : ArgumentOperationKind.PayloadProjection;
             return true;
@@ -560,13 +559,13 @@ public sealed partial class Binding
             referent = actual;
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = ArgumentOperationKind.Borrow;
-            adapted = this.BorrowType(target, referent, this.BorrowRegion(new(source.Location, IsExclusive(target)), this.SlotOrigin(source.Node!)));
+            adapted = this.BorrowType(target, referent, this.SlotOrigin(source.Node!));
             return true;
         }
 
         // SPEC 10.2, 7.3.3, 15.6.3: safe value-reference layers in any order (3.4.3: ref, uniq and qualifying pair layers, LayerBelow)
         // ending in the parameter's referent yield one reference to it, contained in the layers and, unless one is shared, in those that
-        // reach the source (LayersOrigin, as ReceiverThroughLayers' read): shared at a fixed ref/U (10.2's row); exclusive for a Receiver
+        // reach the source (ReferentOrigin, as ReceiverThroughLayers' read): shared at a fixed ref/U (10.2's row); exclusive for a Receiver
         // Expression below several layers whose path and layers grant it (7.3.3's p@follow@uniq on the path of 3.4.3;
         // ExclusivelyAcquirable), a denied one is the receiver arm's above. One stored uniq layer at uniq/U is the Reborrow below (PLAN
         // G147 (2) (c)); one pair layer is TryPairReceiver's. A followed pair top layer publishes its admitted set (ImplicitPairAdmitted,
@@ -576,7 +575,7 @@ public sealed partial class Binding
             this.SharedReferenceThroughLayers(actual, pattern.Components[0], scope, out var layers) is not null &&
             (layers > 1 || (target == SemanticsKind.Ref && actual.Semantics == SemanticsKind.Uniq)))
         {
-            adapted = this.BorrowType(target, pattern.Components[0], this.BorrowRegion(new(source.Location, IsExclusive(target)), this.LayersOrigin(source, actual, layers)));
+            adapted = this.BorrowType(target, pattern.Components[0], this.ReferentOrigin(source, actual, layers));
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = layers > 1 ? ArgumentOperationKind.ReferenceRead : ArgumentOperationKind.Reborrow;
             if (recordPair)
@@ -656,7 +655,7 @@ public sealed partial class Binding
             kind = ArgumentOperationKind.BaseBorrow;
         }
 
-        var dependency = this.BorrowRegion(new(source.Location, IsExclusive(target)), !projected && kind == ArgumentOperationKind.Reborrow ? this.PathReborrowOrigin(source, actual.Origin) : this.PlaceOrigin(source));
+        var dependency = !projected && kind == ArgumentOperationKind.Reborrow ? this.PathReborrowOrigin(source, actual.Origin) : this.PlaceOrigin(source);
         adapted = this.BorrowType(target, referent, dependency);
         return true;
     }
@@ -704,7 +703,7 @@ public sealed partial class Binding
             return false;
         }
 
-        adapted = this.BorrowType(pattern.Semantics, actual.Components[0], this.BorrowRegion(new(source, IsExclusive(pattern.Semantics)), this.BorrowOrigin(source, actual, pattern.Semantics)));
+        adapted = this.BorrowType(pattern.Semantics, actual.Components[0], this.BorrowOrigin(source, actual, pattern.Semantics));
         return true;
     }
 

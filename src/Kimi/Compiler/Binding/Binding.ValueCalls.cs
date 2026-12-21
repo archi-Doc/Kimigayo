@@ -241,7 +241,7 @@ public sealed partial class Binding
     // any owned callee's Borrow in the call's mode (PlaceOrigin, LentOrigin), for the Closure literal itself a Borrow of its own
     // temporary (ClosureTemporarySlot's atom), by which the call substitutes ρ, as at a call through a named Closure.
     private BoundOrigin ReceiverImage(InvocationKoto call, SemanticsKind receiver, in BoundArgumentOperation acquisition)
-        => acquisition.AdaptedType?.Origin ?? this.LentOrigin(this.BorrowRegion(new(call.Method!, IsExclusive(receiver)), this.PlaceOrigin(call.Method!)), IsExclusive(receiver));
+        => acquisition.AdaptedType?.Origin ?? this.LentOrigin(this.PlaceOrigin(call.Method!), IsExclusive(receiver));
 
     // SPEC 8.10, 15.8.2: the Closure Type a callable value's calls read, the one TryCallable reads its signature from and a value call
     // declares (R4-M159): the value without its acquisition layers (CallableCore), else its normalized Callable contract Type; null for
@@ -373,7 +373,7 @@ public sealed partial class Binding
         var adapted = (BoundType?)null;
         if (!unsupported && receiver == SemanticsKind.Ref)
         {
-            adapted = this.types.Reference(SemanticsKind.Ref, payload, this.BorrowRegion(new(handle, false), this.PlaceOrigin(handle)));
+            adapted = this.types.Reference(SemanticsKind.Ref, payload, this.PlaceOrigin(handle));
         }
         else if (!unsupported && !this.TryPayloadProjection(handle, this.types.Reference(receiver, payload), handleType, scope, out adapted))
         {
@@ -465,7 +465,7 @@ public sealed partial class Binding
         {
             // SPEC 7.7.3, 7.3.3, 3.5.1, 15.6.3 (DECISIONS BU-27): a reference callee is a borrow value, acquired as `p@follow@ref` or
             // `p@follow@uniq` on the path through every layer: one reference in the call's mode to the Callable the layers reach, of the
-            // Origin they give (LayersOrigin, SPEC 10.2), named as every Reborrow is, exclusive only where the path grants exclusive
+            // Origin they give (ReferentOrigin, SPEC 10.2), named as every Reborrow is, exclusive only where the path grants exclusive
             // capability (ReferentAuthority: `ref/F` supplies no Exclusive call). One layer in its own mode over the Callable itself is the
             // bare acquisition (SPEC 3.5): a `ref` Copied (a value operation, as AdaptInput's), a stored `uniq` Reborrowed. The MIR builder
             // types the acquisition by the operation's AdaptedType.
@@ -474,7 +474,7 @@ public sealed partial class Binding
                 return CalleeOutcome.Write;
             }
 
-            var reborrow = this.BorrowType(receiver, callable, this.BorrowRegion(new(call.Method!, IsExclusive(receiver)), this.LayersOrigin(call.Method!, receiverType, layers)));
+            var reborrow = this.BorrowType(receiver, callable, this.ReferentOrigin(call.Method!, receiverType, layers));
             var own = layers == 1 && receiverType.Semantics == receiver && !read;
             receiverOperation = own && receiver == SemanticsKind.Ref
                 ? new(call.Method!, receiverType, null, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, AdaptedType: reborrow)

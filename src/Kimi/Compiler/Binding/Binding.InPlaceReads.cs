@@ -57,10 +57,9 @@ public sealed partial class Binding
         }
 
         // SPEC 10.2, 15.6.3, 13.5.5: the Origin of the shared-reference row (AdaptInput): the layers, then the path reaching the receiver
-        // unless a layer is shared (LayersOrigin); where nothing on the path is dereferenced, the receiver Place's own.
-        var exclusive = this.ExclusivelyAcquirable(left);
-        var origin = this.BorrowRegion(new(left, exclusive), this.LayersOrigin(left, actual, layers) ?? this.PlaceOrigin(left));
-        return this.types.Intern(BoundTypeKind.Semantics, null, exclusive ? SemanticsKind.Uniq : SemanticsKind.Ref, [terminal], origin: origin);
+        // unless a layer is shared (ReferentOrigin); where nothing on the path is dereferenced, the receiver Place's own.
+        var origin = this.ReferentOrigin(left, actual, layers) ?? this.PlaceOrigin(left);
+        return this.types.Intern(BoundTypeKind.Semantics, null, this.ExclusivelyAcquirable(left) ? SemanticsKind.Uniq : SemanticsKind.Ref, [terminal], origin: origin);
     }
 
     // SPEC 3.4.3, 4.7.1, 4.8.2: a member selected below a user index's element, or below a Non-Copy element of a Slice or borrowed
@@ -71,8 +70,8 @@ public sealed partial class Binding
     {
         if (this.IsUserIndex(left) && element is not null)
         {
-            var selection = this.PlaceOrigin(left);
-            var read = this.ElementRead(left, element, selection.Origin) ?? this.types.Reference(SemanticsKind.Ref, element, this.BorrowRegion(new(left, false), selection));
+            var origin = this.PlaceOrigin(left);
+            var read = this.ElementRead(left, element, origin) ?? this.types.Reference(SemanticsKind.Ref, element, origin);
             this.adaptations[left] = new(ExpectedAdaptationKind.SharedBorrow, read);
             return;
         }
@@ -127,9 +126,8 @@ public sealed partial class Binding
         {
             // SPEC 4.7.1, 13.4: a Non-Copy element of receiver[key] on a user Type is compared in place through the reference
             // its selected call returns, continued through the layers it stores as any in-place read of it (ElementRead).
-            var reached = this.PlaceOrigin(node);
-            return this.ElementRead(node, published, reached.Origin) ??
-                this.types.Intern(BoundTypeKind.Semantics, null, placeSemantics, [published], origin: this.BorrowRegion(new(node, IsExclusive(placeSemantics)), reached));
+            var origin = this.PlaceOrigin(node);
+            return this.ElementRead(node, published, origin) ?? this.types.Intern(BoundTypeKind.Semantics, null, placeSemantics, [published], origin: origin);
         }
 
         if (KotoHelper.UnwrapParentheses(node) is not BinaryKoto selection || selection is not (IndexKoto { Right: not RangeKoto } or MemberAccessKoto) ||
@@ -153,7 +151,7 @@ public sealed partial class Binding
     {
         if (KotoHelper.UnwrapParentheses(receiver) is IndexKoto element && HirTables.TypeOf(element) is { Kind: BoundTypeKind.FixedArray, Semantics: SemanticsKind.Owner } array && this.IsSharedElement(element))
         {
-            this.adaptations[element] = new(ExpectedAdaptationKind.SharedBorrow, this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [array], origin: this.BorrowRegion(new(element, false), this.PlaceOrigin(element))));
+            this.adaptations[element] = new(ExpectedAdaptationKind.SharedBorrow, this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [array], origin: this.PlaceOrigin(element)));
         }
     }
 
@@ -165,10 +163,10 @@ public sealed partial class Binding
             return null;
         }
 
-        var selection = this.PlaceOrigin(node).Origin; // ElementRead's selection: the containment it reads through.
+        var selection = this.PlaceOrigin(node); // ElementRead's selection: the containment it reads through.
         var referent = element.Semantics == SemanticsKind.Owner ? element : element.Components[0];
         return this.ElementRead(node, element, selection) ??
-            this.types.Intern(BoundTypeKind.Semantics, null, semantics, [referent], origin: this.BorrowRegion(new(node, IsExclusive(semantics)), this.FollowOrigin(node, element)));
+            this.types.Intern(BoundTypeKind.Semantics, null, semantics, [referent], origin: this.FollowOrigin(node, element));
     }
 
     // SPEC 3.4.3, 10.2: the in-place read of an element storing safe reference layers, below which a member is selected: one shared

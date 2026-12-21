@@ -35,7 +35,7 @@ public sealed partial class Binding
     {
         var factory = this.Library.GetSymbol(ObjectFactoryId(target.Semantics))!;
         var argument = new BoundArgumentOperation(conversion.Left, source, source, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, ParameterIndex: 0);
-        destination.Set(this, factory, target, null, [argument.ParameterIndex], [source], inputOrigins: [this.PlaceOrigin(conversion.Left).Origin], operations: [argument]);
+        destination.Set(this, factory, target, null, [argument.ParameterIndex], [source], inputOrigins: [this.PlaceOrigin(conversion.Left)], operations: [argument]);
         destination.AdaptationSource = conversion;
         return destination;
     }
@@ -104,7 +104,7 @@ public sealed partial class Binding
         // That application is not PairApplication's: over the pair's own target (`x: T`) PairApplication gives the annotated original.
         var lent = (admitted & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0;
         var origin = (admitted & SemanticsMask.Borrow) == 0 ? null
-            : this.LentOrigin(this.BorrowRegion(new(conversion.Left, lent), this.SlotOrigin(conversion.Left)), lent);
+            : this.LentOrigin(this.SlotOrigin(conversion.Left), lent);
         var target = origin is null ? this.PairApplication(semantics.Pair, payload, null)
             : this.types.Intern(BoundTypeKind.SemanticsApplication, semantics.Pair, SemanticsKind.Parameter, [payload], origin: origin);
         return this.BindCaseAdaptation(conversion, scope, source, target, true);
@@ -171,7 +171,7 @@ public sealed partial class Binding
         plan.Operations = operations;
         plan.IsShorthand = shorthand;
         plan.AddressBorrow = (operations & (1U << (int)ConversionBinding.Address)) == 0 ? null
-            : this.types.Reference(SemanticsKind.Ref, source, this.BorrowRegion(new(conversion.Left, false), this.SlotOrigin(conversion.Left)));
+            : this.types.Reference(SemanticsKind.Ref, source, this.SlotOrigin(conversion.Left));
         if (plan.Creates)
         {
             Complete(HirTables.CreationStorage(conversion)!, target);
@@ -371,7 +371,7 @@ public sealed partial class Binding
         if (operation == ConversionBinding.Borrow && target is { Components: [var below], Origin: { } outer })
         {
             var lent = IsExclusive(target.Semantics) || AnchorModes(outer, this.formingBody).Exclusive;
-            var origin = this.LentOrigin(this.BorrowRegion(new(value, lent), this.BorrowOrigin(value, operand, target.Semantics)), lent);
+            var origin = this.LentOrigin(this.BorrowOrigin(value, operand, target.Semantics), lent);
             if (!this.CheckTypeUse(this.types.Rebuild(target, [below], origin, (BoundOrigin[])target.OriginArguments), target, value, OriginVariance.Covariant, out failure))
             {
                 return false;
