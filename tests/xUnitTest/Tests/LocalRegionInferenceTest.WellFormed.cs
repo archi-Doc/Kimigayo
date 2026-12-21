@@ -136,10 +136,11 @@ public partial class LocalRegionInferenceTest
         { "let-of-var-clause", LetOfVarClause, string.Empty, string.Empty },
 
         // SPEC 15.3.6, 15.6.5: an open slot beside a fixed one. A `var`'s slot t.b has the candidate (y and t.a), and in the Closure t.a is a
-        // fixed Origin with no premise, so `t.b outlives y` is Unknown: the record, or the nested-body limit where t.a is bounded by the
-        // initializer call's region, also once y bounds it too. A `let`, an omitted result and the body itself need no such relation.
+        // fixed Origin with no premise, so `t.b outlives y` is Unknown: the record, also where t.a is bounded by the initializer call's region alone
+        // (open-named-call: no candidate, the limit before PLAN G2483), or the nested-body limit once y bounds it too. A `let`, an omitted result
+        // and the body itself need no such relation.
         { "open-named", OpenSlots + NamesY + "    let s = D.init(p: .None, q: .Some(y))\n    var t = s\n" + QDuringY + "    return k()\n", string.Empty, "UnprovenOriginRelation_Kd: " + QNamesY },
-        { "open-named-call", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    return k()\n", string.Empty, "Unsupported_Kd: " + QNamesY },
+        { "open-named-call", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    return k()\n", string.Empty, "UnprovenOriginRelation_Kd: " + QNamesY },
         { "open-set", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    t.p = .Some(y)\n    return k()\n", string.Empty, "Unsupported_Kd: " + QNamesY },
         { "open-let", OpenSlots + NamesY + "    let t = D.init(p: .None, q: .Some(y))\n" + QDuringY + "    return k()\n", string.Empty, string.Empty },
         { "open-omitted", OpenSlots + NamesY + "    var t = D.init(p: .None, q: .Some(y))\n    let k = func [t] () => t.q\n    return k()\n", string.Empty, string.Empty },
@@ -293,17 +294,18 @@ public partial class LocalRegionInferenceTest
     // initializer's fit. It hides no other upper bound (meet-i: q; leak-i: the store's finite Origin), and a pair slot holds it only in the
     // borrow case (pair-i, invariant-i: the owner case has none). With one predicate a shared raw anchor bounds an initializer's Origin as
     // an assignment and an annotation do; a region it bounds is not Owned (anchor, anchor-if, anchor-let: the owner's O-822 (B), PLAN G2081),
-    // and in a Closure it is no top (anchor-closure-i). Labels from SPEC before the runs: `artifacts/units/rs-6h/` (labels.md, m-review/labels.md), `rs-5/labels.md`.
+    // and in a Closure it is no top (anchor-closure-i). A written layer of the region's own local alone is an own relation, which gives no candidate (var, let,
+    // uniq, closure, captured, nested: invalid by the owner's O-984 (A), 12-19, accepted before PLAN G2483). Labels from SPEC before the runs: `artifacts/units/rs-6h/` (labels.md, m-review/labels.md), `rs-5/labels.md`.
     // Fail first: every V row (UnprovenConstraint_Kd at `need`, `hold`; invariant: UnprovenOriginRelation_Kd at e).
     public static TheoryData<string, string, string> StaticBoundRows => new()
     {
         { "slot", ViewD + NeedOwned + "func f<s/T>(q: ref/i32) -> i32\n    s is owner or ref\n    var h: Option<D{x}> = .None\n    let k2: Option<ref/(ref/i32 during static) during x.s> = .None\n    need(h@move)\n    return 0\n", string.Empty },
-        { "var", NeedOwned + "func f() -> i32\n    var h: Option<ref/(ref/i32 during static)> = .None\n    need(h@move)\n    return 0\n", string.Empty },
-        { "let", NeedOwned + "func f() -> i32\n    let h: Option<ref/(ref/i32 during static)> = .None\n    need(h@move)\n    return 0\n", string.Empty },
-        { "uniq", NeedOwned + "func f() -> i32\n    var h: Option<uniq/(ref/i32 during static)> = .None\n    need(h@move)\n    return 0\n", string.Empty },
-        { "closure", NeedOwned + "func f() -> i32\n    let k = func [] () -> i32\n        var h: Option<ref/(ref/i32 during static)> = .None\n        need(h@move)\n        return 0\n    return k()\n", string.Empty },
-        { "captured", NeedOwned + "func f() -> i32\n    var h: Option<ref/(ref/i32 during static)> = .None\n    let k = func [h] () -> i32\n        need(h)\n        return 0\n    return k()\n", string.Empty },
-        { "nested", NeedOwned + "func f() -> i32\n    func g() -> i32\n        var h: Option<ref/(ref/i32 during static)> = .None\n        need(h@move)\n        return 0\n    return g()\n", string.Empty },
+        { "var", NeedOwned + "func f() -> i32\n    var h: Option<ref/(ref/i32 during static)> = .None\n    need(h@move)\n    return 0\n", "UnprovenConstraint_Kd: need(h@move)" },
+        { "let", NeedOwned + "func f() -> i32\n    let h: Option<ref/(ref/i32 during static)> = .None\n    need(h@move)\n    return 0\n", "UnprovenConstraint_Kd: need(h@move)" },
+        { "uniq", NeedOwned + "func f() -> i32\n    var h: Option<uniq/(ref/i32 during static)> = .None\n    need(h@move)\n    return 0\n", "UnprovenConstraint_Kd: need(h@move)" },
+        { "closure", NeedOwned + "func f() -> i32\n    let k = func [] () -> i32\n        var h: Option<ref/(ref/i32 during static)> = .None\n        need(h@move)\n        return 0\n    return k()\n", "UnprovenConstraint_Kd: need(h@move)" },
+        { "captured", NeedOwned + "func f() -> i32\n    var h: Option<ref/(ref/i32 during static)> = .None\n    let k = func [h] () -> i32\n        need(h)\n        return 0\n    return k()\n", "UnprovenConstraint_Kd: need(h)" },
+        { "nested", NeedOwned + "func f() -> i32\n    func g() -> i32\n        var h: Option<ref/(ref/i32 during static)> = .None\n        need(h@move)\n        return 0\n    return g()\n", "UnprovenConstraint_Kd: need(h@move)" },
         { "default", NeedOwned + "func mk(e: Option<ref/(ref/i32 during static) during o> = .None) -> Option<ref/(ref/i32 during static) during o> => e\nfunc f() -> i32\n    let e = mk()\n    need(e)\n    return 0\n", string.Empty },
         { "fit", HoldOwned + "func g(s: ref/i32 during static)\n    var o: Option<ref/i32> = .Some(s)\n    hold(o)\n", string.Empty },
         { "fit-let", HoldOwned + "func g(s: ref/i32 during static)\n    let o: Option<ref/i32> = .Some(s)\n    hold(o)\n", string.Empty },

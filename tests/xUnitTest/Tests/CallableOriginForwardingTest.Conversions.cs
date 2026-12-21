@@ -494,6 +494,27 @@ public partial class CallableOriginForwardingTest
 
     private const string UniqInputTarget = "    let g: (uniq/(ref/i32 during a)) -> i32 = h@move\n    return 0\n";
 
+    private const string StoredD = "struct D {p}\n    Self is Copy\n    public let v: Option<ref/i32 during p>\n    public init(v: Option<ref/i32 during p>) => self.v = v\n";
+
+    private const string StaticF = "func f(q: ref/i32 during b) -> i32\n    origin b outlives static\n    var w: D{r} = D.init(.None)\n";
+
+    private const string KeepK = "    let c = func [w] (k: ref/i32 during r.p) -> Option<ref/i32 during static> => .Some(k)\n";
+
+    private const string EraseK = "    let g: (ref/i32 during b) -> Option<ref/i32 during static> = c@move\n";
+
+    private const string JointF = "func f(pa: ref/i32 during a, ps: ref/i32 during s) -> Option<ref/i32 during s>\n";
+
+    private const string JointH = "    var w: D{r} = D.init(.Some(ps))\n    let h = func [] (o: Option<ref/(ref/i32 during r.p) during s>) -> i32 => 0\n";
+
+    private const string JointC = "    let c = func [w] (k: ref/i32 during r.p) -> Option<ref/i32 during s> => .Some(k)\n    return c(ps)\n";
+
+    private const string JointBody = JointH + "    let g: (Option<ref/(ref/i32 during a) during s>) -> i32 = h@move\n" + JointC;
+
+    private const string HolderH = "struct H {s}\n    public var call: (ref/i32 during s) -> Option<ref/i32 during static>\n" +
+        "    public init(call: (ref/i32 during s) -> Option<ref/i32 during static>) => self.call = call@move\n";
+
+    private const string KeepD = StoredD + "    public func keep(self: ref/Self, g: (ref/(ref/i32 during a) during s) -> ref/i32 during s, pa: ref/i32 during a, ps: ref/i32 during s) -> i32 => 0\n";
+
     // Conversions of Function values and Items: a relation the converted signature needs follows from the target's own well-formedness by
     // transitivity (t1c, t1d, t1o, t1j) or by a meet (t1p). A written result relating a per-call Origin beyond its inputs (UseTarget,
     // StaticTarget: e1, e1a, e1f, e1r, cz5, cz6, cz7, cz13) or an enclosing Origin without a clause (ClosureR3: rv1, rv1_call) is
@@ -1228,7 +1249,11 @@ public partial class CallableOriginForwardingTest
     // Type proven Callable at a Type argument (cal2) are valid. Equality by one clause (eq2) holds without premises. two2_n and uniq2_n are
     // valid too (the owner's O-802 (A), SPEC 15.3.7): the Closure's per-call input is bounded by its input's well-formedness, which the
     // comparison's solve reads (RR-1 c2 commit 3), and so is cal2_n's Function Type in its Callable proof, a nested comparison, which
-    // solves as a root does (RR-1 c2 commit 3b). So is a Function value's at a conversion (b1-st-i, rr1c2/fix2/b1/; b1-st-v adds
+    // solves as a root does (RR-1 c2 commit 3b). The holder's T has an omitted outer Origin t whose only relation is its own layer's, so t has no
+    // candidate (SPEC 15.3.6, the owner's O-984 (A)); the comparison's per-call input then takes t and its own well-formedness a as recorded,
+    // (t and a), never leaving t out: a contract comparison's variable is no variable of the local's declaration (15.3.6's exclusion, 15.3.7;
+    // RS-7f c1b-1 round 7). So cal2_n and its smallest form cal2_min, and the same Constraint at a call over a Function Type (cal2_gen) or a
+    // Closure (cal2_clo), are valid; without `b outlives a` each is not (the _none rows). So is a Function value's at a conversion (b1-st-i, rr1c2/fix2/b1/; b1-st-v adds
     // `b outlives e`): its per-call input is solved as the meet of e and b, its own input's well-formedness among the bounds (O-802 (A),
     // k-owner/owner-answers-o802.md), a gain of RR-1 c2's 3b that dev refuses. The invalid twins lack a clause the relation needs (one1_n,
     // two2_none).
@@ -1247,6 +1272,12 @@ public partial class CallableOriginForwardingTest
     [InlineData("arg2", ValueRun + InnerHead + BothWays + "    return run(" + InnerClosure + ", w)\n", "")]
     [InlineData("cal2", CallableHolder + InnerHead + BothWays + InnerHolder, "")]
     [InlineData("cal2_n", CallableHolder + InnerHead + BOutlivesA + InnerHolder, "")]
+    [InlineData("cal2_min", CallableHolder + "func k(x: ref/i32 during b, y: ref/i32 during a) -> i32\n" + BOutlivesA + InnerHolder, "")]
+    [InlineData("cal2_min_none", CallableHolder + "func k(x: ref/i32 during b, y: ref/i32 during a) -> i32\n" + InnerHolder, "UnprovenConstraint_Kd H<(ref/(ref/i32 during a)) -> i32, ref/(ref/i32 during b)>")]
+    [InlineData("cal2_gen", "func use<F, T>(f: F, t: Option<T>) -> i32\n    F is Callable<(T) -> i32>\n    return 0\n" + "func k(h: (ref/(ref/i32 during a)) -> i32, x: ref/i32 during b, y: ref/i32 during a) -> i32\n" + BOutlivesA + "    let o: Option<ref/(ref/i32 during b)> = .None\n" + "    return use(h@move, o)\n", "")]
+    [InlineData("cal2_gen_none", "func use<F, T>(f: F, t: Option<T>) -> i32\n    F is Callable<(T) -> i32>\n    return 0\n" + "func k(h: (ref/(ref/i32 during a)) -> i32, x: ref/i32 during b, y: ref/i32 during a) -> i32\n" + "    let o: Option<ref/(ref/i32 during b)> = .None\n" + "    return use(h@move, o)\n", "UnprovenConstraint_Kd h@move")]
+    [InlineData("cal2_clo", "func use<F, T>(f: F, t: Option<T>) -> i32\n    F is Callable<(T) -> i32>\n    return 0\n" + "func k(x: ref/i32 during b, y: ref/i32 during a) -> i32\n" + BOutlivesA + "    let o: Option<ref/(ref/i32 during b)> = .None\n" + "    let c = func (p: ref/(ref/i32 during a)) -> i32 => 0\n    return use(c, o)\n", "")]
+    [InlineData("cal2_clo_none", "func use<F, T>(f: F, t: Option<T>) -> i32\n    F is Callable<(T) -> i32>\n    return 0\n" + "func k(x: ref/i32 during b, y: ref/i32 during a) -> i32\n" + "    let o: Option<ref/(ref/i32 during b)> = .None\n" + "    let c = func (p: ref/(ref/i32 during a)) -> i32 => 0\n    return use(c, o)\n", "UnprovenConstraint_Kd c")]
     [InlineData("b1-st-i", "func f(h: (ref/(ref/i32 during b)) -> i32, x: ref/i32 during b, y: ref/i32 during d, w: ref/i32 during e) -> i32\n    origin d outlives b\n    let g: (ref/(ref/i32 during d) during e) -> i32 = h@move\n    return 0\n", "")]
     [InlineData("b1-st-v", "func f(h: (ref/(ref/i32 during b)) -> i32, x: ref/i32 during b, y: ref/i32 during d, w: ref/i32 during e) -> i32\n    origin d outlives b\n    origin b outlives e\n    let g: (ref/(ref/i32 during d) during e) -> i32 = h@move\n    return 0\n", "")]
     [InlineData("pnest1", NestedClauseHead + "func host() -> i32\n    let a = 1\n    return k(a@ref, func [] (g) => 5)\n", "UnprovenOriginContract_Kd func [] (g) => 5; UnprovenOriginRelation_Kd Option<T during q>")]
@@ -1556,6 +1587,54 @@ public partial class CallableOriginForwardingTest
     [InlineData("rec_fixed_direct", TwoR + "    let k = twor(s, 7\n", "MissingSyntax_Kd 5:22")]
     public void ARecoveredLiteralArgumentWaitsForTheValueCallSolve(string form, string body, string sites)
         => Assert.Equal($"{form}: {sites}", $"{form}: {Sites(Main + body)}");
+
+    // PLAN G2819, G2827 (DECISIONS R7-M516; SPEC 15.6.1, 15.4.4, 15.6.5): a comparison's conjunct over a region of the body is that body's
+    // relation, which bounds the region as a later use does, whether or not the premises at the use prove it, unless the requirement's own
+    // premises do (CallableInstance.RequirementAlone). `var w: D{r} = D.init(.None)` gives r.p no bound but such a conjunct, and c's
+    // `.Some(k)` into `during static` needs r.p outlives static. With `origin b outlives static` the conjunct `b outlives r.p` that an
+    // erasure (erase), a Field store (field), a capture-free literal (free), an invariant position (eq: `b == r.p`) or a nested signature
+    // (nested) forms bounds r.p by b, as a direct call's fit does (R7-M170): dev let f's premise prove it with no row, so r.p had no
+    // candidate and these VALID programs were refused. A conjunct proven at the use only with a relation of the body is no more exempt
+    // (joint_i, rc_i, and at a Case payload and a local Closure's call argument, pay_i and aparg_i: J1's `s outlives r.p` joined with the
+    // requirement's `a outlives s`; INVALID, accepted on dev: PLAN G2827), and is VALID where f states the bound's premise (joint_v).
+    // Guards that stay refused: the requirement's own well-formedness exempts (wf_i), `static outlives r.p` is premise-free and exempt
+    // (erasest_i), a nested body's comparison bounds no enclosing region (nest_i), a local Borrow stored before (storeleak_i), a per-call
+    // Origin at the longer end (pc_i), a meet at the shorter end bounds no operand (meet_i).
+    [Theory]
+    [InlineData("erase", StoredD + "func f(q: ref/i32 during b) -> Option<ref/i32 during b>\n    origin b outlives static\n    var w: D{r} = D.init(.None)\n" + KeepK + EraseK + "    return g(q)\n", "")]
+    [InlineData("free", StoredD + StaticF + "    let h = func [] (k: ref/i32 during r.p) -> i32 => 0\n    let g: (ref/i32 during b) -> i32 = h@move\n" + KeepK + "    return 0\n", "")]
+    [InlineData("field", StoredD + HolderH + StaticF + KeepK + "    let d = func [] (k: ref/i32 during b) -> Option<ref/i32 during static> => .None\n    var h: H during b = H.init(d@move)\n    h.call = c@move\n    return 0\n", "")]
+    [InlineData("eq", StoredD + StaticF + "    let c = func [w] (k: uniq/(ref/i32 during r.p)) -> Option<ref/i32 during static> => .None\n    let g: (uniq/(ref/i32 during b)) -> Option<ref/i32 during static> = c@move\n    return 0\n", "")]
+    [InlineData("nested", StoredD + StaticF + "    let m = func [] () -> (ref/i32 during r.p) -> i32 => func [] (k: ref/i32 during r.p) -> i32 => 0\n    let g: () -> (ref/i32 during b) -> i32 = m@move\n" + KeepK + "    return 0\n", "")]
+    [InlineData("joint_i", StoredD + JointF + JointBody, "UnprovenOriginRelation_Kd h@move; UnprovenOriginRelation_Kd k")]
+    [InlineData("joint_v", StoredD + JointF + "    origin a outlives s\n" + JointBody, "")]
+    [InlineData("pay_i", StoredD + JointF + JointH + "    let o: Option<(Option<ref/(ref/i32 during a) during s>) -> i32> = .Some(h@move)\n" + JointC, "UnprovenOriginRelation_Kd h@move; UnprovenOriginRelation_Kd k")]
+    [InlineData("aparg_i", StoredD + JointF + JointH + "    let ap = func [] (g: (Option<ref/(ref/i32 during a) during s>) -> i32) -> i32 => 0\n    let n = ap(h@move)\n" + JointC, "UnprovenOriginRelation_Kd h@move; UnprovenOriginRelation_Kd k")]
+    [InlineData("rc_i", KeepD + "func f(pa: ref/i32 during a, ps: ref/i32 during s) -> i32\n    var w: D{r} = D.init(.Some(ps))\n    let h = func [] (o: ref/(ref/i32 during r.p) during s) -> ref/i32 during s => o@follow\n    let c = func [w] (k: ref/i32 during r.p) -> Option<ref/i32 during s> => .Some(k)\n    return w.keep(h@move, pa, ps)\n", "UnprovenOriginRelation_Kd h@move; UnprovenOriginRelation_Kd k")]
+    [InlineData("wf_i", StoredD + StaticF + "    let h = func [w] (o: Option<ref/(ref/i32 during b) during r.p>) -> i32 => 0\n    let g: (Option<ref/(ref/i32 during b) during r.p>) -> i32 = h@move\n    return 0\n", "UnprovenConstraint_Kd h@move")]
+    [InlineData("erasest_i", StoredD + "func f(q: ref/i32 during static) -> Option<ref/i32 during static>\n    var w: D{r} = D.init(.None)\n" + KeepK + "    let g: (ref/i32 during static) -> Option<ref/i32 during static> = c@move\n    return g(q)\n", "UnprovenConstraint_Kd c@move; UnprovenOriginRelation_Kd k")]
+    [InlineData("nest_i", StoredD + StaticF + KeepK + "    let c2 = func [w] (y: ref/i32 during b) -> i32\n        let h = func [] (k: ref/i32 during r.p) -> i32 => 0\n        let g: (ref/i32 during b) -> i32 = h@move\n        return g(y)\n    return 0\n", "UnprovenOriginRelation_Kd k")]
+    [InlineData("storeleak_i", StoredD + StaticF + "    let x: i32 = 7\n    w = D.init(.Some(x@ref))\n    let c = func [w] (k: ref/i32 during r.p) -> Option<ref/i32 during static> => w.v\n" + EraseK + "    return 0\n", "UnprovenOriginRelation_Kd w.v; UnsatisfiedConstraint_Kd c@move")]
+    [InlineData("pc_i", StoredD + StaticF + KeepK + "    let g: (ref/i32) -> Option<ref/i32 during static> = c@move\n    return 0\n", "UnprovenOriginContract_Kd c@move; UnprovenOriginRelation_Kd k")]
+    [InlineData("meet_i", StoredD + "func f(q: ref/i32 during b, ps: ref/i32 during s) -> i32\n    origin b outlives static\n    var w: D{r} = D.init(.None)\n    let h = func [] (k: ref/i32 during (r.p and s)) -> i32 => 0\n    let g: (ref/i32 during b) -> i32 = h@move\n" + KeepK + "    return 0\n", "UnprovenOriginRelation_Kd k")]
+    public void AComparisonsConjunctOverABodyRegionIsTheBodysRelation(string form, string body, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
+
+    // PLAN G2819 (DECISIONS R7-M516; design r2.1 N1): a request of the requirement alone has its own premise environment at the use, keyed
+    // apart from its full comparison's (OriginPremiseSession's key), in either order of the two requests: o_first asks the requirement
+    // alone first (an input meet at the shorter end), then f's premise `b outlives s` proves the result's fixed conjunct; o_second asks the
+    // full comparison first (a fixed input), then `b outlives r.p` is the body's row. One shared environment would refuse o_first (the
+    // result loses f's premise) or leave o_second refused (the exemption would read f's premise). The session's retained environments
+    // count the separate one: 3, where a key without the marker (or dev, which has no such request) retains 2.
+    [Theory]
+    [InlineData("o_first", "func f(q: ref/i32 during b, ps: ref/i32 during s) -> i32\n    origin b outlives s\n    var w: D{r} = D.init(.Some(q))\n    let h = func [] (k: ref/i32 during (r.p and s)) -> Option<ref/i32 during b> => .None\n    let g: (ref/i32 during b) -> Option<ref/i32 during s> = h@move\n    return 0\n", 3)]
+    [InlineData("o_second", "func f(q: ref/i32 during b, ps: ref/i32 during s) -> i32\n    origin b outlives static\n    var w: D{r} = D.init(.None)\n    let c = func [w] (j: ref/i32 during s, k: ref/i32 during r.p) -> Option<ref/i32 during static> => .Some(k)\n    let g: (ref/i32 during b, ref/i32 during b) -> Option<ref/i32 during static> = c@move\n    return 0\n", 3)]
+    public void TheRequirementAloneHasItsOwnPremiseEnvironment(string form, string body, int environments)
+    {
+        var c = MinimalEmissionTest.Analyze(StoredD + body + Main);
+        Assert.Equal((form, environments), (form, c.Binding.OriginPremiseStorage.Environments));
+        OriginRelationDiagnosticTest.AssertRecords(form, StoredD + body, string.Empty, null);
+    }
 
     // The published Error records of a source: each code and its span's start as line:column (1-based), in ordinal order.
     private static string Sites(string source)

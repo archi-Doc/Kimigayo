@@ -129,15 +129,21 @@ public partial class Compilation
         }
 
         var found = this.CaseFact(program, merged, out var single);
+        var note = Binding.CaseNote(null, found, single);
+        foreach (var fact in facts)
+        {
+            note = fact.Kind == ProblemFactKind.Relation && found is null ? this.CaseRelations(program, merged, problem, body, fact) ?? note : note;
+        }
+
         node.ReportIn(
             store,
             problem.Requirement,
             problem.Code,
             head,
             tail,
-            Binding.CaseNote(null, found, single),
+            note,
             evidence: evidence ?? Binding.CaseEvidence(problem.Code, null, found),
-            related: Binding.WithCaseDeclarations(related?.ToArray(), this.caseBinders, found),
+            related: Binding.WithCaseDeclarations(related?.ToArray(), this.caseBinders, note),
             condition: (ushort)problem.Ordinal,
             relatedSpans: spans);
     }
@@ -252,6 +258,35 @@ public partial class Compilation
         }
 
         return found;
+    }
+
+    // SPEC 23.1.2: the Note of an Origin problem whose use requires another relation in other Semantics cases: the cases of its first relation, then each other
+    // relation of its members with its cases; null where it has one relation or its members are of several bodies.
+    private string? CaseRelations(Mir.MirProgram program, int merged, in Mir.MirReport.MergedProblem problem, int body, ProblemFact fact)
+    {
+        string? note = null;
+        List<PairBinder> named = [];
+        foreach (var at in program.Problems.Members(merged))
+        {
+            var member = program.Problems.All[at];
+            if (member.Body != body || Binding.CaseFact(program.Body(body).Binders, member.Views, note is null ? named : this.memberBinders, out var single) is not { } found)
+            {
+                return null;
+            }
+
+            if (note is null)
+            {
+                note = Binding.CaseNote(null, found, single);
+                this.caseBinders.Clear();
+                this.caseBinders.AddRange(named);
+            }
+            else if (this.Relation(program, problem with { Reason = member.Reason }, body, fact) is { Evidence: [var operation, DiagnosticOrigin longer, DiagnosticOrigin shorter, ..] })
+            {
+                note += $"; where {found}, it requires {longer.Text} {operation} {shorter.Text}";
+            }
+        }
+
+        return program.Problems.Members(merged).Length > 1 ? note : null;
     }
 
     // The fact table's Relation row (design 3.3): an Origin problem's last edge through Binding.OriginRelationFacts, its site, clause,
