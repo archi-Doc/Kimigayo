@@ -37120,7 +37120,7 @@ edges; the call-region reading (FixedAtCall) stays.
   - **Moves (Q13).** Accepted (UC -> accepted): `g2692/fix/rv/p/rv-fnt-v`; `g2790/p/a1-v`, `a2-v`, `c3-v`; `g2692/fix/rv/p/rv-cref-v`;
     `g2790/review-f/p/rf-cp-v`, `rf-rb-v`, `rf-ch-v`, `rf-env-i` (VALID); `g2790/impl-a/stop1/p/s1-env-v`, `s1-envu-v`;
     `impl-a/stop2/p/g2q-v`, `g1q-v`. Records (UC -> ComparisonLoanConflict_Kd): `g2790/p/a1-i`, `review-f/p/rf-cp-i`, `rf-ch-i`,
-    `rf-rb-i`, `rf-mv-i`, `stop1/p/s1-envu-i`, `stop2/p/g1q-i`. Light, grid, heavy and frame V columns: `<from the Ready>`.
+    `rf-rb-i`, `rf-mv-i`, `stop1/p/s1-envu-i`, `stop2/p/g1q-i`. Light 0 of 724, grid 0 of 100, heavy 0 of 16,723 moved; frame V 0 differences (2,246 of 2,537 accepted on both), on the head refreshed onto 550290c4a (`claude/f-g2790a`@f9d47f11e).
 - **R7-M520 Call-signature matching matches only the parts of S that hold an unbound slot (`Infer`'s Misfit)** (2026-12-21; Q-1415, D-2046; PLAN
   G2824; Front, Binding; Major; design `artifacts/units/g2824/design.md` r2.1, review ACCEPT IF C1-C6; the header route
   `artifacts/units/g2824/an/design.md` r2.1, review `an/review.md` ACCEPT IF C1-C2, met) SPEC 10.8, 10.7, 10.1, 10.5.2, 10.5.4, 8.2.3. Generalizes BU-294 (b) (an identical fixed part holds without binding) to every fixed part under a known
