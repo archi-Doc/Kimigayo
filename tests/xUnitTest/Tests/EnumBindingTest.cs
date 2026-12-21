@@ -132,19 +132,20 @@ public class EnumBindingTest
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
     }
 
-    // SPEC 15.3.6, 15.2.3, 11.8 (O-1054 (L)): a group's static Property initializer forms its Case construction as its call twin
-    // `H.init($abort("x"))` forms its call, so `E.B`'s and `E.A($abort("x"))`'s slot `a` is the construction's region, never replaced by
-    // static; the Property's inferred Type names it, and static storage needs an Owned complete Type: one UnprovenConstraint_Kd at the
-    // Property, as the call twin's (MissingOriginBinding_Kd at the construction before; I either way).
+    // SPEC 15.3.2, 11.6, 11.8 (O-1054 (L), O-1066 (B)): a group's static Property initializer forms its Case construction as its call twin
+    // `H.init($abort("x"))` forms its call, so `E.B`'s and `E.A($abort("x"))`'s slot `a` is a local region of the initializer, never
+    // replaced by static; the Property's Type taken from the initializer would name it: one MissingOriginBinding_Kd at the initializer
+    // (PropertyBindingTest.AStoredTypeFromItsInitializerNamesNoLocalRegion), and the Owned check reads a failed declaration (L had its
+    // UnprovenConstraint_Kd at the Property; I either way).
     [Theory]
     [InlineData("E.B")]
     [InlineData("E.A($abort(\"x\"))")]
-    public void AConstructionInAStaticPropertyIsNoOwnedStorage(string construction)
+    public void AConstructionInAStaticPropertyLeavesNoLocalRegionInItsType(string construction)
     {
         var source = Case + "group G\n    public let g = " + construction + "\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal(nameof(DiagnosticCode.UnprovenConstraint_Kd), error.Code);
-        Assert.Equal(source.IndexOf("let g", StringComparison.Ordinal), error.Span!.Value.Start);
+        Assert.Equal(nameof(DiagnosticCode.MissingOriginBinding_Kd), error.Code);
+        Assert.Equal(new SourceSpan(source.IndexOf(construction, StringComparison.Ordinal), construction.Length), error.Span);
     }
 
     // SPEC 6.5.2, 15.3.6 (O-1054 (L)): a Case construction's Origins are inferred from the expected Type and the payloads as any
