@@ -10,17 +10,19 @@ public partial class TypeDagScalingTest
     // its route holds pending in the image it reads (SPEC 8.3.3 Finality), so the proof normalization walks that image; it normalizes each
     // distinct part once per query, linear in a diamond chain of N cached bindings over such a bottom (`Box<S>.(K).X`, Box's `T is C`
     // resting on `S is C`), whose paths are 2^N as a tree. Valid by SPEC 8.6.3: P is M unconditionally, so `Item is M` reads no part of P.
+    // O-639 (e) U6 c2: the subject moved. J1 reads the image as ContractType answers it, each distinct part once per query (contractParts),
+    // so the row measures ContractPartWork; it grows with N (w10 < w20), so the row cannot pass on an empty measure (OE-75 For F 3 (a)).
     [Fact]
     public void AProofNormalizesEachDistinctPartOnce()
     {
         var (w10, w20, w30) = (Work(10), Work(20), Work(30));
-        Assert.True(w30 - w20 <= 2 * (w20 - w10), $"{w10} at 10, {w20} at 20, {w30} at 30");
+        Assert.True(w10 < w20 && w30 - w20 <= 2 * (w20 - w10), $"{w10} at 10, {w20} at 20, {w30} at 30");
 
         static int Work(int n)
         {
             var c = MinimalEmissionTest.Analyze(HeldDiamond(n) + "public func main() -> ()\n    return\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-            return c.Binding.ProofPartWork;
+            return c.Binding.ContractPartWork;
         }
 
         static string HeldDiamond(int n)
