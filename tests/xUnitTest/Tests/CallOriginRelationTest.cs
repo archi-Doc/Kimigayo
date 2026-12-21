@@ -623,18 +623,12 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // r4-vars-out-i, r4-vars-c-i (I; brief c1b-3 r4, labels-r2.md "## r4"): r-vars-v's region read against c, where t's candidate p is
     // checked against c (`.Some(t)` at `during c`), and in a Closure that carries t (`c outlives t`, no premise); both Unknown
     [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32 during c) -> i32\n    s is owner or ref\n    var lvp = p\n    let t = g5<s/i32>(.Some(lvp), z@move)\n    let e: Option<ref/i32 during c> = .Some(t)\n    return 0\n", "UnprovenOriginRelation_Kd@t)|UnprovenOriginRelation_Kd@t)")]
-    // G2760 (F's ruling, K 12-21 17:33): since the RS land chain met c1b-3 (W-623), a Closure's or nested body's chain at a `let` region
-    // whose value differs by Semantics case is the located Unsupported_Kd (view row 6, R7-M500/R7-M508) where this row's record was
-    // UnprovenOriginRelation_Kd; RS-7f c2 (G2760's per-case reading) brings the Language record back.
-    [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32 during c) -> i32\n    s is owner or ref\n    var lvp = p\n    let t = g5<s/i32>(.Some(lvp), z@move)\n    let h = func [t@move] (y: ref/i32 during c) -> ref/i32 during t => y\n    return 0\n", "Unsupported_Kd@y")]
+    [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32 during c) -> i32\n    s is owner or ref\n    var lvp = p\n    let t = g5<s/i32>(.Some(lvp), z@move)\n    let h = func [t@move] (y: ref/i32 during c) -> ref/i32 during t => y\n    return 0\n", "UnprovenOriginRelation_Kd@y")]
     [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s/i32 during m, nz: s/i32 during nn) -> i32\n    s is owner or ref\n    var lv: s/i32 = z@move\n    let t = g5<s/i32>(.Some(p), lv@move)\n    var e: Option<s/i32 during t> = .None\n    e = .Some(nz@move)\n    return 0\n", "UnprovenOriginRelation_Kd@nz@move)")]
     [InlineData(G5 + "func k<s/T>(p: ref/i32, z: s/i32 during m, nz: s/i32 during nn) -> i32\n    s is owner or ref\n    var lv: s/i32 = z@move\n    let fv = g5<s/i32>\n    let t = fv(.Some(p), lv@move)\n    var e: Option<s/i32 during t> = .None\n    e = .Some(nz@move)\n    return 0\n", "UnprovenOriginRelation_Kd@nz@move)")]
     [InlineData("func nn() -> ref/i32 during q => $abort(\"no\")\n" + G5 + CallG5 + "    let t = g5<s/i32>(.Some(nn()), z@move)\n" + NeedsT, "")]
     // r4-free-c-i (I; brief c1b-3 r4): r-free-v's region read in a Closure that carries t (`c outlives t`, no premise): Unknown
-    // G2760 (F's ruling, K 12-21 17:33): since the RS land chain met c1b-3 (W-623), a Closure's or nested body's chain at a `let` region
-    // whose value differs by Semantics case is the located Unsupported_Kd (view row 6, R7-M500/R7-M508) where this row's record was
-    // UnprovenOriginRelation_Kd; RS-7f c2 (G2760's per-case reading) brings the Language record back.
-    [InlineData("func nn() -> ref/i32 during q => $abort(\"no\")\n" + G5 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32 during c) -> i32\n    s is owner or ref\n    let t = g5<s/i32>(.Some(nn()), z@move)\n    let h = func [t@move] (y: ref/i32 during c) -> ref/i32 during t => y\n    return 0\n", "Unsupported_Kd@y")]
+    [InlineData("func nn() -> ref/i32 during q => $abort(\"no\")\n" + G5 + "func k<s/T>(p: ref/i32, z: s/i32 during m, n: ref/i32 during c) -> i32\n    s is owner or ref\n    let t = g5<s/i32>(.Some(nn()), z@move)\n    let h = func [t@move] (y: ref/i32 during c) -> ref/i32 during t => y\n    return 0\n", "UnprovenOriginRelation_Kd@y")]
     [InlineData(G5W + CallG5 + "    origin n outlives m\n    var b = p\n    let t = g5w<s/i32>(.Some(b), .Some(z@move))\n" + NeedsT, "UnprovenOriginRelation_Kd@n)")]
     // The region read through a Closure, where an accepted program returned `n` during r with nothing between them: the call's value (np), a limit
     // whose own region is the every-case bound (w-chain), no every-case bound (r-none: the region has no candidate where s is owner, so the

@@ -1553,14 +1553,14 @@ public sealed partial class Binding
                 i = AddOutlives(atoms[i].Origin, i, ends) ? i + 1 : i;
             }
 
-            var (value, _, lowers) = this.Table.Request(origin, CaseSet(inCase, BorrowPattern.All)); // per pattern: the case alone (rs-6g B3 (a))
+            var (value, lowers, inner) = this.RowInCase(origin, inCase); // per pattern: the case alone (rs-6g B3 (a))
             if (lowers)
             {
                 var (end, read) = this.StrongestEnd(origin, this.RegionBody(origin), inCase);
                 value = end is null ? null : this.ResolveReceiver(this.CompletedOrigin(this.FixedAtCall(end) ? read! : end));
             }
 
-            if ((value ?? (lowers ? null : this.SourcesValue(origin, inCase))) is { } longer)
+            if ((value ?? (inner ? this.SourcesValue(origin, inCase) : null)) is { } longer)
             {
                 atoms.Add(new(longer, BorrowPattern.None));
                 AddOutlives(longer, atoms.Count - 1, atoms.Count - 1);
