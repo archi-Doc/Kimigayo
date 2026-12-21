@@ -197,6 +197,29 @@ public sealed partial class Binding
         return null;
     }
 
+    // SPEC 15.6.5, DECISIONS R8-M56 (PLAN G2790 A): the body that holds `scope`, at which its identity table reads its Origins, one per table
+    // (a function of the scope): a function's own scope, named or anonymous, its Body or ExpressionBody (as JudgedAt reads it; never the
+    // function, whose BodyOwner is the body around it), and an owner inside a body that owner; none for a declaration's frame (a Type, a
+    // Contract, a bodyless function, a conditional conformance, a clause of a declaration), which reads the declarations alone, a Type
+    // declared in a body included (a nested signature reads the region itself, SPEC 15.3.4).
+    private static Koto? ScopeBody(BindingScope scope)
+    {
+        if (scope.Owner is FunctionKoto function)
+        {
+            return (Koto?)function.Body ?? function.ExpressionBody;
+        }
+
+        for (var (child, node) = (scope.Owner, scope.Owner.Parent); child is not DeclarationKoto && node is not null; (child, node) = (node, node.Parent))
+        {
+            if (node is FunctionKoto holder)
+            {
+                return ReferenceEquals(child, holder.Body) || ReferenceEquals(child, holder.ExpressionBody) ? scope.Owner : null;
+            }
+        }
+
+        return null;
+    }
+
     // A publication starts (ContractSolver's ForgetKeptTables): every memoized table is rebuilt in place at its view's next read.
     private void ForgetIdentityClasses()
     {
@@ -1429,19 +1452,62 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.2.3's Origin attribute, decided by the Origins' owner: the outlives judgment both ways (OriginOutlivesAt), so agreement is
-    // defined by the one-way rule, never a second copy of it.
-    private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, Koto owner, ref bool provisional)
-        => this.OriginOutlivesAt(a, b, owner, ref provisional) && this.OriginOutlivesAt(b, a, owner, ref provisional);
+    // SPEC 8.2.3's Origin attribute, decided by the Origins' owner: the outlives judgment both ways (OriginOutlivesRead), so agreement is
+    // defined by the one-way rule, never a second copy of it, over ends read once at the table's scope (SPEC 15.6.5; DECISIONS R8-M56; PLAN
+    // G2790 A): at the body that holds it (ScopeBody) each end is the Origin at that use (OriginAtUse), a `let` region of the body its
+    // published value (its candidate, the Origin its declaration or an attached equality fixes, a call-fixed region read in turn), after the
+    // receiver resolution; in a declaration's frame the declarations alone (DeclaredAtUse). A `var` region, a region with no value and a
+    // region a nested body only names stay as they are. A read that took a value (OriginAtUse differs from SlotAtUse, the region kept)
+    // leaves the table and the walk not Complete, as an availability read that is not final in the publication does (the class header's
+    // Kept rows): the value is of a body still being bound, as every identity request in a body is made while it binds, so neither the
+    // table (ReadingOf) nor what the walk forms (KeepRows, CloseRoot) is kept, and tables reset per pass, so none outlives a value change.
+    private bool OriginsAgree(BoundOrigin? a, BoundOrigin? b, IdentityClasses classes, ref bool provisional)
+    {
+        var (scope, valued) = (classes.Scope!, false);
+        if (a is not null && b is not null && !ReferenceEquals(a, b))
+        {
+            var body = ScopeBody(scope);
+            (a, b) = (this.IdentityEnd(a, scope.Owner, body, ref valued), this.IdentityEnd(b, scope.Owner, body, ref valued));
+        }
 
-    // One way of OriginsAgree (O-639 (e) A2; an `origin longer outlives shorter` relation is this half alone): OriginDeclaration's `==` (one
-    // Origin substituted by the other), then the outlives judgment (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's
-    // premises) at `owner`. It records no relation (SPEC 8.2.3: decomposition creates none), and no proof rests on a raw anchor's top reading
-    // (EntailsOrigin) or on what a body states of the anchor (OrderedInBody), which no solver rule of 15.3.6 gives (15.6.5; 15.2.3's example;
-    // the owner's O-851 (B)): two distinct raw Borrows never agree, nor one with `static` (PLAN G2377, G2477). Nor on any identity's own Origin
-    // image (OriginPremiseRule.Identity: SPEC 8.2.3 "never through that identity or what depends on it"; IdentityPremises). A "no" is
-    // final once the declarations it read are complete and the premise environment can be rented; a "yes" only grows with the premises.
+        if (valued)
+        {
+            classes.Read(Completion.Provisional);
+            this.WalkAvailable(true, Completion.Provisional);
+        }
+
+        return this.OriginOutlivesRead(a, b, scope.Owner, ref provisional) && this.OriginOutlivesRead(b, a, scope.Owner, ref provisional);
+    }
+
+    // An end of OriginsAgree as its scope reads it: OriginAtUse at `body`, else DeclaredAtUse at `owner`; `valued` is set where a value
+    // was read (regionValues: none published, none read).
+    private BoundOrigin IdentityEnd(BoundOrigin end, Koto owner, Koto? body, ref bool valued)
+    {
+        if (body is null)
+        {
+            return this.DeclaredAtUse(end, owner);
+        }
+
+        var read = this.OriginAtUse(end, body, BorrowPattern.None);
+        valued |= this.regionValues != 0 && !ReferenceEquals(read, this.SlotAtUse(end, body));
+        return read;
+    }
+
+    // The path head's `origin` relation (AssociatedTypes.Specification's HeadConditions; O-639 (e) A2): one way of the judgment in a
+    // declaration's frame, its ends read through the declarations at `owner` (DeclaredAtUse: chains, meets and projections resolved).
     private bool OriginOutlivesAt(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
+        => longer is null || shorter is null || ReferenceEquals(longer, shorter) ? ReferenceEquals(longer, shorter)
+            : this.OriginOutlivesRead(this.DeclaredAtUse(longer, owner), this.DeclaredAtUse(shorter, owner), owner, ref provisional);
+
+    // One way of OriginsAgree over ends already read (O-639 (e) A2; an `origin longer outlives shorter` relation is this half alone): the
+    // outlives judgment (EntailsOrigin, SPEC 15.6.5's reachability over the declaration's premises) at `owner`. It records no relation (SPEC
+    // 8.2.3: decomposition creates none), and no proof rests on a raw anchor's top reading (EntailsOrigin) or on what a body states of the
+    // anchor (OrderedInBody), which no solver rule of 15.3.6 gives (15.6.5; 15.2.3's example; the owner's O-851 (B)): two distinct raw
+    // Borrows never agree, nor one with `static` (PLAN G2377, G2477). Nor on any identity's own Origin image (OriginPremiseRule.Identity: SPEC
+    // 8.2.3 "never through that identity or what depends on it"; IdentityPremises). A "no" is final once the declarations around `owner`
+    // are complete, the premise environment can be rented and no read end names a region with no answer yet (NoAnswerYet); a "yes" only
+    // grows with the premises.
+    private bool OriginOutlivesRead(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
     {
         if (ReferenceEquals(longer, shorter))
         {
@@ -1453,26 +1519,6 @@ public sealed partial class Binding
             return false;
         }
 
-        var incomplete = false;
-        for (Koto? node = owner; node is not null; node = node.Parent)
-        {
-            if (!this.originDeclarations.TryGetValue(node, out var declaration))
-            {
-                continue;
-            }
-
-            incomplete |= !declaration.Completed;
-            if (declaration.Resolves)
-            {
-                (longer, shorter) = (declaration.Substitution(longer) ?? longer, declaration.Substitution(shorter) ?? shorter);
-            }
-        }
-
-        if (ReferenceEquals(longer, shorter))
-        {
-            return true;
-        }
-
         if (!this.OriginPremisesAvailable)
         {
             provisional = true; // The premise environment would depend on itself (PLAN G74): no answer yet.
@@ -1480,7 +1526,40 @@ public sealed partial class Binding
         }
 
         var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRules.Of(OriginPremiseRule.Identity)) == OriginEntailment.Proven;
-        provisional |= !holds && incomplete;
+        provisional |= !holds && (this.Incomplete(owner) || this.NoAnswerIn(longer) || this.NoAnswerIn(shorter));
         return holds;
+    }
+
+    // Whether an Origin declaration around `node` is not complete yet.
+    private bool Incomplete(Koto node)
+    {
+        for (Koto? current = node; current is not null; current = current.Parent)
+        {
+            if (this.originDeclarations.TryGetValue(current, out var declaration) && !declaration.Completed)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Whether `origin`, itself or a meet's operand, has no answer yet (NoAnswerYet).
+    private bool NoAnswerIn(BoundOrigin origin)
+    {
+        if (origin.Kind != OriginKind.Intersection)
+        {
+            return this.NoAnswerYet(origin);
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (this.NoAnswerYet(origin.Operands[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
