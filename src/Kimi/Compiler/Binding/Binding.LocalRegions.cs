@@ -823,13 +823,17 @@ public sealed partial class Binding
     // parts of the walk's own root (a Closure argument's signature walk keeps its signature's, which OccurrenceOf's row never reads).
     // Covariant and Contravariant are the root's positions of each polarity, whichever Origin names the target there, with the cases that
     // have them (SPEC 8.1.2, 15.3.5), which RowOf alone reads: Pairs reads a declared Type's slot as a use, where its arguments select it.
+    // Types holds the variances of the target's places before any join (PLAN G2772): each place of the root's Types that names it, through a
+    // Closure Type's argument and a held slot by their signature's own places; an input premise's side (SPEC 15.3.5, Input premises) is no
+    // place, and At joins it. PublishedResult reads Types (SPEC 15.8.2 asks X's positions).
     internal readonly record struct RegionPosition(
         OriginVariance At,
         PairOccurrences Pairs,
         MeetPosition? Meets = null,
         OriginPosition? Positions = null,
         PairOccurrences Covariant = default,
-        PairOccurrences Contravariant = default)
+        PairOccurrences Contravariant = default,
+        VarianceSet Types = default)
     {
         internal RegionPosition Every
         {
@@ -855,10 +859,11 @@ public sealed partial class Binding
             Contravariant = at is OriginVariance.Contravariant or OriginVariance.Invariant ? this.Contravariant.Join(pairs) : this.Contravariant,
         };
 
-        // This position with `other`'s groups joined in, each into the group of its key (`other`'s Positions are not read).
+        // This position with `other`'s groups joined in, each into the group of its key (`other`'s Positions are not read), and its occurrences'
+        // variances.
         internal RegionPosition Join(RegionPosition other)
         {
-            var joined = this.Join(other.At, other.Pairs);
+            var joined = this.Join(other.At, other.Pairs) with { Types = this.Types.With(other.Types) };
             for (var meet = other.Meets; meet is not null; meet = meet.Next)
             {
                 joined = joined with { Meets = MeetPosition.Join(joined.Meets, meet.Meet, meet.Position.At, meet.Position.Pairs) };
@@ -866,6 +871,50 @@ public sealed partial class Binding
 
             return joined;
         }
+    }
+
+    // SPEC 15.3.5 (PLAN G2772): a set of variances, one bit each (Unused has none), as a walk meets a target's occurrences before any join
+    // (RegionPosition.Types). Composed reads each through an enclosing position (ComposeVariance); One is the variance where
+    // there is exactly one, else Unused.
+    internal readonly record struct VarianceSet(byte Bits)
+    {
+        internal OriginVariance One => this.Bits switch
+        {
+            1 << (int)OriginVariance.Covariant => OriginVariance.Covariant,
+            1 << (int)OriginVariance.Contravariant => OriginVariance.Contravariant,
+            1 << (int)OriginVariance.Invariant => OriginVariance.Invariant,
+            _ => OriginVariance.Unused,
+        };
+
+        internal static VarianceSet Of(OriginVariance at) => at == OriginVariance.Unused ? default : new((byte)(1 << (int)at));
+
+        internal VarianceSet With(VarianceSet other) => new((byte)(this.Bits | other.Bits));
+
+        internal VarianceSet Composed(OriginVariance outer)
+        {
+            var composed = default(VarianceSet);
+            foreach (var at in (ReadOnlySpan<OriginVariance>)[OriginVariance.Covariant, OriginVariance.Contravariant, OriginVariance.Invariant])
+            {
+                composed = (this.Bits & (1 << (int)at)) != 0 ? composed.With(Of(ComposeVariance(outer, at))) : composed;
+            }
+
+            return composed;
+        }
+    }
+
+    // SPEC 15.8.2, 15.3.6 (PLAN G2772): the bounds a region of the body has in its graph: an upper bound; a source, an upper bound whose chain
+    // reaches a fixed or finite Origin (LocalRegionSources: a source's fit and a well-formedness relation alike, until PLAN G2769 tells them
+    // apart; one that reaches only regions without a source, such as a call's, gives none); a lower bound. PublishedResult's per-call table
+    // reads them for the regions its fixed Origin stands for.
+    internal RegionBounds BoundsOf(BoundOrigin region)
+        => this.Region(region) is { } graph ? new(graph.Parents.Count != 0, this.LocalRegionSources(region).Length != 0, graph.BelowCount != 0) : default;
+
+    // A region's bounds for the per-call table (BoundsOf); With joins several regions', Meets reads whether one of `any` is a bound of a row.
+    internal readonly record struct RegionBounds(bool Upper, bool Source, bool Lower)
+    {
+        internal RegionBounds With(RegionBounds other) => new(this.Upper || other.Upper, this.Source || other.Source, this.Lower || other.Lower);
+
+        internal bool Meets(RegionBounds any) => (this.Upper && any.Upper) || (this.Source && any.Source) || (this.Lower && any.Lower);
     }
 
     // SPEC 8.15.2, 15.3.6: whether `region`'s outlives variable is another one in some Semantics case (Split) or may read its upper bounds
