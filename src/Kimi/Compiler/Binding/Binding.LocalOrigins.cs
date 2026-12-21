@@ -40,13 +40,13 @@ public sealed partial class Binding
     // as casedOrigins; reused, so a warm rebind allocates nothing.
     private readonly List<(BoundOrigin Variable, int Reach)> initializerCycles = new();
 
-    // One bound of an Origin a local's initializer omits (SPEC 15.4.4), met with its earlier bounds that take part (CandidateMeet).
+    // One bound of an Origin a local's initializer omits (SPEC 15.4.4), met with its earlier bounds that take part (CandidateMeet); a bound
+    // of some Semantics cases alone is never met into the one Origin (RecordInitializerBound).
     private void MeetInitializerBound(OriginDeclaration pending, BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
     {
-        var some = condition & this.EveryBorrow(variable.Binder!);
-        if (!some.IsNone)
+        if (!(condition & this.EveryBorrow(variable.Binder!)).IsNone)
         {
-            this.RecordBound(bound, variable, use, some, variable.Body, false); // a bound of some Semantics cases alone: never met into the one Origin
+            this.RecordInitializerBound(variable, bound, use, condition);
             return;
         }
 
@@ -54,6 +54,11 @@ public sealed partial class Binding
         replacements[variable] = replacements.TryGetValue(variable, out var previous) ? this.CandidateMeet(previous, bound, variable.Binder!) : bound;
         this.originStateVersion++;
     }
+
+    // SPEC 15.4.4, 15.3.6: `bound`, formed at `use`, as a bound of `variable`, an Origin a local's initializer omits: recorded on its record,
+    // never met, with `condition` clipped to the case of its binders (EveryBorrow); the close hands it to the Origin's region (HandOmittedBounds).
+    private void RecordInitializerBound(BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
+        => this.RecordBound(bound, variable, use, condition & this.EveryBorrow(variable.Binder!), variable.Body, false);
 
     // SPEC 15.4.4 ("set names in an initializer's written Type expressions belong to the local declaration"): an Origin that a local's initializer
     // omits, named after the declaration, is what the declaration resolved it to.

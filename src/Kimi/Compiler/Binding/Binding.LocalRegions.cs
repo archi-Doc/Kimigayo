@@ -4030,15 +4030,17 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.4, 15.3.6 (R7-O2 A4-L): `local`'s declaration fixes its regions once its last bound is recorded (BindVariableCore: after
-    // its fit and its Type's well-formedness). (a) Each of its clauses is recorded as a region bound, `let` or `var` alike, but an equality
-    // with an end that is not an open slot of the local (OpenSlot: no slot, or a region the declaration has fixed already, a slot FixedRegion
-    // fixed, whose value carries the equality, or a `let` initializer's slot with no candidate, ResolveInitializerOrigins): an equality of
-    // two open slots, which SubstituteOriginEqualities substitutes neither, is both relations, so the two are one variable (15.3.6;
-    // DECISIONS R7-M303). Recorded: the clause's row (LocalClauseRow) stamped as AddObligation stamps it, with no obligation
-    // (FormLocalClause forms the row after the body). (b) A `let` local's regions that have no value, the slots its written Type omits (InferLocalOrigins), are
-    // published with their candidates (VarCandidate), complete at the declaration (15.4.4), or fixed with none (FixedWithNoCandidate;
-    // DECISIONS R4-M112, R7-M305). (c) Its waiting regions' outlives cycles are read first (OutlivesCycles from each in turn; its
-    // variables then wait).
+    // its fit and its Type's well-formedness, in its declaring body). (a) Where it has an Origin declaration (originDeclarations), each of its
+    // clauses is recorded as a region bound, `let` or `var` alike, but an equality with an end that is not an open slot of the local (OpenSlot:
+    // no slot, or a region the declaration has fixed already, a slot FixedRegion fixed, whose value carries the equality, or a `let`
+    // initializer's slot with no candidate, ResolveInitializerOrigins): an equality of two open slots, which SubstituteOriginEqualities
+    // substitutes neither, is both relations, so the two are one variable (15.3.6; DECISIONS R7-M303). Recorded: the clause's row
+    // (LocalClauseRow) stamped as AddObligation stamps it, with no obligation (FormLocalClause forms the row after the body). (b) A `let`
+    // local's regions that have no value, of either declaration, each once: the slots its written Type omits (InferLocalOrigins), and the
+    // Origins its initializer infers (initializerOrigins) that are not fixed yet, where the declaration records no failure (a failed
+    // declaration fixes none, PublishRegionValue), are published in one close with their candidates (VarCandidate), complete at
+    // the declaration (15.4.4), or fixed with none (FixedWithNoCandidate; DECISIONS R4-M112, R7-M305). (c) Its waiting regions' outlives
+    // cycles are read first (OutlivesCycles from each in turn; its variables then wait).
     // Waiting variables whose candidates read each other, a reading cycle (a strongly connected set over the bounds VarCandidate reads;
     // FixWaiting), are each their own variable, a bound that is another member staying that variable and no proven lower bound (the
     // owner's O-544 (b)) and not compared among the other lower bounds (O-643 (A)); the sets close sinks first and each set's candidates
@@ -4047,22 +4049,21 @@ public sealed partial class Binding
     // fills and, at its end, removes (EndOutlivesRun), so no call may start while another declaration's fix runs.
     private void FixDeclaredRegions(VariableKoto local)
     {
-        if (this.originDeclarations.GetValueOrDefault(local) is not { } declaration)
+        var declaration = this.originDeclarations.GetValueOrDefault(local);
+        if (declaration is not null)
         {
-            return;
-        }
-
-        foreach (var relation in declaration.Relations)
-        {
-            if (!relation.Equality || (OpenSlot(relation.Longer) && OpenSlot(relation.Shorter)))
+            foreach (var relation in declaration.Relations)
             {
-                this.RecordLocalRegionBound(this.Stamped(this.LocalClauseRow(declaration, relation)));
+                if (!relation.Equality || (OpenSlot(relation.Longer) && OpenSlot(relation.Shorter)))
+                {
+                    this.RecordLocalRegionBound(this.Stamped(this.LocalClauseRow(declaration, relation)));
+                }
             }
-        }
 
-        foreach (var (longer, shorter) in declaration.Equal)
-        {
-            this.RecordLocalRegionBound(this.Stamped(this.LocalClauseRow(declaration, new(longer, shorter, true, local))));
+            foreach (var (longer, shorter) in declaration.Equal)
+            {
+                this.RecordLocalRegionBound(this.Stamped(this.LocalClauseRow(declaration, new(longer, shorter, true, local))));
+            }
         }
 
         if (IsMutableDeclaration(local))
@@ -4071,11 +4072,25 @@ public sealed partial class Binding
         }
 
         var start = this.pendingCloses.Count;
-        foreach (var (_, region) in declaration.SubstitutionPairs)
+        if (declaration is not null)
         {
-            if (SlotRegion(region) && ReferenceEquals(region.Binder, local) && this.Region(region) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Pending })
+            foreach (var (_, region) in declaration.SubstitutionPairs)
             {
-                this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, null, null, null, null));
+                if (SlotRegion(region) && ReferenceEquals(region.Binder, local) && this.Region(region) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Pending })
+                {
+                    this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, null, null, null, null));
+                }
+            }
+        }
+
+        if (this.initializerOrigins.TryGetValue(local, out var initializer) && this.RecordedFailure(local) == BindingFailure.None)
+        {
+            foreach (var (_, region) in initializer.SubstitutionPairs)
+            {
+                if (SlotRegion(region) && ReferenceEquals(region.Binder, local) && this.Region(region) is { FixedBy: RegionFixing.None } && !this.pendingIndex.ContainsKey(region))
+                {
+                    this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, null, null, null, null));
+                }
             }
         }
 
@@ -4085,7 +4100,7 @@ public sealed partial class Binding
         }
 
         bool OpenSlot(BoundOrigin end)
-            => this.ResolveOrigin(end, declaration) is var slot && SlotRegion(slot) && ReferenceEquals(slot.Binder, local) && this.Region(slot) is not { FixedBy: RegionFixing.Declaration };
+            => this.ResolveOrigin(end, declaration!) is var slot && SlotRegion(slot) && ReferenceEquals(slot.Binder, local) && this.Region(slot) is not { FixedBy: RegionFixing.Declaration };
     }
 
     // The close of the `let` declarations pendingCloses holds from `start` on (SPEC 15.3.6, 15.4.4; O-758 (B): one candidate rule, two
