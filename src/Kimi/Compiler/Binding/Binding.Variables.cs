@@ -146,6 +146,11 @@ public sealed partial class Binding
         try
         {
             inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
+            if (symbol.Property is not null && variable.TypeKoto is null && declared is null && variable.InitializerKoto is { } stored)
+            {
+                inferred = this.StoredInitializerType(stored, inferred); // The header's rested (SPEC 15.3.2, 11.6).
+            }
+
             symbol.Resolving = false;
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {

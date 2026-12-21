@@ -237,6 +237,17 @@ public sealed partial class Binding
         // This run's solve, begun over the candidate's state at its first bound.
         internal OriginInference BeginInference() => this.OriginInference ??= this.Binding.BeginOriginInference(this.KeptInference());
 
+        // SPEC 15.3.6, 15.6.4 step 3 (O-1048 (D′), O-1054 (L)): a binder that declares relations solves though no evidence began its solve,
+        // a function's call and a Case construction alike: its relations are the solve's bounds, and a slot its clauses put above `static`
+        // is `static` (CollectDeclaredRelations, CloseStatics), as a constructor's owner's clauses fix its construction (JoinOwnerBounds).
+        internal void BeginDeclaredInference()
+        {
+            if (this.OriginInference is null && this.Binding.originDeclarations.GetValueOrDefault(this.Binder) is { Relations.Length: > 0 })
+            {
+                this.BeginInference();
+            }
+        }
+
         // The slots' owner, whether it is a constructor's structure rather than the binder, and the binder's Origin count.
         internal readonly Koto SlotOwner => CallSlotOwner(this.Binder);
 
