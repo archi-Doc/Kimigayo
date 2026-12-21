@@ -341,14 +341,16 @@ public class ComparisonCompositionTest
     }
 
     // SPEC 3.4.3, 13.4.1, 8.1.3, 12.4.3: a safe value-reference layer forwards its referent's Equatable and Comparable, `uniq` as `ref`
-    // (BoundType.SafeReferent): a Dictionary key, a written key Type, a Tuple part, a generic argument, a generic comparison and a Tuple
-    // order at a `uniq` layer are accepted (fail-before: UnprovenConstraint_Kd), and a key read again in its value gets its Loan conflict
-    // (fail-before: UnprovenConstraint_Kd at the literal). A missing capability is the referent's, with the referent's record (`uniq/bool`
-    // as `bool`); an object handle forwards none (SPEC 13.4) and a struct derives none, a reference Field notwithstanding.
+    // (BoundType.SafeReferent): a Dictionary key, a written key Type, a Tuple part, two layers, a generic argument, a generic comparison and
+    // a Tuple order at a `uniq` layer are accepted and generated (fail-before: UnprovenConstraint_Kd), and a key read again in its value
+    // gets its Loan conflict (fail-before: UnprovenConstraint_Kd at the literal). A missing capability is the referent's, with the
+    // referent's record (`uniq/bool` as `bool`); an object handle forwards none (SPEC 13.4) and a struct derives
+    // none, a reference Field notwithstanding. An accepted row is also generated: the collector and the shim at a `uniq` composite.
     [Theory]
     [InlineData("func f(u: uniq/i64)\n    let j = [u: 1]", "")]
     [InlineData("func f()\n    let d: Dictionary<uniq/i64, i32> = [:]", "")]
     [InlineData("func f(u: uniq/i64)\n    let j = [(u, 1): 2]", "")]
+    [InlineData("func f(u: uniq/(uniq/i64 during q))\n    let j = [u: 1]", "")]
     [InlineData("func need<K>(k: K) -> i32\n    K is Equatable\n    return 1\nfunc f(u: uniq/i64 during p) -> i32 => need<uniq/i64 during p>(u)", "")]
     [InlineData("func same<K>(a: ref/K, b: ref/K) -> bool\n    K is Equatable\n    return a == b\nfunc f(u: uniq/i64 during p, v: uniq/i64 during p) -> bool => same<uniq/i64 during p>(u@ref, v@ref)", "")]
     [InlineData("func f(a: (uniq/i64 during p, i32), b: (uniq/i64 during p, i32)) -> bool => a < b", "")]
@@ -361,6 +363,10 @@ public class ComparisonCompositionTest
     {
         source += "\npublic func main() => ()\n";
         Assert.Equal(records, string.Join("; ", DiagnosticCorpus.LocatedRecords(source).Select(static x => string.Join(' ', x.Split(' ').Take(2)))));
+        if (records.Length == 0)
+        {
+            Assert.True(MinimalEmissionTest.Analyze(source).Generate(TextWriter.Null));
+        }
     }
 
     [Trait("Purpose", "Allocation")]
