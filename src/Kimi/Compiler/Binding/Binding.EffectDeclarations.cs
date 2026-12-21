@@ -268,7 +268,8 @@ public sealed partial class Binding
             this.EnsureEffectBounds(this.contractShapes[i]);
         }
 
-        this.PrepareCallableEffects();
+        this.callableEffectClauses.Clear();
+        this.PrepareCallableEffects(DeclarationRank, InferredRank); // The document-local clauses after their ranks (BindDocumentLocalDeclarations).
         this.PrepareVirtualEffectBounds();
     }
 
@@ -334,13 +335,13 @@ public sealed partial class Binding
         this.CompleteQuery(shape.Symbol, DeclQueryKind.EffectBounds);
     }
 
-    // Bounds are attached to clauses, never to interned propositions or applicability facts (SPEC 8.11.4).
-    private void PrepareCallableEffects()
+    // Bounds are attached to clauses, never to interned propositions or applicability facts (SPEC 8.11.4). The clauses of the declarations of
+    // the ranks lowest to highest (InRanks), added to the pass's list.
+    private void PrepareCallableEffects(int lowest, int highest)
     {
-        this.callableEffectClauses.Clear();
         for (var n = 0; n < this.nodes.Count; n++)
         {
-            if (this.nodes[n] is not IsKoto { EffectBounds.Count: > 0 } clause)
+            if (this.nodes[n] is not IsKoto { EffectBounds.Count: > 0 } clause || !InRanks(clause.Parent is { } owner ? HirTables.Symbol(owner) : null, lowest, highest))
             {
                 continue;
             }

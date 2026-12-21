@@ -487,7 +487,8 @@ public sealed partial class Binding
     // their headers, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
     // per-function work for those functions, in its own state (bindingConstraintTypes: a clause keeps its projections as written, and the
     // scope's Contract premises are expanded before any use supplies one, ConstraintEnvironment.Declares; PLAN G2437): passes 0 and 2, their
-    // scopes' Contract premises (ExpandContractPremises'), what waited for the clauses (ClausesOpen: layer rows and object forms) and their
+    // scopes' Contract premises (ExpandContractPremises'), what waited for the clauses (ClausesOpen: layer rows, object forms and 9.7.3's
+    // judgments, VerifyEarlyProjections; G2588 r2.4) and their
     // projections' access (ValidateConstraintProjectionAccess'). The functions of laterHeaders are exactly those that BindConstraints leaves
     // out (BodyFunction).
     // SPEC 8.3.3 Finality, 10.1 (PLAN G2497): a demanded body may read any function's Constraints, so the functions whose Constraints enter
@@ -541,6 +542,7 @@ public sealed partial class Binding
         this.SupplyHeld();
         this.FormDeferredLayers();
         this.VerifyEarlyObjectForms();
+        this.VerifyEarlyProjections();
         this.ValidateConstraintProjectionAccess(uses);
     }
 

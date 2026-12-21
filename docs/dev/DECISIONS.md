@@ -16912,6 +16912,11 @@ Closure row of `MirCases.Branch`).
   - Amended by BU-307 (O-639 (e) S1, 2026-12-06): the abstract subject's Entailed row goes; an abstract `T`'s arithmetic conformances are
     PrimitiveInteger's refinement parents (SPEC 8.7.4), and the Entailed kind holds `Wrapping<T>`'s rows only, over its argument.
   - Amended by O-639 (e) A3 (2026-12-09): 13.3.3's fixed argument is one column, `ImplTable.FixedArgument` (an arithmetic Contract's counterpart, Self, except Negatable and the Left Contracts), read by `BuiltinConformance` (judged, until A4); `Wrapping<T>`'s six arithmetic rows hold by its head (Entailed with no Subject: `T is PrimitiveInteger` is `Wrapping<T>`'s formation, SPEC 3.1.1), so no row has a Subject and `BuiltinConformance` reads no PrimitiveInteger (S1 removed the abstract T's row: OE-130 item 2); `SelectedBindings` reads a built-in row of the member as a head of the selection with no path and no rival (its reference at the member, `BuiltinReference`: the declaration with the row's fixed argument; its binding, `BuiltinBinding`), matched with the projection's reference by the one head test (`MatchHead`) with no head scope; a row's binding of an associated Type is one member, `BuiltinBinding` (an arithmetic row's Output is Self; a Library row's IteratorType its witness's result, `WitnessResult`; the one `IteratorType` test), read by `ProjectionSpecification`'s builtin routes (`BuiltinArithmeticOutput`, `FixedArrayIteratorType`, whose route reads the Library row). Readers gain `SelectedBindings`.
+  - Amended by G2859 (Back, 2026-12-21; b4d58d454): the Composed row's safe layer is every `BoundType.SafeReferent` layer, `ref` and
+    `uniq` (SPEC 3.4.3, 13.4.1): `TyCtxt.IsComposite` reads it, removing its own `ref`-only copy of the safe-layer test, and so does
+    R5-M68's Composite node (`decisions/R5-R6.md`), whose "a Tuple or a safe `ref` layer" it widens. Rejected: a `uniq` row beside the
+    Composed row (a second copy) and a value read of the key to its referent (SPEC 12.4.3 keeps the key's Type). A qualifying pair layer
+    is not covered: it is scoped (SPEC 8.3.4), and its reading is open (`artifacts/units/gdk/p/kp-v`).
 - **R7-M75 Family 2's problems record through `Record`; a fact-less own site records `Record(node, X, [])`** (Back, 2026-11-21;
   R7-E3 E3a-1, Q-629, D-1025; Major unit of a Major design, R7 plan §5.1 E3; design `back\notes\r7-e3\e3-design.md` §§2-4 with B's
   E3 rulings 1-7; the Front's design review on C-439, ACCEPT WITH CONDITIONS, C1 for this unit) SPEC 23.1.2, 23.3.
@@ -37437,6 +37442,71 @@ edges; the call-region reading (FixedAtCall) stays.
       `a/impl-m/run/long.txt`: 0 differ). This fills the old draft's placeholder for l3, l5 and g.
     - **Rejected.** A premise reading of the solve alone (`probe-equal.patch`): a second premise reading with a mode.
   - **Beside G2573 (no new row asked for, the Middle decides):** `artifacts/units/rs-4b/c3/b/scale/try-xh1`, V by reading, refused on the base and here: a close compares an own `var` region by its value, and where that value is a meet of regions its operands are not read in turn.
+- **R7-M525 No body binds before the gates it reads: the document-local ranks bind after every step of the Container declarations**
+  (2026-12-21; PLAN G2588, G2628; Front, Binding; Major (an acceptance mover: refuses 72 invalid programs dev accepts, a class-1
+  acceptance half); design `artifacts/units/g2588/design.md` r2.1, review ACCEPT IF C1-C6 then C3'; amends R7-M432 and R7-M456 (the
+  rank steps' place) and BU-264's Exposure; supersedes R7-M456's rejection of "moving the steps to the end of BindDeclarations") SPEC
+  6.1.1, 7.4.4, 8.3.3, 10.1, 11.6, 15.3.4, 23.1.2.
+  - **Cause.** A demand (BU-264) bound a body in the rank steps, before the capability gate, the proof gate (`contractHeadersReady`) and
+    the groups' shape contracts; each reader decided on the gate's Unknown. A waiting re-trial recorded a pending failure that the
+    statement's second binding resolved while keeping it, so HIR published the call as Error and the Loan was lost (PLAN G2588: 36 + 3
+    invalid programs accepted, InternalInvariant_Kd at build); a formation and a function reference recorded a final
+    UnprovenConstraint_Kd; a selection kept a Refuted overload; an absent shape contract checked nothing (PLAN G2628). Dev also ran
+    `CompleteImplicitConstructors`, `PublishConformanceConditions`, `MakeLibraryAccessorFunctions` and `FormLibrarySignatures` after the
+    ranks, so a demanded body read them unformed.
+  - **Rule.** `BindDeclarations` runs every step over the Container ranks (DeclarationRank, InferredRank) first, through
+    `FormLibrarySignatures`; then `BindDocumentLocalDeclarations`: RootRank and BodyRank (their Constraints with G2497's halves, then
+    their headers), then the steps over those ranks: `StateDomains`, `ValidateLibraryImports` (whole), `ValidateSignatures`,
+    `ValidateContractDeclarations`, `PrepareCallableEffects`, `SettlePremiseFailures`, `PrepareSpecializations`,
+    `RecordDuplicateGroups`. A split step takes the rank range it covers (`InRanks`); the others walk Container declarations only
+    (`ValidateInlineLayouts`, the virtual steps, `EnsureEffectBounds`, `ValidateConformances`, `VerifyEarlyProjections`,
+    `CompleteImplicitConstructors`, `PublishConformanceConditions`, the library steps).
+  - **Shape contracts.** A call judges its accessible candidate pairs of the running pass's modules before it reads the contracts
+    (`JudgeCandidatePairs` through `JudgeParameterShapes`' per-pair memo, BU-220); it records nothing, and `ValidateSignatures` records
+    the conflicts as before. No new representation.
+  - **Residue (InferredRank; temporary, removal R7-D2 d3 with PLAN G381, G552).** An inferred stored Property's initializer is the one
+    body bound before the proof gate (`EarlyInferredBody`). A reader that would defer or record on the gate's Unknown there records one
+    located `Unsupported_Kd`, final: the Unproven selection, the waiting re-trial's Pending, the final unproven requirement. An Unknown
+    applicability left to Check records nothing (`rw-fld-lit-v` accepted). Named residue (unchanged from dev, class 3 on G381/G552's
+    line, false records on valid programs): the overload comparison (`u-fld-ovl-v` UnsatisfiedConstraint_Kd 13:20) and a group static's
+    function reference (`r-prop-fref-v` UnprovenConstraint_Kd 11:20: a group static's initializer is no body, `formingBody.IsBody`). The document-local premise fixpoint
+    follows the bodies the ranks demand, as on dev.
+  - **An application's head keeps its binder's outcome** (SPEC 23.1.2; PLAN G481's rule extended): BindConstructedType and a Contract
+    application publish their head through `PublishQualifier` (Resolved only on an Unvisited node). A document-local header Type that
+    fails at its head (9.7.3's ambiguity, now decided when the header binds) and is bound again by BindFunction keeps the head's record;
+    dev's unconditional write left it Resolved with its failure, a refusal with no record (UseLookupTest's `S<Q>.Item<i32>` rows).
+  - **Staged.** The stale-node assertion (a Resolved node with a failure of its own, `Check.CollectIssue`) lands with G2497's residue
+    fix, whose demanded local is left final; landed now it would turn 5 G2497 residue valid programs into InternalInvariant_Kd.
+  - **Supersedes R7-M456's rejection** "moving the steps to the end of BindDeclarations" (from G2497 design §5): reason (a) (the step's own
+    order) is closed by G2497's halves, which this keeps; reason (b) (a Container's Property shows the proof gate's) is met by this order
+    for the document-local ranks plus the InferredRank residue rule above, measured (section 3). No owner approval (review §3: the step
+    order is a Front decision, R7-M432); the owner approves the prices.
+  - **Price** (owner): P1 `rv-pass2-rev-v`, `rv-pass2-dep-v` to G2497's residue limit. `rw-fld-none-v`, `u-fld-cpy-v` go to the
+    InferredRank limit; dev's build of each stops with InternalInvariant_Kd, so they are no price.
+  - **Rejected.** A located limit at every read of a closed gate in an early body (L: refuses valid programs dev accepts, one rule per
+    reader, and breaks "same contract, same verdict"); deferring the reader's obligation to the gate (SPEC 10.1: a selection is never
+    deferred); clearing the stale failure at the second binding (a replay, R7-M432); reading the closed gate as Unknown (Finality); a
+    per-group "formed" side table for the shape contracts (review C4); a mode parameter splitting the steps (review C5); merging each
+    function's pass-0 and pass-2 clauses (r2's item 3: it trades `rv-pass2-dep-v` for `rw-p2-rev-v`; G2497 owns the within-step order).
+  - **F1 (BU-64 extended).** Every cause with no Origin that a read makes for a failed node of the running pass is BindingScope.FailedCause's,
+    made at the first read and kept across passes and Binds; the eight `new PremiseFailure(node, null)` sites go (design-r2.2 §2).
+  - **The identity filings' cut (E27-BOUND (P) amended; design-r2.3 §2, code review r2.3 C1).** A document-local header's use supply writes
+    its own scope inside the publication its validation reads (rule O), and so does an effect selector's (PrepareCallableEffects). Identity
+    filings are the one view-dependent kept table read without a serial check (`enumerateHeads` and `enumerateSupplies` are kept too, but
+    view-independent by contract), so ForgetUnkeptClosures, the owner's keep step, runs where these writers end: just before
+    `SettlePremiseFailures(RootRank, BodyRank)`, dev's publication position for these ranks. The other kept tables check their serial at
+    each read. Rejected: (F2) a filing serving only its own serial (ExtensionRounds quadratic); (c) ForgetKeptTables there (GateCalls 82
+    at 4, chain over its bound); (v2) only the left kept filings (a second copy of the keep predicate); (v1) the cut after the headers
+    (the selector's supply still writes after it: C1's twin, 900 stale reads in SettlePremiseFailures).
+  - **Cost.** Allocated x0.985, retained x0.988, identity tables lent 10,629 vs 10,927 in total over 94 rows
+    (`artifacts/units/g2588/c2/compare-1.txt`); the re-lending per row is PLAN G2860.
+  - **A pushed commit message.** c2's message says the counter found "no write to a scope holding filings between the cut and
+    SettlePremiseFailures": that describes the counter's v1 window. Under the landed cut no step runs between them; this entry's text is the
+    one to keep (review N7).
+  - The COMPILER_ARCHITECTURE DeclQuery row's "`BindDeclarations`' order" sentence (stale since R7-M456) becomes: declaration headers,
+    `PublishFormations`, inferred stored Property headers, storage, slot properties, the Container steps (gates) through
+    `FormLibrarySignatures`, then the document-local ranks (root, then nested: Constraints and headers) and the steps over them; then
+    bodies (DECISIONS R7-M432, R7-M456, R7-M525).
 - **R4-M133 gains (under its "Resolution (P5)" bullet):** "Amended by R7-M500: `EqualRaw` reads `ResolveReceiver` over `CompletedOrigin`, as every judging reader does; its Anchor substitution is the identity case of the step."
 - **R4-M222 gains:** "Amended by R7-M516 (PLAN G2819, G2827): a conjunct over a body region that the requirement's own premises do not prove is the body's row whether or not the premises at the use, J1 for a region at the shorter end among them, prove it."
 - **R7-M170 gains:** "Amended by R7-M516: a comparison's conjunct that the premises at the use prove is its body's row through the sink (LeavesBodyRows), unless the requirement's own premises prove it."
