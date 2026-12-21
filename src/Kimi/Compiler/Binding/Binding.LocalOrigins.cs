@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -31,9 +32,13 @@ public sealed partial class Binding
     // are kept apart from declared Origin contracts, which are completed before bodies bind; entries are reused across binds.
     private readonly InitializerOriginRows initializerOrigins;
 
-    // ResolveInitializerOrigins' omitted Origins that are regions of the local where a bound stands in some cases alone, each with its region,
-    // one range per resolve (read by index and removed, as runs nest); reused.
-    private readonly List<(BoundOrigin Pending, BoundOrigin Region)> casedOrigins = new();
+    // ResolveInitializerOrigins' omitted Origins that are regions of the local where a bound stands in some cases alone, each with its region and
+    // the bound its fits met, one range per resolve (read by index and removed, as runs nest); reused.
+    private readonly List<(BoundOrigin Pending, BoundOrigin Region, BoundOrigin? Met)> casedOrigins = new();
+
+    // ResolveInitializerOrigins' omitted Origins that reach only one another, each with the number of Origins it reaches, one range per resolve
+    // as casedOrigins; reused, so a warm rebind allocates nothing.
+    private readonly List<(BoundOrigin Variable, int Reach)> initializerCycles = new();
 
     // One bound of an Origin a local's initializer omits (SPEC 15.4.4), met with its earlier bounds that take part (CandidateMeet).
     private void MeetInitializerBound(OriginDeclaration pending, BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
@@ -99,7 +104,65 @@ public sealed partial class Binding
             }
         }
 
+        // An Origin that is a region of the local takes it before any is solved, so that the order of solving decides nothing. One whose bound
+        // stands in some cases alone or is an own relation of the local, which joins only the candidate its other bounds give (RecordOmittedOwnBound;
+        // its staged removal, plan-r9 §9.1b, makes every such Origin a region), and a `var` local's, is never the one Origin its bounds meet in: its
+        // region's bounds are handed on (SPEC 15.3.6, 15.6.5: "a slot of an unannotated `var` local's Type"). One whose bounds lead to no other is a
+        // region too, and so is a cycle that reaches nothing, which stands in another's meet as an Origin without a bound does: of those that lead
+        // to each other, the one that leads to the fewest is first, on a cycle that leads to none of the rest, whose region all that lead to it then
+        // reach.
         var (cased, first) = (this.casedOrigins, this.casedOrigins.Count);
+        var (cycles, firstCycle) = (this.initializerCycles, this.initializerCycles.Count);
+        for (var i = this.obligations.Count - 1; i >= 0; i--)
+        {
+            if (this.obligations[i] is not { Kind: BindingObligationKind.OriginInference, Longer: { } pending } inference ||
+                !ReferenceEquals(this.OpenInitializer(pending, inference.Use), local))
+            {
+                continue;
+            }
+
+            var within = IsWithin(pending.Binder!, local.InitializerKoto!);
+            if ((this.Region(pending) is { Parents: var parents } && parents.Exists(static x => !x.Condition.IsNone || x.Own)) || (within && IsMutableDeclaration(local)))
+            {
+                // An annotation's slot: InferLocalOrigins takes the region, FixDeclaredRegions closes it; the bound its fits met is read before the region
+                // replaces it.
+                var met = declaration.Substitution(pending);
+                cased.Add((pending, this.TakeInitializerRegion(type, declaration, local, pending, slot--), met));
+            }
+            else if (within && this.BoundLeaves(pending, declaration.Substitution(pending), declaration).Count == 0)
+            {
+                if (this.regionVisited.Count == 1)
+                {
+                    this.PublishRegionValue(this.TakeInitializerRegion(type, declaration, local, pending, slot--), default(BoundOrigin), local);
+                }
+                else
+                {
+                    cycles.Add((pending, this.regionVisited.Count));
+                }
+            }
+        }
+
+        CollectionsMarshal.AsSpan(cycles)[firstCycle..].Sort(static (x, y) => x.Reach.CompareTo(y.Reach));
+        for (var c = firstCycle; c < cycles.Count; c++)
+        {
+            if (this.BoundLeaves(cycles[c].Variable, declaration.Substitution(cycles[c].Variable), declaration).Count == 0)
+            {
+                this.PublishRegionValue(this.TakeInitializerRegion(type, declaration, local, cycles[c].Variable, slot--), default(BoundOrigin), local);
+            }
+        }
+
+        cycles.RemoveRange(firstCycle, cycles.Count - firstCycle);
+
+        // A region's met bound is what it leads to once every region is taken, as an Origin's solved bound is: each other region is itself there, and
+        // the region never is.
+        for (var c = first; c < cased.Count; c++)
+        {
+            if (cased[c] is (var pending, _, { } met) && this.BoundLeaves(pending, met, declaration) is { Count: not 0 } leaves)
+            {
+                this.RecordBound(leaves.Count == 1 ? leaves[0] : this.MeetOf(CollectionsMarshal.AsSpan(leaves)), pending, local, BorrowPattern.None, pending.Body, false);
+            }
+        }
+
         for (var i = this.obligations.Count - 1; i >= 0; i--)
         {
             var obligation = this.obligations[i];
@@ -108,38 +171,13 @@ public sealed partial class Binding
                 continue;
             }
 
-            var bound = declaration.Forming.Replacements.TryGetValue(pending, out var met);
-            // The Origin is a region of the local, never the one Origin its bounds meet in, where a bound stands in some cases alone or is an own
-            // relation of the local, which joins only the candidate its other bounds give (RecordOmittedOwnBound; SPEC 15.3.6; its staged removal,
-            // plan-r9 §9.1b, makes every such Origin a region), and where the local is a `var`, whose region later uses bound too (SPEC 15.3.6,
-            // 15.6.5: "a slot of an unannotated `var` local's Type").
-            var some = (this.Region(pending) is { Parents: var parents } && parents.Exists(static x => !x.Condition.IsNone || x.Own)) ||
-                (IsMutableDeclaration(local) && IsWithin(pending.Binder!, local.InitializerKoto!));
-            if (!bound || some || declaration.Forming.Replacements.ContainsKey(this.ResolveOrigin(pending, declaration)))
+            if (this.BoundLeaves(pending, declaration.Substitution(pending), declaration) is { Count: not 0 } leaves)
             {
-                if ((some || IsWithin(pending.Binder!, local.InitializerKoto!)) && ReferenceEquals(this.OpenInitializer(pending, obligation.Use), local))
-                {
-                    var region = this.LocalRegionSlot(local, slot--, this.RowOf(type, pending));
-                    if (some)
-                    {
-                        if (bound)
-                        {
-                            this.RecordBound(met!, pending, local, BorrowPattern.None, pending.Body, false);
-                        }
-
-                        cased.Add((pending, region)); // an annotation's slot: InferLocalOrigins takes the region, FixDeclaredRegions closes it
-                    }
-                    else if (!IsMutableDeclaration(local))
-                    {
-                        this.PublishRegionValue(region, default(BoundOrigin), local);
-                    }
-
-                    declaration.Forming.Replacements[pending] = region;
-                }
-                else if (!bound)
-                {
-                    continue;
-                }
+                declaration.Forming.Replacements[pending] = leaves.Count == 1 ? leaves[0] : this.MeetOf(CollectionsMarshal.AsSpan(leaves));
+            }
+            else if (!declaration.Forming.Replacements.ContainsKey(pending))
+            {
+                continue;
             }
 
             this.obligationSet.Remove(new(obligation));
@@ -157,7 +195,7 @@ public sealed partial class Binding
         var start = this.pendingCloses.Count;
         for (var c = first; c < cased.Count; c++)
         {
-            var (pending, region) = cased[c];
+            var (pending, region, _) = cased[c];
             this.HandOmittedBounds(declaration, pending, region, IsWithin(pending.Binder!, local.InitializerKoto!));
             if (IsWithin(pending.Binder!, local.InitializerKoto!) && !IsMutableDeclaration(local))
             {
@@ -172,6 +210,58 @@ public sealed partial class Binding
         }
 
         return this.RewriteOrigins(type, declaration);
+    }
+
+    // `variable`, which `local`'s initializer omits, is the region `slot` of `local`: the one formation of an omitted Origin as a region of the local,
+    // whether its bounds are handed on (a bound of some cases alone, a `var` local's) or it is a `let` local's without a bound that leads to another
+    // Origin, which its caller fixes with no candidate (PublishRegionValue).
+    private BoundOrigin TakeInitializerRegion(BoundType type, OriginDeclaration declaration, VariableKoto local, BoundOrigin variable, int slot)
+    {
+        var region = this.LocalRegionSlot(local, slot, this.RowOf(type, variable));
+        declaration.Forming.Replacements[variable] = region;
+        return region;
+    }
+
+    // SPEC 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"; a bound that names the variable itself is
+    // none): the Origins that the bounds of `variable`, which an initializer omits, lead to through the other Origins that it omits, none of which is
+    // among them, each once; none where it has no bound or its bounds lead to no other Origin. `static` only where it is alone, as in a meet. Their
+    // meet is the variable's bound, so ResolveOrigin ends at it, where a substitution that led back to its variable had no end (PLAN G2654). An
+    // omitted Origin without a bound is among them, though 15.3.6 makes it no bound here: CandidateMeet's question, which its region alone answers.
+    // `bound` is the variable's own, its substitution, or the bound its fits met where it has taken a region. Each Origin is read once; the list is
+    // regionWork.
+    private List<BoundOrigin> BoundLeaves(BoundOrigin variable, BoundOrigin? bound, OriginDeclaration declaration)
+    {
+        var (work, leaves) = (this.regionWork, 0);
+        work.Clear();
+        this.regionVisited.Clear();
+        this.regionVisited.Add(variable);
+        work.Add(variable);
+        for (var i = 0; i < work.Count; i++)
+        {
+            if ((i == 0 ? bound : declaration.Substitution(work[i])) is { } next)
+            {
+                for (var k = 0; k < (next.Kind == OriginKind.Intersection ? next.Operands.Count : 1); k++)
+                {
+                    var atom = next.Kind == OriginKind.Intersection ? next.Operands[k] : next;
+                    if (this.regionVisited.Add(atom))
+                    {
+                        work.Add(atom);
+                    }
+                }
+            }
+            else if (i != 0)
+            {
+                work[leaves++] = work[i]; // Below i: the variable at 0 is no leaf.
+            }
+        }
+
+        work.RemoveRange(leaves, work.Count - leaves);
+        if (leaves > 1)
+        {
+            work.Remove(BoundOrigin.Static);
+        }
+
+        return work;
     }
 
     // SPEC 15.3.6, 15.4.4: every Origin the local's Type omits is a region slot of `owner`, `let` or `var` alike (Bind), numbered after the

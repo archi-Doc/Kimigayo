@@ -311,6 +311,20 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 4.1, static x => x.CandidateSteps);
     }
 
+    // PLAN G2654 (SPEC 15.3.6: "equal and solved as one"): n nodes in one array literal, each omitting its argument's Origin over a Borrow of its own:
+    // an Origin's bound is formed as one meet (BoundLeaves, MeetOf), never as one for each Borrow read so far, so the meets are linear in n.
+    // Each size is valid; the largest is timed, the less of two runs.
+    [Fact]
+    public void OmittedOriginsFormOneMeetEach()
+    {
+        int[] sizes = [16, 32, 64];
+        var rows = sizes.Select(static n => CarriedMetrics(NodesInOneLiteral(n)).Unions).ToArray();
+        var ms = Math.Min(Measured(NodesInOneLiteral(sizes[^1])).Ms, Measured(NodesInOneLiteral(sizes[^1])).Ms);
+        var text = $"nodes in one literal, n {string.Join(", ", sizes)}: unions {string.Join(' ', rows)}, {ms} ms";
+        output.WriteLine(text);
+        Assert.True(MirBorrowsTest.Grows(rows, 2.5) && ms <= 10_000, text);
+    }
+
     // PLAN G2199 (SPEC 15.3.6: "without passing that other", in each case the case variable that the bound is recorded on): n `var` regions that are one
     // variable where s is a borrow and n where it is an owner, each under a `let` region without a candidate that leads on into one chain of n
     // that reaches nothing: the chain is followed once where they are one and once for each where they are apart, as each passes another "that
@@ -2546,6 +2560,14 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             string.Concat(each.Select(static i => $"    let q{i}: Option<ref/(ref/i32 during xa{i}.s) during (va0.s and a2)> = .None\n    let r{i}: Option<ref/(ref/i32 during xa{i}.s) during z> = .None\n")) +
             string.Concat(each.Select(static i => $"    let d{i} = func [h{i}@move] (w: ref/i32 during z) -> ref/i32 during xa{i}.s => w\n")) +
             "    return 0\npublic func main() => ()\n";
+    }
+
+    // OmittedOriginsFormOneMeetEach's literal of n nodes over n locals.
+    private static string NodesInOneLiteral(int n)
+    {
+        var each = Enumerable.Range(0, n).ToArray();
+        return "func see<T>(t: ref/T) => ()\nstruct B<T>\n    public let p: Option<obj/B<T>>\n    public let q: T\n    public init(p: Option<obj/B<T>>, q: T)\n        self.p = p@move\n        self.q = q@move\npublic func main()\n" +
+            string.Concat(each.Select(static i => $"    let x{i}: i32 = {i}\n")) + $"    let a = [{string.Join(", ", each.Select(static i => $"B<ref/i32>.init(.None, x{i}@ref)@obj"))}]\n    see(a@ref)\n";
     }
 
     // ABoundIsFollowedOncePerCaseVariableItIsRecordedOn's ring of n `var` regions in s's borrow case, a `let` region over each and the chain below them.
