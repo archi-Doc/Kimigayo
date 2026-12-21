@@ -119,12 +119,10 @@ public sealed partial class Binding
 
     // A part of an enumeration's walk: a pattern part as the walk reads it (PatternPart; none inside a slot's solution) beside its Type at
     // the use and the argument part beside them, above a borrow layer or below one (Stored), with the step it resumes at and, above a
-    // layer, the next of the clauses its Type adds (NextClause), and the same clause of the pattern part (PatternClauses).
+    // layer, the next of the clauses its Type adds (NextClause).
     private record struct WellFormedFrame(BoundType? Pattern, BoundType Type, BoundType? Argument, bool Stored)
     {
         internal (Koto? Declaration, int Next, int Slot) Clauses;
-
-        internal (Koto? Declaration, int Next, int Slot) PatternClauses;
 
         internal BoundType? Projection { get; init; } // The pattern's projection whose binding the part lies in (BoundSubject), or null.
 
@@ -316,7 +314,7 @@ public sealed partial class Binding
             var covered = false;
             var clauses = pattern is { Kind: BoundTypeKind.AssociatedProjection } && this.pairs.Binder is not null && this.subject != WellFormedSubject.Bounds
                 ? default : this.TypeClauses(type, argument, out covered);
-            this.Push(new(pattern, type, argument, Stored: false) { Projection = projection, Clauses = clauses, PatternClauses = clauses.Declaration is null || pattern is null ? default : ClausesOf(pattern), Variance = variance, ByBinding = byBinding, Covered = covered });
+            this.Push(new(pattern, type, argument, Stored: false) { Projection = projection, Clauses = clauses, Variance = variance, ByBinding = byBinding, Covered = covered });
         }
 
         // A part below a borrow layer: a layer stores every Origin its stored Type holds, a slot's solution included (SPEC 8.1.1, 15.3.7;
@@ -377,18 +375,7 @@ public sealed partial class Binding
                     return false; // A declared relation that the argument part's own well-formedness covers (TypeClauses).
                 }
 
-                // The pattern part's same row: one declaration, one position (a formation row the use selects no case of is skipped at
-                // both, since the pattern's argument for its binder is the use's own or what the call's binding replaces).
-                var own = (OriginRelation?)null;
-                if (pattern is not null && frame.PatternClauses.Declaration is not null)
-                {
-                    // A pair-slot clause's counterpart is the pattern part's row (S6): its longer end holds the owned atom whose image at
-                    // the use the slot is an operand of, so its consumer reads the use's end (CallBound's HoldsOwnedAtom arm).
-                    frame.PatternClauses = (frame.Clauses.Declaration, frame.Clauses.Next - 1, 0);
-                    own = this.binding.NextClause(pattern, ref frame.PatternClauses, this.use, out var stated) && frame.PatternClauses.Next == frame.Clauses.Next ? stated
-                        : throw new InvalidOperationException($"The pattern `{pattern}` does not state the clause of `{frame.Type}` at its position (InternalInvariant; O-757).");
-                }
-
+                var own = pattern is null ? null : this.binding.StatedClause(pattern, frame.Type, frame.Clauses, this.use);
                 if (this.subject == WellFormedSubject.NamedResult && own is { } relation && this.DefinitionProves(relation.Longer, relation.Shorter, BorrowPattern.None) &&
                     (!relation.Equality || this.DefinitionProves(relation.Shorter, relation.Longer, BorrowPattern.None)))
                 {
