@@ -190,13 +190,15 @@ public sealed partial class Binding
     // candidate read so far takes no part exactly where none of its bounds does. A variable that no declaration forms (`former` none: a contract
     // comparison's, 15.3.7) is none that the exclusion names, so every bound stays, a region without a candidate as that region.
     private BoundOrigin CandidateMeet(BoundOrigin candidate, BoundOrigin bound, Koto? former)
-        => former is null ? this.Meet(candidate, bound) :
-            this.CandidateMeet((candidate, this.TakesNoPart(candidate, former, this.formingBody)), (bound, this.TakesNoPart(bound, former, this.formingBody))).Meet;
+    {
+        if (former is null)
+        {
+            return this.Meet(candidate, bound);
+        }
 
-    // The same fold over answers asked once, before each bound is met (G2090 c-A: a call's solve carries them, a variable of the call by the
-    // bounds as CallTakingCases left them, any other bound by TakesNoPart): `candidate` null where no bound is read yet.
-    private (BoundOrigin Meet, bool NoPart) CandidateMeet((BoundOrigin Meet, bool NoPart)? candidate, (BoundOrigin Meet, bool NoPart) bound)
-        => candidate is not { } read ? bound : read.NoPart == bound.NoPart ? (this.Meet(read.Meet, bound.Meet), bound.NoPart) : read.NoPart ? bound : read;
+        var (first, second) = (this.TakesNoPart(candidate, former, this.formingBody), this.TakesNoPart(bound, former, this.formingBody));
+        return first == second ? this.Meet(candidate, bound) : first ? bound : candidate;
+    }
 
     // SPEC 15.3.6, 15.6.5: whether `origin`, or every operand of it, is an inferred region of `body` without a candidate: the Origin of a shared
     // Borrow of a raw Place, which has "no upper bound of its own", a `let` local's region whose declaration fixed none, or a call's region

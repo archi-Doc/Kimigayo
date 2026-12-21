@@ -978,14 +978,14 @@ public sealed partial class Binding
         // SPEC 15.3.6, from the solution reached so far: the meet of a variable's upper bounds, its lower bound proven to outlive every
         // other (StrongestLowerBound; none when no lower bound does), and the failure of its first pair of lower bounds of which neither
         // outlives the other. `shortens`: an input's well-formedness may shorten the meet (not for an invariant variable).
-        (BoundOrigin? Upper, BoundOrigin? Lower, ComparisonFailure Conflict, bool NoPart) Limits(BoundOrigin variable, bool shortens, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        (BoundOrigin? Upper, BoundOrigin? Lower, ComparisonFailure Conflict) Limits(BoundOrigin variable, bool shortens, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
         {
             if (inference.Statics.ContainsKey(variable))
             {
-                return (BoundOrigin.Static, BoundOrigin.Static, default, false); // SPEC 15.3.6: fixed as by a written equality; every bound is judged at it.
+                return (BoundOrigin.Static, BoundOrigin.Static, default); // SPEC 15.3.6: fixed as by a written equality; every bound is judged at it.
             }
 
-            (BoundOrigin Meet, bool NoPart)? upper = null;
+            BoundOrigin? upper = null;
             var floors = this.originScratch.Rent(inference.Bounds.Count);
             try
             {
@@ -995,7 +995,7 @@ public sealed partial class Binding
                     var bound = inference.Bounds[i];
                     if (bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(OriginInference.UpperBounded(bound), variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit)
                     {
-                        upper = Join(upper, limit, bound.Longer, bound.LongerVariable);
+                        upper = upper is null ? limit : this.CandidateMeet(upper, limit, former);
                     }
 
                     if (Floor(i, variable, origins, inputs, slotValues) is { } floor)
@@ -1016,8 +1016,7 @@ public sealed partial class Binding
                     }
                 }
 
-                var joined = Conditional(variable, upper, shortens, origins, inputs, slotValues);
-                return (joined?.Meet, lower, conflict, joined is { NoPart: true });
+                return (Conditional(variable, upper, shortens, origins, inputs, slotValues), lower, conflict);
             }
             finally
             {
@@ -1030,18 +1029,9 @@ public sealed partial class Binding
         BoundOrigin? Floor(int index, BoundOrigin variable, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
             => inference.Bounds[index] is { LongerVariable: true } bound && ReferenceEquals(OriginInference.LowerBounded(bound), variable) ? Bounding(bound.Shorter, bound.ShorterVariable, origins, inputs, slotValues) : null;
 
-        // G2090 c-A (SPEC 15.3.6 S1): the meet so far and one more limit, met by the exclusion's fold (CandidateMeet) with the limit's
-        // answer asked once: a limit that is a variable of the call takes part, as the bounds hold it (the one answer for a call's own
-        // variables, CallTakingCases, written before the solve: TakeCallBounds), never asked as the earlier region it names; any other by
-        // TakesNoPart. A comparison's variables (no `former`, SPEC 15.3.7) take every limit.
-        (BoundOrigin Meet, bool NoPart) Join((BoundOrigin Meet, bool NoPart)? upper, BoundOrigin limit, BoundOrigin end, bool substitute)
-        {
-            return this.CandidateMeet(upper, (limit, former is not null && !(substitute && inference.NamesVariable(end)) && this.TakesNoPart(limit, former, this.formingBody)));
-        }
-
         // The meet of a variable's unconditional upper bounds (`upper`) with the limits only some Semantics cases require and, where it
         // `shortens`, its inputs' well-formedness.
-        (BoundOrigin Meet, bool NoPart)? Conditional(BoundOrigin variable, (BoundOrigin Meet, bool NoPart)? upper, bool shortens, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
+        BoundOrigin? Conditional(BoundOrigin variable, BoundOrigin? upper, bool shortens, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
         {
             // SPEC 15.6.5 (PLAN G809): a limit required only in some Semantics cases joins the meet unless, in those cases, it
             // outlives the meet of the limits every case requires, and every such limit joins when no limit is required in every
@@ -1058,9 +1048,9 @@ public sealed partial class Binding
             {
                 var bound = inference.Bounds[i];
                 if (!bound.Condition.IsNone && bound.ShorterVariable && ReferenceEquals(OriginInference.UpperBounded(bound), variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit &&
-                    (unconditional is not { } every || !Outlives(limit, every.Meet, bound.Condition)))
+                    (unconditional is null || !Outlives(limit, unconditional, bound.Condition)))
                 {
-                    (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : Join(upper, limit, bound.Longer, bound.LongerVariable), true);
+                    (upper, folds) = (inference.OpensRegion.Contains(variable) && this.FixedLimit(limit) ? upper : upper is null ? limit : this.CandidateMeet(upper, limit, former), true);
                 }
             }
 
@@ -1077,10 +1067,10 @@ public sealed partial class Binding
             {
                 var (longer, shorter, substitute, condition) = inference.WellFormed[i];
                 if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored && (!HoldsOwnedAtom(stored) || upper is not null) &&
-                    (upper is not { } read || this.Candidateless(read.Meet, this.formingBody) || !Outlives(stored, read.Meet, condition)))
+                    (upper is null || this.Candidateless(upper, this.formingBody) || !Outlives(stored, upper, condition)))
                 {
                     folds |= !condition.IsNone && !CaseOpened(variable);
-                    upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : Join(upper, stored, longer, substitute);
+                    upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.CandidateMeet(upper, stored, former);
                 }
             }
 
@@ -1169,7 +1159,7 @@ public sealed partial class Binding
         {
             var variable = inference.Variables[v];
             var row = SolveRow(variable.Polarity);
-            var (upper, lower, _, _) = Limits(variable.Origin, variable.Polarity != 3, origins, inputs, slotValues);
+            var (upper, lower, _) = Limits(variable.Origin, variable.Polarity != 3, origins, inputs, slotValues);
             if (row == OriginVariance.Covariant && upper is null && lower is not null)
             {
                 departed[v] = lower;
@@ -1256,9 +1246,9 @@ public sealed partial class Binding
                     }
 
                     var region = this.CallRegion(use, variable);
-                    var (upper, lower, _, noPart) = Limits(variable, true, origins, inputs, slotValues);
+                    var (upper, lower, _) = Limits(variable, true, origins, inputs, slotValues);
                     departed[v] = upper is null && lower is not null ? lower : departed[v];
-                    solutions[v] = inference.Statics.ContainsKey(variable) ? BoundOrigin.Static : upper is not null && !noPart ? this.Meet(inference.Open(this, region, upper), region) : region;
+                    solutions[v] = inference.Statics.ContainsKey(variable) ? BoundOrigin.Static : upper is not null ? this.Meet(inference.Open(this, region, upper), region) : region;
                 }
 
                 for (var v = 0; v < count; v++)
@@ -1570,10 +1560,8 @@ public sealed partial class Binding
 
             // SPEC 15.3.6: variables connected by a cycle of outlives relations are equal and solved as one, so the representative of
             // one reads, for every other variable on its cycle (Cycle) still without a value, that one's fixed equality partner or upper
-            // bounds too (one with a value is read through the bound itself); one on it without a value stays that variable. Each member's
-            // meet is folded with the answer Limits carried for it (G2090 c-A: the exclusion's fold, each answer asked once); a partner is asked.
-            var (upper, lower, _, noPart) = Limits(variable.Origin, variable.Polarity != 3, origins, inputs, slotValues);
-            var held = upper is null ? ((BoundOrigin Meet, bool NoPart)?)null : (upper, noPart);
+            // bounds too (one with a value is read through the bound itself); one on it without a value stays that variable.
+            var (upper, lower, _) = Limits(variable.Origin, variable.Polarity != 3, origins, inputs, slotValues);
             var cycle = this.flagScratch.Rent(2 * count);
             try
             {
@@ -1583,11 +1571,9 @@ public sealed partial class Binding
                 for (var u = 0; u < count; u++)
                 {
                     if (u != v && cycle[u] && cycle[count + u] && SolvedValue(inference.Variables[u].Origin, origins, inputs, slotValues) is null &&
-                        (Partner(inference.Variables[u]) is { } equal ? (equal, former is not null && this.TakesNoPart(equal, former, this.formingBody)) :
-                            Limits(inference.Variables[u].Origin, inference.Variables[u].Polarity != 3, origins, inputs, slotValues) is { Upper: { } limit } member ? (limit, member.NoPart) :
-                            ((BoundOrigin Meet, bool NoPart)?)null) is { } more)
+                        (Partner(inference.Variables[u]) ?? Limits(inference.Variables[u].Origin, inference.Variables[u].Polarity != 3, origins, inputs, slotValues).Upper) is { } more)
                     {
-                        held = this.CandidateMeet(held, more);
+                        upper = upper is null ? more : this.CandidateMeet(upper, more, former);
                     }
                 }
             }
@@ -1596,7 +1582,7 @@ public sealed partial class Binding
                 this.flagScratch.Return(cycle);
             }
 
-            return this.RowCandidate(OriginVariance.Covariant, held?.Meet, lower, use, inference.Comparison);
+            return this.RowCandidate(OriginVariance.Covariant, upper, lower, use, inference.Comparison);
         }
 
         // An invariant variable's fixed equality partner: an Origin that bounds it from both sides.
@@ -1828,7 +1814,7 @@ public sealed partial class Binding
             return; // SPEC 15.3.6, 15.3.7: a comparison's candidate is one Origin for every case (O-233 (C)).
         }
 
-        this.TakeCallBounds(inference, waited); // Every call's: a case-free call is its one case (PLAN G2842).
+        this.TakeCallBounds(inference, waited); // A case-free call too: its one case (G2842).
         if (!inference.Conditional)
         {
             return;
