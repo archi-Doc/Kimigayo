@@ -192,8 +192,8 @@ public sealed partial class Binding
 
     // J2 (PLAN G936, G1127 R2): whether the candidate has a position without evidence, of the rows CollectPositionNames reads: a
     // Signature root without child rows or a Signature leaf row (BU-104 R4: a root with child rows is read through them), so a join
-    // argument whose sources wait (an Evidence root over Signature leaves) has one. SlotSolution.Waited's gate beside the solve's
-    // case-limited variables (OriginInference.CaseLimited): a candidate with neither opens nothing.
+    // argument whose sources wait (an Evidence root over Signature leaves) has one. SlotSolution.Waited's gate: a candidate without one
+    // opens only its case-limited variables (CollectCaseLimits).
     private bool HasWaitingPosition(in SlotSolution solution)
     {
         for (var i = 0; i < solution.Rows.Length; i++)
@@ -226,9 +226,10 @@ public sealed partial class Binding
     // elsewhere: BindsCovariantly, the slot's polarity gate, holds vacuously where no binding was made. An Origin parameter or input needs
     // no such name: its polarity in the solve decides (`Openable`), and what bounds it there, evidence, a premise or a clause, is an
     // upper bound beside the waiting part's (PLAN G441). A variable whose limits only some Semantics cases require the solve would fold
-    // into one value (OriginInference.CaseLimited; PLAN G1801 (13)) names into `waiting` too: the solve does not hold that bound in every
-    // case, as it does not hold a waiting part's. `blocked` is O-368 (a)'s set, narrowed to J2's variables (those a position without
-    // evidence names; G944). A variable in `waiting` and not in `blocked`, a Type slot in `covariant` too (WaitedNames, the one opening
+    // into one value (OriginInference.CaseLimited; PLAN G1801 (13)) is named into `waiting` after this walk, by CollectCaseLimits, which
+    // reads it: the solve does not hold that bound in every case, as it does not hold a waiting part's. `blocked` is O-368 (a)'s set,
+    // narrowed to J2's variables (those a position without evidence names; G944). A variable in `waiting` and not in `blocked`, a Type
+    // slot in `covariant` too (WaitedNames, the one opening
     // rule), is one that a bound the solve does not see in every case bounds as well as those it holds, which the candidate opens as a
     // region of the call (SlotSolution.OpenWaited). The expected result (SlotSolution.ExpectedResult) is an evidence position, walked at
     // the reversed polarity, the one the solve discovers for it and `Openable` reads (SPEC 15.3.6: a result reverses the bound; PLAN
@@ -288,15 +289,6 @@ public sealed partial class Binding
             if (!waiting.Contains(x))
             {
                 blocked.Remove(x);
-            }
-        }
-
-        // G1801 (13) (SPEC 8.15.2): each case-limited variable, as a position without evidence names it; the rule's other sets decide.
-        if (solution.OriginInference is { CaseLimited: { Count: > 0 } limited })
-        {
-            foreach (var variable in limited)
-            {
-                this.AddOriginNames(variable, solution, ref waiting);
             }
         }
     }
