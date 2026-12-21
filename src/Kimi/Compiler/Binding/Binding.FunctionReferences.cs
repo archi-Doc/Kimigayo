@@ -495,8 +495,8 @@ public sealed partial class Binding
     // so its slot is bound from S and compared after (ExplicitReferenceAgrees), as a written length is.
     private bool InferReferenceSlots(in FnSig signature, FunctionKoto function, BoundType required, SlotFrame frame, BoundType? container, bool commonOrigins, bool result, GenericsKoto? explicitReference)
     {
-        frame.ClearTypes(CallSlotCount(function));
-        frame.ClearLengths(CallSlotCount(function));
+        frame.ClearTypes(FrameWidth(function));
+        frame.ClearLengths(FrameWidth(function));
         for (var i = 0; explicitReference is not null && i < function.GenericArguments.Count; i++)
         {
             if (function.GenericArguments[i] is not LengthParameterKoto && HirTables.TypeOf(explicitReference.TypeArguments[i]) is { } written && !OmitsOrigins(written))
@@ -666,8 +666,8 @@ public sealed partial class Binding
 
         var opened = this.OpenedSignature(required, null);
         var signature = new FnSig(function);
-        var frame = this.infer.Rent(CallSlotCount(function), use, scope);
-        var fromResult = this.infer.Rent(CallSlotCount(function), use, scope);
+        var frame = this.infer.Rent(FrameWidth(function), use, scope);
+        var fromResult = this.infer.Rent(FrameWidth(function), use, scope);
         try
         {
             if (!this.InferReferenceSlots(signature, function, opened, frame, container, true, false, explicitReference))
@@ -675,8 +675,8 @@ public sealed partial class Binding
                 return null;
             }
 
-            fromResult.ClearTypes(CallSlotCount(function));
-            fromResult.ClearLengths(CallSlotCount(function));
+            fromResult.ClearTypes(FrameWidth(function));
+            fromResult.ClearLengths(FrameWidth(function));
             this.SeedReferenceContainer(function, container, fromResult);
             if (signature.Result is not { } writtenResult ||
                 !this.Infer(this.CallMemberPattern(writtenResult, container), opened.Components[1], new(function), fromResult, inferOrigins: true, lengths: true, commonOrigins: true, structural: true))
@@ -813,7 +813,7 @@ public sealed partial class Binding
 
         var generic = function.GenericArguments.Count;
         var container = this.ReferenceContainer(use, symbol);
-        SlotFrame? frame = generic == 0 ? null : boundFrame ?? this.infer.Rent(CallSlotCount(function), use, scope);
+        SlotFrame? frame = generic == 0 ? null : boundFrame ?? this.infer.Rent(FrameWidth(function), use, scope);
         var origins = this.originScratch.Rent(function.Origins.Count);
         var inputCount = InputOriginCount(function);
         var inputs = this.originScratch.Rent(inputCount);

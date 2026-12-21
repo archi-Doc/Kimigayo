@@ -38,8 +38,7 @@ public sealed partial class Binding
     // The kept walk: each (region, the case's borrows) its set of regions that reach each other there, an index into endSets, complemented
     // endStack position while open; each set's ends, one range of keptEnds, each with the length of the shortest path from the set to it; the
     // graph it holds for. gatheredEnds: CloseChains' ends while it gathers them; passedEnds: the ends a set does not keep and its links to
-    // the sets it reaches, while it closes. The walk is the region table's (TableHolds, KeepTable):
-    // kept where it holds, and while it does not, nothing is kept past a request, as premises are still formed.
+    // the sets it reaches, while it closes. The walk is the region table's (TableHolds, KeepTable).
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows), int> endIndex = new();
     private readonly List<ChainSet> endSets = new();
     private readonly List<(BoundOrigin End, int Length)> keptEnds = new();
@@ -165,6 +164,20 @@ public sealed partial class Binding
                 work.Add(atom);
             }
         }
+    }
+
+    // Whether `origin`, or an operand of it, is followed in `body` (FollowedIn).
+    private static bool NamesFollowed(BoundOrigin origin, ExecutableBody body)
+    {
+        for (var i = 0; i < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); i++)
+        {
+            if (FollowedIn(origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin, body))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Whether `origin`, or an operand of it, is a region of `body`, whose value a comparison reads in turn.
@@ -527,6 +540,7 @@ public sealed partial class Binding
         var (key, at, holds) = ((region, borrows), this.tableAt, this.TableHolds());
         if (holds && floor is null && this.strongestRows.TryGetValue(key, out var row))
         {
+            Debug.Assert(this.Recomputes(row, (region, body, borrows), static (b, s) => b.StrongestEnd(s.region, s.body, s.borrows)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return row;
         }
 
@@ -921,6 +935,10 @@ public sealed partial class Binding
                 this.standingRows.TryAdd(key, candidate);
             }
         }
+        else
+        {
+            Debug.Assert(this.Recomputes(candidate, (operand, region, body, borrows), static (b, s) => b.StandingCandidate(s.operand, s.region, s.body, s.borrows)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+        }
 
         return candidate;
     }
@@ -1050,7 +1068,8 @@ public sealed partial class Binding
     // SPEC 15.6.5 ("as one Origin, the regions it names read in turn"): `origin`, a meet that `region` outlives, with each operand followed in the
     // body as its value in the case (OperandAt), at every level, so that no region with a candidate is left in it. Each Origin is read once, so
     // the reading ends whatever the values name; one without a value, or that its value names, stays, and `origin` itself where no operand has
-    // one (R7-M447: an unchanged meet forms none).
+    // one (R7-M447: an unchanged meet forms none). A value none of whose operands is followed is met whole, not operand by operand: n ends over
+    // one `var` cycle read its value, a meet of n Origins, n times (PLAN G2208).
     private BoundOrigin OperandsAt(BoundOrigin origin, BoundOrigin region, BorrowPattern borrows)
     {
         var (scratch, meet, changed) = (this.RentRegionScratch(), BoundOrigin.Static, false);
@@ -1068,7 +1087,14 @@ public sealed partial class Binding
                     }
 
                     changed = true;
-                    AddAtoms(work, value);
+                    if (NamesFollowed(value, region.Body))
+                    {
+                        AddAtoms(work, value);
+                    }
+                    else
+                    {
+                        meet = this.Meet(meet, value);
+                    }
                 }
                 else if (changed)
                 {
@@ -1309,7 +1335,7 @@ public sealed partial class Binding
         bool ComparedLater(BoundOrigin end) => NamesBodyRegion(end, asked.Body) || this.Stands(end, asked.Body);
 
         bool Outlives(int a, int b) => this.ProvesOriginOutlives(
-            this.LongerRead(ends[a].End, asked, body, borrows), this.LongerRead(ends[b].End, asked, body, borrows), asked.Binder!, this.formingBody, borrows);
+            this.LongerRead(ends[a].End, asked, body, borrows), this.LongerRead(ends[b].End, asked, body, borrows), asked.Binder!, asked.Body, borrows);
 
         static int Rank((BoundOrigin End, int Length) end) => (2 * end.Length) + (ReferenceEquals(end.End, BoundOrigin.Static) ? 0 : 1);
     }

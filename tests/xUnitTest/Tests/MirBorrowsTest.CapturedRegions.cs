@@ -524,17 +524,16 @@ public sealed partial class MirBorrowsTest
     [InlineData(See + "func f(p: ref/i32, k: bool) -> ref/i32 during p\n    var r = p\n    let c = func [r] () => r\n    return if k => c() else => p\n" + Main)]
     [InlineData("func same(x: uniq/(ref/i32 during a), y: uniq/(ref/i32 during a)) => ()\nfunc use(p: ref/i32) -> i32\n    var r = p\n    var s = r\n    var f = func [var r, s] () -> ()\n        var w = s\n        same(r@uniq, w@uniq)\n    f()\n    return 0\n" + Main)]
     [InlineData("func put(t: uniq/(ref/i32 during a), v: ref/i32 during a) => ()\nfunc use(p: ref/i32) -> i32\n    var r = p\n    var s = r\n    var f = func [var r, s] () -> ()\n        var w = s\n        put(r@uniq, w)\n    f()\n    return 0\n" + Main)]
+    [InlineData(See + "func t()\n    var b: i32 = 2\n    let s = b@ref\n    var r = s\n    let c = func [r] () -> ref/i32 during s => r\n    let v = c()\n    see(v)\n" + Main)] // PLAN G2514: V by the owner's O-948 (3) (b1n: s is the Borrow of b in c, and r's candidate reads to it)
     public void AFixedPositionReadsARegionsSolvedValue(string source)
         => MirTargetSide.Check(source);
 
     // The same rule, a bound that does not outlive the position (15.6.5, one tense): a later local (b3), a later parameter (b2), a source
     // through a reference before the literal (b5), a call's argument to a `during r` parameter (b4), a nested body with a later source (b8),
-    // a loop's back edge (c1), a second capture's Origin (v7r). A result written `during s` over a `let s` (b1n, and b1-stated-var with a
-    // later write of the borrowed local): the signature names s's own region (PLAN G492-a (ii)), a fixed Origin of the Closure with no
-    // premise relating the capture's region to it (the owner's O-249 Q1 (a); the region's solved value is the meet of its sources,
-    // DECISIONS BU-127 and R4-M184), so the result is Unknown as its `var s` twin's; b1n was accepted. b1-stated-var keeps the write's
-    // Loan conflict beside it, independent (SPEC 15.6.1, 23.1.2): the Closure's retention reads r's region as its solved value, s's region
-    // (PLAN G492-a (ii), N6), so the result retains the capture. eqw's twin
+    // a loop's back edge (c1), a second capture's Origin (v7r). A result written `during s` over a `let s` is s's region, in the Closure a
+    // fixed Origin equal to its candidate, the Borrow of b (the owner's O-948 (3); PLAN G2514), which r's candidate reads to: b1n is valid
+    // (above), and b1-stated-var, with a later write of the borrowed local, keeps the write's Loan conflict alone (SPEC 15.6.1, 23.1.2):
+    // the Closure's retention reads r's region as its solved value, s's region (PLAN G492-a (ii), N6), so the result retains the capture. eqw's twin
     // over a second parameter (eqwi): `q outlives` the other region's value is Unknown at the call.
     [Theory]
     [InlineData(See + "func f(p: ref/i32) -> ref/i32 during p\n    var a: i32 = 1\n    var r = p\n    let c = func [r] () -> ref/i32 during p => r\n    r = a@ref\n    return c()\n" + Main, DiagnosticCode.UnprovenOriginRelation_Kd, "=> r", "r", null, null)]
@@ -543,8 +542,7 @@ public sealed partial class MirBorrowsTest
     [InlineData(See + "func f(p: ref/i32) -> ref/i32 during p\n    var a: i32 = 1\n    var r = p\n    let g = func (x: ref/i32 during r) -> ref/i32 during p => x\n    return g(a@ref)\n" + Main, DiagnosticCode.UnprovenOriginRelation_Kd, "=> x", "x", null, null)]
     [InlineData(See + "func f(p: ref/i32, q: ref/i32) -> ref/i32 during p\n    var r = p\n    let outer = func [r] () -> ref/i32 during p\n        let inner = func [r] () -> ref/i32 during p => r\n        return inner()\n    r = q\n    return outer()\n" + Main, DiagnosticCode.UnprovenOriginRelation_Kd, "=> r", "r", null, null)]
     [InlineData(See + "func t(s: ref/i32, n: i32)\n    var a: i32 = 1\n    var r = s\n    var last = s\n    var i = 0\n    while i < n\n        let c = func [r] (p: ref/i32 during s) -> ref/i32 during s => r\n        last = c(s)\n        r = a@ref\n        i += 1\n    see(last)\n" + Main, DiagnosticCode.UnprovenOriginRelation_Kd, "=> r", "r", null, null)]
-    [InlineData(See + "func t()\n    var b: i32 = 2\n    let s = b@ref\n    var r = s\n    let c = func [r] () -> ref/i32 during s => r\n    let v = c()\n    see(v)\n" + Main, DiagnosticCode.UnprovenOriginRelation_Kd, "=> r", "r", null, null)]
-    [InlineData(See + "func t()\n    var b: i32 = 2\n    let s = b@ref\n    var r = s\n    let c = func [r] () -> ref/i32 during s => r\n    let v = c()\n    b = 3\n    see(v)\n" + Main, DiagnosticCode.UnprovenOriginRelation_Kd, "=> r", "r", DiagnosticCode.ComparisonLoanConflict_Kd, "b = 3")]
+    [InlineData(See + "func t()\n    var b: i32 = 2\n    let s = b@ref\n    var r = s\n    let c = func [r] () -> ref/i32 during s => r\n    let v = c()\n    b = 3\n    see(v)\n" + Main, DiagnosticCode.ComparisonLoanConflict_Kd, "b = 3", null, null, null)] // PLAN G2514: I by the owner's O-948 (3) (the record at its owed place): b1n's write
     [InlineData("func same(x: uniq/(ref/i32 during a), y: uniq/(ref/i32 during a)) => ()\nfunc use(p: ref/i32, q: ref/i32) -> i32\n    var r = p\n    var s = q\n    var f = func [var r, s] () -> ()\n        var w = s\n        same(r@uniq, w@uniq)\n    f()\n    return 0\n" + Main, DiagnosticCode.UnprovenOriginRelation_Kd, "same(r@uniq, w@uniq)", "w@uniq", null, null)]
     public void ABoundThatDoesNotOutliveThePositionStaysRejected(string source, DiagnosticCode code, string context, string? subject, DiagnosticCode? second, string? secondContext)
         => MirTargetSide.Check(source, second is not { } other ? [(code, MirTargetSide.At(context, subject))] : [(code, MirTargetSide.At(context, subject)), (other, MirTargetSide.At(secondContext!))]);
@@ -976,7 +974,7 @@ public sealed partial class MirBorrowsTest
     // probe (h6v) and the call-signature evidence (hxg1v); and while a body is bound a region is carried in turn through the enclosing
     // Closures' own entries, reading no candidate (AdmittedEntry: lc5v, h1v; forwarded by an enclosing omitted list, h5v; one whose body
     // captured r first, hw1v). Each `let` region's value is `static`. Each was rejected with MissingOriginBinding_Kd at the header before
-    // (the header bound before the entries recorded their regions); dev accepted them. Their invalid twins:
+    // (the header bound before the entries recorded their regions); dev accepted them. Their twins that do not carry r:
     // AClosuresHeaderOverARegionItDoesNotCarryIsAFixedOrigin.
     [Theory]
     [InlineData("ann1l", HeaderBox + HeaderLet + "    let c = func [r] " + HeaderOf + "\n    return 0\n")]
@@ -991,16 +989,17 @@ public sealed partial class MirBorrowsTest
     public void AClosuresHeaderReadsARegionItCarriesAsItsValue(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
 
-    // SPEC 15.6.5's last clause, 15.3.4 (D-862; R7-O2 O2-H): a region a Closure's header names but the Closure does not carry is a fixed
-    // Origin with no premise, so the header result's default has no proof: the entry names another binding (h0n; at a generic argument,
-    // hxg1n, whose lone candidate applies, the default judged once f's body is bound: R7-O2 O2-F), a chain broken by an inner list (h2n),
-    // an omitted list whose body uses nothing (lc7v). A carried region whose value is a body-local Borrow (h1n) is read as it, which does
+    // SPEC 15.6.5, 15.3.4 (D-862; R7-O2 O2-H): a region a Closure's header names but the Closure does not carry is a fixed Origin; a `let`
+    // region with a candidate is equal to it there (the owner's O-948 (3); PLAN G2514), so the header result's default holds, r's value being
+    // `static`, where the entry names another binding (h0n; at a generic argument, hxg1n, whose lone candidate applies, the default judged
+    // once f's body is bound: R7-O2 O2-F), across a chain broken by an inner list (h2n) and with an omitted list whose body uses nothing
+    // (lc7v). A carried region whose value is a body-local Borrow (h1n) is read as it, which does
     // not outlive `static`. A named function over r is no Closure (SPEC 15.3.4), with the original `y: s/T` beside k (d_dc_named).
     [Theory]
-    [InlineData("h0n", HeaderBox + HeaderLet + "    let q: i32 = 1\n    let c = func [q] " + HeaderOf + "\n    return 0\n", "MissingOriginBinding_Kd: let c = func [q] " + HeaderOf)]
-    [InlineData("hxg1n", HeaderBox + TakeG + HeaderLet + "    let q: i32 = 1\n    return takeG(func [q] " + HeaderOf + ")\n", "MissingOriginBinding_Kd: return takeG(func [q] " + HeaderOf + ")")]
-    [InlineData("h2n", HeaderBox + HeaderLet + "    let c = func [r] () -> i32\n        let q: i32 = 1\n        let d = func [q] " + HeaderOf + "\n        return 1\n    return c()\n", "MissingOriginBinding_Kd: let d = func [q] " + HeaderOf)]
-    [InlineData("lc7v", HeaderBox + HeaderLet + "    let c = func " + HeaderOf + "\n    return 0\n", "MissingOriginBinding_Kd: let c = func " + HeaderOf)]
+    [InlineData("h0n", HeaderBox + HeaderLet + "    let q: i32 = 1\n    let c = func [q] " + HeaderOf + "\n    return 0\n", "")] // PLAN G2514: V by the owner's O-948 (3)
+    [InlineData("hxg1n", HeaderBox + TakeG + HeaderLet + "    let q: i32 = 1\n    return takeG(func [q] " + HeaderOf + ")\n", "")] // PLAN G2514: V by the owner's O-948 (3)
+    [InlineData("h2n", HeaderBox + HeaderLet + "    let c = func [r] () -> i32\n        let q: i32 = 1\n        let d = func [q] " + HeaderOf + "\n        return 1\n    return c()\n", "")] // PLAN G2514: V by the owner's O-948 (3)
+    [InlineData("lc7v", HeaderBox + HeaderLet + "    let c = func " + HeaderOf + "\n    return 0\n", "")] // PLAN G2514: V by the owner's O-948 (3)
     [InlineData("h1n", HeaderBox + Main + "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    let r = n@ref\n    let c = func [r] () -> i32\n        let d = func [r] () -> i32\n            let e = func [r] " + HeaderOf + "\n            return 1\n        return d()\n    return c()\n", "MissingOriginBinding_Kd: let e = func [r] " + HeaderOf)]
     [InlineData("d_dc_named", HeaderBox + PairG + "    func h(y: s/T, k: Option<ref/i32 during r>) -> Box => $abort(\"no\")\n    r = p\n    let b = h(x@move, .None)\n    return 0\n", "MissingOriginBinding_Kd: func h(y: s/T, k: Option<ref/i32 during r>) -> Box => $abort(\"no\")")]
     public void AClosuresHeaderOverARegionItDoesNotCarryIsAFixedOrigin(string form, string program, string records)
@@ -1054,11 +1053,11 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.4.4, 23.1.2 (R7-O2 O2-F): a deferred default refuted at Final is the slot's MissingOriginBinding_Kd; its atom stays Unbound
     // resting on the failed slot, so the records naming it (the body's `Box.init(r)`, a call of c) rest on it: ann1n, f1n, f3n, f5n, f7n,
     // f8n. A literal a candidate trial reads and nothing commits keeps that trial's default, judged at Final beside the call's record
-    // (hxg3n; hxg2n over a region it does not carry). An annotation's slot and the literal's own slot fail apart, and the erasure to the
+    // (hxg3n; hxg2n, over a `let` region it does not carry, keeps the call's record alone: PLAN G2514). An annotation's slot and the literal's own slot fail apart, and the erasure to the
     // annotated Type naming the failed atom rests, as does a call of g (fty1n, fty3n: two records on one line). The slot's owner is its
     // declaration, never an enclosing Closure: c's use keeps its record (fty2n). A body's record independent of the slot stays (fz1n),
     // and a deferred slot proven at Final records nothing (fz3n; MissingOriginBinding_Kd before). A literal whose omitted list carries no
-    // region keeps r a fixed Origin (lc7v's class), at a call argument whose result condition then rests (fda2n, fda2v: the call's
+    // region keeps a `var` r a fixed Origin (lc7v's class), at a call argument whose result condition then rests (fda2n, fda2v: the call's
     // NoApplicableOverload_Kd beside it before) and with a conditional direct-borrow input (pm2n, pm2v). Over an application input y
     // (ZC2-1) the refuted atom rests while its meet's other operand is judged in its own case (SPEC 8.15.2, 23.1.2): x's `static` image
     // adds nothing (sj2; an omitted list, sj3), and x's own per-call slot gives the return's record beside the slot's (u1nr). So does
@@ -1073,7 +1072,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("f7n", HeaderBox + HeaderBorrow + "    let c = func " + HeaderInit + "\n    let b = c(.None)\n    return 0\n", "MissingOriginBinding_Kd: let c = func " + HeaderInit)]
     [InlineData("f8n", HeaderBox + HeaderVar + "    let c = func " + HeaderInit + "\n    r = n@ref\n    let b = c(.None)\n    return 0\n", "MissingOriginBinding_Kd: let c = func " + HeaderInit)]
     [InlineData("hxg3n", HeaderBox + TakeG2 + HeaderBorrow + "    return takeG2(func " + HeaderInit + ", true)\n", "NoApplicableOverload_Kd: return takeG2(func " + HeaderInit + ", true) | MissingOriginBinding_Kd: return takeG2(func " + HeaderInit + ", true)")]
-    [InlineData("hxg2n", HeaderBox + TakeG2 + HeaderLet + "    let q: i32 = 1\n    return takeG2(func [q] " + HeaderOf + ", true)\n", "NoApplicableOverload_Kd: return takeG2(func [q] " + HeaderOf + ", true) | MissingOriginBinding_Kd: return takeG2(func [q] " + HeaderOf + ", true)")]
+    [InlineData("hxg2n", HeaderBox + TakeG2 + HeaderLet + "    let q: i32 = 1\n    return takeG2(func [q] " + HeaderOf + ", true)\n", "NoApplicableOverload_Kd: return takeG2(func [q] " + HeaderOf + ", true)")] // PLAN G2514: I by the owner's O-948 (3) (the record at its owed place): the header holds, as h0n's
     [InlineData("fty1n", HeaderBox + HeaderVar + AnnotatedG + "func [r] (k) -> Box => $abort(\"no\")\n    r = n@ref\n    return 0\n", "MissingOriginBinding_Kd: let g: (Option<ref/i32 during r>) -> Box = func [r] (k) -> Box => $abort(\"no\")")]
     [InlineData("fty3n", HeaderBox + HeaderVar + AnnotatedG + "func [r] (k) -> Box => $abort(\"no\")\n    r = n@ref\n    let b = g(.None)\n    return 0\n", "MissingOriginBinding_Kd: let g: (Option<ref/i32 during r>) -> Box = func [r] (k) -> Box => $abort(\"no\")")]
     [InlineData("fty2n", HeaderBox + HeaderVar + "    let c = func [r] () -> i32\n        let g: (Option<ref/i32 during r>) -> Box = $abort(\"no\")\n        return 1\n    let x: bool = c()\n    r = n@ref\n    return 0\n", "MissingOriginBinding_Kd: let g: (Option<ref/i32 during r>) -> Box = $abort(\"no\") | TypeMismatch_Kd: let x: bool = c()")]
