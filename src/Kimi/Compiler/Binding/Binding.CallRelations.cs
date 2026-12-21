@@ -18,6 +18,25 @@ public sealed partial class Binding
     private readonly List<BoundOrigin> markedShorters = new();
     private readonly List<BoundOrigin> markedClass = new();
 
+    // Whether `longer outlives shorter` (and its reverse, with `equality`) holds whatever the regions: one Origin, or a meet holding it.
+    private static bool Implies(BoundOrigin longer, BoundOrigin shorter, bool equality) => HeldAlone(longer, shorter) && (!equality || HeldAlone(shorter, longer));
+
+    // Drops from `ends` each end whose check another's implies (`implies(kept, dropped)`), so the check is owed at the strongest ends alone.
+    private static void DropImplied(List<BoundOrigin> ends, Func<BoundOrigin, BoundOrigin, bool> implies)
+    {
+        for (var i = ends.Count - 1; i >= 0; i--)
+        {
+            for (var j = 0; j < ends.Count; j++)
+            {
+                if (j != i && implies(ends[j], ends[i]))
+                {
+                    ends.RemoveAt(i);
+                    break;
+                }
+            }
+        }
+    }
+
     // Whether the Origins and Origin arguments of a Type's parts name `origin`, a meet's operand included (a meet's operands are atoms,
     // Meet); raw layers' Origins are not read. A test of its Origin summary's Nodes (Binding.OriginSummaries).
     private bool MentionsOrigin(BoundType type, BoundOrigin origin) => Array.IndexOf(this.SummaryOf(type).Nodes, origin) >= 0;
@@ -258,25 +277,6 @@ public sealed partial class Binding
                 if (!Implies(longers[l], other, row.Equality) && !(row.Equality && longers.IndexOf(other) is >= 0 and var k && k < l && shorters.Contains(longers[l])))
                 {
                     this.FormBodyRelation(row with { Longer = longers[l], Shorter = other });
-                }
-            }
-        }
-    }
-
-    // Whether `longer outlives shorter` (and its reverse, with `equality`) holds whatever the regions: one Origin, or a meet holding it.
-    private static bool Implies(BoundOrigin longer, BoundOrigin shorter, bool equality) => HeldAlone(longer, shorter) && (!equality || HeldAlone(shorter, longer));
-
-    // Drops from `ends` each end whose check another's implies (`implies(kept, dropped)`), so the check is owed at the strongest ends alone.
-    private static void DropImplied(List<BoundOrigin> ends, Func<BoundOrigin, BoundOrigin, bool> implies)
-    {
-        for (var i = ends.Count - 1; i >= 0; i--)
-        {
-            for (var j = 0; j < ends.Count; j++)
-            {
-                if (j != i && implies(ends[j], ends[i]))
-                {
-                    ends.RemoveAt(i);
-                    break;
                 }
             }
         }
