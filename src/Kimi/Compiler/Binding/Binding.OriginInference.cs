@@ -238,10 +238,10 @@ public sealed partial class Binding
         }
 
         // The record's site, from the scratch past the answers: each own value's count of fixed Origins, ends proven equal in every case
-        // being one (SPEC 15.2.2, 15.6.1; more than one: the written relations alone
-        // may conflict, so every clause of that set records at the clause) and the first published clause with a use that joins its own set to
-        // another of the same set (one pass). A written clause of an own set with one fixed Origin holds under the own value; where its slot takes
-        // another value, its site is published once (ProveAtUse keeps the first of a clause's arcs).
+        // being one (SPEC 15.2.2, 15.6.1; more than one: the written relations alone may conflict, so every clause of that set records at
+        // the clause) and the first published clause with a use that joins its own set to another of the same set (one pass). A written
+        // clause of an own set with one fixed Origin holds under the own value; where its slot takes another value, its site is published
+        // once (ProveAtUse keeps the first of a clause's arcs).
         var fixedEnds = this.equalityState.AsSpan(n, n);
         var bridge = this.equalityState.AsSpan(2 * n, n);
         fixedEnds.Clear();

@@ -450,6 +450,7 @@ public partial class LocalOriginClauseTest
     [InlineData("struct T {c, d}\n    origin c outlives d\n    public let s: S{z}\n        origin z.a == c\n        origin z.b == c\n    public let e: ref/i32 during d\n    public func take(self: owner/Self) -> i32\n        origin self.d outlives self.c\n        let s2: S{w} = self.s@move\n            origin w.a == self.d\n            origin w.b == self.c\n        return 0\n\n")]
     [InlineData(Holder + "func f(a: uniq/i32) -> i32\n    let h0 = H.init(a@ref)\n    let h: H{x} = h0@move\n    return h.item@follow\n")]
     [InlineData(Make)]
+    [InlineData("struct E {c, d}\n    origin c == d\n    public let x: ref/i32 during c\n    public let y: ref/i32 during d\n\nfunc f(p: ref/i32, t: ref/i32) -> i32\n    origin p outlives t\n    origin t outlives p\n    var b = t\n    let s2: Option<E{w}> = .None\n        origin w.c == p\n        origin w.c == t\n        origin w.d == b\n    return 0\n")] // PLAN G2857: the clauses that move to the use hold there.
     public void ATypesClauseThatALocalProvesIsAccepted(string body)
     {
         var output = DiagnosticCorpus.Check(Ordered + body + Main);
