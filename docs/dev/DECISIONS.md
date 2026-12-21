@@ -37072,7 +37072,7 @@ edges; the call-region reading (FixedAtCall) stays.
   - **Refused at the owner's price (O-1016 (A), 20 programs that dev accepts, INVALID by 15.6.4's letter; their `-v` names read I and the next unit that touches them renames them `-i`):** one shape, a named layer Origin shared by the slot and by what may be stored there, in three forms: (A) `uniq/(C during a) during a` (13); (B) a lens at a named u over a local slot (2, `o16-v`); (C) an open K beside a named u (5, `o17-v`).
     15.6.4 reads the contract, and a twin with the same contract stores the borrow. **Way out (run, accepted):** leave the layer's Origin out, or hand the Field itself.
   - **Rejected:** a pair carried through the composition (its ends are the callee's own Origins, which A5 cannot resolve); a test at each edge (a chain through an undecided Origin passes it).
-- **R7-M520 Call-signature matching matches only the parts of S that hold an unbound slot (`Infer`'s Misfit)** (2026-12-21; PLAN
+- **R7-M520 Call-signature matching matches only the parts of S that hold an unbound slot (`Infer`'s Misfit)** (2026-12-21; Q-1415, D-2046; PLAN
   G2824; Front, Binding; Major; design `artifacts/units/g2824/design.md` r2.1, review ACCEPT IF C1-C6; the header route
   `artifacts/units/g2824/an/design.md` r2.1, review `an/review.md` ACCEPT IF C1-C2, met) SPEC 10.8, 10.7, 10.1, 10.5.2, 10.5.4, 8.2.3. Generalizes BU-294 (b) (an identical fixed part holds without binding) to every fixed part under a known
   call signature.
