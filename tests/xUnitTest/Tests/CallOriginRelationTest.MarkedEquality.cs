@@ -16,8 +16,9 @@ public partial class CallOriginRelationTest
     // the condition bounds no solve, so the call owes it at t.b's equality class's partners, not at the stand-in, and never rests on the
     // mark: through c3's projection (gen-base) and c2's formation root (dv, `Need<Host<T> during b>`), through a variable marked by a bound
     // that reads t.b (propz: z's image, no limit), and a Type's own premise past which Bounding read (propwf). Labels: blind readers
-    // (`artifacts/units/g2242/c3/leak/blind`, `fix/blind`, `fix/review/blind2`); the I forms print a dead local natively on 42b629733
-    // (`g2242/c3/leak/table.md`). Fail first on 42b629733: gen-base-i, dv-i and propz-i are accepted there; propwf-i is refused there too.
+    // (`artifacts/units/g2242/c3/leak/blind`, `fix/blind`, `fix/review/blind2`); gen-base-i prints a dead local natively on 42b629733
+    // (`g2242/c3/leak/table.md`); dv-i, propz-i and propwf-i are blind I with no native run. Fail first on 42b629733: gen-base-i, dv-i
+    // and propz-i are accepted there; propwf-i is refused there too.
     public static TheoryData<string, string, string> ChecksOverAMarkedVariable => new()
     {
         { "gen-base-i", MarkedHead + "struct D<T> {b}\n    public let f: ((Host<T> during b).(Src).It) -> i32\nfunc g<T>(s: Option<D<T>{t}>, x: ref/T, y: ref/i32) -> ref/i32 during y\n    T is Into\n    origin t.b == y\n    return x.into(.None, y)\nfunc k(p: ref/i32, q: ref/i32) -> ref/i32 during q\n    let bx: Box during p = Box.init(p)\n    return g(.None, bx@ref, q)\n", "UnprovenOriginRelation_Kd: return g(.None, bx@ref, q)" },
