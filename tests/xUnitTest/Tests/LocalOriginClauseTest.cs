@@ -400,13 +400,19 @@ public partial class LocalOriginClauseTest
     // local's own relations alone do not conflict, so the published clause fails at its use, whatever value w.a takes (the Middle's rule
     // 12-21; pub/rr inf-var-i, inf-let-i: they were at the clause `origin w.a == p` and at the initializer `.None`). Where the written
     // relations alone conflict (`w.a == p`, `w.a == q`), the written clause records alone, relating itself, in either clause order (pub/rr
-    // two-inf-i, two-inf-rev-i: 79a8fa30b put them at the use).
+    // two-inf-i, two-inf-rev-i: 79a8fa30b put them at the use). Origins that the premises prove equal in every case are one (SPEC 15.2.2,
+    // 15.6.1; PLAN G2857: by two clauses, as a `let` region's value, as a meet's operand): the written relations hold and the published clause
+    // fails once at its use (they were a record at each clause); equal in one case only (the last row), they are two.
     [Theory]
     [InlineData("func f(p: ref/i32, q: ref/i32, s: S{u}) -> i32\n    origin u.a == p\n    origin u.b == p\n    origin p outlives q\n    let s2: S{w} = s@move\n        origin w.a == p\n        origin w.b == q\n    return 0\n", "S{w}", "origin a == b")]
     [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{w}> = .None\n        origin w.a == p\n        origin w.b == b\n    return 0\n", "Option<S{w}>", "origin a == b")]
     [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    let b = q\n    let s2: Option<S{w}> = .None\n        origin w.b == b\n        origin w.a == p\n    return 0\n", "Option<S{w}>", "origin a == b")]
     [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{w}> = .None\n        origin w.a == p\n        origin w.a == q\n        origin w.b == b\n    return 0\n", "origin w.a == p", "origin w.a == p")]
     [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let s2: Option<S{w}> = .None\n        origin w.b == b\n        origin w.a == q\n        origin w.a == p\n    return 0\n", "origin w.a == p", "origin w.a == p")]
+    [InlineData("func f(p: ref/i32, q: ref/i32, t: ref/i32) -> i32\n    origin p outlives q\n    origin p outlives t\n    origin t outlives p\n    var b = q\n    let s2: Option<S{w}> = .None\n        origin w.a == p\n        origin w.a == t\n        origin w.b == b\n    return 0\n", "Option<S{w}>", "origin a == b")]
+    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    origin p outlives q\n    var b = q\n    let t = p\n    let s2: Option<S{w}> = .None\n        origin w.a == p\n        origin w.a == t\n        origin w.b == b\n    return 0\n", "Option<S{w}>", "origin a == b")]
+    [InlineData("func f(p: ref/i32, q: ref/i32, t: ref/i32) -> i32\n    origin p outlives q\n    origin t outlives p\n    var b = q\n    let s2: Option<S{w}> = .None\n        origin w.b == b\n        origin (p and t) == w.a\n        origin w.a == p\n    return 0\n", "Option<S{w}>", "origin a == b")]
+    [InlineData("func f<s/T>(p: ref/i32, q: ref/i32, m: Option<s/(ref/i32 during q) during p>) -> i32\n    s is owner or ref\n    origin p outlives q\n    var b = q\n    let s2: Option<S{w}> = .None\n        origin w.a == p\n        origin w.a == q\n        origin w.b == b\n    return 0\n", "origin w.a == p", "origin w.a == p")]
     public void ATypesEqualityClauseIsJudgedAtTheOccurrence(string body, string at, string related)
     {
         var source = Ordered.Replace("origin a outlives b", "origin a == b", StringComparison.Ordinal) + body + Main;

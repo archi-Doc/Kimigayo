@@ -237,7 +237,8 @@ public sealed partial class Binding
             answer[i] = value >= 0 && this.equalityEnds[value].Kind != OriginKind.Inference && this.Own(i) >= 0 ? this.Own(i) : value;
         }
 
-        // The record's site, from the scratch past the answers: each own value's count of fixed ends (more than one: the written relations alone
+        // The record's site, from the scratch past the answers: each own value's count of fixed Origins, ends proven equal in every case
+        // being one (SPEC 15.2.2, 15.6.1; more than one: the written relations alone
         // may conflict, so every clause of that set records at the clause) and the first published clause with a use that joins its own set to
         // another of the same set (one pass). A written clause of an own set with one fixed Origin holds under the own value; where its slot takes
         // another value, its site is published once (ProveAtUse keeps the first of a clause's arcs).
@@ -247,7 +248,7 @@ public sealed partial class Binding
         bridge.Fill(-1);
         for (var e = 0; e < this.equalityOwn.Count; e++)
         {
-            if (this.Own(e) >= 0 && this.equalityEnds[e].Kind != OriginKind.Unbound)
+            if (this.Own(e) >= 0 && this.equalityEnds[e].Kind != OriginKind.Unbound && (this.Own(e) == e || !(Proves(this.Own(e), e) && Proves(e, this.Own(e)))))
             {
                 fixedEnds[this.Own(e)]++;
             }
@@ -284,6 +285,8 @@ public sealed partial class Binding
 
         return answer;
 
+        bool Proves(int longer, int shorter) => this.ProvesOriginOutlives(this.equalityEnds[longer], this.equalityEnds[shorter], declaration.Owner, this.formingBody);
+
         // Whether `own`, an own value, has no joining published clause yet.
         static bool Unjoined(Span<int> bridge, int own) => own >= 0 && bridge[own] < 0;
 
@@ -306,6 +309,12 @@ public sealed partial class Binding
 
     // An end's value under its declaration's own relations alone (CloseEqualities' first pass), -1 where they fix none or it is no end of them.
     private int Own(int end) => end < this.equalityOwn.Count ? this.equalityOwn[end] : -1;
+
+    // A fixed end of a clause that CloseEqualities moved to the use (ProvenAtUse), as the one fixed Origin of its own set (its count, fixedEnds, still in
+    // the scratch), so that the set's equal ends give one record (SPEC 23.1.2); any other end as it is.
+    private BoundOrigin OneOrigin(BoundOrigin end)
+        => end.Kind != OriginKind.Unbound && this.equalityNumbers.TryGetValue(end, out var e) && this.Own(e) is >= 0 and var own &&
+            this.equalityState[this.equalityEnds.Count + own] == 1 ? this.equalityEnds[own] : end;
 
     // CloseEqualities' sets over the arcs so far (equalityArcs), each arc read counted: ends that lead to each other are equal, one set (Tarjan's
     // strongly connected sets, as VisitChains forms a region's). A meet end is outlived by each operand (`a outlives (a and b)`) and outlives each end
