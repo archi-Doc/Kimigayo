@@ -12,7 +12,9 @@ namespace Kimi.Compiler;
 //   local's omitted slots regions (LocalRegionSlot, each row its slot's variance in the Type), `let` or `var` alike, whose bounds the
 //   declaration records and whose `let` values FixDeclaredRegions fixes (Binding.LocalRegions.cs); once every omitted slot has its
 //   region, HandOmittedBounds hands each omitted Origin's own bounds to its slot's region, their ends as the declaration resolves them.
-// - Inputs: the local's declared and initializer Types, the bounds its initializer's fits recorded.
+// - Inputs: the local's declared and initializer Types, the bounds its initializer's fits recorded, and its declaration's rows (a nested
+//   body's published bounds; the own relations of the Types written in its initializer, O-1041 (B), recorded by RecordOmittedOwnBound until
+//   its staged removal, plan-r9 §9.1b: every Origin an initializer infers a region of the local).
 // - Outputs: the replacements of the local's two Origin declarations, the local's rewritten Types and annotation nodes, the discharged
 //   inference obligations of resolved Origins, and the region bounds that publish their resolutions.
 // - Invariants: a local's Origins are resolved once, when its initializer is bound, before any later use reads its Type; the
@@ -63,22 +65,37 @@ public sealed partial class Binding
         return origin;
     }
 
+    // Whether `origin` is an Origin that `local`'s open initializer infers (OpenInitializer) at `use`, a variable no call opened.
+    private bool InitializerInfers(BoundOrigin origin, Koto use, VariableKoto local)
+        => origin is { Kind: OriginKind.Inference, Open: false } && ReferenceEquals(this.OpenInitializer(origin, use), local);
+
     // SPEC 15.4.4, 15.3.6: `local`'s initializer has acquired every bound. An Origin its initializer omits whose bounds reach no Origin
     // but its own variables (none, or a cycle among them) has no candidate and is a local region of `local` (DECISIONS R4-M112), a `let`
     // one fixed so here (PublishRegionValue); each
     // resolved Origin's inference obligation is discharged, and the resolutions are published as region bounds, kept as their producers
     // read them at their uses (a fit's bound, a reference's binding; the owner's O-385 (a): never read again here). `slot` is the local's
     // next region slot (BindVariableCore). A body inside the initializer bounds an Origin by its rows over it, read first: each with what
-    // that body, by now bound and classified, publishes of its longer end (PublishedBound; SPEC 15.8.2; PLAN G2269). `begin` is the
-    // obligations' count before the initializer bound.
+    // that body, by now bound and classified, publishes of its longer end (PublishedBound; SPEC 15.8.2; PLAN G2269). A row of the declaring
+    // body that is a layer's well-formedness or a declared Type's published condition over an Origin the initializer infers is an own relation
+    // of the local (the owner's O-1041 (B)), recorded on that Origin, never met (RecordOmittedOwnBound). `begin` is the obligations' count
+    // before the local's declaration bound: a set Type written in the initializer is bound with the declaration's sets (SPEC 15.4.4), before
+    // the initializer, and forms its published conditions there.
     private BoundType ResolveInitializerOrigins(BoundType type, OriginDeclaration declaration, VariableKoto local, BindingScope scope, int begin, ref int slot)
     {
         for (var i = begin; i < this.obligations.Count; i++)
         {
-            if (this.obligations[i] is { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { Kind: OriginKind.Inference, Open: false } omitted, Body.IsBody: true } row &&
-                row.Body != omitted.Body && ReferenceEquals(this.OpenInitializer(omitted, row.Use), local) && this.PublishedBound(longer, row.Body, omitted) is { } published)
+            if (this.obligations[i] is not { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { } shorter, Body.IsBody: true } row)
             {
-                this.MeetInitializerBound(declaration, omitted, published, row.Use, row.Condition);
+                continue;
+            }
+
+            if (row.Body != shorter.Body && this.InitializerInfers(shorter, row.Use, local) && this.PublishedBound(longer, row.Body, shorter) is { } published)
+            {
+                this.MeetInitializerBound(declaration, shorter, published, row.Use, row.Condition);
+            }
+            else if (OwnRelationForm(row))
+            {
+                this.RecordOmittedOwnBound(row, local);
             }
         }
 
@@ -92,9 +109,11 @@ public sealed partial class Binding
             }
 
             var bound = declaration.Forming.Replacements.TryGetValue(pending, out var met);
-            // The Origin is a region of the local, never the one Origin its bounds meet in, where a bound stands in some cases alone, and where
-            // the local is a `var`, whose region later uses bound too (SPEC 15.3.6, 15.6.5: "a slot of an unannotated `var` local's Type").
-            var some = (this.Region(pending) is { Parents: var parents } && parents.Exists(static x => !x.Condition.IsNone)) ||
+            // The Origin is a region of the local, never the one Origin its bounds meet in, where a bound stands in some cases alone or is an own
+            // relation of the local, which joins only the candidate its other bounds give (RecordOmittedOwnBound; SPEC 15.3.6; its staged removal,
+            // plan-r9 §9.1b, makes every such Origin a region), and where the local is a `var`, whose region later uses bound too (SPEC 15.3.6,
+            // 15.6.5: "a slot of an unannotated `var` local's Type").
+            var some = (this.Region(pending) is { Parents: var parents } && parents.Exists(static x => !x.Condition.IsNone || x.Own)) ||
                 (IsMutableDeclaration(local) && IsWithin(pending.Binder!, local.InitializerKoto!));
             if (!bound || some || declaration.Forming.Replacements.ContainsKey(this.ResolveOrigin(pending, declaration)))
             {
