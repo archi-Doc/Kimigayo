@@ -748,15 +748,15 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // both cases) is accepted, and -i keeps its record at `g(u@move)`; t's least-case sources meet is null, so t is floored and they do not
     // reach LowerWithoutCandidate's walk. n1-v, n1-i (the floor-once review's N1; labels rs-6g/impl/floor-once/n1/labels.md): an invariant
     // slot names v whole, whose least-case meet is t alone, unfloored over the up-set (l, a `let` with no candidate, and m where s is ref),
-    // and whose entries read x.s's lower bounds where s is ref: LowerWithoutCandidate walks v to t's `every`, l, not t's self value, and
-    // ends there with no limit, so -v is accepted and -i keeps its record at `g(u@move)` (w == X needs l). Before, ValueAt's limit at t
-    // (Unsupported_Kd at `var v`); with ValueAt's read alone, the walk's InternalInvariant.
+    // and whose entries read x.s's lower bounds where s is ref: v's value differs by case (l where s is owner, (l and m and x.s) where ref), so the
+    // invariant slot has no one Origin: R7-M251's located limit at `var v` (O-656 (A); the owner's O-1068 (A), G2601's strictness), on which
+    // -i's record at `g(u@move)` rests (DECISIONS Q13). Before G2601, LowerWithoutCandidate's walk ended at t's `every`, l, with no limit.
     [InlineData(Pub3K + "    origin v outlives e\n" + Pub3F, "")]
     [InlineData(Pub3K + Pub3F, "UnprovenOriginRelation_Kd@v)")]
     [InlineData(XsK + "    origin m outlives w\n" + XsArgF, "")]
     [InlineData(XsK + XsArgF, "UnprovenOriginRelation_Kd@u@move)")]
-    [InlineData(Nn + XsK + XsBoundF + "    return 0\n", "")]
-    [InlineData(Nn + XsK + XsBoundF + "    return g(u@move)\n", "UnprovenOriginRelation_Kd@u@move)")]
+    [InlineData(Nn + XsK + XsBoundF + "    return 0\n", "Unsupported_Kd@var v = t")]
+    [InlineData(Nn + XsK + XsBoundF + "    return g(u@move)\n", "Unsupported_Kd@var v = t")]
     public void ACallsOriginWithLimitsOnlySomeCasesRequireIsReadPerCase(string body, string records)
     {
         var source = body + Main;
