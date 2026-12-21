@@ -58,7 +58,7 @@ public sealed partial class Binding
 
         // SPEC 10.2, 15.6.3, 13.5.5: the Origin of the shared-reference row (AdaptInput): the layers, then the path reaching the receiver
         // unless a layer is shared (ReferentOrigin); where nothing on the path is dereferenced, the receiver Place's own.
-        var origin = this.ReferentOrigin(left, actual, layers) ?? this.PlaceOrigin(left);
+        var origin = this.FollowOrigin(left, actual, layers);
         return this.types.Intern(BoundTypeKind.Semantics, null, this.ExclusivelyAcquirable(left) ? SemanticsKind.Uniq : SemanticsKind.Ref, [terminal], origin: origin);
     }
 

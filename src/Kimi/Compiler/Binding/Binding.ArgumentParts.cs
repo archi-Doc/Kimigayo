@@ -106,24 +106,23 @@ public sealed partial class Binding
     // A temporary's one path step is its Root, which adds no containment where a layer was dereferenced (ContainedOrigin).
     private BoundOrigin? PathReborrowOrigin(in ArgumentPart part, BoundOrigin? origin) => part.Node is { } node ? this.PathReborrowOrigin(node, origin) : origin;
 
-    // SPEC 10.2: ReferentOrigin at a part, its Place's own where nothing is dereferenced (FollowOrigin's composition).
-    private BoundOrigin ReferentOrigin(in ArgumentPart part, BoundType? actual, int layers)
+    private BoundOrigin FollowOrigin(in ArgumentPart part, BoundType? layer, int layers = 1)
     {
         if (part.Node is { } node)
         {
-            return this.ReferentOrigin(node, actual, layers) ?? this.PlaceOrigin(node);
+            return this.FollowOrigin(node, layer, layers);
         }
 
         // ReferentOrigin's rule over a temporary at no path (SPEC 15.6.3): a Type that is no layer keeps its own Origin; else its layers
         // alone, each one met dereferenced (a prepared Type has no pair layer, the contract), so its Root step adds no containment
-        // (MeetStep); its own atom where nothing is met (PlaceOrigin).
-        if (!FollowsLayer(actual))
+        // (MeetStep); its own atom where nothing is met (FollowOrigin's PlaceOrigin).
+        if (!FollowsLayer(layer))
         {
-            return actual?.Origin ?? this.PlaceOrigin(part);
+            return layer?.Origin ?? this.PlaceOrigin(part);
         }
 
         var walk = default(ContainmentWalk);
-        _ = this.MeetLayers(actual, layers, ref walk);
+        _ = this.MeetLayers(layer, layers, ref walk);
         return this.WalkOrigin(walk) ?? this.PlaceOrigin(part);
     }
 
