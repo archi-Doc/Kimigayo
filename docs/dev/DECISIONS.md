@@ -37195,6 +37195,37 @@ edges; the call-region reading (FixedAtCall) stays.
     - Keeping the seam "for a later mint": a speculative mechanism and a temporary structure without a removal condition.
     - Keeping `ReachRow` for 10.2's Copy and Layers rows: no reader decides by it, and O-1051 (B) removes the 10.2 / 15.6.5 split that would have used it (`ret-refuq2-v` is INVALID under both).
   - **Guard.** The G2807 route twins stay at their labels on every head that changes a `let`'s close or a call's fixed region; C1-T adds them as Binding Theories with M's SPEC sentence.
+- **R7-M522 A requirement call's conforming Self is a fixed binding of the call (PLAN G2798 closes)** (Front, 2026-12-21; Q-1417, D-2048;
+  wrong generated code; Major) SPEC 8.6.4, 8.6.1, 9.7.1, 10.4, 10.8, 15.6.1; supersedes R7-M173's "The pre-pass reads substitute Self
+  only" and R7-M505's order ("Self applied after the call's one pass") for a call's own readers.
+  - Self's image is in the caller's terms, so it is a column of the call's substitution (`CallSubstitution.Self`, mapped in the one
+    pass by `SubstituteTypeCore`'s arm, never substituted again) and the solve's frame column after the slots (`FrameSlot`; the frame's
+    width is `FrameWidth`, CallSlotCount plus one for a requirement). `FixCallSlots` seeds it fixed at its one exit for every requirement
+    solve, from the conforming Type, else (a Name that selects the requirement with no subject Type, an opened Contract's member, SPEC
+    18.2.1) from Self's own parameter, and `FixedSlots.Self` carries it to `FixedPattern.Of`. Inference reads it as it reads a fixed
+    container slot; the column is read by inference alone and its evidence bindings carry structure only (the late solve values the
+    slots alone; the conforming Type's Origins are judged after selection). One predicate at both owners: `IsContractSelf`.
+  - The builders of a call's substitution carry it: the solve's (`SlotSolution.Substitution`, `Pairs`, `FrameType`, `RestsOnSplitCases`,
+    `FixedPattern.Of`), `CallType`, a plan's (`SubstitutionOf(FunctionKoto, CallPlan)` from `ConformingType`; step 5's per-case copy),
+    `Calls.cs`' selected `pairs`, a length term's copy. Every other substitution has none.
+  - Deleted: the six pre-pass steps (`SlotSolution.Pattern`, `InferExpectedResult`'s, `RestsOnSplitCases`', `StandIns`', `CallType`'s,
+    `RequireWhereTypes`' pattern) and the call readers' Self post-steps (`CallType`, `FrameType`, `RequireWhereTypes`, `CheckConstraints`,
+    `ResolvedClauseUnknown`, `OweEvidence`), with their `self` parameters and `CandidateBindings.Self`.
+  - **Kept, a staged removal (one step):** (1) an instance (`SubstitutionOf(Subst)` sets no Self; `StorageInstance` applies `subst.Self`
+    after the pass): in the pass a library witness's `Self.LentItem(step)` becomes `[2 of i32].LentItem(step)`, which on dev only
+    `ContractType`'s Self arm normalizes, and its storage is Rejected (MirEffectsTest `ADefaultsCopyEntersALibraryWitnessAtItsInstance`,
+    4 rows threw). (2) A requirement's Function Item (`FunctionItems.SubstitutedItemType`) applies its Self after
+    `SubstituteContractReference`. Both give the image in the caller's terms (R7-M505's order never re-maps Self's image), so no reader
+    disagrees with the selection. **Removal (PLAN G2852):** one step of the Front joint's merge of dev, or of a later unit, since the joint keeps both
+    after the pass too (`StorageInstance => DeclaredImage(type, SubstitutionOf(subst), subst.Self)`; its `SubstitutionOf(Subst)` sets
+    `Instance`, not `Self`; `ConformProjections` passes `instance.Self` to `ContractType`; `ItemType => DeclaredImage(.., self)`):
+    `SubstitutionOf(Subst)` sets `Self = subst.Self` and ItemType's substitution `Self = self`, and `StorageInstance`,
+    `ConformProjections` and `ItemType` drop `self`; the joint's `ConformProjections` (closing a concrete subject's projection by
+    `ConformanceReference`) is what dev lacks. Gates: MirEffectsTest `ADefaultsCopyEntersALibraryWitnessAtItsInstance` (4 rows) and whole,
+    RequirementFunctionItemTest, `r3all.list`. Untested until that step.
+  - Rejected: (a) Self after the pass at the frame: Infer compares the pattern with the evidence. (b) a Self arm in Infer: a case for one
+    form. (c) renaming the callee's atoms apart (G457 (R2)): Self's image is compared, never walked as a pattern. (d) CallType alone:
+    frame B, Types T. (e) an InternalInvariant "a requirement's solve has a Self": a Name selects a requirement with no subject (ns2-i).
 - **R4-M222 gains:** "Amended by R7-M516 (PLAN G2819, G2827): a conjunct over a body region that the requirement's own premises do not prove is the body's row whether or not the premises at the use, J1 for a region at the shorter end among them, prove it."
 - **R7-M170 gains:** "Amended by R7-M516: a comparison's conjunct that the premises at the use prove is its body's row through the sink (LeavesBodyRows), unless the requirement's own premises prove it."
 
