@@ -15,7 +15,9 @@ namespace Kimi.Compiler;
 //   CaseTaking, the one builder of that input, which the candidates (CaseAtoms, CaseStrongest) and the check of what one leaves out (LeavesOut) read;
 //   a call's region read by its sources, ValueSources), and over its lower ones, the regions that stand and the meets of them (EndsIn). And the one
 //   answer to whether a variable has a candidate in a case, by either side (HasCandidateBy), both questions "determined without own relations" (PLAN
-//   G2483; RegionBound.Own), and the upper bounds that its candidate reads by that answer (TakenBounds).
+//   G2483; RegionBound.Own), and the upper bounds that its candidate reads by that answer (TakenBounds). And, for one call's own regions in
+//   its solve, the Semantics cases in which a declared relation between two of them takes part (CallTakingCases, per case: O-1048 (D′)),
+//   which the opening writes as case limits (TakeCallBounds) and the region graph reads through them (OpenedLimit).
 // - Inputs: the region graph's recorded rows (Binding.LocalRegions.cs), a call's region's answer (CallRegionComplete, PLAN G2334: its value,
 //   no candidate, none yet), the declaration that forms the bound (FormingPart) and the one that the variable belongs to (DeclarationOf);
 //   for the check, the case variable that a region's read takes at a case (LocalRegions' outlives run: OutlivesCycles, CaseSet, CaseRows).
@@ -52,6 +54,8 @@ public sealed partial class Binding
     private readonly List<BoundOrigin> exclusionCycleWork = new(); // Bounded's walks over a met region's cycle in a case.
     private readonly HashSet<BoundOrigin> exclusionAbove = new(ReferenceEqualityComparer.Instance); // Bounded: what the region's upper bounds reach.
     private readonly HashSet<BoundOrigin> exclusionCycle = new(ReferenceEqualityComparer.Instance); // Bounded: the region's cycle in the case.
+    private readonly List<BoundOrigin> exclusionCallMet = new(); // CallReaches' variables met, in order; the start first.
+    private readonly HashSet<BoundOrigin> exclusionCallSeen = new(ReferenceEqualityComparer.Instance); // CallReaches' variables met, and that other.
     private readonly List<BorrowPattern> leastCases = new(); // LeastCases' answers: each reader reads its own range by index and removes it, as runs nest.
     private (int Version, int Values, int Defaults, ExecutableBody Body) reachAt;
     private int reachAsked; // reachStanding's entries already asked.
@@ -99,10 +103,22 @@ public sealed partial class Binding
     // Origin the nearest around its node, past a `var`'s (a `for` construct with a `var` slot is one); null where none does.
     private static Koto? FormingPart(BoundOrigin origin)
     {
-        var part = SlotRegion(origin) ? DeclarationOf(DeclaringPart(origin.Binder!)) : DeclarationOf(origin.Binder);
+        if (!SlotRegion(origin))
+        {
+            return FormingPart(origin.Binder);
+        }
+
+        var part = DeclarationOf(DeclaringPart(origin.Binder!));
+        return part is not null && VarDeclaration(part) ? null : part;
+    }
+
+    // The `let` declaration (or Subject) around `node`, past a `var`'s: the one that forms an Origin `node` binds that is no local's region.
+    private static Koto? FormingPart(Koto? node)
+    {
+        var part = DeclarationOf(node);
         while (part is not null && VarDeclaration(part))
         {
-            part = SlotRegion(origin) ? null : DeclarationOf(part.Parent);
+            part = DeclarationOf(part.Parent);
         }
 
         return part;
@@ -202,6 +218,138 @@ public sealed partial class Binding
         var declaration = function ? former : DeclarationOf(former);
         return ReferenceEquals(declaration, part) ||
             ((declaration is null ? former.Span.Start < part.Span.End : declaration.Span.Start < part.Span.Start) && this.ReachesNothing(bound, body));
+    }
+
+    // SPEC 15.3.6 (the owner's O-1048 (D′); M's ruling 12-21 points 1-3): the Semantics cases in which bound `index` of a call's solve, an
+    // every-case bound between two of the call's own fresh regions (its variables), takes part in its shorter end's candidate, appended to
+    // `taking` as their least cases (Conditions: None, every case; none, no case). The existing exclusion within its existing scope, a call a
+    // `let` declaration forms (FormingPart; R7-M409), its reach check asked in each case alone (CallReaches), so reach in another case keeps
+    // no bound in this one. It forms candidates only: what each case's check judges is the solve's (CollectCaseLimits, the one writer).
+    // Outside the scope, and for an equality, every case. The one answer for a call's own regions: Candidateless' call-region arm answers
+    // a region outside its call's solve.
+    private void CallTakingCases(OriginInference inference, int index, WaitedNames? waited, List<BorrowPattern> taking)
+    {
+        var bound = inference.Bounds[index];
+        var every = BorrowPattern.None;
+        foreach (var other in inference.Bounds)
+        {
+            every |= other.Condition;
+        }
+
+        foreach (var premise in inference.WellFormed)
+        {
+            every |= premise.Condition;
+        }
+
+        if (bound.Equality || every.IsNone || FormingPart(inference.Use) is null)
+        {
+            taking.Add(BorrowPattern.None);
+            return;
+        }
+
+        var (cases, start) = (BorrowPattern.None, taking.Count);
+        do
+        {
+            var least = false;
+            for (var i = start; !least && i < taking.Count; i++)
+            {
+                least = taking[i].PresentIn(cases);
+            }
+
+            if (!least && this.CallReaches(inference, bound.Longer, bound.Shorter, cases, waited))
+            {
+                taking.Add(cases);
+            }
+        }
+        while (!(cases = cases.Next(every)).IsNone);
+    }
+
+    // SPEC 15.3.6 ("followed without passing that other or the variable itself ... at each variable reached, only the bounds of the
+    // variable's own row"): whether the bounds of `start`, a variable of the solve, present in the case `borrows`, lead there to an Origin
+    // of the body that has a candidate (not Candidateless: a fixed or finite Origin, `static`, a region fixed at its call), not passing
+    // `other` or `start`: every bound of the start, each other variable met by its own row (its polarity's bits; none or both: both).
+    // The input premises (WellFormed) are upper limits of their shorter end alone. A variable the waiting set names (`waited`, J2's) reaches:
+    // its bounds come after the opening, so none is known to reach nothing.
+    private bool CallReaches(OriginInference inference, BoundOrigin start, BoundOrigin other, BorrowPattern borrows, WaitedNames? waited)
+    {
+        var (met, seen) = (this.exclusionCallMet, this.exclusionCallSeen);
+        met.Add(start);
+        seen.Add(other);
+        seen.Add(start);
+        try
+        {
+            for (var n = 0; n < met.Count; n++)
+            {
+                var (at, row) = (met[n], 3);
+                if (waited?.Waiting.Contains(OriginNameIndex(inference.Binder, at)) == true)
+                {
+                    return true; // A variable a position without evidence names: its bounds come after the opening (CollectCaseLimits' rule).
+                }
+
+                for (var i = 0; n > 0 && i < inference.Variables.Count; i++)
+                {
+                    if (ReferenceEquals(inference.Variables[i].Origin, at) && inference.Variables[i].Polarity is 1 or 2)
+                    {
+                        row = inference.Variables[i].Polarity;
+                    }
+                }
+
+                foreach (var bound in inference.Bounds)
+                {
+                    if (bound.Condition.PresentIn(borrows) &&
+                        (((row & 1) != 0 && bound.ShorterVariable && ReferenceEquals(bound.Shorter, at) && Reaches(bound.Longer, bound.LongerVariable)) ||
+                            ((row & 2) != 0 && bound.LongerVariable && ReferenceEquals(bound.Longer, at) && Reaches(bound.Shorter, bound.ShorterVariable))))
+                    {
+                        return true;
+                    }
+                }
+
+                foreach (var premise in inference.WellFormed)
+                {
+                    if ((row & 1) != 0 && premise.Condition.PresentIn(borrows) && ReferenceEquals(premise.Shorter, at) && Reaches(premise.Longer, premise.LongerVariable))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            met.Clear();
+            seen.Clear();
+        }
+
+        // Whether `end`, read as a variable where `variable`, is or holds an Origin of the body with a candidate; each variable it is or
+        // holds not met yet is met (followed in turn).
+        bool Reaches(BoundOrigin end, bool variable)
+        {
+            if (end.Kind == OriginKind.Intersection)
+            {
+                for (var i = 0; i < end.Operands.Count; i++)
+                {
+                    if (Reaches(end.Operands[i], variable))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            if (variable && inference.IsVariable(end))
+            {
+                if (seen.Add(end))
+                {
+                    met.Add(end);
+                }
+
+                return false;
+            }
+
+            return !this.Candidateless(end, this.formingBody);
+        }
     }
 
     // SPEC 15.3.6: whether `bound`, one recorded on `region`, takes part in the region's candidate, the region alone its variable: one condition of the

@@ -41,6 +41,11 @@ public sealed partial class Binding
     private readonly List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> staticClauses = new();
     private readonly Dictionary<BoundOrigin, Koto?> statics = new(ReferenceEqualityComparer.Instance);
 
+    // CollectCaseLimits' taking cases of the bounds between a call's own variables (CallTakingCases), by bound: each bound's Conditions,
+    // from its first index (`Taken`), kept across runs.
+    private readonly List<BorrowPattern> takingCases = new();
+    private readonly List<(int Bound, int First, int End)> takingBounds = new();
+
     // CloseEqualities' walk over one declaration's clauses: each end's set, the ends of the open sets, and the clauses by their longer end (the
     // first clause's index from the range's start, then each one's next), kept across declarations.
     private readonly Dictionary<BoundOrigin, int> equalitySets = new(ReferenceEqualityComparer.Instance);
@@ -1478,6 +1483,7 @@ public sealed partial class Binding
             return; // SPEC 15.3.6, 15.3.7: a comparison's candidate is one Origin for every case (O-233 (C)).
         }
 
+        this.TakeCallBounds(inference, waited);
         foreach (var variable in inference.Variables)
         {
             if (variable.Polarity != 1 || !inference.Openable(variable) || waited?.Waiting.Contains(OriginNameIndex(solution.Binder, variable.Origin)) == true)
@@ -1504,6 +1510,33 @@ public sealed partial class Binding
                     }
 
                     break;
+                }
+            }
+        }
+
+        // K2 (PLAN G2456; SPEC 8.15.2, 15.3.6): a variable a case limit of which names a variable opened for its case limits is case-limited
+        // too, as that limit's value is a region fixed at its call (FixedAtCall), different by case, which the fold would make one value
+        // for every case: a pass over the variables, again until none is added (a0, then q through a clause `a0 outlives q` that takes part
+        // only where a0 reaches, TakeCallBounds).
+        for (var grown = inference.CaseLimited.Count > 0; grown;)
+        {
+            grown = false;
+            foreach (var variable in inference.Variables)
+            {
+                if (!inference.Openable(variable) || inference.CaseLimited.Contains(variable.Origin) ||
+                    waited?.Waiting.Contains(OriginNameIndex(solution.Binder, variable.Origin)) == true || !FixedLimits(variable.Origin))
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < inference.LimitCount; i++)
+                {
+                    if (inference.CaseLimit(i, variable.Origin) is (var longer, _, _) && OriginInference.Reads(inference.CaseLimited, longer))
+                    {
+                        inference.CaseLimited.Add(variable.Origin);
+                        grown = true;
+                        break;
+                    }
                 }
             }
         }
@@ -1553,6 +1586,43 @@ public sealed partial class Binding
             }
 
             return true;
+        }
+    }
+
+    // SPEC 15.3.6, 8.15.2 (the owner's O-1048 (D′); M's ruling 12-21 points 1-3; PLAN G2456 K1): each every-case bound of the solve between two
+    // of the call's own variables bounds its shorter end in the cases where it takes part in that end's candidate (CallTakingCases, the one
+    // answer), one bound per least case, none where it takes part in no case: a bound present in some cases only is a case limit, which
+    // the opening reads (CollectCaseLimits; K2) and step five reads per case. Every answer is asked before any bound changes, as each walk
+    // reads the bounds as collected. Written at the opening, the one writer, after the run's last bound but the waiting part's, whose
+    // variables (`waited`) reach in every case (CallReaches).
+    private void TakeCallBounds(OriginInference inference, WaitedNames? waited)
+    {
+        var (cases, bounds) = (this.takingCases, this.takingBounds);
+        cases.Clear();
+        bounds.Clear();
+        for (var i = 0; i < inference.Bounds.Count; i++)
+        {
+            if (inference.Bounds[i] is { Condition.IsNone: true, LongerVariable: true, ShorterVariable: true, Clause: not null } bound && inference.IsVariable(bound.Longer) && inference.IsVariable(bound.Shorter))
+            {
+                var first = cases.Count;
+                this.CallTakingCases(inference, i, waited, cases);
+                if (cases.Count - first != 1 || !cases[first].IsNone)
+                {
+                    bounds.Add((i, first, cases.Count));
+                }
+            }
+        }
+
+        for (var b = bounds.Count - 1; b >= 0; b--)
+        {
+            var (index, first, end) = bounds[b];
+            var bound = inference.Bounds[index];
+            inference.Bounds.RemoveAt(index);
+            for (var i = first; i < end; i++)
+            {
+                bound.Condition = cases[i];
+                inference.Bounds.Add(bound);
+            }
         }
     }
 

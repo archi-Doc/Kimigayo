@@ -4788,10 +4788,36 @@ public sealed partial class Binding
     // may bound it (BoundableIn) and it takes a later bound (TakesNoLaterBound); the source's side is RecordRegionTarget's.
     private void RecordRegionParent(BoundOrigin source, BoundOrigin target, Koto evidence, BorrowPattern condition, ExecutableBody body, bool own)
     {
-        if (this.BoundableIn(source, target, body) && !this.TakesNoLaterBound(target))
+        if (this.BoundableIn(source, target, body) && !this.TakesNoBoundFrom(target, source))
         {
             this.RecordBound(source, target, evidence, condition, body, own);
         }
+    }
+
+    // The one test of both recorders (RecordRegionParent, RecordBound's J2 hand-off): whether `target` takes no bound from a later relation
+    // whose longer end is `source`: it takes none (TakesNoLaterBound), or `source` is a case limit its opening published (OpenedLimit).
+    private bool TakesNoBoundFrom(BoundOrigin target, BoundOrigin source) => this.TakesNoLaterBound(target) || this.OpenedLimit(source, target);
+
+    // SPEC 15.3.6, 8.15.2 (the owner's O-1048 (D′): exclusion forms candidates only, every relation stays an obligation): whether `source`
+    // is a case limit that the opening of `target`, a call's region fixed for its case limits, published (RecordOpening: a bound with a
+    // Condition), in the cases it takes part in the region's candidate (Binding.TakeCallBounds). The relation between the two that the call
+    // forms after it, its clause's row (FormCallClauses), is then that limit's obligation, judged in every case, and no wider bound.
+    private bool OpenedLimit(BoundOrigin source, BoundOrigin target)
+    {
+        if (this.Region(target) is not { FixedBy: RegionFixing.CaseLimits } row)
+        {
+            return false;
+        }
+
+        foreach (var bound in row.Parents)
+        {
+            if (!bound.Condition.IsNone && ReferenceEquals(bound.Origin, source))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // RecordRegionBound's target side: `source` as a bound of `target` (LocalRegion.Parents), and of its solution (J2).
@@ -4811,7 +4837,7 @@ public sealed partial class Binding
         // J2: a bound of a waited variable's own solution `(E and region)` bounds its region too (RecordOpening), until its call or a `let`
         // declaration fixes the region: from then on the solution is the Origin that fixing gives (SPEC 15.3.6; O-747 (A)), which a later
         // relation reads.
-        if (region.Solved is { } solved && !this.TakesNoLaterBound(solved) && BoundsSolved(bound.Origin, target, solved))
+        if (region.Solved is { } solved && !this.TakesNoBoundFrom(solved, bound.Origin) && BoundsSolved(bound.Origin, target, solved))
         {
             this.RecordRegionBound(bound.Origin, solved, bound.Evidence, bound.Condition, body, bound.Own);
         }
