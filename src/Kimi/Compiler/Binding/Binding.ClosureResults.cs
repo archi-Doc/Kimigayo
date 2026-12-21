@@ -234,7 +234,7 @@ public sealed partial class Binding
             {
                 if (context.Sources[i] is { CarriesAnyOrigin: true } source)
                 {
-                    actuals[i] = this.FittedSource(source, body);
+                    actuals[i] = this.FittedSource(source, body, this.FixedResultOrigin(function));
                 }
             }
 
@@ -258,13 +258,13 @@ public sealed partial class Binding
     // Only a concrete Closure's Origin argument is the meet of itself and its reading (ResolveLocalResultOrigins): it is published at its
     // signature's keys (a meet's value where a meet names the region, R7-M265, R7-M276), which need not outlive the region where an input
     // alone names it; the region still outlives the published Origin where the argument has any other occurrence.
-    private BoundType FittedSource(BoundType source, ExecutableBody body)
+    private BoundType FittedSource(BoundType source, ExecutableBody body, BoundOrigin perCall)
     {
         var read = this.ResolveLocalResultOrigins(source, body);
         var query = this.rewrittenParts.Begin(this.storageVersion);
         try
         {
-            return this.FittedPart(source, read, query);
+            return this.FittedPart(source, read, body, perCall, query);
         }
         finally
         {
@@ -273,9 +273,12 @@ public sealed partial class Binding
     }
 
     // A part of the value's Type and the same part read; a part that names no region of the body is its own reading.
-    private BoundType FittedPart(BoundType part, BoundType read, uint query)
+    // PROTOTYPE (PLAN G2772, R7-M311 amendment; SPEC 15.8.2 "a fixed Origin with no premise for the body", "each result source is judged
+    // against it"): a region of the body that the published position takes as its per-call Origin (it reads as itself: no source) is
+    // fitted as that Origin, so none of the forming body's relations of the region is asked of it.
+    private BoundType FittedPart(BoundType part, BoundType read, ExecutableBody body, BoundOrigin perCall, uint query)
     {
-        if (ReferenceEquals(part, read))
+        if (!part.CarriesAnyOrigin || (ReferenceEquals(part, read) && part.Kind == BoundTypeKind.Function))
         {
             return part;
         }
@@ -292,15 +295,17 @@ public sealed partial class Binding
         {
             for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.FittedPart(parts.Types[i], readParts.Types[i], query);
+                components[i] = this.FittedPart(parts.Types[i], readParts.Types[i], body, perCall, query);
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                arguments[i] = part.Kind == BoundTypeKind.Closure ? this.Meet(parts.Origins[i], readParts.Origins[i]) : parts.Origins[i];
+                arguments[i] = PerCallIn(parts.Origins[i], readParts.Origins[i], body) ? perCall
+                    : part.Kind == BoundTypeKind.Closure ? this.Meet(parts.Origins[i], readParts.Origins[i]) : parts.Origins[i];
             }
 
-            fitted = this.RebuildParts(part, this.types.Rebuild(part, components.AsSpan(0, part.Components.Count), part.Origin, arguments.AsSpan(0, part.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
+            var origin = part.Origin is { } written && read.Origin is { } reading && PerCallIn(written, reading, body) ? perCall : part.Origin;
+            fitted = this.RebuildParts(part, this.types.Rebuild(part, components.AsSpan(0, part.Components.Count), origin, arguments.AsSpan(0, part.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
         }
         finally
         {
@@ -310,6 +315,8 @@ public sealed partial class Binding
 
         this.rewrittenParts.Set(part, query, fitted);
         return fitted;
+
+        static bool PerCallIn(BoundOrigin written, BoundOrigin reading, ExecutableBody body) => RegionIn(written, body) && ReferenceEquals(written, reading);
     }
 
     // SPEC 15.8.2, 23.1: a Closure's call result atom: a published position no admissible source supplies, whose Refuted relation A5
