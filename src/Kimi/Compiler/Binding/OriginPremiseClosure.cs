@@ -135,6 +135,7 @@ internal enum OriginEntailment : byte
 internal sealed class OriginPremiseClosure
 {
     private readonly Dictionary<BoundOrigin, int> index = new(ReferenceEqualityComparer.Instance);
+    private readonly List<int> again = new(); // Close's nodes to expand once more: reached past a fixed node, then by a chain through none.
     private BoundOrigin?[] nodes = new BoundOrigin?[32];
     private int[] firstIncoming = new int[32];
     private int[] firstMeet = new int[32];
@@ -147,6 +148,7 @@ internal sealed class OriginPremiseClosure
     private int[] reachedBy = new int[32];
     private int[] reachedFrom = new int[32];
     private int[] queue = new int[32];
+    private bool[] beyond = new bool[32]; // Whether the last closure reached the node by chains through a fixed node alone (Bar).
     private bool[] places = new bool[32];
     private int[] edgeLonger = new int[64];
     private int[] edgeNext = new int[64];
@@ -166,6 +168,8 @@ internal sealed class OriginPremiseClosure
     private BorrowPattern borrowCases; // The binders an edge's cases borrow (AddEdge); after Truncate possibly more, which only asks more.
     private uint edgeRules; // The rules an edge was added under (AddEdge, a bit per rule); after Truncate possibly more, which only keys more closures.
     private BorrowPattern ownerCases; // Those an edge's cases fix as no borrow.
+    private OriginAtomKind[] kinds = []; // By node, to kindCount (Bar).
+    private int kindCount;
 
     /// <summary>Gets the nodes of the current graph.</summary>
     internal int NodeCount => this.nodeCount;
@@ -246,7 +250,15 @@ internal sealed class OriginPremiseClosure
         (this.borrowCases, this.ownerCases) = (BorrowPattern.None, BorrowPattern.None);
         this.edgeRules = 0;
         this.Body = default;
+        this.kindCount = 0;
     }
+
+    /// <summary>Gives the graph's nodes their kinds in one body until <see cref="Clear"/>. Close then reaches a finite node by no chain through a
+    /// fixed one, whichever edges make it: that chain requires a finite Origin to outlive a fixed one, which is Refuted (SPEC 15.6.5). A
+    /// meet that every operand outlives is no such chain, though a fixed operand completes it: it is at most each of them.</summary>
+    /// <param name="kinds">The kinds by node; a node that is neither Fixed nor Finite bars nothing and is not barred.</param>
+    /// <param name="count">The nodes they were read for; one added later is neither.</param>
+    internal void Bar(OriginAtomKind[] kinds, int count) => (this.kinds, this.kindCount) = (kinds, count);
 
     /// <summary>Whether an edge of a rule in <paramref name="rules"/> may be in the graph (Binding's retention Closure: without one, a closure
     /// that leaves the rules out reaches what the whole closure reaches; design-t 13.5's F8).</summary>
@@ -404,6 +416,7 @@ internal sealed class OriginPremiseClosure
         Grow(ref this.reachedBy, this.nodeCount);
         Grow(ref this.reachedFrom, this.nodeCount);
         Grow(ref this.queue, this.nodeCount);
+        Grow(ref this.beyond, this.nodeCount);
         Grow(ref this.places, this.nodeCount);
         this.firstIncoming[node] = -1;
         this.firstMeet[node] = -1;
@@ -568,7 +581,8 @@ internal sealed class OriginPremiseClosure
     }
 
     /// <summary>The closure from <paramref name="shorter"/>, stopped once it reaches <paramref name="longer"/> (-1: never): each node
-    /// it reaches is entailed to outlive the target.</summary>
+    /// it reaches is entailed to outlive the target, and each one entailed to is reached but a finite one that only a Refuted chain gives
+    /// (<see cref="Bar"/>). It expands a node at most twice, the second time where a chain through no fixed node reaches it late.</summary>
     /// <param name="shorter">The target node.</param>
     /// <param name="longer">The node that stops the closure, or -1.</param>
     /// <param name="cases">The Semantics cases the closure stands for (Binding.CaseSet).</param>
@@ -591,31 +605,35 @@ internal sealed class OriginPremiseClosure
             this.stamp = 1;
         }
 
+        this.again.Clear();
         var head = 0;
         var tail = 0;
+        var next = 0;
         var activations = 0;
         var decrements = 0;
-        this.Reach(shorter, -1 - (int)OriginPremiseRule.Target, -1, ref tail);
+        this.Reach(shorter, -1 - (int)OriginPremiseRule.Target, -1, false, ref tail);
         for (var i = 0; i < this.topCount; i++)
         {
             var top = this.nodes[this.topNodes[i]]!;
             var rule = top.Kind == OriginKind.Anchor ? OriginPremiseRule.Anchor : OriginPremiseRule.Top;
             if (!excluded.Contains(rule) && TopOutlives(top, atStatic))
             {
-                this.Reach(this.topNodes[i], -1 - (int)rule, -1, ref tail);
+                this.Reach(this.topNodes[i], -1 - (int)rule, -1, false, ref tail);
             }
         }
 
         var entailed = false;
-        while (head < tail)
+        while (head < tail || next < this.again.Count)
         {
-            var node = this.queue[head++];
+            var first = head < tail;
+            var node = first ? this.queue[head++] : this.again[next++];
             if (node == longer)
             {
                 entailed = true;
                 break;
             }
 
+            var past = this.beyond[node] || this.Kind(node) == OriginAtomKind.Fixed;
             for (var edge = this.firstIncoming[node]; edge >= 0; edge = this.edgeNext[edge])
             {
                 if (!Within(cases, this.edgeCases[edge]) || excluded.Contains(this.edgeRule[edge]))
@@ -624,15 +642,15 @@ internal sealed class OriginPremiseClosure
                 }
 
                 activations++;
-                this.Reach(this.edgeLonger[edge], edge, node, ref tail);
+                this.Reach(this.edgeLonger[edge], edge, node, past, ref tail);
             }
 
             for (int i = this.operandStart[node], end = i + this.operandCount[node]; i < end; i++)
             {
-                this.Reach(this.operandNodes[i], -1 - (int)OriginPremiseRule.MeetOperand, node, ref tail);
+                this.Reach(this.operandNodes[i], -1 - (int)OriginPremiseRule.MeetOperand, node, past, ref tail);
             }
 
-            for (var link = this.firstMeet[node]; link >= 0; link = this.meetNext[link])
+            for (var link = first ? this.firstMeet[node] : -1; link >= 0; link = this.meetNext[link])
             {
                 var meet = this.meetLink[link];
                 if (this.unmetStamp[meet] != this.stamp)
@@ -644,7 +662,7 @@ internal sealed class OriginPremiseClosure
                 decrements++;
                 if (--this.unmet[meet] == 0)
                 {
-                    this.Reach(meet, -1 - (int)OriginPremiseRule.MeetCompletion, node, ref tail);
+                    this.Reach(meet, -1 - (int)OriginPremiseRule.MeetCompletion, node, false, ref tail);
                 }
             }
         }
@@ -743,14 +761,29 @@ internal sealed class OriginPremiseClosure
         }
     }
 
-    private void Reach(int node, int by, int from, ref int tail)
+    private OriginAtomKind Kind(int node) => node < this.kindCount ? this.kinds[node] : OriginAtomKind.Inferred;
+
+    // Reaches a node, once; `past`: by a chain through a fixed node, which reaches no finite one (Bar).
+    private void Reach(int node, int by, int from, bool past, ref int tail)
     {
         if (this.reachedStamp[node] == this.stamp)
+        {
+            if (!past && this.beyond[node])
+            {
+                this.beyond[node] = false;
+                this.again.Add(node);
+            }
+
+            return;
+        }
+
+        if (past && this.Kind(node) == OriginAtomKind.Finite)
         {
             return;
         }
 
         this.reachedStamp[node] = this.stamp;
+        this.beyond[node] = past;
         this.reachedBy[node] = by;
         this.reachedFrom[node] = from;
         this.queue[tail++] = node;

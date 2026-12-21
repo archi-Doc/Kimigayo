@@ -1744,7 +1744,7 @@ public sealed partial class Binding
         // compares (Pair); outside it (a pair application's layer at a Function position) it is no form of that domain: Unsupported.
         private byte OriginMeet(BoundOrigin? a, BoundOrigin? b)
             => Quantifies(a) || Quantifies(b) ? Unsupported
-                : binding.OriginsAgree(a, b, this.scope!.Owner, ref this.meetProvisional) ? One : Unproven;
+                : binding.OriginsAgree(a, b, this, ref this.meetProvisional) ? One : Unproven;
 
         // A Function pair walked position by position under its own correspondence: every Origin slot pairs a quantified Origin with one
         // other only (else the structures differ), a meet of them operand by operand; fixed Origins agree by their domain; abstract

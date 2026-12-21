@@ -4649,6 +4649,11 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     which BU-73's reduction called correct, goes (CbOnlyView is contravariant).
   - Superseded in part by R7-M417 (Q-1316): the O3-B2 amendment's "A use's walk (`WellFormedPremises.EnterStored`) enters no held Function Type yet" now holds for no use, a whole-contract comparison included. Its reason, "the whole-contract comparison would not discharge the obligation", no longer holds: the comparison solves the implementation's per-call Origins and owes the held part, and l1v, e1v, b1v stay accepted. `OriginPremiseRule.HeldResult`, `OriginDischarge.HeldResult` and `AssumedResult` and the located limit (PLAN G1337) are gone.
   - Amended by R7-M466: the closed signature also closes the fixed Origins that the Closure's inferred result publishes.
+  - Amended by R7-D3 C c1 (Q-1400, D-2031, 2026-12-20; Front, Binding) SPEC 15.2.3, 7.7.4; BU-135: **the Owned proof reads a Closure's
+    closed signature as a work of the engine's queue, never a frame, and the walk that explains a failed proof (`RefutedLeaf`, under
+    `OwnedMember`) keeps its own frame stack** (`ownedFrames`, Binding's scratch as `storedFrames` is; a frame is a work and its next
+    part), with the recursive walk's visits, order and reads, so a chain of Closure signatures costs no host frame a link (dev
+    overflowed a 256 KB stack at 1,000 links). Behaviour-preserving: no record, member, leaf or verdict moves.
 - **BU-74 A recorded argument part's relation to its call is one published column, `ArgumentPart.Relation` (`CallRelation`)**
   (2026-11-01; PLAN G216 (a) Part 1 U1.6g3a and U1.6g3b; the owner's 「U1.6g3 をどうしますか？ 続ける」, 2026-10-31) The owner's rule: ArgumentKinds
   publishes a part's relation to its call as one fact, and no consumer infers that relation from BoundType or BindingState. G1b B4 (a
@@ -5641,8 +5646,10 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
       node its walk meets and each bound of a meet it enters; the walk stops at Fixed nodes and never follows an operand's edge into
       its own meet (`o outlives (o and ...)` bounds nothing). An operand that is an inferred region also gives its candidate as a bound of the meet it enters (R7-M302). `TyCtxt.MeetAtom` (the view's `Meet` and `InternAtom`) gives the
       canonical meet, Fixed, its part the operands' union.
-    - The nested-body limit: the view publishes on an atom's entry that it is an enclosing body's call region
-      (`OriginAtomEntry.EnclosingCallRegion`, set at `ClassifyAtom`'s row 6 and carried by a meet from an operand). A5 reads it at
+    - The nested-body limit: the view publishes on an atom's entry that only the enclosing body decides its value, which the nested
+      body does not read (`OriginAtomEntry.EnclosingUnread`, named `EnclosingCallRegion` until R7-M508; set at `ClassifyAtom`'s row 6
+      and carried by a meet from an operand): an enclosing body's call region still forming, and (R7-M508) an enclosing `let` region
+      with a value per Semantics case. A5 reads it at
       Refuted and at Unknown (a Direct edge included): a failing chain with such an end, source or target, is the located
       `Unsupported_Kd` at the chain's site, since only the enclosing body's rows decide it. Passing the requirement to the enclosing
       body is G216 (b)'s.
@@ -5652,7 +5659,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     `during x` names) that 15.3.6 leaves without a candidate, as after a Never argument, which fits and supplies no Origin, or an
     omitted default, which is no evidence, is a region of its call like an Origin parameter. `OpenUnsolvedOrigins` opens both: the
     parameters keyed up from `UnsolvedKey`, the inputs down (`UnsolvedKey - 1 - i`), all below `UnsolvedKey / 2`, so `IsCallRegion`
-    and the view's `EnclosingCallRegion` read them alike. Before, the result kept the callee's Input atom: `UnprovenConstraint_Kd`
+    and the view's `EnclosingUnread` read them alike. Before, the result kept the callee's Input atom: `UnprovenConstraint_Kd`
     at a named call, `Unsupported_Kd` at a value call. Every binder that solves a callee's Origins reads it: named calls, methods,
     Contract requirements, value calls of a Function Item or Closure, and through a Function Type, a Callable bound or an erased
     value (`SolveValueCallOrigins`' both branches; a Function Type has per-call inputs only). A constructed Type's own slot that no
@@ -15503,6 +15510,8 @@ R8-M* and R9-M* by the stage of the recording unit.
     held projection in its subject's image, so NormalizeProofConstraint's early return no longer applies and the walk ran as a tree
     (x24 86.5 s; now 4.4 s, dev 5.1 s). Rejected: widening the early return (hides the cost); keeping held parts out of the image (undoes
     R4.1); memoizing ContractType across queries (the formation is linear already).
+    Superseded in part by R7-M503 (O-639 (e) U6 c2, 2026-12-20): J1's Type reading is ContractType's own per-query walk; `proofParts`
+    and `ProofPartWork` went with `NormalizeProofType`.
   - **The base walk's settled part reads R1.1's exact dependence** (the dev 965a47bd4 merge; DECISIONS BU-218; e2 ruling 87):
     FormedPart's `Settled` is a proof that depends on no obligation open before it began (`EndAnswer(mark, proof)`: a decided proof
     holds whatever the obligation settles to) and no growth of `ProvisionalReads` (now the coinductive assumptions alone) or
@@ -24175,6 +24184,7 @@ Closure row of `MirCases.Branch`).
   - Amended by R7-M328: the rule holds for every variable the call opens, J2's waited ones included: no case limit is in E.
   - Amended by R7-M366 (RS-6b c2a): A5's view reads a region fixed at its call as its value in each class, over the class's case set
     (`ClassKindIn`), not by its case-free value (D1); the kinds R7-M278's amendment states are unchanged.
+  - **Amended by R7-M510:** a call's region fixed at its call or open is a row of the region table's call-fixed column, read by every reader through the table.
 - **R7-M257 A comparison conjunct with a local region of its body or of an enclosing body at its shorter end, or a meet with one
   there, is its body's row (PLAN G1476; the owner's O-655 (a))** (Middle, 2026-12-06; Binding; Major, an acceptance mover (Q17 class
   3); Q-1118, D-1718; design `artifacts/units/g1476/design.md` r3.2, its reviews `review-design.md`, `recheck-r2.md`, `recheck-r3.md`
@@ -31741,6 +31751,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Equality with a `var` region (O-725 (a)).** A `let` variable with a present bound both ways with a `var` region of its body is that region (`VarEqual`, `LetCandidate`; `FixedRegion` for `origin w.s == z.s`, which joins the two variables' rows as two clauses do): its other bounds are that region's bounds (`HandBounds`; ringlet-leak2-i), so its rows enter the joined row and the walk follows its targets. A region its declaration makes equal to a `var` region stays inferred.
     `HandBounds` is the rule for every published value that names a region of the body: the bounds recorded on the slot's region before are bounds of the value, so an invariant `let` slot whose value is a `var` region keeps its initializer's bound to itself no longer (G2038).
   - **Amended by RS-F3 c3 (G2128; Q-1228, D-1876):** an equality between two slots of a local that the declaration has not fixed (`SubstituteOriginEqualities` substitutes neither) is recorded at the fix as both relations (`FixDeclaredRegions`' `OpenSlot`, `let` and `var` alike), so the two are one variable (SPEC 15.3.6); an equality with no slot at an end, or with a region the declaration has fixed already (a slot `FixedRegion` fixed, whose value carries it, or a `let` initializer's slot with no candidate), keeps no row there (A5 judges the clause). Before, the `let` forms were rejected, at the clause (cyc-eq-v) or at the return (cyc-eq-pl-v), and a pair layer over both slots accepted an I (cyc-eq-pl-i, G2128). The `var` forms move no cell: a `var` slot is no candidate fixed at its declaration, and A5 already judges the clause row with the uses' bounds (cyc-eq-var2-v accepted, cyc-eq-tuple-var-i rejected; M's ruling 59).
+  - **Amended by R7-M507 (RS-7f c1b-1):** an equality that two open slots of one local derive from its clauses and the conditions its declared Types publish, taken together, is recorded as a written one too (`CloseEqualities`), so it is no own relation (SPEC 15.3.6).
   - **`LetValue`.** The value is read at `common`; a slot with a value in some cases alone has no candidate where its positions are the same in every case, else the located limit.
   - **The walk (c2b; `Binding.LocalRegions.Chains.cs`, which opens with the contract).**
     - **`CloseChains`** closes each strongly connected set of `VisitChains` (Tarjan over the relations present in the case between inner nodes) as one set of ends: each Origin fixed in the body, finite there or a meet, and a region fixed at its call, with the length of the shortest path to it; those of each set reached.
@@ -31781,6 +31792,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     presence and lower ends grow with the borrows, (f-review) with the positions and membership of that case; an Unused member (a local
     input) that only a larger case makes covariant is RS-F5's and RS-4b's. R7-M291's "RS-5 re-checks it when `Bounded` becomes per case"
     is done.
+  - **Amended by R7-M510:** the Origin that a covariant published position takes is `FloorEnd`, for every kind of row.
 
 
 - **R7-M304 Types are free at `static`, values are not: the Loan requirement leaves the compiler, and one check on a spelling stays** (Front, 2026-12-12; Q-1177; Major; the owner's O-724, form V', answered 12-12 (SPEC Sets 1 and 2); F's rulings 4 and 5 of `g1968/f-ruling.md`; commits 4a50aa724, 660d18a1a, 07e620753, 275f2f170, 39f5fa32c) SPEC 15.2.3, 15.3.5, 15.4.2, 15.4.3.
@@ -32171,7 +32183,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - O-732 (A): a flow of literals beside a sibling whose Type holds a borrow gets what the same literals give as arguments of their own. With
     `F` = `(if c => 1 else => 2)` and `m: ref/i32`: `same(F, m)` and `tri(F, m, F)` become `UnsatisfiedOriginRelation_Kd`, as `same(1, m)` is
     (10.8 Solving); `id([F, m])`, `keep([F, um])` and `keep([F, m, id(1)])` become valid, as `id([1, m])` is (4.3.1, 10.5.1). The same holds at
-    Tuple elements and Dictionary places.
+    Tuple elements and Dictionary places. Superseded for the form beside a borrow by R7-M512 (the owner's O-1038 (B), 12-20): `same(F, m)` and `tri(F, m, F)` are valid, as `same(1, m)` is now; a flow and its literals keep one verdict.
   - Late Never (the reason for the new moment): with `start<T>(range: Range<T, T>)`, `start(if c => 0..3 else if d => 1..2 else => $abort("x"))`
     becomes valid as its `fail()` spelling was, and `pick(...)` beside `pick(range: Range<i64, i64>)` becomes `AmbiguousBinding_Kd`. On
     the generated sets, every `nv.0`, `$abort`, `fail()` and plain spelling now has one verdict and one set of record codes. g2b's 473
@@ -32559,7 +32571,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     "held").
   - Amends BU-231 (rule R's sources and fits) and R7-M329 (HiddenKind's walk).
 - **R7-M331 An argument proves an input's premise only where it formed that Type itself; a call's premise is stated in the callee pattern's own terms, the call's binding applied first, and checked in the use's** (Front, 2026-12-13; PLAN G2094, G2095, F's rulings 4, 6, 8 and 10 on the family re-scopes `artifacts/units/g2094-rescope/rescope.md` and `rescope2.md`, their reviews and the design read `design-terms.md`; class 1; Major, an acceptance mover).
-  - **Rule.** At a call, the premises an input needs are those of its Type at the use (SPEC 15.6.4 step 3); the argument proves one by its own Type only where it formed that Type (SPEC 15.6.1). Two facts, two owners: `OwnContribution(part)` (what the part proves by its own Type: a typed or control-flow part Evidence; a literal, also where it materializes a temporary, an aggregate root, a waiting part and a default nothing) is read by every premise reader of an argument (JudgeLeafPosition, JudgeSelectedCall, a Case construction's payloads, a value call); `PartContribution(part, type)` (the solve's: the own one, plus a literal that materializes a value of its own at `type`, TemporaryAt, the owner's O-732 (A)) is written to the rows for the solve. A call's premise is stated in the callee pattern's own terms and checked in the use's (SPEC 8.1.2, 15.3.7, 15.6.4 step 3): `WellFormedPremise`'s Longer and Outer are the pattern's own Origins, none (null) where the walk reads a slot's solution; Value and Substituted are the Type at the use. The walk forms a pair application `s/U during o` as the call's binding of s applied to the pattern's own U and o (`ApplySemantics`, with the call's `CallSubstitution` as the map: `SlotSolution.Pairs` for an input, `SubstitutionOf` at the result; `WellFormedPremises.PatternPart`), never as the frame Type, whatever the binding forms (a layer, U for owner, formed in turn, a caller's pair application, or itself where s is left to s). No reader compares a pattern end with a solution's Origin, so a recursive call's callee Origins and the caller's, the same objects, never meet in one comparison. The pattern-term readers (`Premise`'s `HeldAlone(Longer, Outer)`, `DefinitionProves`, `OriginInference.ReadsMarked`) read present ends only, so a premise over a failed equality's variable rests on that failure at a pair layer as at a plain one (SPEC 23.1.2); the solve's bounds read `Longer ?? Value`, `Outer ?? Substituted`. A declared clause of a part's Type is a premise in the same two pairs of terms: its Longer and Outer are the pattern part's same clause (`WellFormedFrame.PatternClauses`, none inside a slot's solution), its Value and Substituted the Type's at the use (PLAN G2106, 1dc04c8ba); a selected call's clause rows (`FormResultPremises`' `RequireClause`) read the use pair, and `CollectInputPremises`' Release check (`Foreign`) reads the ends the bound reads. Each pattern part takes the call's binding first, then the structure (`PatternPart`): a slot, wherever the binding leaves one (an owner binding of `s/V during e` is V), is its solution; above every layer, beside no argument, it stops the walk (BU-99 R1); below a layer, a formed pair application's target included, it is walked at every position (u2-e-i: the relation of e is asked at the call; rescope2's kow-i: `a outlives b` below an owner binding over V; SPEC 15.6.4 step 3). Every case the walk distinguishes (owner binding, abstract binding, slot, pair application, array child, the declaring occurrence, nested bindings over a slot, recursion) follows from that order. A walk without a substitution reads a slot as the Type at the use, which is one set of terms only where the pattern is that Type; the value call's named result (`RequireResultPremises(..., default)` in ValueCalls) and a whole-contract comparison's NamedResult pair a callee pattern with a use Type and read a use Origin as a pattern end, as dev (PLAN G2107).
+  - **Rule.** At a call, the premises an input needs are those of its Type at the use (SPEC 15.6.4 step 3); the argument proves one by its own Type only where it formed that Type (SPEC 15.6.1). Two facts, two owners: `OwnContribution(part)` (what the part proves by its own Type: a typed or control-flow part Evidence; a literal, also where it materializes a temporary, an aggregate root, a waiting part and a default nothing) is read by every premise reader of an argument (JudgeLeafPosition, JudgeSelectedCall, a Case construction's payloads, a value call); `PartContribution(part, type)` (the solve's: the own one, plus a literal that materializes a value of its own at `type`, TemporaryAt, the owner's O-732 (A)) is written to the rows for the solve. (Amended by R7-M512: `PartContribution` is removed; the rows read `OwnContribution`.) A call's premise is stated in the callee pattern's own terms and checked in the use's (SPEC 8.1.2, 15.3.7, 15.6.4 step 3): `WellFormedPremise`'s Longer and Outer are the pattern's own Origins, none (null) where the walk reads a slot's solution; Value and Substituted are the Type at the use. The walk forms a pair application `s/U during o` as the call's binding of s applied to the pattern's own U and o (`ApplySemantics`, with the call's `CallSubstitution` as the map: `SlotSolution.Pairs` for an input, `SubstitutionOf` at the result; `WellFormedPremises.PatternPart`), never as the frame Type, whatever the binding forms (a layer, U for owner, formed in turn, a caller's pair application, or itself where s is left to s). No reader compares a pattern end with a solution's Origin, so a recursive call's callee Origins and the caller's, the same objects, never meet in one comparison. The pattern-term readers (`Premise`'s `HeldAlone(Longer, Outer)`, `DefinitionProves`, `OriginInference.ReadsMarked`) read present ends only, so a premise over a failed equality's variable rests on that failure at a pair layer as at a plain one (SPEC 23.1.2); the solve's bounds read `Longer ?? Value`, `Outer ?? Substituted`. A declared clause of a part's Type is a premise in the same two pairs of terms: its Longer and Outer are the pattern part's same clause (`WellFormedFrame.PatternClauses`, none inside a slot's solution), its Value and Substituted the Type's at the use (PLAN G2106, 1dc04c8ba); a selected call's clause rows (`FormResultPremises`' `RequireClause`) read the use pair, and `CollectInputPremises`' Release check (`Foreign`) reads the ends the bound reads. Each pattern part takes the call's binding first, then the structure (`PatternPart`): a slot, wherever the binding leaves one (an owner binding of `s/V during e` is V), is its solution; above every layer, beside no argument, it stops the walk (BU-99 R1); below a layer, a formed pair application's target included, it is walked at every position (u2-e-i: the relation of e is asked at the call; rescope2's kow-i: `a outlives b` below an owner binding over V; SPEC 15.6.4 step 3). Every case the walk distinguishes (owner binding, abstract binding, slot, pair application, array child, the declaring occurrence, nested bindings over a slot, recursion) follows from that order. A walk without a substitution reads a slot as the Type at the use, which is one set of terms only where the pattern is that Type; the value call's named result (`RequireResultPremises(..., default)` in ValueCalls) and a whole-contract comparison's NamedResult pair a callee pattern with a use Type and read a use Origin as a pattern end, as dev (PLAN G2107).
   - **Removed.** The premise readers' coupling to the rows' contribution; `PartEvidence.Contribution` (never read); the stored walk's `TryPairLayer` exception and NextStored's shape test (every stored frame is shaped); 7afc49943's `formed` column (the frame Type beside the pattern in every premise walk); d861f9a99's slot tests before the binding (`PatternPart`'s first test, `EnterPart`'s pre-check of the raw pattern: R1 now reads `PatternPart`'s output). No shape, binder-symbol or Type identity test decides what the binding formed: which binding is owner is read from the binding (its Semantics, not an abstract binding).
   - **Rejected.** Deciding "formed at the use" by shape (378bfaa89: owner over a caller's pair keeps the shape, ownappb-i leaked) or by the binder's symbol (86234a86c: a binding to another application of the same binder, meth-i, rec-own-i, con-own-i leaked); a literal at a temporary as Evidence for the premise readers (3b2776062: p-nb-i leaked); the pair application read as the Type at the use (b4b6f78ec: Longer and Outer in use terms at and below it, against `WellFormedPremise`'s contract, so `ReadsMarked` missed a failed equality's variable and m-null-i, m-cf-i gained two dependent `c outlives b` records each, which the plain layer m-plain-i never reports); the pair application read as its frame Type (7afc49943: the callee's Origins at the pattern's positions, the caller's inside each slot's solution, so in recursion `HeldAlone(c, c)` dropped `c outlives d`: rec-x-i, rec-x3-i, meth-x-i and rec-rbw-i accepted; and `DefinitionProves` read the Type at the use, so rdp2-i, res-cp-i, res-rec-i gained a second record at the call); use terms for every reader ((U): `DefinitionProves`, `ReadsMarked` and the solve's bounds read callee variables, and the reverse map from use Origins to them does not exist and is ambiguous in recursion); the slot tested before the binding (d861f9a99: an owner binding of `s/V during e` unwrapped to V, which no test saw again, so V met its solution as another shape and nothing below the layer was asked: rescope2's kow-i, kow2-i, kowm-i, kowa-i, kowr-i, owra-i, owpi-i, ooo-i, owcp-i, nro-i, owmn-i, owrn-i accepted); reverting G2044 for a later redo (reopens 365 accepted programs, 91 labelled invalid, among them three natives that read a dead local) and a located `Unsupported_Kd` at the form (loses 12 valid programs dev accepts): F's ruling 10.
   - Supersedes 7afc49943's draft "a call's input: its frame Type" and d861f9a99's "a slot of the pattern stops the walk at a Signature position except inside a pair application" (neither landed).
@@ -33076,6 +33088,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     enclosing regions as fixed atoms), and no row depends on endInTurn (the ring read). `LocalRegion.Unevidenced` (R7-M328): its removal
     is postponed to RS-6b (O-760; M's ruling 23: its one reader still decides a call-fixed region's class from its sources), so RS-3
     keeps it.
+  - Superseded (RS-4b c3b, R7-M524): `nestedReads`, `openReads`, `positionReads` and `TableContext` are gone; the key names the context.
+  - Built (RS-4b c3a, R7-M524): RS-4b's added scope (a nested body's proofs read its own premises, with the enclosing regions as fixed atoms).
   - **Open (no witness).** A nested body's kept chain ends whose walk compared an enclosing region read inside a ring read in turn
     (ChainsOf to LongerRead to ValueAt to the ring operand's ceiling) depend on the read that filled them, as before the table. No program
     is known to reach that path. RS-4b removes it with the ring read. It gets no key part, since keying it could move a verdict.
@@ -33515,6 +33529,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     signature's own clauses **and well-formedness** alone.
   - **Not joined:** an occurrence inside the binding of the callee's own Type parameter (`RetentionAtom.Own`, per occurrence: SPEC 8.15.1 makes it opaque to every implementation). A requirement's Self and Contract
     reference need no join of their own: without Type parameters of its own it relates only Origins that its inputs or outputs name.
+  - **Superseded in part by R7-M517** (the next two bullets: the bar in the closure replaces the second node, and no doubt merges).
   - **The second node:** the finite Origins of the calling body meet below the fixed ones: an Origin whose bound is that body (`Binding.BoundByItsBody`: a Borrow rooted in a local, a parameter, a temporary or a
     constructor's or `drop`'s receiver, in mutable static storage, or in an environment binding in a Consuming call), a meet with one as an operand, and a region that one outlives among the bounds the body recorded in every
     Semantics case. SPEC 15.6.5: a chain that requires a finite Origin to outlive a fixed one outside its bound is Refuted, so no implementation relates them so; a lookup with a key of the body keeps its row alone.
@@ -33928,6 +33943,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     clauses, the constructor's own relations and its inputs' published clauses); a local declaration (`SubstituteOriginEqualities`: its
     attached relations and the clauses of the Types its own pending slots stand in, `PendingOriginSlot.Use`). A declared Type in a nested
     signature's input fixes nothing (its slots are not the local's own: `Context.Owner`); a borrow layer's relation is never a clause.
+  - **Amended by R7-M507 (RS-7f c1b-1):** a second closure over the same clauses, `CloseEqualities`, beside `CloseStatics` in one pass, finds the open slots that lead to each other both ways; "one closure decides it" stays about `static`, from one start. The clauses are read once per Type use, no longer once per slot of it.
   - **The clause, published (SPEC 23.1).** Each end keeps the clause that put it above `static`; the call publishes it with its own
     record, the call region's `LocalRegion.StaticClause` (`RecordOpenings` for the callee's variables, `JoinOwnerBounds` for a
     construction's slot), which outlives the rented solve (PLAN G1078, D-971 stand), and `CallFitRow` relates it as the fit's `FixedBy`
@@ -35437,8 +35453,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   re-scope, the owner's O-1029 (A); Q-1396, D-2029; Minor, no acceptance or record moves; the P9 read
   `artifacts/units/r7-c2c3b3/rescope-u5f.md`; commit T claude/f-u5t dd075e773) SPEC 8.2.3, 8.3.1, 8.3.2.
   - **Rule.** `Reading` (Binding.ContractSolver; kept per view serial in R7-M20's kept region, Complete readings only) is the
-    canonical reading of a fact: J1 over each of its parts (`NormalizeProofConstraint`, `NormalizedForm` = `ClassForm` over
-    `NormalizeProofType`, which reaches `ContractTypeAnswer` for every projection). Its three readers keep it (`Supply`'s gated scan,
+    canonical reading of a fact: J1 over each of its parts (`NormalizeProofConstraint`, `NormalizedForm` = `ClassForm` over `ContractTypeAnswer` (U6 c2)). Its three readers keep it (`Supply`'s gated scan,
     `SpokenVerdict`, `IndexNormalized`), and no stage removes it.
   - **Supersedes in part** R7-M41's Temporary bullet (`Reading` among the structures c2-4b removes) and R7-M107's sentence "`Reading`
     stays (three readers ...) until R7-C2c3". **The reason that no longer holds:** R7-M107's plan, C2c3's request-by-class work for the
@@ -35451,6 +35466,18 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     rows compared as written in the classes) close without landing. U6 c2 (removing `NormalizeProofType`) is re-read at J1's layer:
     whether its per-part map duplicates ContractTypeCore's own component loop. G838's per-query J1 walks get a J1-layer design only
     when measured; O-246 (a)'s RP8 stays C2c3's.
+  - **U6 c2 (claude/f-u6c2 91cd4966a; design `artifacts/units/r7-c2u6/c2-j1.md` r1.1, the Back's reader ACCEPT).** J1 reads a proposition's Type as
+    ContractType answers it in the judging scope, then in its class's form (SPEC 8.3.1, 8.2.3 Structure): `NormalizeProofType`,
+    `NormalizeProofPart`, `NormalizeProofTypeCore`, `proofParts` and `ProofPartWork` go. The per-part map was ContractTypeCore's own
+    component loop restricted to projection leaves: no SPEC rule reads a name in its bound declaration only inside a projection (8.2.3,
+    8.3.1, 8.4.3, 8.6.4). Its one property ContractType lacks, a Complete reading of a projection-free abstract Type inside an open
+    associated batch, was cache precision (`Reading` keeps Complete readings only), not a rule; J1's Completion is now W4 met with W7.
+    Supersedes in part R7-M47's bullet "The proof normalization walks each distinct part once per query": the walk is ContractType's
+    own per-query walk (`contractParts`, BU-64), measured by `ContractPartWork` (`TypeDagScalingTest.AProofNormalizesEachDistinctPartOnce`
+    asserts `w10 < w20` and linear growth on it). U6 c0 closed with c2 (its producer step would be a second copy of the same
+    ContractTypeAnswer). Rows: 20 guard rows (TypeIdentityTest's u6-inst, u6-subj, u6-neg, u6r-sneg with -n twins, u6-neg-inst, u6-pos and
+    j1e, j1r, j1s V and I; VirtualOverrideConditionTest's u6p-inh, u6p-cond; RecursiveContractTest's u6r-exp, u6r-exp-n). u6-pos is
+    adopted (the Back's reader: its premise is read through `Reading`, so it reaches J1).
   - **Pinned (commit T).** 34 guard rows of `TypeIdentityTest.ContractReferencesAreIdentifiedByTheirNormalizedForm`, with dev's
     verdicts: design-u5f §5's 12 V and 12 I axis twins (rb-k1-s, rb-k1-s2, rr-nest, rr-or, rr-two, u6k-sneg, u6k-sneg2, rr-subj,
     rr-turn, rr-clo, rr-deep, rr-deep-or), and rv-con, rv-turnc, rv-cnd2, x-conclo, x-turnclo (V and I each). Every V is accepted and
@@ -35464,8 +35491,9 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Cause.** At `q/V`, with `q` bound by an input, the walk took the expected part as an exact source of `q` (SourcedLayer, IsSource). An abstract `U` whose outer Semantics no premise fixes then disagreed with the input's, so the walk failed. A candidate whose `s` waited for the expected result was then refused: `g(1, x, make(), w@move, 0)` at `(U, i32)` over `g<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, other: V, ...) -> (q/V, s/T)`, `U is Owned` (`artifacts/units/g2553/design.md` section 2).
   - **R7-M442 (a pair layer), amended.** A layer of a binder an input sourced is formed before the walk, not where the walk meets it. Where one such layer forms no Type (BU-240), FormedApplication is null and the whole expected-result walk fails, so the result's other parts bind no slot (before, only that part failed and the walk went on). The candidate's verdict is false either way. The layers of binders the expected result itself sources are formed where the walk meets them, as before.
   - **The owner's O-1023 (B).** Completion is placed by the normalized Type: the bound owner `q/V` is `V`, so the expected result fills an unbound `V` with `ref/i64` (`tw4/oref1-qs-mk`, valid; its Origin has no candidate and is a local region, 15.3.6).
-  - **Record.** `s = ref` from the expected result refutes `s is owner` at step 5. The candidate drops out where another applies (`tw6/litref3`), and the record is the one dev already gives an `s` that the expected result fills (UnsatisfiedConstraint_Kd; `tw6/litplain-ref` on dev). An argument-given `s` records NoApplicableOverload_Kd (`tw6/ctl-ref`): PLAN G2793.
+  - **Record.** `s = ref` from the expected result refutes `s is owner` at step 5. The candidate drops out where another applies (`tw6/litref3`), and the record is the one dev already gives an `s` that the expected result fills (UnsatisfiedConstraint_Kd; `tw6/litplain-ref` on dev). An argument-given `s` records NoApplicableOverload_Kd (`tw6/ctl-ref`): PLAN G2793. Superseded by R7-M513: a sole refuted candidate records NoApplicableOverload_Kd wherever its binder came from.
   - Moves counted (Q13): see the commit message `claude/b-g2553-land` 79ea9f770.
+- **R7-M505 A requirement call proves its callee's where Types with the conforming Self applied after the call's one pass (PLAN G2767 closes)** (Front, `claude/f-g2767` 9f92120e3, 2026-12-20; class 2; Minor) SPEC 15.6.1, 8.4.1, 8.6.1, 8.6.4, 9.7.1: `RequireWhereTypes` reads a clause's Type as `CheckConstraints` and `OweEvidence` read the same clause, CallSubstitution's one pass (`Substitute`) and then `ContractType(.., scope, self)`, so Self's image stays in the caller's terms and the declaring occurrence's binding never maps it (CallSubstitution's contract: no image is substituted again); an associated projection of Self is normalized as the caller's. Before, Self went in before the pass, so a call from inside the declaring container read `ref/B during static` for `ref/T during static`. The selection half (R7-M173's pre-pass Self at its five sites) is PLAN G2798.
 - **R7-M481 The reading-cycle partition is keyed by region** (Front, 2026-12-20; Q-1386, D-2020, W-612; PLAN G2469 closes, class 1; amends R7-M371) SPEC 15.3.6.
   - **Reason that no longer holds:** R7-M371's key `(variable, borrows)` took a variable's number as its identity. A nested run returns its numbers, so a later variable read another one's cycle.
   - **Rule:** `ReadingCycle` writes one entry for each member region of a variable; `CycleSet` reads by region.
@@ -35511,6 +35539,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **"That other"** (the owner's O-1009 (M)) is in each case the variable in whose candidate the bound would otherwise stand, never one chosen by declaration order (O-818): `CaseTaking` keeps the member that each whole bound is recorded on. An end that a region read by its lower bounds leads to has no such member yet (PLAN G2714).
   - **A lower meet each operand of which stands** (`EachStands`; the owner's O-1008 (a)) is asked of the exclusion whole (`TakesNoPart`). It is left out only where no operand leads, through inner nodes, to a fixed or finite Origin or to another meet that stays (`LeadsOn`): no chain passes through a meet, so what its operands lead to would be no bound at all (`lk7-q-i`, a native leak without it). It stays too where an operand leads down to a `let` region without a candidate that the variable does not leave out, one declared before it, which "gives itself as a choice" (b7ab080ac; `k-owner/spec-read-1220/p/{t3-early2,t3-half}-i`).
   - **The candidate** (`OwnEnds`, `HasCandidate`): an operand without a candidate gives what its chains reach, whatever its own row. `UpperEnd`, the half of that test that asks no reading cycle, is read by `ReadingCycle` too, so the partition follows the meets that such an operand gives and no read ends in itself.
+  - **Amended by R7-M507 (RS-7f c1b-1):** `UpperEnd`, `EndAbove` and the partition's store of their ends go: whether an operand has a candidate is `HasCandidateBy` over its rows alone, which asks no reading cycle and no partition, and its answers are kept by the graph's version. No read ends in itself still (the walk is a least fixed point), and a region at no position in a case is no operand there (`AtNoPosition`).
   - **Two walks stay:** the candidate's asks whether a region takes part, so it calls the exclusion; the exclusion needs yes or no, not the product of the choices. `NodeOf` is the one table of what a met node is, for both, and twins hold them to one answer (`LocalRegionInferenceTest.LowerMeets`).
   - **Needs R7-M486:** the walk leaves out more bounds of a case variable, and only `CaseTaking` checks them (`lk-orm-i`, `lk-and-i` read freed storage without it).
   - **Cost:** linear in the rows met per member list, case and "that other"; n members that are one variable in one case only cost n^2 at most.
@@ -36477,6 +36506,7 @@ edges; the call-region reading (FixedAtCall) stays.
     Value (t), so `Every = Value` is no invariant; c3-4 keeps the Every Origin (rs-6a ruling 24) and decides any bool form only on c2's
     final head, with m5x-v / m5x2-v / m5x3-v and its g2175 twins as guards; c3-2's F2 is re-checked against these rows before code.
     (c2 final: M 00:03)
+  - **Amended by R7-M510:** the call-fixed column's fill asks the same proof (`OneValueAbove`) over the request; where it fails the Value is the region itself.
 - **R7-M370 RS-6a c3-2: a lower reading's ceiling edge is formed only in a Close that fixes the region's binders** (Front, 2026-12-15; Q-1258, D-1909; F's ruling (c) on S3's result). A lower reading's ceiling edge (`every outlives r`, the Opposite or the
   request's) is formed only in a Close whose case set fixes `Table.Binders(r)`. This is a DEBUG assertion in
   `UniversalRelations.ValueEdge`. In such a Close the edge is a proven ceiling of r's one value over the class. After PLAN G2175, Every
@@ -36640,6 +36670,7 @@ edges; the call-region reading (FixedAtCall) stays.
   - **Tests.** RegionTableTest: la-v's Anchor0 and h rows "0" -> "" (required by this amendment). The value test's sources check
     gates on a call's region. A new call-region V twin row, cr-src-v (`impl/twins/labels.md`), expects "0" and keeps that row kind
     covered.
+  - **Amended by R7-M510:** the column's arm names `PremiseCases` only where a source has a Condition, and its sources add no bits of their own. `ca-pre-v`'s row is therefore `""` (its one source stands in every case), and `ca-two-v` (`0.1`) holds the premise part. The Order line's fail-first row `{ "ca-pre-v", "call", "0" }` is void.
 
 - **R7-M377 A region read by its sources is a call's region alone, a call region's walk reads a met published value as that value, and a
   chain end's no-choice operand is the located limit** (Middle, 2026-12-15; PLAN G2191 piece A (A1'), class 1 with native leaks; O-746
@@ -36737,6 +36768,7 @@ edges; the call-region reading (FixedAtCall) stays.
       unchanged (1,455).
   - Amended by R7-M489 (Publication): a region whose candidate stands is published by its own sources too, each place in its own cases.
   - Part 2 superseded by R7-M490: `CeilingRead`, its limit and Final's carried walks are gone; "No public layer reaches it" was false (PLAN G2448).
+  - **Amended by R7-M510:** both "Temporary" notes of part 1 are done: the reader-side gates are table reads, and `PublishesSources` is deleted (`FloorEnd`, `StandingRead` and `RegionInTurn`'s own test in its place).
 - **R7-M378 The checking build overwrites dead storage** (Back, 2026-12-15 (Q-1270, D-1921); PLAN G2235; the owner's O-807 (a); Major) SPEC 3.5, 5.2, 16.2.1; IMPL 21.4.3.
   - **Rule:** `Compilation.PoisonsDeadStorage`, internal and false in every build a command makes, is handed to `ModuleCodegen` before each `Write`, a property of the module
     like its test build (R5-M137). With it, two writes make storage that ended hold a fixed wrong value:
@@ -36753,6 +36785,661 @@ edges; the call-region reading (FixedAtCall) stays.
     taken again.
   - **Rejected:** AddressSanitizer (a C runtime), lifetime markers with a pass (changes O2's input), a MIR statement (every body and dump), a second allocator text (a
     copy), a public option (O-807 (b), possible later).
+
+- **R7-M506 A nested body reads an enclosing call's region by its value; the value reads a source met through a `var` region's row by that region's candidate** (Middle, 2026-12-20; Q-1401, D-2032; PLAN G2090 part (a); class 3; an acceptance mover, rejected to accepted; SPEC 15.6.5, 15.3.6; amends R7-M225 and R7-M357 for the longer end, and R7-M409's `ValueSources`; reads R7-M507's `TakenBounds`).
+  - **Rule 1 (the Oracle's source arm).** Outlives' source arm reads an enclosing body's call region (`IsOpenStandIn`) by `ValueSources`, not by every source (`LocalRegionSources`). SPEC 15.6.5: "A region fixed by a call is read as the value the call fixed". The region's own body keeps every source: what the value leaves out is checked there (`ReadsShorter`).
+  - **Rule 2 (`ValueSources`, the one value list).** `LocalRegionSources` from a call's region follows a `var` region's whole row (FollowsRow). A source met only through such a row is that region's bound, never the call region's: SPEC 15.3.6, "a bound that is another variable stays that variable, whose own candidate is read in turn", that other being "the one in whose candidate the variable would otherwise be a bound". `InTurn` reads it as that region's candidate, over the region's taken bounds alone (`TakenBounds`, R7-M507: an own bound only in the least cases where the region has a candidate by its ordinary bounds; a `var` row counts as met only where one of them holds the source): kept where the region keeps it (`TakesPart`, the region alone its variable; a meet's operand stays) or has no candidate without it (`CandidateBeside`: no other taken bound present there that is a fixed or finite Origin taking part; a region bound is read in turn and may have none), the value then naming a region without a candidate, which the source stands for; left out where each such region leaves it out beside a candidate and no other row records it; any other source is the call region's own exclusion's (`LeaveOut` past `tail`), as before.
+  - **Why Rule 2 is needed (measured on the prototype ba2646e3c).** With Rule 1 alone, LRI `wait-v` (`or2(y, .Some(v))`, a call region that `.Some` keeps, FixedBy Call) stays refused: its value read [Y, e, W], `e` asked against the call region (its walk passes v's row and reaches W). And Rule 1 alone opens `wa-later-i`, `wa-lateraw-i` (I 0.65, the or2 twins of ag-later-i / ag-lateraw-i) and `wa-varu-i` (I 0.6, `v = u`, u a `var` with no value; a first InTurn that counted any other bound opened it too): `e`'s walk through a `var` region with no other value reaches nothing, so it was left out and the value read Y alone, while SPEC reads v's region without a candidate. orO's forms never met the arm (t's `let` value names v's region, read in turn by its own candidate): same contract, now the same verdict.
+  - **Reason that no longer holds.** R7-M225 read the longer end by all sources because the value had no reader of its own; `ValueSources` is that reader since R7-M409. R7-M357's "its longer end stays its sources" becomes "its value's sources"; its rejected half (`q outlives value` as an edge, hd-mixapp-i, hd-g2app-i) stays rejected.
+  - **Moves (dev 94caa4da8 -> 45a0fbf8d):** 112 programs (`g2090/a/build/c-q4.tsv`: list-ag, the family sweep and its attack twins, rs-f10 `ol`): 8 V gained (wa-wait/early/loop/nest/nestc/own-v, ag-rawwait-v, ol-inner-v), no I opened, nothing lost. Record moves (Q13): the f-part UOR goes in ag-wait-v and ag-rawcase-v (2), and rv-ownlong-i (I, refused on both) loses UOR 20:26, a record SPEC does not give, keeping its independent failure at 24:31 (1): 3 record moves. Lists a+fam (475) and all (984), the 12 guards: no I opened, nothing lost (`g2090/a/build/long.out`); frame V and frame P: the same script. **On dev with R7-M507 (1a39cc829, the Middle's ruling 12-21 02:2x):** the merge with dev read InTurn's premise by every bound and opened `own-i` (I, UOR 12:63 on dev): an own bound taken in no case gave a candidate. Reading `TakenBounds` refuses it again, and the review's blind twins `rv-own2-i` and `rv-nest-i` (a callee's region). On 1,232 programs (the Ready's lists and every `P.kimiproj` under g2090/a and g2090/p) the head equals the merge; against dev, 27 moves: the 11 above and 16 V gained by the wider list (all labelled V); no I opened, nothing lost.
+  - **Rejected:** the value as an edge (R7-M357); the exclusion decided in the oracle (R7-M409 owns it); a case for or2's form; leaving `InTurn`'s source to the call region's exclusion (opens wa-later-i); dropping a source whose `var` region has no other bound (the same).
+  - **Known limits (V refused, as on dev):** a source that two `var` regions take, one of them alone (wa-twin-v); a source met through a construction's slot between (wa-lateraw2-v); two calls in a chain (wa-two-v, ag-two-v); a `var` region whose other bound is a region with a candidate (wa-varuw-v). **Same contract, same verdict holds except for four or2 forms whose orO twins are accepted on dev and the head:** wa-twin-v, wa-varuw-v, rv-cyc-v (a cycle through the `var` region) and rv-cape-v (a Closure capture of the region), each refused by or2 alone (their orO twins `review-m/p/`): one PLAN row (below).
+  - **`CandidateBeside` is a stand-in (temporary structure):** a rows-only check of whether the `var` region keeps another fixed or finite taken bound (`TakenBounds`; it asks no case, so an own bound taken only in a larger case counts in every case: conservative, no program shows it), narrower than LeaveOut's "stays" check, standing for the `var` region that `LocalRegionSources` flattens away (the same cause as wa-var-i). **Removal condition:** the value names the `var` region itself and reads it in turn (the unit that closes wa-var-i, c-A's route); then `CandidateBeside` goes and InTurn reads the region's candidate directly.
+
+- **R7-M507 Whether a region has a candidate is asked of its ordinary bounds alone, and its own relations then join that side; a contract comparison's variable is no declaration's (RegionSolution RS-7f c1b-1; PLAN G2483 narrows)**
+  (Front, with the Middle's rulings, 2026-12-20; Q-1402, D-2033; the owner's O-984 (A), O-1021 (A); Major, an acceptance mover both ways, no valid program lost by SPEC
+  label; `artifacts/units/rs-7/c1b-r4/`: design.md, m-ruling.md, review/review.md, review/review-r3.md, review/review-r6.md, atk-b/result.md, ready/price.md)
+  SPEC 15.3.6, 15.3.7, 15.4.4, 15.6.5, 15.8.2, 8.15.2. Amends R7-M303, R7-M406, R7-M487; keeps R7-M305.
+  - **Rule.** 15.3.6: "Whether a variable has a candidate in a Semantics case, and from its upper or its lower bounds, and whether it is excluded as a bound, is
+    determined without own relations"; "Own relations then join the candidate's bounds of the same side". An own relation is a row of the well-formedness of the
+    local's Type, or of a condition that a declared Type in it publishes, one end of which holds a slot region of that local that no equality fixes; a clause
+    attached to the local is none. Before, an own relation stood on the region row as any other bound, so each reader formed a candidate from it alone.
+  - **The mark.** `RegionBound.Own`, `RegionEntry.Own`; one writer, `RecordLocalRegionBound` (`OwnRelation`, `OwnEnd`), which reads the row itself, not the
+    evidence's place; each recorder passes it on (`HandBounds`, `RecordOpening`, `RecordAfterClose`) as a required argument. An ordinary entry serves wherever an
+    own one does, never the other way (`MergeEntry`).
+  - **One question, `HasCandidateBy(region, side, case)`** (`Binding.LocalRegions.Exclusion.cs`), for both sides, the exclusion and every former of a variable:
+    an asker of the exclusion's one walk (`ReachWalk`), which skips own relations for all its askers. A region that stands counts where the exclusion keeps it as
+    a bound of the variable it is met at; the exclusion is asked after the walk, never inside it.
+    Amended by R7-M524 (the region table's key): the answers are rows of the table under `RegionTableKey`; `reachAt` and `EndExistence` are removed.
+  - **One read of the upper bounds, `TakenBounds`:** every ordinary one, and each own one from the least cases on where the question holds, kept per row while the
+    answers stand (`LocalRegion.Taken`); never an own one of a contravariant region, whose upper bound "only checks the candidate's fit". Readers that take every
+    bound, with the reason: `HandBounds` and the recorders (they copy rows), `RawValue` and `ValueReaches` (they skip own ones themselves), `LeadsUp`,
+    `RowBinders` and the local-place premises (more is safe), `MayCarryRegion` (its side by the ordinary ones).
+    Amended by R7-M524: `LocalRegion.Taken` is gone; the lists are the table's `takenRows`.
+  - **Without a candidate a variable reads no bound** (`CaseAtoms`, by `HasUpperCandidate`; `CandidateCases`): neither an own bound, which joins "the candidate's
+    bounds" alone, nor a region without a candidate that an ordinary bound names. Members that ordinary relations connect are "solved as one", so one member's
+    candidate serves the case variable. An own bound is taken only beside a candidate that stands in the case with every borrow (`CandidateLasts`). An own
+    relation is an edge of a ring where each of its two regions has a candidate by its own row, an invariant one by either (`OwnEdge`): "such a cycle merges no
+    variable without a candidate with another". So a Closure has no premise on such a region (15.6.5).
+  - **The lower side** is asked of every case variable (`CaseStrongest`; the Middle, 12-20 05:31); a slot's lower bounds pass the exclusion as its upper ones do
+    (`CaseTaking`, `LeaveOut`); the chains' readers ask it of the region's own row where their walk met an own relation (`HasCandidateByRow`, `LowersExist`). A
+    region that a call fixed is read by its sources there too, as `FloorEnd` reads it.
+  - **An invariant variable's side.** `VisitOutlives` marks an invariant variable as reading its upper bounds in every case (`always`) only where they also give
+    it a candidate (`HasUpperCandidate(region, BorrowPattern.None)`, CaseAtoms' answer): "an invariant one ... uses its upper bounds for the covariant candidate,
+    else its lower bounds". It asks the least case alone: in a larger case the exclusion may leave out the bound that gave the candidate; at worst lower bounds
+    are withheld there, so a valid program is lost, never an invalid one opened.
+  - **A call's region that slots share** (R7-M305 kept): a call's region, or a meet of them, that a slot outside the case variable has as an ordinary bound too
+    stays a bound in the case read (`SharedBound`; "equal and solved as one"); one bounding a single slot is still dropped. `PublishRegionValue` reads the slots
+    over a bound through the same `SlotsBelow`, and `OrdinaryBound` answers for both whether a bound is an ordinary recorded one, so R7-M305's value form (a later
+    slot's value is the earlier slot's region) holds. The two state "the slots over it" differently (any slot outside the variable; an earlier slot of the same
+    binder fixed with no candidate): they agree because only slots of the declaration that made the call record a call's region among their Parents.
+  - **A contract comparison's variable is no declaration's.** 15.3.6's exclusion names "a variable of that declaration, the local's or one that its initializer
+    or Subject forms", and its region rule holds "outside a contract comparison made there"; a comparison's per-call variable (15.3.7) is none of them, so its
+    candidate is formed from its bounds as recorded, a body region without a candidate staying that region. `SolveOriginInferenceInSession` publishes `former`,
+    the node that forms its variables: the call's use, none in a comparison (`InComparison(inference.Comparison)`, the test that already picks `CloseStatics`'
+    range); its four `CandidateMeet` sites read it, and `CandidateMeet` takes the plain meet for none. Its other callers (a local's forming replacements, a
+    construction, a join's covariant meet) are no comparison and pass their node. So in CallableOriginForwardingTest's cal2_n, F's per-call input x keeps the
+    holder's t beside a: x = (t and a), and `t outlives (t and a)` holds by the law.
+    - **Reading.** Every contract comparison counts as no declaration's, a conversion that an initializer makes included, though "one that its initializer ...
+      forms" could be read to include it. No program on which the two readings differ is known (in the initializer forms written out, the other bound fails the
+      fit by itself); reopen it only with one.
+  - **A derived equality** of two open slots of one local, by its clauses and its declared Types' conditions taken together, is recorded as a written one
+    (`CloseEqualities`, beside `CloseStatics`, one pass), so it is no own relation.
+    Amended by R7-M500 (G2514 D's pub fix): `CloseEqualities` also fixes a set's open slots to its value, first by the own relations and then with the published conditions, with meets by the solver's laws. It also publishes a record's site (`ProvenAtUse`).
+  - **Published (15.8.2).** A covariant `var` region without a candidate by its ordinary bounds is published, as a `let` one is, as the meet of its sources
+    (`StandingRead`'s first test, `CovariantWithNoCandidate`). A region with own lower bounds alone has no candidate (`HasLowerEnds`).
+  - **No allocation on a warm rebind.** The readers ask through one scratch range per reader (`leastCases`, read by index, each run removing its own range) and by
+    value (`ICaseAnswer`), and hold spans over rows that their walks never write (the component's walks only read rows); `row.Taken` is a new list per fill.
+  - **The owner's O-984 (A).** Three forms dev accepted are errors by the rule (a region over a written layer of its own local alone, read as that layer's
+    Origin); ten test rows change for it: `AStaticUpperBoundIsARegionsCandidate` var, let, uniq, closure, captured, nested; `ALetRegionIsFixedWhereItsTwoEndsAgree`
+    q3c-v, q3c2-own-v (refused), q3c2-i, q3c2-v (accepted, the located limit before). The ways out are in STATUS.
+  - **Rejected.** The question inside `LeaveOut` (the case variable is formed from its answer); own bounds dropped from the row (r2-chain-q-i loses its record);
+    every case under `EveryBorrow` (2^n questions for n binders in scope); the closure counted as `CandidateSteps` (its clauses are no region's rows); a walk of
+    its own for the asked region with `always` removed (it answers PLAN G2749's family but throws `InternalInvariant` in MirBorrowsTest and loses three records of
+    ann-var-i); a `CodeBlockKoto` former read as "no earlier declaration" in `TakesNoPart` (a syntax test in the exclusion for one consumer).
+  - **Moves (Q13; `ready/price.md`).** No valid program that dev accepts is refused by its SPEC label; none that dev refuses and is invalid is accepted. Gained:
+    valid programs dev refuses, O-941 (A)'s 87 among them (G2483). Closed: invalid ones dev accepts, `mb-var-z-i` (O-1021 (A)) and `conlet-var-i` (O-1014 (b)) among
+    them. Named `-v` and invalid by the letter, refused: the landing notice of `price.md` with ways out. Records: CallOriginRelationTest's cn-var2-i moves from
+    `Unsupported_Kd` to `UnprovenOriginRelation_Kd` at w, its `let` twin's record (an invalid program's located limit becomes its Language record); open-named-call
+    likewise.
+  - **Open:** PLAN G2483 (a call's region over its own result layer alone), G2478, G2749, G2750, G2751, G2814, G2815.
+
+- **R7-M508 An enclosing `let` region with a value per Semantics case is the nested-body limit's, by one published column (RegionSolution
+  RS-7f c1b-2, option (A); PLAN G2760)** (Front, 2026-12-20; Q-1402, D-2033; the owner's O-1026 (A); Major; the Middle's cross-session read
+  `artifacts/units/rs-7/c1b2/review-m/review.md`; design `artifacts/units/rs-7/c1b2/design.md`) SPEC 15.6.5, 15.6.1, 8.15.2, 23.1.2.
+  - **Rule.** In a nested body a `let` local's region with a candidate "is a fixed Origin equal to that candidate" (15.6.5). Since RS-7f
+    c1b-2 that candidate may differ by Semantics case (`LocalRegion.Published`, one entry per Condition), and a nested body does not read
+    it per case yet (PLAN G2760). A failing chain with such an end in a nested body is the located `Unsupported_Kd` at the chain's site,
+    as at a call region still forming (BU-104's twelfth amendment), never a Language record: no common rule covers the form yet.
+  - **One source.** The view's row 6 (`ClassifyAtom`) writes the column: `OriginAtomEntry.EnclosingUnread = FormingCallRegion(atom) ||
+    CasedValue(Region(atom))`. `CasedValue` is LocalRegions' own test of the published entries (entries, none of which stands in every
+    case); its other readers are the own body's per-case readers (`ReadByCase`, `ReadValueIn`, `EntryIn`, `OrderedByBody`,
+    `PublishRegionValue`'s `valuesByCase`), and row 6 is the exact complement of `ReadByCase`'s own-body arm (`CasedValue &&
+    !EnclosingAtom`). The column's readers stay `ClassifyMeet`'s carry and A5's `NestedLimit` (`MirOrigins.Unproven`, `Refuted`). No form
+    test, mode or second copy; `FormingCallRegion` keeps row 6 as its one reader (R7-M501).
+  - **Temporary.** RS-7f c2's per-case reading (PLAN G2760) removes the `CasedValue` disjunct with `LocalRegion.Value`'s temporary. Where
+    G2514 D's `LocalRegion.OneValueInEveryCase` is in the tree, the disjunct reads it instead (PLAN G2514): one decision place.
+    Built: the disjunct reads `OneValueInEveryCase` (90712eefe, R7-M500).
+  - **Price (the owner's O-1026 (A)).** 13 generated valid programs that dev accepts take the limit (named in PLAN G2760), each family with
+    a way out that dev, c1b-1 and this unit accept and that prints its value at O0 and O2 (`rs-7/c1b2/p5/wo-*-split-v`, `wo-*-nameu-v`).
+    Valid programs that dev refuses with `UnprovenOriginRelation_Kd` take the limit instead (`rs-7/c1b2/review/p/g-um-up-arg-x-ca-v`,
+    `g-um-up+dn-arg-x-pdadca-v`; `rs-7/c1b2/review-m/p/f2-clo0-v`, a Closure capturing nothing; `f3-fn-v`, a named nested function).
+  - **Moves (Q13).** The unit's 5,218 programs against the form without (A) (`rs-7/c1b2/cells/a.tsv`): 230 programs (18 valid, 212
+    invalid), each an `UnprovenOriginRelation_Kd` at a chain's site that becomes `Unsupported_Kd` there (198) or an `Unsupported_Kd` added
+    beside an `UnprovenOriginRelation_Kd` at the same use by a class split (32 invalid); none other. `rs-7/c1b2/review-m/p/r1-ref-i`: its
+    `UnsatisfiedOriginRelation_Kd` 12:16 becomes the limit and a `ComparisonLoanConflict_Kd` 11:9 appears (PLAN G2816). The 112,175
+    programs of the sweep: no move by (A).
+  - **Rejected.** Building the per-case reading here (a new reading in A5 and in the premise oracle, a leak risk; RS-7f c2's own);
+    `UnprovenOriginRelation_Kd` on the 13 (a Language error for a valid form); reading `CasedValue` at row 6 once G2514 D is in
+    (`review-m/p/z1-fn-v`, `z3-clo0-v` would keep a Language error); redefining D's member as `Value is not null` (it drops D's guard
+    for PLAN G2741's unconditional pair-slot fit, `g2514/p/x-pc-*`).
+
+- **R7-M509 A literal beside typed parts at one place bounds the call's per-call Origin as a lone literal does (PLAN G2764 closes; z17 opens G2818)** (Back, `claude/b-g2551o` 49458aecc; Minor, an acceptance mover) SPEC 10.5.1 paragraph 2, 10.2 row 2, 3.6, 15.6.4, 15.3.6.
+  - **Rule.** In the late pass, at a Typed position whose pattern the evidence completed (`FrameType(pattern)` is not null), InferParts fits each unfitted literal beside the typed parts by InferLiteral, the lone literal's own decision: its Type stays no slot evidence (10.5.1 paragraph 2; the complete pattern skips its default), and its temporary bounds the call's per-call Origin through InferTemporary (10.2 row 2, 3.6: an argument temporary lasts through the call; 15.6.4 steps 1-3 with 15.3.6: the per-call Origin is the meet of every argument's bounds). A join's source gives the join's temporary (PositionValue, now shared with InferComposite). The aggregate parts beside the typed parts are walked in the late pass as in the early pass, so a literal at their places bounds it too (`fxx([m, [1]])`). No clause per literal form: Array, fixed array, Dictionary values, selections, nested literals and Tuple elements pass through the one place walk. `Binding.Places` keeps publishing the typed parts' common Type for slot evidence (PLAN G378 N4).
+  - **Cause.** The call solved `a` from the place's typed parts alone (a probe of dev: `fx([n, 1])` fitted the literal at `Array<ref/i32 during n>`), so `1`'s temporary got "the borrow 1 outlives n" (UnsatisfiedOriginRelation_Kd) where `ft((n, 1))` was accepted.
+  - Rejected: StatedPlaceType or the exclusion (the place is right given its expected Type); a clause in BindContextualArrayLiteral for owner temporaries (one form; `a` would still be `n` for a result at `ref/i32 during a`); meeting the literal's own Type in PlaceType (`DefaultOf` has no Type for it at that pass).
+  - **Not this rule.** z17 `tp((n, 1))` at `tp<T>(value: (T, T))`: a lone literal at a bare slot whose binding took `n`'s Origin; a decision of the slot solution (10.8, 15.3.6), PLAN G2818. Accepted since R7-M512 (the owner's O-1038 (B)): the literal's temporary at T's position is a checked argument's fit, so PLAN G2818 closes.
+  - Moves counted (Q13): see the commit message `claude/b-g2551o` 49458aecc.
+
+- **R7-M510 A reader's request is its contract's case set, and the region table answers it for every kind of row (RS-6g c1)** (Back, 2026-12-20; Q-1404, D-2035; the Middle's rs-6g rulings 03:0x, 08:5x, 09:32, 13:5x and its 12-19 22:21; design
+  `artifacts/units/rs-6g/gate/design.md`, reviews `artifacts/units/rs-6g/gate/review/review.md` and the earlier ones named there, the merge onto the c1b pair `artifacts/units/rs-6g/gate/land/pair/merge.md`; RegionSolution; no verdict moves but the record merge below). SPEC 8.15.2, 15.3.6, 15.4.4, 15.6.5, 15.8.2.
+  **Amends** R7-M256, R7-M303, R7-M369, R7-M376 and R7-M377 (their lines below).
+  - **The rule.** "The value in a case" asks that case alone, `CaseSet(k, All)`; "a value in every case above k" asks the up-set, `CaseSet(k, None)`. No reader chooses its request, or a second read, by the kind of the row.
+  - **The call-fixed column.** `SourcesAreValue` (a call's region, fixed at its call or open) is the one test of it. Its At over a request is its sources' meet in the request's least case where each case of the request proves it (`OneValueAbove`, R7-M369's one
+    floor proof); else the region itself, a fixed Origin, with that meet as Every. A case-free request reads every source's meet; a one-case request has nothing to prove. So a value names no OTHER region whose value names it back, and a walk of "read in turn"
+    (`ValueAt`, `LastInTurn`) reads an upper row at its Every: a value that names its own region there is `InternalInvariant`.
+  - **The published floor (Rule P): `FloorEnd`.** A covariant published position, and every position's case-free read, takes an Origin that the region outlives in every case from the position's weakest case on: a lower row's At over the up-set, else the meet
+    of all its floor entries, present there or not. A `let` region without a candidate has no row and no floor: `StandingRead` (R7-M489) publishes its sources in its place, before any end is read, so that rule stands once.
+    `FloorEnd` asks the row's polarity (`ReadsLowers`) and fills the table's floor of an upper row alone: a lower row's floor is what a nested body is told, one more solve of its strongest end that no published position needs (the published diamond: 4,434 solves at 10 levels with it, 546
+    without, as on the base; 14.8 and 6.7 CPU s at 40).
+  - **One case for an operand.** `OperandAt`, the one read of a meet's operand in one case, and `LongerRead` read one case.
+  - **The up-set where a reader asks it: `OperandAbove`.** One named member beside `OperandAt`, `OperandAbove` ("an operand's entry over every case at or above k", `CaseSet(k, None)`), is the one read over the up-set, and its two readers keep W-612's meaning (the Middle's ruling 12-20 09:32: a merge does not change a landed rule silently): OutlivesOpenMeets'
+    `IsOpen` (R7-M481 to R7-M490: an operand is open where some case at or above `at` gives it no entry), and the lower-bounds arm of OwnEnds' `HasCandidate` ("no one Origin over the case's up-set, which a larger case without one leaves it"; its upper-bounds arm is R7-M507's `HasUpperCandidate`). Read in one case,
+    `HasCandidate` refused `g2309/gate/sfx/sfx-ring-wb-v` (valid, 15.6.5: r.s outlives (p and q and t2) without a candidate), which dev accepts (and the c1b pair alone refuses: it carries the one-case form); its invalid twin (`ring-wb-np-i`, without `p outlives t2`) is refused on every build
+    (`ClosureResultOriginTest.AnOperandThatALargerCaseLeavesWithoutACandidateGivesItsOwnEnds`).
+  - **Which cases a request reads: `RequestBinders`.** A request's Free bits change a row only where they meet its Binders (`RegionTable.Binders`): a row that depends on no binder above its least case has one value in every case of
+    the request (SPEC 15.6.5, 8.15.2), so the request is that case alone. One member (`Binding.LocalRegions.Table.cs`) gives those bits, none without a pair binder among them; `ChainCandidate` reads its `u` from it and `OperandAbove`
+    reads `OperandAt`'s row where it is none. **Reason for the shortcut:** the table keeps a lower row per request, so an up-set request equal to its least case was solved a second time beside the one-case readers' row: the published
+    diamond's CaseSolves were 316 and 1026 at n = 5 and 10 with `HasCandidate` over the up-set, 176 and 546 with the shortcut (`OriginProofScalingTest.APublishedDiamondOfRegionsIsReadOnce`'s bounds).
+    **Rejected:** the test spelt again in `OperandAbove` (a second copy of `u`'s rule); keying every request by its Free bits & Binders in the table (it would ask Binders on each miss, under `RowBinders`' own requests).
+  - **IsOpen's two readings: no program separates them yet.** The up-set read differs from the reads at `at` and at `every` only where the operand has no entry in a case strictly between them, or where a case above `at` (`every` included)
+    reads its upper bounds and their meet is not proven to outlive its end at `at` (`ChainCases.End`). By reading: a larger case keeps every lower bound of a smaller one, so wherever the region's
+    request over the up-set is its value in every case, that value outlives the end read at `at`, and where it is not, `ValueAt` gives the position the located limit first: both readings give one verdict. Not shown either way: an operand
+    whose candidate a reading cycle cuts in a middle case only, or whose direction changes by case. The Middle's ruling (12-20 10:35): no program separates them yet; c1 keeps dev's up-set reading; RS-7f c2's attacker, which reads per case, takes the hunt.
+  - **A source's atoms without a list of one (`RowBinders`, `Binding.LocalRegions.Table.cs`):** `RowBinders` appends a source's atoms directly instead of building `[entry.Origin]` (a 24-byte one-element list per source, six per pipeline), so a warm compilation reuses its storage again (`DictionaryCostTest.WarmDictionaryCompilationReusesStorage(Pipeline, 0)`, 1,728 bytes before).
+  - **The key.** An upper row is a function of its region and the request's least case, so it is kept once, at that case's up-set key; a lower and a case-free row keep their request's. One candidate step fewer per program at each size of the lower-floor family (base 9, 19, 38, 74, 143,
+    277; here 8, 18, 37, 73, 142, 276).
+  - **Retention's edge for a call's open region.** `AddRegionMeet` reads the region through the column too, so a call's open region that is not fixed at its call has a value there, and `longer outlives region` is a premise also where the body does not run in the call; before, it was added only
+    where the body runs. It makes the member's own contract true and can only keep a Loan longer; 152 programs aimed at it move nothing.
+  - **Binders of a column row:** its sources' Conditions and, only where a source has one, `PremiseCases` of the graph that compares its sources. **Reason:** without a Condition every source is present in every case, so no source is absent above the least case and no floor proof reads a
+    premise. The form without this test read n call regions in n² steps once `PremiseCases` also walked the body's relations (PLAN G2477; `ALetOverNestedCallsIsFollowedOnce`, `AHeldSubjectsRegionIsPublishedOnce`).
+    The sources give no bits of their own: the walk to them follows each region that has a candidate and reads a published one as its value, so a source that is a node of the body is a raw anchor or a `let` region without a candidate, whose rows have none.
+  - **Removed:** `PublishesSources`, the by-sources arms of `ValueAt`, `ReadEntries` and `OperandAt`, two readers of `CaseFreeValue`, the alias `SourcesRow`. Debug's `BindersCover` reads the one-case value in place of the sources' meet, which it is for a call's region.
+  - **Records.** `f7-pr-ct-i`, `a-lt-i` (I): dev gives two records at one use, the one unproven relation named by the region (`the omitted Origin of g5(..) outlives y`, s = owner) and by its source (`p outlives y`, s = ref). The column reads the call's region as its sources' meet `p` in each case, so both
+    cases require `p outlives y`, and MirReport's merged view (one problem per code, subject, Reason, class and use; SPEC 23.1.2) holds one record. The merge is that view's; the column only makes the two requirements one.
+  - **Rejected:** a sources test at a reader (a clause for one form; the fourth copy); a second fold over a meet's operands beside `MeetImage` (R7-M447); reading a `let` region without a candidate at `FloorEnd` as well (a second copy of `StandingRead`'s rule that also
+    published a raw Borrow's region, which "gives the published Origin no bound"); premise binders for every call region.
+  - **Tests.** `MirOriginsTest`, `RegionTableTest` (cnf-v's value; la2-v's, ca-two-v's, ca-pre-v's and ca-pub-v's bits), `CallOriginRelationTest`, `ClosureResultOriginTest`, the solves of `APublishedDiamondOfRegionsIsReadOnce` (the base's own counts), the per-size caps of `ALowerFloorThatIsNotExactComparesEachCaseOnce` (the base's own counts; the owner's O-790 (A)). Guards,
+    not fail-first: every program that c1 gained on dev came with the gateway and RS-6a c3-3r.
+- **R7-M511 A Type in an expression of an executable body has its own declaration row, `TypePosition.Expression`, owned by the
+  expression that introduces it (PLAN G2771 c1, behavior-preserving)** (Front, `claude/f-g2771-c1` bc7269853, 2026-12-20; class 3; Major,
+  c1 of 2; design `artifacts/units/g2771/design.md` r1.3 §4.3, review `review-r12/review.md` ACCEPT IF C1-C8, c1 unconditioned)
+  SPEC 15.3.6, 15.4.2, 14.8.1. `Binding.DeclarationContext` is the one decision: a Type it reaches from a function's `Body` or
+  `ExpressionBody`, or an accessor's `Body`, without passing a local (`VariableKoto`) or a `match` arm's Pattern
+  (`SelectionRole.Pattern`; PLAN G2783), is `Expression`. Its `Owner` is the introducing expression (`Binding.IntroducingExpression`):
+  the Type's path climbs the Type positions that hold it (`Koto.TypeComponent`: a Type argument, a generic head, a qualifier) and
+  groupings; the call whose callee that path is (a call, a construction, a Case construction), else the path's top (a Case reference,
+  a read through a qualifier, a function reference; a test's or a conversion's target itself). Every other child of a function, its
+  clauses included (BU-100), keeps `Explicit`, as does a Pattern's Type.
+  - Readers, each reading `Expression` as it read a body's `Explicit` (so no record or verdict moves): `TypeContext`'s conversion
+    override (`AdaptationTarget`); `StoredTypeSite` (tests `Explicit` with a non-function Owner: `Expression` stays out);
+    `OmittedOrigin`'s ConstraintSet arm (`Explicit or Expression`: `ConstraintSet` also holds for a set named in a body expression
+    under a runtime `is` test, which reached the arm as `Explicit`; this `or Expression` keeps dev's breach of BU-100, where a runtime `is`
+    test counts as a Constraint (PLAN G2811); c2's `Expression` arm, which comes first, makes it dead and c2 deletes it);
+    `Own` (OriginDeclarations.cs:1026; reads it as before); `OmittedOrigin`'s last step (MissingOrigin);
+    `OriginDeclarations` `Flexibility` (an `Expression` pending is the declaration's own occurrence, rank 3, as when its Owner was the
+    function); `CompleteOrigins` (TypeOrigins.cs :167, :214, :319), `DeclarationTypeRoot` (OriginClauses.cs:192),
+    `FormApplicationRows` (AssociatedOrigins.cs:273), `PendingOrigin` (:752) and `CompletePendingOrigins` (:1104) test other rows.
+  - c2 gives the arm its inferred Origins (`SlotRegion(node, slot, ordinal)`, design §4.1) and folds `CallQualifier` (§4.2).
+  - Rejected: keeping `Explicit, function` and deciding a body by syntax in `OmittedOrigin` (a consumer deciding by syntax what
+    `DeclarationContext` owns).
+- **R7-M512 A literal's temporary at a slot's position is a checked argument's fit, as a waiting part's (PLAN G2818 closes)** (Back,
+  2026-12-20, `claude/b-g2789-land` 6a81d813c; the owner's O-1038 (B), 「O-1038 B」, 12-20 21:4x; class 3, Minor, an acceptance mover; design
+  `artifacts/units/g2789/design.md` §0, §2; review `artifacts/units/g2789/review.md` ACCEPT IF C1-C3, met) SPEC 10.8 Solving, 10.5.1
+  bullet 2, 10.2 Temporaries, 3.6, 15.3.6. Amends R7-M331 (its `PartContribution`), supersedes R7-M314's O-732 (A) bullet for the form
+  beside a borrow, and closes R7-M509's "Not this rule" (z17).
+  - **Rule.** A literal, or a Literal flow (R7-M314), at a position whose Type is a borrow of its owner temporary contributes to the solve as
+    its own form does (`OwnContribution`: Signature, it proves nothing), as a nested call that waits does (`same(n, idr(1))`). So J2 (BU-223)
+    opens the slot's Origin over it and the temporary's fit bounds the solution: `same(n, 1)`, `pair((n, 1))` and `tp((n, 1))` solve T's
+    Origin to the meet of n and the temporary. One owner, J2: its stated limits hold for a literal as for a waiting call (O-368 (a), PLAN
+    G944: a slot that a Constraint of the callee reads keeps the evidence's binding).
+  - **Removed.** `PartContribution` (both overloads): with the literal clause gone it equals `OwnContribution`, so the rows read
+    `OwnContribution` (`SlotSolution.Contribute`, the child rows, a value call's rows). R7-M331's "two facts, two owners" becomes one fact,
+    read by every premise reader and written to the rows. The two copies of "materialize, borrow at the pattern" (`InferLiteral`,
+    `InferComposite` at the pattern) are one helper, `MaterializeAt`, which also serves a new site, `InferComposite` at a bound slot's
+    solved Type: a Literal flow or a composite at a slot that evidence bound is walked at its temporary, not at the borrow
+    (`tp2(n, if c => 1 else => 2)` valid; its result read past the statement, f35, `ComparisonLoanConflict_Kd`).
+  - **Moves** (labels from SPEC before each run; the Ready folders of K 01:04 on the landing head 6a81d813c against dev ea8e33bb2,
+    `artifacts/units/g2789/ready/cells-land.tsv`, 194 programs: g2789's and g2796's folders, z17's `g2551/review/att3`, G2551o's `tw*`;
+    0 missing, 0 Internal, 0 HANG):
+    - **I -> V, 18 programs, each labelled V:** `g2789/p/` f01, f02, f03, f04, f05, f07, f08, f11, f18, f19, f20, f32; `g2789/p2tw/t02`;
+      the reviewer's `g2789/review-p2/p/` t1, y01 and `g2789/review/p/` r5, r7; z17 (`g2551/review/att3/z17-v`, PLAN G2818). Each was
+      `UnsatisfiedOriginRelation_Kd` ("the borrow 1 outlives n") on dev and is accepted.
+    - **V -> I: 0. I accepted: 0.** G2551o's twin folders: 0 moves.
+    - **O-732's twins** (Ready folders over `r7-i2g/twins-side`, 132 programs, `artifacts/units/g2789/ready/folders-o732b/`): 5 I -> V, all
+      `UnsatisfiedOriginRelation_Kd` -> accepted and all V under the owner's O-1038 (B) (whose examples `same(n, 1)`, `same(n, if c => 1 else => 2)`
+      and O-732 (A)'s `same(if c => 1 else => 2, n)` turn valid): o732b/s-lit and o732b/s-flow (as the light gate) and p1, p2, p8
+      (`same(if c => 1 else => 2, n)`, `same(1, n)`, `same(n, if c => 1 else => 2)`; labelled I on 12-12 under O-732 (A), V since O-1038 (B)).
+    - **Records on rejected programs (Q13, counted), 14:** 9 lose the `UnsatisfiedOriginRelation_Kd` beside their kept
+      `ComparisonLoanConflict_Kd` (at the same position: f09 4:21, f35 4:21, r1 6:21, r2 7:21, r3 5:17, r4 4:26; on the same line: f10 4:17,
+      f36 4:17, f37 4:18). **5 gain one `UnsatisfiedOriginRelation_Kd` (ADDED):** f12-i 3:12, f28-i 3:12, r8-i 4:18 and the reviewer's
+      x01-i 3:12, each at the call beside the literal's, as their `idr(1)` twin has on dev (`g2789/p2tw/t03-i`, `w01-i`): an independent
+      record by rule W (the result's fit at `during n` reads no failed input); x06-i 5:15 at the literal beside the call's 5:12, the same
+      relation "the borrow 1 outlives n" again, related to the clause `origin q outlives r` (2:5): a duplicate of the call's record in SPEC
+      23.1.2's sense, which rule W cannot suppress (the literal's fit reads no failed input); its `idr(1)` twin `p2tw/w06-i` keeps the
+      call's record alone on dev and here (at a written callee Origin a literal has the input bound, InferTemporary, R7-M509, and J2's
+      opening; a waiting call the opening alone). Same verdict, one record more.
+    - **Gates** (head src e4b0e99ce = 6a81d813c's G2789 src, against G2551o 49458aecc; `artifacts/gates/b-g2789p2/e4b0e99ce/summary.txt`):
+      generator 0; framel 0 of 11,334; shapes 0 of 1,592; eqspell 0; call_sets 0 V lost, 0 I opened of 25,215; grid 0 of 100; heavy 0 of
+      16,723; light 2 of 724, both I -> V by this rule: `r7-i2g/twins-side/o732b/s-lit` (`same(n, 1)`) and `s-flow`
+      (`same(n, if c => 1 else => 2)`), `UnsatisfiedOriginRelation_Kd` 8:10 -> accepted (named in `g2789/expected-gates.tsv`).
+    - **O-732's generated sets** (R7-M314's evidence; G2551o -> head, `artifacts/units/g2789/run/p2-g2{,b,c}-judge.txt`; 0 limit or
+      Internal on both): g2 (65,563): 808 accepted, each `UnsatisfiedOriginRelation_Kd` at a literal or Literal flow beside a borrow
+      (spellings a 214, b 214, n 181, d 199; shapes same, samr, sarr, sov, pair, pickm, sarv, tri1-3, trf, pickt, soptv); 219 records on
+      rejected programs, each `ComparisonLoanConflict_Kd` + `UnsatisfiedOriginRelation_Kd` -> `ComparisonLoanConflict_Kd` (pick, pickr);
+      no V -> I; spellings that disagree fall (REC 1,236 -> 1,070, PLACE 1,551 -> 1,518). g2b (51,696): I -> V 47, all "wn s, borrow as
+      direct" forms (AT 11, T 25, TT 11; a 14, b 14, n 8, d 11), each labelled I by O-732 (A) and V by O-1038 (B); no V -> I. g2c
+      (16,896): 0 moves (3,018 V on both).
+    - **Unchanged and guarded:** G2796's guards 11, 0 differ; frame V 2,537, 0 taken (2,246 accepted on both); frame P 4,000, the same
+      86 accepted on both, 0 accepted here and refused on dev.
+    - Test expectations changed by O-1038 (B): `LiteralExpressionTest`'s O-732 (A) rows (`same(1, m)`, `let j: i32 = pk(1, m)`,
+      `sopt(1, om)`, `pair(1, m)`, each alone and as a flow; the flow theory's `same(F, m)`, seven spellings): `UnsatisfiedOriginRelation_Kd`
+      -> valid (`ALiteralsTemporaryIsItsOwnEvidence` -> `ALiteralsTemporaryIsACheckedArgumentsFit`). New theory
+      `OriginRelationDiagnosticTest.ATemporaryAtASlotBoundsItsSolutionAsABindingDoes` (17 rows, f35 the invalid counterpart at
+      `MaterializeAt`'s new site).
+  - **Kept refused:** f21 `ps2(n, 1)` at `ps2<s/U>(a: s/U, b: s/U)` with `s is owner or ref`: J2's Constraint limit (PLAN G944), the verdict
+    of its `idr(1)` twin on dev (`g2789/p2tw/t01-v`); without the Constraint it is valid now (`t02-v`). j1, j3 (a one-value join with a
+    typed or waiting source and a literal): pre-existing, PLAN G2831.
+  - **Rejected:** (A) O-732 (A) as it stood (the literal's temporary its own evidence): `same(n, 1)` and `same(n, idr(1))` kept two verdicts
+    for one Type at one position. P1 (`claude/b-g2789p`, the temporary's borrow recorded as a binding of the slot): a second path for J2's
+    contract that differs from it where a Constraint reads the slot (O-368 (a)).
+- **R7-M513 A Semantics clause over a pair whose binder a source fixed is judged at step 5 (PLAN G2793 closes)** (Back, `claude/b-g2793-land` 3fefea39d, 2026-12-20; Q-1407, D-2038, W-618; class 3, Major, an acceptance mover) SPEC 10.1 step 5, 10.8, 8.1.1, 8.3.4. Supersedes R7-M504's Record bullet.
+  - **Rule.** `CallSubstitution` publishes the trial's selector evidence (`SlotFrame.Selectors`) as its column `Selectors`, set by `SlotSolution.Substitution` alone and kept by step 5's per-case (`CheckCaseConstraints`) and open-owner (`InfersOwner`) substitutions; empty in every other substitution. `SubstituteConstraint` substitutes a Semantics clause whose pair slot is unbound by that slot's selector evidence (`CallSubstitution.Selector`): the evidence's outer Semantics is the binder (8.1.1), and "`s is reference` checks the Semantics projection" (10.8). No other reader. A clause that needs the target slot (`T is C`, a Contract over `T`) stays Unresolved.
+  - **Cause.** The subject `s/T` read the whole pair slot, null while its target waited (a Literal, a waiting call, nothing), so step 5 left `s is owner` unjudged though `s` was fixed; the candidate stayed in selection: refused after selection (UnsatisfiedConstraint_Kd), its slot left unbound (UnboundTypeArgument_Kd), or, beside another candidate, the call ambiguous (AmbiguousBinding_Kd), though 10.1 drops a Refuted candidate and only an Unknown one is "compared as though applicable".
+  - **Record.** One record for a sole refuted candidate wherever its binder came from: NoApplicableOverload_Kd at the call (`g2553/tw6/litplain-ref`, `tw2/litref-qs-mk`, `tw6/ctl-ref` alike). Supersedes R7-M504's Record bullet (the UnsatisfiedConstraint_Kd it kept for an `s` the expected result fills while the target waits).
+  - **Rejected.** (a) Binding the pair slot at the trial to a partial `s/?` Type: a new representation every substituting phase reads. (b) Letting `CheckDefaulted` turn a Refuted clause into an inapplicable candidate after selection: 10.1 "Selection is never deferred or retried". (c) Reading `CallSlots.Selector(frame, slot)` inside `CheckConstraints`: the judging phase has the `CallSubstitution`, not the frame, so the frame's owner publishes the fact as a column every trial path already passes.
+  - Moves counted (Q13): see the commit messages `claude/b-g2793-land` 73facdca7 and 3fefea39d (`artifacts/units/g2793/design.md` section 5; `docs.md` section 4 adds the Ready folders' `g2553/tw6/litrefty`).
+
+- **R7-M514** (2026-12-21; G2807 C0, Q-1408, D-2039, W-619) What a Borrow of a Place reaches was published with its row (`ReachRow`,
+  `PlaceReach`) and named through `BorrowRegion(in BorrowSite, PlaceReach?)` for a later mint: superseded by R7-M521 (G2807 C1-R,
+  a0ceb9747), the seam removed and C0's kept facts restated there; full text: 9853cf34e.
+- **R7-M515 An own relation that a Type written in a `let`'s initializer forms is recorded, at the initializer's close, on the Origins the initializer infers, and joins their candidate (PLAN G2799 closes)** (Front, 2026-12-21; Q-1409, D-2040; the owner's O-1041 (B); design `artifacts/units/g2799/design.md` r2, review `artifacts/units/g2799/review-r2/review.md`, landing `artifacts/units/g2799/land/`; class 3). SPEC 15.3.6, 15.4.4.
+  - **The rule.** A borrow layer's own well-formedness or a declared Type's published condition (no equality), formed by a local's declaration between its start and its initializer's close in the declaring body, is an own relation of the local where an end, read as the row reads it (`SuppliedAtUse`), is an Origin the initializer infers (O-1041 (B): a Type written in a local's initializer is the local's). The close (`ResolveInitializerOrigins`) records it on that Origin alone, own and never met (`RecordOmittedOwnBound`: an upper bound of the shorter end; a lower one of the longer end), and makes an Origin with an own upper bound a region of the local, whose candidate the declaration's one solver forms (existence and exclusion without own relations, then joined: PLAN G2483's `TakenBounds`). The close reads the declaration's rows from its start (`begin` before `BeginOriginDeclaration`): a set Type written in the initializer binds with the declaration's sets and forms its published conditions there (15.4.4; `g99-pub-v`).
+  - **Shared, not copied.** `OwnRelationForm` is the one test of an own relation's form (`OwnRelation`, of a slot region, and the close both read it; `OwnRelation`/`OwnEnd` are otherwise unchanged). `RecordTarget` is the one write of a region's lower bound (Targets; MeetTargets for an operand of a meet at the longer end; Waited for a `Pending` region, O-799 (P); the graph's version): `RecordRegionTarget` and `RecordOmittedOwnBound` call it and differ only in admission (`InnerNodeIn` for a body's relation; an Origin the open initializer infers, which no chain reaches before the close). `InitializerInfers` is the one test, for the close's two arms, of an Origin the open initializer infers (a nested body's published bound, an own relation of the declaring body).
+  - **Reader (r3, the `pcai` fix; review `pcai/review.md`).** The own clause makes an Origin that a literal inside the initializer bounds (PLAN G2269's rows, R7-M381) a `let` region, which that literal read as an enclosing atom with no premise (`pcai` lost). A body inside the declaring part of a region's owner (`DeclaringPart`: a local's initializer) reads the region as its value, as the owner's own body does: the rows it forms over the owner's Origins are the declaration's bounds, which formed the value (SPEC 15.6.5's `let` sentence: "in a nested body it is a fixed Origin equal to that candidate"; 15.8.2). `ReadsAsValue` (`Binding.LocalRegions.cs`) is the one test of which body reads a region as its value: `ValueRow` (`RegionValueIn`, `RegionValueAtUse`, `EqualValue`, `EntryConditions`), `ReadValueIn` (through `PublishedValueIn`, `ValueRow`'s test too) and `WaitingValueImage` read it; none keeps its own `region.Body == body`. **Replaced by:** the whole `let` sentence for every nested body (PLAN G2397's second form, `pcai-nsig-v`), where the declaring-part test goes; and SPEC 15.8.2's split (G2269's rows judged in the declaring body, the open `var` row's rule, `pcai-var-v`), after which G2269's rows no longer need it. Rejected: no region for an Origin a literal bounds (a second clause in the close's predicate: leaves the own join undone there); 15.8.2's split now (two directions and a new row kind; G2269's owner, plan-r9 §9.1b); the whole `let` sentence now (BU-28's reading in every Closure and signature, wider than G2799).
+  - **Not read by the rule:** the local's attached relations (ordinary, 15.3.6: no own form; bound into the declaration's Relations, judged after the close; PLAN G2813); rows after the close (attached clauses of an annotated local, `FixDeclaredRegions`; the inferred Type's, `FormInferredType`); a selected call's result condition over its `Open` variables (15.6.4). A one-way published `s outlives static` has the own form; no verdict differs (`review-r2/p/rv2-stat-*`). A meet at the shorter end (`c outlives (y.s and a)`) bounds no operand (15.3.6: a meet on the right is never split), so it stays checked.
+  - **Staged removal (plan-r9 §9.1b; the Middle 12-21 01:38):** the unit that makes every Origin an initializer infers a region of its local, solved by the declaration's one solver, removes `RecordOmittedOwnBound` and the close's own clause (`x.Own` in its region predicate); the own relations are then `OwnRelation`'s, of the local's slot regions.
+  - **Rejected:** the door (`BoundedInitializer`) as a fourth caller: reading (A), which accepts `tw-{nocyc,cycr,cyc}-v` (INVALID by (B)); recording at row time (r1: a row formed before the declaration's sets complete names pending atoms that no reader reads, and the row-level flag made attached clauses and another local's regions own, so `MirOriginsTest`'s q15-pub rows lost their located limit and `OriginProofScalingTest`'s published diamond read more ends); the own bounds joined in the close's eager meet (a second copy of the join; pending atoms take part in the exclusion); every initializer Origin a region now (plan-r9 §9.1b's own unit, after this one); `BoundableIn` for every row (G2780/G2781's door).
+  - **Moves (dev ea8e33bb2 -> head 7db269d6e; `artifacts/units/g2799/land/cells.tsv`, 60 programs; the head equals the r2 probe on all 60):** V accepted (11): `rg-crash/review/r3/p/tw-cycm-v`, `g2799/p/g99-min-v`, `g99-ord-v`, `g99-nest-v`, `g99-arg-v`, `g99-annx-v`, `g99-pair-v`, `g99-pub-v`, `g99-cyc-v`, `g99-latez-v`, `g2799/review-r2/p/rv2-pubn-v`. Records (Q13; each I stays refused, its record "requires c outlives a" moves from the written `c outlives y.s` layer, y.s = a, to the `y.s outlives a` one, y.s = (a and c)): `g99-min-i` 6:76 -> 6:124, `g99-nest-i` 6:83 -> 6:139, `g99-arg-i` 7:81 -> 7:135, `g99-annx-i` 7:97 -> 7:151, `g99-pub-i` 7:21 -> 7:112, `rv2-pubn-i` 7:34 -> 7:127, `g99-pair-i` 7:74 -> 7:120 (7:13 kept), `g99-latez-i` 6:76 -> 7:19, `g99-st-i` 6:76 -> a second record at 6:124, `g99-loc-i` loses UOR 6:76 (keeps USR 8:47). No I accepted; no V lost. On dev 7a9215b15 -> cfbab450b (r3, `artifacts/units/g2799/pcai/land/cells.tsv`, 80 programs: these 60, the `pcai` family and the r3 review's twins) the same 21 moves; the `pcai` family and the twins read as on dev.
+
+- **R7-M516 A comparison's conjunct over a body region is that body's relation whether or not the premises at the use prove it (PLAN G2819 and G2827 close)** (Front, 2026-12-21; Q-1410, D-2041; Major; `artifacts/units/g2819/fix/`, design r2.1, review ACCEPT IF C1-C6, N1) SPEC 15.6.1, 15.4.4, 15.3.7, 15.6.5. Amends R4-M222 and R7-M170.
+  - **Cause.** R4-M222's check proved a comparison's condition from all its premises first and asked `LeavesBodyRows` only for one they did not prove; those premises include the place's (the enclosing definitions' clauses and well-formedness) and the body's relations (R5, J1, the owed rows). So `b outlives r.p`, proven by `origin b outlives static`, left no row and r.p no bound, where the same relation at a direct call bounds it (R7-M170): `vs-erase-c` and `t-reterase-v` were refused, `vs-var-c` and `t-callst-v` accepted (one contract, two verdicts); and a conjunct proven only with J1 joined to the requirement's premise was exempt, so `r-joint-i` (INVALID) was accepted (PLAN G2827; no native route).
+  - **Rule.** SPEC 15.6.1 exempts only what the requirement's own premises prove: what the comparison itself assumes (`Assume`: its required signatures' own well-formedness, a required definition's result clauses, the conformance) with the solver's premise-free rules, asked on their own through `CallableInstance.RequirementAlone` (the mirror of `LiteralAlone`: no row sink, no literal, the marker `RequirementOnly`, one more column of the premise session's key; `BeginRequest` reads the marker once and builds the environment from `Assume` and the law of a projection alone). A relation of the body (J1, R5, the owed rows) may prove a conjunct but never exempts it: it is no premise (15.6.1 Errors). `LeavesBodyRows` owns the decision: a chained, classed conjunct these do not prove is the body's row, proven at the use or not; every check of a comparison's condition asks it first (`FitOrigin` unless an open initializer's bound held the conjunct and, for an unproven conjunct, after `HoldsResting`; `OweClauses` both directions; `ComparedFit`'s required-slot and meet-at-the-shorter-end branches), and the premises at the use decide only a conjunct that leaves no row. The row still reaches the body only through the query's sink, so a selection forms none and a query without a sink keeps the premises alone (R7-M488 rule 4 unchanged; PLAN G2699). O-400 (b)'s gate is unchanged: a condition with a gated row operand falls back whole to the premises, and `LeavesBodyRows` takes back the rows its other operands added. The one residue (named, no twin found; it goes with the gate, PLAN G1815/G1100): a meet at the longer end that reaches `LeavesBodyRows` unsplit (`ComparedFit` splits it, so only through `ComparedEnd` reading an end as a meet or `OweClauses`' substituted clause) whose one row operand fails the gate takes back a sibling operand's row, and where the premises at the use then prove the condition that sibling conjunct bounds nothing, as on dev.
+  - **`!InComparison` stays** in `FitOrigin`'s record (R7-M170): it separates a fit's relation, recorded at once, from a comparison's, which only its reader may form.
+  - **Removes:** the premises at the use as a decider of a comparison's row; the second order (`Proves || LeavesBodyRows`) at four checks and inside `LeavesBodyRows` (its second loop's `conjuncts == 1 || !ProvesOriginOutlives`); `FormBodyRelation`'s second ask of `BoundedInitializer` (`FitConjunct` answers `ConjunctFit` None, Initializer or Proven).
+  - **Moves (both ways):** 11 VALID programs accepted (vs-erase-c, t-reterase-v, f-pay-v, f-tup-v, f-asg-v, f-conv-v, f-field-v, f-free-v, r-eq-v, r-nested-v, o-second-v); 12 INVALID programs refused (r-joint-i, j-ret-i, G2827's attacker witnesses ret-ok-i, ret-first-i, two-ok-i, none-first-i, rc-i, fs2-ok-i, and the code review's x-aparg-i, x-nest-i, x-pay-i, x-tup-i; PLAN G2827 closes); 17 refused INVALID programs gain the J form's own records (Q13); frame V 0 moves; G2699's twins unchanged; 0 new located limits at `ComparedRowHolds`. `t-argerase-v` keeps its records (PLAN G2837).
+  - **Rejected:** a premise rule for `Assume`'s edges (they carry the frame's tags); recording in `FitOrigin` inside a comparison (a selection or a failed comparison would keep the bound); reading W (every conjunct the premises at the use prove is exempt: one contract, two verdicts; refuses `vs-erase-c`, which the owner's O-1046 page shows VALID); a bound-only entry beside the row (a second channel).
+- **R7-M517 A retention enters no finite Origin of the calling body from one fixed around it** (Front, 2026-12-20; Q-1412, D-2043; PLAN G2692 closes; class 1, native; amends R7-M389 "The second node" and "The two nodes are one", and R4-M154 rule 3) SPEC 15.6.4, 15.6.5, 15.2.2, 15.2.3.
+  - **Rule:** (1) `OriginPremiseClosure.Close` reaches a node of kind Finite by no chain through a node of kind Fixed (`Bar`; kinds: `OriginAtomKind`), whatever relation makes the chain: the required relation is Refuted (15.6.5).
+    A meet that every operand outlives is no such chain, though a fixed operand completes it: the meet is at most each of them.
+    (2) `Binding.BarFinite` gives the kinds for the innermost body that formed a finite Origin among the nodes. An Origin that a call chooses (the callee's own, its host's, a handed callable's) is never Fixed. An abstract Type's owned atom is Fixed around the body only where every Origin its Type names is (`FixedAround`, `PartsFixedAround`: the summary's nodes, Origin and Contract reference arguments included, and each abstract part's owned atom; SPEC 15.2.3), so `OwnedOrigins(P.(K).X(r.p))` with r.p a region of the body is neither fixed nor finite.
+    (3) A directly called function's own Origin is read at the value that the call fixed: the record's key holds one bit per own Origin that is finite in the calling body (`SolvedOrigins`; the Middle's word, 12-20 02:53).
+    (4) What an erased callable writes is given with all that the written value carries, past every layer (`RetentionAtom.Carried`).
+  - **The four conditions on the solved Origins (the Middle's):** they are asked once the call's Origins are solved and the bodies checked (`RetentionComplete`), never before; an Origin whose value is not known bars nothing, so its row keeps;
+    the bits stand in the key (`RetentionView.Solved`), so a record stays a function of its key; `TyCtxt.Retention.cs`'s "Must not" says so.
+  - **Not known:** a callee that encloses the calling body (a recursive call, also from a function or a Closure nested in it): the body's fixed Origins and the call's own are then the same Origins, and a Type argument may name either. The
+    record of a callable whose Types name own Origins of the callee that hands it, where the key does not hold their values, bars nothing at all (`SolvedOrigins.Unknown`, `TyCtxt.Handing`).
+  - **Replaces** `JoinLent`'s second node and `JoinCarried`'s exception (PLAN G2641).
+  - **Refused at the owner's price (O-1016 (A), 20 programs that dev accepts, INVALID by 15.6.4's letter; their `-v` names read I and the next unit that touches them renames them `-i`):** one shape, a named layer Origin shared by the slot and by what may be stored there, in three forms: (A) `uniq/(C during a) during a` (13); (B) a lens at a named u over a local slot (2, `o16-v`); (C) an open K beside a named u (5, `o17-v`).
+    15.6.4 reads the contract, and a twin with the same contract stores the borrow. **Way out (run, accepted):** leave the layer's Origin out, or hand the Field itself.
+  - **Rejected:** a pair carried through the composition (its ends are the callee's own Origins, which A5 cannot resolve); a test at each edge (a chain through an undecided Origin passes it).
+- **R7-M518 The Origins that an initializer omits and that bound each other are solved as one (PLAN G2654 cause C)** (Front, Binding,
+  2026-12-20; class 2, dev's own; design `artifacts/units/rg-crash/design.md` section 2; reviews `review/review.md` (sound, findings 1 and 2
+  answered by 56943214e) and `review/review-r2.md` (ACCEPT IF frame V clean and G2780, G2781 opened: both met); d62e35eeb, 56943214e,
+  2bc31b963, 30bf5a3dd, 9a16d99d6) SPEC 15.3.6.
+  - **Rule.** At the close of a `let` initializer (`ResolveInitializerOrigins`) each Origin it omits takes the meet of the Origins its
+    bounds lead to through the other omitted ones (`BoundLeaves`, `MeetOf`): variables on a cycle of `outlives` are one variable, and a
+    bound that names the variable itself is none, so no substitution names a substituted Origin and `ResolveOrigin` ends. An Origin whose
+    bounds lead to no other, or only around a cycle that reaches nothing, takes its local region before any is solved, the smallest reach
+    first (`TakeInitializerRegion`; R4-M112's region), so a pure cycle has one region and the order of solving decides nothing.
+  - **With RS-7f c1b-2's regions (merged in 30bf5a3dd, 9a16d99d6).** One first pass decides which omitted Origin is a region of the local, before
+    any is solved: c1b-2's (a bound of some Semantics cases alone, or a `var` local's Origin: a region whose bounds are handed on) and this rule's
+    (a `let` Origin whose bounds lead to no other, a cycle that reaches nothing). A cased region's met bound is recorded as the meet of its leaves
+    once every region is taken, so it never names the region itself (B's triage, `artifacts/units/g2780/crash/triage.md`).
+  - **Removes:** dev's cut ("the bound on a chain": `ResolveOrigin` follows substitutions as many steps as there are and leaves the
+    variable in its own meet), which `ProvesByParts` read again without end, and its `ContainsKey(ResolveOrigin(..))` test.
+  - **Not decided here:** a call's clause over two omitted Origins bounds neither (PLAN G2781); a cycle's region still stands in another
+    Origin's meet, dev's answer for an Origin without a bound (PLAN G2780); `MeetInitializerBound` still meets one variable's own bounds one
+    by one.
+  - **Moves (Q13).** Programs that overflow or never end on dev get a verdict (review r2's 67 on dev d0a772661: CRASH or HANG on 44; the
+    head accepts 24 valid, refuses 18 invalid, `array-v` (the program's error) and `fixc-v` (G2781)); no valid program that dev accepts is
+    refused (frame V 2,246 and 2,246); records: `cap-cyc-v` 3 -> 1, `cap-cyc-i` 4 -> 2 copies of one record.
+  - **Rejected.** Stopping a question already being asked (the Back's first reading): the region would keep a bound that names itself, in
+    the region graph too, and the answer would depend on where the question began.
+- **R7-M519 Type identity's Origin attribute reads its ends at the body that holds its scope (R8-M56's reader; PLAN G2790 piece A)**
+  (Front, `claude/f-g2790a` 6e7e0c814, 2026-12-20; Major, an acceptance mover; Q-1414; design `artifacts/units/g2790/design.md` r2
+  part A, review `review-f.md` r2, stops `impl-a/stops-r3.md`) SPEC 8.2.3, 15.6.5, 15.3.6, 15.3.4. Amends R8-M56's reader whitelist and
+  R7-M413's wording.
+  - **Rule.** In an executable body, Type identity's Origin attribute reads each end as the Origin at its use. A `let` region of the
+    body that holds the identity's scope is its published value: its candidate, the Origin its declaration or an attached equality
+    fixes, or a call-fixed region read in turn. Ends are read after the receiver resolution. No relation is formed. These stay as they
+    are: a `var` region; a region with no value; a region a nested body only names; every Origin in a declaration's own frame.
+  - **Representation:** none new. `ScopeBody` (private, Binding.TypeIdentity.cs): the body node at which a scope's identity table reads
+    its Origins. Input a `BindingScope`; output a function owner's own `Body` or `ExpressionBody` (never the FunctionKoto, whose
+    `BodyOwner` is the body around it), an owner inside a body that owner, and none for a declaration's frame (a Type, a Contract, a
+    bodyless function, a conditional conformance, a clause, a Type declared in a body: a nested signature reads the region itself,
+    15.3.4). Invariant: a function of the scope, so one reading per table, never the request site.
+  - **Memo.** A read that takes a value (`OriginAtUse` differs from `SlotAtUse`) marks the table and the walk Provisional, so neither
+    `ReadingOf` nor `KeepRows`/`CloseRoot` keeps what it formed. A kept table therefore read no value of a body still being bound, and
+    tables reset per pass (`PublishRegionValue` re-publishes on a Closure re-entry), so no kept table outlives a value change. Cost: such
+    a scope's table is rebuilt per request while its body binds. The calls' identity requests allocate nothing beyond the body
+    (`AWarmRebindReadingLetValuesAllocatesNothing`); work is reads times premises (`LetValueIdentityWorkIsReadsTimesPremises`).
+  - **Removes:** `OriginOutlivesAt`'s private one-step loop over the declarations, a second copy of `DeclaredAtUse`'s declaration step
+    (no `ResolveOrigin` chain, no initializer step, no value step). Its completeness scan stays (`Incomplete`); a "no" also stays
+    provisional while a read end names a region with no answer yet (`NoAnswerIn` over `NoAnswerYet`).
+  - **Readers.** `OriginsAgree` (both halves, each end read once by `IdentityEnd`), from `IdentityClasses.OriginMeet` alone (from
+    `PairParts`, `Decompose`, `Pair`, `PairMeets`). `OriginOutlivesAt` is the path head's `origin` relation alone (AssociatedTypes'
+    `HeadConditions`), in a declaration's frame through `DeclaredAtUse` (chains, meets and projections) in place of the one-step
+    `Substitution`; no twin reaching a chained declaration substitution at a path head was written (none reaches it, G2377 §2 row 2). In
+    a Closure body the ends read through `ResolveReceiver` (an environment Borrow under a borrowed receiver is ρ) and are judged with
+    `AddReceiverPremises`' premises (R4-M133, R4-M152): `review-f/p/rf-env-i` is VALID (the capture of `m0` gives `b outlives ρ`) and
+    accepted.
+  - **Amends R8-M56's whitelist:** Type identity's Origin attribute reads through `OriginAtUse` at `ScopeBody`, a reader of the
+    published value (not the Callable comparison's `EqualValue`, O-363 (a)).
+  - **Amends R7-M413's wording:** "agrees from the declaration's premises alone" still holds: each end is read before the judgment, a
+    value read is no premise, and the judgment records no relation.
+  - **Rejected:** readers at each call substitution and each `CheckTypeConstraints` caller (27; interned-symbol paths would still
+    disagree); `EqualValue` as identity's reader; a request-site use (identity tables are per scope); keeping tables that read a value
+    of a body being bound; asserting 1,632 B or 0 B in the allocation row (the written Type's own cost is PLAN G2803's); P3 and P4
+    through the table only: without an identity premise in the scope, `IdentityProven` takes `SameCompleteType`, which compares Origin
+    attributes as objects (PLAN G710, G1418-O1); A's reading applies there with no further change once that path reads `OriginsAgree`.
+  - **Moves (Q13).** Accepted (UC -> accepted): `g2692/fix/rv/p/rv-fnt-v`; `g2790/p/a1-v`, `a2-v`, `c3-v`; `g2692/fix/rv/p/rv-cref-v`;
+    `g2790/review-f/p/rf-cp-v`, `rf-rb-v`, `rf-ch-v`, `rf-env-i` (VALID); `g2790/impl-a/stop1/p/s1-env-v`, `s1-envu-v`;
+    `impl-a/stop2/p/g2q-v`, `g1q-v`. Records (UC -> ComparisonLoanConflict_Kd): `g2790/p/a1-i`, `review-f/p/rf-cp-i`, `rf-ch-i`,
+    `rf-rb-i`, `rf-mv-i`, `stop1/p/s1-envu-i`, `stop2/p/g1q-i`. Light 0 of 724, grid 0 of 100, heavy 0 of 16,723 moved; frame V 0 differences (2,246 of 2,537 accepted on both), on the head refreshed onto 550290c4a (`claude/f-g2790a`@f9d47f11e).
+- **R7-M520 Call-signature matching matches only the parts of S that hold an unbound slot (`Infer`'s Misfit)** (2026-12-21; Q-1415, D-2046; PLAN
+  G2824; Front, Binding; Major; design `artifacts/units/g2824/design.md` r2.1, review ACCEPT IF C1-C6; the header route
+  `artifacts/units/g2824/an/design.md` r2.1, review `an/review.md` ACCEPT IF C1-C2, met) SPEC 10.8, 10.7, 10.1, 10.5.2, 10.5.4, 8.2.3. Generalizes BU-294 (b) (an identical fixed part holds without binding) to every fixed part under a known
+  call signature.
+  - Under `evidence` (InferCallableSignatures, InferClosureHeader, InferFrom), a misfit at a part of S that names no slot the
+    seeding left open holds and binds nothing; its fit is 10.7's, judged by its own owner: the Callable Constraint at step 5 (Proven;
+    Refuted: inapplicable; Unknown: an unproven candidate, never dropped so that another wins), an erasure or a subtyping by its
+    adaptation; a written header's, before selection, by the header's judge below (InferClosureHeader at F, the erasure's header fit at a
+    common Function Type). A misfit at a part naming an open slot fails (10.8 Solving: conflicting evidence).
+  - One fact: `NamesOpenSlot` over the solve's fixed slots (`FrameFixedSlots`: the frame's fixed columns and open marks), never a
+    binding's presence (`frame.Types` is set at every slot misfit). Its length form reads the same OpenSlots.
+  - "Parts" are read recursively: in `(P2<U, V>) -> i32` with U fixed, U holds and V binds (nx-i); a fixed array's length is a part
+    of its own (`[4 of U]`: the length holds, U binds).
+  - Exits: the slot, the leaf, the length place, the pair target and the layer target. The sourced layer and the occurrence ask
+    nothing: they fail only at an open pair binder.
+  - Rejected: a decision at Infer's head (it either walks the fixed part to learn whether it fits, leaving AtPlace's refused places
+    behind, or runs NamesOpenSlot at every level: d² on a deep S); scoping the rule by contract (the 10.8 sentence names the
+    Callable Constraint and erasure alike; an adaptation that accepts a misfit is its own defect, C3); reading fixedness from the
+    frame's bindings (clf-i and clo2-v would move).
+  - **The written header at F (InferClosureHeader).** At F, `ref/F` or `uniq/F`, its written parts at the parts of S the solve has
+    closed are judged by 10.7's refutation (`CallableSignatureRefuted`, Binding.TypeRelations.cs: the Callable judge's IdentityRefuted
+    part, extracted; the judge keeps its storage test and its open-Origin stand-in arm around it), one function read by
+    `JudgeConstraintAtom` and `InferClosureHeader`, top-level and nested literals alike. Refuted refuses the header (10.5.4); at F any
+    other difference waits, and the Callable Constraint is proven on the bound Closure after selection (Unknown: UnprovenConstraint_Kd at
+    the call). TryCandidate's waiting-callable storage drop is removed, and `BindClosureArgument` (both callers: `CompleteWaitingPart`
+    and `FailUnboundSlots`) binds the header without `ClosureSignatureFits` (`BeginClosureBinding`, then `BindConcreteClosure`); a header
+    arity other than S's there is an InternalInvariant (the trial refuses it).
+  - **The written header at a common Function Type (the erasure).** Its one pre-selection fit is `ClosureSignatureFits` in
+    `FitArgumentPart`'s Function arm, at the closed Type or, with S open, at the position's OpenType (an awaited anonymous function takes
+    the open-position block's OpenType row, as a Literal or a nested call does); it holds only at an atom (a written part whose expected
+    part holds one is compared by `FitsStructuralPart`, every other sub-part judged: 10.8's recursive parts), any other part by storage.
+    An Unknown or Refuted closed part makes the candidate inapplicable (an adaptation needs established compatibility).
+    `CallableSignatureRefuted` is not read there: the erasure fails on Unknown too, and a Refuted part is a storage misfit already. One
+    judge per contract before selection.
+  - Rejected (header route): the drop's replacement in the waiting branch alone (it sees only top-level literals, tupr-v, and the
+    post-selection gate must go anyway); a Refuted test inside `Misfit` (a Never result; a second judgment of typed arguments before step
+    5); the refutation at the erasure positions (it cannot say Unknown fails; it would judge a Refuted part a second time).
+  - Limit: a part of S closed only by late evidence (an expected result, a default) at a written part matching cannot invert is judged
+    only by the Callable proof after selection (an error, never a reselection).
+  - Moves: §3 above (acceptance moves of 22 I programs; record moves on refused programs) and §8 (c4): an-i, ano-i, anrs2-i -> UC at the
+    call; andx-i -> Ambiguous; an1-i NoApplicable -> UC; rqa-i NoApplicable -> UC (G832's limit stays); ann-v's selection corrected (dev
+    selects the second `each`; rv-nv-sel-v, its value form, was corrected by 15bf6e542); anos-v, rv-ane-v, rv-ane-sel-v, tupr-v and
+    aneuo-v, refused by 15bf6e542 alone, accepted again; opt-v (AmbiguousBinding_Kd on dev and head) accepted, prints 2; tup-i and ubr-i
+    lose the gate's TypeMismatch (ubr-i keeps UnboundTypeArgument_Kd 8:12, its own record, and stays refused). 0 V lost against dev.
+  - Open: none of the header route (ann-v (F3) closed by c4). Findings outside it, for K: F1 (an anonymous header at a common Function
+    Type with a Never result refused: aen-o-v, aenl-o-v), F2 (a literal at `uniq/F` refused: uq1-v, uq2-v), F5 (tupp-v), design §9.
+- **R7-M521 A Borrow reached through safe borrow layers is named by the meet of their Origins, which every fixed reading of its own region reads under O-1051 (B); C0's naming seam goes (G2807 C1-R)** (Front design, Back implementation, 2026-12-21; Q-1416, D-2047, W-621; the owner's O-1051 (B); design
+  `artifacts/units/g2807/design.md` r2.6 §1, §3.1, §3.2 and its re-read `artifacts/units/g2807/review/review.md` "Re-read r2.6" (ACCEPT); restructuring, behaviour unchanged: every Origin, record and verdict is dev 7a9215b15's). SPEC 15.6.4 step 3, 15.6.5, 15.6.3, 15.3.6, 10.2.
+  Supersedes R7-M514 whole: the reason that no longer holds is "C1 mints a region from the row at the site", since O-1051 (B) withdrew the mint. BU-27 stands, its naming sentence included.
+  - **Reason (O-1051 (B)).** A value that a call or a `let` declaration fixes to name a Borrow's own inferred region is read in turn to that region's candidate, the meet of its upper bounds:
+    the Borrow's containment (15.6.4 step 3, 15.6.5, 15.3.6). A `var` slot (O-725 (a)) takes the Borrow only as a lower bound; a covariant fit (an argument, a return, a write, a Case payload) gives the region and its
+    candidate one verdict, because a chain a -> r -> X holds exactly when a outlives X; in a nested body a `let` region is its candidate read in turn and a `var` or Pattern `var` region gives no premise (O-948 (3)).
+    So Binding's naming by the meet (BU-27) gives SPEC's verdict on every program, and no program separates a minted region from it.
+  - **Removed (R7-M514's seam; nothing read it).** `ReachRow`, `PlaceReach`, `BorrowSite`, `BorrowRegion`, `ContainmentWalk.Row`, `InnerRow`, `MeetLayer`'s row, `ReferentWalk`'s `out` row and `LayersOrigin`'s row,
+    `PatternReach.Reach` (`PatternReach.Origin : BoundOrigin?` again). **`BoundPattern.Dependency` is a `BoundOrigin?`** again. The entries (`PlaceOrigin`, `FollowOrigin`, `ReferentOrigin`, `PathReborrowOrigin`, `SlotOrigin`,
+    `BorrowOrigin`, `PairOrigin`, `PreparedOrigin` and ArgumentParts' part overloads) return their Origin, and each Borrow site passes its entry's Origin where it called `BorrowRegion` (38 sites, 18 files). `Shortened`
+    loses the node C0 gave it for `BorrowSite`, and every mode local C0 introduced for `BorrowSite` is inlined back (ArgumentOperations' object receiver through layers, InPlaceReads' read through layers, and the
+    three `lent` locals of ExplicitAdaptations and SemanticsAdaptations).
+  - **Kept from C0 (current facts).**
+    - `ReferentOrigin` (BU-27's entry name) is the one function for a Borrow of the referent that safe borrow layers reach, 10.2's one shared reference through layers included: `ReferentWalk`, `ReferentOrigin` and
+      `LayersOrigin` were one computation with one Origin, null included. ValueCalls' reference callee reads it; ArgumentOperations' object receiver through layers and its ref-through-layers row and
+      InPlaceReads' read through layers read `FollowOrigin`, which is `ReferentOrigin` and, where nothing is dereferenced, the Place's own.
+    - **C0's `LayersOrigin(in part)` is `ArgumentParts.FollowOrigin(in part)` again** (F's round-1 N1, superseding design r2.6 §3.2's "FollowOrigin(in part) stays deleted"): one name per contract, since the
+      Koto `ReferentOrigin` may return null and the part overload never does. C0 deleted it only for LayersOrigin's row; its node-less branch is unchanged (a temporary at no path: a Type that is no layer keeps
+      its own Origin, else its layers alone are met, else the prepared position's atom).
+    - `MeetLayer` returns the met Origin (a shared layer restarts at its own, an exclusive one meets; a step with no layer Origin keeps what was reached), and SelectLayers' pair arm is one `MeetLayer` call, with the
+      Subject Place's atom where an owned part has reached no layer.
+  - **Rejected.**
+    - The mint (design-r2.5.1.md §3.5.5: `BoundedRegion`, `borrowRegions`, `BorrowRegionKey`, the bound row, the `JoinRow` amendment, the adapter name "the borrow <site>", the region-table key; BU-27's rejected option
+      stays rejected): under O-1051 (B) it changes no verdict of a correct program, and as designed it implements reading A (its VarEqual arm and its call-fixed slots keep the atom), so it would accept 25
+      INVALID programs (design r2.6 §3.1) and refuse again 8 VALID ones; a mint that reads in turn everywhere equals the meet, a mechanism without semantics.
+    - Keeping the seam "for a later mint": a speculative mechanism and a temporary structure without a removal condition.
+    - Keeping `ReachRow` for 10.2's Copy and Layers rows: no reader decides by it, and O-1051 (B) removes the 10.2 / 15.6.5 split that would have used it (`ret-refuq2-v` is INVALID under both).
+  - **Guard.** The G2807 route twins stay at their labels on every head that changes a `let`'s close or a call's fixed region; C1-T adds them as Binding Theories with M's SPEC sentence.
+- **R7-M522 A requirement call's conforming Self is a fixed binding of the call (PLAN G2798 closes)** (Front, 2026-12-21; Q-1417, D-2048;
+  wrong generated code; Major) SPEC 8.6.4, 8.6.1, 9.7.1, 10.4, 10.8, 15.6.1; supersedes R7-M173's "The pre-pass reads substitute Self
+  only" and R7-M505's order ("Self applied after the call's one pass") for a call's own readers.
+  - Self's image is in the caller's terms, so it is a column of the call's substitution (`CallSubstitution.Self`, mapped in the one
+    pass by `SubstituteTypeCore`'s arm, never substituted again) and the solve's frame column after the slots (`FrameSlot`; the frame's
+    width is `FrameWidth`, CallSlotCount plus one for a requirement). `FixCallSlots` seeds it fixed at its one exit for every requirement
+    solve, from the conforming Type, else (a Name that selects the requirement with no subject Type, an opened Contract's member, SPEC
+    18.2.1) from Self's own parameter, and `FixedSlots.Self` carries it to `FixedPattern.Of`. Inference reads it as it reads a fixed
+    container slot; the column is read by inference alone and its evidence bindings carry structure only (the late solve values the
+    slots alone; the conforming Type's Origins are judged after selection). One predicate at both owners: `IsContractSelf`.
+  - The builders of a call's substitution carry it: the solve's (`SlotSolution.Substitution`, `Pairs`, `FrameType`, `RestsOnSplitCases`,
+    `FixedPattern.Of`), `CallType`, a plan's (`SubstitutionOf(FunctionKoto, CallPlan)` from `ConformingType`; step 5's per-case copy),
+    `Calls.cs`' selected `pairs`, a length term's copy. Every other substitution has none.
+  - Deleted: the six pre-pass steps (`SlotSolution.Pattern`, `InferExpectedResult`'s, `RestsOnSplitCases`', `StandIns`', `CallType`'s,
+    `RequireWhereTypes`' pattern) and the call readers' Self post-steps (`CallType`, `FrameType`, `RequireWhereTypes`, `CheckConstraints`,
+    `ResolvedClauseUnknown`, `OweEvidence`), with their `self` parameters and `CandidateBindings.Self`.
+  - **Kept, a staged removal (one step):** (1) an instance (`SubstitutionOf(Subst)` sets no Self; `StorageInstance` applies `subst.Self`
+    after the pass): in the pass a library witness's `Self.LentItem(step)` becomes `[2 of i32].LentItem(step)`, which on dev only
+    `ContractType`'s Self arm normalizes, and its storage is Rejected (MirEffectsTest `ADefaultsCopyEntersALibraryWitnessAtItsInstance`,
+    4 rows threw). (2) A requirement's Function Item (`FunctionItems.SubstitutedItemType`) applies its Self after
+    `SubstituteContractReference`. Both give the image in the caller's terms (R7-M505's order never re-maps Self's image), so no reader
+    disagrees with the selection. **Removal (PLAN G2852):** one step of the Front joint's merge of dev, or of a later unit, since the joint keeps both
+    after the pass too (`StorageInstance => DeclaredImage(type, SubstitutionOf(subst), subst.Self)`; its `SubstitutionOf(Subst)` sets
+    `Instance`, not `Self`; `ConformProjections` passes `instance.Self` to `ContractType`; `ItemType => DeclaredImage(.., self)`):
+    `SubstitutionOf(Subst)` sets `Self = subst.Self` and ItemType's substitution `Self = self`, and `StorageInstance`,
+    `ConformProjections` and `ItemType` drop `self`; the joint's `ConformProjections` (closing a concrete subject's projection by
+    `ConformanceReference`) is what dev lacks. Gates: MirEffectsTest `ADefaultsCopyEntersALibraryWitnessAtItsInstance` (4 rows) and whole,
+    RequirementFunctionItemTest, `r3all.list`. Untested until that step.
+  - Rejected: (a) Self after the pass at the frame: Infer compares the pattern with the evidence. (b) a Self arm in Infer: a case for one
+    form. (c) renaming the callee's atoms apart (G457 (R2)): Self's image is compared, never walked as a pattern. (d) CallType alone:
+    frame B, Types T. (e) an InternalInvariant "a requirement's solve has a Self": a Name selects a requirement with no subject (ns2-i).
+- **R7-M500 A nested body reads an enclosing region as its one entry where that entry is its value in every Semantics case** (Back, 2026-12-20; Q-1418, D-2049; PLAN G2514, the owner's O-948 (3), the owner's O-1042 (A), 12-20 22:13, verbatim 「(A) 固定先 p として読む」; the Middle's ruling, board 12-20 06:29 (2), rule D; an acceptance mover: valid programs gained, nothing invalid opened; amends R7-M483's "Nested bodies", R7-M357's rule sentence and R7-M507's "A derived equality" bullet; `artifacts/units/g2514/`) SPEC 15.6.5, 15.3.6.
+  - **Rule:** `EqualRaw` gives a region of an enclosing body the node of its published entry, completed, read in turn to its end (the EqualRaw fix, below), where `LocalRegion.OneValueInEveryCase` holds: the entry is an Anchor (as before), or no pair binder is in scope of the region's declaration (`EveryBorrow` None). `Publish` writes it with the entry (`PublishRegionValue`, `FixCallRegions`), so no read walks the scopes.
+  - **Cause A: `EqualRaw` reads its value as a judging reader does.** `EqualRaw` gives a region of an enclosing body the node of its published entry as `ResolveReceiver(CompletedOrigin(value))` (before: `CompletedOrigin(value)`). SPEC 15.8.2 (in a Closure body an environment binding's Borrow reads as the receiver Origin ρ under a borrowed receiver) and 15.6.5 (in g, `a` and `b` are fixed Origins equal to the one candidate). R4-M133: `CompletedOrigin` is the step before the receiver resolution, and every judging reader reads `ResolveReceiver` over it. `EqualRaw`'s result is a premise-graph node (`OriginPremiseClosure.Node`, `TryNode`), a judging reader; before D it substituted an Anchor alone, where the step is the identity.
+  - **Cause B: the body oracle admits an enclosing call's region at its node.** `Equate`'s node loop (`Binding.OriginRows.Oracle.cs`) takes a region fixed at its call (`binding.FixedAtCall(origin)`), own or enclosing, where it took `CarriedIn` or `OwnFixed(origin)` alone. Under `EqualRaw` a node stands for every region it interns, so `t`'s node can be the call region `q`, which has no published entry (its value is its call's sources, which the oracle alone reads); `q` was never equated and the chain `q <- v <- u1` had no edge (`CallOriginRelationTest` vr-call-v, UnprovenOriginRelation_Kd 9:72). `ValueEdge` is unchanged (an enclosing call region gets its shorter-end edge alone, an own one both); `CarriedIn` is unchanged (nothing is carried through `q`).
+  - **Why not every entry:** until RS-7f the one entry is read at every case, but where a pair binder is in scope it can be the value in the case with every binder a borrow alone: `LetValue`'s last arm (an unresolved entry: a `var` region, a call's region over one, a Closure environment's Borrow) and a pair slot's own fit recorded without a Condition (PLAN G2741). Read as the region there, it opened 24 invalid programs (`g2514/p/t2-var-i`, `x-pc-i`, `y-copy-i`, `y-env-i`, `w-struct-i` among them).
+  - **Temporary:** `OneValueInEveryCase` (`Transitional("RS-7f")`), removed when RS-7f publishes an entry per case and `EqualRaw` reads the entry of each case. D's identity in `EqualRaw` (and (A)'s disjunct) is TEMPORARY: it is replaced by RS-7f c2's rule R-7 (`artifacts/units/rs-7/c2/design-r5.md`: the per-case half of G2514, two edges carrying the entry's case set, written by OriginPremises' per-node walk), which deletes D's identity in the same commit. The reader of `OneValueInEveryCase` at row 6 (the row-6 switch, 90712eefe; R7-M508): removal condition RS-7f c2 (PLAN G2760), once G2741 is closed.
+  - **Price:** valid programs in bodies with a pair binder stay refused, as on the base and dev (`g2514/p/{gen-let,gen-fin,gen-meet,gen-wf,t2-own,t2-own-back,x-pc-up,y-uncond}-v`, `rs-4b/c3/p/up-a-v`); RS-7f gives them.
+  - **Moves (Q13, the owner's O-948 (3)):** PLAN G2514's named programs are valid: `o948/p/i4-let`, `MirBorrowsTest` vn1, vn2, vrc, f3vcapl, `CallableOriginForwardingTest` e-owsin, a_nf_lift_clo, a_nf_lift, a_nf_lift_blk (the last three are `viaLet`'s twins). 82 more test rows at the Middle's labels (`d/m-labels-1220.md`, board 10:22; `MirOriginsTest` finscope-i, `review-m/review.md` 11:18): 71 valid, among them O-249 Q1 (a)'s class-1 family (S2) and the merged `match`/`for` bindings that read to one Origin (S1); 12 invalid, each at its owed record (S3: a stored comparison with a body-local Borrow keeps its located limit alone). `OriginProofScalingTest.ACarriedRegionChainReadsEachRegionOnce`'s dag carries `var` bindings, as a `let` one carries nothing to walk now. PLAN G1209's own program, the `let` dag, has a row of its own (`ALetDagIsReadAsItsValuesLinearly`): premise-graph nodes 32, 62, 122 at depths 15, 30, 60. Also V gained, closed by D: `artifacts/units/r7-d2d4f/p/hole-p-h-v` and `hole-p-g-v` (PLAN G2756; VALID by M's labels; dev d0a772661 gives UnprovenOriginRelation_Kd 15:60 and 16:60), and `artifacts/units/r7-d3b/review-m/twins/m-b-let-nocap-v` (PLAN G2761, which closes with D; dev UOR 7:68).
+  - **Rejected:** E, also a single resolved Origin (no meet, region or receiver atom) in every body: closes `LetValue`'s arm, not the pair slot's fit (`x-pc-*`); refusing only a meet that names a region (`y-env-i` opens); a mark set by `LetValue`'s last arm (a second `let` records the bound as the value: `y-copy-i`); `EveryBorrow` at each read (`EqualRaw` runs per node).
+  - **`R7-M500` amends R7-M357's rule sentence "that an admitted region's value names":** Equate's node loop takes a region fixed at its call (FixedAtCall), own or enclosing; under EqualRaw an enclosing one is the node of a region whose one entry it is, read in turn at its shorter end alone (R7-M357's ValueEdge, unchanged). No carrying through `q`: R7-M357's rejected option stays rejected. Admitting it by its node is R7-M357's rule read through EqualRaw's interning, not a new family (SPEC 15.6: "A region fixed by a call is read as the value the call fixed ([§15.6.4]), with each region that value names read in turn under its own rules").
+  - **Moves (Q13, round 5):** 21 programs gained, each at its V label, all refused on D's f75ec1b94 with UnprovenOriginRelation_Kd and accepted on c0f914716: `CallOriginRelationTest-vr-call-v` (9:72) and the 20 `ClosureEnvironmentOriginTest` rows `cap2s-v, capmxv-v, cidxv-v, cvarv-v, edf-v, edsame-v, edu-v, envf1-v, envm3-v, envn1-v, envu2-v, om1ed-v, om1s-v, om1sd-v, sd3-v, sdf-v, sdu-v, wccv-v, wciv-v, wcwv-v` (`g2514/d41/r5/cells-AB.tsv`; the other 51 d41 programs unchanged). Twins `om1c-i`, `tml-i`, `vr-call-i` stay refused.
+  - **Price:** D's attack list and d41/p (377 programs): the probe differs from D on those 21 rows alone; D's 75 gains kept; 0 invalid-named program opened against D.
+  - **Moves (the owner's O-1042 (A)):** class 3 gains that D closes (dev refuses each): `ClosureEnvironmentOriginTest` c01 `t4_clause_var` (relabelled V), c19 `t4_clause`, and the owner-q twins `owner-q/p/q-var-clo` and `q-var-run` (D accepts; `q-var` too). Stay errors: `q-var-noeq`, `q-var-eqvar`, `q-var-asgn`.
+  - **SPEC:** 15.6.5 gets two edits in the same commit (independent review: ACCEPT IF 1 correction, applied).
+  - **Published conditions taken together; their record at the use (D's pub fix).**
+    - Sources:
+      - SPEC 15.3.6 ("taken together"), 15.3.x "Published conditions" ("proven at each use"), 15.2.2 (the meet laws), 15.6.5;
+      - the owner's O-1042 (A), O-757 (A) and O-819 (B);
+      - the Middle's rulings 12-21 04:2x, 05:0x and 05:51 (`artifacts/units/g2514/d41/pub.md`) and 07:58 (`two-eq3-i`, PLAN G2857);
+      - reviews `pub-review-m/review.md`, `pub/reread-reds.md` and `pub/rr/round3.md`: ACCEPT at 6873b8b5d. 94a48e918 and f35d5cfbc:
+        `land5/review/review.md`, ACCEPT (N1, a comment, fixed in f7e3cad6e).
+    - **Rule (value).** `CloseEqualities` (Binding.OriginInference.cs) is the one owner of a local declaration's equalities.
+      - It makes one pass, `CloseEqualitySets`: Tarjan's sets over the clause list that `CloseStatics` reads. That list is the attached
+        relations, then each Type occurrence's unconditional published clauses, once each. A meet end is outlived by each operand and outlives
+        each end that every operand outlives. A second round runs only where a meet is an end.
+      - It has two outputs. A set with an Origin that is no open slot fixes its open slots (Substitute, FixedRegion). A set of open slots alone
+        gives `declaration.Equal` pairs, as before.
+      - It runs twice over one numbering: first over the local's own relations alone (`equalityOwn`), then with the published conditions.
+      - A slot keeps its own relations' value. Two exceptions: the own relations fix none, or the whole set's value is another declaration's
+        inferred region (15.6.5, O-1042 (A): "remains that region"). Otherwise the slot takes the set's value by kind: an inferred region
+        first, then CompareOrigins, never clause order.
+      - SubstituteOriginEqualities' written-equality loop serves non-local declarations alone.
+      - So an equality-fixed `var` local whose equality follows from its declared Types' published conditions reads in a nested body as its
+        written twin does.
+    - **Rule (site).** A record's site is decided apart from that value. Where only a published condition makes the set inconsistent, that
+      condition fails at its use, with the condition related. A written clause fails alone only where the written relations alone conflict, in
+      any clause order.
+      - Only a written clause of an own set with ONE fixed end (`fixedEnds == 1`: every clause of the set holds under that own value) moves.
+        Where its slots take another value, it records at the use of the Type that publishes the first clause joining the own set to the
+        value's set (`bridge`).
+      - An own set with two or more fixed ends records at its clauses. `fixedEnds` counts Origins, not the premises' proven equalities: PLAN
+        G2857.
+    - **Published facts (the read members of `OriginDeclaration`, Binding.Origins.Model.cs; its contract lists them in Outputs).**
+      - `ProvenAtUse(clause)` returns `(Use, Condition)`. It sits beside `Equal`. It is the declaration's own lazy list
+        `List<(Koto Clause, Koto Use, Koto Condition)>?`, made at the first site, scanned by identity, and cleared by Reset. The list is null for
+        every local without a site.
+        - Producer: `CloseEqualities` alone, through `ProveAtUse`. It adds a site only when the clause has none, so a clause keeps its first
+          arc.
+        - Reader: `LocalClauseRow` (Binding.OriginClauses.cs) alone. It records the clause's row at that use with the condition related
+          (BindingObligation.Site, Clause), and otherwise at the clause or the initializer, as before.
+        - It is permanent: the owner's own answer, read by a lookup, and no side table. The form is BU-220's identity-keyed row that is
+          scanned. The declaration is itself a row of the `OriginDeclarations` node family.
+      - `PendingUse(slot)` (94a48e918) returns the use of a pending slot in the declaration's own Type. It returns null for a nested
+        signature's slot or for an Origin that is no pending slot of the declaration. CloseEqualities' `UseOf` calls it and keeps its own walk up
+        to the annotation. So CloseEqualities reads no formation state: the census row "Formation of an Origin declaration" (`\bForming\b`)
+        stays as written, OriginInference.cs 0. It writes nothing and fixes no Origin.
+    - **Check.** These tests guard it:
+      - `ClosureEnvironmentOriginTest.ANestedSignatureNamingABodyLocalNamesItsRegion`: +14 rows, failing first on 7a63cf5fc.
+      - `LocalOriginClauseTest.ATypesEqualityClauseIsJudgedAtTheOccurrence`: now a Theory with the related clause as a parameter. It adds the
+        `var` and `let` forms and the two-inf forms, each failing on its predecessor commit.
+      - `OriginRelationDiagnosticTest`'s three record rows and `ResultPremiseTest` `b-grow-i`: kept at their records, with no expectation
+        edited.
+      - `OriginProofScalingTest.PublishedRelationsAreClosedInOnePass`: it takes the forms eq and meet, with `EqualityClauses` linear.
+        59bb4faef's `ALocalsEqualitiesAreDecidedInOnePass` is folded into it.
+      - `ArchitectureRulesTest` `SourcePatternStaysAtItsSites` "Formation of an Origin declaration" and `NodeKeyedTablesStayAtTheirSites`
+        (Binding 0): both green with no row changed. Each failed on 097448d2b before 94a48e918.
+    - **Cost (round 3's N1, stated).** The value pass is linear in the arcs (`EqualityClauses`). The site's `fixedEnds` pass is linear in the
+      ends, and its `bridge` and written passes are linear in the clauses. But both call `UseOf`, whose `PendingUse` scans the declaration's
+      pending slots: once per joining published clause and once per moved clause. That is O((joins + moved) × slots) in one declaration:
+      quadratic only in one local's slot count, within sets that an inferred region joins. `ProvenAtUse` scans its local's sites: O(rows ×
+      sites) in one local, both at most its written clauses. No known program reaches either, and no scaling row counts them. If one ever does,
+      keep the use beside `bridge`, and move the sites to a NodeColumns family row (BU-220's constant-time form) together with it.
+    - **Moves (Q13; land3's cells, land2 | pub r2 | head; head = pub r2 on each):**
+      - **V gained, 20.** `g2514/d41/pub/p/{ns-var-field,ns-var-opt,pb-var-clo,pr-var-pair,pr-var-pubpair}-v`,
+        `pub-review-m/p/{asgn-pub,att-cyc-meet,att-cyc,case-gen-ref,case-ref,clo-pub,eqvar-pub-chain,eqvar-pub-let,field-nest,field-ref,pub-cyc,varcand-let}-v`,
+        and `land/p/q-var-pub-v`, all at their labels. Also `g2309/gate/chain/c099` and `c135`, V by the re-read's labels.
+      - **I closed, 3.** `pub-review-m/p/ord-pb`, `ord-pub-bp`, `ord-pub-pb`. They were accepted on land2 and now have one UOR each (9:62,
+        13:62, 13:62), at M's reviewer's labels.
+      - **Records, 21 (on refused programs, as the re-read checked):**
+        - w609's 17: `g2309/gate/chain/c029, c133, c156, c192, c196, c244, c269, c273, c283, c300, c304, c313, c360, c389, c405, c426, c441`;
+        - `pub-review-m/p/asgn-att-i`, `asgn-pub-i`, `ord-qp-i`;
+        - `pub/p/pb-var-asgn-i` (USR at the declaration becomes a ComparisonLoanConflict_Kd and one USR per slot at the assignment, as
+          `q-var-asgn`).
+      - **Named, off label: `g2514/d41/pub/rr/p/two-inf3-i`** (I). dev and D-pair have `UOR 11:12; UOR 13:9`. The head has `UOR 12:9; UOR 12:9;
+        UOR 13:9`. The label wants the `r` pair at the use. That is PLAN G2853.
+      - **Named, off label: `g2514/d41/pub/rr/p/two-eq3-i`** (I). dev and D-pair have `UOR 12:12` (the use, at label). The head has `UOR 13:9;
+        UOR 14:9`. That is PLAN G2857, the pub fix's own site rule (the Middle's ruling 07:58), not A5's.
+      - 94a48e918 and f35d5cfbc move nothing: land4 = land5 on land3's 1,667 and in the Ready folders (12,192).
+    - **Rejected.**
+      - 59bb4faef's `EqualFixedEnds` beside `CloseEqualities`: two owners of one closure.
+      - The value by clause order: `ord-pb` and `ord-pub-pb`, INVALID, were accepted.
+      - One closure that fixes every slot to the set's value (3b74cd69f): it charged a published inconsistency to the written clause, so four
+        suite rows and `b-grow-i` moved.
+      - A site per row (79a8fa30b): `two-inf-i` charged its own written conflict to the use.
+      - A rule for `two-inf3-i` inside the closure: `b`'s value is not the closure's, so the rule would be a second decision of A5's.
+      - (94a48e918) Adding `Binding/Binding.OriginInference.cs=1` to the census row "Formation of an Origin declaration": it would make the call
+        solve's file a formation file, which widens H11b-0 B0's contract (a new exception row).
+      - (94a48e918) Passing `Forming.Pending` to `UseOf` as an argument: it is the same read, only hidden from the census.
+      - (94a48e918) `provenAtUse` as a dictionary keyed by clause (6873b8b5d): `NodeKeyedTablesStayAtTheirSites` counts it as Binding 1. That
+        reopens the reached exit "Binding's types at 0" (R7-N5; BU-220: Binding keeps per-node facts in NodeColumns families).
+  - **The value is read in turn to its end (the EqualRaw fix; 8391a53ea, 2ec8cbcc0).**
+    - Sources: SPEC 15.6.5 ("each region that candidate reaches ... is read in turn"; the `let` paragraph at each step), 15.3.6 ("read in
+      turn"); design `artifacts/units/g2514/d41/land5/fix-eq/design.md`; review `fix-eq/review.md`, ACCEPT IF (1)-(3). (1) is 2ec8cbcc0's rows, (2) is
+      8391a53ea's `let`-chain row, and (3) is met by `fix-eq/ready.txt` (12,192 programs, 0 missing: land5 to the fix moves 2, both V-labelled
+      gains). Found by the chain's sweep (`land5/ready2/read/read.md`: 2 V lost).
+    - **Rule.** `Binding.EqualRaw(origin, body)` repeats its step while the value is a region of a body enclosing `body` with one published
+      entry, no Condition and `OneValueInEveryCase`. Each step reads that entry as before (`ResolveReceiver(CompletedOrigin(value))`,
+      R4-M133). The first value that is no such region is the answer: an Origin of another kind, a region of `body`, or a region with no value
+      or with a value per case (row 6 marks that one EnclosingUnread, R7-M508's Transitional, unchanged).
+    - **One Origin, one node.** EqualRaw is now idempotent. A region reached at a step reads as it does when named directly. Its only callers
+      are `OriginPremiseClosure.Node` and `TryNode`, so every reader of a node, and a meet's operands, get the same answer. Before, Node(h2) = h
+      and Node(h) = r: one Origin had two nodes.
+    - **Invariant.** A value names only regions declared (or formed by its call) before it, in its body or an enclosing one. Those of its own
+      body are read through at publication (ValueEntries). So each step leaves a body outward and none returns. A chain longer than the
+      values published (`regionValues`) is a cycle: InvalidOperationException (InternalInvariant), never a guessed value.
+    - **Cost.** The steps are at most the body boundaries between the reading body and the chain's end, independent of the number of locals.
+      The loop allocates nothing. `OriginProofScalingTest.ALetChainIsReadInTurnToItsEnd` (RegionReads 0, nodes linear at 15/30/60) fails before
+      the fix (RegionReads 15 at 15, `fix-eq/failfirst-388145ceb.log`). `ACarriedRegionChainReadsEachRegionOnce`'s chain declares `var`. That is a
+      test input, as its dag shape already declares: a `let` chain is p in each nested body and carries nothing to walk. Every assertion stays.
+      O-1055 (A)'s 3n row and the AllocationTests stay green.
+    - **Check.** `ClosureEnvironmentOriginTest` `e2-cap-v` and `e2-fn-v` fail on 388145ceb (one UnprovenOriginRelation_Kd each) and pass at the
+      fix. `e2-cap-i` keeps its UnprovenOriginRelation_Kd at `=> x`.
+    - **Moves (Q13; dev 7a9215b15 | chain 388145ceb | fix; `fix-eq/cells1.tsv` 313 + `cells-land3.tsv` 1,667, and the Ready folders' 12,192):**
+      10 V gained, 0 I opened, 0 V lost, 0 records moved. The 10 are `g2309/review/p/H-clow-call-n-v` and `H-clow-call-u-v` (the sweep's 2 V
+      lost; dev accepts them), `g2514/d41/land5/fix-eq/p/{e2-cap,e3-cap,ec-res}-v` (dev accepts them),
+      `fix-eq/p/{e2-fn,e2-lit,e3-fn}-v` and `g2514/p/t4-nest-named-v`, `t4-nest-named3-v` (class 3 on dev). The producers (1)-(4) (PLAN G922, G1982, G2846)
+      keep the same cells (each producer's value ends the chain at its first step).
+    - **Rejected.**
+      - The loop in Node and TryNode: two copies of one rule. EqualRaw is the one decision place (R7-M508).
+      - Publishing the value read to its end: the published value has other readers that read it as declared (records' Supplier, the
+        CarriedIn walk, ValueIn).
+      - A visited set for cycles: an allocation per read, for a case the publication order forbids.
+  - **Test rows relabelled in D's landing** (blind labels, `artifacts/units/g2514/d41/blind2/outcome.md`; fully blind, labels stamped 16:48:47 and 21:57:03 before any output; D = f75ec1b94; dev refuses each of the 14 with one UnprovenOriginRelation_Kd).
+    - **14 rows to V** (rows named `-i` in d41/p; the test row is expected valid, accepted by D and the probe): `ClosureEnvironmentOriginTest.ANestedSignatureNamingABodyLocalNamesItsRegion` (12 rows): `dt_lift4` (c04, 0.65), `a_nf_lift_nest2` (c11), `nest2_lift` (c16), `clo_lift` (c07), `ann_lift` (c12), `t4_clause` (c19), `t4_clo_sig` (c10), `t4_two` (c18), `rv_chain_x` (c05), `rv_root_clo` (c06), `t4_root` (c14), and `t4_clause_var` (c01: split 0.55, V by O-1042 (A)); `FunctionItemTest`: `d990inv` (c09); `CallOriginRelationTest`: `nc-i` (c15, 0.65).
+    - **5 rows' records** (verdict INVALID unchanged; the record set follows the label and D): `CallOriginRelationTest` AWaited `q-id-ret-i` (c02): one UnprovenOriginRelation_Kd 5:12 (dev 3); `CallOriginRelationTest` AWaited `t-jn2-i` (c08): one UnprovenOriginRelation_Kd 7:16 (dev 3); `CallOriginRelationTest` AWaited `y-ab1-ret-i` (c17): one UnprovenOriginRelation_Kd 3:12 (dev 3); `InputDependentValueCallTest` `hp1-i` (c13): ComparisonLoanConflict_Kd 10:9 alone (dev adds UOR 7:17, 8:16); `CallOriginRelationTest` AWaited `t-dd-i` (c03): D's two UnprovenOriginRelation_Kd 4:41, as dev gives (dev 5 records); verdict agrees with the label; the duplicate is PLAN G2801 (dev 5).
+    - Also (design-r5.md, a test input, no label change): `SyntaxIdTest` DeferredDefaults, the 41st row, takes `var r = p` in place of `let r = p` (assertions unchanged; `r5/p/dd-var` accepted on base, D and the probe; SyntaxIdTest 84/84), because under D a `let r = p` region is its value in the Closure header (SPEC 15.6.5), so that default has an answer and is not deferred; a `var` local's has none while the body is bound.
+  - **Price, round 5 and O-1042 (A).** D's gains now include round 5's 21 rows (the round 5 Moves bullet) and the class 3 that O-1042 (A) names (the O-1042 (A) Moves bullet). Round 5 checks: classes on the probe, five brief classes 2,106 tests with 20 failed = the 19 blind rows + DeferredDefaults, then SyntaxId 84/84 after the row; D's seven classes + RegionTableTest + AllocationTests 7,573, 0 failed; strict build clean; `after-r5.sh` on attack, m7, g2188: 0 differ, CLEAN. Net size of round 5: src/Kimi +4 lines (2 code lines changed, 4 comment lines added), tests +1 line.
+- **R7-M523 RegionTable's partition rule covers floor rows (RegionSolution piece 6; PLAN G2208)** (Back; 2026-12-20; Q-1418, D-2049; Minor, behaviour unchanged; design `artifacts/units/g2208/design.md`, its review and the Middle's Ruling 2; SPEC 15.3.6, 15.6.5, 8.15.2)
+  - **Rule.** The floor of an upper case variable that is the whole joined variable at a least case (its Split present: `CaseSet` takes the run's order whichever member asks) is filled once and written as the row of each member whose own fill reads that variable there (`FloorOf`'s harvest). The member test is one for both harvests (`ReadsSetAt`: a candidate region with an answer, whose clip of the key to its pair binders is the set's case). A lower floor keeps a row per region: what a region is told to outlive is its own (`ToldEnds`).
+  - **A split variable's part keeps a fill per member.** Such a set stands in the order of the read that formed it (`CaseMembers`), and readers of a floor pick by that order: PositionValue publishes the first value of the cases AboveCases lists in the entries' order, and `Meet` keeps or drops a Closure result's fixed Origin by its operands' order (`HeldAlone`). So each member of a split part fills its own row, as before the unit; its rows are equal as a set, not in order.
+  - **A present key is a broken contract.** Being mates is symmetric (one set, one case), so the fill that wrote a mate's row would have written the region's: the region's own throw (InternalInvariant; R7-M350 c2b) covers each member's key. DEBUG recomputes a mate's row by its own fill at each hit (`Recomputes`, RS-4b c3b).
+  - **The fourth reader.** `OperandsAt` (RS-6a c3-3, after the design) met a value operand by operand: n ends over one cycle formed n meets each, in two walks. A value none of whose operands is followed is met whole; the Origin is the same wherever `Meet` is canonical (not at a Closure result's fixed Origin, PLAN G2856; the review's `oa`, 18 programs: 0 differ).
+  - **Rejected.** A per-cycle column (a second representation of the same value); entries compared as a set (it weakens the DEBUG check of a hit); one order for every case set (it would pick another of equal strongest ends of a `let` region's close, `CaseStrongest`); one reader for a split part too, its first member in Origin order (4443ad0d6, withdrawn by c0f914716 at its review): it moved 40 of the review's programs (`review/moved.txt`: ez-1xx-u1-v and eu-1xx-u1-v, valid, lost; ts-18, tz-74, tm-r2 and tm-d24, invalid, accepted), since PositionValue and Meet read the entries' order.
+  - **Beside it, no row asked for (the Middle labels it; base = head):** `artifacts/units/g2208/b/twins/lk-arg-i` and `lk-let-i` are accepted: r is above two calls' regions, b0 under s and b1 under t, `e` outlives b0 alone, and a Closure that takes `ref/i32 during r` is called with a borrow during e. By the label of `g1801-kept/i3-na2` (one call with both sources: the located limit) the case where t alone is ref asks `e outlives b1`: I. With one source (`mn-*-i`) it is refused; the result position (`lk-ret-i`) is refused too.
+  - **Beside it, no row asked for (the review's section 4; base = head):** PositionValue publishes a value by the asking member and the entries' order: `review/p/ez-0xx-u1-v` and, on the base, `ez-1xx-u0-v` are labelled V and refused.
+  - **`ShorterRead` (Chains.cs) meets an upper value operand by operand as `OperandsAt` did;** no program with a cost is known (the row's counters do not reach it).
+- **R7-M524 One region table in every context; its key names the context (RegionSolution Rule 4; RS-4b c3b and R2; RS-4b c3a)** (Back; 2026-12-20; Q-1418, D-2049; Major, behaviour unchanged; `claude/b-rs-land2`@2ec8cbcc0; design `artifacts/units/rs-4b/c3/reanchor.md` section 4; the owner's O-752 (A);
+  SPEC 8.15.2, 15.3.6, 15.6.5)
+  - **Rule.** The table holds wherever its stores are at the current key, also while a body is being bound and in a `let` close. `TableKey` (`RegionTableKey`) is (regionVersion, regionValues, completedDefaults) as at Final; while a body is being bound it also holds that body, the Origin state's version (originStateVersion) and two step counts, split by what moved (Key parts, below). It may move too often, never too seldom. Under an open close the stores take the key where no outlives variable is kept: the close's own variables are read as they stand at it.
+  - **The existence stores (a change to c1b-1's memo, R7-M507).** c1b-1's HasCandidateBy answers (reachRows), TakenBounds' lists (takenRows) and the existence walk are stores of the region table under RegionTableKey (F and M 12-20 22:48; M's revision 12-21 00:1x): reachAt and its ends (EndExistence) are removed. The key's steps are two parts by what moved: row steps (a node bound, JoinRow, PublishRegionValue, FixAtCall, HoldWaiting's fixing, a close's start and end) and waiting steps (WaitsAt, AddPendingMember); the existence stores read the waiting only through Waiting and say whether they did (reachWaits), so a waiting step alone ends them only then. Rejected: a key of their own (a second copy of the table's rule; it kept an answer past a visit that changed Waiting: PLAN G2820); one key ending them at every visit (n^2 existence steps in a close, ADiamondReadInACloseIsReadOnce 2,727 -> 19,633 at n = 64).
+  - **Key parts.** While a body is being bound, the key also holds that body, the Origin state's version and two step counts, split by what moved.
+    **Row steps** (`regionSteps`) move when a node is bound, at `JoinRow`, at `PublishRegionValue` (its `FixedBy = Pending` included), at
+    `FixAtCall`, at HoldWaiting's fixing, and at a close's start and end. **Waiting steps** (`waitingSteps`) move at `WaitsAt` and
+    `AddPendingMember`. Each store says which parts it reads. c3b's stores read both. The existence rows, `takenRows` and the existence walk read
+    the waiting only through `Waiting`, and they say whether they did (`reachWaits`).
+  - **A close decides its sets at one moment** (8a4c4291c; the Middle's ruling 12-21 02:2x).
+    - A set that a close's own visits form is born waiting (`WaitsInClose`, Visit -1) and stays waiting until that close ends. This is the set's
+      own state, and `Waiting` reads it like any membership. So every question inside the close reads one state, whatever the visit order.
+      ClosePending's later `WaitsAt` loop goes.
+    - A run's adds and removals of members are not steps. An existence answer whose read of `Waiting` moved while a run's visit was open is not
+      stored, and its walk is not kept (`reachVisits`; e1ef76718).
+    - Twins: `LocalRegionInferenceTest` `lc-let-zx-uf-v` and `lc-let-uz-uf-i`. `lc-let-zx-v` (PLAN G2483) stays accepted.
+    - **Rejected:**
+      - a second key for in-visit answers (a second owner of the fact);
+      - the probe's `closeVisits` flag (a mode);
+      - making every membership write a waiting step (EachPublishedClosureReadsItsOwnRowsOnce x40);
+      - making WaitsAt a row step (2,586 CandidateSteps, n²).
+    - **Price:** `RegionsOverOwnRelationsAreAskedOncePerRegion` rises from lets 59/123/251/507 to 73/153/313/633 and from plain 38/78/158/318
+      to 52/108/220/444. M priced the rise, and the assertion is unchanged.
+    - **Ratchet (the owner's O-1055 (A), 12-21 10:2x).** `ALetsContravariantChainOfOmittedSlotsGrowsLinearly` moves from CandidateSteps
+      8/16/32/64 to 22/46/94/190. That is 3n - 2: each slot but the last reads the next slot's row once, with one ExpandSide and one Expand
+      (n + 2(n - 1)). The owner's decision O-1055 (A) raised the bound from `2 * Slots` to `3 * Slots` for that row alone (f35d5cfbc). The other three rows of
+      `AssertLinearChain` (`ALetsChainOfOmittedSlotsGrowsLinearly`, `ALetsRingOfOmittedSlotsGrowsLinearly`,
+      `AVarRingThroughContravariantSlotsGrowsLinearly`) keep two steps per slot. The linear-growth asserts still apply to every row. Each row
+      passes its own bound as data, not as a mode.
+  - **Check.** DEBUG recomputes each hit in every context over rows emptied first (`Recomputes`).
+  - **Supersedes in R7-M350:** "no body being bound, no reading-cycle pass open, no `let` fix running (`TableContext`)" and its "Temporary" part: `nestedReads`, `openReads`, `positionReads` and `TableContext` are gone, with no successor flag; a published position's reads are two rows
+    (`positionValues`, `publishedRows`), valid by the key and no longer cleared per root. Its "Not built" (a null table while a body is being bound) ends: the key says what the null table stood for; `NoAnswerYet` stays the gate of a region without an answer.
+  - **Supersedes the Middle's ruling 9.5 (rs-4b) and the design's B3.2** (one per-body test with the pass conjuncts, a `let` close reading no row; one store level per body being bound). **Reason:** since PLAN G2188 (the owner's O-799 (P)) a body-end close reads an own `var` region's value through
+    the table, and its only memo there was `nestedReads`; and four stores are new since the design, which a level would copy or clear each.
+  - **Beside it.** A close reads a candidate for its `let` members alone: a `var` member publishes none.
+  - **Measured.** The key moves twice per published Closure (n = 8 to 64: 16 to 128; counted on the base's reads with this key), so a Closure's rows are read in one burst. A diamond of n pairs read in a `let` close solves 55, 103, 199, 391 cases at n = 8, 16, 32, 64
+    (the base, by a counter of its own: 292, 1,092, 4,228, 16,644 solves while the body is being bound), and n published Closures 160, 320, 640, 1,280 (the base 672, 1,344, 2,688, 5,376); CPU of `kimi check` at n = 64 6.09 s to 3.86 s, the published diamond at n = 40 5.06 s to 4.16 s, 64 published Closures 4.78 s to 4.44 s, the Bind benchmark's ten scenarios level (40.14 s and 40.46 s in sum; a difference of 0.3 s is noise: the base measured twice differs by that).
+  - **Guard.** `OriginProofScalingTest.ADiamondReadInACloseIsReadOnce` and `EachPublishedClosureReadsItsOwnRowsOnce`, `LocalRegionInferenceTest.ACloseReadsAVarRegionOnItsOwnReadingCycle` (lc-ring-v, lc-ring-p-i, lclate-ring-v, lcpc-ring-v). Also: `ArchitectureRulesTest` "Moves of the region table's steps" (`regionSteps++`: Expressions 1, LocalRegions 7) and "Writes of a closed outlives variable's visit". The row's comment names the waiting steps since 388145ceb.
+  - **Rejected.** The brief's narrower count (call regions fixed and the close's progress): a call region's completeness reads its call's written Type (`CallRegionComplete`), and a close may join a `var` region's positions (`LetCandidate`), neither of which moved a part of the key.
+  - **A region's solve proves in the region's own body (RS-4b c3a).**
+    - Commit: 97e0bf19f, M's seat's 4676f7991 applied as one commit with a landing subject (M 06:00 confirmed).
+    - Basis: design `artifacts/units/rs-4b/design.md` rule R2 (r9), re-anchor `rs-4b/c3/a/reanchor2.md`, M's review
+      `rs-4b/c3/a/review-m/review.md`; SPEC 15.3.6, 15.6.1, 15.6.5.
+    - Every proof of a region's solve reads the premises of the region's own body, at its binder. The requests that do so: `CloseChains`'
+      `Outlives`; `SameIn`, through `SameAt` (PositionValue's comparison of two weakest values and OneOrigin's of a key's image); `AbsentAbove`;
+      `OrderedInBody` (both requests); and `PremiseCases`. Each takes `region.Body` in place of `formingBody`.
+    - A region of an enclosing body is a fixed Origin there. It is read as its value where it is that value in every Semantics case (`EqualRaw`,
+      R7-M500), and otherwise as itself. So a nested body's rows no longer depend on which body is being bound.
+    - **Whitelist.** A `let` close's two proofs (`LetCases`, R7-M425) keep `formingBody`, which is the close's own body there. They are
+      LocalRegions' last proof requests that read it, and they go with `LetCases` (RS-7f c2).
+    - **Order.** c3a lands after rule D. Built first without D, it lost `con-q-v` (V).
+    - **Moves (Q13).** Refused on land2 and on dev, accepted now, at their labels (`rs-4b/c3/labels.md`, `a/review-m/labels.md`):
+      - `rs-4b/c3/p/fin-p-v` (UOR 17:74);
+      - `rs-4b/c3/a/review-m/p/g-fin-p-v` (UOR 18:74);
+      - `rs-4b/c3/a/review-m/p/fin2-p-v` (UOR 18:78).
+      No I opened and no V lost, on land3's 1,667 and on c3a's own lists (`a/r2` 106 twins, l1-l6 and G2514's guards `g`;
+      `a/impl-m/run/long.txt`: 0 differ). This fills the old draft's placeholder for l3, l5 and g.
+    - **Rejected.** A premise reading of the solve alone (`probe-equal.patch`): a second premise reading with a mode.
+  - **Beside G2573 (no new row asked for, the Middle decides):** `artifacts/units/rs-4b/c3/b/scale/try-xh1`, V by reading, refused on the base and here: a close compares an own `var` region by its value, and where that value is a meet of regions its operands are not read in turn.
+- **R4-M133 gains (under its "Resolution (P5)" bullet):** "Amended by R7-M500: `EqualRaw` reads `ResolveReceiver` over `CompletedOrigin`, as every judging reader does; its Anchor substitution is the identity case of the step."
+- **R4-M222 gains:** "Amended by R7-M516 (PLAN G2819, G2827): a conjunct over a body region that the requirement's own premises do not prove is the body's row whether or not the premises at the use, J1 for a region at the shorter end among them, prove it."
+- **R7-M170 gains:** "Amended by R7-M516: a comparison's conjunct that the premises at the use prove is its body's row through the sink (LeavesBodyRows), unless the requirement's own premises prove it."
 
 ## Tatara (adopted 2026-11-19)
 

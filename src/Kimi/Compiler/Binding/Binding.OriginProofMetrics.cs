@@ -81,10 +81,13 @@ internal sealed class OriginProofMetrics
     internal long ClassifyMoves { get; private set; }
 
     /// <summary>Gets the regions whose recorded bounds a local region's candidate reads (<c>Binding.BoundAtoms</c>: one per region whose
-    /// recorded bounds OutlivesCycles or a case variable reads, CaseSet, UpperEntries, CaseBounds, Reaches or the exclusion's walk
+    /// recorded bounds OutlivesCycles or a case variable reads, CaseSet, UpperEntries, CaseBounds, ValueReaches or the exclusion's walk
     /// (LeadsToOrigin) follows, or whose Targets PublishRegionValue reads, one per Target); at most 2W per FixDeclaredRegions close of W waiting regions,
     /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerEnds starts.</summary>
     internal long CandidateSteps { get; private set; }
+
+    /// <summary>Gets the arcs that the closures of local declarations' equalities read (<c>Binding.CloseEqualities</c>: each clause's once a round).</summary>
+    internal long EqualityClauses { get; private set; }
 
     /// <summary>Gets the rows of RegionTable.Binders' walks (<c>Binding.RowBinders</c>: one per region each walk visits; a region with a
     /// row at the table's key is read, not visited, so once per region per key where the table holds, PremiseCases with it).</summary>
@@ -189,6 +192,8 @@ internal sealed class OriginProofMetrics
     internal void ValueInRead() => this.ValueInReads++;
 
     internal void CandidateStep() => this.CandidateSteps++;
+
+    internal void EqualityClause(int arcs) => this.EqualityClauses += arcs;
 
     internal void CaseSolve() => this.CaseSolves++;
 

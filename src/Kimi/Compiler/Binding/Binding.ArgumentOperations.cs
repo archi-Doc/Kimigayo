@@ -370,7 +370,7 @@ public sealed partial class Binding
             // `p@follow@uniq` or `p@follow@objuniq` (a handle's `h@objuniq`) is (SharedPathAccess, or InvalidAssignment for a binding), its
             // Type formed as lent at the receiver's referent with that Borrow's Origin (FollowOrigin, an owning handle's own Place
             // included) so its call is judged; the deferring caller records it (PLAN G453 (c), (d)).
-            adapted = this.BorrowType(pattern.Semantics, lentReferent, this.FollowOrigin(source, actual));
+            adapted = this.BorrowType(pattern.Semantics, lentReferent, this.FollowOrigin(source.Node!, actual));
             return this.RequireAcquisition(source.Node!, denied, pattern.IsObjectBorrow, deferAcquisition);
         }
 

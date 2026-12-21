@@ -119,9 +119,9 @@ public sealed partial class Binding
             this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, solution.Pairs, argument.ParameterType, null, Contribution.Signature, selected, solved);
         }
 
-        this.RequireWhereTypes(call, selected, solution.Pairs, solution.Scope, solution.Self, solved);
+        this.RequireWhereTypes(call, selected, solution.Pairs, solution.Scope, solved);
         var pairs = solution.Pairs;
-        this.FormCallClauses(call, selected, solution.Signature, operations, SubstitutionOf(OriginBinder(selected), solution.DeclaringType, pairs.Types, pairs.Lengths, solution.Origins, solution.Inputs), solved);
+        this.FormCallClauses(call, selected, solution.Signature, operations, SubstitutionOf(OriginBinder(selected), solution.DeclaringType, pairs.Types, pairs.Lengths, solution.Origins, solution.Inputs) with { Self = pairs.Self }, solved);
         this.CollectFitBounds(operations, argumentCount);
     }
 

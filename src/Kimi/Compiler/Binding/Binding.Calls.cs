@@ -622,12 +622,12 @@ public sealed partial class Binding
         }
 
         // SPEC 8.6.1, 15.6.4 step 3, 15.3.7 (PLAN G2788): the call's one substitution, the one its proof read (SlotSolution.Pairs: Types,
-        // lengths, the callee's Origins and per-call images); every reader below takes it, never a narrower copy.
+        // lengths, the callee's Origins and per-call images, a requirement's Self); every reader below takes it, never a narrower copy.
         var solution = this.Solution(evaluation, winner, selected, selectedType);
         this.RequireResultPremises(selected, instance, classes, call, solution.Pairs); // SPEC 15.3.7: the callee's result premises.
         this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
-        this.OweEvidence(selected.TypeConstraints, solution.Pairs, evaluation.Self, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
+        this.OweEvidence(selected.TypeConstraints, solution.Pairs, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
         this.OweMemberEvidence(symbol, selectedType, evaluation.Scope, call);
         if (evaluation.RequirementContractOf(winner) is { } contract && evaluation.Self is { } self)
         {

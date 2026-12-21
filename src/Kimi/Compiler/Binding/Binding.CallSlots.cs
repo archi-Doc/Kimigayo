@@ -10,8 +10,9 @@ namespace Kimi.Compiler;
 //   solution's slot bindings fixed before any evidence (FixedSlots, a view of the solve's frame, SlotFrame.FixedTypes), seeded by
 //   FixCallSlots for a candidate (a function's explicit Type arguments and lengths; a method's or a requirement's container slots,
 //   seeded fixed from Declaring after its own slots (SeedDeclaringSlots), an own slot that no explicit argument supplies left open
-//   beside them (SlotFrame.OpenMarks); a constructor's declaring Type, ConstructionSlots's span, its enclosing slots always and its own unless an
-//   inferred construction leaves them open) and by a Case construction's seeding
+//   beside them (SlotFrame.OpenMarks); a requirement's Self column after its slots (FrameSlot, FrameWidth; PLAN G2798), seeded fixed with
+//   the conforming Type, else Self's own parameter, and carried by FixedSlots.Self; a constructor's declaring Type, ConstructionSlots's span,
+//   its enclosing slots always and its own unless an inferred construction leaves them open) and by a Case construction's seeding
 //   (its qualifier's and expected Type's bindings, Binding.Enums.cs); ConstructionSlots for a construction Type (also read by
 //   ConstructorType, which has no frame); the own slots an inferred
 //   construction, a structure's or a Case's (SPEC 9.7), leaves open (OpenConstructionSlot); the adaptation entry's only input, a
@@ -24,7 +25,9 @@ namespace Kimi.Compiler;
 // - Outputs: the bindings in those arrays (null while unbound) and whether the actual matches the pattern structurally; a FixedSlots
 //   (owner, each slot's fixed binding, lengths); a FixedPattern for AdaptInput.
 // - Invariants: a slot's frame keeps its first binding's Type, and each evidence binding is recorded with its composed polarity
-//   (SlotBinding; G1128), whose Origins the late solve values (SPEC 10.8 as revised); under `relateLater` or `evidence` an Origin never
+//   (SlotBinding; G1128), whose Origins the late solve values (SPEC 10.8 as revised); under `evidence` a misfit at a part of S that
+//   names no open slot (NamesOpenSlot over the frame's fixed slots) holds and binds nothing, and one at a part naming an open slot fails
+//   (Infer's Misfit; SPEC 10.8 call-signature matching, PLAN G2824); under `relateLater` or `evidence` an Origin never
 //   fails a structurally equal binding, and a function reference's met bindings stay its Origin conflict or limit: Infer meets
 //   Origins (CommonOriginType) only at a function reference's slot, which no late solve values (SPEC 10.5.3), until a reference's
 //   solve owns its bindings and values the met Type's readers (PLAN's R1.3 (h) line). Two seedings leave an own slot open beside
@@ -40,6 +43,9 @@ namespace Kimi.Compiler;
 //   O-283 (a)), every pair layer formed for a Literal, which is no evidence (O-294 (b)).
 //   Completeness under the fixed bindings is read from the solution's frame before any evidence, where an open slot is unbound (a
 //   Case's settled payloads): substituting FixedSlots leaves an open slot's own parameter, which looks complete.
+//   The Self column is read by inference alone (Infer's Parameter arm meets a Contract Self there as it meets a fixed container slot);
+//   every requirement solve seeds it (FixCallSlots), so Self is never inferred (SPEC 8.6.4). Its evidence bindings carry structure only:
+//   the late solve values the slots (CallSlotCount) alone, and the conforming Type's Origins are judged after selection (SPEC 15.6.1).
 // - Prohibitions: no Origin relation is judged and no applicability decided here (SPEC 15.6.1): the callers judge the solution; no
 //   reader adapts at a pattern whose fixed slots are left open, and no FixedPattern is made but by Of or Open.
 public sealed partial class Binding
@@ -68,13 +74,19 @@ public sealed partial class Binding
             ? function.GenericArguments.Count + ((DeclaringContainer(function) is { } declaring ? HirTables.Symbol(declaring) : null)?.Schema?.GenericSlots.Count ?? 0)
             : HirTables.Symbol(CallSlotOwner(binder))!.Schema!.GenericSlots.Count;
 
-    // selfcall F1, SPEC 9.7.1 (a frame fact only): a slot's index in a solve's frame: the slot owner's own (ContainerSlot), else a method's
-    // or a requirement's container slot after its own slots; -1 for none. Every substitution reads a container slot from its declaring
-    // occurrence instead (CallSubstitution.Slot).
+    // The width of a solve's frame, which every frame rent and clear reads: its slots (CallSlotCount), then a requirement's Self column
+    // (FrameSlot). A slot set indexes the slots alone.
+    private static int FrameWidth(Koto binder) => CallSlotCount(binder) + (binder is FunctionKoto { IsRequirement: true } ? 1 : 0);
+
+    // selfcall F1, SPEC 9.7.1, 8.6.4 (a frame fact only): a slot's index in a solve's frame: the slot owner's own (ContainerSlot), else a
+    // method's or a requirement's container slot after its own slots, else a requirement's Self column after them (PLAN G2798: a Contract
+    // Self, IsContractSelf as the substitution's arm reads it); -1 for none. Every substitution reads a container slot from its declaring
+    // occurrence and Self from its own column instead (CallSubstitution.Slot, CallSubstitution.Self).
     private static int FrameSlot(Koto binder, BindingSymbol parameter)
         => ContainerSlot(binder, parameter) is var own and >= 0 ? own
             : DeclaringContainer(binder) is { } container && ContainerSlot(container, parameter) is >= 0 and var outer
-                ? ((FunctionKoto)binder).GenericArguments.Count + outer : -1;
+                ? ((FunctionKoto)binder).GenericArguments.Count + outer
+            : binder is FunctionKoto { IsRequirement: true } && IsContractSelf(parameter.Type) ? CallSlotCount(binder) : -1;
 
     // The container whose slots follow a function's own in its frame (FrameSlot): a method's or a requirement's declaring container; null
     // for a constructor (its slots are its structure's, CallSlotOwner), a nested function and a binder that is none.
@@ -112,6 +124,12 @@ public sealed partial class Binding
             Open = frame.OpenMarks[..(offset + seeded.Types.Length)],
         };
     }
+
+    // SPEC 10.8, 10.8.1 (PLAN G2824): a seeded frame's fixed columns and open marks viewed whole, for Fixes alone: the unifier's reading
+    // (Infer's Misfit), which has the frame and not its solution. A slot past a seeding's span is cleared (ClearTypes, ClearLengths), so
+    // it fixes nothing here either.
+    private static FixedSlots FrameFixedSlots(Koto owner, SlotFrame frame)
+        => new(owner, frame.FixedTypes, frame.FixedLengths) { Open = frame.OpenMarks };
 
     // An inferred construction (a structure's or an enum Case's, SPEC 9.7) leaves open each own slot that its constructed Type gives as its
     // own parameter; an outer slot is always a fixed binding, even when it is itself a parameter.
@@ -217,7 +235,8 @@ public sealed partial class Binding
     // (FixedSlots): a function's explicit Type arguments and lengths, which supply every own slot, then the slots its declaring Type
     // fixes (SeedDeclaringSlots): a method's or a requirement's container slots after its own, always fixed, with an own slot that no
     // explicit argument supplies held as its own parameter and left open; a constructor's whole span, whose own slots are open only where
-    // an inferred construction leaves them its own parameters. It marks each slot it leaves open in the frame (SlotFrame.OpenMarks).
+    // an inferred construction leaves them its own parameters; then a requirement's Self column, at its one exit. It marks each slot it
+    // leaves open in the frame (SlotFrame.OpenMarks).
     // It seeds solution.Frame only (a caller seeding another frame passes `solution with { Frame = ... }`) and reads the solution's
     // function, declaring Type, explicit arguments and FixedConstruction.
     private FixedSlots FixCallSlots(scoped in SlotSolution solution)
@@ -228,8 +247,8 @@ public sealed partial class Binding
         var explicitLengths = solution.ExplicitLengths;
         var slots = solution.Frame;
         var count = CallSlotCount(function);
-        slots.ClearTypes(count);
-        slots.ClearLengths(count);
+        slots.ClearTypes(FrameWidth(function));
+        slots.ClearLengths(FrameWidth(function));
         if (function.IsConstructor)
         {
             return declaringType is null ? new(CallSlotOwner(function), default, default)
@@ -249,12 +268,7 @@ public sealed partial class Binding
             }
         }
 
-        if (own == count)
-        {
-            return SeedFixedSlots(slots, new(function, explicitTypes, explicitLengths), 0);
-        }
-
-        for (var i = 0; i < own; i++)
+        for (var i = 0; own != count && i < own; i++)
         {
             var supplied = i < explicitTypes.Length;
             slots.SetFixedLength(i, supplied ? explicitLengths[i] : null);
@@ -265,7 +279,19 @@ public sealed partial class Binding
             }
         }
 
-        return this.SeedDeclaringSlots(function, declaringType, own, false, slots);
+        var seeded = own == count ? SeedFixedSlots(slots, new(function, explicitTypes, explicitLengths), 0) : this.SeedDeclaringSlots(function, declaringType, own, false, slots);
+        if (!function.IsRequirement)
+        {
+            return seeded;
+        }
+
+        // SPEC 8.6.4, 18.2.1 (PLAN G2798): a requirement's Self column, after its slots (FrameSlot), fixed with them before any evidence: the
+        // conforming Type, or Self's own parameter where a Name selects the requirement with no subject Type (an opened Contract's member),
+        // so Self is never inferred and its image is never read through a slot.
+        var self = solution.Self ?? this.ContractSelfType(HirTables.Symbol(DeclaringContainer(function)!)!);
+        slots.SetType(count, self);
+        slots.SetFixedType(count, self);
+        return seeded with { Self = self };
     }
 
     // SPEC 9.7.1, 10.8.1 (selfcall F1): the slots a function's declaring occurrence fixes, after its `own` slots (0 for a constructor):
@@ -567,7 +593,8 @@ public sealed partial class Binding
             // with it in structure and Semantics (SPEC 10.8; Origins are judged after selection). A binding is the caller's Type and never a
             // pattern: in a recursive call or a construction of the enclosing structure its symbols are the callee's own slots.
             return projectionSlot < arguments.Length && (arguments[projectionSlot] is not { } whole ||
-                (this.DirectTarget(whole) is { } target && (ReferenceEquals(target, actual) || (this.FitsStructuralPart(actual, target) && this.FitsStructuralPart(target, actual)))));
+                (this.DirectTarget(whole) is { } target && (ReferenceEquals(target, actual) || (this.FitsStructuralPart(actual, target) && this.FitsStructuralPart(target, actual)))) ||
+                Misfit(pattern));
         }
 
         if (pattern.Kind == BoundTypeKind.SemanticsApplication)
@@ -600,7 +627,7 @@ public sealed partial class Binding
             }
 
             var fits = IsFormedLayer(formed, target)
-                ? LayerTarget(formed, actual) is { } below && this.Infer(
+                ? LayerTarget(formed, actual) is { } below ? this.Infer(
                     target,
                     below,
                     binder,
@@ -611,7 +638,7 @@ public sealed partial class Binding
                     structural,
                     evidence,
                     relateLater,
-                    IsInvariantLayer(formed, this, null, default) ? 0 : polarity)
+                    IsInvariantLayer(formed, this, null, default) ? 0 : polarity) : Misfit(pattern)
                 : this.Infer(formed, actual, binder, frame, inferOrigins, lengths, commonOrigins, structural, evidence, relateLater, polarity);
             if (fits)
             {
@@ -746,7 +773,7 @@ public sealed partial class Binding
                     return true;
                 }
 
-                return false;
+                return Misfit(pattern);
             }
 
             frame.SetType(slot, actual);
@@ -788,18 +815,19 @@ public sealed partial class Binding
         // where Origins are not compared here: a pair layer's outer slot is such an Origin (SPEC 8.1.2, 15.3.6; PLAN G758). A held row's
         // parts are parts (PartsOf), so a Type with one is no leaf.
         // SPEC 10.8: under another Kind, Symbol, Semantics or part count no part of the actual stands on a pattern part's path, so nothing
-        // after the misfit binds a slot and the match ends here.
+        // after the misfit binds a slot and the match ends here (Misfit).
         var (patternParts, actualParts) = (this.PartsOf(pattern), this.PartsOf(actual));
         if (pattern.Kind != actual.Kind || pattern.Symbol != actual.Symbol || pattern.Semantics != actual.Semantics ||
             (!inferOrigins && evidence is null && !ReferenceEquals(pattern.Origin, actual.Origin)) || pattern.OriginArguments.Count != actual.OriginArguments.Count || pattern.Components.Count != actual.Components.Count || pattern.LengthArguments.Length != actual.LengthArguments.Length || (patternParts.Types.Count == 0 && pattern.LengthArguments.Length == 0 && patternParts.Origins.Count == 0 && (ReferenceEquals(pattern.Origin, actual.Origin) || !this.types.SameContext(pattern, actual))))
         {
-            return false;
+            return Misfit(pattern);
         }
 
-        // SPEC 7.4.4: a length or a part that misfits fails the match, and the parts after it still bind their slots (TryCandidate). Each is
-        // a place (AtPlace).
+        // SPEC 7.4.4: a length or a part that misfits fails the match (Misfit), and the parts after it still bind their slots (TryCandidate).
+        // Each is a place (AtPlace).
         var (start, place) = (this.refusedPlaces, this.EvidenceMark);
-        var matches = lengths && pattern.Kind == BoundTypeKind.FixedArray ? actual.Length < 0 || InferLengthSlot(this.LengthOf(pattern), this.LengthOf(actual))
+        var matches = lengths && pattern.Kind == BoundTypeKind.FixedArray
+            ? actual.Length < 0 || InferLengthSlot(this.LengthOf(pattern), this.LengthOf(actual)) || MisfitLength(this.LengthOf(pattern))
             : pattern.Length == actual.Length && ReferenceEquals(pattern.LengthExpression, actual.LengthExpression);
         _ = this.AtPlace(place, matches);
         for (var i = 0; i < pattern.LengthArguments.Length; i++)
@@ -885,6 +913,18 @@ public sealed partial class Binding
 
             return true;
         }
+
+        // SPEC 10.8 call-signature matching (PLAN G2824): under a known call signature (`evidence`) only the parts of S that hold an
+        // unbound slot are matched, so a misfitting part that names no slot the solve's seeding left open (NamesOpenSlot over the frame's
+        // fixed slots, FrameFixedSlots; never a binding's presence) is no evidence: it holds and binds nothing, and its fit is 10.7's,
+        // judged after the match by its own owner: the Callable Constraint at F by step 5's proof (an Unknown candidate is never dropped so
+        // that another wins, SPEC 10.1), an erasure or a subtyping by its adaptation. A misfit at a part naming an open slot fails, as every
+        // misfit does without `evidence` (10.8 Solving: conflicting evidence). Every misfit exit such a part reaches asks it: the pair
+        // target, the layer target, the slot, the leaf (Misfit) and the length place (MisfitLength); the sourced layer and the occurrence
+        // fail only at an open pair binder (IsSource compares nothing for one fixed before any evidence), so they ask nothing.
+        bool Misfit(BoundType part) => evidence is not null && !this.NamesOpenSlot(part, FrameFixedSlots(binder.SlotOwner, frame), default);
+
+        bool MisfitLength(BoundLength part) => evidence is not null && !this.NamesOpenSlot(part, FrameFixedSlots(binder.SlotOwner, frame));
     }
 
     // SPEC 10.8, 10.8.1, 6.5.2 step 2 (DECISIONS: the fixed bindings): a solution's slot bindings fixed before any evidence, over the slot
@@ -911,6 +951,10 @@ public sealed partial class Binding
         // Per slot, whether the seeding left it open (SlotFrame.OpenMarks); empty for a view that leaves none open.
         internal ReadOnlySpan<bool> Open { get; init; }
 
+        // A requirement's Self column (FixCallSlots), which a substitution under these slots carries (CallSubstitution.Self); null for
+        // every other binder.
+        internal BoundType? Self { get; init; }
+
         // The one fixed predicate: the seeding fixed the slot, a binding or a length it did not leave open, whatever Type the binding is.
         internal bool Fixes(int slot)
             => slot < this.Types.Length && !(slot < this.Open.Length && this.Open[slot]) &&
@@ -922,7 +966,8 @@ public sealed partial class Binding
     // - Inputs: a pattern of the callee's declaration with its FixedSlots and the slots FittedPattern formed in it (Of; a declared pattern
     //   forms none, `default`), or a Type stated at the call (Open): a completed parameter Type, or a conversion's, a property's, a
     //   receiver's or a value call's pattern, which holds no slot.
-    // - Outputs: Type, FixedSlots substituted (an open slot stays its own parameter), and NamesOpenSlot.
+    // - Outputs: Type, FixedSlots substituted (an open slot stays its own parameter, a requirement's Self is FixedSlots.Self), and
+    //   NamesOpenSlot.
     // - Invariants: NamesOpenSlot is read from Of's input pattern, FixedSlots.Fixes and the layers FittedPattern formed (NamesOpenSlot),
     //   never from Type: after substitution a fixed binding may carry an open slot's symbol, or be the slot's own parameter. Open's is false.
     // - Prohibitions: while NamesOpenSlot holds, no part of Type is compared with a Type of the call's scope (DECISIONS BU-294 (b)); it
@@ -941,8 +986,8 @@ public sealed partial class Binding
 
         internal static FixedPattern Of(Binding binding, BoundType pattern, in FixedSlots fixedSlots, in SlotSet formed)
             => new(
-                fixedSlots.Types.IsEmpty ? pattern
-                    : binding.Substitute(pattern, SubstitutionOf(fixedSlots.Owner!, fixedSlots.Declaring, fixedSlots.Types, fixedSlots.Lengths)) ?? pattern,
+                fixedSlots.Types.IsEmpty && fixedSlots.Self is null ? pattern
+                    : binding.Substitute(pattern, SubstitutionOf(fixedSlots.Owner!, fixedSlots.Declaring, fixedSlots.Types, fixedSlots.Lengths) with { Self = fixedSlots.Self }) ?? pattern,
                 binding.NamesOpenSlot(pattern, fixedSlots, formed));
 
         internal static FixedPattern Open(BoundType pattern) => new(pattern, false);

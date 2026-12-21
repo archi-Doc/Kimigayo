@@ -434,8 +434,7 @@ public sealed partial class Binding
 
             if (TryAdaptationSelector(actual, out _) && IsBorrow(pattern.Semantics))
             {
-                var origin = this.BorrowOrigin(conversion.Left, actual, pattern.Semantics);
-                var borrowed = this.BorrowType(pattern.Semantics, pattern.Components[0], pattern.Origin ?? origin);
+                var borrowed = this.BorrowType(pattern.Semantics, pattern.Components[0], pattern.Origin ?? this.BorrowOrigin(conversion.Left, actual, pattern.Semantics));
                 return HoldsTargetOmission(borrowed, conversion) && this.OmissionDecides(actual, borrowed, conversion)
                     ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, actual, borrowed);
             }

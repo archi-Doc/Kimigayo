@@ -34,7 +34,9 @@ public sealed partial class Binding
             return constraint;
         }
 
-        var subject = this.Substitute(constraint.Subject, substitution);
+        // SPEC 10.8, 8.1.1 (PLAN G2793): `s is C` checks the pair's Semantics projection, which needs its binder alone, so while the pair's
+        // slot is unbound the binder's source at a trial (its selector evidence, whose outer Semantics fixes `s`) is the subject.
+        var subject = this.Substitute(constraint.Subject, substitution) ?? (constraint.Kind == ConstraintKind.Semantics ? substitution.Selector(constraint.Subject) : null);
         var required = constraint.RequiredType is null ? null : this.Substitute(constraint.RequiredType, substitution);
         var contract = constraint.Contract;
         if (contract?.Type is not null)
@@ -81,7 +83,7 @@ public sealed partial class Binding
 
     // With `skipUnresolved`, a clause whose judgment needs an unbound slot, and that is not otherwise refuted, is not judged (SPEC 10.8):
     // it contributes Proven, so only the clauses that can be judged decide.
-    private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, BoundType? self = null, bool incomplete = false, bool skipUnresolved = false)
+    private ConstraintProof CheckConstraints(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site, bool incomplete = false, bool skipUnresolved = false)
     {
         var binder = substitution.Binder;
         this.BeginProof(site); // A clause list is one conjunction (DECISIONS BU-22).
@@ -124,7 +126,7 @@ public sealed partial class Binding
             var substituted = this.SubstituteConstraint(bound, substitution, incomplete);
 
             // Associated identities also need normalization for calls without a receiver.
-            substituted = this.ContractConstraint(substituted, scope, self);
+            substituted = this.ContractConstraint(substituted, scope, null);
             var unknown = this.ScopeReads.Unknown;
             this.ScopeReads.Unknown = null; // The clause's own, taken below.
             var limit = this.ScopeReads.Limit;
@@ -167,7 +169,7 @@ public sealed partial class Binding
 
     // SPEC 10.5, 8.3: whether a clause that no unbound slot leaves unresolved is Unknown. Such a proof waits on no argument, so it proves
     // neither applicability nor negation even while a waiting argument is still open.
-    private bool ResolvedClauseUnknown(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, BoundType? self, QuerySite site)
+    private bool ResolvedClauseUnknown(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, QuerySite site)
     {
         for (var i = 0; i < clauses.Count; i++)
         {
@@ -178,7 +180,7 @@ public sealed partial class Binding
 
             var substituted = this.SubstituteConstraint(bound, substitution, true);
 
-            if (!substituted.HasUnresolved && this.ProveConstraint(this.ContractConstraint(substituted, scope, self), scope, site) == ConstraintProof.Unknown)
+            if (!substituted.HasUnresolved && this.ProveConstraint(this.ContractConstraint(substituted, scope, null), scope, site) == ConstraintProof.Unknown)
             {
                 return true;
             }

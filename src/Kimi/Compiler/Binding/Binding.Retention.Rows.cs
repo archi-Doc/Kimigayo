@@ -522,19 +522,14 @@ public sealed partial class Binding
     }
 
     // Joins what the values stored in each slot carry (StoredWalk) into the slot's storage, its kinds and its pairs. Of `output`, the input it is
-    // written through, the value alone: what a read through it gives is the storage's own content, which the slot's targets keep (Past). An
-    // erased callee's record leaves out one value, an input that is itself the borrow of this slot (`s: uniq/S`): it would keep that by a
-    // relation that the implementation only may have, and an abstract part holds any value, so each open slot would keep itself, also where
-    // the caller's region cannot outlive that part (SPEC 15.6.4's `lentPlace`: what `at` lends leaves z usable; PLAN G2692). A borrow inside an
-    // input held by value is not left out: one Type there may stand for several borrows, each another slot's, and x may stand beside it.
+    // written through, the value alone: what a read through it gives is the storage's own content, which the slot's targets keep (Past).
+    // Where the caller's region cannot outlive that part, the closure gives no such value (BarFinite; SPEC 15.6.4's `lentPlace`).
     private void JoinCarried(int output)
     {
         foreach (var (slot, carried) in this.storageCarried)
         {
-            var own = slot == OwnStorage && this.retentionErased && this.BorrowReferent(this.retentionArguments[output], out _, out _) is not null;
-            this.retentionKinds[carried][output] &= own ? RetentionKind.None : RetentionKind.Value;
+            this.retentionKinds[carried][output] &= RetentionKind.Value;
             Join(this.retentionKinds[slot], this.retentionKinds[carried]);
-            this.retentionPairs.RemoveAll(x => own && x.Storage == carried && x.Input == output);
             for (var p = 0; p < this.retentionPairs.Count; p++)
             {
                 this.retentionPairs[p] = this.retentionPairs[p].Storage == carried ? this.retentionPairs[p] with { Storage = slot } : this.retentionPairs[p];

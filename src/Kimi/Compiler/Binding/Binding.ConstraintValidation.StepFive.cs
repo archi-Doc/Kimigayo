@@ -49,7 +49,6 @@ public sealed partial class Binding
                 function,
                 target,
                 SubstitutionOf(function, call),
-                call.ConformingType,
                 call.DeclaringType,
                 call.DeclaringType,
                 default,
@@ -130,7 +129,7 @@ public sealed partial class Binding
             proof = CombineProof(
                 proof,
                 this.CheckConstraints(
-                    CandidateClauses(function, slotOwner, 1)!, new CallSubstitution(openOwner, bindings.Slots), scope, QuerySite.Nested, incomplete: true, skipUnresolved: !bindings.Unbound.IsEmpty),
+                    CandidateClauses(function, slotOwner, 1)!, new CallSubstitution(openOwner, bindings.Slots) { Selectors = bindings.Substitution.Selectors }, scope, QuerySite.Nested, incomplete: true, skipUnresolved: !bindings.Unbound.IsEmpty),
                 true);
         }
 
@@ -169,7 +168,7 @@ public sealed partial class Binding
         var substitution = bindings.Substitution;
         if (!this.HoldsCaseRegion(bindings))
         {
-            return this.CheckConstraints(clauses, substitution, scope, QuerySite.Nested, bindings.Self, incomplete, skipUnresolved);
+            return this.CheckConstraints(clauses, substitution, scope, QuerySite.Nested, incomplete, skipUnresolved);
         }
 
         var (origins, inputs) = (substitution.Origins.Length, substitution.Images.Inputs.Length);
@@ -213,9 +212,9 @@ public sealed partial class Binding
                     }
 
                     var atCase = SubstitutionOf(
-                        substitution.Binder, substitution.Declaring, substitution.Types, substitution.Lengths, columns.AsSpan(0, origins), columns.AsSpan(origins, inputs));
+                        substitution.Binder, substitution.Declaring, substitution.Types, substitution.Lengths, columns.AsSpan(0, origins), columns.AsSpan(origins, inputs)) with { Self = substitution.Self, Selectors = substitution.Selectors };
                     this.ScopeReads.Clause = null;
-                    var verdict = this.CheckConstraints(clauses, atCase, scope, QuerySite.Nested, bindings.Self, incomplete, skipUnresolved);
+                    var verdict = this.CheckConstraints(clauses, atCase, scope, QuerySite.Nested, incomplete, skipUnresolved);
                     if (verdict == ConstraintProof.Unknown && this.ScopeReads.Clause is { Limit: false } unknown &&
                         (spelled || this.HoldsCasePremise(scope.Owner, columns.AsSpan(0, origins + inputs), borrows)))
                     {
@@ -560,7 +559,8 @@ public sealed partial class Binding
     // SPEC 10.1 steps 3 to 5 (DECISIONS: G572 U2a): a candidate's bindings as inference leaves them and the selected call publishes
     // them; the one input of step 5's conjunction (StepFiveConjunction).
     // - Inputs: the trial's solution (SlotSolution.Prove) or the selected call's plan (CheckCallObligation, CallPlan's columns).
-    // - Invariants: Substitution is the candidate's one substitution (Binding.CallSubstitution), the value its signature is read under;
+    // - Invariants: Substitution is the candidate's one substitution (Binding.CallSubstitution), the value its signature is read under, a
+    //   requirement candidate's Self its column;
     //   Slots (its Types) holds the call's slots, the callee's own first (CallOwnSlots), a constructor's owner slots after them; a null Type
     //   slot is unsolved, and Unbound lists those 10.8 leaves unbound (none in a plan); Lengths is per slot; DeclaringType is the Type the
     //   member is found in (a requirement candidate's: its Contract reference's Type, SPEC 8.6.4), whose slots the Substitution's
@@ -578,7 +578,6 @@ public sealed partial class Binding
             FunctionKoto function,
             BindingSymbol target,
             CallSubstitution substitution,
-            BoundType? self,
             BoundType? declaringType,
             BoundType? owner,
             SlotSet unbound,
@@ -587,7 +586,6 @@ public sealed partial class Binding
             this.Function = function;
             this.Target = target;
             this.Substitution = substitution;
-            this.Self = self;
             this.DeclaringType = declaringType;
             this.Owner = function.IsRequirement ? null : owner;
             this.Unbound = unbound;
@@ -604,8 +602,6 @@ public sealed partial class Binding
         internal ReadOnlySpan<BoundType?> Slots => this.Substitution.Types;
 
         internal ReadOnlySpan<BoundLength?> Lengths => this.Substitution.Lengths;
-
-        internal BoundType? Self { get; }
 
         internal BoundType? DeclaringType { get; }
 

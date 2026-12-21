@@ -124,14 +124,15 @@ public class InputDependentValueCallTest
     // candidate (15.6.5's Closure sentence; the owner's O-443 (a), superseding O-261 Q1 (a) in part; R7-O2 A1). SwapOmitted's start is
     // bounded by x, so the store and the return hold and its two rows are Swap's: the first keeps the Loan conflict and the Refuted
     // argument, the second is the accepted fixture "FixedResult" with the annotation omitted. hp1's start is bounded by r's value, the
-    // borrow x@ref, and c's signature names r's region, which nothing carries there (15.6.5: no premise), so the store and the return are
-    // Unknown beside the Loan conflict.
+    // borrow x@ref, and c's signature names r's region, which nothing carries there but which, a `let` local's region with a candidate, is
+    // a fixed Origin equal to it in c (15.6.5; the owner's O-948 (3)), so the store and the return hold and the Loan conflict is hp1's one
+    // record (PLAN G2514: the blind label; two UnprovenOriginRelation_Kd in c before).
     [Theory]
     [InlineData(Swap + "    if x@follow > 0\n        let local: i32 = 5\n        c(local@ref)\n    return c(x)\n", "ComparisonLoanConflict_Kd let local: i32 = 5|UnsatisfiedOriginRelation_Kd local@ref")]
     [InlineData("func use(y: i32, x: ref/i32) -> ref/i32 during x\n    let start: ref/i32 during x = x\n    var c = func [var start] (n: ref/i32 during x) -> ref/i32 during x\n        let old = start\n        start = n\n        return old\n    if x@follow > y\n        let local: i32 = 5\n        c(local@ref)\n    return c(x)\n", "ComparisonLoanConflict_Kd let local: i32 = 5|UnsatisfiedOriginRelation_Kd local@ref")]
     [InlineData("func use(x: ref/i32) -> i32\n    let c = func (n: ref/i32 during x) => n@follow\n    let local: i32 = 5\n    return c(local@ref)\n", "UnsatisfiedOriginRelation_Kd local@ref")]
     [InlineData("func use() -> i32\n    let x: i32 = 4\n    let r = x@ref\n    let start: ref/i32 during r = r\n    var c = func [var start] (n: ref/i32 during r) -> ref/i32 during r\n        let old = start\n        start = n\n        return old\n    if x > 0\n        let y: i32 = 5\n        c(y@ref)\n    let z = c(r)\n    return z@follow\n", "ComparisonLoanConflict_Kd let y: i32 = 5")]
-    [InlineData("func use() -> i32\n    let x: i32 = 4\n    let r = x@ref\n    let start = r\n    var c = func [var start] (n: ref/i32 during r) -> ref/i32 during r\n        let old = start\n        start = n\n        return old\n    if x > 0\n        let y: i32 = 5\n        c(y@ref)\n    let z = c(r)\n    return z@follow\n", "UnprovenOriginRelation_Kd n|UnprovenOriginRelation_Kd old|ComparisonLoanConflict_Kd let y: i32 = 5")]
+    [InlineData("func use() -> i32\n    let x: i32 = 4\n    let r = x@ref\n    let start = r\n    var c = func [var start] (n: ref/i32 during r) -> ref/i32 during r\n        let old = start\n        start = n\n        return old\n    if x > 0\n        let y: i32 = 5\n        c(y@ref)\n    let z = c(r)\n    return z@follow\n", "ComparisonLoanConflict_Kd let y: i32 = 5")] // hp1
     [InlineData(SwapOmitted + "    if x@follow > 0\n        let local: i32 = 5\n        c(local@ref)\n    return c(x)\n", "ComparisonLoanConflict_Kd let local: i32 = 5|UnsatisfiedOriginRelation_Kd local@ref")]
     [InlineData(SwapOmitted + "    let r = c(x)\n    return c(r)\n", "")]
     public void AFixedInputIsNoPerCallInput(string body, string records)

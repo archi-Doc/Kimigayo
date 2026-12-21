@@ -101,9 +101,8 @@ public sealed partial class Binding
     }
 
     // FixedPattern.NamesOpenSlot (DECISIONS BU-294 (b)): whether `pattern`, as the callee declares it (MentionsSlots' input), names a slot
-    // that `fixedSlots` does not fix (FixedSlots.Fixes) and in which FittedPattern formed no layer (`formed`); a FixedSlots without an
-    // owner holds no call slot (a value call's). Its other readers are SlotSolution.InferParts and InferAdaptedParts: whether a position's
-    // pattern is one the candidate fixes (SPEC 10.5.1 ¶2).
+    // that `fixedSlots` leaves open (OpenSlots); a FixedSlots without an owner holds no call slot (a value call's). Its other readers are
+    // SlotSolution.InferParts and InferAdaptedParts: whether a position's pattern is one the candidate fixes (SPEC 10.5.1 ¶2).
     private bool NamesOpenSlot(BoundType pattern, in FixedSlots fixedSlots, in SlotSet formed)
     {
         if (fixedSlots.Owner is not { } owner)
@@ -111,24 +110,51 @@ public sealed partial class Binding
             return false;
         }
 
-        var count = CallSlotCount(owner);
-        var open = this.RentSlotSet(count);
+        var open = this.OpenSlots(owner, fixedSlots, formed);
         try
         {
-            for (var slot = 0; slot < count; slot++)
-            {
-                if (!fixedSlots.Fixes(slot) && !formed.Contains(slot))
-                {
-                    open.Add(slot);
-                }
-            }
-
             return this.MentionsSlots(pattern, owner, open);
         }
         finally
         {
             this.ReturnSlotSet(open);
         }
+    }
+
+    // SPEC 10.8 (PLAN G2824): the same question of a length part, a fixed array's length (MentionsLength): Infer's MisfitLength.
+    private bool NamesOpenSlot(BoundLength length, in FixedSlots fixedSlots)
+    {
+        if (fixedSlots.Owner is not { } owner)
+        {
+            return false;
+        }
+
+        var open = this.OpenSlots(owner, fixedSlots, default);
+        try
+        {
+            return MentionsLength(length, owner, open);
+        }
+        finally
+        {
+            this.ReturnSlotSet(open);
+        }
+    }
+
+    // The slots of `owner` (CallSlotCount) that `fixedSlots` does not fix (FixedSlots.Fixes) and in which FittedPattern formed no layer
+    // (`formed`), rented (ReturnSlotSet): the open slots NamesOpenSlot reads.
+    private SlotSet OpenSlots(Koto owner, in FixedSlots fixedSlots, in SlotSet formed)
+    {
+        var count = CallSlotCount(owner);
+        var open = this.RentSlotSet(count);
+        for (var slot = 0; slot < count; slot++)
+        {
+            if (!fixedSlots.Fixes(slot) && !formed.Contains(slot))
+            {
+                open.Add(slot);
+            }
+        }
+
+        return open;
     }
 
     // G1406-72, G1406-74 (SPEC 10.5.2, 10.8, 8.2.3, 8.3.3; it supersedes G1406-66's closure-key rule): whether the Limited S reading

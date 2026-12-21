@@ -109,7 +109,7 @@ public sealed partial class Binding
         }
 
         var chain = ConstrainsRegions(this.RegionValueAtUse(longer, at, condition), this.RegionValueAtUse(shorter, at, condition), this.formingBody);
-        if (!chain && !equality && longer.Kind == OriginKind.Intersection && !this.FitConjunct(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition))
+        if (!chain && !equality && longer.Kind == OriginKind.Intersection && this.FitConjunct(this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition), at, default, condition) == ConjunctFit.None)
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
@@ -121,14 +121,14 @@ public sealed partial class Binding
 
         var (from, to) = (this.OriginAtUse(longer, at, condition), this.OriginAtUse(shorter, at, condition));
         var forward = this.FitConjunct(from, to, at, default, condition);
-        if (!equality && this.BoundedInitializer(from, to, at) is not null)
+        if (!equality && forward == ConjunctFit.Initializer)
         {
             Debug.Assert(this.RecordsFacts, "A fit that bounds an omitted Origin recorded its obligation, the relation's one row (InternalInvariant; PLAN G2269).");
             return;
         }
 
-        var backward = !equality || this.FitConjunct(this.OriginAtUse(shorter, at, condition), this.OriginAtUse(longer, at, condition), at, default, condition);
-        if (chain || !forward || !backward)
+        var backward = !equality || this.FitConjunct(this.OriginAtUse(shorter, at, condition), this.OriginAtUse(longer, at, condition), at, default, condition) != ConjunctFit.None;
+        if (chain || forward == ConjunctFit.None || !backward)
         {
             this.AddObligation(row);
         }

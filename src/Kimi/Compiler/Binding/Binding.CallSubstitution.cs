@@ -7,7 +7,8 @@ namespace Kimi.Compiler;
 // The substitution of a call (SPEC 15.6.4, 10.1 step 5, 15.3.1; PLAN G457, G707).
 // - Responsibility: the one value a call's signature and its callee's clauses are read under (CallSubstitution: the callee, the owner of
 //   its Type slots, the occurrence of the Type declaring it, its Type and length slots' bindings, the images of its declared Origins and
-//   of its per-call atoms), its one builder for a callee (SubstitutionOf; a selected call's from its plan) and its one application
+//   of its per-call atoms, a requirement call's conforming Self), its one builder for a callee (SubstitutionOf; a selected call's from
+//   its plan) and its one application
 //   (Substitute, to a Type or an Origin; a clause's is SubstituteConstraint), to a Type in a substitution query entered fresh or continuing
 //   ContractType's frames (the stamped form, which owns the height refusal). The substitution core (Binding.TypeRelations: SubstitutePart,
 //   SubstituteTypeCore, SubstituteSlotOrigin, AtomImage; SubstituteFamilyArgument, SubstituteLength) reads the value, never its columns
@@ -30,13 +31,21 @@ namespace Kimi.Compiler;
 // - Kept two-step reads (PLAN G457 (R1)), open there, no call's substitution and none of them a model for a new site:
 //   - a pattern read before the callee's slots have images, the declaring occurrence's arguments first and the solver's images after:
 //     OriginInference's Project and PropertyCalls' Signature (an accessor's pattern, matched by MatchInputOrigins before its Origins
-//     are solved); a call's and a function reference's frame seeds a method's container slots from the declaring occurrence for
-//     inference alone (selfcall F1: FixCallSlots, FrameSlot), and its substitutions read them from that occurrence, as here;
+//     are solved); a call's and a function reference's frame seeds a method's container slots from the declaring occurrence, and a
+//     requirement call's frame its Self column from the conforming Type, for inference alone (selfcall F1, PLAN G2798: FixCallSlots,
+//     FrameSlot), and its substitutions read them from that occurrence and from Self, as here;
 //   - a comparison of two signatures, where no call is made: the Origin step of FunctionTypes' Bound (ContractFits; its Type part is
 //     the one pass, PLAN G457 (R2) its Origins), CallableContracts' Corresponding and Translate and ContractMatching's parameter read
 //     (a witness's signature in the requirement's terms), OriginInheritance's BindContractType and BindContractOrigin (an inherited
 //     definition's contract);
-//   - an associated Type's formation under its projection (AssociatedOrigins): the projection's substitution, not a call's.
+//   - an associated Type's formation under its projection (AssociatedOrigins): the projection's substitution, not a call's;
+//   - PLAN G2798, a staged removal: an instance's conforming Self (SubstitutionOf(Subst) sets none; StorageInstance applies subst.Self)
+//     and a requirement Item's (SubstitutedItemType), applied after the pass. In the pass an instance's projection of Self (a library
+//     witness's `Self.LentItem(step)`) becomes `[2 of i32].LentItem(step)`, which only ContractType's Self arm normalizes here. Removed in
+//     one step of the Front joint's merge of dev, or of a later unit: SubstitutionOf(Subst) sets Self = subst.Self, ItemType's
+//     substitution Self = the Item's conforming Type, and StorageInstance, ConformProjections and ItemType drop `self` (the joint still
+//     applies it after the pass at all three; its ConformProjections, which closes such a projection by ConformanceReference, is what dev
+//     lacks); gates MirEffectsTest ADefaultsCopyEntersALibraryWitnessAtItsInstance (4 rows) and RequirementFunctionItemTest, untested.
 public sealed partial class Binding
 {
     // A callee's substitution, the one builder: its slots' owner is CallSlotOwner's and its declaring Type the occurrence it is found in.
@@ -49,9 +58,9 @@ public sealed partial class Binding
         ReadOnlySpan<BoundOrigin> inputs = default)
         => new(binder, types, lengths, origins) { Images = inputs, Declaring = declaring };
 
-    // A selected call's substitution, from its plan's columns.
+    // A selected call's substitution, from its plan's columns (a requirement call's conforming Type its Self).
     private static CallSubstitution SubstitutionOf(FunctionKoto function, CallPlan call)
-        => SubstitutionOf(function, call.DeclaringType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins);
+        => SubstitutionOf(function, call.DeclaringType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins) with { Self = call.ConformingType };
 
     // The substitution of `type`'s own declaration at its occurrence: its Type arguments and its Origins (OccurrenceOrigins, whose one Origin
     // of a Borrow's `single` holds), no call's.
@@ -143,8 +152,23 @@ public sealed partial class Binding
             init => this.declaring = value?.Symbol is null ? null : value;
         }
 
+        // SPEC 8.4, 8.6.4, 18.2.1 (PLAN G2798): a requirement call's conforming Type (its solve's and its plan's), which its callee's
+        // declared Types write as Self, applied in the same one pass: its image is in the caller's terms, so no slot of either binder maps
+        // it. Where a Name selects the requirement with no subject Type (an opened Contract's member), its trial's fixed slots carry Self's
+        // own parameter (FixedSlots.Self), which maps Self to itself, as null does. Null for every other substitution.
+        internal BoundType? Self { get; init; }
+
+        // SPEC 8.1.1, 10.8 (PLAN G2793): a candidate trial's selector evidence per frame slot (SlotFrame.Selectors), a pair binder a source
+        // fixed while its slot is unbound; empty in every other substitution. Read by SubstituteConstraint alone (Selector).
+        internal ReadOnlySpan<BoundType?> Selectors { get; init; }
+
         // Whether the slot owner's column binds the slot.
         internal bool OwnsSlot(int slot) => (uint)slot < (uint)this.Types.Length;
+
+        // The selector evidence of the pair whose original is `pair`, or null where its slot has none (Selectors).
+        internal BoundType? Selector(BoundType pair)
+            => pair is { Kind: BoundTypeKind.Parameter, Symbol: { } symbol } && FrameSlot(this.SlotOwner, symbol) is >= 0 and var slot &&
+                slot < this.Selectors.Length ? this.Selectors[slot] : null;
 
         // The slot owner's column index of a slot and the binder owning that column: its own (ContainerSlot; the slot owner), else, only
         // where it owns none, its chain's (ChainSlot; the slot's declaration).

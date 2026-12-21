@@ -514,6 +514,11 @@ internal enum TypePosition : byte
 
     // SPEC 15.4.2 ("Adaptation Target: From the operand"), 13.5.1: a conversion's target outside a local's declaration; Owner is the conversion.
     AdaptationTarget,
+
+    // SPEC 15.3.6, 15.4.2 (PLAN G2771): a Type written in an expression of an executable body (a function's or an accessor's), outside a
+    // local and a Pattern; Owner is the expression it parameterizes or qualifies (Binding.IntroducingExpression). Every reader reads it as
+    // it read a body's Explicit (OmittedOrigin's MissingOrigin) until G2771 c2 gives it the expression's inferred Origins.
+    Expression,
 }
 
 // SPEC 15.3.7, the owner's (a): the required signatures of the Callable comparisons that enclose one, innermost first. A proof request
@@ -582,6 +587,18 @@ internal readonly struct CallableInstance
     // false for it and it has no row sink, so it reads values as a request outside a comparison does.
     internal CallableInstance LiteralAlone => new() { Literal = this.Literal };
 
+    // SPEC 15.6.1 ("unless the requirement's own premises prove it"; DECISIONS R7-M516, PLAN G2819), the mirror of LiteralAlone: the same
+    // comparison without the place where it is made: its required sides (Expected, its binder, Outer, Scope, Conforming), no row sink and
+    // no literal. A request in it assumes what the comparison itself brings (Binding.Assume: the required signatures' own well-formedness,
+    // a required definition's result clauses, the conformance) with the solver's premise-free rules, and nothing of the place: no
+    // enclosing definition's premises and no relation of the body (R5, J1, the owed rows), which are no premises (15.6.1 Errors). Its one
+    // reader is LeavesBodyRows' Row: a conjunct it proves is exempt, any other conjunct over a body region is the body's relation.
+    internal CallableInstance RequirementAlone => new(this.expected, this.expectedBinder, this.outer) { Scope = this.Scope, Conforming = this.Conforming, RequirementOnly = true };
+
+    // Whether the request is RequirementAlone's: the premise session keys its environment apart (OriginPremiseSession.Environment) and
+    // BeginRequest builds it from Assume alone.
+    internal bool RequirementOnly { get; private init; }
+
     // The enclosing premises of a comparison nested in this one: this comparison's required signature before its own enclosing ones.
     // A signature that carries no Origin has no well-formedness, so it adds no node.
     internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.outer) : this.outer;
@@ -636,7 +653,7 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 //   inference, a function's inherited contract), made only through `Forming` in the formation's files (ArchitectureRulesTest). An
 //   occurrence of that name forms the declaration it names: it reads no other declaration and answers no other component.
 // - Outputs: `Resolves`, `Substitution`, `Substitutions` and `SubstitutionPairs` (ResolveOrigin follows them; a function's inherited
-//   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`;
+//   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`; `PendingUse`;
 //   `Set`; a struct's or enum's `FormationRows`, the rows of its stored Types, its base included, the declaration judge publishes
 //   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)), and its `FormationEvidence`, the conditions of the conformances
 //   that their formation uses (SPEC 15.6.1; PublishEvidence; PLAN G2242). Each is the state as the formation left it, with no judgment.
@@ -680,6 +697,10 @@ public sealed partial class Binding
         // The bound Origins of each clause that failed, null where an operand is unavailable (FailOriginClause): it leaves Unbound only
         // the inference variables they name (RestsOnFailedClause; DECISIONS BU-68). Kept across binds.
         private List<(BoundOrigin? Left, BoundOrigin? Right)>? failedClauses;
+
+        // ProvenAtUse's sites, the first one CloseEqualities finds for each written clause (ProveAtUse), made at the first: the declaration's
+        // own rows, found by clause (R7-N5: no node-keyed table in Binding).
+        private List<(Koto Clause, Koto Use, Koto Condition)>? provenAtUse;
 
         internal Koto Owner { get; } = owner;
 
@@ -732,9 +753,53 @@ public sealed partial class Binding
         // The binding set the declaration holds under `label` (SPEC 15.3.4), whatever its completion's outcome.
         internal TypeSemanticsKoto? Set(string label) => this.sets.GetValueOrDefault(label);
 
+        // A local's open slots that its relations and its declared Types' clauses, taken together, make equal with no written equality (SPEC 15.3.6;
+        // CloseEqualities), which FixDeclaredRegions records as written ones.
+        internal List<(BoundOrigin Longer, BoundOrigin Shorter)> Equal { get; } = new();
+
+        // A local's written clauses that its own relations alone satisfy while their slots take another value through a condition that a
+        // declared Type publishes (CloseEqualities): each one's record is at that Type's use, the condition related (SPEC 15.3.x "Published
+        // conditions": proven at each use), whatever value the slot takes (LocalClauseRow).
+        internal (Koto Use, Koto Condition)? ProvenAtUse(Koto clause)
+        {
+            foreach (var site in CollectionsMarshal.AsSpan(this.provenAtUse))
+            {
+                if (ReferenceEquals(site.Clause, clause))
+                {
+                    return (site.Use, site.Condition);
+                }
+            }
+
+            return null;
+        }
+
+        internal void ProveAtUse(Koto clause, Koto use, Koto condition)
+        {
+            if (this.ProvenAtUse(clause) is null)
+            {
+                (this.provenAtUse ??= new(2)).Add((clause, use, condition));
+            }
+        }
+
+        // The use of the pending slot `slot` in the declaration's own Type, none in a nested signature (CloseEqualities' site, UseOf).
+        internal Koto? PendingUse(BoundOrigin slot)
+        {
+            foreach (var pending in this.pending)
+            {
+                if (ReferenceEquals(pending.Origin, slot) && ReferenceEquals(pending.Context.Owner, this.Owner))
+                {
+                    return pending.Use;
+                }
+            }
+
+            return null;
+        }
+
         internal void Reset()
         {
             this.state = 0;
+            this.Equal.Clear();
+            this.provenAtUse?.Clear();
             this.pendingFailure = null;
             this.failedClauses?.Clear();
             this.scope = null;
