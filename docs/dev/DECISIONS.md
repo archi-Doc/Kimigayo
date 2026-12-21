@@ -37499,7 +37499,7 @@ edges; the call-region reading (FixedAtCall) stays.
     at 4, chain over its bound); (v2) only the left kept filings (a second copy of the keep predicate); (v1) the cut after the headers
     (the selector's supply still writes after it: C1's twin, 900 stale reads in SettlePremiseFailures).
   - **Cost.** Allocated x0.985, retained x0.988, identity tables lent 10,629 vs 10,927 in total over 94 rows
-    (`artifacts/units/g2588/c2/compare-1.txt`); the re-lending per row is a PLAN open issue.
+    (`artifacts/units/g2588/c2/compare-1.txt`); the re-lending per row is PLAN G2860.
   - **A pushed commit message.** c2's message says the counter found "no write to a scope holding filings between the cut and
     SettlePremiseFailures": that describes the counter's v1 window. Under the landed cut no step runs between them; this entry's text is the
     one to keep (review N7).
