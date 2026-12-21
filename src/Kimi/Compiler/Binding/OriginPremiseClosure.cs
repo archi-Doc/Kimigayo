@@ -331,6 +331,7 @@ internal sealed class OriginPremiseClosure
             }
         }
 
+        this.Regions?.AddRegionPairs(this, origin, node); // R-7 at interning (RS-7f c2, design r6 §3)
         return node;
     }
 
@@ -352,11 +353,13 @@ internal sealed class OriginPremiseClosure
     /// <paramref name="stamp"/>, shorter than the graph where the reader interned nodes after it. Output: whether the node was reached, is
     /// top by I2, or is a meet each of whose operands outlives the target (I4, "`(a and b) outlives c` exactly when `a outlives c` and
     /// `b outlives c`").</para>
-    /// <para>Invariants: these two are the only rules that reach a node without an edge, and a node interned after the closure has no edge
-    /// (every premise is entered before the first closure), so its answer does not depend on when it was interned or asked. They suffice
-    /// because such a node composes Origins that the inputs' Types state, interned with their edges and top seeds before that closure: an
-    /// anchor (I3) and a local region (R5) arrive early, so a late node is a meet of early nodes or I2's. For a node the closure saw,
-    /// the answer is the closure's own, since no reader of marks excludes Top or MeetCompletion.</para>
+    /// <para>Invariants: these two are the only rules that reach a node without an edge. A node interned after the closure has no premise
+    /// edge (every premise is entered before the first closure), but a late paired `let` region gets R-7's pairs at its interning
+    /// (Binding.AddRegionPairs, RS-7f c2): the marks do not hold it, so a reader answers "not reached" for it unless these two rules reach
+    /// it, which gives fewer facts only, never a wrong one. They suffice for any other late node, which composes Origins that the inputs'
+    /// Types state, interned with their edges and top seeds before that closure: an anchor (I3) and a local region (R5) arrive early, so
+    /// such a node is a meet of early nodes or I2's. For a node the closure saw, the answer is the closure's own, since no reader of marks
+    /// excludes Top or MeetCompletion.</para>
     /// <para>Prohibitions: it never writes <paramref name="marks"/> or the closure's own reached set, never closes and never adds a
     /// node.</para>
     /// </summary>

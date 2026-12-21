@@ -880,6 +880,28 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 15.3.6, 15.6.5 (RS-7f c2, B's N1): whether R-3 records both directions between the published row `row`'s region and its value in
+    // the case `k`: one entry stands there (In) and EntryRelations relates it both ways from a Condition below k. R-7 writes no pair there
+    // in the region's own body (AddRegionPairs).
+    private static bool StatedByRow(ReadOnlySpan<RegionEntry> row, BorrowPattern k)
+    {
+        RegionEntry? one = null;
+        foreach (var entry in row)
+        {
+            if (entry.In(k))
+            {
+                if (one is not null)
+                {
+                    return false;
+                }
+
+                one = entry;
+            }
+        }
+
+        return one is { } stands && EntryRelations(row, stands) is ({ } longer, { } shorter) && longer.PresentIn(k) && shorter.PresentIn(k);
+    }
+
     // SPEC 15.3.6, 15.6.5 (RS-7f c2, R-3; M's ruling 14.2 (c)): the Conditions from which `entry`, of the published row `row`, and the row's
     // region are related in every case above, as up-sets: `entry outlives region` (Longer) and `region outlives entry` (Shorter, where the
     // reader also finds the entry the region's value there); null: from no case. An entry standing from its Condition up (Absent None) is the
@@ -944,8 +966,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4, 8.15.2: whether `region`, a row, publishes a value that differs by Semantics case: entries, none of which stands in
     // every case (LocalRegion.Value null). Its own body reads it at each case (ReadByCase, ReadValueIn, EntryIn, OrderedByBody, the
-    // publication's valuesByCase); a nested body does not yet, so the view's row 6 marks it EnclosingUnread (LocalRegion.OneValueInEveryCase
-    // is false for it; A5's nested-body limit; RS-7f c1b-2's option (A), until RS-7f c2's per-case reading, PLAN G2760).
+    // publication's valuesByCase); a nested body reads it per case by R-7's pairs at its interning (AddRegionPairs; RS-7f c2, PLAN G2760).
     private static bool CasedValue([NotNullWhen(true)] LocalRegion? region) => region is { Published.IsEmpty: false, Value: null };
 
     // SPEC 15.4.4: whether `region`, a row, is a region of `body` that publishes its value, which ValueIn reads in its place. The one test of
@@ -5494,13 +5515,11 @@ public sealed partial class Binding
         private RegionEntry published; // Published's one entry; an Origin of null: none, or several (entries)
         private List<RegionEntry>? entries; // Published's entries where there are several, reused
 
-        // SPEC 15.6.5 (PLAN G2514, rule D; DECISIONS R7-M500): whether the one entry is the region's value in every Semantics case, so that a
-        // body nested in the region's own reads the region as it (EqualRaw), and the view's row 6 marks a region with a published value that
-        // is not EnclosingUnread (Binding.OriginRows.Atoms; the Middle's ruling p-4074): an Anchor, or any value where no pair binder is in
-        // scope of the region's declaration. With one in scope the entry can hold in the case with every binder a borrow alone (a pair slot's
-        // fit recorded with no Condition, PLAN G2741), though every reader reads it at every case until P2. Written with the entry (Publish);
-        // removed by RS-7f c2 (a nested body reads the entry of each case, PLAN G2760), with PLAN G2741 closed.
-        [Transitional("RS-7f c2", Reason = "The one entry stands for every case; EqualRaw and row 6 read the entry of each case once RS-7f c2 reads it in a nested body (PLAN G2760).")]
+        // SPEC 15.6.5, 8.15.2 (R-6 (d)'s one member, RS-7f c2; PLAN G2514's rule D, B3): whether the one entry, at None with no Absent, is the
+        // region's value in every Semantics case, read in turn: an Anchor, or a value MovingCases finds no pair binder can move (each atom a
+        // fixed Origin other than a pair's outer one, or a region with one value in every case). A body nested in the region's own shares its
+        // value's node (EqualRaw, R-7's every-case instance); any other row gets R-7's pairs per case (AddRegionPairs). Written with the
+        // entries (Publish).
         internal bool OneValueInEveryCase { get; private set; }
 
         internal List<RegionBound> Parents { get; } = new();

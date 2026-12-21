@@ -26,6 +26,10 @@ public sealed partial class Binding
     // PremisesProveStatic's published fact per signature (SourceRef.Written) and BindDeclarations run: the signature's entry with
     // `static` marks it formed, each other entry is a declaration Origin its premises prove `static`.
     private readonly HashSet<(SourceRef Signature, BoundOrigin Origin)> staticPremises = new();
+
+    // AddRegionPairs' per-case values of a region being interned (R-7), one range per interning, read by index and removed, as internings nest; reused.
+    private readonly List<BoundOrigin> regionPairValues = new();
+
     private int originPremiseDepth;
 
     // The retained premise storage between requests (PLAN G74 U5): the environments, a premise session's included, their largest node
@@ -55,26 +59,104 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5 ("the equality of two enclosing regions that are fixed Origins equal to the same candidate there"; "each region that
-    // candidate reaches ... is read in turn"; PLAN G2514, rule D): the value, completed, that `origin`, a region of a body enclosing `body`, was
-    // fixed to be (a raw Borrow's region "remains that region"; a `var` one by FixRawRegions), where its one entry is that value in every
-    // Semantics case (LocalRegion.OneValueInEveryCase, until RS-7f), read in turn to its end: the first value that is no such region (none of
-    // `body`'s own, an Origin of another kind, or one with no value or a value per case); `origin` where it is none. So a region reached at a
-    // step reads as it does when named directly, and one Origin is one node of the premise graph (OriginPremiseClosure.Node, TryNode). In its
-    // own body every reader reads the value in the region's place, as a judging reader reads it: ResolveReceiver over CompletedOrigin
-    // (DECISIONS R4-M133), so a Borrow of an environment binding is ρ there (15.8.2). A value names only regions declared (or formed by its
-    // call) before it, in its body or an enclosing one, and those of its own body are read through at publication (ValueEntries), so each
-    // step leaves a body outward and none returns to a region it left; a chain longer than the values published (regionValues) is a cycle, a
-    // broken contract.
+    // candidate reaches ... is read in turn"): the Origin whose node `origin`, a region of a body enclosing `body`, shares in a premise graph
+    // of `body`, the one identity callback of OriginPremiseClosure (Node and TryNode, B's N3), by two arms in order: a raw Borrow's region
+    // "remains that region" (a `var` one by FixRawRegions; dev's raw arm, which owns a row whose one value is an Anchor); else R-7's every-case
+    // instance (RS-7f c2, design r6 §1, §4; PLAN G2514's rule D): a `let` region whose one entry is its value in every Semantics case
+    // (LocalRegion.OneValueInEveryCase, R-6 (d)) is that value, completed, its pair in every case held as one node. Each value is read in turn
+    // to its end (PLAN G2514 D): the first that is no such region (none of `body`'s own, an Origin of another kind, or one with no value or a
+    // value per case), so a region reached at a step reads as it does when named directly, and one Origin is one node. Else `origin`, whose
+    // per-case pairs AddRegionPairs writes. In its own body every reader reads the value in the region's place, as a judging reader reads it:
+    // ResolveReceiver over CompletedOrigin (DECISIONS R4-M133), so a Borrow of an environment binding is ρ there (15.8.2). A value names only
+    // regions declared (or formed by its call) before it, in its body or an enclosing one, and those of its own body are read through at
+    // publication (ValueEntries), so each step leaves a body outward and none returns to a region it left; a chain longer than the values
+    // published (regionValues) is a cycle, a broken contract.
     internal BoundOrigin EqualRaw(BoundOrigin origin, ExecutableBody body)
     {
         for (var steps = 0; this.regionValues != 0 && origin.Kind == OriginKind.Inference && body.IsBody && !RegionIn(origin, body) &&
-            this.Region(origin) is { OneValueInEveryCase: true, Published: [{ Origin: var value, Condition.IsNone: true }] }; steps++)
+            this.Region(origin) is { Published: [{ Origin: var value, Condition.IsNone: true, Absent.IsNone: true }] } row &&
+            (value.Kind == OriginKind.Anchor || row.OneValueInEveryCase); steps++)
         {
-            origin = steps < this.regionValues ? this.ResolveReceiver(this.CompletedOrigin(value))
-                : throw new InvalidOperationException("A region's published value reads back to a region it was read from (InternalInvariant; PLAN G2514).");
+            origin = steps >= this.regionValues
+                ? throw new InvalidOperationException("A region's published value reads back to a region it was read from (InternalInvariant; PLAN G2514).")
+                : value.Kind == OriginKind.Anchor ? value : this.ResolveReceiver(this.CompletedOrigin(value));
         }
 
         return origin;
+    }
+
+    // SPEC 15.6.5 (RS-7f c2, R-7): whether `origin` is a `let` local's region with a published row, whose per-case pairs a premise graph
+    // writes at its interning (AddRegionPairs); the oracle interns such an enclosing region the graph does not name yet (Outlives).
+    internal bool PairedRegion(BoundOrigin origin)
+        => this.regionValues != 0 && origin.Kind == OriginKind.Inference && IsLocalRegion(origin) && !VarRegion(origin) && this.Region(origin) is { Published.IsEmpty: false };
+
+    // SPEC 15.6.5, 15.3.6 (RS-7f c2, R-7; design r6 §1, §2; B's N1; M's A1 ruling): the per-case equality of a `let` region `origin` that
+    // `closure` interned as `node`, at its interning, so that a pair is never late. Its value M_k (RegionPairValue) is read in each case k of
+    // its binders (Table.Binders, the one owner of the bits its per-case value depends on, in turn; BindersCover checks M_k against it), and
+    // equal M_k share one stamp: E is the bits of those binders on which M_k differs, and for each case k of E, M_k is written both ways under
+    // CaseSet(k, E) (Declaration, the relation of an enclosing declaration's established contract). A cover larger than the dependence costs
+    // reads, never facts. None where M_k is the region itself (no candidate in k: a fixed Origin with no premise from it). In the region's own
+    // body, none where R-3 records both directions at k (StatedByRow: the body's chains read those bounds and R5 turns them into the
+    // request's edges). A region with one value in every case shares its value's node instead (EqualRaw), so it never reaches here in a
+    // nested body. Each pair touches the new node alone; the values' range of regionPairValues is its own, as nested internings append after it.
+    internal void AddRegionPairs(OriginPremiseClosure closure, BoundOrigin origin, int node)
+    {
+        if (!closure.Body.IsBody || !this.PairedRegion(origin) || this.Region(origin) is not { } row)
+        {
+            return;
+        }
+
+        var (values, start, binders, k) = (this.regionPairValues, this.regionPairValues.Count, this.Table.Binders(origin), BorrowPattern.None);
+        do
+        {
+            values.Add(this.RegionPairValue(origin, row, k));
+        }
+        while (!(k = k.Next(binders)).IsNone);
+
+        var (every, bit, at) = (BorrowPattern.None, binders, 0);
+        for (; !bit.IsNone; bit = bit.Less(bit.Lowest), at++)
+        {
+            for (var i = 0; i < values.Count - start; i++)
+            {
+                if ((i & (1 << at)) == 0 && !ReferenceEquals(values[start + i], values[start + (i | (1 << at))]))
+                {
+                    every |= bit.Lowest;
+                    break;
+                }
+            }
+        }
+
+        var own = RegionIn(origin, closure.Body);
+        do
+        {
+            var value = values[start + CaseIndex(k, binders)];
+            if (!ReferenceEquals(value, origin) && !(own && StatedByRow(row.Published, k)))
+            {
+                var (other, cases) = (closure.Node(value, out _), CaseSet(k, every));
+                AddPremiseEdge(closure, node, other, OriginPremiseRule.Declaration, cases);
+                AddPremiseEdge(closure, other, node, OriginPremiseRule.Declaration, cases);
+            }
+        }
+        while (!(k = k.Next(every)).IsNone);
+
+        values.RemoveRange(start, values.Count - start);
+    }
+
+    // SPEC 15.6.5, 15.3.6 (R-7's one read, design r6 §1): the value of `origin`, a paired region with the published row `row`, in the case
+    // with the borrows `k`: rule B's read (RegionValueIn) through its own body, completed and its receivers resolved, as an interning reads it.
+    internal BoundOrigin RegionPairValue(BoundOrigin origin, LocalRegion row, BorrowPattern k)
+        => this.ResolveReceiver(this.CompletedOrigin(this.RegionValueIn(origin, row.Body, k)));
+
+    // k's place in the enumeration of `mask`'s subsets (BorrowPattern.Next's order): its bits of `mask`, packed.
+    private static int CaseIndex(BorrowPattern k, BorrowPattern mask)
+    {
+        var (index, at) = (0, 0);
+        for (var bit = mask; !bit.IsNone; bit = bit.Less(bit.Lowest), at++)
+        {
+            index |= bit.Lowest.PresentIn(k) ? 1 << at : 0;
+        }
+
+        return index;
     }
 
     // The one writer of the premise graph's edges, by node of `closure`: `longer` outlives `shorter` under `rule` in the Semantics cases `cases`
@@ -82,7 +164,7 @@ public sealed partial class Binding
     // region bound's is its entry's, LocalRegionBound), but retention's edges (Binding.Retention.cs: its carrier and
     // erased-callable relations, one case-free family until PLAN G1801's fix, and AddRegionMeet's, each pattern of the view in one graph
     // until its removal condition), whose 0 is no contract claim (R7-M185 Open). The catalog's premises (AddPremise, AddStoredPremises, and AddOwnerCase, whose cases are CaseSet(None, j),
-    // those where its binder j is no borrow) and retention's relations all write through it.
+    // those where its binder j is no borrow), R-7's pairs at a paired region's interning (AddRegionPairs) and retention's relations all write through it.
     private static void AddPremiseEdge(OriginPremiseClosure closure, int longer, int shorter, OriginPremiseRule rule, (BorrowPattern Fixed, BorrowPattern Free) cases)
         => closure.AddEdge(longer, shorter, rule, cases);
 

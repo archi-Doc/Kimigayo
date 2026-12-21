@@ -253,6 +253,15 @@ public sealed partial class Binding
                 return holds;
             }
 
+            if (!named && binding.PairedRegion(source))
+            {
+                // An enclosing `let` region the graph does not name yet enters it with R-7's pairs (AddRegionPairs at its interning; RS-7f c2,
+                // design r6 §3: "a node no premise names" holds only for a region without a published row), and the Close starts again.
+                closure.Node(source, out _);
+                this.Close(this.target, this.condition, this.fixedBinders);
+                return this.Outlives(source, k, inTurn);
+            }
+
             if (!named && source.Projection is not null)
             {
                 // A projection's atom the graph does not name yet enters it with its edges (RelateAtoms), and the Close starts again.
