@@ -720,6 +720,7 @@ public sealed partial class Binding
 
                 if (DirectBorrowSlot(type, out var cases) is { } input)
                 {
+                    input = cases == SlotPresence.Some ? this.ConditionalInputOrigin(context.Owner, i, type, input) : input;
                     meet = meet is null ? input : this.Meet(meet, input);
                     guaranteedBorrow |= cases == SlotPresence.Every || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition));
                 }
@@ -833,6 +834,29 @@ public sealed partial class Binding
             return ConstraintProof.Proven;
         }
     }
+
+    // SPEC 15.4.3 rule 1 ("Conditional direct-borrow inputs are evaluated in every admitted Semantics case"), 8.1.2 (PLAN G2276, G1957
+    // design-r2 §1 "E"): the operand that a conditional direct-borrow input gives a result's default, published with its borrow cases: the
+    // input's own atom with its BorrowCondition, the layer's binder. An omitted outer Origin is that atom already (TypeOrigins); a pair
+    // original's `o` reads its Type argument's slot (PairOuterImage). A written one, `s2/i32 during q`, gives the input's atom, not q,
+    // which exists in every case (15.3.4): a written `during (q and b)` keeps q. Its premises (AddOwnerCase) make the atom q in the
+    // binder's borrow cases and `static` elsewhere; its call reads it so (RecordConditionalInputs). A Function Type keeps its binder for
+    // it (TyCtxt.Intern).
+    private BoundOrigin ConditionalInputOrigin(Koto owner, int input, BoundType type, BoundOrigin outer)
+    {
+        var own = this.InputOwnAtom(owner, input, outer);
+        if (!ReferenceEquals(own, outer))
+        {
+            own.BorrowCondition = type.Symbol;
+        }
+
+        return own;
+    }
+
+    // The atom of conditional direct-borrow input `input` whose outer Origin is `outer`: an unnamed one (the pair original's `o`, an
+    // omitted Origin's input atom) is its own; a written one's is the input's atom, which only a result's default names.
+    private BoundOrigin InputOwnAtom(Koto owner, int input, BoundOrigin outer)
+        => outer is { Kind: OriginKind.Parameter, Slot: < 0 } || outer.BorrowCondition is not null ? outer : this.OriginAtom(owner, OriginKind.Input, input);
 
     // SPEC 15.4.3 rule 3, 15.4.4, 8.3.3 (R7-O2 O2-F): an input's Owned for a result slot's default. A proof that is not Proven and whose
     // reading met ValueIn's deferral fact (a local region of a body being bound, or a deferred slot's atom not yet completed) while a body

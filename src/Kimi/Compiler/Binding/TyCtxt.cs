@@ -267,9 +267,10 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // Origin (BoundType.RawOrigin; Pointer and Rebuild write it), any other layer's Origin (DECISIONS BU-24).
     internal BoundType Intern(BoundTypeKind kind, BindingSymbol? symbol, SemanticsKind semantics, ReadOnlySpan<BoundType> components, long length = 0, BoundOrigin? origin = null, ReadOnlySpan<BoundOrigin> originArguments = default, BoundLength? lengthExpression = null, Subst? instanceContext = null, ReadOnlySpan<BoundLength?> lengthArguments = default, Koto? binder = null, Koto? rest = null)
     {
-        // SPEC 8.10: a Function Type keeps its per-call binder only while it quantifies one of its direct inputs, so equal Types
+        // SPEC 8.10: a Function Type keeps its per-call binder only while it quantifies one of its direct inputs, or its result names
+        // one's atom (a conditional direct-borrow input's elided operand, Binding.ConditionalInputOrigin; SPEC 15.4.3), so equal Types
         // intern to one instance whichever path formed them.
-        if (binder is not null && !(kind == BoundTypeKind.Function && components.Length == 2 && QuantifiesInput(components[0], binder)))
+        if (binder is not null && !(kind == BoundTypeKind.Function && components.Length == 2 && (QuantifiesInput(components[0], binder) || NamesInput(components[1], binder))))
         {
             binder = null;
         }
@@ -411,6 +412,57 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             }
 
             return false;
+        }
+
+        // Whether `type` names an input atom of `binder` (Intern's binder rule): its own Origins and Origin arguments, a meet's operands, and its
+        // components, a nested Function Type included.
+        static bool NamesInput(BoundType type, Koto binder)
+        {
+            if (Names(type.Origin, binder))
+            {
+                return true;
+            }
+
+            for (var i = 0; i < type.OriginArguments.Count; i++)
+            {
+                if (Names(type.OriginArguments[i], binder))
+                {
+                    return true;
+                }
+            }
+
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                if (NamesInput(type.Components[i], binder))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+
+            static bool Names(BoundOrigin? origin, Koto binder)
+            {
+                if (origin is null)
+                {
+                    return false;
+                }
+
+                if (origin.Kind == OriginKind.Input && ReferenceEquals(origin.Binder, binder))
+                {
+                    return true;
+                }
+
+                for (var i = 0; i < origin.Operands.Count; i++)
+                {
+                    if (Names(origin.Operands[i], binder))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
         }
     }
 

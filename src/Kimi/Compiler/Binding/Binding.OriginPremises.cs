@@ -849,7 +849,7 @@ public sealed partial class Binding
                     if (this.BoundInputType(signature, i) is { } input)
                     {
                         this.AddTypePremises(environment, input, OriginPremiseRule.Input);
-                        this.AddOwnerCase(environment, input);
+                        this.AddOwnerCase(environment, signature, i, input);
                     }
                 }
 
@@ -1181,15 +1181,30 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.3, 8.1.1: an input's unnamed pair Origin, the pair's own `o` or an application's input atom (BorrowCondition), is `static` in
-    // each case where its binder is no borrow, as its call reads it (PairOuterImage, CallType): an edge that fixes the binder so, which a
-    // closure follows only where its every case does (OriginPremiseClosure.Entails' parts, A5's classes, AtStatic); none where the binder
-    // admits borrows alone.
-    private void AddOwnerCase(OriginPremiseEnvironment environment, BoundType input)
+    // each case where its binder is no borrow, as its call reads it (PairOuterImage, CallType, RecordConditionalInputs): an edge that fixes
+    // the binder so, which a closure follows only where its every case does (OriginPremiseClosure.Entails' parts, A5's classes, AtStatic);
+    // none where the binder admits borrows alone. A written outer Origin exists in every case (15.3.4); the input's atom that a result's
+    // default names for it (ConditionalInputOrigin) is that Origin in the binder's borrow cases and `static` in the others.
+    private void AddOwnerCase(OriginPremiseEnvironment environment, Koto signature, int index, BoundType input)
     {
-        if (this.StoredSlot(input, ref environment.At, out var slot, environment.Comparison) is { } outer && RequiredCondition(slot) is { IsNone: false } binder &&
-            (outer is { Kind: OriginKind.Parameter, Slot: < 0 } || outer.BorrowCondition is not null))
+        if (this.StoredSlot(input, ref environment.At, out var slot, environment.Comparison) is not { } outer || RequiredCondition(slot) is not { IsNone: false } binder)
         {
-            AddPremiseEdge(environment, this.PremiseNode(environment, outer), environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.OwnerCase, CaseSet(BorrowPattern.None, binder));
+            return;
+        }
+
+        var own = this.InputOwnAtom(signature, index, outer);
+        if (own.BorrowCondition is null && !ReferenceEquals(own, outer))
+        {
+            return;
+        }
+
+        var node = this.PremiseNode(environment, own);
+        AddPremiseEdge(environment, node, environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.OwnerCase, CaseSet(BorrowPattern.None, binder));
+        if (!ReferenceEquals(own, outer))
+        {
+            var written = this.PremiseNode(environment, outer);
+            AddPremiseEdge(environment, node, written, OriginPremiseRule.Input, CaseSet(binder, BorrowPattern.None));
+            AddPremiseEdge(environment, written, node, OriginPremiseRule.Input, CaseSet(binder, BorrowPattern.None));
         }
     }
 
