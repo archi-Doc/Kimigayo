@@ -289,6 +289,27 @@ internal static class MirUses
             ? body.Cases[terminator.Start + index].Target : terminator.Target;
     }
 
+    /// <summary>Gets the number of a terminator's inputs, the operands a Call takes as an invocation takes its receiver and arguments
+    /// (SPEC 15.6.7; <see cref="Input"/> gives each): an invocation's Value callee operand, then its arguments; a construction's
+    /// insertion's (<see cref="MirTerminator.Places"/>) one, its first operand, the construction's exclusive borrow, as the temps it
+    /// transfers are values (no reservation passes through aggregate storage; a malformed one without operands has none, which the
+    /// validator's Placed reports); none for a terminator but a Call.</summary>
+    /// <param name="terminator">The terminator.</param>
+    /// <returns>The number of its inputs.</returns>
+    internal static int Inputs(in MirTerminator terminator) => terminator.Kind != MirTerminatorKind.Call ? 0
+        : terminator.Places ? Math.Min(terminator.Count, 1) : terminator.Count + (terminator.Callee.Kind == MirCalleeKind.Value ? 1 : 0);
+
+    /// <summary>Gets an input of a Call: a Value callee's operand first, then its operands in order.</summary>
+    /// <param name="body">The body.</param>
+    /// <param name="call">The Call.</param>
+    /// <param name="index">The input's index, below <see cref="Inputs"/>.</param>
+    /// <returns>The operand.</returns>
+    internal static MirOperand Input(MirBody body, in MirTerminator call, int index)
+    {
+        var argument = call.Callee.Kind == MirCalleeKind.Value ? index - 1 : index;
+        return argument < 0 ? call.Operand : body.Operands[call.Start + argument];
+    }
+
     private static void Walk<TVisitor>(MirBody body, MirCases? view, MirLocation location, ref TVisitor visitor)
         where TVisitor : struct, IMirUses
     {

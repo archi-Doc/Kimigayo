@@ -3,10 +3,10 @@
 namespace Kimi.Compiler.Mir;
 
 // A Call's input temps (G136, DECISIONS R5-M72): A5 reads the Place a Ref lends into a local flow-insensitively (MirBorrows.LentInto) where a
-// Call takes the local as an input, at an in-place target and its destroying reservations, so the builder writes once an input that
-// reserves (MirCases.Reserves, the predicate MirBuilder.Operand decides by: an exclusive reference or a pair layer): each body of an if, a
-// match and a do gives its value through a temp of its own (MirBuilder.Result; a try writes its destination once, from a moved local,
-// MirBuilder.Try), as an exit gives its secured temp. An Opaque site's uses are derived and left out.
+// Call takes the local as an input (MirUses.Inputs), at an in-place target and its destroying reservations, so the builder writes once an
+// input that reserves (MirCases.Reserves, the predicate MirBuilder.Operand decides by: an exclusive reference or a pair layer): each body of
+// an if, a match and a do gives its value through a temp of its own (MirBuilder.Result; a try writes its destination once, from a moved
+// local, MirBuilder.Try), as an exit gives its secured temp. An Opaque site's uses are derived and left out.
 internal sealed partial class MirValidator
 {
     private const byte Written = 4; // A local's writes for G136, beside G131's: a whole write MirUses reports, a second one, a Ref's or an
@@ -35,12 +35,12 @@ internal sealed partial class MirValidator
             }
         }
 
-        // The locals a Call takes as a whole as its inputs: its arguments and a Value callee's operand; its operands are in range.
+        // The locals a Call takes as a whole as its inputs (MirUses.Inputs); its operands are in range.
         private readonly void Inputs(in MirTerminator call)
         {
-            for (var i = call.Callee.Kind == MirCalleeKind.Value ? -1 : 0; i < call.Count; i++)
+            for (var i = 0; i < MirUses.Inputs(call); i++)
             {
-                var operand = i < 0 ? call.Operand : body.Operands[call.Start + i];
+                var operand = MirUses.Input(body, call, i);
                 if (operand is { Kind: MirOperandKind.Copy or MirOperandKind.Move, Place: { Projection: 0, Root: >= 0 } input } &&
                     input.Root < body.Locals.Length)
                 {
