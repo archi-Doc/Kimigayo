@@ -1867,9 +1867,10 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 15.3.6, 8.15.2 (G2842): a variable opened through a conditional case limit whose longer end is another variable of the solve
-        // (any producer's: TakeCallBounds' upper sides, a result premise's) stays opened only where that variable is opened too or solved
-        // fixed (SolvedFixed). The loops above start optimistic, FixedLimit taking a callee Origin as fixed by its Kind; this keeps the
+        // SPEC 15.3.6, 8.15.2 (G2842): a variable opened through a declared relation's case limit (TakeCallBounds' upper side, its Clause a written one) whose
+        // longer end is another variable of the solve stays opened only where that variable is opened too or solved fixed (SolvedFixed). A
+        // result premise's limit (IsResultPremise) opens whatever that variable's value (DECISIONS R7-M358: a region folded into the owner case accepts
+        // rp-free-i, k2-or-resfin-call-i). The loops above start optimistic, FixedLimit taking a callee Origin as fixed by its Kind; this keeps the
         // greatest set closed under the rule, so a cycle of such limits opens together (lasso-pos) and a limit naming a variable that cannot
         // open (own-low-v's a0, whose every-case bound is a `let` region) keeps the fold.
         for (var pruned = inference.CaseLimited.Count > 0; pruned;)
@@ -1879,7 +1880,7 @@ public sealed partial class Binding
             {
                 foreach (var bound in inference.Bounds)
                 {
-                    if (bound is { Condition.IsNone: false, ShorterVariable: true, LongerVariable: true } &&
+                    if (bound is { Condition.IsNone: false, ShorterVariable: true, LongerVariable: true, Clause: not null } && !inference.IsResultPremise(bound) &&
                         ReferenceEquals(OriginInference.UpperBounded(bound), inference.CaseLimited[c]) && inference.IsVariable(bound.Longer) && !inference.CaseLimited.Contains(bound.Longer) &&
                         !SolvedFixed(bound.Longer))
                     {
