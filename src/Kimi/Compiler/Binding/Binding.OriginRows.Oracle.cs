@@ -537,7 +537,7 @@ public sealed partial class Binding
         private void ValueEdge(int node, BoundOrigin end, bool outlives, (BorrowPattern Fixed, BorrowPattern Free) cases)
         {
             var other = this.environment!.Closure.Node(end, out _);
-            AddPremiseEdge(this.environment, outlives ? node : other, outlives ? other : node, OriginPremiseRule.Value, cases);
+            AddPremiseEdge(this.environment.Closure, outlives ? node : other, outlives ? other : node, OriginPremiseRule.Value, cases);
         }
 
         // Each node from `from` on that is a region the body carries in some case (CarriedIn) or a region fixed at its call (FixedAtCall) is
