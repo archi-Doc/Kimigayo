@@ -135,8 +135,17 @@ public sealed partial class Binding
             init => this.declaring = value?.Symbol is null ? null : value;
         }
 
+        // SPEC 8.1.1, 10.8 (PLAN G2793): a candidate trial's selector evidence per frame slot (SlotFrame.Selectors), a pair binder a source
+        // fixed while its slot is unbound; empty in every other substitution. Read by SubstituteConstraint alone (Selector).
+        internal ReadOnlySpan<BoundType?> Selectors { get; init; }
+
         // Whether the slot owner's column binds the slot.
         internal bool OwnsSlot(int slot) => (uint)slot < (uint)this.Types.Length;
+
+        // The selector evidence of the pair whose original is `pair`, or null where its slot has none (Selectors).
+        internal BoundType? Selector(BoundType pair)
+            => pair is { Kind: BoundTypeKind.Parameter, Symbol: { } symbol } && FrameSlot(this.SlotOwner, symbol) is >= 0 and var slot &&
+                slot < this.Selectors.Length ? this.Selectors[slot] : null;
 
         // The slot owner's column index of a slot and the binder owning that column: its own (ContainerSlot; the slot owner), else, only
         // where it owns none, its chain's (ChainSlot; the slot's declaration).

@@ -47,6 +47,16 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
         }
     }
 
+    // O-639 (e) U6 c2 (SPEC 6.4.3, 8.2.3, 8.3.1, 8.3.2 Exact assumption; u6p-cond, labelled from SPEC first,
+    // `artifacts\units\o639-e\twins\u6\LABELS.md`): a Block's written condition `U is Iter<Box<i32>.(HasItem).Item>` is `U is Iter<i32>`,
+    // which the original's premise proves in the override's premises.
+    [Fact]
+    public void AContainingConditionsCompletedProjectionFollowsFromTheOriginalContract()
+    {
+        var c = MinimalEmissionTest.Analyze("contract Marker\ncontract HasItem\n    associate Item\ncontract Iter<P>\nstruct Box<A>\n    Self is HasItem\n    associate HasItem.Item is A\n    public init() => ()\nopen struct Base<T>\n    public init() => ()\n    public virtual func read(self: objref/Self) -> i32\n        T is Iter<i32>\n        return 1\nstruct Derived<U> : Base<U>\n    public init() => ()\n    Self is Marker when U is Iter<Box<i32>.(HasItem).Item>\n        override func read(self: objref/Self) -> i32 => 2\npublic func main() => ()");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
     [Fact]
     public void EnclosingDerivedConstraintsCanEstablishTheCondition()
     {
@@ -75,6 +85,10 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
     // so the result check, whose input is the override's own failed premise, adds no record beside it (rule W; R7-E5 c2-decl,
     // HoldsFailedPremise); s4t, where Plain conforms, is valid.
     [Theory]
+    // O-639 (e) U6 c2 (SPEC 6.4.3, 8.2.3, 8.3.2; u6p-inh, labelled from SPEC first, `artifacts\units\o639-e\twins\u6\LABELS.md`): the
+    // original's premise `T.(HasItem).Item is E`, substituted through the base path `Base<Box<Thing>>`, is `Thing is E` as the override's
+    // premises read it, Refuted: one declaration error at the override.
+    [InlineData("u6p-inh", "contract E\ncontract HasItem\n    associate Item\nstruct Box<A>\n    Self is HasItem\n    associate HasItem.Item is A\n    public init() => ()\nstruct Thing\n    public init() => ()\nopen struct Base<T>\n    public init() => ()\n    public virtual func mark(self: objref/Self) -> i32\n        T is HasItem\n        T.(HasItem).Item is E\n        return 5\nstruct Plain : Base<Box<Thing>>\n    public init() => ()\n    override func mark(self: objref/Self) -> i32\n        return 1", "InvalidConstraint_Kd")]
     [InlineData("o370", "open struct Base<T>\n    public virtual func read(self: objref/Self) -> i32\n        T is Copy\n        return 1\nstruct Derived : Base<string>\n    override func read(self: objref/Self) -> i32 => 2", "InvalidConstraint_Kd")]
     [InlineData("s4", First + "struct Plain\nstruct Derived : Base<Plain>\n    override func read(self: objref/Self, value: i32) -> i32 => 1", "InvalidConstraint_Kd")]
     [InlineData("s4t", First + "struct Plain\n    Self is First\n    associate First.Element is i32\nstruct Derived : Base<Plain>\n    override func read(self: objref/Self, value: i32) -> i32 => 1", "")]

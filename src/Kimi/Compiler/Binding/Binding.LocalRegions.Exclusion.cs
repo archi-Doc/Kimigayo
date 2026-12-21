@@ -13,9 +13,10 @@ namespace Kimi.Compiler;
 //   former's use of it over the variable's upper bounds: the meet of two (CandidateMeet: a call's Origins, a construction's slots, an Origin
 //   an initializer omits, a join's covariant Origins, NamesCandidateless) and a region's bounds (LeaveOut: a case variable's whole bounds,
 //   CaseTaking, the one builder of that input, which the candidates (CaseAtoms, CaseStrongest) and the check of what one leaves out (LeavesOut) read;
-//   a call's region read by its sources, ValueSources), and over its lower ones, the regions that stand and the meets of them (EndsIn). And the one
-//   answer to whether a variable has a candidate in a case, by either side (HasCandidateBy), both questions "determined without own relations" (PLAN
-//   G2483; RegionBound.Own), and the upper bounds that its candidate reads by that answer (TakenBounds).
+//   a call's region read by its sources, ValueSources, a source met through a `var` region's row read in turn by that region's candidate,
+//   InTurn), and over its lower ones, the regions that stand and the meets of them (EndsIn). And the one answer to whether a variable has a
+//   candidate in a case, by either side (HasCandidateBy), both questions "determined without own relations" (PLAN G2483; RegionBound.Own), and
+//   the upper bounds that its candidate reads by that answer (TakenBounds).
 // - Inputs: the region graph's recorded rows (Binding.LocalRegions.cs), a call's region's answer (CallRegionComplete, PLAN G2334: its value,
 //   no candidate, none yet), the declaration that forms the bound (FormingPart) and the one that the variable belongs to (DeclarationOf);
 //   for the check, the case variable that a region's read takes at a case (LocalRegions' outlives run: OutlivesCycles, CaseSet, CaseRows).
@@ -950,10 +951,11 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.4: the sources that a call's region's value is the meet of, the one list of them for every value reader (SourcesValue,
-    // CandidateEntries (the column's fill, which ReadEntries reads through the Floor), step five's CaseValue, Owned's OpensOnOwnAnchor):
-    // LocalRegionSources, those that take part (LeaveOut, into the row's own list, Taking); from any other start (an anchor, a `let` region
-    // without a candidate: all that its values may hold, 15.8.2) every source. Must not: be read for what a value may hold. The span is
-    // valid until the next read of the same region, which refills Taking.
+    // CandidateEntries (the column's fill, which ReadEntries reads through the Floor), step five's CaseValue, Owned's OpensOnOwnAnchor, a nested
+    // body's oracle): LocalRegionSources, those that take part, into the row's own list (Taking): one met through a `var` region's row as that
+    // region's candidate reads it (InTurn), first; past them (`tail`) every other as the region's own exclusion reads it (LeaveOut); from any
+    // other start (an anchor, a `let` region without a candidate: all that its values may hold, 15.8.2) every source. Must not: be read for
+    // what a value may hold. The span is valid until the next read of the same region, which refills Taking.
     private ReadOnlySpan<RegionEntry> ValueSources(BoundOrigin region)
     {
         var sources = this.LocalRegionSources(region);
@@ -962,10 +964,98 @@ public sealed partial class Binding
             return sources;
         }
 
-        (row.Taking ??= new()).Clear();
-        row.Taking.AddRange(sources);
+        var (taking, tail) = (row.Taking ??= new(), 0);
+        taking.Clear();
+        foreach (var source in sources)
+        {
+            if (this.InTurn(source.Origin, region) is not { } kept)
+            {
+                taking.Add(source);
+            }
+            else if (kept)
+            {
+                taking.Insert(tail++, source);
+            }
+        }
+
+        if (taking.Count == 0)
+        {
+            return sources; // Nothing is left out where nothing else remains (the contract above).
+        }
+
         this.exclusionMembers.Add(region);
-        return this.LeaveOut(row.Taking, 0, 0, this.RegionBody(region), null) ? CollectionsMarshal.AsSpan(row.Taking) : sources;
+        return this.LeaveOut(taking, 0, tail, this.RegionBody(region), null) || taking.Count < sources.Length ? CollectionsMarshal.AsSpan(taking) : sources;
+    }
+
+    // SPEC 15.3.6 ("a bound that is another variable stays that variable, whose own candidate is read in turn"; that other is "the one in whose
+    // candidate the variable would otherwise be a bound"), 15.6.5 ("each region that value names read in turn under its own rules"; PLAN G2090):
+    // how the value of `region`, a call's region, reads `source`, one of its sources, where the walk met it through the row of a `var` region
+    // (VarRegion: LocalRegionSources follows every taken bound of one, TakenBounds, which takes part in `region`'s candidate, never
+    // Candidateless): as that region's candidate does, never by `region`'s own exclusion. Kept (true) where one such region keeps it: it takes
+    // part there (TakesPart, the region alone its variable; a meet's operand stays), or the region has no candidate without it (CandidateBeside),
+    // so that the value names a region without a candidate, which it stands for; left out (false) where each leaves it out beside a candidate and
+    // no other row records it; else (null) `region`'s own exclusion's: one that no `var` region's row records, or that `region` or another row
+    // records as well. A `var` region whose taken bounds do not hold it (an own bound that its candidate does not take, R7-M507) is a row the walk
+    // did not pass: another row.
+    private bool? InTurn(BoundOrigin source, BoundOrigin region)
+    {
+        var (row, kept, inTurn, other) = (this.Region(source), false, false, false);
+        for (var i = 0; i < row?.BelowCount; i++)
+        {
+            var (bound, condition) = row.Below(i);
+            if (!IsLocalRegion(bound))
+            {
+                continue; // a fixed or finite Origin it is recorded to outlive: a requirement on it, no row the walk reads.
+            }
+
+            if (ReferenceEquals(bound, region) || !RegionVariable(bound) || !VarRegion(bound) || !Taken(bound))
+            {
+                other = true;
+                continue;
+            }
+
+            inTurn = true;
+            kept = kept || i >= row.Targets.Count || this.TakesPart(bound, source) || !this.CandidateBeside(bound, source, condition);
+        }
+
+        for (var i = 0; inTurn && !kept && !other && this.LocalRegionBound(region, i) is { } recorded; i++)
+        {
+            other = HoldsOrigin(recorded.Origin, source);
+        }
+
+        return !inTurn ? null : kept ? true : other ? null : false;
+
+        // Whether `source` is, or is an operand of, a bound that `through`'s candidate takes, as the walk reads it (resolved).
+        bool Taken(BoundOrigin through)
+        {
+            foreach (var bound in this.TakenBounds(through))
+            {
+                if (HoldsOrigin(this.ResolveReceiver(this.CompletedOrigin(bound.Origin)), source))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // Whether `region` has a candidate without `source` where `condition` is: another of the bounds its candidate takes (TakenBounds, R7-M507:
+    // an own one only where the ordinary ones give a candidate), present there, is a fixed or finite Origin that takes part (TakesPart). A region
+    // there is read in turn and may have none (a `var` region with no value), so it gives no answer here: `source` then stays.
+    private bool CandidateBeside(BoundOrigin region, BoundOrigin source, BorrowPattern condition)
+    {
+        foreach (var taken in this.TakenBounds(region))
+        {
+            var bound = this.ResolveReceiver(this.CompletedOrigin(taken.Origin));
+            if (!ReferenceEquals(bound, source) && bound.Kind != OriginKind.Intersection && !IsLocalRegion(bound) &&
+                taken.Condition.PresentIn(condition) && this.TakesPart(region, bound))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // CandidateCases' question: whether `region` has a candidate by its ordinary upper bounds in the case (HasCandidateBy).

@@ -35,9 +35,8 @@ public sealed partial class Binding
             {
                 // SPEC 10.2: a ref layer is a Copy that restarts the dependency at its own Origin; a uniq layer below it
                 // is Reborrowed, so its Origin is met with the dependency reached so far.
-                var origin = reach.Origin;
                 var readOnly = type.Semantics == SemanticsKind.Ref || reach.Access == PatternAccessMode.Shared;
-                var restarted = this.MeetLayer(origin, type.Origin, shared: type.Semantics == SemanticsKind.Ref);
+                var restarted = this.MeetLayer(reach.Origin, type.Origin, shared: type.Semantics == SemanticsKind.Ref);
                 reach = new(readOnly ? PatternAccessMode.Shared : PatternAccessMode.Exclusive, restarted, OwnedPart: false);
                 type = referent;
                 layers++;
@@ -61,13 +60,8 @@ public sealed partial class Binding
             // is the weakest over its admitted cases; its dependency is PairSlot's: the Place reached, which a part of an owned Subject
             // or item reached by no layer has in its Subject Place, or the slot met with the borrows reached so far.
             var slot = this.PairSlot(type, admitted, out var met);
-            var dependency = (slot, reach.Origin) switch
-            {
-                (null, null) when reach.OwnedPart => this.OriginAtom(plan.Syntax, OriginKind.Projection, 0),
-                (null, var reached) => reached,
-                ({ } stored, { } reached) when met => this.Meet(reached, stored),
-                _ => slot,
-            };
+            var dependency = slot is null && reach.Origin is null && reach.OwnedPart
+                ? this.OriginAtom(plan.Syntax, OriginKind.Projection, 0) : this.MeetLayer(reach.Origin, slot, shared: !met);
             var shared = (admitted & SemanticsMask.Ref) != 0 || reach.Access == PatternAccessMode.Shared;
             reach = new(shared ? PatternAccessMode.Shared : PatternAccessMode.Exclusive, dependency, reach.OwnedPart && (admitted & SemanticsMask.Owner) != 0);
             type = target;
