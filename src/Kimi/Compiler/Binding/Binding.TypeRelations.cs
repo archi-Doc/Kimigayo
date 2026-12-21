@@ -245,6 +245,11 @@ public sealed partial class Binding
     private BoundType? SubstituteTypeCore(BoundType type, in CallSubstitution substitution, uint query)
     {
         this.substitutedPartVisits++;
+        if (substitution.Self is { } self && IsContractSelf(type))
+        {
+            return self;
+        }
+
         var slot = substitution.Slot(type.Symbol, out var slotArguments, out _);
         if (type.Kind == BoundTypeKind.SemanticsAdaptation && slot >= 0 && slot < slotArguments.Length && slotArguments[slot] is { } selection)
         {
