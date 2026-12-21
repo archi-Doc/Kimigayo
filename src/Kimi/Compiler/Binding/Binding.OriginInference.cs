@@ -2244,8 +2244,7 @@ public sealed partial class Binding
         // variable whose bounds or premises read a marked one. The held value of a marked variable is read by no check: each check of the
         // selected call or construction that reads one rests on it (rule W, SPEC 23.1.2), its clauses (FormCallClauses) and its inputs'
         // premises (RequireInputPremises). The result's fit at its destination and a construction Type's clause proof read the substituted
-        // value instead (PLAN: a dependent record of a failed equality outside the solve's readers), as does a value call, whose solve
-        // its solution does not carry.
+        // value instead (PLAN: a dependent record of a failed equality outside the solve's readers).
         internal List<BoundOrigin> Marked { get; } = new();
 
         // SPEC 15.3.6 (O-1048 (D′)): the solve's published fact, written by its one writer (TakeCallBounds; cleared at the solve's start):
