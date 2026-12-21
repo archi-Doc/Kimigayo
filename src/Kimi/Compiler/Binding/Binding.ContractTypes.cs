@@ -432,7 +432,7 @@ public sealed partial class Binding
 
                 if (rest is not null)
                 {
-                    this.contractRests.TryAdd((result, q.Scope), new PremiseFailure(rest, null));
+                    this.contractRests.TryAdd((result, q.Scope), this.ConstraintScope(rest).FailedCause(rest));
                 }
 
                 return (result, completion);

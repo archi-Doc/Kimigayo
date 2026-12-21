@@ -338,7 +338,7 @@ public sealed partial class Binding
             this.BeginProof(site);
             if (type.Kind == BoundTypeKind.RestedProjection)
             {
-                this.ScopeReads.Limit ??= new PremiseFailure(type.Rest!, null);
+                this.ScopeReads.Limit ??= this.ConstraintScope(type.Rest!).FailedCause(type.Rest!);
             }
 
             return this.EndProof(this.OperandContexts(type).Invalid ? ConstraintProof.Error

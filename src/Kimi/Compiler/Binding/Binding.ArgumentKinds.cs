@@ -726,6 +726,13 @@ public sealed partial class Binding
             return false;
         }
 
+        if (state == CandidateApplicability.Pending && this.EarlyInferredBody)
+        {
+            this.MarkWaitingHeaders(evaluation.Call);
+            this.Record(evaluation.Call, BindingFailure.Unsupported, []); // The closed gate's located limit, final (EarlyInferredBody).
+            return false;
+        }
+
         // A Pending outcome records no candidate (R7-M62: its record shows none).
         var pending = state == CandidateApplicability.Pending;
         if (!pending)
