@@ -503,6 +503,27 @@ public partial class ClosureResultOriginTest
     public void ALetRegionWithAValueInSomeCasesIsPublishedByItsBoundsInTheOthers(string form, string source, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {Records(source)}");
 
+    // SPEC 8.15.2, 23.1.1 (RS-7f c2): a definition beyond the case bound has its one record and no case of it is analyzed: a `let` region's
+    // declaration (LetEntries) and its published contravariant position (PublishedAbove) read none of its 4,096 or 65,536 cases, which took
+    // minutes. Six binders are within the bound. Programs artifacts/units/rs-7/c2/land/review-1222/r2/many{6-con-v,12-con-i,16-decl-i}.
+    [Theory]
+    [InlineData(6, true)]
+    [InlineData(12, true)]
+    [InlineData(16, false)]
+    public void ALetRegionBeyondTheCaseBoundIsReadInNoCase(int binders, bool published)
+    {
+        var more = Enumerable.Range(0, binders - 1).ToArray();
+        var body = published
+            ? "    let mk = func [wq@move, cy@move, o] ()\n        let b: (Option<C{u}>, (s/T during u.s) -> i32) = (.None, wq@move)\n        let k: ref/i32 during u.s = o\n" +
+                "        let n: (ref/i32 during u.s) -> i32 = cy@move\n        return C.init(n@move)\n    let g = mk@move()\n    let m = g.call(o)\n"
+            : "    let b: (Option<C{u}>, (s/T during u.s) -> i32) = (.None, wq@move)\n";
+        var source = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n" +
+            $"func f<s/T{string.Concat(more.Select(static i => $", s{i}/T{i}"))}>(q: ref/i32, o: ref/i32, hy: C, cy: (ref/i32 during hy.s) -> i32, wq: (s/T during q) -> i32, wit: s/T during q, " +
+            $"prem: Option<s/(ref/i32 during o) during q>, prem2: Option<s/(ref/i32 during q) during hy.s>{string.Concat(more.Select(static i => $", a{i}: s{i}/T{i}"))}) -> i32\n    s is owner or ref\n" +
+            string.Concat(more.Select(static i => $"    s{i} is owner or ref\n")) + "    origin o outlives hy.s\n" + body + "    return 0\npublic func main() => ()\n";
+        Assert.Equal(binders > 6 ? ["OwnershipCaseLimit_Kd"] : [], ContextualCaptureTest.PublishedRecords(source).Select(static x => x.Code.ToString()));
+    }
+
     // SPEC 15.3.6, 15.6.5, 15.8.2 (PLAN G1961): a Closure's published position reads the end of z.s's lower reading that its relation names,
     // in a body with no pair binder, whose one case can have two ends. z.s is hz.s, and a bound outside its comparison requires it to
     // outlive t. At a contravariant position an argument outlives z.s, so the position publishes an Origin that outlives what z.s must

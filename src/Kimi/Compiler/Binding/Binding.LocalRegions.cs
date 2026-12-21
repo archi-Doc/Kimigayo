@@ -793,6 +793,11 @@ public sealed partial class Binding
         bool PublishedAbove(BoundOrigin part, BorrowPattern borrows, BoundOrigin value)
         {
             var above = this.EveryBorrow(part.Binder!).Less(borrows);
+            if (!above.WithinCaseBound)
+            {
+                return true; // the definition failed CheckCaseBound
+            }
+
             for (var more = BorrowPattern.None.Next(above); !more.IsNone; more = more.Next(above))
             {
                 var inCase = borrows | more;
@@ -5257,6 +5262,11 @@ public sealed partial class Binding
     {
         var bits = this.LowerBits(member, variable, body, this.CaseSet(member, variable, body, BorrowPattern.None));
         bits |= this.PremiseBits(member, variable, bits);
+        if (!bits.WithinCaseBound)
+        {
+            return; // the definition failed CheckCaseBound
+        }
+
         var (start, mask, more, one) = (into.Count, this.EveryBorrow(member.Binder!), true, true);
         while (more)
         {
