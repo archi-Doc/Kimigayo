@@ -14,9 +14,10 @@
 // OperandTerminal: a comparison operand's node and Type to the Type it compares, a read of Binding's decision in that node's scope
 // (Binding.OperandTerminal: the scope's premises by CallableContractType, then each qualifying pair layer, then the ref and uniq layers),
 // the one Binding view the MIR builder's Witnessed asks before Comparison; it resolves nothing.
-// The operator table's statements, pure functions of a Type and a Contract that Binding and MIR read: IsComposite (a Tuple or a ref
-// layer composes), OperatorTableRuns (the table runs a Type's comparison under a Contract), OperatorCompares (the comparison rows of the
-// operator table's domain, MirTypes.Operates; DECISIONS R8-M20) and HasBuiltinArithmetic (SPEC 13.3.3's built-in arithmetic
+// The operator table's statements, pure functions of a Type and a Contract that Binding and MIR read: IsComposite (a Tuple or a safe
+// reference layer composes, BoundType.SafeReferent's `ref` and `uniq`: SPEC 13.4.1's forwarding), OperatorTableRuns (the table runs a
+// Type's comparison under a Contract), OperatorCompares (the comparison rows of the operator table's domain, MirTypes.Operates; DECISIONS
+// R8-M20) and HasBuiltinArithmetic (SPEC 13.3.3's built-in arithmetic
 // conformances: the domain's arithmetic rows and ImplTable.Builtin's Target rows; DECISIONS R8-M25). Each is independent of a bound
 // Contract's own Symbol and of user spelling (Binding's token and method pairing is ArithmeticContractSyntax), names no MIR operator
 // (MIR's operator pairing is MirTypes.ArithmeticOperations) and proves no generic Type's conformance (Binding's).
@@ -46,7 +47,7 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<(BindingSymbol Contract, BoundType Self, bool Operators), ComparisonNode> comparisons = new();
 
     internal static bool IsComposite(BoundType? type)
-        => type?.Kind == BoundTypeKind.Tuple || type is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref, Components.Count: 1 };
+        => type?.Kind == BoundTypeKind.Tuple || type?.SafeReferent is not null;
 
     // SPEC 13.4: whether the operator table runs a Type's comparison under a Contract. Whether a library group serves a Type is the witness
     // table's question (Binding.WitnessGroup); conformance asks both.
