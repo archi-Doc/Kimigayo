@@ -1137,6 +1137,27 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 15.3.6, 15.6.5 (M's 12-21 14:17 ruling on RS-7f c2: design-r4's "Rule B at None read as the value in every case" row): the meet of
+    // `origin`'s value in each case of its binders (RegionTable.Binders, in turn), each case read alone by the one per-case reader (At over
+    // CaseSet(k, All)). The region outlives it in every case, so it is `static` exactly where every case's value is; null where a case has
+    // no value. StaticEnd's read; CompleteMeet, whose value is published for every case, takes one only where the cases agree (ReadsOneAbove).
+    private BoundOrigin? EveryCaseMeet(BoundOrigin origin)
+    {
+        var (binders, k, meet) = (this.Table.Binders(origin), BorrowPattern.None, (BoundOrigin?)null);
+        do
+        {
+            if (this.Table.At(origin, CaseSet(k, BorrowPattern.All)) is not { } value)
+            {
+                return null;
+            }
+
+            meet = meet is null ? value : this.Meet(meet, value);
+        }
+        while (!(k = k.Next(binders)).IsNone);
+
+        return meet;
+    }
+
     // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-2): whether `origin`, read through `body`'s published rows as `read` in the case `least` (RegionValueIn),
     // reads that one Origin in every case from `least` up within `free`: at `least | free`, and at each case between them on the bits the rows'
     // entries differ by (EntryConditions), so a middle case of an exact row is asked as well as its top.

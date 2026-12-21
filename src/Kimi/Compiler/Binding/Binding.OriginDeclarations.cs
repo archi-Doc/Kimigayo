@@ -1017,8 +1017,9 @@ public sealed partial class Binding
             StaticEnd(shorter);
         }
 
-        // SPEC 15.2.3, 15.3.6: an end, or each operand of a meet, outlives the value its own body fixed for its region (RegionValueIn),
-        // itself read so, or `static` where the signature's premises prove it equal to `static` (PremisesProveStatic).
+        // SPEC 15.2.3, 15.3.6: an end, or each operand of a meet, outlives the value its own body fixed for its region, read in each case
+        // (EveryCaseMeet: the meet of those values, which it outlives in every case; RS-7f c2, M's 12-21 14:17 ruling), itself read so, or
+        // `static` where the signature's premises prove it equal to `static` (PremisesProveStatic).
         void StaticEnd(BoundOrigin end)
         {
             for (var i = 0; i < end.Operands.Count; i++)
@@ -1026,8 +1027,7 @@ public sealed partial class Binding
                 StaticEnd(end.Operands[i]);
             }
 
-            var read = end.Binder is { } binder && this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.None) is var none && !ReferenceEquals(none, end) &&
-                this.ReadsOneAbove(end, BodyOwner(binder), none, BorrowPattern.None, BorrowPattern.All) ? none : end; // RS-7f c2, R-6 (d): its one value in every case
+            var read = end.Binder is { } binder && !ReferenceEquals(this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.None), end) ? this.EveryCaseMeet(end) ?? end : end;
             if (!ReferenceEquals(read, end))
             {
                 this.staticClauses.Add((end, read, null));
