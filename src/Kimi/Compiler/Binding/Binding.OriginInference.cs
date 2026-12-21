@@ -2168,10 +2168,6 @@ public sealed partial class Binding
         internal const byte LowerSide = 2;
         internal const byte BothSides = UpperSide | LowerSide;
 
-        // Whether `bound` is a premise that the binder's result publishes (Binding.AddResultBounds).
-        internal bool IsResultPremise((BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable, byte Member, Koto? Clause, bool Equality, BorrowPattern Condition, byte Sides) bound)
-            => ReferenceEquals(bound.Clause, this.Binder);
-
         // The end `bound` gives an upper bound, its shorter end, where the entry carries that side; else none.
         internal static BoundOrigin? UpperBounded(in (BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable, byte Member, Koto? Clause, bool Equality, BorrowPattern Condition, byte Sides) bound)
             => (bound.Sides & UpperSide) != 0 ? bound.Shorter : null;
@@ -2513,6 +2509,10 @@ public sealed partial class Binding
 
             return -1;
         }
+
+        // Whether `bound` is a premise that the binder's result publishes (Binding.AddResultBounds).
+        internal bool IsResultPremise((BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable, byte Member, Koto? Clause, bool Equality, BorrowPattern Condition, byte Sides) bound)
+            => ReferenceEquals(bound.Clause, this.Binder);
 
         // Whether `origin` or an operand of its meet is a marked variable (Marked).
         internal bool ReadsMarked(BoundOrigin origin) => Reads(this.Marked, origin);
