@@ -178,7 +178,7 @@ public sealed partial class Binding
             for (var i = 0; i < Math.Max(origin.Operands.Count, 1); i++)
             {
                 var operand = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
-                if (RegionIn(operand, body) && this.Region(operand) is { } region && ((upper && region.Parents.Count != 0) || region.NestedFits is { Count: > 0 } || region.BelowCount != 0))
+                if (RegionIn(operand, body) && this.Region(operand) is { } region && ((upper && region.Parents.Count != 0) || region.BelowCount != 0))
                 {
                     return false;
                 }
