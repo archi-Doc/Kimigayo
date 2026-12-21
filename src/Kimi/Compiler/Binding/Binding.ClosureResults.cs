@@ -368,7 +368,7 @@ public sealed partial class Binding
             {
                 if (context.Sources[i] is { CarriesAnyOrigin: true } source)
                 {
-                    actuals[i] = this.FittedSource(source, body, inferred, this.FixedResultOrigin(function));
+                    actuals[i] = this.FittedSource(source, body, inferred, function.Origins.Count != 0 ? this.FixedResultOrigin(function) : null);
                 }
             }
 
@@ -393,7 +393,7 @@ public sealed partial class Binding
     // signature's keys (a meet's value where a meet names the region, R7-M265, R7-M276), which need not outlive the region where an input
     // alone names it; the region still outlives the published Origin where the argument has any other occurrence. The regions are read with
     // the arguments of `inferred`, the body's inferred result (ArgumentOrigin).
-    private BoundType FittedSource(BoundType source, ExecutableBody body, BoundType inferred, BoundOrigin perCall)
+    private BoundType FittedSource(BoundType source, ExecutableBody body, BoundType inferred, BoundOrigin? perCall)
     {
         var read = this.ResolveLocalResultOrigins(source, body, inferred);
         var query = this.rewrittenParts.Begin(this.storageVersion);
@@ -410,8 +410,10 @@ public sealed partial class Binding
     // A part of the value's Type and the same part read; a part that names no region of the body is its own reading.
     // PROTOTYPE (PLAN G2772, R7-M311 amendment; SPEC 15.8.2 "a fixed Origin with no premise for the body", "each result source is judged
     // against it"): a region of the body that the published position takes as its per-call Origin (it reads as itself: no source) is
-    // fitted as that Origin, so none of the forming body's relations of the region is asked of it.
-    private BoundType FittedPart(BoundType part, BoundType read, ExecutableBody body, BoundOrigin perCall, uint query)
+    // fitted as that Origin, so none of the forming body's relations of the region is asked of it, where each call solves it (`perCall`:
+    // SolvedResultOrigins). Where the fixed Origin stands for every caller (null; R7-M466's rows), the fit as written is what proves that the
+    // value holds with it at `static`.
+    private BoundType FittedPart(BoundType part, BoundType read, ExecutableBody body, BoundOrigin? perCall, uint query)
     {
         if (!part.CarriesAnyOrigin || (ReferenceEquals(part, read) && part.Kind == BoundTypeKind.Function))
         {
@@ -435,11 +437,11 @@ public sealed partial class Binding
 
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                arguments[i] = PerCallIn(parts.Origins[i], readParts.Origins[i], body) ? perCall
+                arguments[i] = perCall is not null && PerCallIn(parts.Origins[i], readParts.Origins[i], body) ? perCall
                     : part.Kind == BoundTypeKind.Closure ? this.Meet(parts.Origins[i], readParts.Origins[i]) : parts.Origins[i];
             }
 
-            var origin = part.Origin is { } written && read.Origin is { } reading && PerCallIn(written, reading, body) ? perCall : part.Origin;
+            var origin = perCall is not null && part.Origin is { } written && read.Origin is { } reading && PerCallIn(written, reading, body) ? perCall : part.Origin;
             fitted = this.RebuildParts(part, this.types.Rebuild(part, components.AsSpan(0, part.Components.Count), origin, arguments.AsSpan(0, part.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
         }
         finally
