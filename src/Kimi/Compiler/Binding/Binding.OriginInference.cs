@@ -14,8 +14,10 @@
 //   SlotValue's fallback), the solve's failure (OriginInference.Failure), at a call's opening its
 //   case-limited variables (OriginInference.CaseLimited, which the opening rule reads through CollectPositionNames), and the
 //   variables whose value is no Semantics case's own, the fold's or the departure's (OriginInference.Folded, which step five's
-//   per-case read reads), and the variables made `static` with the clause that fixed each (OriginInference.Statics, which
-//   RecordOpenings publishes as LocalRegion.StaticClause).
+//   per-case read reads), the variables made `static` with the clause that fixed each (OriginInference.Statics, which
+//   RecordOpenings publishes as LocalRegion.StaticClause), and the failed equalities (OriginInference.Marked, BU-241) with what a check
+//   over a marked variable reads in its place (Ends: the fixed partners of its equality class), which the selected call's checks read
+//   (OweOverMarks; R7-M<m>).
 // - Invariants: a candidate depends neither on the order of the bounds nor on that of the variables, except through RowCandidate's
 //   departure (PLAN G1208), which a reading takes before a variable read later has a value, and so Folded's departure entries, whose
 //   readings G944's mark records (tw-g944-dep-order-i and -dep-order2-i, tw-g944-fold-order-v and -fold-order2-v); a selection
@@ -133,6 +135,12 @@ public sealed partial class Binding
     // A solve variable's row (SPEC 15.3.6): its polarity's bits (OriginInference.Variables: 1 a position giving an upper bound, 2 one giving
     // a lower bound) are OriginVariance's values, both Invariant, neither Unused.
     private static OriginVariance SolveRow(int polarity) => (OriginVariance)polarity;
+
+    // SPEC 10.8, 15.6.4 step 3 (the owner's O-831 (B)): whether a conformance's Origin condition, `longer outlives shorter`, bounds none of a
+    // solve's Origins: one over a Type argument's Origins is checked against the solution that ordinary inference determines and never
+    // shortens it. Its readers: the bounds of a solve (CollectDeclaredRelations, BoundingEvidence, a struct's and an enum's construction:
+    // JoinOwnerBounds, Enums).
+    private static bool BoundsNone(BoundOrigin longer, BoundOrigin shorter) => HoldsOwnedAtom(longer) || HoldsOwnedAtom(shorter);
 
     // Whether an Origin is or holds an abstract Type's owned atom (SPEC 15.2.3; OwnedOrigin), itself or a meet's operand: a fixed Origin of
     // the use (BoundOrigins, the solve's Conditional, CallBound).
@@ -737,7 +745,7 @@ public sealed partial class Binding
         foreach (var relation in declaration.FormationEvidence)
         {
             var (longer, shorter) = (Project(relation.Longer), Project(relation.Shorter));
-            if (!HoldsOwnedAtom(longer) && !HoldsOwnedAtom(shorter))
+            if (!BoundsNone(longer, shorter))
             {
                 inference.Source = (0, relation.Syntax, relation.Equality);
                 this.BoundOrigins(inference, (longer, false, shorter, false), result: false, relation.Condition);
@@ -1412,20 +1420,12 @@ public sealed partial class Binding
         // reads) are not proven equal. Its other bounds (a clause, a covariant binding, a premise) are checks of their own.
         bool EqualityFails(BoundOrigin variable)
         {
-            BoundOrigin? first = null;
-            foreach (var bound in inference.Bounds)
+            var at = inference.NextPartner(variable, 0, out var first);
+            while (at >= 0 && (at = inference.NextPartner(variable, at + 1, out var partner)) >= 0)
             {
-                if (bound.LongerVariable && !bound.ShorterVariable && ReferenceEquals(bound.Longer, variable) &&
-                    inference.IndexOf((Longer: bound.Shorter, Shorter: variable, LongerVariable: false, ShorterVariable: true)) >= 0)
+                if (!this.ProvesOriginOutlives(first, partner, use, this.formingBody, inference.Comparison) || !this.ProvesOriginOutlives(partner, first, use, this.formingBody, inference.Comparison))
                 {
-                    if (first is null)
-                    {
-                        first = bound.Shorter;
-                    }
-                    else if (!this.ProvesOriginOutlives(first, bound.Shorter, use, this.formingBody, inference.Comparison) || !this.ProvesOriginOutlives(bound.Shorter, first, use, this.formingBody, inference.Comparison))
-                    {
-                        return true;
-                    }
+                    return true;
                 }
             }
 
@@ -1514,19 +1514,7 @@ public sealed partial class Binding
 
         // An invariant variable's fixed equality partner: an Origin that bounds it from both sides.
         BoundOrigin? Partner((BoundOrigin Origin, int Polarity) variable)
-        {
-            for (var i = 0; variable.Polarity == 3 && i < inference.Bounds.Count; i++)
-            {
-                var bound = inference.Bounds[i];
-                if (bound.LongerVariable && !bound.ShorterVariable && ReferenceEquals(bound.Longer, variable.Origin) &&
-                    inference.IndexOf((Longer: bound.Shorter, Shorter: variable.Origin, LongerVariable: false, ShorterVariable: true)) >= 0)
-                {
-                    return bound.Shorter;
-                }
-            }
-
-            return null;
-        }
+            => variable.Polarity == 3 && inference.NextPartner(variable.Origin, 0, out var partner) >= 0 ? partner : null;
 
         // The variables that variable `v` reaches through every-case bounds between two variables: its shorter ends (`offset` 0) or its
         // longer ends (`offset` count), marked in `cycle` from `offset`.
@@ -2000,6 +1988,11 @@ public sealed partial class Binding
         // request of one solve reads one Origin state, as its premise session does.
         internal Dictionary<(BoundOrigin Longer, BoundOrigin Shorter, BorrowPattern Condition), bool> Proofs { get; } = new();
 
+        // Whether `origin` is the variable `fact`: itself, or an Origin parameter or per-call input of the same binder and slot.
+        internal static bool SameVariable(BoundOrigin fact, BoundOrigin origin)
+            => ReferenceEquals(fact, origin) || (origin.Kind is OriginKind.Parameter or OriginKind.Input && fact.Kind == origin.Kind &&
+                ReferenceEquals(fact.Binder, origin.Binder) && fact.Slot == origin.Slot);
+
         // Whether `origin` or an operand of its meet is a variable of `facts` (Marked, Folded): the variable itself or a pattern's
         // spelling of it, the same kind, binder and slot.
         internal static bool Reads(List<BoundOrigin> facts, BoundOrigin origin)
@@ -2011,8 +2004,7 @@ public sealed partial class Binding
 
             foreach (var fact in facts)
             {
-                if (ReferenceEquals(fact, origin) || (origin.Kind is OriginKind.Parameter or OriginKind.Input && fact.Kind == origin.Kind &&
-                    ReferenceEquals(fact.Binder, origin.Binder) && fact.Slot == origin.Slot))
+                if (SameVariable(fact, origin))
                 {
                     return true;
                 }
@@ -2181,6 +2173,97 @@ public sealed partial class Binding
 
             this.Bounds.Add((longer, shorter, longerVariable, shorterVariable, this.Source.Member, this.Source.Clause, this.Source.Equality, condition));
             this.Conditional |= !condition.IsNone;
+        }
+
+        // SPEC 15.3.6: the next fixed partner of an invariant variable's equality from the bound `start` on (a bound each way between the
+        // variable and an Origin that no variable is), and that bound's index, or -1. An own equality fails where two partners are not
+        // proven equal (Marked); each solution of a valid call equals every partner.
+        internal int NextPartner(BoundOrigin variable, int start, out BoundOrigin partner)
+        {
+            for (var i = start; i < this.Bounds.Count; i++)
+            {
+                if (!this.Bounds[i].ShorterVariable && this.EachWay(i, variable))
+                {
+                    partner = this.Bounds[i].Shorter;
+                    return i;
+                }
+            }
+
+            partner = null!;
+            return -1;
+        }
+
+        // BU-241 as R7-M<m> amends it: what a check over `end`, the callee's (`image` at the call), reads in `ends`, so that none reads a
+        // stand-in: the image where `end` reads no marked variable; for a marked variable the fixed partners of its equality class (the Origins
+        // that no variable is, tied by a bound each way to it or to a variable so tied to it), each of which a valid call's solution of every
+        // variable of the class equals, or, where the class has none (a variable marked through a bound that reads a marked one, whose
+        // candidate comes from its other bounds), its image. False for a meet that reads a marked variable. `members` is the caller's scratch.
+        internal bool Ends(BoundOrigin? end, BoundOrigin image, List<BoundOrigin> ends, List<BoundOrigin> members)
+        {
+            ends.Clear();
+            if (end is null || !this.ReadsMarked(end))
+            {
+                ends.Add(image);
+                return true;
+            }
+
+            if (this.MarkedVariable(end) is not { } variable)
+            {
+                return false;
+            }
+
+            members.Clear();
+            members.Add(variable);
+            for (var m = 0; m < members.Count; m++)
+            {
+                for (var i = 0; i < this.Bounds.Count; i++)
+                {
+                    var tied = this.Bounds[i].Shorter;
+                    if (this.EachWay(i, members[m]) && !Listed(this.Bounds[i].ShorterVariable ? members : ends, tied))
+                    {
+                        (this.Bounds[i].ShorterVariable ? members : ends).Add(tied);
+                    }
+                }
+            }
+
+            if (ends.Count == 0)
+            {
+                ends.Add(image);
+            }
+
+            return true;
+
+            static bool Listed(List<BoundOrigin> list, BoundOrigin origin)
+            {
+                foreach (var item in list)
+                {
+                    if (ReferenceEquals(item, origin))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        // Whether bound `i` ties `variable` from above and its reverse from below: one side of an equality.
+        internal bool EachWay(int i, BoundOrigin variable)
+            => this.Bounds[i] is { LongerVariable: true } bound && ReferenceEquals(bound.Longer, variable) &&
+                this.IndexOf((Longer: bound.Shorter, Shorter: variable, LongerVariable: bound.ShorterVariable, ShorterVariable: true)) >= 0;
+
+        // The marked variable (Marked) that `origin` itself is, not a meet that reads one, or null.
+        internal BoundOrigin? MarkedVariable(BoundOrigin origin)
+        {
+            foreach (var fact in this.Marked)
+            {
+                if (SameVariable(fact, origin))
+                {
+                    return fact;
+                }
+            }
+
+            return null;
         }
 
         // The index of the first bound from `start` with these ends (its source and Condition aside), or -1.

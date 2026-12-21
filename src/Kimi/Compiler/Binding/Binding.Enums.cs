@@ -783,7 +783,7 @@ public sealed partial class Binding
         var cursor = this.GivenClauses(self, solution.Call);
         while (this.NextClause(self, ref cursor, solution.Call, out var clause))
         {
-            if ((clause.Rule == OriginPremiseRule.Evidence || this.FormationOf(cursor) is not null) && !HoldsOwnedAtom(clause.Longer) && !HoldsOwnedAtom(clause.Shorter))
+            if ((clause.Rule == OriginPremiseRule.Evidence || this.FormationOf(cursor) is not null) && !BoundsNone(clause.Longer, clause.Shorter))
             {
                 this.BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), result: false, clause.Condition);
             }

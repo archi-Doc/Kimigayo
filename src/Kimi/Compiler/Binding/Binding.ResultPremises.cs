@@ -615,8 +615,8 @@ public sealed partial class Binding
     // that carries no Origin, such as one that transfers control, supplies none; and an input Binding already failed (its fit's
     // structure, SPEC 5.7's raw-layer rules, a located limit, or its conversion's contract: a Function value's, ConvertFunctionValue,
     // whose relations are records beside it, RecordOrigin) is no instance of its parameter, so its well-formedness, read from its
-    // supplied Type, would rest on that failure (SPEC 23.1.2), as a premise over a variable `solved`, the call's solve, marked does
-    // (OriginInference.Marked). `definition`: the callee, which states what its signature's Types use as evidence (StateEvidence).
+    // supplied Type, would rest on that failure (SPEC 23.1.2); a premise over a variable that `solved`, the call's solve, marked reads
+    // what OweOverMarks gives in its place. `definition`: the callee, which states what its signature's Types use as evidence (StateEvidence).
     private void RequireInputPremises(Koto at, BoundType pattern, in CallSubstitution pairs, BoundType parameter, BoundType? supplied, Contribution contribution, Koto? definition, OriginInference? solved)
     {
         if (parameter.StoresOrigin && (supplied is null || (supplied.StoresOrigin && at.BindingFailure == BindingFailure.None)))
@@ -624,12 +624,7 @@ public sealed partial class Binding
             var actual = contribution == Contribution.Evidence ? supplied : null;
             foreach (var premise in new WellFormedPremises(this, pattern, pairs, parameter, null, actual, WellFormedSubject.Input, definition, at, default))
             {
-                if (solved is not null && ((premise.Longer is { } longer && solved.ReadsMarked(longer)) || (premise.Outer is { } outer && solved.ReadsMarked(outer))))
-                {
-                    continue;
-                }
-
-                this.FormBodyRelation(WellFormedRow(premise, at));
+                this.OweOverMarks(solved, premise.Longer, premise.Outer, WellFormedRow(premise, at));
             }
         }
     }

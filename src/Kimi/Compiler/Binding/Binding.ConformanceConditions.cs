@@ -507,7 +507,7 @@ public sealed partial class Binding
         var rows = signature is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto
             ? this.publishesConditions == true && this.UsesEvidence(pattern) ? this.FormationEvidence(pattern, new(this.ConstraintScope(signature), signature)) : null
             : this.GivenEvidence(pattern, use);
-        return rows?.FindAll(static x => !HoldsOwnedAtom(x.Longer) && !HoldsOwnedAtom(x.Shorter));
+        return rows?.FindAll(static x => !BoundsNone(x.Longer, x.Shorter));
     }
 
     // SPEC 15.6.1, 15.3.2, 8.6.1 (the owner's O-826 (A); DECISIONS R7-M460): those that a use of `type` at `use` owes, as every use of a

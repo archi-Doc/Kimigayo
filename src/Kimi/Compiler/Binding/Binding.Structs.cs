@@ -701,7 +701,7 @@ public sealed partial class Binding
             {
                 if (clause.Rule == OriginPremiseRule.Evidence)
                 {
-                    if (!HoldsOwnedAtom(clause.Longer))
+                    if (!BoundsNone(clause.Longer, clause.Shorter))
                     {
                         this.ownerBounds.Add((clause.Longer, false, clause.Shorter, clause.Condition));
                     }
