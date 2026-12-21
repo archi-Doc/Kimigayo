@@ -712,7 +712,8 @@ public sealed partial class Binding
     // binders' layers in every case (PairSlotCondition names no binder of the call's scope: All, every case).
     private void CollectPositions(OriginInference inference, in SlotSolution solution)
     {
-        if (solution.Binder is not FunctionKoto function || this.originDeclarations.GetValueOrDefault(function) is not { Relations.Length: > 0 })
+        inference.NamePositions();
+        if (solution.Binder is not FunctionKoto function || inference.Positions.Count == 0)
         {
             return;
         }
@@ -731,37 +732,20 @@ public sealed partial class Binding
         }
     }
 
-    // The positions in `type`, one Type of a call's instantiated signature (its result where `result`), of each variable that the binder's
-    // declared relations name, joined into its row (OriginInference.Place): OccurrenceOf's one walk, each side's pair layers' outer slots
+    // The positions in `type`, one Type of a call's instantiated signature (its result where `result`), of each variable that the call's
+    // relations name (OriginInference.NamePositions), joined into its row: OccurrenceOf's one walk, each side's pair layers' outer slots
     // read at the call's scope (SlotCondition) and folded as WeakestCases folds a body's (PositionCases.With). SPEC 15.3.6's polarity of a
     // per-call Origin, the direction of the bound the position gives: at an input, a covariant place is covariant and a contravariant one
     // contravariant; a result reverses the bound, so its contravariant places are covariant, and the lower bound its covariant places
-    // give makes no variable contravariant. The column's one writer; nothing for a binder without declared relations, as nothing reads it.
+    // give makes no variable contravariant. The column's one writer of a position.
     private void PlacePositions(OriginInference inference, BoundType type, bool result)
     {
-        if (!type.CarriesOrigin || !this.originDeclarations.TryGetValue(inference.Binder, out var declaration))
+        for (var i = 0; type.CarriesOrigin && i < inference.Positions.Count; i++)
         {
-            return;
-        }
-
-        foreach (var relation in declaration.Relations)
-        {
-            Place(relation.Longer);
-            Place(relation.Shorter);
-        }
-
-        void Place(BoundOrigin origin)
-        {
-            if (inference.IsVariable(origin) && this.OccurrenceOf(type, origin, null, this) is var position)
-            {
-                var (covariant, contravariant) = (Cases(position.Covariant), Cases(position.Contravariant));
-                inference.Place(origin, result ? new(contravariant, default) : new(covariant, contravariant));
-            }
-
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                Place(origin.Operands[i]);
-            }
+            var (variable, row) = inference.Positions[i];
+            var position = this.OccurrenceOf(type, variable, null, this);
+            var (covariant, contravariant) = (Cases(position.Covariant), Cases(position.Contravariant));
+            inference.Positions[i] = (variable, row.Join(result ? new(contravariant, default) : new(covariant, contravariant)));
         }
 
         PositionCases Cases(PairOccurrences places)
@@ -2195,16 +2179,16 @@ public sealed partial class Binding
         internal List<(BoundOrigin Origin, int Polarity)> Variables { get; } = new();
 
         // SPEC 15.3.6, 8.1.2 (the Middle's ruling 12-21 4r (a); O-1048 (D′)): the row of each of the call's per-call Origins that its
-        // declared relations name, per Semantics case, as the call's instantiated signature places them: RegionRow, the region table's form,
+        // relations name, written or published by its result (the bounds with a Clause, which TakeCallBounds asks), per Semantics case, as the call's instantiated signature places them: RegionRow, the region table's form,
         // its covariant and contravariant positions each in the cases that have them (a position outside every pair layer's outer slot in
         // every case; a pair layer's outer slot in its binder's borrow cases, SlotCondition at the call's scope), with SPEC's polarity of a
         // per-call Origin (PlacePositions). The one walk of 15.3.6's reach reads a reached call variable's row in a case from it, as it reads
         // a body region's from the region table (row.Row.At).
-        // - Key: the Origin as the declaration writes it, and each of its operands, by reference; before CollectDeclaredRelations projects
-        //   it onto a construction's owner (Project).
+        // - Key: a variable end of such a bound, and each variable operand of one, by reference (NamePositions).
         // - No entry: no position in any case (RegionRow's default: the covariant candidate, else the contravariant one).
-        // - Writer: Binding.PlacePositions alone, through CollectPositions before the declared relations (SolveCallOrigins), each write
-        //   joining (Place); cleared at the run's begin (BeginOriginInference). Readers: the reach walk's row of a call variable (RowOf).
+        // - Writer: Binding.PlacePositions alone, through CollectPositions after the run's relations and before its opening
+        //   (SolveCallOrigins), each write joining; cleared at the run's begin (BeginOriginInference). Readers: the reach walk's row of a call
+        //   variable (RowOf).
         // - Prohibited: another writer, or position cases derived elsewhere (Discover's Polarity is the union, no case's row); a body
         //   variable's row, which stays the region table's.
         // - Solves that write none: a comparison's (one Origin for every case, SPEC 15.3.7); a Case construction's (no FunctionKoto binder).
@@ -2629,19 +2613,30 @@ public sealed partial class Binding
             }
         }
 
-        // `variable`'s positions in one more Type of the signature, `row`, joined into its entry (Positions).
-        internal void Place(BoundOrigin variable, RegionRow row)
+        // Opens an entry, at no position yet, for each variable that the run's relations name (Positions' Key).
+        internal void NamePositions()
         {
-            for (var i = 0; i < this.Positions.Count; i++)
+            foreach (var bound in this.Bounds)
             {
-                if (ReferenceEquals(this.Positions[i].Variable, variable))
+                if (bound.Clause is not null)
                 {
-                    this.Positions[i] = (variable, this.Positions[i].Row.Join(row));
-                    return;
+                    Name(bound.Longer, bound.LongerVariable);
+                    Name(bound.Shorter, bound.ShorterVariable);
                 }
             }
 
-            this.Positions.Add((variable, row));
+            void Name(BoundOrigin end, bool variable)
+            {
+                if (variable && this.IsVariable(end) && !this.Positions.Exists(entry => ReferenceEquals(entry.Variable, end)))
+                {
+                    this.Positions.Add((end, default));
+                }
+
+                for (var i = 0; variable && i < end.Operands.Count; i++)
+                {
+                    Name(end.Operands[i], variable);
+                }
+            }
         }
 
         // `variable`'s row (Positions): its entry's, none (no position in any case) where it has none.

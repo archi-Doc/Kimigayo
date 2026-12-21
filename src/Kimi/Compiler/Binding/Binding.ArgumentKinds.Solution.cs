@@ -71,12 +71,13 @@ public sealed partial class Binding
     {
         if (solution.OriginInference is { } collected)
         {
-            this.CollectPositions(collected, solution); // The column of the call's per-call Origins' rows (OriginInference.Positions).
             this.CollectDeclaredRelations(collected, solution.DeclaringType); // Before the opening, as the result premises' after them (AddResultBounds).
             if (solution.Binder is FunctionKoto function && CarriesResultPremises(function))
             {
                 this.AddResultBounds(function, collected, solution.DeclaringType, solution.Pairs, solution.FrameType(HirTables.Symbol(function)!.Type!));
             }
+
+            this.CollectPositions(collected, solution); // The column of the rows of the variables that these relations name (OriginInference.Positions).
         }
 
         solution.OpenWaited(); // J2: the Origin parameters' half, after every premise of the solve, before the solve.
