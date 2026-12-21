@@ -65,19 +65,19 @@ public partial class PropertyBindingTest
     [InlineData("struct O {a}\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\n\nstruct S {a}\n    public let d = label w: do\n        let t = O.init(p: Option<ref/i32 during a>.None)\n        exit to w t@move\n    public init() => ()\n\nfunc h(s: ref/S{q}) -> Option<ref/i32 during q.a> => s.d.p\n\n" + MainUnit, "")] // k-dovarsl-v
     public void AStoredTypeFromItsInitializerNamesNoLocalRegion(string source, string records) => AssertRecordsAt(source, records);
 
-    // SPEC 15.3.2, 11.6, 15.3.6, 8.15.2 (O-1066 (B); O-799 (P)): where the stored Type still names a local region whose value is not one
-    // Origin yet (Binding.ReadRegionState, Undecided), the initializer is the located Unsupported_Kd: a `do` local `var t`, whose region
-    // answers only once the layer unit is bound (k-dovarrd-v: V, CheckFaulted_Kd on dev; its twin p-k-dovarrd-i, I by SPEC: no value), and
-    // a call's region whose value differs by Semantics case, `static` where `s` is owner and `b` where it is ref, which the stored Type's
-    // one Origin cannot carry (p-case-v, V; accepted on dev). Its twin has no value where `s` is owner (p-case-i, I: MissingOriginBinding_Kd,
-    // accepted on dev). A value that is one Origin in every case but a temporary of the body stays MissingOriginBinding_Kd (q23, I).
+    // SPEC 15.3.2, 11.6, 15.3.6 (O-1066 (B); O-799 (P)): where the stored Type still names a local region whose value is pending
+    // (Binding.ReadRegionState, Undecided), the initializer is the located Unsupported_Kd: a `do` local `var t`, whose region answers only
+    // once the layer unit is bound (k-dovarrd-v: CheckFaulted_Kd on dev; its twin p-k-dovarrd-i, I by SPEC: no value). A value that exists
+    // but no one Origin can name is no pending value: MissingOriginBinding_Kd (Absent), for a call's region that is `static` where `s` is
+    // owner and `b` where it is ref, which would be a hidden slot of the stored Type (p-case-v: the name is the author's, the blind label is
+    // I; accepted on dev), one with no value where `s` is owner (p-case-i, I; accepted on dev) and a temporary of the body (q23, I).
     [Theory]
     [InlineData("struct O {a}\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\n\nstruct S\n    public let d = label w: do\n        var t = O.init(p: Option<ref/i32 during static>.None)\n        exit to w t@move\n    public init() => ()\n\nfunc h(x: ref/i32) -> Option<ref/i32 during x>\n    var s = S.init()\n    return s.d.p\n\n" + MainUnit, "Unsupported_Kd 6:20")] // k-dovarrd-v
     [InlineData("struct O {a}\n    public let p: Option<ref/i32 during a>\n    public init(p: Option<ref/i32 during a>) => self.p = p\n\nstruct S\n    public let d = label w: do\n        var t = O.init(p: .None)\n        exit to w t@move\n    public init() => ()\n\nfunc h(x: ref/i32) -> Option<ref/i32 during x>\n    var s = S.init()\n    return s.d.p\n\n" + MainUnit, "Unsupported_Kd 6:20")] // p-k-dovarrd-i
-    [InlineData("group G\n    public func f<s2/U>(x: Option<s2/U during q>, y: Option<ref/i32 during q>) -> Option<ref/i32 during q>\n        s2 is owner or ref\n        return y\n\nstruct S<s/T> {b}\n    s is owner or ref\n    public let k: ref/i32 during b\n    public let d = G.f(Option<s/i32 during b>.None, Option<ref/i32 during static>.None)\n    public init(k: ref/i32 during b) => self.k = k\n\n" + MainUnit, "Unsupported_Kd 9:20")] // p-case-v
+    [InlineData("group G\n    public func f<s2/U>(x: Option<s2/U during q>, y: Option<ref/i32 during q>) -> Option<ref/i32 during q>\n        s2 is owner or ref\n        return y\n\nstruct S<s/T> {b}\n    s is owner or ref\n    public let k: ref/i32 during b\n    public let d = G.f(Option<s/i32 during b>.None, Option<ref/i32 during static>.None)\n    public init(k: ref/i32 during b) => self.k = k\n\n" + MainUnit, "MissingOriginBinding_Kd 9:20")] // p-case-v
     [InlineData("group G\n    public func f<s2/U>(x: Option<s2/U during q>, y: Option<ref/i32 during q>) -> Option<ref/i32 during q>\n        s2 is owner or ref\n        return y\n\nstruct S<s/T> {b}\n    s is owner or ref\n    public let k: ref/i32 during b\n    public let d = G.f(Option<s/i32 during b>.None, .None)\n    public init(k: ref/i32 during b) => self.k = k\n\n" + MainUnit, "MissingOriginBinding_Kd 9:20")] // p-case-i
     [InlineData("enum E {a}\n    A(ref/i32 during a)\n    B\ngroup G\n    public let e = E.A(7)\n" + MainUnit, "MissingOriginBinding_Kd 5:20")] // q23-tmp-group
-    public void AStoredTypeWhoseLocalRegionHasNoSingleValueYetIsTheLocatedLimit(string source, string records) => AssertRecordsAt(source, records);
+    public void AStoredTypeWhoseLocalRegionIsPendingIsTheLocatedLimit(string source, string records) => AssertRecordsAt(source, records);
 
     // SPEC 15.3.2, 11.6, 15.6 (O-1066 (B); the route attacker's programs of c1b-3 commit L): a Field `var e = E.B` written, read, moved,
     // borrowed, held by a Closure, an Owned use, a generic struct, a constructor, a static Property, and the call twins (a-call-var-i,

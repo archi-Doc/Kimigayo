@@ -34,13 +34,11 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 8.15.2 (O-799 (P); O-1066 (B)): the state of the local regions a Type read at their body's published values
-    // (RegionValuesAt) still names: Undecided where one's value is not one Origin yet: a `var` region's candidate, read once its body is
-    // bound (VarRegion), a waiting close, a pending atom, or a value that differs by case, its values in its least case and in every case
-    // (RegionValue at None and at All: a `let` region's published value, a call-fixed region's sources' meet) present, naming no local
-    // region and different; else Absent: no value in some case (a value present in the least case is present in every case above it), or
-    // one naming a local region, itself included, so that the stored Type would name a local region there; else None. Each distinct part
-    // is visited once per query (DECISIONS BU-19).
+    // SPEC 15.3.6 (O-799 (P); O-1066 (B)): the state of the local regions a Type read at their body's published values (RegionValuesAt)
+    // still names: Undecided where one's value is pending, not answered yet: a `var` region's candidate, read once its body is bound
+    // (VarRegion), a waiting close (FixedBy Pending) or a pending atom; else Absent: a region with no value, a value naming a local region,
+    // or a value per Semantics case, which no one Origin of a Type can name (SPEC 8.15.2); else None. Each distinct part is visited once
+    // per query (DECISIONS BU-19).
     internal RegionValueState ReadRegionState(BoundType read)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
@@ -229,9 +227,6 @@ public sealed partial class Binding
     {
         var state = !IsLocalRegion(origin) ? (PendingAtom(origin) ? RegionValueState.Undecided : RegionValueState.None)
             : (RegionVariable(origin) && VarRegion(origin)) || this.Region(origin) is { FixedBy: RegionFixing.Pending } ? RegionValueState.Undecided
-            : this.RegionValue(origin, (BorrowPattern.None, BorrowPattern.None)).Value is { } least && !HasLocalRegion(least) &&
-                this.RegionValue(origin, (BorrowPattern.All, BorrowPattern.None)).Value is { } every && !HasLocalRegion(every) &&
-                !ReferenceEquals(least, every) ? RegionValueState.Undecided
             : RegionValueState.Absent;
         for (var i = 0; i < origin.Operands.Count; i++)
         {
@@ -852,7 +847,7 @@ public sealed partial class Binding
 }
 
 /// <summary>The state of the local regions a read Type still names (Binding.ReadRegionState), in the order a combination keeps the
-/// greatest: none, a value not yet decided (pending, or not one Origin in every case), a region with no value.</summary>
+/// greatest: none, a pending value (not answered yet), a region with no value one Origin can name.</summary>
 internal enum RegionValueState : byte
 {
     None,

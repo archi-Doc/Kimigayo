@@ -149,12 +149,12 @@ public sealed partial class Binding
     // Type; only an Origin that is no local region of that body leaves. So the stored Type is the initializer's Type with each region of the
     // initializer's body read as its published value (RegionValuesAt: a `let` region's value, a call's region fixed at its call), read
     // inside the body once its waiting closes have published (CompletePendingCloses). Where it still names a local region, the regions'
-    // published state decides (ReadRegionState; a Function part keeps its own): one with no value in some case (Absent: a construction's
-    // or call's region with none, a local's region with none) is MissingOriginBinding_Kd at the initializer, the node that delivers the
-    // value (as a misfit does, BindVariableCore); one whose value is not one Origin yet (Undecided: a `var` region, which publishes no value
-    // before its body, the layer unit, is bound (O-799 (P)), a pending atom, or a value that differs by case, which the stored Type's one
-    // Origin cannot carry) is the located Unsupported_Kd there (an open issue). Either way the Property has no Type and its uses read a failed
-    // declaration (rule W). Both publications of an inferred stored Type ask it: the header's, and the variable binding's wherever the
+    // published state decides (ReadRegionState; a Function part keeps its own): one with no value one Origin can name (Absent: a
+    // construction's or call's region with none, a local's region with none or a local one, a value per Semantics case, which would be a
+    // hidden slot of the stored Type) is MissingOriginBinding_Kd at the initializer, the node that delivers the value (as a misfit does,
+    // BindVariableCore); one whose value is pending (Undecided: a `var` region, which publishes no value before its body, the layer unit,
+    // is bound (O-799 (P)), a waiting close or a pending atom) is the located Unsupported_Kd there (an open issue). Either way the Property
+    // has no Type and its uses read a failed declaration (rule W). Both publications of an inferred stored Type ask it: the header's, and the variable binding's wherever the
     // header published none (BindVariableCore).
     private BoundType? StoredInitializerType(Koto initializer, BoundType? type)
     {
