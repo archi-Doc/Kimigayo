@@ -270,16 +270,26 @@ public sealed partial class Binding
             return atom;
         }
 
-        BoundOrigin? meet = null;
-        var changed = false;
-        foreach (var operand in atom.Operands)
+        // A meet no operand of which EqualRaw reads otherwise is formed already: no Meet, no allocation (a warm read allocates nothing).
+        var operands = atom.Operands;
+        var first = 0;
+        while (first < operands.Count && ReferenceEquals(this.EqualRaw(operands[first], body), operands[first]))
         {
-            var read = this.EqualRaw(operand, body);
-            changed |= !ReferenceEquals(read, operand);
-            meet = meet is null ? read : this.Meet(meet, read);
+            first++;
         }
 
-        return changed ? meet! : atom;
+        if (first == operands.Count)
+        {
+            return atom;
+        }
+
+        var meet = this.EqualRaw(operands[first], body);
+        for (var i = 0; i < operands.Count; i++)
+        {
+            meet = i == first ? meet : this.Meet(meet, this.EqualRaw(operands[i], body));
+        }
+
+        return meet;
     }
 
     // SPEC 15.6.5 and 2a0-D §3's precedence (E4, E5): an atom's class in body B, the first row matching; null when none does (a broken
