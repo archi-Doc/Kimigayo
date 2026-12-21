@@ -54,14 +54,28 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.5 ("the equality of two enclosing regions that are fixed Origins equal to the same candidate there"; PLAN G2514, rule D): the
-    // value, completed, that `origin`, a region of a body enclosing `body`, was fixed to be (a raw Borrow's region "remains that region"; a `var`
-    // one by FixRawRegions), where its one entry is that value in every Semantics case (LocalRegion.OneValueInEveryCase, until RS-7f), else `origin`.
-    // In its own body every reader reads the value in the region's place, as a judging reader reads it: ResolveReceiver over CompletedOrigin
-    // (DECISIONS R4-M133), so a Borrow of an environment binding is ρ there (15.8.2).
+    // SPEC 15.6.5 ("the equality of two enclosing regions that are fixed Origins equal to the same candidate there"; "each region that
+    // candidate reaches ... is read in turn"; PLAN G2514, rule D): the value, completed, that `origin`, a region of a body enclosing `body`, was
+    // fixed to be (a raw Borrow's region "remains that region"; a `var` one by FixRawRegions), where its one entry is that value in every
+    // Semantics case (LocalRegion.OneValueInEveryCase, until RS-7f), read in turn to its end: the first value that is no such region (none of
+    // `body`'s own, an Origin of another kind, or one with no value or a value per case); `origin` where it is none. So a region reached at a
+    // step reads as it does when named directly, and one Origin is one node of the premise graph (OriginPremiseClosure.Node, TryNode). In its
+    // own body every reader reads the value in the region's place, as a judging reader reads it: ResolveReceiver over CompletedOrigin
+    // (DECISIONS R4-M133), so a Borrow of an environment binding is ρ there (15.8.2). A value names only regions declared (or formed by its
+    // call) before it, in its body or an enclosing one, and those of its own body are read through at publication (ValueEntries), so each
+    // step leaves a body outward and none returns to a region it left; a chain longer than the values published (regionValues) is a cycle, a
+    // broken contract.
     internal BoundOrigin EqualRaw(BoundOrigin origin, ExecutableBody body)
-        => this.regionValues != 0 && origin.Kind == OriginKind.Inference && body.IsBody && !RegionIn(origin, body) &&
-            this.Region(origin) is { OneValueInEveryCase: true, Published: [{ Origin: var value, Condition.IsNone: true }] } ? this.ResolveReceiver(this.CompletedOrigin(value)) : origin;
+    {
+        for (var steps = 0; this.regionValues != 0 && origin.Kind == OriginKind.Inference && body.IsBody && !RegionIn(origin, body) &&
+            this.Region(origin) is { OneValueInEveryCase: true, Published: [{ Origin: var value, Condition.IsNone: true }] }; steps++)
+        {
+            origin = steps < this.regionValues ? this.ResolveReceiver(this.CompletedOrigin(value))
+                : throw new InvalidOperationException("A region's published value reads back to a region it was read from (InternalInvariant; PLAN G2514).");
+        }
+
+        return origin;
+    }
 
     // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases `cases`
     // (CaseSet: a premise's Condition c as CaseSet(c, None), None every case), which every writer states (SPEC 15.6.5: a premise holds only in the cases its source exists in; a

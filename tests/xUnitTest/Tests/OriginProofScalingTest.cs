@@ -1121,14 +1121,37 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows(nodes, 2.5), $"nodes {string.Join(", ", nodes)}");
     }
 
-    // SPEC 15.6.5's Closure sentence (R7-O2 A1; the Front's T4): n nested Closures, each capturing the `let` binding of the level above's
+    // SPEC 15.6.5 (PLAN G2514; the owner's O-948 (3); artifacts/units/g2514/d41/land5/fix-eq): n nested Closures, each capturing the `let`
+    // binding of the level above's capture (CarriedChain over `let`). Each `let x{i}`'s value is x{i-1}'s region, an enclosing `let` region
+    // with a value, so in each nested body it is read in turn to p (EqualRaw, i steps at level i): no carried region is read, and the graphs'
+    // nodes grow linearly with n = 15, 30, 60. Before EqualRaw read the chain to its end it stopped one step short, and the oracle read the
+    // carried regions through. Each program is valid.
+    [Fact]
+    public void ALetChainIsReadInTurnToItsEnd()
+    {
+        int[] depths = [15, 30, 60];
+        var (nodes, times) = (new long[3], new long[3]);
+        for (var i = 0; i < depths.Length; i++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(CarriedChain(depths[i], "let"));
+            (nodes[i], times[i]) = (metrics.Nodes, watch.ElapsedMilliseconds);
+            Assert.Equal(0, metrics.RegionReads);
+            Assert.NotEqual(0, nodes[i]);
+        }
+
+        output.WriteLine($"let chain N {string.Join(", ", depths)}: nodes {string.Join(", ", nodes)}; ms {string.Join(", ", times)}");
+        Assert.True(MirBorrowsTest.Grows(nodes, 2.5), $"nodes {string.Join(", ", nodes)}");
+    }
+
+    // SPEC 15.6.5's Closure sentence (R7-O2 A1; the Front's T4): n nested Closures, each capturing the `var` binding of the level above's
     // capture, the innermost returning it at p (chain); and each capturing two `var` bindings, whose values at the next level are both meets
-    // of the two above (dag: two carried paths per level, 2^n paths in all; the code review's N5; `var`, as a `let` binding is p in each
-    // nested body under the owner's O-948 (3), PLAN G2514, and carries nothing to walk: ALetDagIsReadAsItsValuesLinearly). Each Closure's
-    // carried regions are walked once per region-graph version once no body is being bound (BoundClosure.Walk, which the body's oracle reads
-    // too) and each body's oracle reads each region once, in turn included: the region reads grow linearly with n (the row asserts them; the
-    // time is printed). n is 15, 30, 60 for the chain and 5, 10, 20 for the dag; the `var` dag has no knee (base c0f914716: 3.6 s at 40, 4.4 s
-    // at 80, CLI CPU time with about 2.6 s of start-up).
+    // of the two above (dag: two carried paths per level, 2^n paths in all; the code review's N5). Both are `var`: a `let` binding is p in
+    // each nested body under the owner's O-948 (3), PLAN G2514, read in turn, and carries nothing to walk (ALetChainIsReadInTurnToItsEnd,
+    // ALetDagIsReadAsItsValuesLinearly). Each Closure's carried regions are walked once per region-graph version once no body is being bound
+    // (BoundClosure.Walk, which the body's oracle reads too) and each body's oracle reads each region once, in turn included: the region
+    // reads grow linearly with n (the row asserts them; the time is printed). n is 15, 30, 60 for the chain and 5, 10, 20 for the dag; the
+    // `var` dag has no knee (base c0f914716: 3.6 s at 40, 4.4 s at 80, CLI CPU time with about 2.6 s of start-up).
     [Theory]
     [InlineData("chain", 15)]
     [InlineData("dag", 5)]
@@ -1140,7 +1163,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         for (var i = 0; i < depths.Length; i++)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            reads[i] = CarriedMetrics(shape == "dag" ? CarriedDag(depths[i], "var") : CarriedChain(depths[i])).RegionReads;
+            reads[i] = CarriedMetrics(shape == "dag" ? CarriedDag(depths[i], "var") : CarriedChain(depths[i], "var")).RegionReads;
             times[i] = watch.ElapsedMilliseconds;
             Assert.NotEqual(0, reads[i]);
         }
@@ -1959,15 +1982,17 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.ToString();
     }
 
-    private static string CarriedChain(int depth)
+    // The chain of ACarriedRegionChainReadsEachRegionOnce (`var`) and of ALetChainIsReadInTurnToItsEnd (`let`) at `depth`, its locals
+    // declared by `binding`.
+    private static string CarriedChain(int depth, string binding)
     {
-        var source = new StringBuilder("func see(p: ref/i32) => ()\nfunc f(p: ref/i32)\n    let x0 = p\n");
+        var source = new StringBuilder($"func see(p: ref/i32) => ()\nfunc f(p: ref/i32)\n    {binding} x0 = p\n");
         var indent = "    ";
         for (var i = 1; i <= depth; i++)
         {
             source.Append($"{indent}let c{i} = func [x{i - 1}] ()\n");
             indent += "    ";
-            source.Append($"{indent}let x{i} = x{i - 1}\n");
+            source.Append($"{indent}{binding} x{i} = x{i - 1}\n");
         }
 
         source.Append($"{indent}let w: ref/i32 during p = x{depth}\n{indent}see(w)\n");
