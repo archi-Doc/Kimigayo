@@ -1154,9 +1154,10 @@ public sealed partial class Binding
         public BoundOrigin? Of(BoundOrigin atom) => binding.CarriedRead(atom);
     }
 
+    // SPEC 15.3.6: an operand without a value in the read case stays that region in the meet, as the bound was recorded.
     private readonly struct ValueAtImage(Binding binding, (BorrowPattern Fixed, BorrowPattern Free) cases, OriginVariance at, ExecutableBody body) : IOriginImage
     {
-        public BoundOrigin? Of(BoundOrigin atom) => binding.ValueAt(atom, cases, at, body);
+        public BoundOrigin? Of(BoundOrigin atom) => binding.ValueAt(atom, cases, at, body) ?? atom;
     }
 
     private readonly struct SourcesImage(Binding binding, BorrowPattern borrows, ExecutableBody body) : IOriginImage
@@ -1194,7 +1195,8 @@ public sealed partial class Binding
     // alone. A row reading its upper bounds, of the call-fixed column too, is read at its `every` (for a column row its sources' meet in
     // the least case), each value read so again; a `let` region with no candidate is itself, which counts as reached (15.3.6;
     // never read by its sources, 15.4.4, PLAN G2191; PLAN G2601), and so is any other Origin (a region's value names only Origins of the body's frame, ClassedIn's contract, so no atom is
-    // mapped here: PositionValue's ValueIn reads a meet operand the view does not class); null where a region has no value there. A value
+    // mapped here: PositionValue's ValueIn reads a meet operand the view does not class); null where a region has no value there; as an
+    // operand of a meet it stays that region (ValueAtImage), and the meet has a value where it reaches anything (HasCandidate). A value
     // names no other region whose value names it back, at any case, and no self value is read, so the reads end. LongerRead reads a region
     // fixed in the body at its longer end, as a contravariant position does.
     private BoundOrigin? ValueAt(BoundOrigin origin, (BorrowPattern Fixed, BorrowPattern Free) cases, OriginVariance at, ExecutableBody body)
@@ -1202,8 +1204,8 @@ public sealed partial class Binding
         if (origin.Kind == OriginKind.Intersection)
         {
             var image = new ValueAtImage(this, cases, at, body);
-            var value = this.MeetImage(origin, ref image, out var none);
-            return none ? null : value;
+            var value = this.MeetImage(origin, ref image, out _);
+            return this.HasCandidate(value, body) ? value : null;
         }
 
         if (!RegionIn(origin, body) || this.FixedWithNoCandidate(origin))
@@ -1223,6 +1225,21 @@ public sealed partial class Binding
         var read = !lowers || ReferenceEquals(one, every) || (at == OriginVariance.Contravariant && top) ? every : null;
         this.limitedRead ??= (one is null ? lowers && !top && table.At(origin, CaseSet(BorrowPattern.All, BorrowPattern.None)) is not null : read is null) ? origin : null;
         return read is null ? null : this.ValueAt(read, cases, at, body);
+    }
+
+    // SPEC 15.3.6: whether `value`, a meet's operands each read in turn (ValueAt), reaches anything: an operand that no reader reads in turn
+    // (RegionInTurn), an Origin outside `body` or a `let` region without a candidate, which counts as reached.
+    private bool HasCandidate(BoundOrigin value, ExecutableBody body)
+    {
+        for (var i = 0; i < Math.Max(value.Operands.Count, 1); i++)
+        {
+            if (this.RegionInTurn(value.Kind == OriginKind.Intersection ? value.Operands[i] : value, body) is null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // SPEC 15.8.2, 15.3.6, 8.15.2 (the owner's O-726 (A); DECISIONS R7-M303, R7-M467; PLAN G2722): the Origin that a covariant position whose weakest case has
@@ -1921,7 +1938,7 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.3.6 ("whose own candidate is read in turn"): `origin` where it is one region of `body` whose value a reader reads
     // in turn, a region variable or a row of the call-fixed column (not a meet, nor a `let` region fixed with no candidate, which a published
     // position reads by its sources, SourcesInCase); else null. A region that is a value whole answers for it (`let q = o`, `return q` as `return o`): the one
-    // test of LastInTurn, of NoOneEnd and of OutlivesOpenMeets.
+    // test of LastInTurn, of NoOneEnd, of OutlivesOpenMeets and of ValueAt's meet (HasCandidate).
     private BoundOrigin? RegionInTurn(BoundOrigin? origin, ExecutableBody body)
         => origin is { Kind: not OriginKind.Intersection } && RegionIn(origin, body) && !this.FixedWithNoCandidate(origin) ? origin : null;
 
