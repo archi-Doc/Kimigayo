@@ -205,12 +205,12 @@ public partial class OriginPremiseCatalogTest
         // fixed Origin equal to the candidate its declaration fixes: p (CallableOriginForwardingTest's a_nf_lift_clo, a_nf_lift), an outer
         // local's Borrow, which x's Origin is not proven to outlive (tlb, tlbn). y.a is (v's region and o) with no binder (ynob); with a pair
         // binder in scope it is v's region where s is owner and (v's region and o) where s is ref, a value per Semantics case (RS-7f c1b-2's
-        // entries), which a nested body does not read yet, so g's failing chain at it is the located limit (the view's row 6, EnclosingUnread;
-        // c1b-2's option (A), until RS-7f c2's per-case reading, PLAN G2760) (ybind).
+        // entries), which the nested body reads in each case (RS-7f c2, R-7's pairs), so g's failing chain at it is its own
+        // UnprovenOriginRelation_Kd (ybind; blind U/f-blind-1221i).
         { "tlb", "func throughLocalBorrow() -> i32\n    let one: i32 = 1\n    let b = one@ref\n    let g = func [] (x: ref/i32) -> ref/i32 during b => x\n    return 0\n", "UnprovenOriginRelation_Kd@4:57" },
         { "tlbn", "func throughLocalBorrow() -> i32\n    let one: i32 = 1\n    let b = one@ref\n    func g(x: ref/i32) -> ref/i32 during b => x\n    return 0\n", "UnprovenOriginRelation_Kd@4:47" },
         { "ynob", Holder + "func k(a1: ref/i32 during n, o1: ref/i32 during o) -> i32\n    var v = a1\n    let b: (Option<Holder{y}>, Option<ref/(ref/i32 during o) during y.a>) = (.Some(Holder.init(v)), .None)\n    func g(x: ref/i32 during o) -> ref/i32 during y.a => x\n    return 0\n", string.Empty },
-        { "ybind", Holder + "func k<s/T>(a1: ref/i32 during n, o1: ref/i32 during o) -> i32\n    s is owner or ref\n    var v = a1\n    let b: (Option<Holder{y}>, Option<s/(ref/i32 during o) during y.a>) = (.Some(Holder.init(v)), .None)\n    func g(x: ref/i32 during o) -> ref/i32 during y.a => x\n    return 0\n", "Unsupported_Kd@8:58" },
+        { "ybind", Holder + "func k<s/T>(a1: ref/i32 during n, o1: ref/i32 during o) -> i32\n    s is owner or ref\n    var v = a1\n    let b: (Option<Holder{y}>, Option<s/(ref/i32 during o) during y.a>) = (.Some(Holder.init(v)), .None)\n    func g(x: ref/i32 during o) -> ref/i32 during y.a => x\n    return 0\n", "UnprovenOriginRelation_Kd@8:58" },
         // The same reading where a pair binder in scope names none of the region's Origins (SPEC 15.6.5 with 8.15.2; the Middle's B3, board 12-20
         // 11:48): the entry is one value in every case, so viaLet holds in a generic body (gvl, gvln; refused before B3), and so does RS-4b c3a's
         // con-q-v there, whose solve asks f's body (gcon, gloopcon, g2con with the binder of another parameter, gconqq through `let q = q0`; g0con
