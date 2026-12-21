@@ -750,8 +750,12 @@ public partial class ClosureResultOriginTest
     [InlineData("k-raw-i", "func f(q: ref/i32, k: ref/i32, n: ref/i32, p: raw/i32) -> ref/i32 during q\n    origin k outlives q\n    let h = func [q, k, n, p] ()\n        unsafe\n            let a = (*p)@ref\n            let b: ref/i32 during a = k\n            var t = D.init(b)\n            let u: ref/i32 during (t.s and q) = n\n            let w = u\n            return w\n    return h()\n", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n | UnprovenOriginRelation_Kd: return w")]
     [InlineData("k-raw-v", "func f(q: ref/i32, k: ref/i32, n: ref/i32, p: raw/i32) -> ref/i32 during q\n    origin k outlives q\n    origin n outlives q\n    let h = func [q, k, n, p] ()\n        unsafe\n            let a = (*p)@ref\n            let b: ref/i32 during a = k\n            var t = D.init(b)\n            let u: ref/i32 during (t.s and q) = n\n            let w = u\n            return w\n    return h()\n", "")]
     [InlineData("x-mix-i", "func f(q: ref/i32, n: ref/i32) -> ref/i32 during q\n    let h = func [q, n] ()\n        var t = mc()\n        let u: ref/i32 during (t.s and q) = n\n        return (u, func [] (z: ref/i32 during t.s) -> i32 => 0)\n    let r = h()\n    return r.0\n", "UnprovenOriginRelation_Kd: return (u, func [] (z: ref/i32 during t.s) -> i32 => 0) | UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n")]
-    [InlineData("x-mixcase-i", "func f<s/T>(q: ref/i32, n: s/T during o, w: ref/i32) -> ref/i32 during q\n    s is owner or ref\n    origin o outlives q\n    let h = func [q, n@move, w] ()\n        var t = pk(n@move)\n        let u: ref/i32 during (t.s and q) = w\n        return (u, func [] (z: ref/i32 during t.s) -> i32 => 0)\n    let r = h@move()\n    return r.0\n", "UnprovenOriginRelation_Kd: return (u, func [] (z: ref/i32 during t.s) -> i32 => 0) | UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = w")]
-    [InlineData("x-mixcase-v", "func f<s/T>(q: ref/i32, n: s/T during o, w: ref/i32) -> ref/i32 during q\n    s is owner or ref\n    origin o outlives q\n    origin w outlives q\n    let h = func [q, n@move, w] ()\n        var t = pk(n@move)\n        let u: ref/i32 during (t.s and q) = w\n        return (u, func [] (z: ref/i32 during t.s) -> i32 => 0)\n    let r = h@move()\n    return r.0\n", "")]
+    // G2601's located limit (O-1068 (A), R7-M251 / O-656 (A)) meets c1b-3 commit 2's per-case reading of the call region; price asked of the
+    // owner through K (F, 12-21): pk's `a` has only the ref case's bound, so t.s is o where s is ref and t.s itself where s is owner (SPEC
+    // 8.15.2, 15.3.6), a value that differs by case at a published slot: the located limit at `var t`, on the V twin and beside the I twin's
+    // records. Each one-case twin (`s is ref`, `s is owner`) is accepted. PLAN G1812 (per-case Origins in a published Type) removes it.
+    [InlineData("x-mixcase-i", "func f<s/T>(q: ref/i32, n: s/T during o, w: ref/i32) -> ref/i32 during q\n    s is owner or ref\n    origin o outlives q\n    let h = func [q, n@move, w] ()\n        var t = pk(n@move)\n        let u: ref/i32 during (t.s and q) = w\n        return (u, func [] (z: ref/i32 during t.s) -> i32 => 0)\n    let r = h@move()\n    return r.0\n", "Unsupported_Kd: var t = pk(n@move) | UnprovenOriginRelation_Kd: return (u, func [] (z: ref/i32 during t.s) -> i32 => 0) | UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = w")]
+    [InlineData("x-mixcase-v", "func f<s/T>(q: ref/i32, n: s/T during o, w: ref/i32) -> ref/i32 during q\n    s is owner or ref\n    origin o outlives q\n    origin w outlives q\n    let h = func [q, n@move, w] ()\n        var t = pk(n@move)\n        let u: ref/i32 during (t.s and q) = w\n        return (u, func [] (z: ref/i32 during t.s) -> i32 => 0)\n    let r = h@move()\n    return r.0\n", "Unsupported_Kd: var t = pk(n@move)")]
     [InlineData("m-unused-v", "func f(q: ref/i32, n: ref/i32) -> ref/i32 during q\n    let h = func [q, n] ()\n        var t = mc()\n        let u: ref/i32 during (t.s and q) = n\n        return q\n    return h()\n", "")]
     [InlineData("z-tup-v", "func f(q: ref/i32) -> (C during q, ref/i32 during q)\n    let h = func [q] ()\n        var t = mc()\n        return (t@move, q)\n    return h()\n", "")]
     [InlineData("e-contra-v", "func f(q: ref/i32, n: ref/i32) -> i32\n    let h = func [q] ()\n        var t = mc()\n        let k: K during (t.s and q) = K.init(func (x: ref/i32) => x@follow)\n        return k@move\n    let k = h()\n    return k.call(q)\n", "")]
@@ -786,8 +790,9 @@ public partial class ClosureResultOriginTest
     [InlineData("low-v", "func f(q: ref/i32, n: ref/i32, z: ref/i32) -> i32\n    origin n outlives q\n    let h = func [q, n] ()\n        var t = mc()\n        let y: Option<ref/i32 during z> = t.v\n        let u: ref/i32 during (t.s and q) = n\n        return u\n    let r = h()\n    return r@follow\n", "")]
     [InlineData("formed-i", "func f(q: ref/i32, n: ref/i32) -> ref/i32 during q\n    origin n outlives q\n    let h = func [q, n] ()\n        let x: i32 = 5\n        var w = x@ref\n        let u: ref/i32 during (w and q) = n\n        return u\n    return h()\n", "UnsatisfiedOriginRelation_Kd: return u")]
     [InlineData("env-v", "func f(q: ref/i32, k: ref/i32) -> i32\n    origin k outlives q\n    let h = func [q, k] ()\n        var r = k\n        let d = func [r] (x: ref/i32 during (r and q)) -> i32 => x@follow + r@follow\n        return d\n    let d = h()\n    return d(q)\n", "")]
-    [InlineData("inv-case-i", "func f<s/T>(q: ref/i32, n: s/T during o, w: ref/i32) -> I during q\n    s is owner or ref\n    origin q outlives w\n    origin q == o\n    let h = func [q, n@move, w] ()\n        var t = pk(n@move)\n        let u: I during (t.s and q) = I.init(w)\n        return u@move\n    return h@move()\n", "UnprovenOriginRelation_Kd: let u: I during (t.s and q) = I.init(w) | UnprovenOriginRelation_Kd: return u@move")]
-    [InlineData("inv-case-v", "func f<s/T>(q: ref/i32, n: s/T during o, w: ref/i32) -> I during q\n    s is owner or ref\n    origin q outlives w\n    origin q == o\n    origin w outlives q\n    let h = func [q, n@move, w] ()\n        var t = pk(n@move)\n        let u: I during (t.s and q) = I.init(w)\n        return u@move\n    return h@move()\n", "")]
+    // inv-case: as x-mixcase above (G2601's located limit meets c1b-3 commit 2's per-case reading; price asked of the owner through K, F 12-21).
+    [InlineData("inv-case-i", "func f<s/T>(q: ref/i32, n: s/T during o, w: ref/i32) -> I during q\n    s is owner or ref\n    origin q outlives w\n    origin q == o\n    let h = func [q, n@move, w] ()\n        var t = pk(n@move)\n        let u: I during (t.s and q) = I.init(w)\n        return u@move\n    return h@move()\n", "Unsupported_Kd: var t = pk(n@move) | UnprovenOriginRelation_Kd: let u: I during (t.s and q) = I.init(w) | UnprovenOriginRelation_Kd: return u@move")]
+    [InlineData("inv-case-v", "func f<s/T>(q: ref/i32, n: s/T during o, w: ref/i32) -> I during q\n    s is owner or ref\n    origin q outlives w\n    origin q == o\n    origin w outlives q\n    let h = func [q, n@move, w] ()\n        var t = pk(n@move)\n        let u: I during (t.s and q) = I.init(w)\n        return u@move\n    return h@move()\n", "Unsupported_Kd: var t = pk(n@move)")]
     public void EachOriginAReturnedTypeNamesOutlivesThePublishedOne(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, RegionSlots + program + "public func main() => ()\n", records);
 
@@ -822,6 +827,32 @@ public partial class ClosureResultOriginTest
     [InlineData("case", "z@move, ", "pk(z@move)", "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n")]
     public void AReturnedTypesRegionIsAskedWhereItsValueLeaves(string source, string capture, string maker, string stays)
     {
+        // G2601's located limit (O-1068 (A), R7-M251 / O-656 (A)) meets c1b-3 commit 2's per-case reading of the call region; price asked of the
+        // owner through K (F, 12-21): with pk, t.s (and w, its value) is o where s is ref and itself where s is owner (SPEC 8.15.2, 15.3.6), so at
+        // an invariant, input-and-result, contravariant or input place the declaration whose region carries it is the located limit, on the
+        // premise form and beside the other records; "case, w, invariant" keeps no `return x@move` record, which reads the limited x. PLAN G1812
+        // (per-case Origins in a published Type) removes it. Each entry: (records, records with the premise).
+        const string LetU = "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n";
+        const string ReturnX = "UnprovenOriginRelation_Kd: return x@move";
+        var limited = new Dictionary<string, (string Records, string Premised)>(StringComparer.Ordinal)
+        {
+            ["case, u, invariant"] = ($"{LetU} | Unsupported_Kd: let x = I.init(u) | {ReturnX}", "Unsupported_Kd: let x = I.init(u)"),
+            ["case, u, input and result"] = (
+                $"{LetU} | Unsupported_Kd: let x = func [u] (y: ref/i32 during (t.s and q)) => u | {ReturnX}",
+                "Unsupported_Kd: let x = func [u] (y: ref/i32 during (t.s and q)) => u"),
+            ["case, u, contravariant"] = ($"{LetU} | Unsupported_Kd: var t = pk(z@move)", "Unsupported_Kd: var t = pk(z@move)"),
+            ["case, u, input"] = (
+                $"{LetU} | Unsupported_Kd: let x = func [] (y: ref/i32 during (t.s and q)) -> i32 => 0",
+                "Unsupported_Kd: let x = func [] (y: ref/i32 during (t.s and q)) -> i32 => 0"),
+            ["case, w, invariant"] = ($"{LetU} | Unsupported_Kd: let x = I.init(w)", "Unsupported_Kd: let x = I.init(w)"),
+            ["case, w, input and result"] = (
+                $"{LetU} | Unsupported_Kd: let x = func [w] (y: ref/i32 during w) => w | {ReturnX}",
+                "Unsupported_Kd: let x = func [w] (y: ref/i32 during w) => w"),
+            ["case, w, contravariant"] = ($"{LetU} | Unsupported_Kd: var w = u", "Unsupported_Kd: var w = u"),
+            ["case, w, input"] = (
+                $"{LetU} | Unsupported_Kd: let x = func [] (y: ref/i32 during w) -> i32 => 0",
+                "Unsupported_Kd: let x = func [] (y: ref/i32 during w) -> i32 => 0"),
+        };
         foreach (var (region, value) in new[] { ("(t.s and q)", "u"), ("w", "w") })
         {
             foreach (var (place, result, made, use) in new[]
@@ -839,9 +870,10 @@ public partial class ClosureResultOriginTest
                     $"func f<s/T>(q: ref/i32, k: ref/i32, n: ref/i32, z: s/T during o) -> {result}\n    s is owner or ref\n    origin k outlives q\n    origin o outlives q\n";
                 var body = $"    let h = func [{capture}q, n] ()\n        var t = {maker}\n        let u: ref/i32 during (t.s and q) = n\n        var w = u\n" +
                     $"        let x{made}\n        return x@move\n    let r = h@move()\n    return {use}\npublic func main() => ()\n";
-                var records = result == "i32" ? stays : "UnprovenOriginRelation_Kd: let u: ref/i32 during (t.s and q) = n | UnprovenOriginRelation_Kd: return x@move";
-                CompilationTestHelper.AssertRecordsAtLines($"{source}, {value}, {place}", head + body, records);
-                CompilationTestHelper.AssertRecordsAtLines($"{source}, {value}, {place}, with the premise", head + Premise + body, string.Empty);
+                var form = $"{source}, {value}, {place}";
+                var (records, premised) = limited.TryGetValue(form, out var moved) ? moved : (result == "i32" ? stays : $"{LetU} | {ReturnX}", string.Empty);
+                CompilationTestHelper.AssertRecordsAtLines(form, head + body, records);
+                CompilationTestHelper.AssertRecordsAtLines($"{form}, with the premise", head + Premise + body, premised);
             }
         }
     }

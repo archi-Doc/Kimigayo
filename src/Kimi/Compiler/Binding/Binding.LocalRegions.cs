@@ -59,10 +59,12 @@ namespace Kimi.Compiler;
 // BodyLocal and AddRegionMeet; those sources are the region's candidate: the walk from a
 // call's region reads a met region whose value is published as that value, and follows any other met node's recorded bounds only where
 // they bound that node's own value, never a raw anchor's or a meet's own row, whose later bounds stay requirements (FollowsRow; the
-// owner's O-766 (B); PLAN G2164). A `let` region with no candidate and a raw anchor have no value of their own: a value reader keeps the
-// region itself. From any other start the walk is the chain read, which no value reader reads: 15.8.2's publication (ReadPublishedEnd,
-// SourcesInCase), AnchorSources, Retention's AddRegionMeet (an Origin with no value and no lower reading) and the body's own chain
-// judgments. A position (regionPositions) is its root's, its read (positionValues, publishedRows) a row of the region table.
+// owner's O-766 (B); PLAN G2164); a met region with no candidate in the walk's cases, a `let` one fixed so or a call's region fixed at
+// its call with no bound there (ReachedWithoutBound), counts as reached: a source, never followed (ReachedRegion). A `let` region with no
+// candidate and a raw anchor have no value of their own: a value reader keeps the region itself. From any other start the walk is the
+// chain read, which no value reader reads: 15.8.2's publication (ReadPublishedEnd, SourcesInCase), AnchorSources, Retention's
+// AddRegionMeet (an Origin with no value and no lower reading) and the body's own chain judgments. A position (regionPositions) is its
+// root's, its read (positionValues, publishedRows) a row of the region table.
 // Each bound and target holds the Condition of the Semantics
 // cases it exists in (R1), and Sources each source's minimal Conditions; a request (Table.Request) reads its cases (LowerEnds
 // of a `let` slot, ChainCandidate of a `var` region). A request names the borrows of its least case, never its non-borrows; RegionValue
@@ -323,7 +325,7 @@ public sealed partial class Binding
         {
             foreach (var source in this.LocalRegionSources(expression))
             {
-                if (ReferenceEquals(source.Origin, origin) || (this.ReachedRegion(source.Origin, expression) && this.RegionContains(source.Origin, origin)))
+                if (ReferenceEquals(source.Origin, origin) || (this.ReachedRegion(source.Origin, source.Condition, expression) && this.RegionContains(source.Origin, origin)))
                 {
                     return true;
                 }
@@ -373,7 +375,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (!ReferenceEquals(current, origin) && (EnclosingAtom(current, origin.Body) || this.ReachedRegion(current, origin)))
+                if (!ReferenceEquals(current, origin) && (EnclosingAtom(current, origin.Body) || this.ReachedRegion(current, condition, origin)))
                 {
                     MergeEntry(region, region.Sources, new RegionEntry(current, condition)); // SPEC 15.6.5, 15.3.6: fixed in the region's own body, or reached, so a source there, never followed.
                     continue;
@@ -940,22 +942,6 @@ public sealed partial class Binding
     // bounds: at a contravariant position, and at an invariant one or at none without an upper bound (`bounded` false); a covariant one
     // reads only the meet. The one reading of which bounds the table takes (CaseLowers).
     private static bool ReadsLowerBounds(OriginVariance at, bool bounded) => at == OriginVariance.Contravariant || (at != OriginVariance.Covariant && !bounded);
-
-    // SPEC 15.3.6, 8.15.2 (PLAN G1862): whether an upper bound present in every Semantics case is recorded on `row` (a Parent of Condition None,
-    // BorrowPattern.PresentIn), so that its covariant candidate, the meet of its upper bounds present in a case, exists in every case. The
-    // one test of FixCallRegions; a use reads whether any bound is recorded (HasRecordedBound).
-    private static bool BoundedInEveryCase(LocalRegion row)
-    {
-        for (var i = 0; i < row.Parents.Count; i++)
-        {
-            if (row.Parents[i].Condition.PresentIn(BorrowPattern.None))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     // The innermost function whose body holds `node`: a nested function's signature and body are its own, an anonymous function's body alone.
     // Its header and captures are the evaluating body's (Binding.ExecutableBodies.cs), and its written result is a Type of that body (SPEC
@@ -2160,9 +2146,11 @@ public sealed partial class Binding
     // (DECISIONS R7-M249). A value naming a call region still forming (FormingCallRegion; PLAN G936's J2: the waiting part gives its bounds
     // after selection) is a value here, read as recorded by every reader (PLAN G2678): A5's split meets that region as the located limit
     // (MirOrigins.NestedLimit). A call-fixed row's Value may be the region itself, read as that region (a fixed Origin; rs-6g ruling 03:0x
-    // B2); no read of a value ends in any other region whose value names it back: an upper reader's names no member of its cycle, and
-    // no lower reader's is a meet that names it in turn (StrongestEnd). Each result is read as a judging reader reads it, its receivers
-    // resolved over its completion (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2), as stored values are raw:
+    // B2); where such a region has no bound in a case, another call's walk in its own body keeps it there as a reached local region
+    // (ReachedWithoutBound; rs-7 c1b-3 ruling C amends B2 for the own body), which a nested body reads as that fixed Origin. No read of a
+    // value ends in any other region whose value names it back: an upper reader's names no member of its cycle, and no lower reader's is
+    // a meet that names it in turn (StrongestEnd). Each result is read as a judging reader reads it, its receivers resolved over its
+    // completion (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2), as stored values are raw:
     // so every reader of a value, the view's row 6, the oracle's and ValueIn's included, reads a classified Closure's receiver atoms by its
     // receiver. Its gate is ReadsVarPath, with its three arms apart: the call-fixed column (SourcesAreValue), then a published value, then none.
     private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) RegionValue(BoundOrigin origin, (BorrowPattern Fixed, BorrowPattern Free)? request)
@@ -5196,6 +5184,32 @@ public sealed partial class Binding
     private bool FixedWithNoCandidate(BoundOrigin origin)
         => SlotRegion(origin) && !IsMutableDeclaration(origin.Binder) && this.Region(origin) is { FixedBy: RegionFixing.Declaration, Published.IsEmpty: true };
 
+    // SPEC 15.3.6 ("If its row has no candidate, the variable is a local region"), 15.6.5, 8.15.2 (rs-7 c1b-3 ruling C, amending rs-6g
+    // ruling 03:0x B2 for the own body): whether `region`, met by a call's walk, is reached with no bound in the cases whose least is
+    // `least`, so it has no candidate there: a `let` region its declaration fixed with none (FixedWithNoCandidate), in every case, or a
+    // call's region fixed at its call (FixedAtCall) with no bound present there, so no source: its value there (SourcesValue) is none. The
+    // own-body half of both kinds, one test (ReachedRegion): its own body reads it as itself, a local region that counts as reached, so as
+    // a meet operand it offers no choice (SPEC's earlierLet), and a reader reads it in turn in each case (where a call's region has a value,
+    // that value). The call's value names it there, so any other body reads it there as a fixed Origin with no premise (15.6.5's Closure
+    // sentence, earlierLetInClosure; rs-6g B2 stands there).
+    private bool ReachedWithoutBound(BoundOrigin region, BorrowPattern least)
+    {
+        if (!this.FixedAtCall(region))
+        {
+            return this.FixedWithNoCandidate(region);
+        }
+
+        foreach (var bound in this.Region(region)!.Parents)
+        {
+            if (bound.Condition.PresentIn(least))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // SPEC 15.3.6, 15.4.4, 8.15.2 (rs-6g rulings 17:3x item 2 and 05:3x (2): D4's one test; PLAN G2191): whether `origin`, a region of a
     // body, is a row of the region table's call-fixed column, whose value in a case is its sources' meet there (SourcesValue): a call's
     // region fixed at its call (FixedAtCall) or a call's open region (BoundOrigin.IsOpenStandIn). The first test of RegionValue's column
@@ -5212,20 +5226,24 @@ public sealed partial class Binding
     // (its value is its operands', read in turn; a meet on the right is never split: what outlives `(A and y)` is a requirement over it, no
     // bound of the region below). A meet that holds `from` is no such node: the walk reached it as an Origin that outlives `from`, which
     // outlives it as its operand, so the two are one variable and its bounds are `from`'s (15.3.6; PLAN G2338). Each other one stays as
-    // the walk otherwise reads it: an anchor a source, a meet its operands; with ReachedRegion's `let` region with no candidate, these
+    // the walk otherwise reads it: an anchor a source, a meet its operands; with ReachedRegion's region with no candidate, these
     // are the nodes a call's value reads as fixed. A walk that starts at the node follows them (AnchorSources, a `let` region's sources:
     // 15.8.2), and its own body's chains judge them.
     private bool FollowsRow(BoundOrigin node, BoundOrigin from)
         => !this.SourcesAreValue(from) || (node.Kind == OriginKind.Intersection ? HoldsOrigin(node, from) : node.Kind != OriginKind.Anchor);
 
-    // SPEC 15.3.6: whether `region`, a region of the body met while following the bounds of `from`, a call's region, ends that
-    // following: a `let` region with no candidate counts as reached, whatever bound a later use records on it, so it is a source of `from`
-    // and the call's value names it (a `var` b = wait(.Some(t))), where `from` is formed outside the region's declaration; one its declaring
+    // SPEC 15.3.6: whether `region`, a region of the body met while following the bounds of `from`, a call's region, in the cases whose
+    // least is `least`, ends that following: a region with no candidate there (ReachedWithoutBound) counts as reached, whatever bound a
+    // later use records on it, so it is a source of `from` and the call's value names it (a `var` b = wait(.Some(t)); `jw(.Some(p1(y)), z)`
+    // where p1's region has no bound in the case), where `from` is formed outside the region's declaration; a `let` region its declaring
     // part formed (DeclaringPart: a local's initializer, a match's Subject, a for's Iterable) is a variable of that declaration, followed
-    // (15.3.6: its own fit at an invariant slot reaches nothing). What such a source holds is read through its own sources (RegionContains,
+    // (15.3.6: its own fit at an invariant slot reaches nothing). A call's region has no declaring part (its Binder is its call): it is no
+    // variable of a declaration's fit but its call's, solved first by its own contract and read as the value that call fixed (15.6.4 step
+    // 3), so no declaration test applies to it. What such a source holds is read through its own sources (RegionContains,
     // JudgeLocalRegion, Retention's AddRegionMeet).
-    private bool ReachedRegion(BoundOrigin region, BoundOrigin from)
-        => this.SourcesAreValue(from) && !EnclosingAtom(region, from.Body) && this.FixedWithNoCandidate(region) && !IsWithin(from.Binder!, DeclaringPart(region.Binder!)!);
+    private bool ReachedRegion(BoundOrigin region, BorrowPattern least, BoundOrigin from)
+        => this.SourcesAreValue(from) && !EnclosingAtom(region, from.Body) && this.ReachedWithoutBound(region, least) &&
+            (DeclaringPart(region.Binder!) is not { } part || !IsWithin(from.Binder!, part));
 
     // A write's row: the one the find returns, else a new row in the running pass's part, so an Origin has one row.
     private LocalRegion WrittenRegion(BoundOrigin origin)
@@ -5429,10 +5447,36 @@ public sealed partial class Binding
     // may bound it (BoundableIn) and it takes a later bound (TakesNoLaterBound); the source's side is RecordRegionTarget's.
     private void RecordRegionParent(BoundOrigin source, BoundOrigin target, Koto evidence, BorrowPattern condition, ExecutableBody body, bool own)
     {
-        if (this.BoundableIn(source, target, body) && !this.TakesNoLaterBound(target))
+        if (this.BoundableIn(source, target, body) && !this.TakesNoBoundFrom(target, source))
         {
             this.RecordBound(source, target, evidence, condition, body, own);
         }
+    }
+
+    // The one test of both recorders (RecordRegionParent, RecordBound's J2 hand-off): whether `target` takes no bound from a later relation
+    // whose longer end is `source`: it takes none (TakesNoLaterBound), or `source` is a case limit its opening published (OpenedLimit).
+    private bool TakesNoBoundFrom(BoundOrigin target, BoundOrigin source) => this.TakesNoLaterBound(target) || this.OpenedLimit(source, target);
+
+    // SPEC 15.3.6, 8.15.2 (the owner's O-1048 (D′): exclusion forms candidates only, every relation stays an obligation): whether `source`
+    // is a case limit that the opening of `target`, a call's region fixed for its case limits, published (RecordOpening: a bound with a
+    // Condition), in the cases it takes part in the region's candidate (Binding.TakeCallBounds). The relation between the two that the call
+    // forms after it, its clause's row (FormCallClauses), is then that limit's obligation, judged in every case, and no wider bound.
+    private bool OpenedLimit(BoundOrigin source, BoundOrigin target)
+    {
+        if (this.Region(target) is not { FixedBy: RegionFixing.CaseLimits } row)
+        {
+            return false;
+        }
+
+        foreach (var bound in row.Parents)
+        {
+            if (!bound.Condition.IsNone && ReferenceEquals(bound.Origin, source))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // RecordRegionBound's target side: `source` as a bound of `target` (LocalRegion.Parents), and of its solution (J2).
@@ -5452,7 +5496,7 @@ public sealed partial class Binding
         // J2: a bound of a waited variable's own solution `(E and region)` bounds its region too (RecordOpening), until its call or a `let`
         // declaration fixes the region: from then on the solution is the Origin that fixing gives (SPEC 15.3.6; O-747 (A)), which a later
         // relation reads.
-        if (region.Solved is { } solved && !this.TakesNoLaterBound(solved) && BoundsSolved(bound.Origin, target, solved))
+        if (region.Solved is { } solved && !this.TakesNoBoundFrom(solved, bound.Origin) && BoundsSolved(bound.Origin, target, solved))
         {
             this.RecordRegionBound(bound.Origin, solved, bound.Evidence, bound.Condition, body, bound.Own);
         }
@@ -5563,18 +5607,17 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8, 10.8.1, 15.3.6, 15.6.4 step 3 (PLAN G1862, G2043; DECISIONS R7-M278, R7-M327): the one point that fixes a formed call's
-    // regions at their call, after which no relation bounds them: those whose call recorded an upper bound on them in every case, and
-    // those it opened for their case limits (CaseLimits). Input: the call, after its last relation (its result premises), and its formed
+    // regions at their call, after which no relation bounds them: those whose call recorded an upper bound on them, in any Semantics case,
+    // and those it opened for their case limits (CaseLimits). Input: the call, after its last relation (its result premises), and its formed
     // Types: the result, the declaring Type (a construction's own slots, ConstructionRegion) and the instantiated inputs. Output: each open
     // region (the family's one key, BoundOrigin.IsOpenStandIn: a call region or a stand-in OpenOrigin mints, an annotated outer region
     // included; FixedAtCall, RegionValue and CandidateEntries read the fixing it writes, not the key) those Types name whose binder is the
-    // call, so bounded (BoundedInEveryCase) or so opened, is FixedBy Call: a later relation over it, or over a meet
+    // call, so bounded or so opened, is FixedBy Call: a later relation over it, or over a meet
     // holding it, is judged against its value (FixedAtCall: RecordLocalRegionBound, RecordRegionBound's Solved), and its value is its 15.3.6
-    // row's candidate over those bounds (RegionValue, CandidateEntries). A region J2 opened beside its evidence candidate E has E as an
+    // row's candidate over those bounds (RegionValue, CandidateEntries), read in each case over the bounds that case has (SPEC 8.15.2). A region J2 opened beside its evidence candidate E has E as an
     // upper bound in every case (RecordOpening) and is fixed here like any other: each relation of its call, its waiting parts' fits
     // included, is formed before this, so its value holds every one (SPEC 15.3.6; PLAN G1921). Must not: fix a region with no bound
-    // recorded at its call (a local region of the body, BU-104), one not opened for its case limits whose recorded upper bounds are all
-    // case-conditional (in a case without one it has no candidate, 15.3.6), another call's region (its binder is that call), an unformed
+    // recorded at its call (a local region of the body, BU-104), another call's region (its binder is that call), an unformed
     // call's, or one its call opened without an evidence candidate (Unevidenced) while a bound recorded on it is not fixed (FixedLimit: a
     // `var`'s region, a free call region or a finite Origin): the class of a region fixed at its call is that of its sources, which reads
     // a `var`'s region as its own bounds and so would ask a use of them where the call typed first asks nothing (r-vars-v). A region a
@@ -5705,7 +5748,7 @@ public sealed partial class Binding
         foreach (var node in this.SummaryOf(type).Nodes)
         {
             if (node.IsOpenStandIn && ReferenceEquals(node.Binder, call) && this.Region(node) is { } row &&
-                (row.FixedBy == RegionFixing.CaseLimits || (row.FixedBy == RegionFixing.None && BoundedInEveryCase(row) &&
+                (row.FixedBy == RegionFixing.CaseLimits || (row.FixedBy == RegionFixing.None && row.Parents.Count != 0 &&
                 (!row.Unevidenced || row.Parents.TrueForAll(bound => this.FixedLimit(bound.Origin))))))
             {
                 this.FixAtCall(node, row, RegionFixing.Call);
@@ -5727,7 +5770,7 @@ public sealed partial class Binding
         var result = OriginJudgment.Proven;
         foreach (var source in sources)
         {
-            var judgment = this.ReachedRegion(source.Origin, longer) ? this.JudgeLocalRegion(source.Origin, shorter, use, body, condition | source.Condition, comparison)
+            var judgment = this.ReachedRegion(source.Origin, source.Condition, longer) ? this.JudgeLocalRegion(source.Origin, shorter, use, body, condition | source.Condition, comparison)
                 : this.JudgeOriginAtoms(source.Origin, shorter, use, body, condition | source.Condition, comparison);
             if (judgment == OriginJudgment.Refuted)
             {
