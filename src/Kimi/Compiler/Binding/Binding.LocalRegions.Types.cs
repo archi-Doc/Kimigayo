@@ -34,6 +34,26 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.3.6, 8.15.2 (O-799 (P); O-1066 (B)): the state of the local regions a Type read at their body's published values
+    // (RegionValuesAt) still names: Undecided where one's value is not one Origin yet: a `var` region's candidate, read once its body is
+    // bound (VarRegion), a waiting close, a pending atom, or a value that differs by case, its values in its least case and in every case
+    // (RegionValue at None and at All: a `let` region's published value, a call-fixed region's sources' meet) present, naming no local
+    // region and different; else Absent: no value in some case (a value present in the least case is present in every case above it), or
+    // one naming a local region, itself included, so that the stored Type would name a local region there; else None. Each distinct part
+    // is visited once per query (DECISIONS BU-19).
+    internal RegionValueState ReadRegionState(BoundType read)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.RegionStatePart(read, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
+
     // SPEC 15.6, 15.6.5: the Origin, read at a use, through which a value of a Type carries `origin`, judged without flow: one the Type
     // names (a meet operand included) or a local region with `origin` among its sources; null when the value does not carry it. Each
     // distinct part is visited once per query (DECISIONS BU-19, BU-63): a part met again carried nothing, since a carrier ends the walk.
@@ -116,6 +136,10 @@ public sealed partial class Binding
     // layer its reach adds is its own region (BindingTypeOf).
     private static bool InfersStoredType(Koto declaration) => declaration is VariableKoto || IsMutableDeclaration(declaration);
 
+    // A Type's own Origin layer, resolved or still raw: the one read of the raw role for the region walks of this file (LocalRegionPart,
+    // RegionStatePart).
+    private static BoundOrigin? OwnOrigin(BoundType type) => type.Origin ?? type.RawOrigin;
+
     private BoundOrigin? CarrierPart(BoundType type, BoundOrigin origin, Koto use, uint query)
     {
         if (this.RegionCarrier(type.Origin, origin, use) is { } own)
@@ -154,7 +178,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if ((type.Origin ?? type.RawOrigin) is { } origin && HasLocalRegion(origin))
+        if (OwnOrigin(type) is { } origin && HasLocalRegion(origin))
         {
             return true;
         }
@@ -177,6 +201,44 @@ public sealed partial class Binding
         }
 
         return false;
+    }
+
+    private RegionValueState RegionStatePart(BoundType type, uint query)
+    {
+        if (!type.CarriesAnyOrigin || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
+        {
+            return RegionValueState.None;
+        }
+
+        var parts = this.PartsOf(type);
+        var state = OwnOrigin(type) is { } own ? this.RegionState(own) : RegionValueState.None;
+        for (var i = 0; i < parts.Origins.Count; i++)
+        {
+            state = (RegionValueState)Math.Max((int)state, (int)this.RegionState(parts.Origins[i]));
+        }
+
+        for (var i = 0; i < parts.Types.Count; i++)
+        {
+            state = this.FirstVisit(parts.Types[i], query) ? (RegionValueState)Math.Max((int)state, (int)this.RegionStatePart(parts.Types[i], query)) : state;
+        }
+
+        return state;
+    }
+
+    private RegionValueState RegionState(BoundOrigin origin)
+    {
+        var state = !IsLocalRegion(origin) ? (PendingAtom(origin) ? RegionValueState.Undecided : RegionValueState.None)
+            : (RegionVariable(origin) && VarRegion(origin)) || this.Region(origin) is { FixedBy: RegionFixing.Pending } ? RegionValueState.Undecided
+            : this.RegionValue(origin, (BorrowPattern.None, BorrowPattern.None)).Value is { } least && !HasLocalRegion(least) &&
+                this.RegionValue(origin, (BorrowPattern.All, BorrowPattern.None)).Value is { } every && !HasLocalRegion(every) &&
+                !ReferenceEquals(least, every) ? RegionValueState.Undecided
+            : RegionValueState.Absent;
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            state = (RegionValueState)Math.Max((int)state, (int)this.RegionState(origin.Operands[i]));
+        }
+
+        return state;
     }
 
     private bool RegionBoundsPart(BoundType type, uint query)
@@ -787,4 +849,13 @@ public sealed partial class Binding
                 ? current : binding.RebuildEachPart(current, variance, ref this);
         }
     }
+}
+
+/// <summary>The state of the local regions a read Type still names (Binding.ReadRegionState), in the order a combination keeps the
+/// greatest: none, a value not yet decided (pending, or not one Origin in every case), a region with no value.</summary>
+internal enum RegionValueState : byte
+{
+    None,
+    Undecided,
+    Absent,
 }
