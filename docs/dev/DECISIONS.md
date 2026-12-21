@@ -23938,6 +23938,7 @@ Closure row of `MirCases.Branch`).
     (15)'s kind at a place (tw-l-third-v).
   - Amended by R7-M298 (2026-12-12): a contravariant position reads `Every`; a body with no pair binder is read as a case; the memo is keyed by the position's variance.
   - Amended by R7-M377 part 2 (PLAN G2191): RegionLimit's new row, CeilingRead's no-choice operand, recorded at Final's carried walk.
+  - Amended by R7-M527: what is not shown to be one Origin in every case is the located limit; no case-free reading stands for it.
 - **R7-M252 A comparison conjunct whose shorter end is a body inference variable is its body's row, and a row's every end is one the body's view classes (PLAN G1480)** (Middle, 2026-12-05; Binding; Major, an acceptance mover (Q17 class 2); Q-1109, D-1704; design `artifacts/units/g1480/design.md` r2, its review `review-design.md` (C2-C4), the recheck of the narrowing `recheck-r2.md` ACCEPT, M's rulings 1-4 `m-ruling.md`, the fix for RP17's tw-esc `fix-esc.md`; 5227520a0, 5d0dda524) SPEC 15.3.4, 15.3.6, 15.3.7, 15.6.1, 15.6.5. Supersedes in part R4-M222 (its Rule sentence on a conjunct whose longer end is no region, for a body inference variable at the shorter end) and amends its longer end (the every-end class); amends R7-M89 ("`LeavesBodyRows` keeps the one-way form").
   - **Rule.** `LeavesBodyRows` splits a condition its premises (J1 first, the owner's O-264 Q5 (a)) did not prove at its longer end
     into one conjunct per operand of a meet (SPEC 15.3.6). A conjunct is the body's row when RegionChain's test holds, read through
@@ -30729,6 +30730,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Removal.** PLAN G1812 (O-653 (C)): per-case Origins in a published Type accept the nineteen and return SPEC's records.
     **Open.** The proof premise for two whole groups at incomparable cases (two binders; no program); an unresolved comparison decides
     for the fold before a later candidate that serves (no program).
+  - Amended by R7-M527: what is not shown to be one Origin in every case is the located limit; no case-free reading stands for it.
 - **R7-M277 A Closure's published position keeps an Unbound operand as it is, unless a source was left out beside it: the call
   result atom stands where a left-out source has no other judged end (PLAN G1920)** (Middle, 2026-12-11; Major, a Small diff (Q30);
   design `artifacts/units/rlp/design.md` r1.1, M's ruling 5; 8fc80ea62) SPEC 15.8.2, 23.1.2. Supersedes in part R4-M126's Rule (its
@@ -30932,6 +30934,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     **Removal:** G1812 for the limits of (a) and (b).
   - **Follows.** G1882 (G1801 (7): P1 for `let` rows reading their upper bounds, LetValue) is r5-case-g c4, in its own unit after the
     pass-through unit rlp (M's ruling 4).
+  - Rule (a) superseded by R7-M527: a case without a value leaves the published Origin open.
 
 - **R7-M281 G1466 part 2 restarts from a SPEC rule: Type identity alone decides a stored projection's use, and where it does
   not decide, every case holds (PLAN G1466)** (Front, 2026-12-11; G1466 part 2 plan rev. 7's U0, D-1783; the owner's O-622,
@@ -31798,6 +31801,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     input) that only a larger case makes covariant is RS-F5's and RS-4b's. R7-M291's "RS-5 re-checks it when `Bounded` becomes per case"
     is done.
   - **Amended by R7-M510:** the Origin that a covariant published position takes is `FloorEnd`, for every kind of row.
+  - Amended by R7-M527: what is not shown to be one Origin in every case is the located limit; no case-free reading stands for it.
 
 
 - **R7-M304 Types are free at `static`, values are not: the Loan requirement leaves the compiler, and one check on a spelling stays** (Front, 2026-12-12; Q-1177; Major; the owner's O-724, form V', answered 12-12 (SPEC Sets 1 and 2); F's rulings 4 and 5 of `g1968/f-ruling.md`; commits 4a50aa724, 660d18a1a, 07e620753, 275f2f170, 39f5fa32c) SPEC 15.2.3, 15.3.5, 15.4.2, 15.4.3.
@@ -37374,6 +37378,19 @@ edges; the call-region reading (FixedAtCall) stays.
     - **5 rows' records** (verdict INVALID unchanged; the record set follows the label and D): `CallOriginRelationTest` AWaited `q-id-ret-i` (c02): one UnprovenOriginRelation_Kd 5:12 (dev 3); `CallOriginRelationTest` AWaited `t-jn2-i` (c08): one UnprovenOriginRelation_Kd 7:16 (dev 3); `CallOriginRelationTest` AWaited `y-ab1-ret-i` (c17): one UnprovenOriginRelation_Kd 3:12 (dev 3); `InputDependentValueCallTest` `hp1-i` (c13): ComparisonLoanConflict_Kd 10:9 alone (dev adds UOR 7:17, 8:16); `CallOriginRelationTest` AWaited `t-dd-i` (c03): D's two UnprovenOriginRelation_Kd 4:41, as dev gives (dev 5 records); verdict agrees with the label; the duplicate is PLAN G2801 (dev 5).
     - Also (design-r5.md, a test input, no label change): `SyntaxIdTest` DeferredDefaults, the 41st row, takes `var r = p` in place of `let r = p` (assertions unchanged; `r5/p/dd-var` accepted on base, D and the probe; SyntaxIdTest 84/84), because under D a `let r = p` region is its value in the Closure header (SPEC 15.6.5), so that default has an answer and is not deferred; a `var` local's has none while the body is bound.
   - **Price, round 5 and O-1042 (A).** D's gains now include round 5's 21 rows (the round 5 Moves bullet) and the class 3 that O-1042 (A) names (the O-1042 (A) Moves bullet). Round 5 checks: classes on the probe, five brief classes 2,106 tests with 20 failed = the 19 blind rows + DeferredDefaults, then SyntaxId 84/84 after the row; D's seven classes + RegionTableTest + AllocationTests 7,573, 0 failed; strict build clean; `after-r5.sh` on attack, m7, g2188: 0 differ, CLEAN. Net size of round 5: src/Kimi +4 lines (2 code lines changed, 4 comment lines added), tests +1 line.
+  - **Amended by PLAN G2801 (Back, 2026-12-21; c1dd8b87b, 4889ae897, 43941b896):** before the C1-F4 view interns a meet, it reads each
+    operand as `OriginPremiseClosure.Node` reads it (`InternAtom`, `DistinctOperands`, `DistinctRead`, `Binding.OriginRows.Atoms.cs`):
+    `EqualRaw`'s read, and where that read is itself a meet, that meet's operands read in turn. The meet is then formed again. Two operands
+    that are one premise-graph node become one operand, giving one A5 edge (MeetNode's rule), one judgment and one record. The case is a
+    waiting body's call value that names an enclosing call's waited region beside its evidence, J2's `(E and region)`, after that call has
+    fixed the region, at any depth of waiting bodies (t-dd-i, t3-i). A meet whose operands all read as they are is returned as interned,
+    with no `Meet` and no allocation. Each meet is read once per slice through `OriginRowSet.Distinct` (meet to its read, beside the
+    atom index, with the same reference comparer, written and read by `DistinctOperands` alone, cleared with `index` on `Reset`, so it lives
+    as long as the slice). It exists for scaling: without it a dag of values is read as a tree (OriginProofScalingTest ran past 24 minutes;
+    with it 39 s), as `Node`'s index reads each node once. Its cold cost is measured in `artifacts/units/g2801/land/measure.md`. Any other atom is interned as written (SPEC 15.2.2, 15.6.5, 23.1.2; the blind label: t-dd-i and
+    probe-wstore-i one record each, two distinct Origins two). Rejected: every atom read through `EqualRaw`, because records would name the
+    value in place of the written region (ClosureEnvironmentOriginTest's "the omitted Origin of u"). `DistinctRead` reads whatever gives one
+    Origin one node: when RS-7f c2's rule R-7 replaces R7-M500's identity, the same commit makes the view's meets read R-7's reading.
 - **R7-M523 RegionTable's partition rule covers floor rows (RegionSolution piece 6; PLAN G2208)** (Back; 2026-12-20; Q-1418, D-2049; Minor, behaviour unchanged; design `artifacts/units/g2208/design.md`, its review and the Middle's Ruling 2; SPEC 15.3.6, 15.6.5, 8.15.2)
   - **Rule.** The floor of an upper case variable that is the whole joined variable at a least case (its Split present: `CaseSet` takes the run's order whichever member asks) is filled once and written as the row of each member whose own fill reads that variable there (`FloorOf`'s harvest). The member test is one for both harvests (`ReadsSetAt`: a candidate region with an answer, whose clip of the key to its pair binders is the set's case). A lower floor keeps a row per region: what a region is told to outlive is its own (`ToldEnds`).
   - **A split variable's part keeps a fill per member.** Such a set stands in the order of the read that formed it (`CaseMembers`), and readers of a floor pick by that order: PositionValue publishes the first value of the cases AboveCases lists in the entries' order, and `Meet` keeps or drops a Closure result's fixed Origin by its operands' order (`HeldAlone`). So each member of a split part fills its own row, as before the unit; its rows are equal as a set, not in order.
@@ -37392,6 +37409,17 @@ edges; the call-region reading (FixedAtCall) stays.
     `FixAtCall`, at HoldWaiting's fixing, and at a close's start and end. **Waiting steps** (`waitingSteps`) move at `WaitsAt` and
     `AddPendingMember`. Each store says which parts it reads. c3b's stores read both. The existence rows, `takenRows` and the existence walk read
     the waiting only through `Waiting`, and they say whether they did (`reachWaits`).
+    - **Published positions and ArgumentOrigin** (PLAN G2722, G2601; the Middle's ruling p-4501, 12-21):
+      - What a Closure's published inferred result takes at its inputs (ArgumentOrigin) is a fact of the body, whichever root is resolved.
+        ResolveLocalResultOrigins is passed it as `result`: the inferred result where the Closure publishes, the same Type for each returned
+        value's fit (FittedSource), and none for PublishedBound's fit bound, where no result is formed yet. So `positionValues` and
+        `publishedRows` stay root-free under this key.
+      - The collection reads the arguments collected so far, so a read made while it is open is not stored (`collectingArguments`, as
+        `reachVisits`). `argumentOrigins` and `sourcesAbove` are its scratch, cleared at each root's query.
+      - `regionPositions` is keyed by (root, region).
+      - Rows: ClosureResultOriginTest q2-w-h-v, q2-wd-h-v.
+      - Rejected: the root in the key, and a column of the roots that a row read through. No program read one position under two roots at
+        one region state, and either costs 0 recomputes on the 155 claims and on CallableRegionScalingTest (`g2601/u2/key-trace.md`).
   - **A close decides its sets at one moment** (8a4c4291c; the Middle's ruling 12-21 02:2x).
     - A set that a close's own visits form is born waiting (`WaitsInClose`, Visit -1) and stays waiting until that close ends. This is the set's
       own state, and `Waiting` reads it like any membership. So every question inside the close reads one state, whatever the visit order.
@@ -39974,3 +40002,76 @@ current plan's prefix (R7-M* during R7).
   - Rejected: a Tatara export calling llvm_shutdown() before exit (an ABI change; a later link of the same process, the test host's or a
     tatara session's, would queue on a stopped executor); ending the CLI by TerminateProcess after its output (skips every DLL's detach;
     the alternative had the measurement refused one thread).
+- **R7-M526 A published input is a source of what a Closure's result gives back** (Middle, 2026-12-20; PLAN G2722; class 1, native in safe code, on dev too; an acceptance mover in one direction) SPEC 15.8.2, 15.3.6.
+  - **Rule.** A result is outlived by every source of the returned values (15.8.2). `SourcesAbove` is the one reading of them, for a covariant position, a region that stands and a raw anchor: each recorded upper bound read through to the Origins
+    that lead there, whether a candidate takes it or not, and beside them what the published Type asks of an argument at a region on the way (`ArgumentOrigin`).
+  - **What an argument is asked** is what its position publishes (`PositionValue`, a region it names read in turn), not the region's value in the case being read: an input whose region has a value in some Semantics cases alone is published for each (`g2601/p/n4-i`).
+  - **A region on the way counts as its own candidate** (the repair of 12-20), in the place of its bounds and whether anything comes in there or not: a bound that is another variable is that variable, "whose own candidate is read in turn" (15.3.6), and
+    each bound above it is checked against that candidate where it is recorded, so reading both reports one failure twice (`eqin`). Without it `pubopen-i` and `pubcov2-i` (MirOriginsTest) were published at the longer source alone.
+  - **A walk that starts at a raw anchor takes no candidate.** By 15.8.2 a shared raw Borrow "gives the published Origin no bound and is not judged against it", so such a walk asks nobody for a bound and no candidate is due: it keeps the reading that was
+    there before (the recorded bounds that lead to the anchor). An anchor met on the way of another walk keeps the new one. With candidates there, four valid programs that dev accepts were refused (`artifacts/units/g2601/w612c/p/`: `e3-meetcall-i`,
+    `e3-nok3-v`, `e3-uu-v`, `e3-onlyu-v`); the first three are accepted again. **The price (the owner's O-996 (A)):** `e3-onlyu-v` stays refused: `return u`, where u's own `let` region stands and has bounds, is published through `StandingRead`, so its walk starts at that region and meets the anchor on the way (row `way-anchor-sole-v`).
+    The ways out are accepted on dev and here: the raw read returned without the `let`, the Closure's result written, the Borrow taken outside the Closure (`artifacts/units/w612-source/way/p/price.md`); SPEC's `anchoredResult` (15.8.2) is accepted. **Removal condition:** PLAN G2168, where the walk ends at the anchor, so that nothing above it is a bound (`e3-dir-v`, `e3-kup-v`: valid, refused on dev too; it gives `e3-onlyu-v` back).
+  - **The located limit is asked of the position, not of the walk** (`NoOneEnd`): the region, or the one that is its whole value in turn, has lower bounds and no candidate, or a candidate in another case alone (O-726 (A)). Beside another Origin such a region gives nothing,
+    as before; a limit there would refuse `way/p/cond-v`, which is valid and accepted on dev.
+  - **Read once per region (round 2, the Front's review B1).** `SourcesAbove` keeps each region's reading for the running root by the walk's borrows and the Condition it is reached under (`sourcesAbove`, cleared with `positionReads`, as it holds ArgumentOrigin's answers): a walk that does not start at a raw anchor takes the reading of each region on its way whole and reads in its place only one being read, so relations that lead back end. A walk per region was cubic in a chain of n published `var` regions (n = 480: 31.4 s against dev's 5.8 s); the scaling row `OriginProofScalingTest.APublishedChainsSourcesAreReadOncePerRegion` (both orders) keeps the requests linear and the steps at dev's own n^2 term.
+  - **Gives back** `g2309/gate/fam/l0n-self-x-i` (VALID by the owner's O-1024 (B), 12-20: a contravariant region with no candidate is published as the meet of its upper bounds; dev refuses it, and accepts its raw-Borrow twins `r0n-`, `v0n-`, `e0n-self-x-i`; PLAN G2757 closes with this unit, no code of its own). The SPEC text of O-1024 lands with this unit (`artifacts/units/o1024/spec-draft.md`, after K's review).
+  - **Its one priced loss (O-996 (A)):** `artifacts/units/g2601/b5/rows/no-arg-i` (VALID by O-1024 (B): the invariant position is a per-call Origin) gets the located limit 15:9 (dev accepts it); its ways out `artifacts/units/o1024/p/na-w1` (`origin h.s == o`) and `na-w2` (the input names `o`) are accepted on dev d0a772661 and on this unit and run at O0 and O2. G2601's next round gives it back.
+  - **Two questions stay two.** `OutlivesOpenMeets` (the entry before) asks which lower bounds a published input must outlive; `SourcesAbove` asks which Origins a published result must be outlived by. A bound that is a meet puts its region above the meet, not above one
+    operand: with the second and without the first, 23 invalid programs are accepted.
+  - **Corrects** the entry of 3e9ec3d99 where it says that a covariant position needs no check.
+  - **Supersedes** R7-M303's reading of a covariant position by the region's candidate, with the meet of its sources beside it.
+  - **Rejected.** Counting the input as a bound of the region in the body's rows: the publication is later than the rows, and the row would stand for every other Closure over the region. `OperandAt` as the reading in turn: it reads a region that stands by its sources, which asks this question again.
+  - PLAN G2601's entry (R7-M527) then keeps the strict reading of an input and of an invariant slot alone; its sentence on `SourcesAbove` points here.
+- **R7-M527 A Closure's inferred result publishes a region of its body only as an Origin that is its value in every admitted case** (Middle,
+  2026-12-20; PLAN G2601, G2691; class 1, native in safe code; an acceptance mover in one direction; M's ninth ruling, `artifacts/units/g2601/m-ruling-repair.md`) SPEC 15.8.2,
+  15.3.6, 8.15.2, 15.6.5. Supersedes rule (a) of R7-M280 (AboveCases), R7-M251's and R7-M303's "an operand of a meet leaves the meet" at a published position, and "dev's reading" of an unresolved comparison (R7-M251, R7-M276).
+  - **Rule.** At a contravariant or an invariant position the published Origin is the region's value at each weakest case that has the position, the
+    value in every case containing it, and one Origin over them (`PositionValue`, Exact). With a value in no case the region stays, and the result
+    publishes its fixed Origin for it (R7-M466). Every other region is the located limit: values that differ or are not shown to be one, and **a value
+    in some admitted cases alone** (`Valued`). No bound that names a region and no meet is followed to serve a case without a value.
+  - **The limit for a value in some cases alone is SPEC's open point, not a refusal.** 15.8.2 says that outliving the lower bounds does not establish outliving the
+    region, 15.3.6 that a candidate is one Origin for all cases and each bound is checked in the cases that require it; on an argument that outlives each lower bound of
+    the case without a value they differ.
+  - **A value** names a region of the body without a candidate as the bound was recorded (15.3.6), alone or in a meet, and `OperandAt` reads that region at the same
+    position in turn: so a partial region is the limit wherever it stands.
+  - **A covariant position** is read as PLAN G2722's entry has it (`SourcesAbove`: what stands above the region, each region on the way by its own candidate, and what the Type asks of an argument there), for a region of every kind, a call's region and a raw anchor
+    included. A source in some cases alone is no limit there (`b5/p/cov-part-v`); a position whose whole value in turn is a region with no one candidate is (O-726 (A)).
+  - **An invariant position is a covariant one too:** every source above the region outlives the value there (`SourcesOutlive`), else the located limit (`b5/q2/w-c-i`, accepted on dev).
+  - **A `let` region without a candidate and a raw anchor** are read by the same walk, in the case asked (`SourcesInCase`).
+  - **A place** (R7-M259) that no meet names a region at reads that region at its whole occurrences alone, and an Origin that another meet's place takes serves it only where
+    that is proven (`At`, `OneOrigin`).
+  - **Witnesses.** The attack's 89 (`review/attack-5.md` F1 to F4, plain code, native at O0 and O2) and 97 programs (the 93 of the family, `xv-var-i`, `xv-slot-i`, `cw-letself-i`, `cw-letselfa-i` of the gateway's review: G2691), 92 of them accepted before; native at O0 and O2: `q-var-n-z-i` and its kind
+    (`artifacts/units/g2601/b5/nat-own.tsv`, `nat-b3f.tsv`). Three more that both prototypes left open: `b5/p/{cov-let-lo,low-two,low-call}-i`.
+  - **Removes** `AboveCases`, `Above`, `MeetAt`, `ResolveAt`, `StandingRead`, the case-free fallback of a failed read, the third answer ("unresolved") of `OneOrigin`'s comparisons.
+  - **Reason.** Every fallback published an Origin that some case had not: four rounds of a growing rule ("which Origin serves although a case has none") left one leak open at each meet. This is a
+    whitelist: what no case leaves open is published, the rest is not.
+  - **Rejected.** The value of one case where it is proven to outlive the bounds recorded in the case without one (the wider form, +73 -16): it loses the same plain code and gives Language errors to valid
+    programs. Each choice of one operand per meet (rule n): no bound on the choices. Publish, then verify: an input is fitted as the meet with its own reading (R7-M311), so the question must come before the publication.
+  - **Expectations that move** (stated in the commit, each by ruling 9.2 or SPEC): `tw-na-c-v` from accepted to the limit (a value where s is ref alone; accepted from R7-M280 (a) on); `rt-c6-use~wit` loses the
+    `UnprovenOriginRelation_Kd` that was "pinned until PLAN G1920 closes" and SPEC does not give; `AMeetsValuelessPartsAreReadWithinTheirCases` reads two limits at m = 1 too (at m = 2, 3 they stood).
+  - **On the joint:** where an input's candidate does not outlive a bound that its reading left out, the limit at that input (the entry of 3e9ec3d99) comes first: `left-out`, `left-out-inv`, `lower`, `lower-cov` and `arg-raw` read it in place of the record at the use or at the slot;
+    the programs stay refused. The valid twins of `left-out` and `left-out-inv` are at the limit on the base already.
+  - **Valid programs that go to the limit, by name** (ruling 9.2; `owner-q-ja.md`): `g2601/w612c/price.md`.
+  - **An added paragraph (the owner's O-1024 (B)).** A `let` region with no source and no lower bound that reaches a fixed or finite Origin, at an invariant or covariant position, is
+    15.8.2's per-call Origin (the owner's O-1024 (B)), whatever the regions above it are in a case: upper bounds are no source. The one publication stays (PositionValue's
+    WithStanding with FixedResultOrigin in AdmissibleSources): `no-arg-i` and `na7-i` are accepted, G2722's StandingRead SameAt rule is not restored (G2601's item 5 dropped),
+    and M's ruling 9.2 ("covariant alike") is replaced for the 15 `di` forms. SourcesAbove asks StandsIn of the candidate that its request gave (one request per region).
+    **Temporary:** at a contravariant position WithStanding's join (dev's contravariant keep, moved) stays until PLAN G2769 (unit A) publishes the contravariant row by
+    the joined SPEC text (`artifacts/units/o1024/spec-review2.md` §5); its superseding entry names this paragraph and R7-M489.
+- **R7-M528 Published positions: the ending rule, ValueAt's meet and the standing read's raw-Borrow limit** (Middle, 2026-12-21; Q-1422; PLAN G2722, G2601)
+  - **Ending rule (2847b13fa, interplay rule (i)).** R7-M526 gains: "a region is its own per-call end only where 15.8.2 publishes it per call;
+    one whose lower bounds reach an end, or that has a candidate in another case alone, gives nothing beside another Origin (LowerEndsAlone), the
+    same test as NoOneEnd, which keeps it whole as the located limit (O-726 (A), O-1040 (A))".
+  - **ValueAt's meet is G2601's (0dfde94fa, rescope fate row 30).** "An operand without a value in the read case stays that region in the meet
+    (15.3.6), and the meet has a value where it reaches anything (HasCandidate, RegionInTurn's test). Dev's 'no value where one operand has none'
+    was safe only beside AboveCases and the case-free read, which U2 removes." Rejected: dev's rule (cal-cal-in-v, cal-var-in-v, fp-v got
+    UnprovenOriginRelation_Kd); round 2's XV (every read of a region with no candidate anywhere as itself: left-out(-inv)-v to UOR).
+  - **The standing read's raw-Borrow limit (5931500dc; temporary, removed by PLAN G2769).** "At a contravariant or invariant published position,
+    a part whose value stands and whose sources present in the case are raw Borrows the body formed alone, one under a recorded bound
+    (RawUnderBound), is the located limit: the anchor's walk reads no candidate above it, while O-1024 (B)'s chain reads the fixed Origins that
+    lead through those bounds. A raw Borrow with no bound above it leads nothing: the per-call reading stands (launret-i)." Price: `o1024/p/c1r`
+    (V, accepted on dev; the owner's notice through K); the sweep twins `g2601/u2/land/sweep/p/inv-cand-v` and `con-none-v` (V, accepted on dev,
+    UOR on proto-r-a + xg already). Rejected: probe xl (any sources that all stand: moved launret-i, launret-chain-i
+    and ClosureResultOriginTest's no-source rows from UOR to the limit); raw Borrows alone without the bound test (moved launret-v, launret-i,
+    launret-chain-i, con-meet-none-v to the limit).
