@@ -286,23 +286,16 @@ public sealed partial class Binding
         // the occurrence whose clauses, a nested Type's among them, are proven there (BindVariable's AddTypeClauseObligations).
         Koto? UseOf(BoundOrigin slot)
         {
-            foreach (var pending in declaration.Forming.Pending)
+            var use = declaration.PendingUse(slot);
+            for (var at = use; at is not null; at = at.Parent)
             {
-                if (ReferenceEquals(pending.Origin, slot) && ReferenceEquals(pending.Context.Owner, declaration.Owner))
+                if (ReferenceEquals(at, (declaration.Owner as VariableKoto)?.TypeKoto))
                 {
-                    for (var at = pending.Use; at is not null; at = at.Parent)
-                    {
-                        if (ReferenceEquals(at, (declaration.Owner as VariableKoto)?.TypeKoto))
-                        {
-                            return at;
-                        }
-                    }
-
-                    return pending.Use;
+                    return at;
                 }
             }
 
-            return null;
+            return use;
         }
     }
 
