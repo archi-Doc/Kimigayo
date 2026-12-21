@@ -825,6 +825,14 @@ public sealed partial class Binding
                 this.CollectExpectedResult(ref waited, result, this.ExpectedResultRead(waited, result, expected), origins, inputs, use);
             }
 
+            // The column of the call's per-call Origins' rows (OriginInference.Positions), as a named call's (CollectPositions): this value's
+            // signature, whose Type slots the callee's reference fixed.
+            for (var i = 0; i < parameters.Components.Count; i++)
+            {
+                this.PlacePositions(inference, parameters.Components[i], result: false);
+            }
+
+            this.PlacePositions(inference, result, result: true);
             this.CollectDeclaredRelations(inference, null); // Before the opening, as the result premises' after them (AddResultBounds).
             if (function is not null && CarriesResultPremises(function))
             {

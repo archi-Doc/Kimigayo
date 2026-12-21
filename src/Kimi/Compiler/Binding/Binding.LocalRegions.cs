@@ -822,7 +822,7 @@ public sealed partial class Binding
     // Positions holds, for each place of a part's Origin where a meet names it, that place's own groups (OriginPosition, R7-M259): the
     // parts of the walk's own root (a Closure argument's signature walk keeps its signature's, which OccurrenceOf's row never reads).
     // Covariant and Contravariant are the root's positions of each polarity, whichever Origin names the target there, with the cases that
-    // have them (SPEC 8.1.2, 15.3.5), which RowOf alone reads: Pairs reads a declared Type's slot as a use, where its arguments select it.
+    // have them (SPEC 8.1.2, 15.3.5), which RowOf and PlacePositions alone read: Pairs reads a declared Type's slot as a use, where its arguments select it.
     // Types holds the variances of the target's places before any join (PLAN G2772): each place of the root's Types that names it, through a
     // Closure Type's argument and a held slot by their signature's own places; an input premise's side (SPEC 15.3.5, Input premises) is no
     // place, and At joins it. PublishedResult reads Types (SPEC 15.8.2 asks X's positions).
