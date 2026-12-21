@@ -18,14 +18,6 @@ public sealed partial class Binding
 
     private readonly DeferredConstraintRows deferredConstraints;
 
-    // The images of NormalizeProofType's queries (DECISIONS BU-19, BU-64): one outermost call is a query, its scope fixed, so each
-    // distinct part is normalized once per query, a projection leaf's ContractType answer included; a call begun inside it (a proof that
-    // a leaf's answer runs) is a nested query in its own frame (TypeMemo's contract). A kept answer is the one recomputing it would give:
-    // it is a function of the part and of the solver members' answers it reads, each pure or final in the capability phase
-    // (Binding.ContractSolver's W1-W8), and no publication of the source states starts inside a query; a reused answer's Completion meets
-    // its reader's (NormalizeProofPart).
-    private readonly TypeMemo<BoundType, (BoundType Image, Completion Completion)> proofParts = new();
-
     // The runs of AddConjuncts' readers (AddConstraintFact, AddSupplyRows), each removed by its reader.
     private readonly List<BoundConstraint> conjuncts = new();
 
@@ -49,9 +41,6 @@ public sealed partial class Binding
         Semantics = 2,
         NamesContract = 4,
     }
-
-    // The scaling rows' measure: the parts NormalizeProofType normalized in this compilation (its walk's visits that missed the memo).
-    internal int ProofPartWork { get; private set; }
 
     /// <summary>Queries a bound proposition using the lexical input constraints at a syntax node.</summary>
     /// <param name="constraint">The proposition produced by this compilation's Binding.</param>
@@ -337,7 +326,7 @@ public sealed partial class Binding
                 // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes; a
                 // stand-in decides an open region's (PerCallCallables).
                 if (TyCtxt.StorageMatches(proposition.RequiredType, signature) ||
-                    this.IdentityRefuted(this.types.Erase(this.CompatibleSignature(signature, proposition.RequiredType!)), this.types.Erase(signature), scope, out var read))
+                    this.CallableSignatureRefuted(signature, proposition.RequiredType!, scope, out var read))
                 {
                     return ConstraintProof.Refuted;
                 }
@@ -498,7 +487,8 @@ public sealed partial class Binding
     // their headers, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
     // per-function work for those functions, in its own state (bindingConstraintTypes: a clause keeps its projections as written, and the
     // scope's Contract premises are expanded before any use supplies one, ConstraintEnvironment.Declares; PLAN G2437): passes 0 and 2, their
-    // scopes' Contract premises (ExpandContractPremises'), what waited for the clauses (ClausesOpen: layer rows and object forms) and their
+    // scopes' Contract premises (ExpandContractPremises'), what waited for the clauses (ClausesOpen: layer rows, object forms and 9.7.3's
+    // judgments, VerifyEarlyProjections; G2588 r2.4) and their
     // projections' access (ValidateConstraintProjectionAccess'). The functions of laterHeaders are exactly those that BindConstraints leaves
     // out (BodyFunction).
     // SPEC 8.3.3 Finality, 10.1 (PLAN G2497): a demanded body may read any function's Constraints, so the functions whose Constraints enter
@@ -552,6 +542,7 @@ public sealed partial class Binding
         this.SupplyHeld();
         this.FormDeferredLayers();
         this.VerifyEarlyObjectForms();
+        this.VerifyEarlyProjections();
         this.ValidateConstraintProjectionAccess(uses);
     }
 
@@ -1106,78 +1097,16 @@ public sealed partial class Binding
         return ReferenceEquals(form, reference.Type) ? reference : this.BoundContractReference(form);
     }
 
-    // J1's one reading of a proposition's Type (SPEC 8.3.1's normalized complete Types): normalized in the scope, a completed projection
-    // interpreted (8.2.3, NormalizeProofType), then its class's form in the scope's view (ClassForm); the meet of both Completions (W1).
-    // Read by NormalizeProofConstraint and by SPEC 8.3.3's pass walk (Binding.Contracts.Expansion: "normalized under K's premises").
+    // J1's one reading of a proposition's Type (SPEC 8.3.1's normalized complete Types; 8.2.3 Structure): its Contract environment read
+    // and each completed projection interpreted in the scope (ContractType), then its class's form in the scope's view (ClassForm); W4
+    // met with W7. Read by NormalizeProofConstraint and by SPEC 8.3.3's pass walk (Binding.Contracts.Expansion: "normalized under K's
+    // premises").
     private BoundType NormalizedForm(BoundType type, BindingScope scope, out Completion completion)
     {
-        var form = this.ClassForm(this.NormalizeProofType(type, scope, out completion), scope, out var formed);
-        completion = Meet(completion, formed);
+        var (image, formed) = this.ContractTypeAnswer(type, scope);
+        var form = this.ClassForm(image, scope, out var classed);
+        completion = Meet(formed, classed);
         return form;
-    }
-
-    // A proof's Type with its parameter identities substituted and its projections' images formed in the scope (proofParts' query).
-    private BoundType NormalizeProofType(BoundType type, BindingScope scope, out Completion completion)
-    {
-        var query = this.proofParts.Begin(this.storageVersion);
-        try
-        {
-            return this.NormalizeProofTypeCore(type, scope, query, out completion);
-        }
-        finally
-        {
-            this.proofParts.End(query);
-        }
-    }
-
-    private BoundType NormalizeProofPart(BoundType type, BindingScope scope, uint query, out Completion completion)
-    {
-        if (!this.proofParts.TryGet(type, query, out var answer))
-        {
-            answer.Image = this.NormalizeProofTypeCore(type, scope, query, out answer.Completion);
-            this.proofParts.Set(type, query, answer);
-        }
-
-        completion = answer.Completion;
-        return answer.Image;
-    }
-
-    private BoundType NormalizeProofTypeCore(BoundType type, BindingScope scope, uint query, out Completion completion)
-    {
-        this.ProofPartWork++;
-        completion = Completion.Complete;
-        if (type.Kind == BoundTypeKind.AssociatedProjection)
-        {
-            var projected = this.ContractTypeAnswer(type, scope);
-            completion = Meet(completion, projected.Completion);
-            return projected.Image;
-        }
-
-        // Keep symbolic subjects symbolic: share facts within a parameter equivalence class, but do not turn a
-        // concrete-Type assumption into an extra proof/refutation rule. Associated identities are reduced as before.
-        var count = type.Components.Count;
-        if (count == 0)
-        {
-            return type;
-        }
-
-        var components = this.RentTypes(count);
-        try
-        {
-            var changed = false;
-            for (var i = 0; i < count; i++)
-            {
-                components[i] = this.NormalizeProofPart(type.Components[i], scope, query, out var part);
-                completion = Meet(completion, part);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
-            }
-
-            return changed ? this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments) : type;
-        }
-        finally
-        {
-            this.typeScratch.Return(components, clearArray: true);
-        }
     }
 
     private bool HasUnresolvedConstraintSyntax(Koto node)

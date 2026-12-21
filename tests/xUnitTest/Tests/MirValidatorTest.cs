@@ -1093,6 +1093,59 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.Empty(program.Findings);
     }
 
+    // PLAN G2011 (SPEC 12.4.3, 15.6.7): a construction's insertion (a Places Call) is no invocation, so its operands are no inputs (Lent):
+    // a Dictionary literal entry's value joining exclusive references, which each body's Ref writes into the temp the insertion moves, is
+    // valid (an if, a nested if, a labelled if, a match, an objuniq join); where a later entry Reborrows a joined reference while the
+    // first entry's child is live, A5's Loan conflict there is the one record.
+    [Theory]
+    [InlineData("uniq/i64", "[1: (if c => u else => u2)]", null)]
+    [InlineData("objuniq/Node", "[1: (if c => u else => u2)]", null)]
+    [InlineData("uniq/i64", "[1: (if c => (if d => u else => u2) else => u3), 2: (label s: if d => u4 else => u4)]", null)]
+    [InlineData("uniq/i64", "[1: (match c\n        true => u\n        _ => u2\n    )]", null)]
+    [InlineData("uniq/i64", "[1: (if c => u else => u2), 2: u]", "u]")]
+    public void AnInsertionsOperandsAreNoInputs(string type, string literal, string? conflict)
+    {
+        var source = "struct Node\n    public var k: i64\n    public init(k: i64) => self.k = k\n" +
+            $"func f(c: bool, d: bool, u: {type}, u2: {type}, u3: {type}, u4: {type}) -> ()\n    let j = {literal}\n";
+        var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
+        MirTargetSide.Check(c, conflict is null ? [] : [(Kimi.DiagnosticCode.ComparisonLoanConflict_Kd, new SyntaxLocation(conflict, Length: 1))]);
+    }
+
+    // PLAN G2011: a construction's insertion has one input, its construction's exclusive borrow (MirUses.Inputs), so a borrow temp that two
+    // Refs write is still a Lent finding: here the second entry's insertion takes the first entry's borrow temp, which the second entry's
+    // Ref writes again.
+    [Fact]
+    public void AnInsertionsConstructionBorrowIsItsInput()
+    {
+        var c = MirBuildTest.Compile("func f() -> ()\n    let j = [1: 1, 2: 2]\n");
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var body = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f");
+        var calls = body.Blocks.ToArray().Select(static x => x.Terminator).Where(static x => x.Places).ToArray();
+        Assert.Equal(2, calls.Length);
+        var (first, second) = (body.Operands[calls[0].Start].Place, body.Operands[calls[1].Start].Place);
+        var statements = body.Statements.ToArray();
+        var formed = Array.FindIndex(statements, x => x is { Kind: MirStatementKind.Assign, Rvalue.Kind: MirRvalueKind.Ref } && x.Place == second);
+        Unsafe.AsRef(in body.Statements[formed]) = statements[formed] with { Place = first };
+        Unsafe.AsRef(in body.Operands[calls[1].Start]) = MirOperand.Move(first);
+        Assert.Equal([(MirViolation.Lent, body.Subject(body.Locals[first.Root].Source))], Validate(body, c.Types).Select(static x => (x.Rule, x.Subject)));
+    }
+
+    // PLAN G2011 (its review's C1): a malformed insertion without operands has no input (MirUses.Inputs reads none past them), so the
+    // validator reports it (Placed's Operation) and throws nothing.
+    [Fact]
+    public void AnInsertionWithoutOperandsIsAFinding()
+    {
+        var c = MirBuildTest.Compile("func f() -> ()\n    let j = [1: 1]\n");
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var body = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f");
+        var index = Array.FindIndex(body.Blocks.ToArray(), static x => x.Terminator.Places);
+        ref var block = ref Unsafe.AsRef(in body.Blocks[index]);
+        block = block with { Terminator = block.Terminator with { Start = body.Operands.Length, Count = 0 } };
+        Assert.Contains(Validate(body, c.Types), static x => x.Rule == MirViolation.Operation);
+    }
+
     // W1 rule 1 (DECISIONS R5-M123; SPEC 3.3.2, 4.8.1, 13.5.5): a projected Place that a location writes or destroys in place passes no shared
     // layer after its last raw Deref (a Deref of a ref, objref, rc or arc Type, an Index of a Slice, or a PairLayer whose binder admits a
     // shared Semantics): else a SharedPath finding at the location, here at Broken. None for an exclusive or owning layer, a fixed array's

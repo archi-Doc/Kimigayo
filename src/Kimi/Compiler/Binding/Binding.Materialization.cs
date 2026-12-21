@@ -41,7 +41,7 @@ public sealed partial class Binding
         => this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [temporary], origin: this.PlaceOrigin(part));
 
     // SPEC 10.2 row 2: the Type U of the owner temporary that a value at `type` is, U at `ref/U` where U is no borrow value
-    // (ExpectedTypeOf); null at any other Type. A literal's own value at its position (PartContribution) is this temporary.
+    // (ExpectedTypeOf); null at any other Type.
     private BoundType? TemporaryAt(BoundType? type) => this.ExpectedTypeOf(type) is { } referent && !ReferenceEquals(referent, type) ? referent : null;
 
     // The Type U of the owner temporary that `part` at `type` is (the contract above); null at any other Type or part.

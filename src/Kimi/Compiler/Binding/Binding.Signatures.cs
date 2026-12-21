@@ -249,12 +249,18 @@ public sealed partial class Binding
         }
     }
 
-    private void ValidateSignatures()
+    // The groups and Contracts of the ranks lowest to highest (InRanks).
+    private void ValidateSignatures(int lowest, int highest)
     {
         foreach (var scope in this.scopes.Values.In(this.pass))
         {
             foreach (var first in scope.Values.Values)
             {
+                if (!InRanks(first, lowest, highest))
+                {
+                    continue;
+                }
+
                 // SPEC 7.4: the functions of one Name acquire corresponding parameters of overlapping Types in one mode; a Contract's
                 // requirements are checked below with the ones they inherit.
                 if (scope.Owner is not ContractKoto)
@@ -319,7 +325,7 @@ public sealed partial class Binding
         // SPEC 8.4.2: a Contract's same-name requirements, including those inherited by refinement, share one receiver shape.
         for (var n = 0; n < this.nodes.Count; n++)
         {
-            if (this.nodes[n] is not ContractKoto contract || HirTables.Symbol(contract) is not { Contract: { } shape })
+            if (this.nodes[n] is not ContractKoto contract || HirTables.Symbol(contract) is not { Contract: { } shape } symbol || !InRanks(symbol, lowest, highest))
             {
                 continue;
             }

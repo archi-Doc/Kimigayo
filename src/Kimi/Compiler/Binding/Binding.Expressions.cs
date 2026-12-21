@@ -329,6 +329,7 @@ public sealed partial class Binding
         }
 
         expected = formed;
+        this.regionSteps++; // the node is bound: a call's regions have their call's Type (CallRegionComplete), a row of before may not (RegionTableKey)
 
         // SPEC 8.3.3 Limits, 23.1.2 (the owner's O-690 (a), DECISIONS R7-M275): the node publisher's reading of a rested projection. A
         // use in a body whose Type, formed in the body's view (BodyForm), holds a projection rested on a reached limit's record (RestOf) is

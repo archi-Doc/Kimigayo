@@ -97,6 +97,21 @@ public partial class ApplicabilityChainRegressionTest
         "func mk<T>(v: T) -> Option<T> => .Some(v@move)\nfunc none<T>() -> Option<T> => .None\n" +
         "struct Bin<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc k() -> ()\n    let n: i32 = 1\n";
 
+    // A pair `q` with owner evidence from `n`, an abstract `U` (no fixed outer Semantics) at `V` only, and `s` left to the expected result
+    // (the literal at `m` is no evidence): one overload, two (`code`, `name`), and the result's two orders.
+    private const string PairSig = "func g<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, other: V, ";
+    private const string PairBody = "    s is owner\n    q is owner\n    return $abort(\"no\")\n";
+    private const string PairCall = "func make<U>() -> U => $abort(\"no value\")\nfunc k<U>(x: i32, u: U, w: U) -> ()\n    U is Owned\n";
+    private const string PairOne = PairSig + "code: i32) -> (q/V, s/T)\n" + PairBody + PairCall;
+    private const string PairQs = PairSig + "name: string) -> (q/V, s/T)\n" + PairBody + PairOne;
+    private const string PairSq = PairSig + "code: i32) -> (s/T, q/V)\n" + PairBody + PairSig + "name: string) -> (s/T, q/V)\n" + PairBody + PairCall;
+
+    // PLAN G2793: `s is owner` over a pair whose binder `n: s/i64` (SelArg) or the expected result through `s/T` (SelExp) fixes while a
+    // Literal waits at its target; SelTwo adds a second candidate with no Constraint.
+    private const string SelArg = "func g<s/T>(m: s/T, n: s/i64) -> i32\n    s is owner\n    return 0\n";
+    private const string SelTwo = SelArg + "func g<s/T>(m: s/T, n: s/i64, tag: i32 = 0) -> i32 => 0\n";
+    private const string SelExp = "func g<s/Q, T>(m: s/Q, value: T) -> s/T\n    s is owner\n    return $abort(\"no\")\n";
+
     // SPEC 10.1, 10.4, 12.3.3, 23.1.2 (PLAN G377, G500): beside an unbound failed argument, a misfit or a tie that reads no Type of that
     // argument is an independent failure and keeps its record (G377: the unresolved name hid NoApplicable; w2's and w6's sources are lost,
     // these are the forms PLAN names). g377-tu contradicts ACallBesideAFailedPartReportsWhatReadsNoArgumentType's `take(true,
@@ -182,6 +197,12 @@ public partial class ApplicabilityChainRegressionTest
     // arguments first, then the payloads adapt; its examples `Option.Some(1)` at `Option<i64>` and `Option.None`): rc-e-* state it.
     // The open slots' codes are dev's (UnboundTypeArgument_Kd at a function, UnresolvedBinding_Kd at a Case); P3's merge of the enum
     // Case path may move rc-e-open's code (a Q13 record move).
+    // PLAN G2553 (R7-M442; 10.8 "only when no evidence binds it", 10.2.2 item 2): a binder an input sourced is formed before the
+    // expected result is matched, so `U` at the bound `q/V` meets `V = U` and the expected result fills `s` and `T` through `s/T`
+    // (rc-p-*, as rc-p-con with a concrete `V`); `U` at `n` gives `q` nothing (rc-p-hf). Under the owner's O-1023 (B) the bound owner `q/V`
+    // is `V`, which the expected result fills with `ref/i64` (rc-p-oref). `s = ref` from the expected result refutes `s is owner` at step 5:
+    // the candidate drops out where another applies (rc-p-drop), and a sole one is inapplicable (10.1 step 5; PLAN G2793: judged while its
+    // target waits, so NoApplicableOverload_Kd, as an argument-given `s` records, never UnsatisfiedConstraint_Kd after selection) (rc-p-ref).
     [Theory]
     [InlineData("guard", "rc-d-arg", Slots + "    let a: Option<i64> = mk(n)\n", "NoApplicableOverload_Kd: let a: Option<i64> = mk(n)")]
     [InlineData("guard", "rc-d-lit", Slots + "    let a: Option<i64> = mk(1)\n", "")]
@@ -192,7 +213,45 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "rc-e-arg", Slots + "    let o: Option<i64> = Option.Some(n)\n", "TypeMismatch_Kd: let o: Option<i64> = Option.Some(n)")]
     [InlineData("guard", "rc-e-lit", Slots + "    let o: Option<i64> = Option.Some(1)\n", "")]
     [InlineData("guard", "rc-e-open", Slots + "    let o = Option.None\n", "UnresolvedBinding_Kd: let o = Option.None")]
+    [InlineData("G2553", "rc-p-lit", PairQs + "    let v: (U, i32) = g(1, x, make(), w@move, 0)\n", "")]
+    [InlineData("G2553", "rc-p-sq", PairSq + "    let v: (i32, U) = g(1, x, x, w@move, 0)\n", "")]
+    [InlineData("G2553", "rc-p-one", PairOne + "    let v: (U, i32) = g(1, x, make(), w@move, 0)\n", "")]
+    [InlineData("G2553", "rc-p-i64", PairQs + "    let v: (U, i64) = g(1, x, make(), w@move, 0)\n", "")]
+    [InlineData("guard", "rc-p-con", PairQs + "    let c: i64 = 2\n    let v: (i64, i32) = g(1, x, make(), c@move, 0)\n", "")]
+    [InlineData("G2553", "rc-p-oref", "func h<s/Q, q/R, T, V>(m: s/Q, n: q/R, value: T, code: i32) -> (q/V, s/T)\n" + PairBody + PairCall + "    let v: (ref/i64, i32) = h(1, x, make(), 0)\n", "")]
+    [InlineData("G2553", "rc-p-ref", PairQs + "    let v: (U, ref/i32) = g(1, x, make(), w@move, 0)\n", "NoApplicableOverload_Kd: let v: (U, ref/i32) = g(1, x, make(), w@move, 0)")]
+    [InlineData("guard", "rc-p-drop", PairSig + "name: string) -> (q/V, s/T)\n" + PairBody + "func g<Q, q/R, T, V>(m: Q, n: q/R, value: T, other: V, id: i64) -> (q/V, ref/i32 during static)\n    q is owner\n    return $abort(\"no\")\n" + PairOne + "    let v: (U, ref/i32) = g(1, x, x, w@move, 0)\n", "")]
+    [InlineData("guard", "rc-p-noexp", PairQs + "    let v = g(1, x, make(), w@move, 0)\n", "UnprovenAcquisitionCorrelation_Kd: let v = g(1, x, make(), w@move, 0)")]
+    [InlineData("guard", "rc-p-hf", PairQs + "    let v: (U, i32) = g(x, u@move, make(), w@move, 0)\n", "NoApplicableOverload_Kd: let v: (U, i32) = g(x, u@move, make(), w@move, 0)")]
     public void ArgumentsBindSlotsBeforeTheExpectedResultFillsTheRest(string unit, string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
+    // PLAN G2793 (SPEC 10.8: "`s is reference` checks the Semantics projection", and only "Constraints needing the slot are not judged";
+    // 8.1.1, 10.1 step 5): a Semantics clause over a pair whose binder a source fixed (an argument at `n: s/i64`, or the expected result
+    // through `s/T`) is judged at step 5 while the pair's target still waits (a Literal, nothing). A sole refuted candidate is inapplicable
+    // at the call wherever its binder came from (a-arg-lit, n-arg-unused, n-exp-lit-sv, the construction qc1-init-no), and beside another
+    // candidate it drops out (n-two-arg-lit-ok, q-two-exp-sv-ok2, r2c-two-ok). The guards: a clause over the target stays unjudged until
+    // the default (m-target-lit); a caller's abstract binder leaves an Unknown candidate in the comparison (q-two-unk) or a Proven one
+    // selected with its target reached by nothing (qp4-abs-owner-no); a Proven clause selects (q-not-owner-ok, q-abs-prim-ok).
+    [Theory]
+    [InlineData("G2793", "a-arg-lit", SelArg + "func call(y: ref/i64) -> ()\n    let v = g(1, y)\n", "NoApplicableOverload_Kd: let v = g(1, y)")]
+    [InlineData("G2793", "n-arg-unused", "func g<s/T>(n: s/i64) -> i32\n    s is owner\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(y)\n", "NoApplicableOverload_Kd: let v = g(y)")]
+    [InlineData("G2793", "n-exp-lit-sv", SelExp + "func call(x: i32) -> ()\n    let v: ref/i32 = g(1, x)\n", "NoApplicableOverload_Kd: let v: ref/i32 = g(1, x)")]
+    [InlineData("G2793", "qc1-init-no", "struct Box<s/T>\n    s is owner\n    var m: s/T\n    var n: s/i64\n    public init(m: s/T, n: s/i64)\n        self.m = m@move\n        self.n = n@move\nfunc call(y: ref/i64) -> ()\n    let v = Box.init(1, y)\n", "NoApplicableOverload_Kd: let v = Box.init(1, y)")]
+    [InlineData("G2793", "n-two-arg-lit-ok", SelTwo + "func call(y: ref/i64) -> ()\n    let v = g(1, y)\n", "")]
+    [InlineData("G2793", "q-two-exp-sv-ok2", SelExp + "func g<s/Q, T>(m: s/Q, value: T, tag: i32 = 0) -> s/T\n    s is owner or ref\n    return $abort(\"no\")\nfunc call(x: i32) -> ()\n    let v: ref/i32 = g(1, x)\n", "")]
+    [InlineData("G2793", "r2c-two-ok", "func g<s/T>(m: s/T, k: s/T, n: s/i64) -> i32\n    s is ref\n    return 0\nfunc g<s/T>(m: s/T, k: s/T, n: s/i64, tag: i32 = 0) -> i32\n    s is owner\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, 2, y)\n", "")]
+    [InlineData("guard", "m-target-lit", "func g<T>(m: T) -> i32\n    T is not PrimitiveInteger\n    return 0\nfunc call() -> ()\n    let v = g(1)\n", "UnsatisfiedConstraint_Kd: let v = g(1)")]
+    // q-two-unk: a record dropped under O-1067 (A) (F s1277, RS-7f c1b-3's landing; blind I 0.75, artifacts/units/f-blind-1221ag/labels.tsv):
+    // AmbiguousBinding_Kd becomes the located Unsupported_Kd at the call. Cause: c1b-3 commit 2's removal of R7-M256's gate (b) (`bounded`)
+    // opens the second candidate's case-limit-only variable, which reaches the located limit before G2793's step 5 compares the two
+    // candidates (artifacts/units/rs-7/c1b3/land/leak-gen1/q-two-unk.md). Way back, as for dir3-v and n3-v: the RS region-value class
+    // (R7-M328 / R7-M350; PLAN G834's row, G2154-b).
+    [InlineData("guard", "q-two-unk", SelTwo + "func call<t/U>(y: t/i64, u: t/U) -> ()\n    let v = g(1, y)\n", "Unsupported_Kd: let v = g(1, y)")]
+    [InlineData("guard", "qp4-abs-owner-no", "func g<s/T>(n: s/i64) -> i32\n    s is owner\n    return 0\nfunc call<t/U>(y: t/i64, u: t/U) -> ()\n    t is owner\n    let v = g(y)\n", "UnboundTypeArgument_Kd: let v = g(y)")]
+    [InlineData("guard", "q-not-owner-ok", "func g<s/T>(m: s/T, n: s/i64) -> i32\n    s is not owner\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, y)\n", "")]
+    [InlineData("guard", "q-abs-prim-ok", "func g<s/T, V>(m: s/T, n: s/V) -> i32\n    s is owner\n    return 0\nfunc call<X>(y: X) -> ()\n    X is PrimitiveInteger\n    let v = g(1, y)\n", "")]
+    public void ASemanticsClauseOverAPairWhoseBinderASourceFixedIsJudgedAtStepFive(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
     // SPEC 10.8 ("Unbound slots": Constraints needing the slot are not judged; traversal order never chooses), 10.1 step 5, 8.10 (PLAN

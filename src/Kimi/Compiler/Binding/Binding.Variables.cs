@@ -112,6 +112,9 @@ public sealed partial class Binding
             this.InferArrayAnnotation(annotation, arrayInitializer, scope);
         }
 
+        // The rows the declaration forms from here on, its initializer's written set Types' among them (BindOriginSetTypes; SPEC 15.4.4), are
+        // the ones its initializer's close reads (ResolveInitializerOrigins).
+        var begin = this.obligations.Count;
         var originDeclaration = this.BeginOriginDeclaration(variable, scope);
         var declared = symbol.Property is not null ? symbol.Type : variable.TypeKoto is { } type ? this.BindType(type, scope) : null;
         if (symbol.Kind == BindingSymbolKind.Local && declared is not null)
@@ -142,10 +145,17 @@ public sealed partial class Binding
         var fitted = holder is null ? null : this.ReadHolder(holder);
         var saved = this.EnterBody(symbol.Property is null ? this.formingBody : InitializerBody(symbol));
         BoundType? inferred;
-        var begin = this.obligations.Count;
         try
         {
             inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
+            // SPEC 15.3.2, 11.6 (StoredInitializerType): an inferred stored Type the header did not publish, because the header rested, its
+            // query failed, or its own check failed the initializer. The last is load-bearing: a failed node keeps its Type, so BindExpected
+            // returns the region's Type again, which `declared ?? inferred` below would publish; asked again, the same record is kept once.
+            if (symbol.Property is not null && variable.TypeKoto is null && declared is null && variable.InitializerKoto is { } stored)
+            {
+                inferred = this.StoredInitializerType(stored, inferred);
+            }
+
             symbol.Resolving = false;
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {

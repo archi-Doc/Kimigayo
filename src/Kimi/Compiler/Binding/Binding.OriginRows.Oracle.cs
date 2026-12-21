@@ -7,12 +7,13 @@
 // Invariants: a request changes no inference or obligation state (originStateVersion); the structural instances (I1-I4) answer first; a
 // local region the body carries, in turn included (CarriedIn, the Closure's one walk per region-graph version; the owner's O-466 (b)), is
 // read through its value (RegionValue, SPEC 15.3.6's candidate; 15.6.5's Closure sentence; R7-O2 A1): Open and Close add its value edges
-// (below) to the rented environment alone (Equate), so it is read so at either end and at an inner node; a value naming a call region
-// still forming is not read (Value, FormingCallRegion: J2's located limit stays, RegionValue's contract); any other
+// (below) to the rented environment alone (Equate), so it is read so at either end and at an inner node, also where the value names a
+// call's region without a source, which stays in it as recorded (PLAN G2678); any other
 // region of an enclosing body, an enclosing body's local input included, is a node no premise names (PLAN G1756). A region is carried in
 // some Semantics cases (CarriedIn): one the relation names is read so under B where every case of the Close's case set under B carries it,
 // one reached in turn through such a region's candidate where some case does (Carried, the one test over a case set). A carried region the closure did not reach reads as its candidate's
-// entries (Table.Floor, behind Value), a region of the body itself and a call's open region (IsOpenStandIn) as their sources (BU-127's
+// entries (Table.Floor, behind Value), a region of the body itself as its sources and an enclosing body's call region (IsOpenStandIn) as its
+// value's (ValueSources; SPEC 15.6.5, PLAN G2090) (BU-127's
 // each-bound reading; at Final SolvedStatic asks it for a call's open region only, R7-O2 A1+A2, removed with PLAN G936's late solve): some
 // entry present in the reading's condition, each outliving the target under that condition joined with its own (SPEC 15.6.5; t4d-j3 (s2));
 // each condition a reading states is closed once per Close from the target, its reached set kept at its size. A carried region that reads its
@@ -31,10 +32,10 @@
 // edge (rule 4): a row reading its upper bounds (covariant) has `r outlives value(0)` (its reading's longer end) and `value(B, F) outlives
 // r`; a row reading its lower bounds (contravariant) has `every_∅ outlives r`, `r outlives` each entry of B's reading and `every_(B, F)
 // outlives r` (the ends of the request with no borrow and of the request over (B, F), ChainCandidate). An A5 class whose F covers a
-// region's Binders so reads `r == At(r, (B, F))`, its one value in every case of the class (SPEC 8.15.2, 15.3.6, 15.6.5). The gate (Reads)
-// refuses J2's value alone; each entry and edge reads its own case, where a region with no candidate or no answer yet reads
-// none (Table.Floor); which regions it reads is its callers' admission (Carried, OwnFixed; an enclosing region fixed at its call that
-// an admitted value names, at its shorter end: its value outlives it, R7-M357).
+// region's Binders so reads `r == At(r, (B, F))`, its one value in every case of the class (SPEC 8.15.2, 15.3.6, 15.6.5). Each
+// entry and edge reads its own case, where a region with no candidate or no answer yet reads
+// none (Table.Floor); which regions it reads is its callers' admission (Carried; a region fixed at its call that the graph names, own
+// or enclosing, an enclosing one at its shorter end alone: its value outlives it, R7-M357).
 // Output: Outlives' bool.
 // Must not: be used after its disposal or after a change of Origin state (an InvalidOperationException).
 
@@ -73,8 +74,8 @@ public sealed partial class Binding
     {
         private readonly Dictionary<(BoundOrigin Region, BorrowPattern Condition, bool InTurn), bool> solved = new(); // Per Close: a region's answer per condition and reading.
         // Per Open: the regions read as values, with their reading and its other end in every case (Equate, with no borrow: the floor's
-        // reading, and its meet or, for a lower reading, the request's Ceiling); null where J2's gate failed (Reads), so no edge.
-        private readonly Dictionary<BoundOrigin, (OriginVariance Reading, BoundOrigin? Opposite)?> equated = new(ReferenceEqualityComparer.Instance);
+        // reading, and its meet or, for a lower reading, the request's Ceiling).
+        private readonly Dictionary<BoundOrigin, (OriginVariance Reading, BoundOrigin? Opposite)> equated = new(ReferenceEqualityComparer.Instance);
         private readonly List<BoundOrigin> equating = new(); // Equate's work.
 
         // Per reading: the entries being proven, one range per reader (EntriesOutlive), read by index and removed, as readers nest.
@@ -218,8 +219,8 @@ public sealed partial class Binding
                 return OriginPremiseClosure.TopOutlives(source, this.AtStatic()); // SPEC 15.6.5, I3: an anchor of the body no premise names.
             }
 
-            // A carried region the closure did not reach is its candidate's entries; a region of the body itself or a call's open region
-            // (IsOpenStandIn) is its sources; a `let` region with no candidate has no answer in any body (SPEC 15.3.6, 15.2.3), nor has a
+            // A carried region the closure did not reach is its candidate's entries; a region of the body itself is its sources, an enclosing
+            // body's call region (IsOpenStandIn) its value's; a `let` region with no candidate has no answer in any body (SPEC 15.3.6, 15.2.3), nor has a
             // region of an enclosing body the body does not carry, an enclosing body's
             // local input included (SPEC 15.3.4, 15.6.5: a region variable read only as its value, PLAN G1756). Each region's answer once
             // per Close and condition. A region is read so where every case of the Close's case set under `k` carries it (Carried).
@@ -234,9 +235,11 @@ public sealed partial class Binding
                 var (start, lowers) = (this.entries.Count, false);
                 if (!isCarried)
                 {
-                    this.entries.AddRange(binding.LocalRegionSources(source));
+                    // SPEC 15.6.5: "A region fixed by a call is read as the value the call fixed". Its own body reads every source: what the
+                    // value leaves out is checked there.
+                    this.entries.AddRange(EnclosingAtom(source, this.body) ? binding.ValueSources(source) : binding.LocalRegionSources(source));
                 }
-                else if (this.Reads(source))
+                else
                 {
                     // Its floor at `k` (SPEC 15.3.6, 15.6.5; t4d-j3 (s2)), copied: EntriesOutlive reads and removes the range.
                     var floor = binding.Table.Floor(source, k);
@@ -322,9 +325,10 @@ public sealed partial class Binding
         private bool Carried(BoundOrigin source, (BorrowPattern Fixed, BorrowPattern Free) cases, bool inTurn)
             => binding.CarriedIn(source, this.carrier, out var varying) is not 0 and var carried && (inTurn || (PatternsIn(varying, cases) & ~carried) == 0);
 
-        // R7-M256 (amended; SPEC 15.3.6, 15.4.4): whether `origin` is a call's region of this body fixed at its call (FixedAtCall), equated
-        // with its value in each case as a carried region is (Equate, ValueEdge: its upper bounds are its call's); in a nested body such a
-        // region is read in turn at its shorter end alone (Equate, ValueEdge; R7-M357), its sources at a longer end (R7-M225).
+        // R7-M256 (amended; SPEC 15.3.6, 15.4.4): whether `origin` is a call's region of this body fixed at its call (FixedAtCall), whose
+        // value edges are both ends as a carried region's are (ValueEdge: its upper bounds are its call's); Equate admits any region fixed
+        // at its call that the graph names, and an enclosing one gets its shorter end alone (ValueEdge; R7-M357), its value's sources at a
+        // longer end (R7-M225).
         private bool OwnFixed(BoundOrigin origin) => binding.FixedAtCall(origin) && !EnclosingAtom(origin, this.body);
 
         // Whether the Close's target is at `static` (OriginPremiseClosure.AtStatic), asked once per Close, the live closure formed again.
@@ -467,22 +471,22 @@ public sealed partial class Binding
         // over the up-set of k, which holds the set) and is outlived by the request's end over the set (Ceiling) where it has one; any other
         // one's value there outlives it, and it outlives the end with no borrow, or `k`'s floor meet where that one is none or the variable
         // is another one by case (VariesByCase). For an A5 class whose F covers the region's Binders that is `r == At(r, (B, F))` (M's rs-6b
-        // ruling 24). None, and false, for a region whose gate failed, and where some case of the set does not carry the region (Carried)
+        // ruling 24). None, and false, where some case of the set does not carry the region (Carried)
         // unless it is fixed at its call (below).
         private bool ValueEdge(BoundOrigin region, BorrowPattern k, (BorrowPattern Fixed, BorrowPattern Free) cases)
         {
             var own = this.Carried(region, cases, false) || this.OwnFixed(region);
-            if (this.equated[region] is not var (reading, opposite) || !(own || binding.FixedAtCall(region)))
+            if (!own && !binding.FixedAtCall(region))
             {
                 return false;
             }
 
-            var node = this.environment!.Closure.Node(region, out _);
+            var ((reading, opposite), node) = (this.equated[region], this.environment!.Closure.Node(region, out _));
             if (!own)
             {
-                // An enclosing region fixed at its call that an admitted value names (read in turn, SPEC 15.6.5): its value in `k` outlives
-                // it; its longer end stays its sources' (Outlives' source arm; R7-M225 for that end).
-                if (binding.Table.Request(region, cases).At is { } sources)
+                // An enclosing region fixed at its call that an admitted value names (read in turn, SPEC 15.6.5): its value in `k` alone (rs-6g
+                // RC1 (a)) outlives it; its longer end is its value's sources' (Outlives' source arm; R7-M225 for that end).
+                if (binding.Table.Request(region, CaseSet(k, BorrowPattern.All)).At is { } sources)
                 {
                     this.ValueEdge(node, sources, false, cases);
                 }
@@ -536,37 +540,20 @@ public sealed partial class Binding
             AddPremiseEdge(this.environment, outlives ? node : other, outlives ? other : node, OriginPremiseRule.Value, cases);
         }
 
-        // The gate of a region its callers admit (Carried: a region variable the body carries, CarriedIn; OwnFixed: a call's region of this body
-        // fixed at its call, read through its call's sources, SourcesValue; an enclosing region fixed at its call that an admitted value names,
-        // at its shorter end, R7-M357), read by its candidate; each entry and edge reads its own case. Not for a value naming a call region
-        // still forming (FormingCallRegion), whose bounds the waiting part gives after selection: a nested body meets that region as BU-127's
-        // located limit (MirOrigins.NestedLimit; PLAN G936's J2), so the value is not read here. Existence is the floor's: CandidateEntries
-        // reads RegionValue's gate (ReadsVarPath), so a region with no candidate or no answer yet reads no entry (R7-M352). Which ends of an
-        // enclosing region fixed at its call are read (its shorter end, R7-M357; its sources at a longer end, R7-M225, with the source arm's
-        // IsOpenStandIn in Outlives) is the admission's, not this gate's.
-        private bool Reads(BoundOrigin origin)
-        {
-            if (binding.Table.At(origin, CaseSet(BorrowPattern.All, BorrowPattern.None)) is { } value && binding.FormingCallRegion(value))
-            {
-                return false;
-            }
-
-            Debug.Assert(RegionVariable(origin) || binding.FixedAtCall(origin), "The oracle's gate passed a region its callers do not admit (InternalInvariant; R7-M352).");
-            binding.OriginProofMetrics?.RegionRead();
-            return true;
-        }
-
-        // Each node from `from` on that is a region the body carries in some case (CarriedIn) or a call's region of this body fixed at its call
-        // (OwnFixed) is equated (EquateWork): it gets its value edges under each closed condition over whose case set every case carries it
-        // (SPEC 15.3.6's candidate; the header's R5 reading: ValueEdge), and so does each such region, or region fixed at its call (R7-M357),
-        // that its value names there (O-466 (b); Walk), whether the graph named it before or not. Each region once per Open.
+        // Each node from `from` on that is a region the body carries in some case (CarriedIn) or a region fixed at its call (FixedAtCall) is
+        // equated (EquateWork): it gets its value edges under each closed condition over whose case set every case carries it (SPEC 15.3.6's
+        // candidate; the header's R5 reading: ValueEdge), and so does each such region, or region fixed at its call (R7-M357), that its value
+        // names there (O-466 (b); Walk), whether the graph named it before or not. Each region once per Open. An enclosing body's region fixed
+        // at its call enters the graph as a value that a region names, by the walk or at the node of a region of that body that is that value
+        // in every case (EqualRaw; SPEC 15.6.5: "a region fixed by a call is read as the value the call fixed"), or as a premise's or a
+        // request's end; on any path it is read in turn at its shorter end alone (ValueEdge; R7-M357).
         private void Equate(int from)
         {
             var closure = this.environment!.Closure;
             this.equating.Clear();
             for (var node = from; node < closure.NodeCount; node++)
             {
-                if (closure.Origin(node) is { } origin && (binding.CarriedIn(origin, this.carrier, out _) != 0 || this.OwnFixed(origin)))
+                if (closure.Origin(node) is { } origin && (binding.CarriedIn(origin, this.carrier, out _) != 0 || binding.FixedAtCall(origin)))
                 {
                     this.equating.Add(origin);
                 }
@@ -575,7 +562,7 @@ public sealed partial class Binding
             this.EquateWork();
         }
 
-        // Equates each region of Equate's work once per Open (Reads' gate; its reading and other end in every case, the floor's with no
+        // Equates each region of Equate's work once per Open (its reading and other end in every case, the floor's with no
         // borrow) and walks it under each closed condition (Walk), which adds what its value names to the work.
         private void EquateWork()
         {
@@ -584,11 +571,13 @@ public sealed partial class Binding
             {
                 var region = work[^1];
                 work.RemoveAt(work.Count - 1);
-                if (!this.equated.TryAdd(region, null) || !this.Reads(region))
+                if (!this.equated.TryAdd(region, default))
                 {
                     continue;
                 }
 
+                Debug.Assert(RegionVariable(region) || binding.FixedAtCall(region), "The oracle equates a region its callers do not admit (InternalInvariant; R7-M352).");
+                binding.OriginProofMetrics?.RegionRead();
                 var floor = table.Floor(region, BorrowPattern.None);
                 this.equated[region] = (floor.Reading, floor.Reading == OriginVariance.Contravariant ? table.Ceiling(region, CaseSet(BorrowPattern.None, BorrowPattern.None)) : floor.Meet);
                 for (var i = 0; i < this.closedConditions.Count; i++)

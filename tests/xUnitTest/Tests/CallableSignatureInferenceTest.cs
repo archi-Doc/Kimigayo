@@ -100,6 +100,9 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         ScalarEmissionTest.EmitFixture("CallableSignatureContainer", Source, string.Empty);
     }
 
+    // SPEC 10.8, 10.7: T is fixed to i32 by the receiver, so the part `(T)` of S holds no unbound slot and flag's `(bool)` is no evidence
+    // there: R alone is inferred, and the Callable Constraint refutes flag at step 5 (PLAN G2824; the step-3 misfit's signatures named
+    // the record before).
     [Fact]
     public void AFixedContainerInputCannotBeInferredFromTheCallable()
     {
@@ -117,23 +120,25 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         c.Binding.ReportDiagnostics();
         var error = Assert.Single(TestDiagnostics.Of(c));
         Assert.Equal("NoApplicableOverload_Kd", error.Code);
-        Assert.Contains("(bool) -> i64", error.Note, StringComparison.Ordinal);
-        Assert.Contains("(i32) -> R", error.Note, StringComparison.Ordinal);
+        Assert.Contains("accept requires F is Callable<(T) -> R>; this condition is refuted for function item flag", error.Note, StringComparison.Ordinal);
     }
 
     // SPEC 10.5.2, 10.8: a misfit's record says what the candidate requires of the argument; the argument's own call signature shapes no
-    // part of that requirement, after the misfit or before it.
+    // part of that requirement, after the misfit or before it. A misfit at a part holding an unbound slot is the match's (T bound to i32,
+    // then met by i64); one at a part holding none is no evidence, and the Callable Constraint refuting it at step 5 names the clause as
+    // declared (PLAN G2824; the match's record before).
     [Theory]
-    [InlineData("(p: i32) -> i32 => p", "(i64) -> T")]
-    [InlineData("(p: i32, q: i32) -> () => ()", "(i64, T) -> ()")]
-    [InlineData("(p: i32, q: i32) -> () => ()", "(T, i64) -> ()")]
-    public void AMisfittingSignatureShapesNoRequirement(string argument, string required)
+    [InlineData("(p: i32) -> i32 => p", "(i64) -> T", "f requires F is Callable<(i64) -> T>; this condition is refuted")]
+    [InlineData("(p: i32, q: i32) -> () => ()", "(i64, T) -> ()", "f requires F is Callable<(i64, T) -> ()>; this condition is refuted")]
+    [InlineData("(p: i32, q: i32) -> () => ()", "(T, i64) -> ()", "f requires F is Callable<(T, i64) -> ()>; this condition is refuted")]
+    [InlineData("(p: i32, q: i64) -> () => ()", "(T, T) -> ()", "the candidate requires (T, T) -> () from")]
+    public void AMisfittingSignatureShapesNoRequirement(string argument, string required, string note)
     {
         var c = MinimalEmissionTest.Analyze($"func h{argument}\nfunc f<T, F>(g: F) -> T\n    F is Callable<{required}>\n    return $abort(\"no\")\nlet r = f(h)");
         c.Binding.ReportDiagnostics();
         var error = Assert.Single(TestDiagnostics.Of(c));
         Assert.Equal("NoApplicableOverload_Kd", error.Code);
-        Assert.Contains("the candidate requires " + required + " from", error.Note, StringComparison.Ordinal);
+        Assert.Contains(note, error.Note, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -404,23 +409,28 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         Assert.Equal(("argument", argument), (related.Role, Text(source, related.Span)));
     }
 
-    // D-840 (R7-N5 B4): the per-call Origin fact is a fact of its pass, so a call node that an edit keeps and turns into an enum
-    // construction whose Origin is missing (a failure without a fact) is reported as a fresh compilation reports it: no per-call label
-    // and no related argument. The table had no reset, so the edited compilation's Check read the earlier pass's fact. An AST edit keeps
-    // the call's source span, so the row compares the code, the label and the related roles, not the text.
+    // D-840 (R7-N5 B4): the per-call Origin fact is a fact of its pass, so a call node that an edit keeps and turns into a failure without
+    // a fact is reported as a fresh compilation reports it: no per-call label and no related argument. The table had no reset, so the
+    // edited compilation's Check read the earlier pass's fact. The kept node is a stored Property's initializer, where the per-call failure
+    // `G.A(G.pick)` becomes `E.A($abort("x"))`, whose Type names the construction's local region: MissingOriginBinding_Kd without a fact at
+    // that node (SPEC 15.3.2, 11.6; O-1066 (B)), the same problem key as the earlier pass's per-call record. An AST edit keeps the call's
+    // source span, so the row compares the code, the label and the related roles, not the text.
     [Fact]
     public void AnEditedCallKeepsNoPerCallOriginOfAnEarlierPass()
     {
-        const string Declarations = "func pick(n: ref/i32) -> ref/i32 => n\ngroup G\n    public func A<T>(action: (ref/i32) -> T) -> i32 => 7\nenum E {a}\n    A(ref/i32 during a)\n    B\n";
-        const string Edited = Declarations + "func f() -> i32\n    let e = E.A($abort(\"x\"))\n    return 0\n";
-        var c = MinimalEmissionTest.Check(Declarations + "func f() -> i32\n    let e = G.A(pick)\n    return 0\n");
-        Assert.Contains("MissingOriginBinding_Kd | only a per-call Origin of pick would satisfy T | argument", Records(c));
-        var call = Call(c.Kotonoha.RootKoto, "G.A(pick)");
+        const string Declarations = "group G\n    public func pick(n: ref/i32) -> ref/i32 => n\n    public func A<T>(action: (ref/i32) -> T) -> i32 => 7\nenum E {a}\n    A(ref/i32 during a)\n    B\nstruct S\n    public let h = ";
+        const string Edited = Declarations + "E.A($abort(\"x\"))\npublic func main() => ()\n";
+        var c = MinimalEmissionTest.Check(Declarations + "G.A(G.pick)\npublic func main() => ()\n");
+        Assert.Contains("MissingOriginBinding_Kd | only a per-call Origin of G.pick would satisfy T | argument", Records(c));
+        var call = Call(c.Kotonoha.RootKoto, "G.A(G.pick)");
         var donor = Call(ParseTestHelper.ParseSuccess(Edited).RootKoto, "E.A($abort(\"x\"))");
         Assert.True(KotoHelper.Replace(call, call.Method!, ParseTestHelper.Detach(donor.Method!, new CodeBlockKoto(donor.CodeContext))));
         Assert.True(KotoHelper.Replace(call, call.ArgumentNodes[0], ParseTestHelper.Detach(donor.ArgumentNodes[0], new CodeBlockKoto(donor.CodeContext))));
         c.Check();
-        Assert.Equal(Records(MinimalEmissionTest.Check(Edited)), Records(c));
+        var fresh = Records(MinimalEmissionTest.Check(Edited));
+        Assert.Equal("MissingOriginBinding_Kd", Assert.Single(fresh).Split(" | ")[0]);
+        Assert.EndsWith(" | ", fresh[0]); // No related role: the record has no fact.
+        Assert.Equal(fresh, Records(c));
 
         static string[] Records(Compilation compilation)
             => [.. compilation.Diagnostics.Finalize(DiagnosticPartition.Input, DiagnosticPartition.Emission).Diagnostics

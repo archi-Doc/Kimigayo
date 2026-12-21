@@ -189,8 +189,7 @@ public sealed partial class Binding
         BoundType? own = null;
         if (generic is not null)
         {
-            HirTables.WriteSymbol(generic.Identifier, declaration);
-            HirTables.WriteState(generic.Identifier, BindingState.Resolved);
+            PublishQualifier(generic.Identifier, declaration);
             own = this.BindTypeList(generic.TypeArguments, scope, context.Nested, BoundTypeKind.Constructed, declaration);
             if (own is null)
             {

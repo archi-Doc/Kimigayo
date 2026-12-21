@@ -206,8 +206,8 @@ public sealed partial class Binding
         => index >= type.OriginArguments.Count ? this.HeldOccurrence(type, index - type.OriginArguments.Count)
             : type.Kind == BoundTypeKind.Closure ? this.ClosureArgumentOccurrence(type, index, binding)
             : type.Symbol?.Schema?.Origins[index] is { Variance: not OriginVariance.Unused } slot
-                ? new RegionPosition(slot.Variance, this.SelectedOccurrences(slot, type))
-            : new RegionPosition(OriginVariance.Invariant, new(true, null));
+                ? new RegionPosition(slot.Variance, this.SelectedOccurrences(slot, type), Types: VarianceSet.Of(slot.Variance))
+            : new RegionPosition(OriginVariance.Invariant, new(true, null), Types: VarianceSet.Of(OriginVariance.Invariant));
 
     // HeldSlotOccurrence's walk (OccurrenceOf's groups joined, Every) and the declaring Type's schema; Unused with none where no Closure
     // signature names the slot. HeldSlotOccurrence's readers (HeldSlotVariance, so PartVariance and its walks, and TypeOrigins' held loops)
@@ -236,7 +236,7 @@ public sealed partial class Binding
     private RegionPosition HeldOccurrence(BoundType type, int slot)
         => this.HeldSlotPosition(type, slot) is ({ At: not OriginVariance.Unused } held, var schema)
             ? held with { Pairs = this.SelectedLayers(schema!, held.Pairs, this.types.HeldInstance(type)!) }
-            : new(OriginVariance.Invariant, new(true, null));
+            : new(OriginVariance.Invariant, new(true, null), Types: VarianceSet.Of(OriginVariance.Invariant));
 
     // A declared slot's occurrences (OriginParameter.Occurrence) in `instance`: its unconditional part, and each pair binder's as the
     // instance's argument selects it (Selected). A slot without Occurrence binders returns at once.
@@ -339,7 +339,7 @@ public sealed partial class Binding
             var parts = owner.PartsOf(type);
             if (Names(type.Origin, atom))
             {
-                position = Join(position, type, null, type.Origin!, atom!, polarity, new(OriginVariance.Covariant, PairOccurrences.Of(type)));
+                position = Join(position, type, null, type.Origin!, atom!, polarity, new(OriginVariance.Covariant, PairOccurrences.Of(type), Types: VarianceSet.Of(OriginVariance.Covariant)));
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
@@ -354,7 +354,7 @@ public sealed partial class Binding
             {
                 var part = parts.Types[i];
                 var at = ComposeVariance(polarity, owner.PartVariance(type, i, binding, null, default));
-                position = ReferenceEquals(part, parameter) ? position with { At = JoinVariance(position.At, at) } : position;
+                position = ReferenceEquals(part, parameter) ? position with { At = JoinVariance(position.At, at), Types = position.Types.With(VarianceSet.Of(at)) } : position;
                 if (part.CarriesOriginOrSlot && owner.FirstVisit(part, query, (byte)(1 << (int)at)))
                 {
                     Occurrences(part, atom, parameter, at, binding, ref position, owner, query);
@@ -396,7 +396,10 @@ public sealed partial class Binding
             }
 
             // RowOf's count: an Origin argument is a position in every case, its slot's one variance (SPEC 15.3.5); Pairs reads it as a use.
-            position = position.Join(own).Placed(own.Every.At, argument is null ? occurrences.Pairs : new(true, null));
+            position = position.Join(own).Placed(own.Every.At, argument is null ? occurrences.Pairs : new(true, null)) with
+            {
+                Types = position.Types.With(occurrences.Types.Composed(polarity)),
+            };
             return own.Meets is null ? position : position with { Positions = OriginPosition.Join(position.Positions, part, argument, own) };
 
             RegionPosition Add(RegionPosition into, BoundOrigin by, OriginVariance at, PairOccurrences pairs)
@@ -845,11 +848,13 @@ public sealed partial class Binding
     // Origins, so that each reader of a clause assumes, proves, keeps and owes it as one, substituted as a relation: the binding that a
     // use's Type arguments select need not name the Origins that it relates. One pass over the named signatures, after the headers and
     // before any comparison, inheritance or body reads a relation; a Closure literal's parts stay abstract in the one body that forms it.
-    private void StateDomains()
+    // The signatures of the ranks lowest to highest (InRanks); the document-local ranks' follow the bodies they demand, as before
+    // (BindDocumentLocalDeclarations).
+    private void StateDomains(int lowest, int highest)
     {
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto)
+            if (this.nodes[i] is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto && InRanks(HirTables.Symbol(this.nodes[i]), lowest, highest))
             {
                 this.StateDomains(this.nodes[i]);
             }
@@ -903,18 +908,20 @@ public sealed partial class Binding
         }
     }
 
-    // Equalities are substitutions before result defaulting. Revisit equations after each substitution so chains are independent of
-    // clause order. A local's slots are its regions (DECISIONS R8-M56) and its clause a check that assumes nothing (SPEC 15.3.3): an
-    // equality of an unfixed slot (for a local, an Unbound Origin: Flexibility above 0) with an Origin that is no unfixed slot
-    // substitutes the slot's region, numbered first (FixedRegions), whose value is that Origin as the body reads it (FixedRegion; SPEC
-    // 15.3.6 "Unless fixed by equality", 15.4.4), so its own body reads the value and a nested signature or body the region, fixed there
-    // with no premise (SPEC 15.3.4, 15.6.1, 15.6.5); an equality of two unfixed slots substitutes nothing in a round, and once a later
-    // round has fixed one of them, it fixes the other to that one's region; a slot no equality fixes completes as its own region. The
-    // clause is judged against the initializer (ValidateOriginRelations).
+    // Equalities are substitutions before result defaulting. Outside a local declaration, revisit equations after each substitution so
+    // chains are independent of clause order: an equality of an unfixed slot (Flexibility above 0) with an Origin that is no unfixed slot
+    // substitutes it. A local's slots are its regions (DECISIONS R8-M56) and its clause a check that assumes nothing (SPEC 15.3.3): each
+    // equality that follows from its relations and the clauses of the declared Types in which its slots stand, taken together (SPEC
+    // 15.3.6 "Equalities of a local declaration or call"; the owner's O-1042 (A); CloseEqualities), fixes each unfixed slot (an Unbound
+    // Origin) of a set with an Origin that is no unfixed slot to the set's value: the slot's region, numbered first (FixedRegions), whose
+    // value is that Origin as the body reads it (FixedRegion; SPEC 15.3.6 "Unless fixed by equality", 15.4.4), so its own body reads the
+    // value and a nested signature or body the region, fixed there with no premise (SPEC 15.3.4, 15.6.1, 15.6.5); two unfixed slots of a set
+    // with no such Origin are one variable (Equal); a slot no equality fixes completes as its own region. The clause is judged against the
+    // initializer (ValidateOriginRelations).
     private void SubstituteOriginEqualities(OriginDeclaration declaration)
     {
         var (slots, regions, changed) = (declaration.Forming.Pending, 0, false);
-        for (var pass = 0; pass <= declaration.Relations.Length; pass++)
+        for (var pass = 0; !declaration.IsLocal && pass <= declaration.Relations.Length; pass++)
         {
             changed = false;
             foreach (var relation in declaration.Relations)
@@ -938,7 +945,7 @@ public sealed partial class Binding
                     (a, b) = (b, a);
                 }
 
-                if (Flexibility(a) != 0 && !ContainsOrigin(b, a) && !(declaration.IsLocal && Flexibility(b) != 0))
+                if (Flexibility(a) != 0 && !ContainsOrigin(b, a))
                 {
                     Substitute(a, b);
                 }
@@ -950,20 +957,25 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 15.3.6 (the owner's O-835 (A)): a local's relations and the clauses of the declared Types in which its slots stand
-        // (NextClause, a formation's rows of every Semantics case; a nested signature's input gives none), taken together, fix each slot
-        // they put above `static` to `static`, as a written equality does, from `static` and each end equal to it by no clause (StaticEnd).
-        // They stay obligations (ValidateOriginRelations, AddTypeClauseObligations).
+        // SPEC 15.3.6 (the owner's O-835 (A), O-1042 (A)): a local's relations and the clauses of the declared Types in which its slots
+        // stand (NextClause, a formation's rows of every Semantics case; a nested signature's input gives none), taken together: each
+        // equality that follows from them fixes its slots (CloseEqualities, which also decides where a published condition is proven at its
+        // use: ProvenAtUse), and each slot they put above `static` is `static`, as a written
+        // equality does, from `static` and each end equal to it by no clause (StaticEnd). They stay obligations (ValidateOriginRelations,
+        // AddTypeClauseObligations).
         var start = this.staticClauses.Count;
         for (var i = 0; declaration.IsLocal && i < declaration.Relations.Length; i++)
         {
             AddClause(declaration.Relations[i]);
         }
 
+        var written = this.staticClauses.Count;
+        Koto? read = null; // The slots of one Type use follow each other, and its clauses are the same for each.
         foreach (var pending in slots)
         {
-            if (Own(pending) is { } type)
+            if (!ReferenceEquals(pending.Use, read) && Own(pending) is { } type)
             {
+                read = pending.Use;
                 var cursor = ClausesOf(type);
                 while (this.NextClause(type, ref cursor, pending.Use, out var clause))
                 {
@@ -972,6 +984,15 @@ public sealed partial class Binding
                         AddClause(clause);
                     }
                 }
+            }
+        }
+
+        var fixes = declaration.IsLocal ? this.CloseEqualities(this.staticClauses, start, written, declaration) : default;
+        for (var i = 0; i < fixes.Length; i++)
+        {
+            if (fixes[i] is var at and >= 0 && this.equalityEnds[i] is { Kind: OriginKind.Unbound } slot && !ContainsOrigin(this.equalityEnds[at], slot))
+            {
+                Substitute(slot, this.equalityEnds[at]);
             }
         }
 
@@ -1010,7 +1031,7 @@ public sealed partial class Binding
                 StaticEnd(end.Operands[i]);
             }
 
-            var read = end.Binder is { } binder ? this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.None) : end;
+            var read = end.Binder is { } binder && !ReferenceEquals(this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.None), end) ? this.RegionValueIn(end, BodyOwner(binder), BorrowPattern.All) : end;
             if (!ReferenceEquals(read, end))
             {
                 this.staticClauses.Add((end, read, null));
@@ -1030,12 +1051,13 @@ public sealed partial class Binding
             if (origin.Kind == OriginKind.Unbound)
             {
                 // An enclosing input can complete an equality class containing a nested
-                // signature or result. Such dependent occurrences must not elide first.
+                // signature or result. Such dependent occurrences must not elide first. A body
+                // expression's Type (Expression, owned by its expression) is the declaration's own.
                 foreach (var pending in slots)
                 {
                     if (ReferenceEquals(pending.Origin, origin))
                     {
-                        return !ReferenceEquals(pending.Context.Owner, declaration.Owner) ? 4 :
+                        return pending.Context.Position != TypePosition.Expression && !ReferenceEquals(pending.Context.Owner, declaration.Owner) ? 4 :
                             pending.Context.Position == TypePosition.Parameter ? 2 : 3;
                     }
                 }

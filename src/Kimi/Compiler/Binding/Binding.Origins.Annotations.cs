@@ -181,6 +181,34 @@ public sealed partial class Binding
         => scope.Owner is FunctionKoto { IsAnonymous: true } literal && CaptureEntryOf(literal, name) is not null &&
             scope.Values.GetValueOrDefault(name) is { Kind: BindingSymbolKind.Capture };
 
+    // SPEC 15.3.6 ("the declaration, call, contract comparison or other expression that introduces it"; PLAN G2771): the expression a body
+    // Type parameterizes or qualifies. Its path climbs the Type positions that hold it (TypeComponent: a Type argument, a generic head, a
+    // qualifier) and groupings; the call whose callee that path is (a call, a construction, a Case construction) introduces it, else the
+    // path's top does (a Case reference, a read through a qualifier, a function reference; a test's or a conversion's target itself).
+    private static Koto IntroducingExpression(Koto type)
+    {
+        var path = type;
+        while (path.Parent is { } parent && (parent is ParenthesizedKoto { Operand: var grouped } ? ReferenceEquals(grouped, path) : HoldsTypeComponent(parent, path)))
+        {
+            path = parent;
+        }
+
+        return path.Parent is InvocationKoto call && ReferenceEquals(call.Method, path) ? call : path;
+
+        static bool HoldsTypeComponent(Koto parent, Koto child)
+        {
+            for (var i = 0; i < parent.TypeComponentCount; i++)
+            {
+                if (ReferenceEquals(parent.TypeComponent(i), child))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     private BoundType? BoundInputType(Koto owner, int index)
         => ReferenceEquals(owner, this.closureHeader) && InputType(owner, index) is SyntaxFormKoto { Akind: KotoKind.InferredType }
             ? this.closureHeaderInputs!.Components[index]
@@ -188,16 +216,20 @@ public sealed partial class Binding
 
     private TypeBindingContext TypeContext(Koto syntax, BindingScope scope)
     {
-        // SPEC 15.4.2, 13.5.1: a conversion target in an Explicit, InstanceStorage or StaticStorage declaration row (a static initializer's
-        // target takes the operand's Origins, but an object target's omission, which is the row's located limit (PLAN G203)) reads
-        // AdaptationTarget; Local (R4-M112, SPEC 15.4.4), Result and Parameter keep their rows.
+        // SPEC 15.4.2, 13.5.1: a conversion target in an Explicit, Expression, InstanceStorage or StaticStorage declaration row (a static
+        // initializer's target takes the operand's Origins, but an object target's omission, which is the row's located limit (PLAN G203))
+        // reads AdaptationTarget; Local (R4-M112, SPEC 15.4.4), Result and Parameter keep their rows.
         var row = this.DeclarationContext(syntax, scope);
-        return row.Position is TypePosition.Explicit or TypePosition.InstanceStorage or TypePosition.StaticStorage && AdaptationTargetOf(syntax) is { } conversion
+        return row.Position is TypePosition.Explicit or TypePosition.Expression or TypePosition.InstanceStorage or TypePosition.StaticStorage && AdaptationTargetOf(syntax) is { } conversion
             ? new(TypePosition.AdaptationTarget, conversion) : row;
     }
 
+    // The one decision of a Type's declaration row (SPEC 15.4.2). A Type reached from a function's or an accessor's body, outside a local
+    // and a Pattern (SPEC 14.8.1; PLAN G2783), is in an expression of the body: Expression, owned by the expression that introduces it
+    // (PLAN G2771); every other child of a function, its clauses included (DECISIONS BU-100), is Explicit.
     private TypeBindingContext DeclarationContext(Koto syntax, BindingScope scope)
     {
+        var pattern = false;
         for (var current = syntax; current.Parent is { } parent; current = parent)
         {
             if (parent is PropertyAccessorKoto accessor)
@@ -205,6 +237,11 @@ public sealed partial class Binding
                 if (ReferenceEquals(accessor.ReturnType, current))
                 {
                     return new(TypePosition.Result, accessor);
+                }
+
+                if (ReferenceEquals(accessor.Body, current) && !pattern)
+                {
+                    return new(TypePosition.Expression, IntroducingExpression(syntax));
                 }
 
                 return ReferenceEquals(accessor.ReceiverType, current) || ReferenceEquals(accessor.ValueType, current)
@@ -227,6 +264,11 @@ public sealed partial class Binding
                     }
                 }
 
+                if ((ReferenceEquals(function.Body, current) || ReferenceEquals(function.ExpressionBody, current)) && !pattern)
+                {
+                    return new(TypePosition.Expression, IntroducingExpression(syntax));
+                }
+
                 // SPEC 8.13.2, 15.4.2 ("Accessor or specialization: the inherited contract first"): a specialization's Type argument
                 // is the original's T, whose Origins each call supplies: an omitted aggregate slot is the header's universal input
                 // Origin, which the restated contract then inherits (CompleteImplementationOrigins); none is written
@@ -243,6 +285,8 @@ public sealed partial class Binding
 
                 return new(variable is PropertyKoto ? scope.Owner is GroupKoto ? TypePosition.StaticStorage : TypePosition.InstanceStorage : TypePosition.Local, variable);
             }
+
+            pattern |= parent is MatchKoto && current.SelectionRole == SelectionRole.Pattern;
         }
 
         return new(TypePosition.Explicit, syntax);
@@ -391,7 +435,7 @@ public sealed partial class Binding
 
         if (result is not null)
         {
-            result = this.SlotAtUse(result, syntax);
+            result = this.SlotAtUse(this.InitializerSlot(result), syntax);
             HirTables.WriteState(syntax, BindingState.Resolved);
             HirTables.WriteMeaning(syntax, result);
         }
@@ -767,10 +811,11 @@ public sealed partial class Binding
             return this.OriginAtom(use, OriginKind.Inference, aggregateSlot);
         }
 
-        if (aggregateSlot >= 0 && context.Position == TypePosition.Explicit && this.ConstraintSet(use) && use is TypeSemanticsKoto { BindingSetName: { } set })
+        if (aggregateSlot >= 0 && context.Position is TypePosition.Explicit or TypePosition.Expression && this.ConstraintSet(use) && use is TypeSemanticsKoto { BindingSetName: { } set })
         {
             // SPEC 15.3.4 (DECISIONS BU-100): a set named in a Constraint that no relation equates quantifies every choice of its
             // Origins, so its slot's omission is a fixed Origin no caller substitutes and nothing solves: the occurrence's own atom.
+            // ConstraintSet also holds for a set named in a body expression under a runtime `is` test (Expression), as before PLAN G2771.
             return this.OriginAtom(use, OriginKind.ConstraintSet, aggregateSlot, set);
         }
 
@@ -793,6 +838,7 @@ public sealed partial class Binding
             return null;
         }
 
+        // Explicit, and Expression until PLAN G2771 c2 gives a body expression's Type the Origins its expression infers.
         this.Record(use, BindingFailure.MissingOrigin, []);
         return null;
 

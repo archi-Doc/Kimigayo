@@ -267,7 +267,8 @@ public sealed partial class Binding
     // SPEC 15.6.4 steps 1-4: a call's fresh Origins satisfy what its callee's result needs to be well formed, its layers' premises and its
     // Types' clauses, where a solution does, so a result over body-local borrows is bounded by every Origin it holds. Otherwise the call is
     // solved without them and the obligation at the selected call reports the relation; a premise never decides applicability (SPEC
-    // 15.6.1). With `select`, candidate applicability, the solve without them judges no bound either (SolveOriginInference). The callee is the inference's binder, a function.
+    // 15.6.1). With `select`, candidate applicability, the solve without them judges no bound either (SolveOriginInference). The callee is the inference's binder: a function, or an enum
+    // (a Case construction, SolveCallOrigins), which carries none.
     // Their clauses stay in OriginInference.StaticClauses (AddPremiseClause) without the bounds: a clause fixes its ends whether or not the
     // premise bounds the solve (SPEC 15.3.6), and one added again closes the same.
     // A call's result premises are read under its binding (R7-M354): `pairs` beside `frame`, the callee's result under the call's Type slots
@@ -283,8 +284,7 @@ public sealed partial class Binding
         BoundType? frame,
         bool select = false)
     {
-        var function = (FunctionKoto)inference.Binder;
-        if (!CarriesResultPremises(function))
+        if (inference.Binder is not FunctionKoto function || !CarriesResultPremises(function))
         {
             return this.SolveOriginInference(inference, origins, inputs, slotValues, select);
         }
@@ -646,8 +646,9 @@ public sealed partial class Binding
     // of its body, which each use proves under its substitution, as a default's Type (no argument writes them): a selected call under its
     // solve (JudgeSelectedCall), a Function Item where it is formed (CompleteFunctionItem). An Item's substitution has no per-call image,
     // so a per-call Origin a where Type names stays the callee's own and is proven for every choice of it (SPEC 15.3.4), as the Item's
-    // Constraints are (ReferenceArgumentProof).
-    private void RequireWhereTypes(Koto use, FunctionKoto callee, in CallSubstitution substitution, BindingScope scope, BoundType? self, OriginInference? solved)
+    // Constraints are (ReferenceArgumentProof). A requirement's Self is the substitution's column (PLAN G2798; SPEC 15.6.1, 8.6.1: Self's
+    // image is in the caller's terms), as CheckConstraints and OweEvidence read the same clause.
+    private void RequireWhereTypes(Koto use, FunctionKoto callee, in CallSubstitution substitution, BindingScope scope, OriginInference? solved)
     {
         if (this.scopes.GetValueOrDefault(callee)?.Constraints is not { } clauses)
         {
@@ -656,10 +657,9 @@ public sealed partial class Binding
 
         foreach (var fact in clauses.DirectFacts)
         {
-            if (WhereType(fact) is { } type && this.Substitute(self is null ? type : this.ContractType(type, scope, self, normalize: false), substitution) is { } instance)
+            if (WhereType(fact) is { } type && this.Substitute(type, substitution) is { } instance)
             {
-                var pattern = this.ContractType(this.CallMemberPattern(type, substitution.Declaring), scope, self, normalize: false);
-                this.RequireInputPremises(use, pattern, substitution, this.ContractType(instance, scope, self), null, Contribution.Signature, solved);
+                this.RequireInputPremises(use, this.CallMemberPattern(type, substitution.Declaring), substitution, this.ContractType(instance, scope), null, Contribution.Signature, solved);
             }
         }
     }

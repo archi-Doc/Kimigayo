@@ -49,6 +49,9 @@ public sealed partial class Binding
         // Each atom's table index, and its part (1 own, 2 layer, 0 none): its forming unit's (PartOf).
         Dictionary<BoundOrigin, int> Index { get; }
 
+        // Each meet read as the premise graph has it (DistinctOperands; PLAN G2801), once per slice, its operands' values among them.
+        Dictionary<BoundOrigin, BoundOrigin> Distinct { get; }
+
         List<byte> Parts { get; }
 
         // The slice's ValueBinders, none until its first read (Binding.ValueBinders).
@@ -257,6 +260,7 @@ public sealed partial class Binding
         private readonly List<OriginRow> rows = [];
         private readonly List<OriginAtomEntry> atoms = [];
         private readonly Dictionary<BoundOrigin, int> index = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<BoundOrigin, BoundOrigin> distinct = new(ReferenceEqualityComparer.Instance);
         private readonly List<byte> parts = [];
         private BorrowPattern? valueBinders; // Binding.ValueBinders, none until its first read.
 
@@ -265,6 +269,8 @@ public sealed partial class Binding
         List<OriginAtomEntry> IOriginRowSetBuilder.Atoms => this.atoms;
 
         Dictionary<BoundOrigin, int> IOriginRowSetBuilder.Index => this.index;
+
+        Dictionary<BoundOrigin, BoundOrigin> IOriginRowSetBuilder.Distinct => this.distinct;
 
         List<byte> IOriginRowSetBuilder.Parts => this.parts;
 
@@ -287,6 +293,7 @@ public sealed partial class Binding
             this.rows.Clear();
             this.atoms.Clear();
             this.index.Clear();
+            this.distinct.Clear();
             this.parts.Clear();
         }
 

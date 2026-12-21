@@ -115,6 +115,10 @@ public class ImplementationResultOriginTest(ITestOutputHelper output)
     [InlineData("a slot written as the result's", Views + "x: View, y: ref/i32) -> View{r}\n        origin y outlives r.source\n        return View.init(y)" + ViewsOverride + "x: View during r.source, y: ref/i32) -> View{r}\n        origin y outlives r.source\n        return View.init(y)", "UnprovenOriginContract_Kd")]
     [InlineData("an input's own written as the result's slot", Views + "x: View, y: ref/i32) -> View{r}\n        origin y outlives r.source\n        return View.init(y)" + ViewsOverride + "x: View, y: ref/i32 during r.source) -> View{r} => View.init(y)", "UnprovenOriginContract_Kd")]
     [InlineData("a name written through the result, valid", Views + "x: View during c, y: ref/i32) -> View during c => x@move" + ViewsOverride + "x: View during r.source, y: ref/i32) -> View{r} => x@move", null)]
+    // A result that SPEC 15.4.3 rule 1 completes from a pair input's outer Origin, on both sides (SPEC 8.1.1, 15.3.7; PLAN G2758).
+    [InlineData("a pair input's Origin in both results, valid", "contract M\n    func get<q/R>(self: ref/Self, n: q/R) -> ref/i32\n        q is ref\nstruct H\n    Self is M\n    public func get<q/R>(self: ref/Self, n: q/R) -> ref/i32\n        q is ref\n        return $abort(\"no\")", null)]
+    [InlineData("a pair input's Origin in both results, any case, valid", "contract M\n    func get<q/R>(self: ref/Self, n: q/R) -> ref/i32\nstruct H\n    Self is M\n    public func get<q/R>(self: ref/Self, n: q/R) -> ref/i32\n        return $abort(\"no\")", null)]
+    [InlineData("a pair input's Origin against a static result", "contract M\n    func get<q/R>(self: ref/Self, n: q/R) -> ref/i32 during static\n        q is ref\nstruct H\n    Self is M\n    public func get<q/R>(self: ref/Self, n: q/R) -> ref/i32\n        q is ref\n        return $abort(\"no\")", "IncompatibleContractImplementation_Kd")]
     public void AnImplementationKeepsEachOriginOfTheOriginalApart(string name, string source, string? expected)
     {
         var c = MinimalEmissionTest.Analyze(source + "\npublic func main() => ()");

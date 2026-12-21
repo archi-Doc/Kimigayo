@@ -81,10 +81,13 @@ internal sealed class OriginProofMetrics
     internal long ClassifyMoves { get; private set; }
 
     /// <summary>Gets the regions whose recorded bounds a local region's candidate reads (<c>Binding.BoundAtoms</c>: one per region whose
-    /// recorded bounds OutlivesCycles or a case variable reads, CaseSet, UpperEntries, CaseBounds, Reaches or the exclusion's walk
+    /// recorded bounds OutlivesCycles or a case variable reads, CaseSet, UpperEntries, CaseBounds, ValueReaches or the exclusion's walk
     /// (LeadsToOrigin) follows, or whose Targets PublishRegionValue reads, one per Target); at most 2W per FixDeclaredRegions close of W waiting regions,
     /// not counting the reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerEnds starts.</summary>
     internal long CandidateSteps { get; private set; }
+
+    /// <summary>Gets the arcs that the closures of local declarations' equalities read (<c>Binding.CloseEqualities</c>: each clause's once a round).</summary>
+    internal long EqualityClauses { get; private set; }
 
     /// <summary>Gets the rows of RegionTable.Binders' walks (<c>Binding.RowBinders</c>: one per region each walk visits; a region with a
     /// row at the table's key is read, not visited, so once per region per key where the table holds, PremiseCases with it).</summary>
@@ -93,6 +96,14 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the strongest-end solves of the lower rows (<c>Binding.StrongestEnd</c>: one per region and case each time it is
     /// solved), so that a lower floor's case solves are a count (RS-3's lower-floor rows).</summary>
     internal long CaseSolves { get; private set; }
+
+    /// <summary>Gets the steps of the per-case answers for a call's own regions (O-1048 (D′)): each case <c>Binding.CallTakingCases</c>
+    /// enumerates and each bound row its reach walk's scans read (<c>Binding.CallReaches</c>), so that its cost per call is a count.</summary>
+    internal long CallReachSteps { get; private set; }
+
+    /// <summary>Gets the openings step five's trial compares to resolve an operand to its node (<c>Binding.CaseValues</c>' Node: one per
+    /// opening per resolution, its edges K1n's present case limits included), so that its O((V + E) n) per case is a count.</summary>
+    internal long CaseValueSteps { get; private set; }
 
     /// <summary>Gets the value reads (<c>Binding.RegionValue</c>) of a <c>var</c> region whose variable is still open in the running close
     /// (O-799 (P), M's G2188 rulings 4.3 (6) and 8): zero is the contract, as <c>InTurn</c> reads such a region as its variable.</summary>
@@ -169,6 +180,8 @@ internal sealed class OriginProofMetrics
         this.ValueInReads = 0;
         this.CandidateSteps = 0;
         this.CaseSolves = 0;
+        this.CallReachSteps = 0;
+        this.CaseValueSteps = 0;
         this.BinderRows = 0;
         (this.toReceiver, this.toStatic, this.unchanged) = (0, 0, 0);
         this.ClassifyMoves = 0;
@@ -190,7 +203,13 @@ internal sealed class OriginProofMetrics
 
     internal void CandidateStep() => this.CandidateSteps++;
 
+    internal void EqualityClause(int arcs) => this.EqualityClauses += arcs;
+
     internal void CaseSolve() => this.CaseSolves++;
+
+    internal void CallReachStep() => this.CallReachSteps++;
+
+    internal void CaseValueStep(int openings) => this.CaseValueSteps += openings;
 
     internal void OpenPassVarRead() => this.OpenPassVarReads++;
 

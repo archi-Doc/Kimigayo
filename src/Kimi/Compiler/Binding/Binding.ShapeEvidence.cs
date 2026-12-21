@@ -12,7 +12,8 @@ namespace Kimi.Compiler;
 //   evidence); an extra source in one candidate fails.
 // - Inputs: the evaluation's candidates, mappings, explicit arguments and frames (the slots the expected result filled at 10.1 step 4,
 //   SlotFrame.ExpectedTypes, those their wholes bound, SlotFrame.WholeMarks, and the bindings the record shows); the contracts
-//   (shapeContractHeads, shapeContracts, shapeDependencies); the one position classification (KindOf, PositionKind, ChildPositions,
+//   (shapeContractHeads, shapeContracts, shapeDependencies), which the candidates' pairs form when first judged (JudgeCandidatePairs
+//   judges them before the read); the one position classification (KindOf, PositionKind, ChildPositions,
 //   AddChildPosition, ExpectedChild); the expected result.
 // - Outputs: true, or one UnprovenAcquisitionCorrelation_Kd record (RecordCorrelation) and false.
 // - Prohibitions: no second position classification; no inference, adaptation or fill decided here (EV's, TryCandidate); no formed Type
@@ -109,7 +110,8 @@ public sealed partial class Binding
             var core = Core(this.positionParts[start]);
             BoundType? type = null;
             var typed = false;
-            var kind = end - start == 1 ? this.KindOf(core) : this.PositionKind(start, end, out type, ref typed);
+            var failed = false;
+            var kind = end - start == 1 ? this.KindOf(core) : this.PositionKind(start, end, out type, ref typed, out failed);
             if (kind is PartKind.Aggregate or PartKind.Join)
             {
                 return Composite(start, end, this.ExpectedTypeOf(a), this.ExpectedTypeOf(b));
@@ -127,8 +129,9 @@ public sealed partial class Binding
 
             if (kind == PartKind.Call && !typed)
             {
-                // SPEC 7.4.4, 10.5.1: a literal beside a part that awaits its call is one whole with it (Composite).
-                if (this.PartsShape(start, end) is not null && Whole(this.ExpectedTypeOf(a), this.ExpectedTypeOf(b)) is { } whole)
+                // SPEC 7.4.4, 10.5.1: a literal beside a part that awaits its call is one whole with it, and where no part failed its
+                // places are read as an aggregate's (Composite; InferParts, PLAN G2551).
+                if (this.PartsShape(start, end) is not null && (failed ? Whole(this.ExpectedTypeOf(a), this.ExpectedTypeOf(b)) : Composite(start, end, this.ExpectedTypeOf(a), this.ExpectedTypeOf(b))) is { } whole)
                 {
                     return whole;
                 }
@@ -430,6 +433,7 @@ public sealed partial class Binding
         var (call, scope, expected) = (evaluation.Call, evaluation.Scope, evaluation.Expected);
         var explicitCount = evaluation.ExplicitCount;
         ReadOnlySpan<EvaluatedCandidate> candidates = evaluation.Evaluated.AsSpan(0, evaluation.Count);
+        this.JudgeCandidatePairs(candidates);
         var needed = false;
         for (var i = 0; i < candidates.Length; i++)
         {

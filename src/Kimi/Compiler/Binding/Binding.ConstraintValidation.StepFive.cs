@@ -49,7 +49,6 @@ public sealed partial class Binding
                 function,
                 target,
                 SubstitutionOf(function, call),
-                call.ConformingType,
                 call.DeclaringType,
                 call.DeclaringType,
                 default,
@@ -130,7 +129,7 @@ public sealed partial class Binding
             proof = CombineProof(
                 proof,
                 this.CheckConstraints(
-                    CandidateClauses(function, slotOwner, 1)!, new CallSubstitution(openOwner, bindings.Slots), scope, QuerySite.Nested, incomplete: true, skipUnresolved: !bindings.Unbound.IsEmpty),
+                    CandidateClauses(function, slotOwner, 1)!, new CallSubstitution(openOwner, bindings.Slots) { Selectors = bindings.Substitution.Selectors }, scope, QuerySite.Nested, incomplete: true, skipUnresolved: !bindings.Unbound.IsEmpty),
                 true);
         }
 
@@ -169,7 +168,7 @@ public sealed partial class Binding
         var substitution = bindings.Substitution;
         if (!this.HoldsCaseRegion(bindings))
         {
-            return this.CheckConstraints(clauses, substitution, scope, QuerySite.Nested, bindings.Self, incomplete, skipUnresolved);
+            return this.CheckConstraints(clauses, substitution, scope, QuerySite.Nested, incomplete, skipUnresolved);
         }
 
         var (origins, inputs) = (substitution.Origins.Length, substitution.Images.Inputs.Length);
@@ -213,9 +212,9 @@ public sealed partial class Binding
                     }
 
                     var atCase = SubstitutionOf(
-                        substitution.Binder, substitution.Declaring, substitution.Types, substitution.Lengths, columns.AsSpan(0, origins), columns.AsSpan(origins, inputs));
+                        substitution.Binder, substitution.Declaring, substitution.Types, substitution.Lengths, columns.AsSpan(0, origins), columns.AsSpan(origins, inputs)) with { Self = substitution.Self, Selectors = substitution.Selectors };
                     this.ScopeReads.Clause = null;
-                    var verdict = this.CheckConstraints(clauses, atCase, scope, QuerySite.Nested, bindings.Self, incomplete, skipUnresolved);
+                    var verdict = this.CheckConstraints(clauses, atCase, scope, QuerySite.Nested, incomplete, skipUnresolved);
                     if (verdict == ConstraintProof.Unknown && this.ScopeReads.Clause is { Limit: false } unknown &&
                         (spelled || this.HoldsCasePremise(scope.Owner, columns.AsSpan(0, origins + inputs), borrows)))
                     {
@@ -439,13 +438,12 @@ public sealed partial class Binding
         {
             state[i] = state[n + i] = ++visits;
             state[(3 * n) + depth++] = i;
-            var e = Evidence(i);
-            for (var k = 0; e is not null && k < (e.Kind == OriginKind.Intersection ? e.Operands.Count : 1); k++)
+            Edges(i, Evidence(i));
+            foreach (var (at, bound, condition) in opened)
             {
-                if (Node(e.Kind == OriginKind.Intersection ? e.Operands[k] : e) is (var j, true))
+                if (!condition.IsNone && ReferenceEquals(at, opened[i].Region) && condition.PresentIn(borrows))
                 {
-                    var low = state[j] == 0 ? Visit(j) : state[(2 * n) + j] == 0 ? state[j] : int.MaxValue;
-                    state[n + i] = System.Math.Min(state[n + i], low);
+                    Edges(i, bound); // K1n: a present case limit naming such a region is an edge, as E's operands are.
                 }
             }
 
@@ -475,8 +473,8 @@ public sealed partial class Binding
 
                 foreach (var (at, bound, condition) in opened)
                 {
-                    (meet, reached) = !condition.IsNone && ReferenceEquals(at, opened[member].Region) && condition.PresentIn(borrows)
-                        ? (this.Limited(meet, own, bound, condition, call), true) : (meet, reached);
+                    (meet, reached) = !condition.IsNone && ReferenceEquals(at, opened[member].Region) && condition.PresentIn(borrows) && Read(bound) is { } read
+                        ? (this.Limited(meet, own, read, condition, call), true) : (meet, reached);
                 }
             }
             while (state[(3 * n) + from] != i);
@@ -490,9 +488,44 @@ public sealed partial class Binding
             return state[n + i];
         }
 
+        // Node `i`'s edges through `bound`, E or a present case limit: each operand that is such a region, visited where unvisited.
+        void Edges(int i, BoundOrigin? bound)
+        {
+            for (var k = 0; bound is not null && k < (bound.Kind == OriginKind.Intersection ? bound.Operands.Count : 1); k++)
+            {
+                if (Node(bound.Kind == OriginKind.Intersection ? bound.Operands[k] : bound) is (var j, true))
+                {
+                    var low = state[j] == 0 ? Visit(j) : state[(2 * n) + j] == 0 ? state[j] : int.MaxValue;
+                    state[n + i] = System.Math.Min(state[n + i], low);
+                }
+            }
+        }
+
+        // K1n (rs-7 c1b-3 k1-narrow.md; SPEC 15.3.6, 8.15.2: each case keeps its own bounds, a cycle present in a case is one variable there):
+        // a present case limit read in the case, each operand that is such a region at its set's value as E's operands are (one inside the
+        // set adds nothing; one of a set with none, its representative); null where nothing is left.
+        BoundOrigin? Read(BoundOrigin bound)
+        {
+            BoundOrigin? read = null;
+            for (var k = 0; k < (bound.Kind == OriginKind.Intersection ? bound.Operands.Count : 1); k++)
+            {
+                var operand = bound.Kind == OriginKind.Intersection ? bound.Operands[k] : bound;
+                read = Node(operand) switch
+                {
+                    (var j, true) when state[(2 * n) + j] == 0 => read,
+                    (var j, true) when values[j] is { } value => this.MeetWith(read, value),
+                    (var j, true) => this.MeetWith(read, opened[state[(2 * n) + j] - 1].Region),
+                    _ => this.MeetWith(read, operand),
+                };
+            }
+
+            return read;
+        }
+
         // The node `origin` is: its region's first opening and whether the region has a case limit; -1 where no opening stands for it.
         (int First, bool Case) Node(BoundOrigin origin)
         {
+            this.OriginProofMetrics?.CaseValueStep(n);
             var (first, limited) = (-1, false);
             for (var k = 0; k < n; k++)
             {
@@ -560,7 +593,8 @@ public sealed partial class Binding
     // SPEC 10.1 steps 3 to 5 (DECISIONS: G572 U2a): a candidate's bindings as inference leaves them and the selected call publishes
     // them; the one input of step 5's conjunction (StepFiveConjunction).
     // - Inputs: the trial's solution (SlotSolution.Prove) or the selected call's plan (CheckCallObligation, CallPlan's columns).
-    // - Invariants: Substitution is the candidate's one substitution (Binding.CallSubstitution), the value its signature is read under;
+    // - Invariants: Substitution is the candidate's one substitution (Binding.CallSubstitution), the value its signature is read under, a
+    //   requirement candidate's Self its column;
     //   Slots (its Types) holds the call's slots, the callee's own first (CallOwnSlots), a constructor's owner slots after them; a null Type
     //   slot is unsolved, and Unbound lists those 10.8 leaves unbound (none in a plan); Lengths is per slot; DeclaringType is the Type the
     //   member is found in (a requirement candidate's: its Contract reference's Type, SPEC 8.6.4), whose slots the Substitution's
@@ -578,7 +612,6 @@ public sealed partial class Binding
             FunctionKoto function,
             BindingSymbol target,
             CallSubstitution substitution,
-            BoundType? self,
             BoundType? declaringType,
             BoundType? owner,
             SlotSet unbound,
@@ -587,7 +620,6 @@ public sealed partial class Binding
             this.Function = function;
             this.Target = target;
             this.Substitution = substitution;
-            this.Self = self;
             this.DeclaringType = declaringType;
             this.Owner = function.IsRequirement ? null : owner;
             this.Unbound = unbound;
@@ -604,8 +636,6 @@ public sealed partial class Binding
         internal ReadOnlySpan<BoundType?> Slots => this.Substitution.Types;
 
         internal ReadOnlySpan<BoundLength?> Lengths => this.Substitution.Lengths;
-
-        internal BoundType? Self { get; }
 
         internal BoundType? DeclaringType { get; }
 

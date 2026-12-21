@@ -229,14 +229,18 @@ public sealed partial class Binding
     // bodies are bound, so no reader records against a premise whose verdict can still change. A premise fails only on a failed fact (its
     // proof, or a projection input of its clause, answers Error); the failed set only grows (FailPremise), at most a round per premise.
     // An unproven input fails no premise: it is its declaration's own requirement, recorded after the bodies with its uses' records
-    // (ValidateDeclarationProjectionInputs, which names it).
-    private void SettlePremiseFailures(BindingMode mode)
+    // (ValidateDeclarationProjectionInputs, which names it). The scopes of the declarations of the ranks lowest to highest (InRanks): their
+    // first walk judges each whatever the change signal, which the latest walk, of other ranks, may have set. The document-local ranks'
+    // fixpoint follows the bodies they demand (BindDocumentLocalDeclarations, PLAN G2588): a demanded body's read of such a premise before
+    // it is the remaining exception to "before the bodies", as before.
+    private void SettlePremiseFailures(BindingMode mode, int lowest, int highest)
     {
-        var failed = this.ValidateConstraintEnvironments(mode);
+        this.environmentsJudged = -1;
+        var failed = this.ValidateConstraintEnvironments(mode, lowest, highest);
         while (mode == BindingMode.Final && (this.FailPremiseInputs() | failed))
         {
             this.ClearCapabilityResults();
-            failed = this.ValidateConstraintEnvironments(mode);
+            failed = this.ValidateConstraintEnvironments(mode, lowest, highest);
         }
     }
 
@@ -246,7 +250,7 @@ public sealed partial class Binding
     // Error only through the failure ValidateClosedTypeConstraints records first (invalidations).
     private void InvalidateProjectionCertificates(BindingMode mode)
     {
-        while (this.ValidateClosedTypeConstraints(mode) | this.ValidateDeclarationProjectionInputs(mode) | this.ValidateConstraintEnvironments(mode))
+        while (this.ValidateClosedTypeConstraints(mode) | this.ValidateDeclarationProjectionInputs(mode) | this.ValidateConstraintEnvironments(mode, DeclarationRank, BodyRank))
         {
             this.ClearCapabilityResults();
             this.ValidateBaseDeclarations(mode);
@@ -261,7 +265,8 @@ public sealed partial class Binding
     // certificate round only when a judgment's inputs may have changed since the last walk: a judgment acts on an Error, which rests on a
     // failed input or on contradictory evidence that only a failure changes (the rounds' contract), and every write of either advances
     // the change signal (invalidations), the walk's own included, so the walk runs again when the signal moved since the last one began.
-    private bool ValidateConstraintEnvironments(BindingMode mode)
+    // The scopes of the declarations of the ranks lowest to highest (InRanks).
+    private bool ValidateConstraintEnvironments(BindingMode mode, int lowest, int highest)
     {
         if (this.environmentsJudged == this.invalidations)
         {
@@ -272,7 +277,10 @@ public sealed partial class Binding
         var changed = false;
         foreach (var scope in this.scopes.Values.In(this.pass))
         {
-            changed |= this.ValidateConstraintEnvironment(scope, mode);
+            if (InRanks(HirTables.Symbol(scope.Owner), lowest, highest))
+            {
+                changed |= this.ValidateConstraintEnvironment(scope, mode);
+            }
         }
 
         return changed;
@@ -1109,6 +1117,11 @@ public sealed partial class Binding
         else if (proof == ConstraintProof.Refuted)
         {
             this.RecordConstraint(use, proof, proposition is null ? [] : [this.PropositionFact(use, proposition)], BindingState.Invalid);
+            return true;
+        }
+        else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final && this.EarlyInferredBody)
+        {
+            this.Record(use, BindingFailure.Unsupported, []); // The closed gate's located limit (EarlyInferredBody).
             return true;
         }
         else if (proof == ConstraintProof.Unknown && mode == BindingMode.Final)

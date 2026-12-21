@@ -455,6 +455,48 @@ public sealed partial class Binding
         scratch.Clear();
     }
 
+    // SPEC 7.4.4 (PLAN G2628): a call reads the shape contracts its candidates' pairs form (JudgeParameterShapes, once per pair and pass),
+    // so it judges those pairs first, as ValidateParameterShapes walks them: its accessible candidates of the running pass's modules (another
+    // pass judged its own), in declaration order. A document-local group is judged here when a body its ranks demand calls it, before
+    // ValidateSignatures' walk over those ranks. It records nothing: that walk records each conflict.
+    private void JudgeCandidatePairs(ReadOnlySpan<EvaluatedCandidate> candidates)
+    {
+        if (candidates.Length < 2)
+        {
+            return;
+        }
+
+        var members = this.parameterShapeScratch; // No walk holds it: judging a pair binds nothing.
+        members.Clear();
+        for (var i = 0; i < candidates.Length; i++)
+        {
+            if (candidates[i].Accessible && candidates[i].Symbol is { Declaration: FunctionKoto { IsSpecialization: false } function } symbol &&
+                this.pass.Binds(function.SyntaxOwner) && !members.Contains(symbol))
+            {
+                members.Add(symbol);
+            }
+        }
+
+        OrderDeclarations(members, null);
+        for (var b = 1; b < members.Count; b++)
+        {
+            var later = (FunctionKoto)members[b].Declaration;
+            for (var j = 0; j < later.Parameters.Count; j++)
+            {
+                this.parameterShapeParties.Clear();
+                var facts = default(ParameterShapeConflict);
+                var found = false;
+                for (var a = 0; a < b; a++)
+                {
+                    this.CollectParameterShapeParties((FunctionKoto)members[a].Declaration, later, j, ref facts, ref found);
+                }
+            }
+        }
+
+        this.parameterShapeParties.Clear();
+        members.Clear();
+    }
+
     // SPEC 8.4.3: a Contract's requirements with those inherited by refinement; an inherited one precedes the Contract's own,
     // so a conflict between them is reported at the refining declaration.
     private void ValidateContractParameterShapes(ContractKoto contract, List<BoundRequirement> members)
