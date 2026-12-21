@@ -12,12 +12,12 @@ namespace Kimi.Compiler;
 //   those Types uses as evidence included, the one writer of the column BoundConformancePath.OriginConditions (PublishConformanceConditions;
 //   O-833 (A)); a struct's or enum's formation publishes those of its stored Types the same way, the one writer of
 //   OriginDeclaration.FormationEvidence (PublishEvidence; SPEC 15.6.1, O-826 (A)); a signature states those of its own Types among its clauses
-//   (StateEvidence) once the columns are published and its rank's headers are bound (StateSignatures; PLAN G2588's document-local ranks bind
-//   after the publication), which its body assumes and every use of it owes; the conditions of the conformances that any other Type's formation uses
-//   as evidence are the last rows of the one list of its clauses (NextClause): what a well-formed Type gives (GivenEvidence) and what a use
-//   owes (OwedEvidence); a path's conditions at a Type (PathConditions) and the supplied premises (SupplyPremises), one level, which
-//   select and prove nothing (G2389, O-860 (A)); and whoever proves `T is C` in a body by a declared conformance owes its conditions,
-//   substituted, at that use (OweEvidence), as rows of the body, which A5 judges.
+//   (StateEvidence) once the columns are published and its header is bound: at the publication, or when its header binds after it
+//   (StateBoundHeader; PLAN G2588's document-local ranks), which its body assumes and every use of it owes; the conditions of the
+//   conformances that any other Type's formation uses as evidence are the last rows of the one list of its clauses (NextClause): what a
+//   well-formed Type gives (GivenEvidence) and what a use owes (OwedEvidence); a path's conditions at a Type (PathConditions) and the
+//   supplied premises (SupplyPremises), one level, which select and prove nothing (G2389, O-860 (A)); and whoever proves `T is C` in a body
+//   by a declared conformance owes its conditions, substituted, at that use (OweEvidence), as rows of the body, which A5 judges.
 // - Inputs: the pass's paths with their bindings; the use's atom as its proof read it (ConformanceInput) and the proof's own answers, the
 //   selected conformance and each path's conditions, which are asked again and never carried.
 // - Outputs: the two columns and a signature's clauses, relations in their declaration's terms, and the rows (FormBodyRelation) with the
@@ -306,7 +306,16 @@ public sealed partial class Binding
                 }
             }
 
-            this.StateSignatures(DeclarationRank, InferredRank);
+            foreach (var node in this.nodes)
+            {
+                if (node is PropertyAccessorKoto || (node is FunctionKoto { IsAnonymous: false } function && HirTables.Symbol(function) is { } symbol &&
+                    this.QueryState(symbol, DeclQueryKind.Signature) == DeclState.Done))
+                {
+                    this.StateEvidence(node); // A header bound before the publication; one bound after it states its own (StateBoundHeader).
+                }
+            }
+
+            this.StateProjections();
         }
         finally
         {
@@ -345,21 +354,18 @@ public sealed partial class Binding
         return rows.Count != count;
     }
 
-    // SPEC 15.6.1, 8.6.1 (PLAN G2242, G2588): each named signature's evidence of the ranks (StateEvidence) and that of the projections their
-    // headers wrote (StateProjections), once the pass's columns are published and the ranks' headers are bound: the Container ranks' at
-    // the publication, a document-local rank's once its headers are (BindLaterHeaders), before any of its steps.
-    private void StateSignatures(int lowest, int highest)
+    // SPEC 15.6.1, 8.6.1 (PLAN G2242, G2588): a header bound after the publication (a document-local rank's, in order or on demand) states
+    // its evidence and the written projections' at once, before any use of it reads its clauses, as the publication states those of the
+    // headers bound before it (PublishEvidence).
+    private void StateBoundHeader(FunctionKoto function)
     {
-        foreach (var node in this.nodes)
+        if (this.publishesConditions == true)
         {
-            if (node is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto && InRanks(HirTables.Symbol(node), lowest, highest))
-            {
-                this.StateEvidence(node);
-            }
+            var saved = this.EnterBody(ExecutableBody.Declarations);
+            this.StateEvidence(function);
+            this.StateProjections();
+            this.formingBody = saved;
         }
-
-        this.StateProjections();
-        this.writtenProjections.Clear();
     }
 
     // SPEC 15.6.1 "A definition may assume that the Types of its signature ... are well-formed", 8.6.1 "A declaration that publishes these

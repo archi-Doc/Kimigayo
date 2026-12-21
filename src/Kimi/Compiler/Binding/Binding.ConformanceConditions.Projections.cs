@@ -105,7 +105,7 @@ public sealed partial class Binding
     }
 
     // Those of a signature, once every column is published, as its Types' (StateEvidence); any other is owed where it is written, at the
-    // publication (HoldEvidence), or at once after it (a document-local rank's, StateSignatures).
+    // publication (HoldEvidence), or at once after it (StateBoundHeader). Each written projection is stated once.
     private void StateProjections()
     {
         foreach (var projection in this.writtenProjections)
@@ -136,9 +136,11 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.OweHeld(proven, proven is null ? part : null, new(scope, use)); // A document-local rank's, after the publication.
+                    this.OweHeld(proven, proven is null ? part : null, new(scope, use)); // Written after the publication.
                 }
             }
         }
+
+        this.writtenProjections.Clear();
     }
 }

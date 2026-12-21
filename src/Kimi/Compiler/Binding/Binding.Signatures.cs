@@ -227,6 +227,10 @@ public sealed partial class Binding
             }
 
             this.CompleteQuery(symbol, DeclQueryKind.Signature);
+            if (symbol.Declaration is FunctionKoto bound)
+            {
+                this.StateBoundHeader(bound); // SPEC 8.6.1: after the publication, its evidence before any use reads its clauses.
+            }
         }
         finally
         {
