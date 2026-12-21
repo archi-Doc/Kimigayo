@@ -40,7 +40,7 @@ public sealed partial class Binding
     // (rewrittenParts; DECISIONS BU-19, PLAN G309).
     private BoundType PublishedResult(FunctionKoto function, ExecutableBody body, BoundType type)
     {
-        var query = this.rewrittenParts.Begin(this.storageVersion);
+        var (resolved, query) = (type, this.rewrittenParts.Begin(this.storageVersion));
         try
         {
             type = this.PublishedParts(function, body, type, query);
@@ -50,8 +50,62 @@ public sealed partial class Binding
             this.rewrittenParts.End(query);
         }
 
-        function.SetOrigins(this.OccurrenceVariance(type, this.FixedResultOrigin(function), null, this) == OriginVariance.Covariant ? SolvedResultOrigins : null);
+        // PROTOTYPE (PLAN G2772 P-a; SPEC 15.8.2 joined text, the owner's O-1028 (B)): at positions that are contravariant alone, X is solved where
+        // each region it stands for has no bound at all (no source, no lower bound, nothing leads to it), a per-call Origin there too.
+        function.SetOrigins(this.OccurrenceVariance(type, this.FixedResultOrigin(function), null, this) switch
+        {
+            OriginVariance.Covariant => SolvedResultOrigins,
+            OriginVariance.Contravariant when this.StandingUnbounded(resolved, body) => SolvedResultOrigins,
+            _ => null,
+        });
         return type;
+    }
+
+    // PROTOTYPE (PLAN G2772 P-a): whether each region of the body that `type` names, outside a Function Type part, has no recorded bound at all.
+    private bool StandingUnbounded(BoundType type, ExecutableBody body)
+    {
+        if (!type.CarriesAnyOrigin || type.Kind == BoundTypeKind.Function)
+        {
+            return true;
+        }
+
+        var parts = this.PartsOf(type);
+        if (type.Origin is { } outer && !Unbounded(outer))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < parts.Origins.Count; i++)
+        {
+            if (!Unbounded(parts.Origins[i]))
+            {
+                return false;
+            }
+        }
+
+        for (var i = 0; i < parts.Types.Count; i++)
+        {
+            if (!this.StandingUnbounded(parts.Types[i], body))
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        bool Unbounded(BoundOrigin origin)
+        {
+            for (var i = 0; i < Math.Max(origin.Operands.Count, 1); i++)
+            {
+                var operand = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
+                if (RegionIn(operand, body) && this.Region(operand) is { } region && (region.Parents.Count != 0 || region.NestedFits is { Count: > 0 } || region.BelowCount != 0))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
     }
 
     // A component's result (PublishedResult); a leaf is cheaper to rewrite again than to record.
