@@ -705,21 +705,18 @@ public sealed partial class Binding
                             if (this.TryCallable(slotType, this.ConstraintScope(function), out var required, out _))
                             {
                                 signature = solution.Type(required);
+                                // SPEC 10.5.4, 10.8: a written header was matched and its Refuted parts refused by InferClosureHeader, S open
+                                // or complete; any other difference is the Callable Constraint's, proven on the bound Closure after selection.
                                 if (signature is null)
                                 {
                                     // SPEC 10.8: every other piece of evidence is in, so a slot of S that is still unbound stays unsolved; the
-                                    // candidate stays applicable on its other checks, and the header parts it writes were matched by
-                                    // InferClosureHeader. Anything else S lacks keeps the candidate pending.
+                                    // candidate stays applicable on its other checks. Anything else S lacks keeps the candidate pending.
                                     if (!this.MentionsSlots(required, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)))
                                     {
                                         return CandidateApplicability.Pending;
                                     }
 
                                     openSignatures.Add(i);
-                                }
-                                else if (argument.Node! is FunctionKoto anonymous && !this.ClosureSignatureFits(anonymous, signature))
-                                {
-                                    return CandidateApplicability.Inapplicable;
                                 }
                             }
 
@@ -737,7 +734,7 @@ public sealed partial class Binding
                         {
                             BoundType? openType = null;
                             if (this.MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)) &&
-                                ((kind != PartKind.Literal && ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case)) ||
+                                ((kind != PartKind.Literal && ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case or PartKind.Function)) ||
                                 this.ClassifiedResultOpen(expected, call, function, unboundSlots))) || (openType = solution.OpenType(pattern)) is not null))
                             {
                                 // SPEC 10.8: an argument that supplies no evidence, such as an omitted header at `(T) -> i32` or `.None` at
@@ -745,8 +742,10 @@ public sealed partial class Binding
                                 // candidate stays applicable on its other checks; it is completed only if the candidate is selected. Waiting
                                 // parts that bind the position's slots are completed with the selected candidate instead (SPEC 10.5.4).
                                 // SPEC 10.5.1, 10.4 step 1 (PLAN G924 AF-3b v3-A commit 3a, PLAN G814; ArgFlow rulings 156, 159, 160): a
-                                // checked part, a nested call, construction or Case that awaits its call or a Tuple or array literal or a join,
-                                // and a Literal that has no default (`null`: no own Type ever reaches its slot, 10.2.1), is checked at the position's
+                                // checked part, a nested call, construction or Case that awaits its call, an awaited anonymous function (at a
+                                // common Function Type its erasure's header fit, ClosureSignatureFits: SPEC 10.8, a check of step 5 made while
+                                // candidates are compared) or a Tuple or array literal or a join, and a Literal that has no default (`null`: no
+                                // own Type ever reaches its slot, 10.2.1), is checked at the position's
                                 // open Type (OpenType), its candidate the in-flight owner, by FitArgument, as at
                                 // a closed position: a part that does not fit there makes the candidate inapplicable (a Pending or Error fit is
                                 // its state, as the closed row below returns it), and its operation's class and positions are the fit's

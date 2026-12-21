@@ -410,7 +410,9 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 ("a fixed Origin contains every point of the body"): whether an Origin is fixed in `body` by a contract that encloses it or by
     // an enclosing body, a meet when each operand is. Not an Origin of a declaration that does not enclose `body` (ForeignDeclarationAtom) or a set's
-    // that its Constraint names, for which a caller may choose an Origin of `body`; nor, conservatively, a Closure result's (FixedByResult).
+    // that its Constraint names, for which a caller may choose an Origin of `body`; nor, conservatively, a Closure result's (FixedByResult); an
+    // abstract Type's owned atom only where every Origin its Type names is (PartsFixedAround): it stands for OwnedOrigins of the Type's binding,
+    // which may be any of them (SPEC 15.2.3, Unresolved projections; PLAN G2692: `OwnedOrigins(P.(K).X(r.p))` with r.p a region of `body`).
     private bool FixedAround(BoundOrigin origin, ExecutableBody body)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -422,7 +424,36 @@ public sealed partial class Binding
         }
 
         origin = this.ResolveReceiver(origin);
-        return FixedIn(origin, body) && origin.Kind != OriginKind.ConstraintSet && !this.ForeignDeclarationAtom(origin, body);
+        return FixedIn(origin, body) && origin.Kind != OriginKind.ConstraintSet && !this.ForeignDeclarationAtom(origin, body) &&
+            (origin.OwnedType is not { } type || this.PartsFixedAround(type, body));
+    }
+
+    // SPEC 15.2.3: whether every Origin that a Type names is fixed around `body` (FixedAround): each Origin its parts state, its Origin arguments
+    // and its Contract reference's included (SummaryOf), and the owned atom of each abstract part (a projection's subject, a chain's step).
+    private bool PartsFixedAround(BoundType type, ExecutableBody body)
+    {
+        var summary = this.SummaryOf(type);
+        foreach (var nodes in (ReadOnlySpan<BoundOrigin[]>)[summary.Nodes, summary.RawNodes])
+        {
+            foreach (var node in nodes)
+            {
+                if (!this.FixedAround(node, body))
+                {
+                    return false;
+                }
+            }
+        }
+
+        var parts = this.PartsOf(type).Types;
+        for (var i = 0; i < parts.Count; i++)
+        {
+            if (parts[i].HasAbstractPart && !(parts[i].IsAbstractType ? this.FixedAround(this.OwnedOrigin(parts[i])!, body) : this.PartsFixedAround(parts[i], body)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Rows 2 and 2': a meet is one Fixed node when every operand is Fixed, a Dependent node when an operand is Dependent (DECISIONS

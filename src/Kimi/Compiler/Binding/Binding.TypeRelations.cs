@@ -130,6 +130,12 @@ public sealed partial class Binding
             : this.types.Rebuild(required, [required.Components[0], BoundType.Never], required.Origin, (BoundOrigin[])required.OriginArguments);
     }
 
+    // SPEC 8.3.2, 8.2.3, 10.7: whether a call signature is known to differ from a required one as compatibility compares it: its
+    // structure alone (Origins erased; a Never result compared as the required result, CompatibleSignature), Refuted by the identity
+    // judge (IdentityRefuted, whose reading is `read`). The one refutation of 10.7's rule, read by the Callable judge (JudgeConstraintAtom).
+    private bool CallableSignatureRefuted(BoundType signature, BoundType required, BindingScope scope, out IdentityClasses? read)
+        => this.IdentityRefuted(this.types.Erase(this.CompatibleSignature(signature, required)), this.types.Erase(signature), scope, out read);
+
     // SPEC 8.1.1: the direct target of a pair binder's binding: a family's case by case, a layer's target, a Type parameter's or pair
     // original's projection, and a value Type or an owner-proven abstract Type itself; a binding that forms no Type has none represented
     // (Unformed, BU-240).

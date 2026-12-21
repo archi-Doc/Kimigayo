@@ -112,6 +112,9 @@ public sealed partial class Binding
             this.InferArrayAnnotation(annotation, arrayInitializer, scope);
         }
 
+        // The rows the declaration forms from here on, its initializer's written set Types' among them (BindOriginSetTypes; SPEC 15.4.4), are
+        // the ones its initializer's close reads (ResolveInitializerOrigins).
+        var begin = this.obligations.Count;
         var originDeclaration = this.BeginOriginDeclaration(variable, scope);
         var declared = symbol.Property is not null ? symbol.Type : variable.TypeKoto is { } type ? this.BindType(type, scope) : null;
         if (symbol.Kind == BindingSymbolKind.Local && declared is not null)
@@ -142,7 +145,6 @@ public sealed partial class Binding
         var fitted = holder is null ? null : this.ReadHolder(holder);
         var saved = this.EnterBody(symbol.Property is null ? this.formingBody : InitializerBody(symbol));
         BoundType? inferred;
-        var begin = this.obligations.Count;
         try
         {
             inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
