@@ -37057,6 +37057,70 @@ edges; the call-region reading (FixedAtCall) stays.
   - **Refused at the owner's price (O-1016 (A), 20 programs that dev accepts, INVALID by 15.6.4's letter; their `-v` names read I and the next unit that touches them renames them `-i`):** one shape, a named layer Origin shared by the slot and by what may be stored there, in three forms: (A) `uniq/(C during a) during a` (13); (B) a lens at a named u over a local slot (2, `o16-v`); (C) an open K beside a named u (5, `o17-v`).
     15.6.4 reads the contract, and a twin with the same contract stores the borrow. **Way out (run, accepted):** leave the layer's Origin out, or hand the Field itself.
   - **Rejected:** a pair carried through the composition (its ends are the callee's own Origins, which A5 cannot resolve); a test at each edge (a chain through an undecided Origin passes it).
+- **R7-M518 The Origins that an initializer omits and that bound each other are solved as one (PLAN G2654 cause C)** (Front, Binding,
+  2026-12-20; class 2, dev's own; design `artifacts/units/rg-crash/design.md` section 2; reviews `review/review.md` (sound, findings 1 and 2
+  answered by 56943214e) and `review/review-r2.md` (ACCEPT IF frame V clean and G2780, G2781 opened: both met); d62e35eeb, 56943214e,
+  2bc31b963, 30bf5a3dd, 9a16d99d6) SPEC 15.3.6.
+  - **Rule.** At the close of a `let` initializer (`ResolveInitializerOrigins`) each Origin it omits takes the meet of the Origins its
+    bounds lead to through the other omitted ones (`BoundLeaves`, `MeetOf`): variables on a cycle of `outlives` are one variable, and a
+    bound that names the variable itself is none, so no substitution names a substituted Origin and `ResolveOrigin` ends. An Origin whose
+    bounds lead to no other, or only around a cycle that reaches nothing, takes its local region before any is solved, the smallest reach
+    first (`TakeInitializerRegion`; R4-M112's region), so a pure cycle has one region and the order of solving decides nothing.
+  - **With RS-7f c1b-2's regions (merged in 30bf5a3dd, 9a16d99d6).** One first pass decides which omitted Origin is a region of the local, before
+    any is solved: c1b-2's (a bound of some Semantics cases alone, or a `var` local's Origin: a region whose bounds are handed on) and this rule's
+    (a `let` Origin whose bounds lead to no other, a cycle that reaches nothing). A cased region's met bound is recorded as the meet of its leaves
+    once every region is taken, so it never names the region itself (B's triage, `artifacts/units/g2780/crash/triage.md`).
+  - **Removes:** dev's cut ("the bound on a chain": `ResolveOrigin` follows substitutions as many steps as there are and leaves the
+    variable in its own meet), which `ProvesByParts` read again without end, and its `ContainsKey(ResolveOrigin(..))` test.
+  - **Not decided here:** a call's clause over two omitted Origins bounds neither (PLAN G2781); a cycle's region still stands in another
+    Origin's meet, dev's answer for an Origin without a bound (PLAN G2780); `MeetInitializerBound` still meets one variable's own bounds one
+    by one.
+  - **Moves (Q13).** Programs that overflow or never end on dev get a verdict (review r2's 67 on dev d0a772661: CRASH or HANG on 44; the
+    head accepts 24 valid, refuses 18 invalid, `array-v` (the program's error) and `fixc-v` (G2781)); no valid program that dev accepts is
+    refused (frame V 2,246 and 2,246); records: `cap-cyc-v` 3 -> 1, `cap-cyc-i` 4 -> 2 copies of one record.
+  - **Rejected.** Stopping a question already being asked (the Back's first reading): the region would keep a bound that names itself, in
+    the region graph too, and the answer would depend on where the question began.
+- **R7-M519 Type identity's Origin attribute reads its ends at the body that holds its scope (R8-M56's reader; PLAN G2790 piece A)**
+  (Front, `claude/f-g2790a` 6e7e0c814, 2026-12-20; Major, an acceptance mover; Q-1414; design `artifacts/units/g2790/design.md` r2
+  part A, review `review-f.md` r2, stops `impl-a/stops-r3.md`) SPEC 8.2.3, 15.6.5, 15.3.6, 15.3.4. Amends R8-M56's reader whitelist and
+  R7-M413's wording.
+  - **Rule.** In an executable body, Type identity's Origin attribute reads each end as the Origin at its use. A `let` region of the
+    body that holds the identity's scope is its published value: its candidate, the Origin its declaration or an attached equality
+    fixes, or a call-fixed region read in turn. Ends are read after the receiver resolution. No relation is formed. These stay as they
+    are: a `var` region; a region with no value; a region a nested body only names; every Origin in a declaration's own frame.
+  - **Representation:** none new. `ScopeBody` (private, Binding.TypeIdentity.cs): the body node at which a scope's identity table reads
+    its Origins. Input a `BindingScope`; output a function owner's own `Body` or `ExpressionBody` (never the FunctionKoto, whose
+    `BodyOwner` is the body around it), an owner inside a body that owner, and none for a declaration's frame (a Type, a Contract, a
+    bodyless function, a conditional conformance, a clause, a Type declared in a body: a nested signature reads the region itself,
+    15.3.4). Invariant: a function of the scope, so one reading per table, never the request site.
+  - **Memo.** A read that takes a value (`OriginAtUse` differs from `SlotAtUse`) marks the table and the walk Provisional, so neither
+    `ReadingOf` nor `KeepRows`/`CloseRoot` keeps what it formed. A kept table therefore read no value of a body still being bound, and
+    tables reset per pass (`PublishRegionValue` re-publishes on a Closure re-entry), so no kept table outlives a value change. Cost: such
+    a scope's table is rebuilt per request while its body binds. The calls' identity requests allocate nothing beyond the body
+    (`AWarmRebindReadingLetValuesAllocatesNothing`); work is reads times premises (`LetValueIdentityWorkIsReadsTimesPremises`).
+  - **Removes:** `OriginOutlivesAt`'s private one-step loop over the declarations, a second copy of `DeclaredAtUse`'s declaration step
+    (no `ResolveOrigin` chain, no initializer step, no value step). Its completeness scan stays (`Incomplete`); a "no" also stays
+    provisional while a read end names a region with no answer yet (`NoAnswerIn` over `NoAnswerYet`).
+  - **Readers.** `OriginsAgree` (both halves, each end read once by `IdentityEnd`), from `IdentityClasses.OriginMeet` alone (from
+    `PairParts`, `Decompose`, `Pair`, `PairMeets`). `OriginOutlivesAt` is the path head's `origin` relation alone (AssociatedTypes'
+    `HeadConditions`), in a declaration's frame through `DeclaredAtUse` (chains, meets and projections) in place of the one-step
+    `Substitution`; no twin reaching a chained declaration substitution at a path head was written (none reaches it, G2377 §2 row 2). In
+    a Closure body the ends read through `ResolveReceiver` (an environment Borrow under a borrowed receiver is ρ) and are judged with
+    `AddReceiverPremises`' premises (R4-M133, R4-M152): `review-f/p/rf-env-i` is VALID (the capture of `m0` gives `b outlives ρ`) and
+    accepted.
+  - **Amends R8-M56's whitelist:** Type identity's Origin attribute reads through `OriginAtUse` at `ScopeBody`, a reader of the
+    published value (not the Callable comparison's `EqualValue`, O-363 (a)).
+  - **Amends R7-M413's wording:** "agrees from the declaration's premises alone" still holds: each end is read before the judgment, a
+    value read is no premise, and the judgment records no relation.
+  - **Rejected:** readers at each call substitution and each `CheckTypeConstraints` caller (27; interned-symbol paths would still
+    disagree); `EqualValue` as identity's reader; a request-site use (identity tables are per scope); keeping tables that read a value
+    of a body being bound; asserting 1,632 B or 0 B in the allocation row (the written Type's own cost is PLAN G2803's); P3 and P4
+    through the table only: without an identity premise in the scope, `IdentityProven` takes `SameCompleteType`, which compares Origin
+    attributes as objects (PLAN G710, G1418-O1); A's reading applies there with no further change once that path reads `OriginsAgree`.
+  - **Moves (Q13).** Accepted (UC -> accepted): `g2692/fix/rv/p/rv-fnt-v`; `g2790/p/a1-v`, `a2-v`, `c3-v`; `g2692/fix/rv/p/rv-cref-v`;
+    `g2790/review-f/p/rf-cp-v`, `rf-rb-v`, `rf-ch-v`, `rf-env-i` (VALID); `g2790/impl-a/stop1/p/s1-env-v`, `s1-envu-v`;
+    `impl-a/stop2/p/g2q-v`, `g1q-v`. Records (UC -> ComparisonLoanConflict_Kd): `g2790/p/a1-i`, `review-f/p/rf-cp-i`, `rf-ch-i`,
+    `rf-rb-i`, `rf-mv-i`, `stop1/p/s1-envu-i`, `stop2/p/g1q-i`. Light 0 of 724, grid 0 of 100, heavy 0 of 16,723 moved; frame V 0 differences (2,246 of 2,537 accepted on both), on the head refreshed onto 550290c4a (`claude/f-g2790a`@f9d47f11e).
 - **R7-M520 Call-signature matching matches only the parts of S that hold an unbound slot (`Infer`'s Misfit)** (2026-12-21; Q-1415, D-2046; PLAN
   G2824; Front, Binding; Major; design `artifacts/units/g2824/design.md` r2.1, review ACCEPT IF C1-C6; the header route
   `artifacts/units/g2824/an/design.md` r2.1, review `an/review.md` ACCEPT IF C1-C2, met) SPEC 10.8, 10.7, 10.1, 10.5.2, 10.5.4, 8.2.3. Generalizes BU-294 (b) (an identical fixed part holds without binding) to every fixed part under a known
