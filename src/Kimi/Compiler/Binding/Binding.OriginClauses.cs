@@ -238,13 +238,13 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.1, 8.2.3: the clauses of the declared Type at the root `node`: as written, whose applied projections state their own domains
-    // (CountsOutside), and as the declaration's contract states it (StatedType; PLAN G2863), whose rows are the same where nothing is resolved.
+    // (CountsOutside), and as the declaration owes it (OwedType; PLAN G2863), whose rows are the same where nothing is resolved.
     private void AddDeclaredTypeObligations(BoundType type, Koto node)
     {
         this.AddTypeClauseObligations(type, node);
         if (type.NamesAssociatedProjection)
         {
-            this.AddTypeClauseObligations(this.StatedType(type, this.ConstraintScope(node)), node);
+            this.AddTypeClauseObligations(this.OwedType(type, node), node);
         }
     }
 

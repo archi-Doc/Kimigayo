@@ -354,7 +354,7 @@ public sealed partial class Binding
     }
 
     // The rows of the layers completed while clauses were open (deferredLayers), each in the body it was completed in and over the Type as the
-    // declaration's contract states it (StatedType), as the clause's premise is (PublishStatedTypes).
+    // declaration owes it (OwedType), as the clause's premise is (PublishStatedTypes).
     private void FormDeferredLayers()
     {
         for (var i = 0; i < this.deferredLayers.Count; i++)
@@ -363,7 +363,7 @@ public sealed partial class Binding
             var saved = this.EnterBody(body);
             try
             {
-                this.RetainLayerOutlives(this.StatedType(type, this.ConstraintScope(use)), use, discharge);
+                this.RetainLayerOutlives(this.OwedType(type, use), use, discharge);
             }
             finally
             {

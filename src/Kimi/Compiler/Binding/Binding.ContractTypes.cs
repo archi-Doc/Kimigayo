@@ -118,9 +118,28 @@ public sealed partial class Binding
     // SPEC 8.2.3 (PLAN G2863): the Type `type`, written in `scope`, as a declaration's contract states it: each projection in it resolved there, on
     // a constructed subject or one identical with one, and none left in a rested form, whose reader forms it again in its own query (TyCtxt.Unrested).
     // The one reading of a written Type: where it is bound (NormalizedProjection) or, for a clause, which keeps its projections as written while the
-    // premises it is resolved by are bound, once they are (PublishStatedTypes, FormDeferredLayers, AddDeclaredTypeObligations).
+    // premises it is resolved by are bound, once they are (PublishStatedTypes, OwedType).
     private BoundType StatedType(BoundType type, BindingScope scope)
         => type.NamesAssociatedProjection ? this.types.Unrested(this.ContractType(type, scope)) : type;
+
+    // SPEC 15.6.1, 8.6.1 (PLAN G2863): the Type whose rows the declaration owes where `node` writes `type`: as its contract states it. The reference
+    // of a clause `Self is C` owes none: its conditions are the conformance's, which each use proves. So it stays as written, whose rows are still
+    // judged (PLAN G2384 removes them, and this exception with them).
+    private BoundType OwedType(BoundType type, Koto node)
+    {
+        if (!type.NamesAssociatedProjection)
+        {
+            return type;
+        }
+
+        Koto? current = node;
+        while (current is not (null or IsKoto or DeclarationKoto))
+        {
+            current = current.Parent;
+        }
+
+        return current is IsKoto clause && IsSelfConstraint(clause) ? type : this.StatedType(type, this.ConstraintScope(node));
+    }
 
     // ContractType's answer with its Completion (W4, ContractSolver's): Complete for its own image, else ContractTypeCore's; the
     // associated collection's batch is Provisional whatever it stored. The outer entry: a query of its own over the given inputs. A Type that is not its own image (the inner entry's test) has its scope's Contract
