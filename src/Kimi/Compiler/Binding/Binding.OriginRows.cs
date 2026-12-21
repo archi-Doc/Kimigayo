@@ -99,7 +99,10 @@ public sealed partial class Binding
     // (OriginPremiseClosure.OwnerCases), read from `relations`, that oracle, which A5 holds open for the body; none for a body with one view,
     // whose cases no binder splits. Formed at its first read, once no body is being bound, and kept on the slice (a body's table holds once
     // its slice forms; nothing Table.Binders reaches moves the region-graph version after Bind, so the walk's span stays valid). A5 reads it
-    // as its classes' key and F (MirOrigins.Classify).
+    // as its classes' key and F (MirOrigins.Classify). R-7's half (RS-7f c2, r5 §A.4; M's A1 ruling): Table.Binders of each enclosing `let`
+    // region with a published row that the slice's atoms name (PairedRegion), which holds every bit its pairs and those of the regions its
+    // value names in turn are stamped on (AddRegionPairs reads the same row), since the oracle's graph writes their pairs only when it names
+    // them, after this is formed.
     internal BorrowPattern ValueBinders(ExecutableBody body, UniversalRelations? relations)
     {
         var slice = this.OriginRows(body);
@@ -113,6 +116,12 @@ public sealed partial class Binding
         foreach (var (region, _) in this.CarriedWalk(slice.Body.Definition?.Declaration))
         {
             binders |= this.Table.Binders(region);
+        }
+
+        for (var i = 0; i < slice.Atoms.Count; i++)
+        {
+            var atom = slice.Atoms[i].Atom;
+            binders |= !RegionIn(atom, slice.Body) && this.PairedRegion(atom) ? this.Table.Binders(atom) : BorrowPattern.None;
         }
 
         for (var part = slice.Body; part.IsBody; part = part == slice.Body ? slice.Layer : default)
