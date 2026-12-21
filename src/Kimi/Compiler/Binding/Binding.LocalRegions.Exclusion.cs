@@ -20,7 +20,7 @@ namespace Kimi.Compiler;
 //   which one of them takes part in another's candidate (CallTakingCases over CallTakesPart, per case and per side of a declared relation:
 //   O-1048 (D′), G2842), the reach walk reading the call's rows (IndexCallRows) through one row source with the region table's (ReachRow),
 //   which the opening writes as case limits (TakeCallBounds) and the region graph reads through them (OpenedLimit), the call's relations
-//   through those it takes in no case (OriginInference.Untaken, CallRelationRow; G2090 c-A).
+//   through those it takes in no case (OriginInference.Untaken, CallRelationRow; PLAN G2090).
 // - Inputs: the region graph's recorded rows (Binding.LocalRegions.cs), a call's region's answer (CallRegionComplete, PLAN G2334: its value,
 //   no candidate, none yet), the declaration that forms the bound (FormingPart) and the one that the variable belongs to (DeclarationOf);
 //   for the check, the case variable that a region's read takes at a case (LocalRegions' outlives run: OutlivesCycles, CaseSet, CaseRows).
@@ -152,9 +152,9 @@ public sealed partial class Binding
         return mutable;
     }
 
-    // G2090 c-A prototype: whether `origin`, or an operand of it, is an open region of `call` (BoundOrigin.IsOpenStandIn, its binder the call:
-    // the family FixCallRegions fixes, an annotated outer region included): the one spelling of "a region of the call" for the clause site
-    // and the readers of the site's answer (LocalRegion.NoPart), so NoPart's invariant holds by this test.
+    // Whether `origin`, or an operand of it, is an open region of `call` (BoundOrigin.IsOpenStandIn, its binder the call: the family
+    // FixCallRegions fixes, an annotated outer region included): the one spelling of "a region of the call" for CallRelationRow and the
+    // readers of its answer (LocalRegion.NoPart), so NoPart's invariant holds by this test.
     private static bool NamesRegionOf(BoundOrigin origin, Koto call)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -239,8 +239,8 @@ public sealed partial class Binding
             }
         }
 
-        // G2090 c-A (SPEC 15.3.6 S1, O-812 (A)): a region of the asker's own call that its clause site gave a variable taking no part takes none:
-        // the site's answer (LocalRegion.NoPart), read, never asked again. Every other candidate reads that region as any other.
+        // SPEC 15.3.6 (O-812 (A); PLAN G2090): a region that the asker's own call gave a variable taking no part takes none: the call's answer
+        // (LocalRegion.NoPart), read, never asked again. Every other candidate reads that region as any other.
         if (NamesRegionOf(bound, former) && this.Region(bound) is { NoPart: true })
         {
             return true;

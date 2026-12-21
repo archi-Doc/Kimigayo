@@ -2013,7 +2013,7 @@ public sealed partial class Binding
     // (Floor: one solution for every case, PLAN G<solve>). Every answer is asked before any bound changes, as each walk reads the bounds as
     // collected. Written at the opening, the one writer, after the run's last bound but the waiting part's, whose variables (`waited`)
     // reach in every case (CallTakesPart). An upper side that takes part in no case is published (OriginInference.Untaken), which the call's
-    // relations read after the solve (CallRelationRow, G2090 c-A).
+    // relations read after the solve (CallRelationRow; PLAN G2090).
     private void TakeCallBounds(OriginInference inference, WaitedNames? waited)
     {
         var (cases, bounds) = (this.takingCases, this.takingBounds);
@@ -2250,7 +2250,7 @@ public sealed partial class Binding
         // SPEC 15.3.6 (O-1048 (D′)): the solve's published fact, written by its one writer (TakeCallBounds; cleared at the solve's start):
         // each bound between two of the call's own variables, `Longer outlives Shorter` in the callee's terms, that takes part in its
         // shorter end's candidate in no Semantics case (Binding.CallTakingCases), so the solve holds no such bound. Read by the call's
-        // relation over the two (Binding.CallRelationRow, G2090 c-A).
+        // relation over the two (Binding.CallRelationRow; PLAN G2090).
         internal List<(BoundOrigin Longer, BoundOrigin Shorter)> Untaken { get; } = new();
 
         // G944 (SPEC 15.3.6, 8.15.2, 15.6.5; the owner's O-710 (a), O-712 (a), O-713 (a')): the solve's published fact, written by each
