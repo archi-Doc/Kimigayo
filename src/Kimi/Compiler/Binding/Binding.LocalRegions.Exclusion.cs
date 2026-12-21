@@ -769,11 +769,6 @@ public sealed partial class Binding
         return kept;
     }
 
-    // SPEC 15.8.2, 15.3.6: whether `origin`, a region variable at covariant positions, has no candidate by its upper bounds in the case with every borrow, so
-    // that a published position reads its sources (StandingRead).
-    private bool CovariantWithNoCandidate(BoundOrigin origin)
-        => this.Region(origin) is var row && CandidateRegion(origin, row) && row.Row.At(BorrowPattern.All) == OriginVariance.Covariant && !this.HasCandidateBy(origin, false, BorrowPattern.All);
-
     // SPEC 15.3.6: whether the ordinary bounds of `region`'s own row on the side asked, present in the case whose borrows are `borrows`, each variable met
     // read by its own row in turn, reach a fixed or finite Origin, or a region that stands and that the exclusion keeps as a bound of the variable
     // it is met at: the one answer to "has a candidate" in a case, for both sides. An asker of the exclusion's walk (ExpandBound, Meets), which never asks
