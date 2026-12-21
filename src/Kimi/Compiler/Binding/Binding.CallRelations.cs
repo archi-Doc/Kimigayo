@@ -72,7 +72,6 @@ public sealed partial class Binding
         // clauses and the input premises read; the solution rebuilt for this judgment begins none, and a property update keeps none.
         var solved = solution.Kept is [var kept] ? kept : null;
         this.RecordOpenings(call, solution);
-        this.RecordConditionalInputs(call, solution, []);
         var argumentCount = operations.Length - 1;
         var receiver = operations[argumentCount];
         if (receiver.Source is not null)
@@ -157,35 +156,37 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.3 rule 1, 8.1.2, 8.15.2 (PLAN G2276; G1957 design-r2 §1.2 "E"): a conditional direct-borrow input's own atom, which a
-    // result's default names with its borrow cases (ConditionalInputOrigin), is read at the call only in the cases its instantiated input
-    // stores its slot, and as `static`, the meet's unit, elsewhere: its image is its region of the call (one per call and input,
-    // CallRegion), with `static` in every case and that slot's Origin in the slot's cases, fixed at its call (FixCallRegions). An image the
-    // solve gave a slot stored in every case, or in none, keeps its value. Called once per formed call, after its regions are opened and
-    // before its result is read: a selected call's judgment (whose result names the region already: the atom is no solve variable, or
-    // the region J2 opened for its case limits) and a value call's solve (SolveValueCallOrigins). `actuals`: a value call's instantiated
-    // input Types (G1957 design-r2 §1.2), a part with none (waiting or failed) leaving its region to its uses; a selected call's are its
-    // solution's (empty).
+    // result's default names with its borrow cases (InputOwnAtom, marked by ConditionalInputOrigin), is read at the call only in the cases
+    // its instantiated input stores its slot, and as `static`, the meet's unit, elsewhere. Its image is that slot's Origin where every case
+    // stores it, `static` where none does, and else its region of the call (one per call and input, CallRegion) with `static` in every
+    // case and that slot's Origin in the slot's cases, fixed at its call (FixCallRegions). This is its only image: what the solve wrote
+    // for it (a written Origin's atom has no argument evidence, so only the expected result or an opening can) is replaced. Called once
+    // per formed call before its result is substituted: a selected call's publication (PublishSelected) and a value call's solve
+    // (SolveValueCallOrigins). `actuals`: a value call's instantiated input Types (G1957 design-r2 §1.2), a part with none (waiting or
+    // failed) leaving its atom to the solve; a selected call's are its solution's (empty).
     private void RecordConditionalInputs(Koto call, in SlotSolution solution, ReadOnlySpan<BoundType?> actuals)
     {
         var inputs = solution.InputSpan();
         for (var i = 0; i < inputs.Length && i < InputCount(solution.Binder); i++)
         {
-            if (this.BoundInputType(solution.Binder, i) is not { } declared || this.OriginAtom(solution.Binder, OriginKind.Input, i).BorrowCondition is null ||
+            if (this.BoundInputType(solution.Binder, i) is not { Origin: { } written } declared || this.InputOwnAtom(solution.Binder, i, written, 0).BorrowCondition is null ||
                 (actuals.IsEmpty ? solution.Type(declared) : i < actuals.Length ? actuals[i] : null) is not { } instantiated)
             {
                 continue;
             }
 
-            var (region, at) = (this.CallRegion(call, -1 - i), new UseScope(call));
+            var at = new UseScope(call);
             var outer = this.StoredSlot(instantiated, ref at, out var slot, default);
             var condition = RequiredCondition(slot);
-            if (!ReferenceEquals(inputs[i], region) && condition.IsNone)
+            if (outer is null || condition.IsNone)
             {
+                inputs[i] = outer ?? BoundOrigin.Static;
                 continue;
             }
 
+            var region = this.CallRegion(call, -1 - i);
             this.RecordRegionBound(BoundOrigin.Static, region, call, BorrowPattern.None, this.formingBody, false);
-            if (outer is not null && !ReferenceEquals(outer, region))
+            if (!ReferenceEquals(outer, region))
             {
                 this.RecordRegionBound(outer, region, call, this.InBody(condition, call, this.formingBody), this.formingBody, false);
             }

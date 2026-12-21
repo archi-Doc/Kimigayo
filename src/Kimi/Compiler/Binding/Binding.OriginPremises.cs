@@ -849,7 +849,7 @@ public sealed partial class Binding
                     if (this.BoundInputType(signature, i) is { } input)
                     {
                         this.AddTypePremises(environment, input, OriginPremiseRule.Input);
-                        this.AddOwnerCase(environment, signature, i, input);
+                        this.AddOwnerCase(environment, signature, i, input, 0);
                     }
                 }
 
@@ -1181,30 +1181,38 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.3, 8.1.1: an input's unnamed pair Origin, the pair's own `o` or an application's input atom (BorrowCondition), is `static` in
-    // each case where its binder is no borrow, as its call reads it (PairOuterImage, CallType, RecordConditionalInputs): an edge that fixes
-    // the binder so, which a closure follows only where its every case does (OriginPremiseClosure.Entails' parts, A5's classes, AtStatic);
-    // none where the binder admits borrows alone. A written outer Origin exists in every case (15.3.4); the input's atom that a result's
-    // default names for it (ConditionalInputOrigin) is that Origin in the binder's borrow cases and `static` in the others.
-    private void AddOwnerCase(OriginPremiseEnvironment environment, Koto signature, int index, BoundType input)
+    // each case where its input stores no slot, as its call reads it (PairOuterImage, CallType, RecordConditionalInputs): an edge that
+    // fixes it so, which a closure follows only where its every case does (OriginPremiseClosure.Entails' parts, A5's classes, AtStatic).
+    // A written outer Origin exists in every case (15.3.4); the input's atom that a result's default names for it (InputOwnAtom, marked by
+    // ConditionalInputOrigin) is that Origin in the cases the slot is stored in and `static` in the others: every case, none, or its
+    // binder's borrow cases. `level`: the signature's comparison level (a required signature's rigid atoms, OpenedSignature; 0 for a
+    // declaration's own), whose atom stands for the declaration's.
+    private void AddOwnerCase(OriginPremiseEnvironment environment, Koto signature, int index, BoundType input, int level)
     {
-        if (this.StoredSlot(input, ref environment.At, out var slot, environment.Comparison) is not { } outer || RequiredCondition(slot) is not { IsNone: false } binder)
+        var outer = this.StoredSlot(input, ref environment.At, out var slot, environment.Comparison);
+        if ((outer ?? input.Origin) is not { } declared)
         {
             return;
         }
 
-        var own = this.InputOwnAtom(signature, index, outer);
-        if (own.BorrowCondition is null && !ReferenceEquals(own, outer))
+        var own = this.InputOwnAtom(signature, index, declared, level);
+        var (written, condition) = (!ReferenceEquals(own, declared), RequiredCondition(slot));
+        if ((written && this.InputOwnAtom(signature, index, declared, 0).BorrowCondition is null) || (!written && outer is not null && condition.IsNone) || (!written && !input.IsPairLayer))
         {
             return;
         }
 
         var node = this.PremiseNode(environment, own);
-        AddPremiseEdge(environment, node, environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.OwnerCase, CaseSet(BorrowPattern.None, binder));
-        if (!ReferenceEquals(own, outer))
+        if (outer is null || !condition.IsNone)
         {
-            var written = this.PremiseNode(environment, outer);
-            AddPremiseEdge(environment, node, written, OriginPremiseRule.Input, CaseSet(binder, BorrowPattern.None));
-            AddPremiseEdge(environment, written, node, OriginPremiseRule.Input, CaseSet(binder, BorrowPattern.None));
+            AddPremiseEdge(environment, node, environment.Closure.Node(BoundOrigin.Static, out _), OriginPremiseRule.OwnerCase, CaseSet(BorrowPattern.None, condition));
+        }
+
+        if (written && outer is not null)
+        {
+            var origin = this.PremiseNode(environment, outer);
+            AddPremiseEdge(environment, node, origin, OriginPremiseRule.Input, CaseSet(condition, BorrowPattern.None));
+            AddPremiseEdge(environment, origin, node, OriginPremiseRule.Input, CaseSet(condition, BorrowPattern.None));
         }
     }
 

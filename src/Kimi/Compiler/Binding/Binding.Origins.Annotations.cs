@@ -844,7 +844,7 @@ public sealed partial class Binding
     // it (TyCtxt.Intern).
     private BoundOrigin ConditionalInputOrigin(Koto owner, int input, BoundType type, BoundOrigin outer)
     {
-        var own = this.InputOwnAtom(owner, input, outer);
+        var own = this.InputOwnAtom(owner, input, outer, 0);
         if (!ReferenceEquals(own, outer))
         {
             own.BorrowCondition = type.Symbol;
@@ -853,10 +853,11 @@ public sealed partial class Binding
         return own;
     }
 
-    // The atom of conditional direct-borrow input `input` whose outer Origin is `outer`: an unnamed one (the pair original's `o`, an
-    // omitted Origin's input atom) is its own; a written one's is the input's atom, which only a result's default names.
-    private BoundOrigin InputOwnAtom(Koto owner, int input, BoundOrigin outer)
-        => outer is { Kind: OriginKind.Parameter, Slot: < 0 } || outer.BorrowCondition is not null ? outer : this.OriginAtom(owner, OriginKind.Input, input);
+    // The atom of conditional direct-borrow input `input` whose outer Origin is `outer`, at comparison level `level` (BoundOrigin.InputSlot;
+    // 0: the declaration's own): an unnamed one (the pair original's `o`, an omitted Origin's input atom, a restated one's rigid atom) is
+    // its own; a written one's is the input's atom, which only a result's default names (ConditionalInputOrigin marks it at level 0).
+    private BoundOrigin InputOwnAtom(Koto owner, int input, BoundOrigin outer, int level)
+        => outer is { Kind: OriginKind.Parameter, Slot: < 0 } || outer.BorrowCondition is not null ? outer : this.OriginAtom(owner, OriginKind.Input, BoundOrigin.InputSlot(level, input));
 
     // SPEC 15.4.3 rule 3, 15.4.4, 8.3.3 (R7-O2 O2-F): an input's Owned for a result slot's default. A proof that is not Proven and whose
     // reading met ValueIn's deferral fact (a local region of a body being bound, or a deferred slot's atom not yet completed) while a body

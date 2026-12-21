@@ -565,6 +565,9 @@ public sealed partial class Binding
             Complete(((MemberAccessKoto)call.Method!).Left, selectedType);
         }
 
+        // SPEC 15.4.3 rule 1: a conditional direct-borrow input's own atom takes its one image before the result is substituted.
+        this.RecordConditionalInputs(call, this.Solution(evaluation, winner, selected, selectedType), []);
+
         // SPEC 8.2.3 (F's C2 ruling 268): the call publishes its instantiated result in its one form in the call's view, the form its
         // Type takes there (BindAndAdaptNode), through the normalizer a value call's signature takes (TryCallable). A result with no
         // abstract part is its own form (F's C2 ruling 317 (2): over the whole suite no such result's form differed from it). Its result

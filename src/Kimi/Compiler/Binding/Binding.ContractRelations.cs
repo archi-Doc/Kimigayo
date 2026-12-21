@@ -54,11 +54,17 @@ public sealed partial class Binding
     // request sees them.
     private void Assume(OriginPremiseEnvironment environment, in CallableInstance comparison)
     {
-        this.AddRequiredPremises(environment, comparison.Expected);
+        var level = 1; // OpenedSignature's levels: one more than the comparisons around it.
+        for (var outer = comparison.Outer; outer is not null; outer = outer.Outer)
+        {
+            level++;
+        }
+
+        this.AddRequiredPremises(environment, comparison.Expected, level);
         this.AddRequiredResultClauses(environment);
         for (var outer = comparison.Outer; outer is not null; outer = outer.Outer)
         {
-            this.AddRequiredPremises(environment, outer.Required);
+            this.AddRequiredPremises(environment, outer.Required, --level);
         }
 
         if (comparison.Conforming is { } conforming)
@@ -89,8 +95,9 @@ public sealed partial class Binding
         }
     }
 
-    // A required signature's own well-formedness: its inputs' and its result's.
-    private void AddRequiredPremises(OriginPremiseEnvironment environment, BoundType? required)
+    // A required signature's own well-formedness: its inputs' and its result's, and what its result's default reads of an input
+    // (AddOwnerCase) at its comparison level `level`.
+    private void AddRequiredPremises(OriginPremiseEnvironment environment, BoundType? required, int level)
     {
         if (required is not { Components: [var inputs, var result] })
         {
@@ -100,6 +107,10 @@ public sealed partial class Binding
         for (var i = 0; i < inputs.Components.Count; i++)
         {
             this.AddTypePremises(environment, inputs.Components[i], OriginPremiseRule.Input);
+            if (required.Binder is { } binder)
+            {
+                this.AddOwnerCase(environment, binder, i, inputs.Components[i], level);
+            }
         }
 
         this.AddResultPremises(environment, result);
