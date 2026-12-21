@@ -6,7 +6,8 @@ namespace Kimi.Compiler;
 
 // Call relations (SPEC 15.6.1, 15.6.5, 10.1): the Origin relations of a selected call, formed after selection at their own sources
 // (the receiver's and each argument's fit to its completed parameter Type, CallFitRow, then each substituted clause,
-// FormCallClauses) as rows of the body, which A5 judges (FormBodyRelation; R7-O1: Binding judges no call position and records none), a
+// FormCallClauses) as rows of the body, which A5 judges (FormBodyRelation; R7-O1: Binding judges no call position and records none), each
+// relation the call states over its variables, written or published by a Type, through one decision (CallRelationRow, SPEC 15.3.6 S1), a
 // fit's `==` with the input that fixed its equality, or a fit with the clause that made its Origin `static` (FixedBy); and the bounds its
 // fits give omitted Origins (CollectFitBounds).
 // Files: this one; .Records.cs (the Origin records).
@@ -130,7 +131,9 @@ public sealed partial class Binding
     // clauses are judged; a candidate that opened
     // nothing has none (its state is rented clean). An opened variable whose typed bounds are all case limits has no E and no opening
     // (Folded: they are left to its region), so that region is marked here (LocalRegion.Unevidenced; an opening beside E clears the mark):
-    // the bounds recorded on it are the same as a region's whose arguments all waited.
+    // the bounds recorded on it are the same as a region's whose arguments all waited. G2090 c-A: an opened variable whose E takes no part
+    // (WriteOpenings) is written as its region alone, with no E and no opening, and is not marked: its bounds are its fits and its call's
+    // clauses, a clause site's region among them, which is read through its own sources (LocalRegion.NoPart).
     private void RecordOpenings(Koto call, in SlotSolution solution)
     {
         if (solution.Kept is [{ } inference])
@@ -207,7 +210,7 @@ public sealed partial class Binding
                 var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
                 var longer = this.SubstituteClauseOrigin(relation.Longer, selected, origins, inputs, declaringType);
                 var shorter = this.SubstituteClauseOrigin(relation.Shorter, selected, origins, inputs, declaringType);
-                this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: relation.Equality, Clause: relation.Syntax));
+                this.FormBodyRelation(this.CallRelationRow(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: relation.Equality, Clause: relation.Syntax), relation.Longer, relation.Shorter, solved));
             }
         }
 
@@ -217,6 +220,31 @@ public sealed partial class Binding
         {
             this.FormOwnClauses(declaringType, call);
         }
+    }
+
+    // G2090 c-A (SPEC 15.3.6 S1, 15.6.4 step 3): the one decision of the row of a relation that a selected call states over its variables,
+    // `row` in the use's terms, whoever states it and whichever sink forms the row: the callee's written clause (FormCallClauses), a clause or
+    // a borrow layer's relation that a Type of its instantiated inputs, result or where clause publishes (RequireInputPremises, RequireClause,
+    // FormResultPremises, RequireSlotSolutions). `variable` and `other`: the row's longer and shorter ends in the pattern's terms, the callee's
+    // or a slot's (one of the call's slot variables, OriginInference.KeysRow), none where the statement has none (a construction's own clause);
+    // `solved`: the call's kept solve, none where the call keeps none (a value call). A callee variable that the relation puts above a region
+    // of the call still forming, its value naming none (it still waits: finding 3), takes no part there where the one answer for a call's own
+    // variables took the bound in no case (SPEC 15.3.6 S1, O-1048 (D′): CallTakingCases, published as OriginInference.Untaken), read, never
+    // asked again. Where it takes no part it keeps a row of its own, its region of the call (LocalRegion.NoPart), which its value bounds
+    // (formed here), and the returned row names that region; the call's other variables then leave it out (TakesNoPart, ReachedRegion).
+    // Everywhere else it returns `row`. One region per variable, whichever statement forms it first.
+    private BindingObligation CallRelationRow(in BindingObligation row, BoundOrigin? variable, BoundOrigin? other, OriginInference? solved)
+    {
+        if (row.Equality || variable is null || other is null || solved is null || !solved.KeysRow(variable) || !NamesRegionOf(row.Shorter!, solved.Use) ||
+            NamesRegionOf(row.Longer!, solved.Use) || solved.Takes(variable, other))
+        {
+            return row;
+        }
+
+        var region = this.CallRegion(solved.Use, variable);
+        this.WrittenRegion(region).NoPart = true;
+        this.FormBodyRelation(row with { Shorter = region });
+        return row with { Longer = region };
     }
 
     // SPEC 15.6.4 step 3: an Origin of a callee's declared relation (an accessor's, its binder's) as a call substitutes it: the callee's

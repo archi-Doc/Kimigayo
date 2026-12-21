@@ -19,7 +19,8 @@ namespace Kimi.Compiler;
 //   the upper bounds that its candidate reads by that answer (TakenBounds). And, for one call's own regions in its solve, the Semantics cases in
 //   which one of them takes part in another's candidate (CallTakingCases over CallTakesPart, per case and per side of a declared relation:
 //   O-1048 (D′), G2842), the reach walk reading the call's rows (IndexCallRows) through one row source with the region table's (ReachRow),
-//   which the opening writes as case limits (TakeCallBounds) and the region graph reads through them (OpenedLimit).
+//   which the opening writes as case limits (TakeCallBounds) and the region graph reads through them (OpenedLimit), the call's relations
+//   through those it takes in no case (OriginInference.Untaken, CallRelationRow; G2090 c-A).
 // - Inputs: the region graph's recorded rows (Binding.LocalRegions.cs), a call's region's answer (CallRegionComplete, PLAN G2334: its value,
 //   no candidate, none yet), the declaration that forms the bound (FormingPart) and the one that the variable belongs to (DeclarationOf);
 //   for the check, the case variable that a region's read takes at a case (LocalRegions' outlives run: OutlivesCycles, CaseSet, CaseRows).
@@ -151,6 +152,22 @@ public sealed partial class Binding
         return mutable;
     }
 
+    // G2090 c-A prototype: whether `origin`, or an operand of it, is an open region of `call` (BoundOrigin.IsOpenStandIn, its binder the call:
+    // the family FixCallRegions fixes, an annotated outer region included): the one spelling of "a region of the call" for the clause site
+    // and the readers of the site's answer (LocalRegion.NoPart), so NoPart's invariant holds by this test.
+    private static bool NamesRegionOf(BoundOrigin origin, Koto call)
+    {
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (NamesRegionOf(origin.Operands[i], call))
+            {
+                return true;
+            }
+        }
+
+        return origin.IsOpenStandIn && ReferenceEquals(origin.Binder, call);
+    }
+
     // SPEC 14.9.2 step 2, 15.3.6: whether one of `types`, a join's sources, names an Origin of the body being bound without a candidate.
     private bool NamesCandidateless(List<BoundType> types)
     {
@@ -173,15 +190,13 @@ public sealed partial class Binding
     // candidate read so far takes no part exactly where none of its bounds does. A variable that no declaration forms (`former` none: a contract
     // comparison's, 15.3.7) is none that the exclusion names, so every bound stays, a region without a candidate as that region.
     private BoundOrigin CandidateMeet(BoundOrigin candidate, BoundOrigin bound, Koto? former)
-    {
-        if (former is null)
-        {
-            return this.Meet(candidate, bound);
-        }
+        => former is null ? this.Meet(candidate, bound) :
+            this.CandidateMeet((candidate, this.TakesNoPart(candidate, former, this.formingBody)), (bound, this.TakesNoPart(bound, former, this.formingBody))).Meet;
 
-        var (first, second) = (this.TakesNoPart(candidate, former, this.formingBody), this.TakesNoPart(bound, former, this.formingBody));
-        return first == second ? this.Meet(candidate, bound) : first ? bound : candidate;
-    }
+    // The same fold over answers asked once, before each bound is met (G2090 c-A: a call's solve carries them, a variable of the call by the
+    // bounds as CallTakingCases left them, any other bound by TakesNoPart): `candidate` null where no bound is read yet.
+    private (BoundOrigin Meet, bool NoPart) CandidateMeet((BoundOrigin Meet, bool NoPart)? candidate, (BoundOrigin Meet, bool NoPart) bound)
+        => candidate is not { } read ? bound : read.NoPart == bound.NoPart ? (this.Meet(read.Meet, bound.Meet), bound.NoPart) : read.NoPart ? bound : read;
 
     // SPEC 15.3.6, 15.6.5: whether `origin`, or every operand of it, is an inferred region of `body` without a candidate: the Origin of a shared
     // Borrow of a raw Place, which has "no upper bound of its own", a `let` local's region whose declaration fixed none, or a call's region
@@ -220,6 +235,13 @@ public sealed partial class Binding
             {
                 return false;
             }
+        }
+
+        // G2090 c-A (SPEC 15.3.6 S1, O-812 (A)): a region of the asker's own call that its clause site gave a variable taking no part takes none:
+        // the site's answer (LocalRegion.NoPart), read, never asked again. Every other candidate reads that region as any other.
+        if (NamesRegionOf(bound, former) && this.Region(bound) is { NoPart: true })
+        {
+            return true;
         }
 
         // SPEC 15.8.2: an Origin without a candidate that an anonymous function's body forms "gives the published Origin no bound".

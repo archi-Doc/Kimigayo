@@ -5140,7 +5140,7 @@ public sealed partial class Binding
             region.Publish([], BorrowPattern.None);
             (region.Equality, region.Merged, region.FixedBy) = (false, false, RegionFixing.None);
             region.Body = null;
-            (region.Solved, region.Unevidenced, region.StaticClause) = (null, false, null);
+            (region.Solved, region.Unevidenced, region.StaticClause, region.NoPart) = (null, false, null, false);
         }
 
         foreach (var fixedAtCall in this.callFixedRegions.Values)
@@ -5289,10 +5289,15 @@ public sealed partial class Binding
     // (15.3.6: its own fit at an invariant slot reaches nothing). A call's region has no declaring part (its Binder is its call): it is no
     // variable of a declaration's fit but its call's, solved first by its own contract and read as the value that call fixed (15.6.4 step
     // 3), so no declaration test applies to it. What such a source holds is read through its own sources (RegionContains,
-    // JudgeLocalRegion, Retention's AddRegionMeet).
+    // JudgeLocalRegion, Retention's AddRegionMeet). G2090 c-A prototype (SPEC 15.3.6 S1): a region of `from`'s own call that its clause site
+    // gave a variable taking no part (LocalRegion.NoPart) is a variable of that call, which the call's own variables read as a variable, never
+    // by its value: a source too, read through its own sources, which the exclusion leaves out by the site's answer (TakesNoPart). Its one
+    // bound is a value that names no region of its call, so no two such ends name each other. Any other region of the call is read by the
+    // test above (ReachedWithoutBound).
     private bool ReachedRegion(BoundOrigin region, BorrowPattern least, BoundOrigin from)
-        => this.SourcesAreValue(from) && !EnclosingAtom(region, from.Body) && this.ReachedWithoutBound(region, least) &&
-            (DeclaringPart(region.Binder!) is not { } part || !IsWithin(from.Binder!, part));
+        => this.SourcesAreValue(from) && !EnclosingAtom(region, from.Body) &&
+            ((this.ReachedWithoutBound(region, least) && (DeclaringPart(region.Binder!) is not { } part || !IsWithin(from.Binder!, part))) ||
+                (NamesRegionOf(region, from.Binder!) && this.Region(region) is { NoPart: true }));
 
     // A write's row: the one the find returns, else a new row in the running pass's part, so an Origin has one row.
     private LocalRegion WrittenRegion(BoundOrigin origin)
@@ -5617,7 +5622,8 @@ public sealed partial class Binding
     // with the longer end keeps every requirement over the solution (SPEC 15.2.2). So the region has the sources that the oracle's
     // reading of a region needs (UniversalRelations.Outlives, SourcesIn), and no row is added. `bound` is an upper bound in every case, so
     // the region has its evidence candidate (not LocalRegion.Unevidenced) and its call fixes it after its last relation, every waiting fit
-    // in its value (FixCallRegions; PLAN G1921). A trial records nothing. An opening with a Condition is a case limit of a variable the
+    // in its value (FixCallRegions; PLAN G1921); a region J2 writes alone where E takes no part has no opening and no evidence candidate,
+    // and is not Unevidenced (G2090 c-A; RecordOpenings). A trial records nothing. An opening with a Condition is a case limit of a variable the
     // call opened for its case limits (OriginInference.Limit; R7-M256 as amended): it bounds the region in those cases beside E, as the
     // solve gives them (SPEC 15.3.6, 8.15.2), and the region reads as its value from here (FixedBy, CaseLimits), also where the call forms
     // no result. Each relation the call forms after this still bounds it (a clause over a variable only the waiting part solves; PLAN
@@ -5670,7 +5676,9 @@ public sealed partial class Binding
     // call's, or one its call opened without an evidence candidate (Unevidenced) while a bound recorded on it is not fixed (FixedLimit: a
     // `var`'s region, a free call region or a finite Origin): the class of a region fixed at its call is that of its sources, which reads
     // a `var`'s region as its own bounds and so would ask a use of them where the call typed first asks nothing (r-vars-v). A region a
-    // `let` declaration fixed already keeps its fixing. Output also (PLAN G2334): the value of each region it fixed whose bounds are complete
+    // `let` declaration fixed already keeps its fixing. G2090 c-A: a region J2 wrote alone because its E takes no part (WriteOpenings; not
+    // Unevidenced) is fixed like any other, a clause site's region (LocalRegion.NoPart) among its bounds: that free call region is read through
+    // its own sources, whose one bound is fixed in the body. Output also (PLAN G2334): the value of each region it fixed whose bounds are complete
     // (CompleteMeet), published in its row; a call's regions are the last of its body's (CallRegionsFixedIn).
     private void FixCallRegions(InvocationKoto call, BoundType? result, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> inputs, ReadOnlySpan<BoundDefaultArgument> defaults)
     {
@@ -6027,6 +6035,13 @@ public sealed partial class Binding
         // published with the call's openings (RecordOpenings) or by its construction (JoinOwnerBounds); a fit to it relates it (CallFitRow).
         // Reset with Solved.
         internal Koto? StaticClause { get; set; }
+
+        // G2090 c-A (SPEC 15.3.6 S1): whether this is a call's region for a callee variable that the call's clause site gave a row of its own
+        // because the variable takes no part in another variable of the call (CallTakingCases, published as OriginInference.Untaken; read by
+        // CallRelationRow, the one writer, when it forms the region). Invariant: its one recorded bound is that value, which names no region of its call; nothing
+        // fixes or publishes it. Read by TakesNoPart (the site's answer for the call's own variables) and ReachedRegion (the walk's end).
+        // Reset with Solved.
+        internal bool NoPart { get; set; }
 
         // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none,
         // and OneValueInEveryCase by `every`, the case with every pair binder in scope of the region's declaration a borrow (Binding.EveryBorrow),

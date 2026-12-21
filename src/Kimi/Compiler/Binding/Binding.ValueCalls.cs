@@ -677,7 +677,7 @@ public sealed partial class Binding
             {
                 var instance = itemInstance is null ? result
                     : this.SubstituteStoredOrigins(itemInstance.Components[1], ownBinder, origins.AsSpan(0, originCount), argumentOrigins.AsSpan(0, inputCount));
-                this.RequireResultPremises(callee, instance, itemClasses, call, pairs);
+                this.RequireResultPremises(callee, instance, itemClasses, call, pairs, null);
             }
 
             // Every relation of the call is formed (its waiting parts completed and fitted above).
@@ -842,7 +842,7 @@ public sealed partial class Binding
             ? this.Fail(call, BindingFailure.Unsupported) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if ((resultImage is not null || (closure is not null && !origins.IsEmpty)) && imaged is not null)
         {
-            this.FormResultPremises(closure!, result, imaged, null, call, default);
+            this.FormResultPremises(closure!, result, imaged, null, call, default, null);
         }
 
         return imaged;
