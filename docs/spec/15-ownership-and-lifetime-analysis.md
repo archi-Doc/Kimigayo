@@ -1723,6 +1723,13 @@ func perCall(o: ref/i32) -> i32
     let g = make@move()
     var m = o
     return g(m@uniq)    // Valid: u.s is at an invariant position with no source and no lower bound, so it is a fresh region at each call.
+
+func unbounded(x: ref/i32) -> i32
+    let make = func [] ()
+        let u0: Option<C{u}> = .None
+        return func [] (y: ref/i32 during u.s) -> i32 => 0
+    let g = make@move()
+    return g(x)         // Valid: u.s has no source and no bound, so even at this contravariant position it is a fresh region at each call.
 ```
 
 ```kimi

@@ -35841,6 +35841,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     - A parameter at positions that are contravariant alone: the caller would choose it, so an argument would be accepted at any Origin.
     - Leaving the region out of a meet, as before: the meet would prove `Owned` by its other operands alone.
     - For X itself: a `Parameter` with a foreign Binder (a second meaning of the kind); a `Projection` (each call images it); a raw anchor (no class in the caller).
+  - Amended by R7-M529: the call solves X by PerCallRows (one variance of its Type positions; a contravariant region with no bound, an invariant one with no source and no lower bound). X stays permanent where a fixed or finite Origin leads to a region at a contravariant position; temporary for several variances and an invariant lower bound (PLAN G1982 (1)), and for a contravariant bound that leads to none and an invariant well-formedness source (PLAN G2769). Its rejected 'parameter at positions that are contravariant alone' is superseded for bound-free regions (O-1028 (B)).
 - **R7-M470 At a caller, an abstract Type stands for every binding its premises admit (PLAN G2615 closes)** (Front, 2026-12-19; Q-1375, D-2010; class 1, 70 native reads of freed storage in safe code on dev; the owner's O-968 Q1 (a);
   Major, an acceptance mover with a price; `artifacts/units/o968-q1/design.md`, `attack/attack.md`, `review-impl/review.md`; a7d22be86, 15922eb21, 95aabaf52) SPEC 15.6.4, 8.15.1, 8.7.5, 8.1.1. **Supersedes R4-M154 rule 2** where it compares the
   Types "as they stand" at a callee the call fixes, and **the part of R7-M386** by which a named callee keeps that test. R7-M448 (a specialization's bound) stays whole.
@@ -40075,3 +40076,53 @@ current plan's prefix (R7-M* during R7).
     UOR on proto-r-a + xg already). Rejected: probe xl (any sources that all stand: moved launret-i, launret-chain-i
     and ClosureResultOriginTest's no-source rows from UOR to the limit); raw Borrows alone without the bound test (moved launret-v, launret-i,
     launret-chain-i, con-meet-none-v to the limit).
+- **R7-M529 A per-call Origin of a Closure's inferred result is solved at its call by one table over the variance of its Type positions and the
+  bounds of the regions it stands for** (Middle, 2026-12-21; PLAN G2772 closes; Q-1425, D-2054; Major, an acceptance mover; design
+  `artifacts/units/g2772/r1221/design.md`, review `g2772/review/review.md` and M's ruling there) SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4
+  step 1, 15.3.5. Amends R7-M466.
+  - **Representation.** The variance walk (OccurrenceOf, ClosureArgumentOccurrence, HeldSlotPosition) publishes the target's occurrences before any join:
+    `RegionPosition.Types` (`VarianceSet`), the variances of the Type's places that name it (through a Closure argument or a held slot, its signature's own
+    places); an input premise's side is no place (At joins it). At and every joined reader are unchanged. LocalRegions publishes
+    one fact per region (`BoundsOf`: an upper bound; a source, an upper bound whose chain reaches a fixed or finite Origin, LocalRegionSources; a lower
+    bound).
+  - **Rule (the call).** PublishedResult reads one table, `PerCallRows`, with one row per variance. X's positions are `Types.One`, Type positions alone
+    (SPEC 15.8.2 asks the positions of X in the result's Type; an input premise, 15.3.5, is a relation that the fit proves, not a position of X). The row
+    for that variance names the facts that keep X fixed:
+    - covariant: none;
+    - contravariant: any bound (a bound-free region alone, O-1028 (B)). Permanent where a fixed or finite Origin leads (15.8.2's `static` clause);
+      temporary where a bound leads to none (O-1028 (B)'s condition holds there), until PLAN G2769's chain read;
+    - invariant: a source or a lower bound. SPEC 15.8.2 makes per-call only a region with "no source and whose lower bounds reach no fixed or finite
+      Origin"; a source is read through LocalRegions' published `LocalRegionSources` (an upper bound whose chain reaches a fixed or finite Origin), so
+      this is a row of the one table. PLAN G2769 redefines a source (fits) in that component, and the row then reads its answer.
+    Positions of several variances have no row. Where the row admits every region X stands for, the call solves X (SolvedResultOrigins). It then proves only
+    the instantiated published Type's well-formedness and the relations its uses give (15.6.4 step 1, 15.6.1).
+  - **The fit stays R7-M311's** (as written). A per-call fit (a region without a source fitted as X where the call solves X) changes no program on U2
+    (0 of 513, `U/g2772/r4/cells-nofit.tsv`) and moves to PLAN G2769, which needs it (`g2772/p/cov-fix-v`), with its draft `U/g2769/r7-m311-draft.md`.
+  - **Reason that no longer holds:**
+    - R7-M466's "Where every position is contravariant X is permanent" and its rejected "A parameter at positions that are contravariant alone: the caller
+      would choose it, so an argument would be accepted at any Origin": a region with no source and no bound asks nothing of the argument (O-1028 (B)),
+      so any Origin the caller chooses is one 15.8.2 allows. X stays permanent only for a region that a fixed or finite Origin leads to (15.8.2's `static`
+      clause).
+  - **On U2's reading of sources** (LocalRegionSources, the chain over every upper bound, until PLAN G2769):
+    - `g2769/re/p/later-fit-inv-i` (blind I) stays refused, as on dev: e5's write reaches b, a source at an invariant position.
+    - An upper bound from a well-formedness relation that reaches a fixed Origin also reads as a source, so `g2772/p/inv-fix-v`, `g2763/p/a-up-v` and
+      `g2601/o1220/pr/{i1-y,noarg-y}` (blind I; O-1024 (B)'s reading V: the C4 splits) keep dev's verdict. The unit no longer moves them.
+    - An upper bound that reaches only regions without a source (a call's region: `g2763/p/a-min-v`, `g1982/review-r6/p/x-at-v`) is no source.
+    - G2769's fits-only sources change only what the source column reads, not the table.
+  - **Still temporary, one owner and one removal condition each:**
+    - PLAN G1982 (1) (R7-M466's row; removal unchanged: PLAN G2433 + G2664): X at positions of several variances (solving them opened the maker leak:
+      19 + 42 programs in the prototype P4), and at an invariant position a region with a lower bound (the row refuses any lower bound, while 15.8.2 makes
+      per-call one whose lower bounds reach no fixed or finite Origin), with the fixed lower end (15.3.6, `end-v`).
+    - PLAN G2769 (removal: its fits-only source and its chain read land): an invariant region whose only source is a well-formedness upper bound (the
+      source column reads LocalRegionSources, and G2769's change of "source" in that component removes it; G2433 + G2664 do not touch sources), and a
+      contravariant region whose bounds lead to no fixed or finite Origin.
+  - **Removes:**
+    - the staged refusals `ClosureResultOriginTest` `x-v` and `inv-if-v` (G1982 (1)) and `ret-i`/`arg-i` (now `ret-pc-v`/`arg-pc-v`, O-1028 (B));
+    - R7-M466's "covariant positions alone" condition, replaced by the table.
+  - **Rejected:**
+    - X solved at every variance (P4: the maker leak's 19 and 42 `vls` reopen, with the `static`-only rows).
+    - A second walk for "invariant alone" and a bool steering a region-count reader (the prototype; review R2).
+    - Joined variances to pick or qualify the arm: an input premise's side joins a contravariant Type position to Invariant (review R1; `g2772/r4/p/nbc-pre-v`).
+    - The graph's upper bound as the invariant row's column: it refuses blind-V claims whose upper bound is a call's region (`a-min-v`, `x-at-v`,
+      `same-abe-v`, `pt0-inv-q`; probe r5).
+    - A per-call fit in this unit: no program on U2 observes it (M's ruling 2; moved to G2769).
