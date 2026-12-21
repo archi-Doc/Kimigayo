@@ -55,14 +55,50 @@ public sealed partial class Binding
         function.SetOrigins(this.OccurrenceVariance(type, this.FixedResultOrigin(function), null, this) switch
         {
             OriginVariance.Covariant => SolvedResultOrigins,
-            OriginVariance.Contravariant when this.StandingUnbounded(resolved, body) => SolvedResultOrigins,
+            OriginVariance.Contravariant when this.StandingUnbounded(resolved, body, upper: true) => SolvedResultOrigins,
+            OriginVariance.Invariant when this.InvariantAlone(type, this.FixedResultOrigin(function), OriginVariance.Covariant) && this.StandingUnbounded(resolved, body, upper: false) => SolvedResultOrigins, // PROBE P6
             _ => null,
         });
         return type;
     }
 
+    // PROBE P6 (PLAN G2772 P-b): whether every occurrence of `x` in `type` is at an invariant position (no covariant or contravariant one).
+    private bool InvariantAlone(BoundType type, BoundOrigin x, OriginVariance polarity)
+    {
+        if (!type.CarriesAnyOrigin || type.Kind == BoundTypeKind.Function)
+        {
+            return true;
+        }
+
+        var parts = this.PartsOf(type);
+        if (type.Origin is { } outer && NamesX(outer) && ComposeVariance(polarity, OriginVariance.Covariant) != OriginVariance.Invariant)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < parts.Origins.Count; i++)
+        {
+            if (NamesX(parts.Origins[i]) && ComposeVariance(polarity, this.OriginArgumentOccurrence(type, i, this).At) != OriginVariance.Invariant)
+            {
+                return false;
+            }
+        }
+
+        for (var i = 0; i < parts.Types.Count; i++)
+        {
+            if (!this.InvariantAlone(parts.Types[i], x, ComposeVariance(polarity, this.PartVariance(type, i, this, null, default))))
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        bool NamesX(BoundOrigin origin) => ReferenceEquals(origin, x) || (origin.Kind == OriginKind.Intersection && origin.Operands.Contains(x));
+    }
+
     // PROTOTYPE (PLAN G2772 P-a): whether each region of the body that `type` names, outside a Function Type part, has no recorded bound at all.
-    private bool StandingUnbounded(BoundType type, ExecutableBody body)
+    private bool StandingUnbounded(BoundType type, ExecutableBody body, bool upper)
     {
         if (!type.CarriesAnyOrigin || type.Kind == BoundTypeKind.Function)
         {
@@ -85,7 +121,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (!this.StandingUnbounded(parts.Types[i], body))
+            if (!this.StandingUnbounded(parts.Types[i], body, upper))
             {
                 return false;
             }
@@ -98,7 +134,7 @@ public sealed partial class Binding
             for (var i = 0; i < Math.Max(origin.Operands.Count, 1); i++)
             {
                 var operand = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
-                if (RegionIn(operand, body) && this.Region(operand) is { } region && (region.Parents.Count != 0 || region.NestedFits is { Count: > 0 } || region.BelowCount != 0))
+                if (RegionIn(operand, body) && this.Region(operand) is { } region && ((upper && region.Parents.Count != 0) || region.NestedFits is { Count: > 0 } || region.BelowCount != 0))
                 {
                     return false;
                 }
