@@ -1725,10 +1725,10 @@ public sealed partial class Binding
     // argument's or an own end's finite Origin, or a free region, keeps the fold (tw-m-fin-v; PLAN G834's oe-fin-call-i). An every-case
     // limit that names a variable is read in the fixpoint, so
     // E may be that variable's value, which this test does not see (tw-m-fin2-i: one more record, counted under Q13; closing it here
-    // would fold tw-r5-r13z, valid). A variable that a position without evidence names (`waited`, J2's waiting set) is not tested, with or
-    // without an every-case bound (DECISIONS R7-M328's "Without E"): the waiting part's bounds come after the opening, so its bounds are
-    // not complete here; J2's waiting half opens it, and FixCallRegions fixes it after its call's last relation under R7-M328's guard
-    // (r-vars-v, r-free-v). Each case-limited variable is added to `waited` (rented where no position waits), which the opening rule reads.
+    // would fold tw-r5-r13z, valid). A variable that a position without evidence names (`waited`, J2's waiting set) is tested only where a
+    // bound holds it in every case: R7-M256's gate (b) stays for it alone (WaitsWithoutE, which states why and when it goes); one with such a
+    // bound is tested as any other. Each case-limited variable is added to `waited` (rented where no position waits), which the opening rule
+    // reads.
     private void CollectCaseLimits(in SlotSolution solution, ref WaitedNames? waited)
     {
         // Invariant: Comparison is unset here (only OpenWaited calls this; only CallableContracts and FunctionTypes set it, on their own states).
@@ -1738,9 +1738,10 @@ public sealed partial class Binding
         }
 
         this.TakeCallBounds(inference, waited);
+        var (positions, binder) = (waited, solution.Binder);
         foreach (var variable in inference.Variables)
         {
-            if (variable.Polarity != 1 || !inference.Openable(variable) || waited?.Waiting.Contains(OriginNameIndex(solution.Binder, variable.Origin)) == true)
+            if (variable.Polarity != 1 || !inference.Openable(variable) || WaitsWithoutE(variable.Origin))
             {
                 continue;
             }
@@ -1777,8 +1778,7 @@ public sealed partial class Binding
             grown = false;
             foreach (var variable in inference.Variables)
             {
-                if (!inference.Openable(variable) || inference.CaseLimited.Contains(variable.Origin) ||
-                    waited?.Waiting.Contains(OriginNameIndex(solution.Binder, variable.Origin)) == true || !FixedLimits(variable.Origin))
+                if (!inference.Openable(variable) || inference.CaseLimited.Contains(variable.Origin) || WaitsWithoutE(variable.Origin) || !FixedLimits(variable.Origin))
                 {
                     continue;
                 }
@@ -1820,6 +1820,35 @@ public sealed partial class Binding
             {
                 if (bound.ShorterVariable && ReferenceEquals(bound.Shorter, longer) &&
                     !this.ProvesOriginOutlives(bound.Longer, every, inference.Use, this.formingBody, inference.Comparison, condition))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // Whether `variable` opens by J2's rule alone: a position without evidence names it (`positions`, J2's waiting set) and no bound of
+        // the run holds it in every case (an every-case `Bounds` entry, dev's `bounded`: R7-M328's E for a variable an evidence row names; a
+        // premise-solved variable's every-case premise is not one, and the first loop's polarity gate skips such a variable before this).
+        // Its region is then R7-M328's Unevidenced one, whose fixing R7-M328's guard decides after its call's last relation (FixCallRegions),
+        // its waiting part's bounds among those it reads (r-vars-v, r-free-v); case-limiting it would fix it at the opening
+        // (RegionFixing.CaseLimits), past that guard. A waited variable with such a bound is tested as any other: that bound bounds its region
+        // in every case, so its call fixes it either way, and its case limits are its value's in their cases (SPEC 8.15.2), which no fit of
+        // the call records where an input premise gives one (PLAN G2456; DECISIONS, c1b-3 commit 2's entry: its with-E half was a class-1
+        // leak). Temporary: it goes at the first of (i) RS-6b removing R7-M328's guard and LocalRegion.Unevidenced (R7-M350), (ii) the owner's
+        // G2154-b answer labelling r-vars-v I, (iii) G834-b's per-case solve removing this opening test. Check for (i) and (ii): without it,
+        // r-vars-v, r-free-v, rvars-own-v, r-thr-i, cor-row621 and cor-row624 (V) keep their verdicts.
+        bool WaitsWithoutE(BoundOrigin variable)
+        {
+            if (positions?.Waiting.Contains(OriginNameIndex(binder, variable)) != true)
+            {
+                return false;
+            }
+
+            foreach (var bound in inference.Bounds)
+            {
+                if (bound is { Condition.IsNone: true, ShorterVariable: true } && ReferenceEquals(bound.Shorter, variable))
                 {
                     return false;
                 }
