@@ -1772,21 +1772,20 @@ public sealed partial class Binding
             Debug.Assert(false, "A value of a `var` region open in the running close was read (OpenPassVarReads; G2188 rulings 4.3 (6), 8).");
         }
 
-        // The memo key, RegionTable's partition rule: an upper row at its least case's key `least`, a lower or case-free row at its request's.
+        // The memo key, RegionTable's partition rule: an upper row at its least case's key (UpperRow), a lower or case-free row at its request's.
         var read = (origin, request);
         this.KeepTable();
-        if (this.requestRows.TryGetValue(read, out var ends))
+        if (this.requestRows.TryGetValue(read, out var row))
         {
-            Debug.Assert(this.Recomputes(ends, read, static (b, s) => b.RegionValue(s.origin, s.request)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
-            return ends;
+            Debug.Assert(this.Recomputes((row.Value, row.Every, row.Lowers), read, static (b, s) => b.RegionValue(s.origin, s.request)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            return (row.Value, row.Every, row.Lowers);
         }
 
         var mask = this.EveryBorrow(origin.Binder!);
-        var least = request is { } asked ? (origin, CaseSet(asked.Fixed & mask, BorrowPattern.None)) : read;
-        if (this.requestRows.TryGetValue(least, out ends) && !ends.Lowers)
+        if (request is { } asked && this.UpperRow(origin, asked.Fixed & mask, out row))
         {
-            Debug.Assert(this.Recomputes(ends, read, static (b, s) => b.RegionValue(s.origin, s.request)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
-            return ends;
+            Debug.Assert(this.Recomputes((row.Value, row.Every, row.Lowers), read, static (b, s) => b.RegionValue(s.origin, s.request)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            return (row.Value, row.Every, row.Lowers);
         }
 
         var (body, sets, (members, variables, at)) = (this.RegionBody(origin), this.caseSets.Count, this.BeginOutlivesRun());
@@ -1796,7 +1795,7 @@ public sealed partial class Binding
             var variable = this.regionVariables[origin];
             var cases = request ?? CaseSet(this.EveryCase(origin, variable, body), BorrowPattern.None);
             var borrows = cases.Fixed & mask;
-            ends = this.VarCandidate(origin, variable, body, (borrows, cases.Free));
+            var ends = this.VarCandidate(origin, variable, body, (borrows, cases.Free));
             var fellow = request is null && !ends.Lowers && this.NamesFellow(variable, body);
             if (fellow && !this.CaseLowers(this.CaseSet(origin, variable, body, BorrowPattern.None), variable, body))
             {
@@ -1807,11 +1806,12 @@ public sealed partial class Binding
                 this.valueAtoms.RemoveRange(start, this.valueAtoms.Count - start);
             }
 
+            var raw = ends.Lowers ? null : ends.Value;
             ends = (ends.Value is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Value)), ends.Every is null ? null : this.ResolveReceiver(this.CompletedOrigin(ends.Every)), ends.Lowers);
-            var key = ends.Lowers ? read : least;
+            var key = ends.Lowers || request is null ? read : (origin, CaseSet(borrows, BorrowPattern.None));
             if (this.TableHolds() && this.tableAt == at)
             {
-                this.requestRows.TryAdd(key, ends);
+                this.requestRows.TryAdd(key, (ends.Value, ends.Every, ends.Lowers, raw));
                 if (request is null && !ends.Lowers && !fellow)
                 {
                     // The upper bounds' meet is the case set's one value (CaseValue): each member whose own case-free read asks the same
@@ -1823,7 +1823,7 @@ public sealed partial class Binding
                         if (this.ReadsVarPath(member, this.Region(member)) &&
                             this.EveryCase(member, variable, body) == borrows)
                         {
-                            this.requestRows.TryAdd((member, null), (ends.Value, ends.Value, false));
+                            this.requestRows.TryAdd((member, null), (ends.Value, ends.Value, false, raw));
                         }
                     }
                 }

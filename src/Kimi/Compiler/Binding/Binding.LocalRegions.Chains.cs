@@ -262,19 +262,23 @@ public sealed partial class Binding
     // A walk's cases (ChainCandidate) above k, `borrows & mask`, with `least` the strongest end at k and `ceiling` the request's ceiling: the
     // candidate of case k | s, read there: its strongest end where its case variable reads its lower bounds there (CaseLowers), else its upper
     // bounds' meet where it is proven to outlive the one at k read there (LongerRead), none otherwise; the ceiling read in that case (ReadEnd);
-    // compared by the one comparison of two ends (EndOutlives).
+    // compared by the one comparison of two ends (EndOutlives). A case whose upper row the region table keeps at its partition key is read
+    // from that row (UpperRow, its raw meet; RS-7f c2 D7), so a case variable is solved once per (component, case) whichever read comes first;
+    // any other case is solved in this run (CaseMeet).
     private readonly struct ChainCases(
         Binding binding, BoundOrigin member, int variable, Koto? body, BorrowPattern borrows, BorrowPattern k, (BoundOrigin? End, BoundOrigin? Read) least, BoundOrigin ceiling)
     {
         public (BoundOrigin? End, BoundOrigin? Read) End(BorrowPattern s)
         {
-            var at = binding.CaseSet(member, variable, body, borrows | s);
-            if (binding.CaseLowers(at, variable, body))
+            var kept = binding.UpperRow(member, k | s, out var row);
+            Debug.Assert(!kept || (this.CaseMeet(s) is (false, var run) && ReferenceEquals(run, row.Raw)), "A walk's case read from the region table's row is the case variable's meet in the run (InternalInvariant; RS-7f c2 D7).");
+            var (lowers, meet) = kept ? (false, row.Raw) : this.CaseMeet(s);
+            if (lowers)
             {
                 return binding.StrongestEnd(member, body, k | s);
             }
 
-            return binding.CaseValue(at, variable, body) is { } meet &&
+            return meet is not null &&
                 binding.OrderedInBody(binding.ShorterRead(meet, k | s), binding.LongerRead(least.End!, member, body, k | s), member, k | s)
                 ? binding.ReadEnd(meet, member, body, k | s) : default;
         }
@@ -283,6 +287,14 @@ public sealed partial class Binding
 
         public bool Outlives((BoundOrigin? End, BoundOrigin? Read) a, (BoundOrigin? End, BoundOrigin? Read) b, BorrowPattern borrows)
             => binding.EndOutlives(a, b, member, borrows);
+
+        // Case k | s as this run solves it: whether its case variable reads its lower bounds there (CaseLowers), else its upper bounds' meet
+        // (CaseValue, raw).
+        private (bool Lowers, BoundOrigin? Meet) CaseMeet(BorrowPattern s)
+        {
+            var at = binding.CaseSet(member, variable, body, borrows | s);
+            return binding.CaseLowers(at, variable, body) ? (true, null) : (false, binding.CaseValue(at, variable, body));
+        }
     }
 
     // RowBinders' own bits for `member`, a `var` region of `variable` that may read its lower bounds (RegionTable.Binders' step for such a
