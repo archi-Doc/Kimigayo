@@ -647,7 +647,7 @@ public sealed partial class Binding
     {
         if (written is { Kind: OriginKind.Inference } atom && binding is not null && !ReferenceEquals(atom, binding) && this.OpenInitializerInference(atom, use) is { } pending)
         {
-            this.MeetInitializerBound(pending, atom, this.SuppliedAtUse(binding, use, BorrowPattern.None));
+            this.MeetInitializerBound(pending, atom, this.SuppliedAtUse(binding, use, BorrowPattern.None), use, BorrowPattern.None);
         }
     }
 

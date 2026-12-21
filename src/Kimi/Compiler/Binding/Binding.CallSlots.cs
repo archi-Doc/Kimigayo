@@ -25,7 +25,9 @@ namespace Kimi.Compiler;
 // - Outputs: the bindings in those arrays (null while unbound) and whether the actual matches the pattern structurally; a FixedSlots
 //   (owner, each slot's fixed binding, lengths); a FixedPattern for AdaptInput.
 // - Invariants: a slot's frame keeps its first binding's Type, and each evidence binding is recorded with its composed polarity
-//   (SlotBinding; G1128), whose Origins the late solve values (SPEC 10.8 as revised); under `relateLater` or `evidence` an Origin never
+//   (SlotBinding; G1128), whose Origins the late solve values (SPEC 10.8 as revised); under `evidence` a misfit at a part of S that
+//   names no open slot (NamesOpenSlot over the frame's fixed slots) holds and binds nothing, and one at a part naming an open slot fails
+//   (Infer's Misfit; SPEC 10.8 call-signature matching, PLAN G2824); under `relateLater` or `evidence` an Origin never
 //   fails a structurally equal binding, and a function reference's met bindings stay its Origin conflict or limit: Infer meets
 //   Origins (CommonOriginType) only at a function reference's slot, which no late solve values (SPEC 10.5.3), until a reference's
 //   solve owns its bindings and values the met Type's readers (PLAN's R1.3 (h) line). Two seedings leave an own slot open beside
@@ -122,6 +124,12 @@ public sealed partial class Binding
             Open = frame.OpenMarks[..(offset + seeded.Types.Length)],
         };
     }
+
+    // SPEC 10.8, 10.8.1 (PLAN G2824): a seeded frame's fixed columns and open marks viewed whole, for Fixes alone: the unifier's reading
+    // (Infer's Misfit), which has the frame and not its solution. A slot past a seeding's span is cleared (ClearTypes, ClearLengths), so
+    // it fixes nothing here either.
+    private static FixedSlots FrameFixedSlots(Koto owner, SlotFrame frame)
+        => new(owner, frame.FixedTypes, frame.FixedLengths) { Open = frame.OpenMarks };
 
     // An inferred construction (a structure's or an enum Case's, SPEC 9.7) leaves open each own slot that its constructed Type gives as its
     // own parameter; an outer slot is always a fixed binding, even when it is itself a parameter.
@@ -585,7 +593,8 @@ public sealed partial class Binding
             // with it in structure and Semantics (SPEC 10.8; Origins are judged after selection). A binding is the caller's Type and never a
             // pattern: in a recursive call or a construction of the enclosing structure its symbols are the callee's own slots.
             return projectionSlot < arguments.Length && (arguments[projectionSlot] is not { } whole ||
-                (this.DirectTarget(whole) is { } target && (ReferenceEquals(target, actual) || (this.FitsStructuralPart(actual, target) && this.FitsStructuralPart(target, actual)))));
+                (this.DirectTarget(whole) is { } target && (ReferenceEquals(target, actual) || (this.FitsStructuralPart(actual, target) && this.FitsStructuralPart(target, actual)))) ||
+                Misfit(pattern));
         }
 
         if (pattern.Kind == BoundTypeKind.SemanticsApplication)
@@ -618,7 +627,7 @@ public sealed partial class Binding
             }
 
             var fits = IsFormedLayer(formed, target)
-                ? LayerTarget(formed, actual) is { } below && this.Infer(
+                ? LayerTarget(formed, actual) is { } below ? this.Infer(
                     target,
                     below,
                     binder,
@@ -629,7 +638,7 @@ public sealed partial class Binding
                     structural,
                     evidence,
                     relateLater,
-                    IsInvariantLayer(formed, this, null, default) ? 0 : polarity)
+                    IsInvariantLayer(formed, this, null, default) ? 0 : polarity) : Misfit(pattern)
                 : this.Infer(formed, actual, binder, frame, inferOrigins, lengths, commonOrigins, structural, evidence, relateLater, polarity);
             if (fits)
             {
@@ -764,7 +773,7 @@ public sealed partial class Binding
                     return true;
                 }
 
-                return false;
+                return Misfit(pattern);
             }
 
             frame.SetType(slot, actual);
@@ -806,18 +815,19 @@ public sealed partial class Binding
         // where Origins are not compared here: a pair layer's outer slot is such an Origin (SPEC 8.1.2, 15.3.6; PLAN G758). A held row's
         // parts are parts (PartsOf), so a Type with one is no leaf.
         // SPEC 10.8: under another Kind, Symbol, Semantics or part count no part of the actual stands on a pattern part's path, so nothing
-        // after the misfit binds a slot and the match ends here.
+        // after the misfit binds a slot and the match ends here (Misfit).
         var (patternParts, actualParts) = (this.PartsOf(pattern), this.PartsOf(actual));
         if (pattern.Kind != actual.Kind || pattern.Symbol != actual.Symbol || pattern.Semantics != actual.Semantics ||
             (!inferOrigins && evidence is null && !ReferenceEquals(pattern.Origin, actual.Origin)) || pattern.OriginArguments.Count != actual.OriginArguments.Count || pattern.Components.Count != actual.Components.Count || pattern.LengthArguments.Length != actual.LengthArguments.Length || (patternParts.Types.Count == 0 && pattern.LengthArguments.Length == 0 && patternParts.Origins.Count == 0 && (ReferenceEquals(pattern.Origin, actual.Origin) || !this.types.SameContext(pattern, actual))))
         {
-            return false;
+            return Misfit(pattern);
         }
 
-        // SPEC 7.4.4: a length or a part that misfits fails the match, and the parts after it still bind their slots (TryCandidate). Each is
-        // a place (AtPlace).
+        // SPEC 7.4.4: a length or a part that misfits fails the match (Misfit), and the parts after it still bind their slots (TryCandidate).
+        // Each is a place (AtPlace).
         var (start, place) = (this.refusedPlaces, this.EvidenceMark);
-        var matches = lengths && pattern.Kind == BoundTypeKind.FixedArray ? actual.Length < 0 || InferLengthSlot(this.LengthOf(pattern), this.LengthOf(actual))
+        var matches = lengths && pattern.Kind == BoundTypeKind.FixedArray
+            ? actual.Length < 0 || InferLengthSlot(this.LengthOf(pattern), this.LengthOf(actual)) || MisfitLength(this.LengthOf(pattern))
             : pattern.Length == actual.Length && ReferenceEquals(pattern.LengthExpression, actual.LengthExpression);
         _ = this.AtPlace(place, matches);
         for (var i = 0; i < pattern.LengthArguments.Length; i++)
@@ -903,6 +913,18 @@ public sealed partial class Binding
 
             return true;
         }
+
+        // SPEC 10.8 call-signature matching (PLAN G2824): under a known call signature (`evidence`) only the parts of S that hold an
+        // unbound slot are matched, so a misfitting part that names no slot the solve's seeding left open (NamesOpenSlot over the frame's
+        // fixed slots, FrameFixedSlots; never a binding's presence) is no evidence: it holds and binds nothing, and its fit is 10.7's,
+        // judged after the match by its own owner: the Callable Constraint at F by step 5's proof (an Unknown candidate is never dropped so
+        // that another wins, SPEC 10.1), an erasure or a subtyping by its adaptation. A misfit at a part naming an open slot fails, as every
+        // misfit does without `evidence` (10.8 Solving: conflicting evidence). Every misfit exit such a part reaches asks it: the pair
+        // target, the layer target, the slot, the leaf (Misfit) and the length place (MisfitLength); the sourced layer and the occurrence
+        // fail only at an open pair binder (IsSource compares nothing for one fixed before any evidence), so they ask nothing.
+        bool Misfit(BoundType part) => evidence is not null && !this.NamesOpenSlot(part, FrameFixedSlots(binder.SlotOwner, frame), default);
+
+        bool MisfitLength(BoundLength part) => evidence is not null && !this.NamesOpenSlot(part, FrameFixedSlots(binder.SlotOwner, frame));
     }
 
     // SPEC 10.8, 10.8.1, 6.5.2 step 2 (DECISIONS: the fixed bindings): a solution's slot bindings fixed before any evidence, over the slot

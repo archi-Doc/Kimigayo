@@ -163,10 +163,10 @@ public sealed partial class Binding
             return null;
         }
 
-        var origin = this.PlaceOrigin(node);
+        var selection = this.PlaceOrigin(node); // ElementRead's selection: the containment it reads through.
         var referent = element.Semantics == SemanticsKind.Owner ? element : element.Components[0];
-        var dependency = this.FollowOrigin(node, element);
-        return this.ElementRead(node, element, origin) ?? this.types.Intern(BoundTypeKind.Semantics, null, semantics, [referent], origin: dependency);
+        return this.ElementRead(node, element, selection) ??
+            this.types.Intern(BoundTypeKind.Semantics, null, semantics, [referent], origin: this.FollowOrigin(node, element));
     }
 
     // SPEC 3.4.3, 10.2: the in-place read of an element storing safe reference layers, below which a member is selected: one shared

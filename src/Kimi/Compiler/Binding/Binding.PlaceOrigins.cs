@@ -7,9 +7,9 @@ namespace Kimi.Compiler;
 
 // Place Origins (SPEC 13.5.6, 15.6.3, 15.6.5, 15.8.2; DECISIONS BU-27): the Origin of a Borrow of the Place an expression designates
 // (PlaceOrigin), of a slot that stores a reference (SlotOrigin), of an adaptation's Borrow of an operand in the case judged
-// (BorrowOrigin), of a borrow prepared from a source (PreparedOrigin), of a Borrow of the
-// referent of a stored reference (ReferentOrigin, PathReborrowOrigin) and of the Place a follow selects (FollowOrigin), through the one
-// containment walk over a path's steps
+// (BorrowOrigin), of a borrow prepared from a source (PreparedOrigin), of a Borrow of the referent of a stored reference, 10.2's one
+// shared reference through layers among them (ReferentOrigin, PathReborrowOrigin), and of the Place a follow selects (FollowOrigin),
+// through the one containment walk over a path's steps
 // (ContainedOrigin, MeetLayers) and a root's containment (EnvironmentContainment); the binder and Projection slot naming a Place's own
 // atom (PlaceOriginSource, PlaceOriginBinder, PlaceOriginSlot, SymbolOriginSlot, CandidateOriginBinder), that atom (PlaceAtom) and the
 // reserved Projection slots (EnvironmentSlot, CallResultSlot, ClosureValueSlot, HelperSlot, ReceiverSlot, ClosureTemporarySlot,
@@ -20,7 +20,8 @@ namespace Kimi.Compiler;
 //   rows read.
 // - Invariants: a Borrow reached through safe borrow layers is named by the meet of their Origins, from its last dereference outward up
 //   to and including the first shared layer, every one when none is shared, and then also the containment of the root they are stored
-//   in, a Closure's receiver Origin ρ for an environment binding (SPEC 15.6.3, 15.8.2; EnvironmentContainment); a reference read in
+//   in, a Closure's receiver Origin ρ for an environment binding (SPEC 15.6.3, 15.8.2; EnvironmentContainment): under O-1051 (B) the
+//   meet is the candidate that every fixed reading of the Borrow's own region reads (15.6.4 step 3, 15.6.5); a reference read in
 //   place is its referent; a binding's own Place is the atom of its binder and slot, one atom per Borrow of a local, parameter or
 //   capture root (SPEC 15.6.5; PlaceAtom); a raw dereference ends the walk (raw Origins are Binding.RawOrigins').
 // - Prohibitions: nothing here judges an Origin relation, selects an adaptation or reports a diagnostic; no other component meets the
@@ -144,11 +145,12 @@ public sealed partial class Binding
     // (an obj, rc or arc handle's payload, an own step; an owner-admitting pair layer) the operand's own Place answers. Never null.
     private BoundOrigin FollowOrigin(Koto operand, BoundType? layer, int layers = 1) => this.ReferentOrigin(operand, layer, layers) ?? this.PlaceOrigin(operand);
 
-    // SPEC 15.6.3, 13.5.5, 3.4.3: a Borrow of the referent that `layers` safe borrow layers of `reference`, stored at `holder`, reach (a
-    // follow, a Subject's Reborrow, a read in place or through several layers): those layers first (MeetLayers), then, unless one of
-    // them is shared, the layers `holder` is reached through. A Type that is neither a safe borrow layer nor a pair layer (which
-    // MeetLayers meets by its cases) keeps its own Origin; null when nothing on the path is dereferenced (pair layers admitting only
-    // owner select the Place itself, SPEC 13.5.5, below a root), whose caller names the Place.
+    // SPEC 15.6.3, 13.5.5, 3.4.3, 10.2: a Borrow of the referent that `layers` safe borrow layers of `reference`, stored at `holder`, reach
+    // (a follow, a Subject's Reborrow, a read in place or through several layers; 10.2's one shared reference through layers, as a
+    // receiver's or a value call's callee's, SPEC 7.3.3, 7.7.3): those layers first (MeetLayers), then, unless one of them is shared, the
+    // layers `holder` is reached through. A Type that is neither a safe borrow layer nor a pair layer (which MeetLayers meets by its
+    // cases) keeps its own Origin; null when nothing on the path is dereferenced (pair layers admitting only owner select the Place
+    // itself, SPEC 13.5.5, below a root), whose caller names the Place.
     private BoundOrigin? ReferentOrigin(Koto holder, BoundType? reference, int layers = 1)
     {
         if (!FollowsLayer(reference))
@@ -283,8 +285,9 @@ public sealed partial class Binding
         return (admitted & SemanticsMask.Borrow) != 0 && pair is not null ? this.OuterOrigin(pair) : null;
     }
 
-    // SPEC 15.6.3: one layer's Origin met, from the outside in, into the Origin the layers outside it reached: a shared layer restarts it
-    // at its own Origin (dropping the layers outside it), an exclusive one meets it. A Pattern position's step (SelectLayers).
+    // SPEC 15.6.3, 10.2: one layer's Origin met, from the outside in, into the Origin the layers outside it reached: a shared layer
+    // restarts it at its own Origin (dropping the layers outside it), an exclusive one meets it; a step with no layer Origin keeps the
+    // Origin reached. A Pattern position's step (SelectLayers).
     private BoundOrigin? MeetLayer(BoundOrigin? reached, BoundOrigin? layer, bool shared) => shared ? layer ?? reached : this.MeetWith(reached, layer);
 
     private BoundOrigin? MeetWith(BoundOrigin? a, BoundOrigin? b) => a is null ? b : b is null ? a : this.Meet(a, b);
