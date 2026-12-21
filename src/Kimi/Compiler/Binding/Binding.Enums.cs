@@ -539,7 +539,8 @@ public sealed partial class Binding
             // SPEC 6.5.2, 15.3.6 (O-1054 (L)): as every call's, an Origin the solve leaves unsolved (neither the expected Type, a payload nor
             // the enum's clauses determine it) is, in an executable body, the construction's own region, never static (OpenUnsolvedOrigins),
             // keyed by the construction: the call that RecordOpenings and FixCallRegions read, or a payload-free Case's member or leading-dot
-            // node. Outside an executable body an annotation is still required: a stored Property's initializer is commit P's (PLAN).
+            // node. A stored Property's initializer and a default value are executable bodies for their own regions (O-1066 (B)); a region
+            // that would leave as an Origin of the stored Type is the Property's record (Binding.StoredInitializerType; SPEC 15.3.2, 11.6).
             this.OpenUnsolvedOrigins(use, origins.AsSpan(0, originCount), []);
             var result = this.FormConstruction(enumeration.Owner, frame, origins);
             if (expected is not null && !this.FitsType(result, expected))

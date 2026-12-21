@@ -149,12 +149,13 @@ public class EnumBindingTest
     }
 
     // SPEC 6.5.2, 15.3.6 (O-1054 (L)): a Case construction's Origins are inferred from the expected Type and the payloads as any
-    // construction's; in an executable body an Origin neither determines is the construction's local region, for a payload-free Case too,
-    // and nothing here reads it (MissingOriginBinding_Kd at the construction before, each V); outside an executable body an annotation is
-    // still required (commit P). Rows: an Application's top-level `let` (its startup body); `E.B` at a `var`, in an `if` block, in an
-    // anonymous function's, a nested function's, a group function's and a constructor's body, in a `do`, captured by a Closure and as a
-    // `match` Subject; a nested Case and a nested Never payload; a Case as a generic and as a typed argument; a written Type argument and a
-    // generic body's. ConstructorTypeInferenceTest holds the Never payload, the `let` and the concrete Pair (PLAN G463's rows).
+    // construction's; in an executable body an Origin neither determines is the construction's local region, for a payload-free Case too, and
+    // nothing here reads it (MissingOriginBinding_Kd at the construction before, each V); a stored Property's initializer is such a body too,
+    // whose region may not leave into the stored Type (O-1066 (B); PropertyBindingTest). Rows: an Application's top-level `let` (its startup
+    // body); `E.B` at a `var`, in an `if` block, in an anonymous function's, a nested function's, a group function's and a constructor's body,
+    // in a `do`, captured by a Closure and as a `match` Subject; a nested Case and a nested Never payload; a Case as a generic and as a typed
+    // argument; a written Type argument and a generic body's. ConstructorTypeInferenceTest holds the Never payload, the `let` and the concrete
+    // Pair (PLAN G463's rows).
     [Theory]
     [InlineData("enum V<T> {a}\n    Some(ref/T during a)\n    None\nlet v = V<i32>.None")]
     [InlineData(Case + "func f() -> i32\n    var e = E.B\n    return 0\n" + Main)]
