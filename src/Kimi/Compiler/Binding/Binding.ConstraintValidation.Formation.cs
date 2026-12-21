@@ -168,7 +168,7 @@ public sealed partial class Binding
         var relations = this.CheckTypeOriginRelations(type, scope.Owner, this.JudgedBody(scope)) switch
         {
             OriginEntailment.Proven => ConstraintProof.Proven,
-            OriginEntailment.Undecided when this.CaseLimitOf(Definition(JudgedAt(scope))) is { } definition => this.ReadVerdict(ConstraintProof.Unknown, new PremiseFailure(definition, null), null),
+            OriginEntailment.Undecided when this.CaseLimitOf(Definition(JudgedAt(scope))) is { } definition => this.ReadVerdict(ConstraintProof.Unknown, this.ConstraintScope(definition).FailedCause(definition), null),
             _ => ConstraintProof.Unknown,
         };
         return CombineProof(proof, relations, true);
@@ -304,10 +304,11 @@ public sealed partial class Binding
         return proof;
     }
 
-    // PLAN G949 S1-e: every library function's SignatureVerdict, formed by the last declaration step, after the gate (contractHeadersReady,
-    // set by ValidateConformances), each in its own proof frame as a call's trial forms it (Solution). A Proven one is kept (Done), so a
-    // program's use reads it and computes nothing; any other answer is abandoned, as at a use. The library's are all Proven in a Final pass
-    // (KimiLibraryShapeTest). An accessor's execution function, made by the step before, is no node here and is not formed.
+    // PLAN G949 S1-e: every library function's SignatureVerdict, formed by the last step over the Container declarations, after the gate
+    // (contractHeadersReady, set by ValidateConformances), each in its own proof frame as a call's trial forms it (Solution). A Proven one
+    // is kept (Done), so a program's use reads it and computes nothing; any other answer is abandoned, as at a use. The library's are all
+    // Proven in a Final pass (KimiLibraryShapeTest). An accessor's execution function, made by the step before, is no node here and is
+    // not formed.
     private void FormLibrarySignatures()
     {
         var library = this.Library.Kotonoha;

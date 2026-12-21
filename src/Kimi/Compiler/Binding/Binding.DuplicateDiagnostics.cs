@@ -104,11 +104,17 @@ public sealed partial class Binding
     // the step once: VerifyEarlyReads' rerun, asked before the step, is a new pass (RunPass) whose start empties the report, so a group
     // is recorded once it is whole. Numbered (RecordNumbered): a declaration's further
     // Duplicate problem recorded before the step (an inherited name, a reserved or module name, a Semantics name, a written receiver)
-    // keeps its own key beside the group's (R7-E2 E2-4b's O-d (b), superseding E2-4's R2.1 B1 (a)).
-    private void RecordDuplicateGroups()
+    // keeps its own key beside the group's (R7-E2 E2-4b's O-d (b), superseding E2-4's R2.1 B1 (a)). The declarations of the ranks lowest
+    // to highest (InRanks).
+    private void RecordDuplicateGroups(int lowest, int highest)
     {
         foreach (var node in this.duplicateOrder)
         {
+            if (!InRanks(HirTables.Symbol(node), lowest, highest))
+            {
+                continue;
+            }
+
             var first = this.FirstDuplicateDeclaration(node);
             if (!ReferenceEquals(node, first))
             {
