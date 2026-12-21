@@ -102,8 +102,9 @@ public sealed partial class Binding
     // its conformance declaration bound before the table filled, which is an analysis limit: a located Unsupported_Kd that stays
     // unresolved, so the clause and the Type rest on it, never a missing member. One that still finds none keeps its missing-Type
     // record, which VerifyEarlyReads may read again. A qualified projection searches its Contract, so it finds an existing member before
-    // registration. A nested Type whose 9.7.3 judgment (AlsoAssociated) found no evidence is judged again by AlsoAssociated, here and
-    // once the proofs answer (BindDeclarations, after ValidateConformances): one that resolves both ways is ambiguous, the record its
+    // registration. A nested Type whose 9.7.3 judgment (AlsoAssociated) found no evidence, or was read while its scope's clauses were
+    // open, is judged again by AlsoAssociated: here, once the proofs answer (BindDeclarations, after ValidateConformances) and where a
+    // document-local rank's clauses close (BindBodyFunctionConstraints; G2588 r2.4): one that resolves both ways is ambiguous, the record its
     // timely judgment gives (BindContainerReference), though its users were bound on the nested Type; one still without evidence before
     // the proofs answer notes itself again. The note says which judgment it is (End), never where the path's lookup was published.
     private void VerifyEarlyProjections()

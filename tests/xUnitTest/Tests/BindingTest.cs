@@ -864,7 +864,7 @@ public class BindingTest
         join.Invoke(rows, [library]); // A declaration already in a group keeps its row and its one listing.
         Assert.Equal(2, order.Count);
         Assert.Same(library, typeof(Binding).GetMethod("FirstDuplicateDeclaration", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [declaration]));
-        typeof(Binding).GetMethod("RecordDuplicateGroups", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, []);
+        typeof(Binding).GetMethod("RecordDuplicateGroups", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [0, 3]); // Every rank, DeclarationRank to BodyRank.
         c.Binding.CheckBound();
         var issues = c.Binding.Issues.Concat(c.Binding.DerivedIssues).ToArray();
         Assert.Contains(issues, x => ReferenceEquals(x.Node, library) && x.Failure == BindingFailure.Duplicate);

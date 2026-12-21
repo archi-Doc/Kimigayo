@@ -552,7 +552,8 @@ public sealed partial class Binding
             // them (RelationPosition), whatever Origin bindings it compares (an Everywhere walk's are its reader's rows); a Function part
             // has none.
             var positions = instance.Expected is null && sub.Kind != BoundTypeKind.Function ? this.positions : null;
-            var condition = outer == OuterOriginFit.Relation && (!structural || positions is not null) ? SlotCondition(sub, this.binding, this.use, instance) : BorrowPattern.None;
+            var condition = outer == OuterOriginFit.Relation && (!structural || positions is not null) ? SlotCondition(sub, this.binding, this.use, instance) ??
+                throw new InvalidOperationException($"A related slot that no admitted case has at `{this.use}` (InternalInvariant; FitOuterOrigins relates only an active slot).") : BorrowPattern.None;
             if (outer == OuterOriginFit.Relation)
             {
                 positions?.Add(new(-1, longer, shorter, invariant, condition));

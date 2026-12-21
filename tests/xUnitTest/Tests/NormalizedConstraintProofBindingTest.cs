@@ -88,9 +88,15 @@ public class NormalizedConstraintProofBindingTest
     // chains in T(G), and a later request at such a link reads the filed closure (identityRoots) instead of closing it again, so the
     // entries that closure's rounds formed are not formed. Only a view with a projection identity premise falls (Derived's
     // `T.(K).X is i32`, supplied by `T is K`): 358 -> 350 (inferred from which rows move, not traced pair by pair).
+    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
+    // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
+    // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
+    // publication / between it and ValidateConformances' / after; dev -> head): 298 + 33 + 19 -> 0 + 76 + 19: 350 -> 95. The
+    // document-local cut (E27-BOUND (P)) forgets the headers' filings before SettlePremiseFailures, so Check forms no reading keyed by a
+    // closure the final publication forgets (after it: 33 without the cut, 19 with it; artifacts/units/g2588/land/phases-*.txt).
     [Fact]
     public void AViewsIndexIsFormedAtEachSerialUntilComplete()
-        => Assert.Equal(350, ClosureWork(Trees + Moved + Derived) - ClosureWork(Trees));
+        => Assert.Equal(95, ClosureWork(Trees + Moved + Derived) - ClosureWork(Trees));
 
     // R7-C2e2 e2-3a's coverage rows (`coverage-e23.md`): a published read's Completion (W8), W6 the meet of every source read, the
     // walk's Completion admitting its rows, every kept table for one publication. Each program's records, exact (equal under dev's
@@ -147,9 +153,14 @@ public class NormalizedConstraintProofBindingTest
     // per view per serial (GroundsEntry), 3 formations, 26 pairs and 4 readings: 134 -> 164.
     // O-639 (e) A4-2 (DECISIONS R7-M275; design-a4-2 §2, P1): the route proves no path conditions (PathConditions, PathEvidence,
     // InstanceFormation) inside the normalization's request: 164 -> 140.
+    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
+    // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
+    // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
+    // publication / between it and ValidateConformances' / after; dev -> head): 84 + 35 + 21 -> 0 + 53 + 21: 140 -> 74 (after it 33
+    // without the document-local cut, as AViewsIndexIsFormedAtEachSerialUntilComplete's).
     [Fact]
     public void ARequestInsideANormalizationIndexesItsViewAgain()
-        => Assert.Equal(140, ClosureWork(Boxed("    U is C\n")) - ClosureWork(string.Empty)); // dev 106 (98; 108 before f6324930d, below); R7-C3 C7 -19; c2-5b2 +47; e2-7 T(G) +30; A4-2 the route -24
+        => Assert.Equal(74, ClosureWork(Boxed("    U is C\n")) - ClosureWork(string.Empty)); // dev 106 (98; 108 before f6324930d, below); R7-C3 C7 -19; c2-5b2 +47; e2-7 T(G) +30; A4-2 the route -24; G2588 -66
 
     // DECISIONS R7-C2e2-2: a closure validator's read forms its view's entry when it has a fact to pair, and the entry goes back when
     // the read ends. The agreement reads f's view (three identities of one projection through K<U>, K<V> and K<i32>, SPEC 8.9.2);
@@ -164,9 +175,14 @@ public class NormalizedConstraintProofBindingTest
     // R7-C2c2 c2-5b2 (F's CC-27 (1), CC-15 Q5 (a)): the rows reader's own requests for every atom proposition: 79 -> 133.
     // R7-C2e2 e2-7 (G1406-49 (4), G1406-50): the requests' pairs stay dev's (133), and the view's identity closure forms one T(G) entry
     // per view per serial (GroundsEntry), 15 formations, 52 pairs and 8 readings: 133 -> 193.
+    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
+    // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
+    // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
+    // publication / between it and ValidateConformances' / after; dev -> head): 162 + 20 + 11 -> 0 + 62 + 11: 193 -> 73 (re-traced with
+    // the document-local cut: unchanged).
     [Fact]
     public void AValidatorsReadIndexesItsViewOncePerRead()
-        => Assert.Equal(193, ClosureWork(Validated) - ClosureWork(string.Empty)); // dev 77 (95; 89; 97 before f6324930d, below); R7-C3 C7 -18; x41n +2; c2-5b2 +54; e2-7 T(G) +60
+        => Assert.Equal(73, ClosureWork(Validated) - ClosureWork(string.Empty)); // dev 77 (95; 89; 97 before f6324930d, below); R7-C3 C7 -18; x41n +2; c2-5b2 +54; e2-7 T(G) +60; G2588 -120
 
     // R7-C2c2 c2-3b at R7-C2e2-2's merge (merge review N1): a Callable fact is a row kind's fact, so a request's entry files it under its
     // subject and its class key, and a validator's read (no classes) under its subject alone. In f's view (`U is T`, whose class key is T)
@@ -182,10 +198,15 @@ public class NormalizedConstraintProofBindingTest
     // chains in T(G), and a later request at such a link reads the filed closure (identityRoots) instead of closing it again, so the
     // entries that closure's rounds formed are not formed. Only the rows with the projection identity premise `T.(K).E is i32`
     // (read) fall: 13, 7, 12 -> 11, 6, 12 (inferred from which rows move, not traced pair by pair).
+    // PLAN G2588 (R7-M525): a root function binds its header and Constraints after every step of the Container declarations, after the
+    // capability phase's publication (PublishSourceStates' ForgetKeptTables), so it forms no entry there for the publication to forget
+    // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
+    // publication / between it and ValidateConformances' / after; dev -> head): 7 + 2 + 2 -> 0 + 4 + 2, 4 + 1 + 1 -> 0 + 2 + 1,
+    // 6 + 2 + 4 -> 0 + 4 + 4: 11, 6, 12 -> 6, 3, 8 (re-traced with the document-local cut: unchanged).
     [Theory]
-    [InlineData("U", true, 11)] // 5, 3 and 4 before e2-3a's publication lifetime (with ForgetKeptTables skipped)
-    [InlineData("T", true, 6)]
-    [InlineData("U", false, 12)]
+    [InlineData("U", true, 6)] // 5, 3 and 4 before e2-3a's publication lifetime (with ForgetKeptTables skipped)
+    [InlineData("T", true, 3)]
+    [InlineData("U", false, 8)]
     public void ACallableFactIsFiledUnderItsClassKeyOnlyInARequestsEntry(string subject, bool read, int pairs)
     {
         var head = "contract K\n    associate E\nfunc f<T, U>(a: U, b: T.(K).E) -> (U, U)\n    U is T\n    T is Copy\n    T is K\n" + (read ? "    T.(K).E is i32\n" : string.Empty);

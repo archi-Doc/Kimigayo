@@ -543,8 +543,8 @@ public sealed partial class Binding
             // value owes nothing more.
             var scope = this.ConstraintScope(use);
             var substitution = this.SubstitutionOf(bound);
-            this.RequireWhereTypes(use, function, substitution, scope, null, null);
-            this.OweEvidence(function.TypeConstraints, substitution, null, scope, use);
+            this.RequireWhereTypes(use, function, substitution, scope, null);
+            this.OweEvidence(function.TypeConstraints, substitution, scope, use);
             this.OweMemberEvidence(symbol, ItemDeclaringType(type, function), scope, use);
         }
 

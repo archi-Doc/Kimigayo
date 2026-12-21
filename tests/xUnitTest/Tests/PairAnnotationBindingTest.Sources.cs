@@ -1067,4 +1067,14 @@ public partial class PairAnnotationBindingTest
     [InlineData("struct G2<t/U>\n    public init(m: t/U) => ()\n    public func put<s/W, V>(self: ref/Self, m: s/W, y: s/V) -> i32\n        s is owner or ref\n        return 0\n    public func f(self: ref/Self, u: U) -> i32\n        t is owner\n        let a: i32 = 1\n        return self.put(u@move, a@move)\n", "1*Unsupported_Kd")] // btx
     public void APremiseIsReadAtItsUse(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
+
+    // SPEC 8.1.2, 15.6.5 (PLAN G2454): a callee's pair slot that no admitted case of the caller's binder has (`s is owner` at `s2/U`) is
+    // no operand: the argument there names the callee's Origin and gives it no bound, so the call's region keeps only the bounds its
+    // other positions give (the slot read as present in every case accepted fm-fn-o-i and K-pa-o-a-let-F-i, and refused nv-call-v).
+    [Theory]
+    [InlineData("fm-fn-o-i", "func join<s2/U>(v: ref/i32 during q, w: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return v\nfunc f<s/T>(d: ref/i32 during p, w: s/i32 during a, x: ref/i32 during c) -> i32\n    s is owner\n    origin c outlives a\n    let t = join<s/i32>(d, w)\n    let e: Option<ref/i32 during t> = .Some(x)\n    return 0\n", "UnprovenOriginRelation_Kd: let e: Option<ref/i32 during t> = .Some(x)")]
+    [InlineData("K-pa-o-a-let-F-i", "func join<s2/U>(wp: ref/i32 during p0, wa: s2/U during a0) -> ref/i32 during q\n    s2 is owner or ref\n    origin p0 outlives q\n    origin a0 outlives q\n    return $abort(\"no\")\nfunc f<s/T>(wp: ref/i32 during p, wa: s/i32 during a, x: ref/i32 during c) -> i32\n    s is owner\n    origin c outlives a\n    let t = join<s/i32>(wp, wa@move)\n    let e: Option<ref/i32 during t> = .Some(x)\n    return 0\n", "UnprovenOriginRelation_Kd: let e: Option<ref/i32 during t> = .Some(x)")]
+    [InlineData("nv-call-v", "func put<s2/U>(v: ref/i32 during q, w: s2/U during q) -> ref/i32 during q\n    s2 is owner or ref\n    return v\nfunc f<s/T>(d: ref/i32 during p, w: s/i32 during a) -> ref/i32 during p\n    s is owner\n    return put<s/i32>(d, w)\n", "")]
+    public void ASlotNoAdmittedCaseHasGivesNoBound(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 }

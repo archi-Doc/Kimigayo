@@ -349,8 +349,10 @@ public sealed partial class Binding
             if (selection == CallSelection.Unproven)
             {
                 // SPEC 8.3.3: an Unknown premise that can affect the selection defers it. Omitted header Types rest on the call. The located
-                // limit only where each Pending candidate is Unknown on a comparison's limit alone: one Unknown on its own decides.
-                return evaluation.PendingCount == 1 && evaluation.CallableFailure is { } callable ? this.FailCallableSelection(call, callable)
+                // limit only where each Pending candidate is Unknown on a comparison's limit alone: one Unknown on its own decides. Before
+                // the proof gate, the closed gate's located limit, final (EarlyInferredBody).
+                return this.EarlyInferredBody ? this.Record(call, BindingFailure.Unsupported, [])
+                    : evaluation.PendingCount == 1 && evaluation.CallableFailure is { } callable ? this.FailCallableSelection(call, callable)
                     : evaluation.PendingCount == 1 && evaluation.CallableLimits == 0 && evaluation.ConstraintFailure is { } constraint ? this.FailPendingConstraint(call, constraint)
                     : evaluation.PendingCount == 1 && evaluation.PendingJudgment is { } judgment ? this.FailPendingJudgment(call, judgment)
                     : evaluation.PendingCount != 0 && evaluation.CallableLimits == evaluation.PendingCount ? this.FailWaitingSelection(call, BindingFailure.Unsupported)
@@ -621,11 +623,11 @@ public sealed partial class Binding
             return this.Fail(call, BindingFailure.MissingType, unresolved: true); // Fail, not Record: the method's Transitional (R7-E5).
         }
 
-        var pairs = SubstitutionOf(selected, selectedType, solveFrame.Types, solveFrame.Lengths);
+        var pairs = SubstitutionOf(selected, selectedType, solveFrame.Types, solveFrame.Lengths) with { Self = evaluation.Self };
         this.RequireResultPremises(selected, instance, classes, call, pairs); // SPEC 15.3.7: the callee's result premises.
         this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         this.RequireSlotSolutions(this.Solution(evaluation, winner, selected, selectedType), call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
-        this.OweEvidence(selected.TypeConstraints, pairs, evaluation.Self, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
+        this.OweEvidence(selected.TypeConstraints, pairs, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
         this.OweMemberEvidence(symbol, selectedType, evaluation.Scope, call);
         if (evaluation.RequirementContractOf(winner) is { } contract && evaluation.Self is { } self)
         {

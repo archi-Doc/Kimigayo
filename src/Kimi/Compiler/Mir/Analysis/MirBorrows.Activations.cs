@@ -26,9 +26,9 @@ internal sealed partial class MirBorrows
     private MirProjectionKind[] throughKinds = []; // By trie node: the kind of the step it is reached by (a root node's unused).
     private int throughCount;
 
-    // The reservations a location activates, those σ_in(t) carries in t: at a Call's input holders, its argument operands' and a Value
-    // callee's operand's (the receiver an Exclusive call takes, SPEC 7.7.3), at an Opaque site's kept uses (KeptUses), and at the
-    // writeback's write through a reservation.
+    // The reservations a location activates, those σ_in(t) carries in t: at a Call's input holders (MirUses.Inputs: its argument
+    // operands' and a Value callee's operand's, the receiver an Exclusive call takes, SPEC 7.7.3), at an Opaque site's kept uses (KeptUses),
+    // and at the writeback's write through a reservation.
     private void Reserving(ulong[] state, MirLocation at)
     {
         this.reserving.Clear();
@@ -53,9 +53,9 @@ internal sealed partial class MirBorrows
         }
 
         var call = data.Terminator;
-        for (var i = call.Callee.Kind == MirCalleeKind.Value ? -1 : 0; call.Kind == MirTerminatorKind.Call && i < call.Count; i++)
+        for (var i = 0; i < MirUses.Inputs(call); i++)
         {
-            if ((i < 0 ? call.Operand : this.body.Operands[call.Start + i]) is { Kind: not MirOperandKind.Const, Place: { Projection: 0, Root: >= 0 } input })
+            if (MirUses.Input(this.body, call, i) is { Kind: not MirOperandKind.Const, Place: { Projection: 0, Root: >= 0 } input })
             {
                 this.Reserve(state, input.Root, DiagnosticCode.CallActivationConflict_Kd);
             }
