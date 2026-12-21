@@ -17,9 +17,8 @@
 //   (FunctionKoto.Origins; SolvedResultOrigins); the fits' rows and records, through the binding-time fit (FitsValueAt; its Origin positions
 //   are rows A5 judges, R7-O1).
 // - Invariants: an admissible source stays, so its fit holds by the meet law; a region of the Closure's body is no source itself, and the
-//   fit of a value whose Type names it relates it to the published Origin (FittedPart; SPEC 15.8.2, 15.6.5; DECISIONS R7-M311), except a
-//   region without a source where each call solves the fixed Origin: the fit reads it as that per-call Origin (DECISIONS R7-M<m>);
-//   a Function Type component keeps its own per-call Origins, and is fitted as written; a source with no Origin is never fitted.
+//   fit of a value whose Type names it relates it to the published Origin (FittedPart; SPEC 15.8.2, 15.6.5; DECISIONS R7-M311);
+//   a Function Type component keeps its own per-call Origins; a source with no Origin is never fitted.
 // - Prohibitions: no record but a fit's; no judgment of a relation outside a fit; no second resolution of local regions.
 
 using Kimi.Compiler.Parsing;
@@ -200,7 +199,7 @@ public sealed partial class Binding
             var operand = origin.Kind == OriginKind.Intersection ? origin.Operands[i] : origin;
             if (RegionIn(operand, body))
             {
-                region = true; // A region of the Closure's body that kept no source: the value's fit relates it, or reads it per call (FittedPart).
+                region = true; // A region of the Closure's body that kept no source: the value's fit relates it (FittedPart).
                 continue;
             }
 
@@ -292,7 +291,7 @@ public sealed partial class Binding
             {
                 if (context.Sources[i] is { CarriesAnyOrigin: true } source)
                 {
-                    actuals[i] = this.FittedSource(source, body, inferred, function.Origins.Count != 0 ? this.FixedResultOrigin(function) : null);
+                    actuals[i] = this.FittedSource(source, body, inferred);
                 }
             }
 
@@ -316,15 +315,14 @@ public sealed partial class Binding
     // Only a concrete Closure's Origin argument is the meet of itself and its reading (ResolveLocalResultOrigins): it is published at its
     // signature's keys (a meet's value where a meet names the region, R7-M265, R7-M276), which need not outlive the region where an input
     // alone names it; the region still outlives the published Origin where the argument has any other occurrence. The regions are read with
-    // the arguments of `inferred`, the body's inferred result (ArgumentOrigin). Where each call solves the fixed Origin (`perCall`), a region
-    // without a source is read as it (FittedPart; DECISIONS R7-M<m>).
-    private BoundType FittedSource(BoundType source, ExecutableBody body, BoundType inferred, BoundOrigin? perCall)
+    // the arguments of `inferred`, the body's inferred result (ArgumentOrigin).
+    private BoundType FittedSource(BoundType source, ExecutableBody body, BoundType inferred)
     {
         var read = this.ResolveLocalResultOrigins(source, body, inferred);
         var query = this.rewrittenParts.Begin(this.storageVersion);
         try
         {
-            return this.FittedPart(source, read, body, perCall, query);
+            return this.FittedPart(source, read, query);
         }
         finally
         {
@@ -333,16 +331,9 @@ public sealed partial class Binding
     }
 
     // A part of the value's Type and the same part read; a part that names no region of the body is its own reading.
-    // SPEC 15.8.2 ("a fixed Origin with no premise for the body", "each result source is judged against it"), 15.6.1 ("a condition that only a
-    // body needs is published by none") (PLAN G2772; DECISIONS R7-M<m>, amending R7-M311): a written region of the body that the published
-    // position takes as its per-call Origin (it reads as itself: no source) is fitted as that Origin, so none of the forming body's relations
-    // of the region is asked of it, where each call solves it (`perCall`: SolvedResultOrigins). Where the fixed Origin stands for every caller
-    // (null; R7-M466's rows) the fit as written is what proves that the value holds with it at `static`, and a Function Type part, which
-    // PublishedParts keeps as written, is fitted as written.
-    private BoundType FittedPart(BoundType part, BoundType read, ExecutableBody body, BoundOrigin? perCall, uint query)
+    private BoundType FittedPart(BoundType part, BoundType read, uint query)
     {
-        perCall = part.Kind == BoundTypeKind.Function ? null : perCall;
-        if (!part.CarriesAnyOrigin || (ReferenceEquals(part, read) && perCall is null))
+        if (ReferenceEquals(part, read))
         {
             return part;
         }
@@ -359,17 +350,15 @@ public sealed partial class Binding
         {
             for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.FittedPart(parts.Types[i], readParts.Types[i], body, perCall, query);
+                components[i] = this.FittedPart(parts.Types[i], readParts.Types[i], query);
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
             {
-                arguments[i] = perCall is not null && PerCallIn(parts.Origins[i], readParts.Origins[i], body) ? perCall
-                    : part.Kind == BoundTypeKind.Closure ? this.Meet(parts.Origins[i], readParts.Origins[i]) : parts.Origins[i];
+                arguments[i] = part.Kind == BoundTypeKind.Closure ? this.Meet(parts.Origins[i], readParts.Origins[i]) : parts.Origins[i];
             }
 
-            var origin = perCall is not null && part.Origin is { } written && read.Origin is { } reading && PerCallIn(written, reading, body) ? perCall : part.Origin;
-            fitted = this.RebuildParts(part, this.types.Rebuild(part, components.AsSpan(0, part.Components.Count), origin, arguments.AsSpan(0, part.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
+            fitted = this.RebuildParts(part, this.types.Rebuild(part, components.AsSpan(0, part.Components.Count), part.Origin, arguments.AsSpan(0, part.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
         }
         finally
         {
@@ -379,8 +368,6 @@ public sealed partial class Binding
 
         this.rewrittenParts.Set(part, query, fitted);
         return fitted;
-
-        static bool PerCallIn(BoundOrigin written, BoundOrigin reading, ExecutableBody body) => RegionIn(written, body) && ReferenceEquals(written, reading);
     }
 
     // SPEC 15.8.2, 23.1: a Closure's call result atom: a published position no admissible source supplies, whose Refuted relation A5

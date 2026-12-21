@@ -116,7 +116,7 @@ public partial class ClosureResultOriginTest
     // Temporary (M's g1982 rulings 22, 24, 25; removal: PLAN G1982, once PLAN G2433 and PLAN G2664 have landed): valid programs that keep the
     // record they had, or lose Owned. By SPEC 15.8.2 each call solves a region at an invariant position too (since PLAN G2772 where its positions
     // are invariant alone: APerCallRegionOfOneVarianceIsSolvedAtTheCall); with a fixed lower end n it is n (end; 15.3.6), not yet. Where the
-    // positions have two variances the fit stays as written, which proves the value at `static` (two, PLAN G2772's boundary). A Closure that is
+    // positions have two variances the fit as written proves the value at `static` (two; PLAN G2769's per-call fit keeps that boundary). A Closure that is
     // handed on is called at the Type that its reader has, which names the fixed Origin (else: by or_make).
     // What both units close is refused by this Origin alone until then: a Closure that such a result gives, through which a callee stores a borrow
     // of a, and then a write to a (keep; keep-end, with a lower end).
