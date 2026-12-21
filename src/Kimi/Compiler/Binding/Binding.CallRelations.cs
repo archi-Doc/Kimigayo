@@ -225,8 +225,8 @@ public sealed partial class Binding
     // G2090 c-A (SPEC 15.3.6 S1, 15.6.4 step 3): the one decision of the row of a relation that a selected call states over its variables,
     // `row` in the use's terms, whoever states it and whichever sink forms the row: the callee's written clause (FormCallClauses), a clause or
     // a borrow layer's relation that a Type of its instantiated inputs, result or where clause publishes (RequireInputPremises, RequireClause,
-    // FormResultPremises, RequireSlotSolutions). `variable` and `other`: the row's longer and shorter ends in the pattern's terms, the callee's
-    // or a slot's (one of the call's slot variables, OriginInference.KeysRow), none where the statement has none (a construction's own clause);
+    // RequireCallPremise). `variable` and `other`: the row's longer and shorter ends in the callee's terms, none where the statement has none
+    // (a construction's own clause, a slot's solution);
     // `solved`: the call's kept solve, none where the call keeps none (a value call). A callee variable that the relation puts above a region
     // of the call still forming, its value naming none (it still waits: finding 3), takes no part there where the one answer for a call's own
     // variables took the bound in no case (SPEC 15.3.6 S1, O-1048 (D′): CallTakingCases, published as OriginInference.Untaken), read, never
@@ -235,7 +235,7 @@ public sealed partial class Binding
     // Everywhere else it returns `row`. One region per variable, whichever statement forms it first.
     private BindingObligation CallRelationRow(in BindingObligation row, BoundOrigin? variable, BoundOrigin? other, OriginInference? solved)
     {
-        if (row.Equality || variable is null || other is null || solved is null || !solved.KeysRow(variable) || !NamesRegionOf(row.Shorter!, solved.Use) ||
+        if (row.Equality || variable is null || other is null || solved is null || !solved.IsVariable(variable) || !NamesRegionOf(row.Shorter!, solved.Use) ||
             NamesRegionOf(row.Longer!, solved.Use) || solved.Takes(variable, other))
         {
             return row;

@@ -626,7 +626,7 @@ public sealed partial class Binding
         var pairs = SubstitutionOf(selected, selectedType, solveFrame.Types, solveFrame.Lengths) with { Self = evaluation.Self };
         this.RequireResultPremises(selected, instance, classes, call, pairs, evaluation.Inferences[winner]); // SPEC 15.3.7: the callee's result premises.
         this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
-        this.RequireSlotSolutions(this.Solution(evaluation, winner, selected, selectedType), call, evaluation.Inferences[winner]); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
+        this.RequireSlotSolutions(this.Solution(evaluation, winner, selected, selectedType), call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
         this.OweEvidence(selected.TypeConstraints, pairs, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
         this.OweMemberEvidence(symbol, selectedType, evaluation.Scope, call);
         if (evaluation.RequirementContractOf(winner) is { } contract && evaluation.Self is { } self)

@@ -570,7 +570,6 @@ public sealed partial class Binding
         inference.Variables.Clear();
         inference.WellFormed.Clear();
         inference.PremiseSolved.Clear();
-        inference.Projected.Clear();
         inference.Untaken.Clear();
         inference.OpensRegion.Clear();
         inference.CaseLimited.Clear();
@@ -793,11 +792,6 @@ public sealed partial class Binding
             var shorter = Project(relation.Shorter);
             inference.Discover(longer, 0);
             inference.Discover(shorter, 0);
-            if (!ReferenceEquals(longer, relation.Longer))
-            {
-                inference.Projected.Add(longer); // G2090 c-A prototype: Self's slot, a variable of the call
-            }
-
             AddStaticClause(inference.StaticClauses, longer, shorter, relation.Equality, relation.Syntax);
             if (relation.Domain)
             {
@@ -1042,8 +1036,7 @@ public sealed partial class Binding
         // TakesNoPart. A comparison's variables (no `former`, SPEC 15.3.7) take every limit.
         (BoundOrigin Meet, bool NoPart) Join((BoundOrigin Meet, bool NoPart)? upper, BoundOrigin limit, BoundOrigin end, bool substitute)
         {
-            var own = substitute && (inference.NamesVariable(end) || inference.Projected.Contains(end));
-            return this.CandidateMeet(upper, (limit, former is not null && !own && this.TakesNoPart(limit, former, this.formingBody)));
+            return this.CandidateMeet(upper, (limit, former is not null && !(substitute && inference.NamesVariable(end)) && this.TakesNoPart(limit, former, this.formingBody)));
         }
 
         // The meet of a variable's unconditional upper bounds (`upper`) with the limits only some Semantics cases require and, where it
@@ -2039,7 +2032,7 @@ public sealed partial class Binding
         for (var i = 0; i < inference.Bounds.Count; i++)
         {
             if (inference.Bounds[i] is { Condition.IsNone: true, LongerVariable: true, ShorterVariable: true, Clause: not null, Equality: false } bound &&
-                (inference.IsVariable(bound.Longer) || inference.Projected.Contains(bound.Longer)) && inference.IsVariable(bound.Shorter))
+                inference.IsVariable(bound.Longer) && inference.IsVariable(bound.Shorter))
             {
                 bounds.Add((i, 0, 0, 0));
             }
@@ -2260,8 +2253,6 @@ public sealed partial class Binding
         // value instead (PLAN: a dependent record of a failed equality outside the solve's readers), as does a value call, whose solve
         // its solution does not carry.
         internal List<BoundOrigin> Marked { get; } = new();
-
-        internal List<BoundOrigin> Projected { get; } = new(); // G2090 c-A prototype: a relation's end that the solve projected (Self's slot).
 
         // SPEC 15.3.6 (O-1048 (D′)): the solve's published fact, written by its one writer (TakeCallBounds; cleared at the solve's start):
         // each bound between two of the call's own variables, `Longer outlives Shorter` in the callee's terms, that takes part in its
@@ -2589,11 +2580,6 @@ public sealed partial class Binding
         // PairOuterImage; PLAN G2758).
         internal bool IsVariable(BoundOrigin origin)
             => (!origin.IsRigid && origin.Slot >= 0 && ReferenceEquals(origin.Binder, this.Binder) && origin.Kind is OriginKind.Parameter or OriginKind.Input) || this.SolvesSlotVariable(origin);
-
-        // G2090 c-A (B') (DECISIONS R7-M73 as restated): whether `origin` keys a row of this solve's call (Binding.CallRelationRow): a
-        // variable of the solve (IsVariable), or a slot variable of the call after SettleSlotVariables, which it no longer values but whose
-        // own region of the call it stays (Binding.CallRegion).
-        internal bool KeysRow(BoundOrigin origin) => this.IsVariable(origin) || (IsSlotVariable(origin) && ReferenceEquals(origin.Binder, this.Use));
 
         // Whether `longer outlives shorter`, two of the call's own variables, takes part in `shorter`'s candidate in no case (Untaken).
         internal bool Takes(BoundOrigin longer, BoundOrigin shorter)
