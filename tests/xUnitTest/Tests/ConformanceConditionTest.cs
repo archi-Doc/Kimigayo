@@ -20,6 +20,9 @@ public class ConformanceConditionTest
     private const string Op = "struct Op<T> {o}\n    public let v: ref/T during o\n";
     private const string OnS = "s: ref/S{t}";
 
+    // A Closure for a Function Type whose first input fixes two of the three slots of Pair.
+    private const string TwoBorrows = "func h(x: ref/i32 during p, y: ref/i32 during q) -> i32\n    let g: (Option<Page<List<Pair{s}>>>, ref/i32 during p, ref/i32 during q) -> ref/i32 during q = func [] (t, a, b) => a\n        origin s.a == p\n        origin s.b == q\n";
+
     // Ky<S{a, b}> is Copy by S{a, b} is K; Hd's Copy by that of its Field; Zi's projection `It` is i32, and its conformance needs `p outlives q`.
     private const string Ky = "struct Ky<T>\n    Self is Copy when T is K\n    public let n: i32\n    public let v: raw/T\n    public func peek(self: ref/Self) -> i32 => self.n\n";
     private const string OnKy = "s: Ky<S{t}>";
@@ -1018,11 +1021,13 @@ public class ConformanceConditionTest
     }
 
     // SPEC 8.9.2, 15.3.6: two slots of an annotation that its clauses make one Origin are one Origin to the comparison of the paths: Name's owes
-    // `a outlives b`, Text's `a outlives c`, and b and c are both q (`joint-1222/review-last/p/a5-day-{v,i}`). Without its clause c is another Origin.
+    // `a outlives b`, Text's `a outlives c`, and b and c are both q. Where c is a itself, Text's path promises nothing about q, and a use may choose
+    // it: the last row's result would keep an element that its caller replaces (`joint-1222/review-last/p/a5-day-v`, `review-merge/{p/r2-triv-i,b/day-leak-i}`).
     [Theory]
-    [InlineData("        origin s.c == q\n", "")]
-    [InlineData("", "UnprovenOriginContract_Kd func [] (t, a, b) => a")]
-    public void ThePathsOfAnAnnotationAreComparedOverItsOrigins(string clause, string records)
+    [InlineData(TwoBorrows + "        origin s.c == q\n    return 7\n", "")]
+    [InlineData(TwoBorrows + "        origin s.c == p\n    return 7\n", "UnprovenOriginRelation_Kd a")]
+    [InlineData("func last(x: ref/i32 during q, c: uniq/Array<i32>) -> ref/i32 during q\n    let z = c@follow[0]@ref\n    let g: (Option<Page<List<Pair{s}>>>, ref/i32 during z) -> ref/i32 during q = func [] (t, a) => a\n        origin s.a == z\n        origin s.b == q\n        origin s.c == z\n    return g(.None, z)\n", "UnprovenOriginRelation_Kd a")]
+    public void ThePathsOfAnAnnotationAreComparedOverItsOrigins(string use, string records)
     {
         string[] clauses = ["    Self is ShowName when E is Name\n", "    Self is ShowText when E is Text\n"];
         foreach (var paths in new[] { clauses[0] + clauses[1], clauses[1] + clauses[0] })
@@ -1031,9 +1036,7 @@ public class ConformanceConditionTest
                 "contract Name\n    associate N\ncontract Text\n    associate X\ncontract Show\ncontract ShowName: Show\ncontract ShowText: Show\n" +
                 "struct Pair {a, b, c}\n    Self is Name\n    associate Name.N is Option<ref/(ref/i32 during a) during b>\n    Self is Text\n    associate Text.X is Option<ref/(ref/i32 during a) during c>\n" +
                 "    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n    public let z: Option<ref/i32 during c>\n" +
-                $"struct List<E>\n{paths}    public let e: Option<E>\nstruct Page<T>\n    T is Show\n    public let v: Option<T>\n" +
-                "func h(x: ref/i32 during p, y: ref/i32 during q) -> i32\n    let g: (Option<Page<List<Pair{s}>>>, ref/i32 during p, ref/i32 during q) -> ref/i32 during q = func [] (t, a, b) => a\n" +
-                $"        origin s.a == p\n        origin s.b == q\n{clause}    return 7\n";
+                $"struct List<E>\n{paths}    public let e: Option<E>\nstruct Page<T>\n    T is Show\n    public let v: Option<T>\n{use}";
             OriginRelationDiagnosticTest.AssertRecords(paths, source, records, null);
         }
     }
