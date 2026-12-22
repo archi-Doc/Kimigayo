@@ -79,6 +79,10 @@ public class ConformanceConditionTest
         "    public func cv(x: ref/i32 during a, w: Option<ref/(ref/i32 during a) during b>) -> ref/i32 during b => x\n    public func wt() -> Option<ref/(ref/i32 during a) during b> => .None\n" +
         "struct Cv<T>\n    T is Conv\n    public let v: Option<T>\n    public init() => self.v = .None\n    public func go(self: ref/Self, x: T.In) -> T.Out => T.cv(x@move, T.wt())\n";
 
+    // A projection that stands for i32, with a condition on its subject (Zn's Field: OwnedOrigins(T) outlives o), and one without.
+    private const string Zn = "contract Kk\n    associate X\nstruct Zn<T> {o}\n    Self is Kk\n    associate Kk.X is i32\n    public let u: Option<ref/T during o>\nstruct Zh<T>\n    Self is Kk\n    associate Kk.X is i32\n    public let u: Option<T>\n";
+    private const string Zx = "(Zn<ref/i32 during a> during b).(Kk).X";
+
     // The shapes of ADefinitionChoosesThePathsOnceAndEachUseOwesItsChoice: an input of evidence with two paths in a function (Fw), a requirement
     // and its implementation (Kw, Mw), a method (Gw), a Closure (Cw) and a nested function (Nw), and a use's value (Wpq).
     private const string Ww = "w: Option<Bp<Op<Tw{t}>>>";
@@ -880,6 +884,97 @@ public class ConformanceConditionTest
             OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd use(h)", null);
         }
     }
+
+    // SPEC 8.6.1, 15.6.1 (PLAN G3020; `subject/b2/p/{d,c}-*`): a conformance's column takes the Types of its bindings and of its bound reference as
+    // written: a projection's subject and the Types in it, which the resolved Type (`X` is i32) no longer names. The declaration states
+    // nothing, and each use owes the condition; one of a parent's conformance alone does not (SPEC 8.8.3).
+    [Theory]
+    [InlineData("a subject", "    Self is Hs\n    associate Hs.I is Option<" + Zx + ">\n", "Hs", true)]
+    [InlineData("a Type in a subject", "    Self is Hs\n    associate Hs.I is Option<Zh<Option<ref/(ref/i32 during a) during b>>.(Kk).X>\n", "Hs", true)]
+    [InlineData("a subject in a subject", "    Self is Hs\n    associate Hs.I is Zh<" + Zx + ">.(Kk).X\n", "Hs", true)]
+    [InlineData("a subject in a nested input", "    Self is Hs\n    associate Hs.I is (" + Zx + ") -> i32\n", "Hs", true)]
+    [InlineData("a nested input in a subject", "    Self is Hs\n    associate Hs.I is Zh<(ref/(ref/i32 during a) during b) -> i32>.(Kk).X\n", "Hs", false)] // the signature's own premise
+    [InlineData("the bound reference", "    Self is Mark<" + Zx + ">\n", "Mark<i32>", true)]
+    [InlineData("the reference of a child alone", "    Self is Mark<" + Zx + ">\n", "Hp", false)]
+    public void AConformanceOwesTheConditionsOfItsTypesAsWritten(string form, string conformance, string contract, bool owed)
+    {
+        foreach (var given in new[] { string.Empty, "    origin t.a outlives t.b\n" })
+        {
+            var source = $"{Zn}contract Hs\n    associate I\ncontract Hp\ncontract Mark<E>: Hp\n" +
+                $"struct H {{a, b}}\n{conformance}    public let p: Option<(ref/bool during a, ref/bool during b)>\nfunc use<T>(t: ref/T) -> i32\n    T is {contract}\n    return 0\nfunc u(h: ref/H{{t}}) -> i32\n{given}    return use(h)\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, owed && given.Length == 0 ? "UnprovenOriginRelation_Kd use(h)" : string.Empty, null);
+        }
+    }
+
+    // SPEC 8.6.1, 8.5.4: the conformance's verification alone assumes such a condition (`cv` returns x at b), never a member; a subject's Constraint is
+    // judged where it is written, and a relation over a family's own Origin is its specification's.
+    [Theory]
+    [InlineData("the implementation", "Option<" + Zx + ">", "", "", "")]
+    [InlineData("no condition", "i32", "", "", "IncompatibleContractImplementation_Kd Self is Cs")]
+    [InlineData("a member", "Option<" + Zx + ">", "", "    public func m(x: ref/i32 during a) -> ref/i32 during b => x\n", "UnprovenOriginRelation_Kd x")]
+    [InlineData("the reference's Container", "Option<" + Zx + ">", "    Self is (Gc{k}).Kg\n    origin k.a == a\n    origin k.b == b\n", "", "")]
+    [InlineData("an heir's comparison", "Option<" + Zx + ">", "", "struct Hr {a, b}: H{v}\n    origin v.a == a\n    origin v.b == b\n    public init(): base() => ()\nstruct Nd<T>\n    T is Cs\n    public let v: Option<T>\nstruct Hu {a, b}\n    public let n: Option<Nd<Hr{v}>>\n        origin v.a == a\n        origin v.b == b\n", "")]
+    [InlineData("a subject's Constraint", "(Option<" + Zx + ">, Option<Zh<Zc<Hc>>.(Kk).X>)", "", "", "UnsatisfiedConstraint_Kd Zc<Hc>")]
+    [InlineData("a family's own Origin", "Option<" + Zx + ">", "    Self is Fs\n    associate Fs.V(p) is Option<(Zn<ref/i32 during p> during b).(Kk).X>\n", "", "InvalidOriginBinding_Kd Fs.V(p) is Option<(Zn<ref/i32 during p> during b).(Kk).X>; UnprovenOriginRelation_Kd (Zn<ref/i32 during p> during b); UnprovenOriginRelation_Kd Option<(Zn<ref/i32 during p> during b).(Kk).X>")]
+    public void AConformanceAloneAssumesTheConditionsOfItsTypesAsWritten(string form, string wit, string clauses, string members, string records)
+    {
+        var source = $"{Zn}struct Hc\nstruct Zc<T>\n    T is Copy\n    Self is Kk\n    associate Kk.X is i32\n    public let u: Option<T>\ncontract Fs\n    associate V(p)\nstruct Gc {{a, b}}\n    origin a outlives b\n    public let p: Option<(ref/i32 during a, ref/i32 during b)>\n    public contract Kg\n        func cv(x: ref/i32 during a) -> ref/i32 during b\ncontract Cs\n    associate In\n    associate Out\n    associate Wit\n    func cv(x: Self.In) -> Self.Out\n" +
+            $"open struct H {{a, b}}\n    Self is Cs\n    associate Cs.In is ref/i32 during a\n    associate Cs.Out is ref/i32 during b\n    associate Cs.Wit is {wit}\n{clauses}    public let p: Option<(ref/bool during a, ref/bool during b)>\n    public init() => self.p = .None\n    public func cv(x: ref/i32 during a) -> ref/i32 during a => x\n{members}";
+        OriginRelationDiagnosticTest.AssertRecords(form, source, records, null);
+    }
+
+    // SPEC 8.6.1 (K's ruling (A) on blind set 1225be; `subject/b2/rv/p/{o,i,r,z}-*`, `subject/b2/k/p/*`): a binding's conditions are those of the Type that
+    // each clause that fixes it writes, the bindings of the same conformance that it names included: an ancestor's that names one of the
+    // child's owes what the Type's specification writes for that one, and nothing of the child's others.
+    [Theory]
+    [InlineData("the child's binding", "contract Pa\n    associate L\ncontract Ca: Pa\n    associate It\n    associate Pa.L is It\n", "Ca\n    associate Ca.It is Option<" + Zx + ">", "Pa", "b")]
+    [InlineData("a chain of bindings", "contract Pa\n    associate L\n    associate M\ncontract Ca: Pa\n    associate It\n    associate Pa.L is (Self.(Pa).M, i32)\n    associate Pa.M is Option<It>\n", "Ca\n    associate Ca.It is " + Zx, "Pa", "b")]
+    [InlineData("another binding of the child", "contract Pa\n    associate L\ncontract Ca: Pa\n    associate It\n    associate Ot\n    associate Pa.L is It\n", "Ca\n    associate Ca.It is i32\n    associate Ca.Ot is " + Zx, "Pa", "")]
+    [InlineData("a family's application", "contract Pa\n    associate L\ncontract Ca: Pa\n    associate V(p)\n    associate Pa.L is Self.V(static)\n", "Ca\n    associate Ca.V(p) is " + Zx, "Pa", "b")]
+    [InlineData("a binding in a subject", "contract Pa\n    associate L\ncontract Ca: Pa\n    associate It\n    associate Pa.L is Zh<It>.(Kk).X\n", "Ca\n    associate Ca.It is " + Zx, "Pa", "b")]
+    [InlineData("the ancestor's reference", "contract Pa<E>\ncontract Co\n    associate In\ncontract Ca: Co, Pa<Self.(Co).In>\n", "Ca\n    associate Co.In is " + Zx, "Pa<i32>", "b")]
+    [InlineData("a circle through a subject", "contract Pa\n    associate L\n", "Pa\n    associate Pa.L is (Zn<(Self.(Pa).L, ref/i32 during a)> during b).(Kk).X", "Pa", "b")]
+    [InlineData("a Contract's clause", "contract Pa\n    associate In\n    associate L is (Zn<Self.In> during static).(Kk).X\n", "Pa\n    associate Pa.In is ref/i32 during a", "Pa", "static")]
+    [InlineData("a Contract's clause beside the Type's", "contract Pa\n    associate In\n    associate L is (Zn<Self.In> during static).(Kk).X\n", "Pa\n    associate Pa.In is ref/i32 during a\n    associate Pa.L is i32", "Pa", "static")]
+    public void ABindingOwesWhatEachClauseThatFixesItWrites(string form, string contracts, string conformance, string contract, string shorter)
+    {
+        foreach (var given in new[] { string.Empty, $"    origin t.a outlives {(shorter == "static" ? shorter : "t.b")}\n" })
+        {
+            var source = $"{Zn}{contracts}struct H {{a, b}}\n    Self is {conformance}\n    public let p: Option<(ref/bool during a, ref/bool during b)>\nfunc use<T>(t: ref/T) -> i32\n    T is {contract}\n    return 0\nfunc u(h: ref/H{{t}}) -> i32\n{given}    return use(h)\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, shorter.Length != 0 && given.Length == 0 ? "UnprovenOriginRelation_Kd use(h)" : string.Empty, null);
+        }
+    }
+
+    // SPEC 8.6.1 (`subject/b2/k/p/oin-*`): a projection of another instance of the conforming Type names that instance's binding, not Self's.
+    [Theory]
+    [InlineData("static", "")]
+    [InlineData("a", "UnprovenOriginRelation_Kd use(h)")]
+    public void AnotherInstancesBindingIsNotSelfs(string at, string records)
+    {
+        var source = $"{Zn}contract Pa\n    associate L\ncontract Ca: Pa\n    associate It\nstruct Sc {{a}}\n    Self is Ca\n    associate Pa.L is Option<(Sc during {at}).(Ca).It>\n    associate Ca.It is (Zn<ref/i32 during a> during static).(Kk).X\n" +
+            "    public let x: Option<ref/i32 during a>\nfunc use<T>(t: ref/T) -> i32\n    T is Pa\n    return 0\nfunc u(h: ref/Sc) -> i32 => use(h)\n";
+        OriginRelationDiagnosticTest.AssertRecords(at, source, records, null);
+    }
+
+    // SPEC 8.6.1, 8.8.3: the verification of the ancestor's conformance assumes the same (`nx` returns its result at a, L is at b), nothing that only the
+    // child's other binding needs.
+    [Theory]
+    [InlineData("the child's binding", "Option<" + Zx + ">", "i32", "")]
+    [InlineData("another binding of the child", "Option<i32>", "Option<" + Zx + ">", "IncompatibleContractImplementation_Kd Self is Ca")]
+    public void AnAncestorsConformanceAssumesWhatItsBindingNames(string form, string it, string other, string records)
+    {
+        var source = $"{Zn}contract Pa\n    associate L\n    func nx(self: ref/Self) -> Self.L\ncontract Ca: Pa\n    associate It\n    associate Ot\n    associate Pa.L is It\nstruct H {{a, b}}\n    Self is Ca\n" +
+            $"    associate Ca.It is (ref/i32 during b, {it})\n    associate Ca.Ot is {other}\n    public let x: ref/i32 during a\n    public let y: Option<ref/i32 during b>\n    public func nx(self: ref/Self) -> (ref/i32 during a, Option<i32>) => (self.x, .None)\n";
+        OriginRelationDiagnosticTest.AssertRecords(form, source, records, null);
+    }
+
+    // SPEC 8.6.1, 8.5.4: a Contract's clause that no binding holds keeps its condition where it is written: a Constraint's argument, a clause of its own.
+    [Theory]
+    [InlineData("a binding", "    associate L is (Zn<Self.In> during static).(Kk).X\n", "")]
+    [InlineData("a Constraint", "    associate L is Mk<(Zn<Self.In> during static).(Kk).X>\n", "InvalidConstraint_Kd (Zn<Self.In> during static).(Kk).X; UnprovenConstraint_Kd contract")]
+    [InlineData("a clause", "    associate L\n    Self.L is (Zn<Self.In> during static).(Kk).X\n", "InvalidConstraint_Kd (Zn<Self.In> during static).(Kk).X; UnprovenConstraint_Kd contract")]
+    public void AContractsClauseOwesWhatNoBindingHolds(string form, string clause, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, $"{Zn}contract Mk<E>\ncontract Pa\n    associate In\n{clause}", records, null);
 
     // SPEC 3.5, 13.4, 7.3, 15.1.6 (the owner's O-828: "an operation that needs no proof of the conditional Copy"): a Move, a borrow, an inspection and
     // a Copy of another part owe nothing, nor does the declaration of a holder.
