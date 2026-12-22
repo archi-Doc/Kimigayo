@@ -378,7 +378,7 @@ public sealed partial class Binding
         // of its own (SPEC 15.6.4 route 2; PLAN G963, DECISIONS BU-225). So the Abstract storage's positions; at a position the hold above
         // fills it with what a value stored there brings, elsewhere the part takes rule 3's fill alone (storageHidden): its own value is
         // not written. A part that the use's premises make Copy hides none (CopyPart).
-        var hides = this.HiddenWritable(at) && Abstract(type) && !this.CopyPart(type);
+        var hides = this.HiddenWritable(at) && Abstract(type) && !this.CopyPart(type, this.retentionWriter!);
         if (hides)
         {
             this.AbstractPositions(environment, type);
@@ -416,10 +416,10 @@ public sealed partial class Binding
     // storage that a call may write; its own slot stays a position. Asked of the part itself, never of the Type that carries it (a carrier
     // that is Copy may have a projection that is not). An abstract part is Copy only by a premise, so its rows alone are read (FirstRows): no
     // Type is formed, and a limit they were cut at leaves the part as it was. The premises are those of the scope that wrote the part
-    // (retentionWriter), so a callable gives one answer where it is called and where it is handed.
-    private bool CopyPart(BoundType part)
+    // (an instance's: retentionWriter), so a callable gives one answer where it is called and where it is handed.
+    private bool CopyPart(BoundType part, BindingScope scope)
     {
-        var classes = this.FirstRows(part, this.retentionWriter!, this.retentionCopyRows);
+        var classes = this.FirstRows(part, scope, this.retentionCopyRows);
         var copy = RowsRefine(this.retentionCopyRows, this.Library.Copy, classes);
         this.retentionCopyRows.Clear();
         return copy;
