@@ -1065,15 +1065,14 @@ public class ContractBindingTest
     // SPEC 8.3.2, 8.6.4, 15.6: a Contract a clause row proves at depth gives its members (the Middle's R7-C2a a1 consent, R1; an
     // UnresolvedBinding_Kd before R7-C2c2 c2-3a read Enumerate's rows): a member call (f-member-v), one through a stored reference
     // (f-store-v) and a depth-3 chain (r-l3) are accepted; a write while the call's Loan is live is the Loan's conflict (f-member-n).
-    // r-l3's `cap<T>` erases a Closure formed in it, whose instantiation holds the inherited `T` (SPEC 3.2.1, 6.1.3), so the erasure
-    // needs `T is Owned` beside the capture's row at depth (7.7.4, 15.2.3; PLAN G856, the owner's O-249 Q4 (a)); with `T is CL1` alone,
-    // as c2-3a wrote it, the erasure is the Constraint failure (r-l3-unowned).
+    // r-l3's `cap<T>` erases a Closure formed in it; `T is Owned` beside `T is CL1` changes nothing, since the Closure's capture is
+    // no T (SPEC 7.7.4; DECISIONS R7-M595; r-l3-unowned, the program as c2-3a wrote it, was the Constraint failure).
     [Theory]
     [InlineData(PeekTree + PeekProbe + "    let r = v.peek()\n    return r\n" + PeekMain, "")]
     [InlineData(PeekTree + PeekProbe + "    let r = v.peek()\n    v = b\n    return r\n" + PeekMain, "ComparisonLoanConflict_Kd")]
     [InlineData(PeekTree + PeekStore + PeekMain, "")]
     [InlineData(DepthThreeChain + " and Owned" + DepthThreeCap, "")]
-    [InlineData(DepthThreeChain + DepthThreeCap, "UnprovenConstraint_Kd")]
+    [InlineData(DepthThreeChain + DepthThreeCap, "")]
     public void AConformanceProvenAtDepthGivesItsMembers(string source, string codes)
     {
         var c = MinimalEmissionTest.Check(source);

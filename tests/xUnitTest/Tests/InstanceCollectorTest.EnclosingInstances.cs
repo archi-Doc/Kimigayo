@@ -144,7 +144,7 @@ public sealed partial class InstanceCollectorTest
             "two instances erased",
             $"{SizedBox}func use(y: ref/i32, z: ref/i64) -> isize\n    let a = Box<ref/i32>.init()\n    let b = Box<ref/i64>.init()\n" +
                 "    let ea: () -> isize = a.n\n    let eb: () -> isize = b.n\n    return ea() + eb()\nConsole.writeLine(\"ok\")\n",
-            "UnprovenConstraint_Kd a.n; UnprovenConstraint_Kd b.n"
+            string.Empty
         },
         {
             "two static instances erased",
@@ -186,7 +186,7 @@ public sealed partial class InstanceCollectorTest
         {
             "the same, Owned under a per-call Origin (heldi)",
             $"{HeldBox}{HeldNeed}func pick(y: ref/i32) -> isize\n{HeldMade}    return N.need(h2)\nConsole.writeLine(\"ok\")\n",
-            "UnprovenConstraint_Kd N.need(h2)"
+            string.Empty
         },
         { "a parameter's held Origin, assigned (cva)", $"{ParameterBox}{PickSX}isize\n{TwoBoxes}    var g = bx.k\n    g = bs.k\n    return g(s)\n{Ok}", string.Empty },
         { "the same, called with x (cvai)", $"{ParameterBox}{PickSX}isize\n{TwoBoxes}    var g = bx.k\n    g = bs.k\n    return g(x)\n{Ok}", "UnprovenOriginRelation_Kd bs.k" },
@@ -288,16 +288,15 @@ public sealed partial class InstanceCollectorTest
             $"Unsupported_Kd let s = {closure}; Unsupported_Kd Box<i32>.G.s; Unsupported_Kd Box<i32>.G.s()",
             CheckRecords($"struct Box<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let s = {closure}\nlet n = Box<i32>.G.s()\n"));
 
-    // SPEC 3.2.1, 6.1.3, 15.2.3, 7.7.4 (the owner's O-249 Q4 (a); PLAN G846, G856): without `T is Owned` the rows above are invalid: a Closure in
-    // `Box<T>` holds Box's T in its instantiation, so its erasure in a Field (DefinitionsOutsideAFunctionBodyNeedTheirEnclosingInstance's
-    // "erased" until G856) and a static holding it (AGroupStaticsClosureIsTheGap's programs) need T Owned. A static that Binding rejects
-    // publishes no body of a Closure in its initializer, and a call of that Closure through the failed access is checked as a request
-    // and then rests on Binding's record (InstanceCollector.Callee, as ACallOfAClosureBindingDidNotPublishRestsOnBindingsRecord's).
+    // SPEC 7.7.4, 15.2.3 (PLAN G2986; the owner's O-1112 question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595): `T is Owned` changes
+    // nothing in the rows above: a Closure in `Box<T>` that captures nothing is erased in a Field
+    // (DefinitionsOutsideAFunctionBodyNeedTheirEnclosingInstance's "erased") and held by a static (AGroupStaticsClosureIsTheGap's programs,
+    // with its gap) without it.
     [Theory]
-    [InlineData("struct Box<T>\n    var f: () -> isize = " + Sized + Init + Built, "UnprovenConstraint_Kd " + Sized)]
-    [InlineData(GroupStaticHead + Four + GroupStaticCall, "UnprovenConstraint_Kd let s = " + Four + "; Unsupported_Kd Box<i32>.G.s; Unsupported_Kd Box<i32>.G.s()")]
-    [InlineData(GroupStaticHead + Sized + GroupStaticCall, "UnprovenConstraint_Kd let s = " + Sized + "; Unsupported_Kd Box<i32>.G.s; Unsupported_Kd Box<i32>.G.s()")]
-    public void ADefinitionOutsideABodyNeedsItsContainersParametersOwned(string source, string records)
+    [InlineData("struct Box<T>\n    var f: () -> isize = " + Sized + Init + Built, "")]
+    [InlineData(GroupStaticHead + Four + GroupStaticCall, "Unsupported_Kd let s = " + Four + "; Unsupported_Kd Box<i32>.G.s; Unsupported_Kd Box<i32>.G.s()")]
+    [InlineData(GroupStaticHead + Sized + GroupStaticCall, "Unsupported_Kd let s = " + Sized + "; Unsupported_Kd Box<i32>.G.s; Unsupported_Kd Box<i32>.G.s()")]
+    public void ADefinitionOutsideABodyAsksNothingOfItsContainersParameters(string source, string records)
         => Assert.Equal(records, CheckRecords(source));
 
     // SPEC 11.8, DECISIONS R5-M183: a static that Binding rejects (its Type is not Owned) publishes no body of a Closure in its initializer,
@@ -324,9 +323,9 @@ public sealed partial class InstanceCollectorTest
     // relates them (14.9.2 step 2), two UnprovenOriginRelation_Kd with neither direction proven (before: the located Unsupported_Kd at
     // FailJoin), and its assignment is UnprovenOriginRelation_Kd at `other.n`.
     // Box<ref/i32> and Box<ref/i64> are two instances (SPEC 3's Concrete Closure Type): TypeMismatch_Kd at the assignment (before: none,
-    // one shared Type). An erased read judges the Closure's inherited argument (the owner's O-249 Q4 (a); PLAN G856): `ref/i32` with a
-    // per-call Origin is not Owned, UnprovenConstraint_Kd at each read, and `ref/i32 during static` is accepted (before: the located
-    // limit at the definition for both, and before G856 the collector's gaps at the literal and at each read). A local's Type is opened
+    // one shared Type). An erased read and `need(h2)` ask nothing of the
+    // argument that the Closure holds and its signature does not name, `ref/i32` with a per-call Origin as `during static` (SPEC 7.7.4,
+    // 15.2.3; DECISIONS R7-M595; UnprovenConstraint_Kd at each read before). A local's Type is opened
     // over its held row, each part at its variance (design-b23-stop7 §1; Binding.PartsOf): a held Origin that k names only as a
     // parameter relates contravariantly (cva accepted; cvai needs x outlives static at bs.k), one that o names only in its result
     // covariantly (cvoi at g(), vbr at h() through a place; vb1 and vb2 accepted in either order), and one a Closure naming no T holds

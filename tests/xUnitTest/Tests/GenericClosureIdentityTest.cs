@@ -214,17 +214,14 @@ public class GenericClosureIdentityTest
     public void AFieldInitializersClosureRunsInItsTypesInstance(string name, string[] lines)
         => ScalarEmissionTest.EmitFixture("GenericClosureHeld" + name, string.Join('\n', lines) + "\n", "ok\n");
 
-    // SPEC 3.2.1, 6.1.3, 15.2.3, 7.7.4 (the owner's O-249 Q4 (a); PLAN G846, G856): a held Closure read through `Box<U>` holds U in its
-    // instantiation, so its erasure needs U Owned (HeldCases' "Generic" and "Projection" without the Owned premise, accepted until G856).
+    // SPEC 7.7.4 (PLAN G2986; the owner's O-1112 question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595):
+    // a held Closure read through `Box<U>` holds no U, so its erasure is valid without U Owned (HeldCases' "Generic" and "Projection"
+    // without the Owned premise).
     [Theory]
-    [InlineData("func through<U>(box: Box<U>) -> isize\n    U is Tag\n    let e: () -> isize = box.n\n    return e()\n", "box.n")]
-    [InlineData("contract HasItem\n    associate Item\nfunc viaWrap<S>(s: S) -> isize\n    S is HasItem\n    S.(HasItem).Item is Tag\n    let e: () -> isize = Box<S.Item>.init().n\n    let f: () -> isize = Box<A>.init().n\n    return e() + f()\n", "Box<S.Item>.init().n")]
-    public void AHeldClosuresErasureNeedsItsInstancesArgumentOwned(string use, string at)
-    {
-        var source = string.Join('\n', TaggedBox) + "\n" + use + Ok + "\n";
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal(("UnprovenConstraint_Kd", at), (error.Code, source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
-    }
+    [InlineData("func through<U>(box: Box<U>) -> isize\n    U is Tag\n    let e: () -> isize = box.n\n    return e()\n")]
+    [InlineData("contract HasItem\n    associate Item\nfunc viaWrap<S>(s: S) -> isize\n    S is HasItem\n    S.(HasItem).Item is Tag\n    let e: () -> isize = Box<S.Item>.init().n\n    let f: () -> isize = Box<A>.init().n\n    return e() + f()\n")]
+    public void AHeldClosuresErasureAsksNothingOfItsInstance(string use)
+        => Assert.Empty(DiagnosticCorpus.Check(string.Join('\n', TaggedBox) + "\n" + use + Ok + "\n").Diagnostics);
 
     // SPEC 3.2.1, 23.1 (DECISIONS BU-60, BU-222, R7-M135): one definition's nested Types in two instances differ only in the instance
     // they hold, so a mismatch shows it: a Closure whose signature names T, one whose signature does not, a held function's Item and a

@@ -923,7 +923,8 @@ public class BindingTest
     // R7-E2 E2-5b (D-850): a problem whose facts are its whole record, as each converted family's ReportProblem row reads them, at a frozen
     // library node is the program's one record, through Core's store decision (Koto.ReportIn). No library node records one, so the row
     // records it through the recorder after a Final Bind, with facts at library declarations of the kinds the row reads.
-    // ConstructorAbsence.NoConstructor is 18, OwnedMemberKind.TypeArgument 1 and OwnedMemberKind.SharedLending 4, private rows.
+    // ConstructorAbsence.NoConstructor is 18 and OwnedMemberKind.SharedLending 1, private rows; the Owned record's other row, a Closure's
+    // capture, needs a Closure as its subject, which no library node is (R7-M595: an Item's argument is no part of an erasure).
     [Theory]
     [InlineData("ambiguity", (byte)BindingFailure.Ambiguous, DiagnosticCode.AmbiguousBinding_Kd)] // two candidates, their instances, a count
     [InlineData("agreement", (byte)BindingFailure.InvalidAssociatedType, DiagnosticCode.InvalidAssociatedType_Kd)] // two instances, each binding the associated Type
@@ -934,7 +935,6 @@ public class BindingTest
     [InlineData("absence", (byte)BindingFailure.MissingName, DiagnosticCode.UnresolvedBinding_Kd)] // its reason, the construction and its constructed Type
     [InlineData("access", (byte)BindingFailure.Access, DiagnosticCode.InaccessibleBinding_Kd)] // the inaccessible declaration, the part that shows it (E2-4a)
     [InlineData("access-use", (byte)BindingFailure.Access, DiagnosticCode.InaccessibleBinding_Kd)] // the inaccessible declaration alone (E2-4a)
-    [InlineData("owned", (byte)BindingFailure.UnprovenConstraint, DiagnosticCode.UnprovenConstraint_Kd)] // `S is Owned`, its 1st Type argument's member row (E4e)
     [InlineData("lending", (byte)BindingFailure.UnprovenConstraint, DiagnosticCode.UnprovenConstraint_Kd)] // `R is Owned`, SPEC 15.5's reason row, the lending input (G2348)
     [InlineData("callable", (byte)BindingFailure.UnprovenConstraint, DiagnosticCode.UnprovenConstraint_Kd)] // the clause, its proposition, the trial's contract (E4e)
     public void ALibraryNodesFactRecordIsTheProgramsRecord(string family, byte failure, DiagnosticCode code)
@@ -961,8 +961,7 @@ public class BindingTest
             "absence" => [new(ProblemFactKind.Reason, SourceRef.Of(node), 18), Related(node), Instance(node, BoundType.Boolean)],
             "access" => [Related(contract), Related(node, 1)],
             "access-use" => [Related(contract)],
-            "owned" => [new(ProblemFactKind.Constraint, SourceRef.Of(node), report.Keep(owned)), new(ProblemFactKind.Reason, SourceRef.Of(node), 1)],
-            "lending" => [new(ProblemFactKind.Constraint, SourceRef.Of(node), report.Keep(owned)), new(ProblemFactKind.Reason, SourceRef.Of(node), 4), Related(function)],
+            "lending" => [new(ProblemFactKind.Constraint, SourceRef.Of(node), report.Keep(owned)), new(ProblemFactKind.Reason, SourceRef.Of(node), 1), Related(function)],
             "callable" => [Related(clause), new(ProblemFactKind.Constraint, SourceRef.Of(clause), report.Keep(owned)),
                 new(ProblemFactKind.OriginRecord, SourceRef.Of(node), report.Keep(new OriginRecord(null, new OriginContractFact(node, "the result", BoundOrigin.Static, BoundOrigin.Static, false))))],
             _ => throw new ArgumentOutOfRangeException(nameof(family)),

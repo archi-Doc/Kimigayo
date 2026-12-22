@@ -341,25 +341,19 @@ public class GenericFunctionReferenceTest
     }
 
     // SPEC 10.5, 15.6.5: an input Origin of a function enclosing the reference is fixed in its body, so a slot may hold it; at a common
-    // Function Type the Item is then judged by the Owned condition (SPEC 7.7.4, 15.2.3), which a premise can prove. A written Type
-    // argument whose Origin is omitted takes that Origin from S by local inference (SPEC 15.4.4), so it reaches the same condition.
+    // Function Type the Item holds nothing, so its erasure needs no premise on that Origin (SPEC 7.7.4: "a Function Item has none";
+    // DECISIONS R7-M595; it was the Owned record). A written Type argument whose Origin is omitted takes that Origin from S by local
+    // inference (SPEC 15.4.4), so it is the same reference.
     [Theory]
-    [InlineData("make")]
-    [InlineData("make<ref/i32>")]
-    public void AnEnclosingInputOriginIsAFixedSlotBinding(string reference)
+    [InlineData("make", "")]
+    [InlineData("make<ref/i32>", "")]
+    [InlineData("make", "    origin x outlives static\n")]
+    [InlineData("make<ref/i32>", "    origin x outlives static\n")]
+    public void AnEnclosingInputOriginIsAFixedSlotBinding(string reference, string premise)
     {
-        const string Make = "func make<T>(value: T) -> T => value@move\n";
-        var c = MinimalEmissionTest.Analyze(Make + "func outer(x: ref/i32) -> i32\n    let h: (ref/i32 during x) -> ref/i32 during x = " + reference + "\n    return h(x)@follow");
-        Assert.False(c.Binding.Result.IsComplete);
-        c.Binding.ReportDiagnostics();
-        var error = Assert.Single(TestDiagnostics.Of(c), x => x.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(nameof(DiagnosticCode.UnprovenConstraint_Kd), error.Code);
-        Assert.Equal(reference, error.Text);
-        Assert.Contains("Owned bound generic arguments", error.Note, StringComparison.Ordinal);
-
-        var proven = MinimalEmissionTest.Analyze(Make + "func outer(x: ref/i32) -> i32\n    origin x outlives static\n    let h: (ref/i32 during x) -> ref/i32 during x = " + reference + "\n    return h(x)@follow\nConsole.writeLine(\"ok\")");
-        Assert.True(proven.Binding.Result.IsComplete && proven.Analyze().IsVerified, MinimalEmissionTest.Describe(proven));
-        Assert.Contains("define", CompilationTestHelper.WriteIr(proven), StringComparison.Ordinal); // Generation accepts what check accepts.
+        var c = MinimalEmissionTest.Analyze("func make<T>(value: T) -> T => value@move\nfunc outer(x: ref/i32) -> i32\n" + premise + "    let h: (ref/i32 during x) -> ref/i32 during x = " + reference + "\n    return h(x)@follow\nConsole.writeLine(\"ok\")");
+        Assert.True(c.Binding.Result.IsComplete && c.Analyze().IsVerified, MinimalEmissionTest.Describe(c));
+        Assert.Contains("define", CompilationTestHelper.WriteIr(c), StringComparison.Ordinal); // Generation accepts what check accepts.
     }
 
     // SPEC 10.6: a reference whose written Type arguments are `ref/i32` with an omitted Origin and `i64` for a slot (`M`) that only a
