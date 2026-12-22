@@ -5380,7 +5380,7 @@ public sealed partial class Binding
 
         this.regionValues = ReferenceEquals(this.localRegions, this.Library.Layer.Part.Regions) ? 0 : this.Library.Layer.RegionValues;
         this.pathSlots?.Clear();
-        this.reachOpen = 0;
+        (this.reachOpen, this.casesOpen) = (0, 0);
         this.regionWork.Clear();
         this.regionVisited.Clear();
         this.regionVariables.Clear();

@@ -37,6 +37,7 @@ public sealed partial class Binding
     private ReachWalk reachExists = new(); // HasCandidateBy's walk, kept with its answers (reachRows; KeepTable), a store of the table (ExistenceAside).
     private ReachWalk? reachSpare; // DEBUG: the walk a check reads (ExistenceAside).
     private int reachOpen; // The existence questions open, whose walk KeepTable does not clear.
+    private int casesOpen; // LeastCases' lists open, whose met binders (ReachWalk.Binders) KeepTable does not clear.
     private bool reachWaits; // Whether a question read Waiting since the existence rows were cleared: a waiting step then ends them (KeepTable).
     private int reachVisits; // Waiting's reads by open questions of a member a run makes and undoes (Waiting): a question that made one stores no answer.
     private int reachWalkVisits; // reachVisits where the walk was last cleared: a walk past it holds nodes no row may read.
@@ -499,9 +500,7 @@ public sealed partial class Binding
         Debug.Assert(this.outlivesStack.Count == stack, "A question opens and closes no run's visit, so whether it read Waiting while one was open is its own (InternalInvariant; reachVisits).");
         if (this.reachOpen == 0 && this.reachWalkVisits != this.reachVisits)
         {
-            var binders = this.reachExists.Binders;
             this.EndExistence();
-            this.reachExists.Binders = binders;
         }
 
         return has;
@@ -678,11 +677,13 @@ public sealed partial class Binding
     private void PutExistenceBack(ExistenceAside aside)
     {
         this.EndExistence();
+        this.reachExists.Binders = BorrowPattern.None;
         this.reachSpare = this.reachExists;
         (this.reachExists, this.reachWaits, this.reachVisits, this.reachWalkVisits) = (aside.Walk, aside.Waits, aside.Visits, aside.WalkVisits);
     }
 
-    // The existence walk emptied, where no question of it is open: its caller keeps or ends the rows that it answered (KeepTable).
+    // The existence walk emptied, its binders left, where no question of it is open: its caller keeps or ends the rows that it answered, and the binders
+    // that they depend on (KeepTable).
     private void EndExistence()
     {
         this.reachWalkVisits = this.reachVisits;
@@ -768,10 +769,12 @@ public sealed partial class Binding
 
     // The least cases from `from` on, of the binders in scope of `region`, where `has` holds, an answer of HasCandidateBy, appended to `into`: `from` alone
     // where it holds there. A "no" changes only with a binder that the walk met, so no other case is asked, and none beyond the case bound (VaryingBinders).
+    // The binders that any question of the list met count, one answer asking several, whether or not the walk stays from one to the next (casesOpen).
     private void LeastCases<T>(BoundOrigin region, BorrowPattern from, T has, List<BorrowPattern> into)
         where T : struct, ICaseAnswer
     {
         var (start, every, step, within) = (into.Count, default(BorrowPattern?), BorrowPattern.None, BorrowPattern.None);
+        this.casesOpen++;
         do
         {
             if (!Listed(from | step, false) && has.Has(this, from | step))
@@ -785,6 +788,8 @@ public sealed partial class Binding
             (step, within) = ((met == within ? step : BorrowPattern.None).Next(met), met);
         }
         while (!step.IsNone && !Listed(from, true));
+
+        this.casesOpen--;
 
         // Whether a case listed so far is `at` (exact), else present in it.
         bool Listed(BorrowPattern at, bool exact)
@@ -951,7 +956,6 @@ public sealed partial class Binding
 
         internal void Clear()
         {
-            this.Binders = BorrowPattern.None;
             this.regions.Clear();
             this.nodes.Clear();
             this.edges.Clear();

@@ -154,8 +154,9 @@ public sealed partial class Binding
     // The one clear point, at each entry of the stores (ValueIn, a request, ChainsOf, BeginOutlivesRun, StrongestEnd, a position's read,
     // HasCandidateBy, TakenBounds) and where a close reads its set (FixWaiting): where
     // the table does not hold, each store with no read of it open is cleared, capacity kept (the walk with no walk open, the existence walk
-    // with no question open, the kept outlives variables with no run open beyond them), and the stores take the current key where all were
-    // cleared; under an open close, whose variables are no kept ones, where none is kept: its rows read those variables as they stand at the key.
+    // with no question open, its binders with no list of cases open, the kept outlives variables with no run open beyond them), and the
+    // stores take the current key where all were cleared; under an open close, whose variables are no kept ones, where none is kept: its
+    // rows read those variables as they stand at the key.
     // The existence rows, TakenBounds' lists and the existence walk stay where only the waiting steps moved and they read no Waiting.
     private void KeepTable()
     {
@@ -183,6 +184,10 @@ public sealed partial class Binding
         {
             (reach, this.reachWaits) = (true, false);
             this.EndExistence();
+            if (this.casesOpen == 0)
+            {
+                this.reachExists.Binders = BorrowPattern.None;
+            }
         }
 
         var walk = this.endStack.Count == 0;
