@@ -108,12 +108,6 @@ public sealed partial class Binding
             this.RecordBound(this.ResolveOrigin(replacement.Value, declaration), replacement.Key, local, BorrowPattern.None, this.formingBody, false);
         }
 
-        // An annotation's atom keeps its bounds until InferLocalOrigins takes its region whole and hands them.
-        foreach (var (pending, region) in declaration.SubstitutionPairs)
-        {
-            this.HandOmittedBounds(declaration, pending, region, IsWithin(pending.Binder!, local.InitializerKoto!));
-        }
-
         return this.RewriteOrigins(type, declaration);
     }
 
@@ -207,7 +201,6 @@ public sealed partial class Binding
     private BoundType InferLocalOrigins(BoundType declared, BoundType? actual, VariableKoto owner, BindingScope scope, int slot)
     {
         OriginDeclaration? declaration = null;
-        var first = slot; // the first slot Bind gives a region
         if (actual is not null && declared.CarriesOrigin && actual.CarriesOrigin)
         {
             Match(declared, actual);
@@ -257,7 +250,6 @@ public sealed partial class Binding
         declaration.Forming.Scope = scope;
         declaration.Forming.State = 3;
         this.originStateVersion++;
-        this.HandOmittedBounds(declaration, owner, first, slot);
         var visitor = this.originRewriteVisitor ??= new(this);
         visitor.Declaration = declaration;
         visitor.Visit(owner.TypeKoto!);
@@ -307,7 +299,6 @@ public sealed partial class Binding
                     if (taken is not null)
                     {
                         this.JoinRow(taken, this.RowOf(declared, pending));
-                        this.HandOmittedBounds(declaration, pending, taken, true);
                     }
 
                     this.originStateVersion++;
@@ -316,39 +307,41 @@ public sealed partial class Binding
         }
     }
 
-    // InferLocalOrigins' hand-over, once every omitted slot of `declaration` has its region: an omitted slot that Bind gave a region (a
-    // slot of `owner` from `first` down to above `next`) and that has bounds of its own has each bound's end read as the declaration
-    // resolves it (ResolveOrigin), then hands them to that region (HandBounds); no reader asks an omitted Origin's own bounds after this.
-    private void HandOmittedBounds(OriginDeclaration declaration, VariableKoto owner, int first, int next)
+    // The one hand-over of the bounds recorded on the Origins that `owner`'s initializer infers and its annotation omits, once both of its
+    // declarations are resolved: each end read as they resolve it (DeclaredAtUse, as a row's end is read at its use), then handed to the
+    // Origin's region (HandBounds); no reader asks an omitted Origin's own bounds after this.
+    private void HandOmittedBounds(VariableKoto owner)
     {
-        foreach (var (pending, region) in declaration.SubstitutionPairs)
+        this.initializerOrigins.TryGetValue(owner, out var initializer);
+        Hand(initializer, null);
+        Hand(this.originDeclarations.GetValueOrDefault(owner), initializer);
+
+        void Hand(OriginDeclaration? declaration, OriginDeclaration? handed)
         {
-            if (!SlotRegion(region) || !ReferenceEquals(region.Binder, owner) || region.Slot > first || region.Slot <= next)
+            if (declaration is not { Resolves: true })
             {
-                continue;
+                return;
             }
 
-            this.HandOmittedBounds(declaration, pending, region, true);
-        }
-    }
-
-    private void HandOmittedBounds(OriginDeclaration declaration, BoundOrigin pending, BoundOrigin region, bool hand)
-    {
-        if (this.Region(pending) is { } record)
-        {
-            for (var i = 0; i < record.BelowCount; i++)
+            foreach (var (pending, region) in declaration.SubstitutionPairs)
             {
-                var (targets, at) = i < record.Targets.Count ? (record.Targets, i) : (record.MeetTargets!, i - record.Targets.Count);
-                targets[at] = targets[at] with { Origin = this.ResolveOrigin(targets[at].Origin, declaration) };
-            }
+                if (!SlotRegion(region) || !ReferenceEquals(region.Binder, owner) || this.Region(region) is { Equality: true } ||
+                    handed?.Substitution(pending) is not null || this.Region(pending) is not { } record)
+                {
+                    continue;
+                }
 
-            for (var i = 0; i < record.Parents.Count; i++)
-            {
-                record.Parents[i] = record.Parents[i] with { Origin = this.ResolveOrigin(record.Parents[i].Origin, declaration) };
-            }
+                for (var i = 0; i < record.BelowCount; i++)
+                {
+                    var (targets, at) = i < record.Targets.Count ? (record.Targets, i) : (record.MeetTargets!, i - record.Targets.Count);
+                    targets[at] = targets[at] with { Origin = this.DeclaredAtUse(targets[at].Origin, owner) };
+                }
 
-            if (hand)
-            {
+                for (var i = 0; i < record.Parents.Count; i++)
+                {
+                    record.Parents[i] = record.Parents[i] with { Origin = this.DeclaredAtUse(record.Parents[i].Origin, owner) };
+                }
+
                 this.HandBounds(pending, record, new RegionEntry(region, BorrowPattern.None));
             }
         }

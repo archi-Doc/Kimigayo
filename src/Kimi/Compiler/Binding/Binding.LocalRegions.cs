@@ -5515,6 +5515,23 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 15.4.4: whether `bound` names an Origin that one of the two declarations of `region`'s local has replaced, `region` a slot region of it.
+    // No bound of a slot region does: the one hand-over reads each end as both declarations resolve it (HandOmittedBounds).
+    private bool NamesReplaced(BoundOrigin region, BoundOrigin bound)
+    {
+        for (var i = 0; SlotRegion(region) && i < (bound.Kind == OriginKind.Intersection ? bound.Operands.Count : 1); i++)
+        {
+            var atom = bound.Kind == OriginKind.Intersection ? bound.Operands[i] : bound;
+            if ((this.initializerOrigins.TryGetValue(region.Binder!, out var inferred) && inferred.Substitution(atom) is not null) ||
+                this.originDeclarations.GetValueOrDefault(region.Binder!)?.Substitution(atom) is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // RecordRegionBound's target side: `source` as a bound of `target` (LocalRegion.Parents), and of its solution (J2).
     private void RecordBound(BoundOrigin source, BoundOrigin target, Koto evidence, BorrowPattern condition, ExecutableBody body, bool own)
         => this.RecordBound(new(source, evidence, condition) { Own = own }, target, body);
@@ -5523,6 +5540,7 @@ public sealed partial class Binding
     {
         // O-799 (P): a `Pending` region takes no bound past its declaration's; the other end's entry is recorded at once, and the
         // relation's row records this end once the value is published (RecordAfterClose).
+        Debug.Assert(!this.NamesReplaced(target, bound.Origin), "A bound of a slot region names an Origin its local's declaration replaced (HandOmittedBounds).");
         var region = this.WrittenRegion(target);
         if (region.FixedBy != RegionFixing.Pending && MergeEntry(region, region.Parents, bound))
         {
@@ -5585,6 +5603,7 @@ public sealed partial class Binding
     // walk reaches (ChainsOf). The one write of a region's lower bound (RecordRegionTarget).
     private bool RecordTarget(BoundOrigin source, LocalRegion region, RegionEntry entry)
     {
+        Debug.Assert(!this.NamesReplaced(source, entry.Origin), "A bound of a slot region names an Origin its local's declaration replaced (HandOmittedBounds).");
         var waits = region.FixedBy == RegionFixing.Pending;
         if (!MergeEntry(region, waits ? region.Waited ??= new() : source.Kind == OriginKind.Intersection ? region.MeetTargets ??= new() : region.Targets, entry) || waits)
         {
