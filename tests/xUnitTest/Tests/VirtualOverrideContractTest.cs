@@ -27,6 +27,18 @@ public class VirtualOverrideContractTest(ITestOutputHelper output)
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 15.4.2: a restated Function Type is completed from the original's contract too.
+    [Theory]
+    [InlineData("i32", "f(x)")]
+    [InlineData("ref/i32", "f(x)@follow")]
+    public void RestatedFunctionTypesInheritTheOriginalContract(string result, string body)
+    {
+        var on = $"func on(self: objref/Self, f: (ref/i32) -> {result}, x: ref/i32) -> i32 => {body}";
+        var c = MinimalEmissionTest.Analyze($"open struct A\n    public init() => ()\n    public virtual {on}\nstruct C: A\n    public init() => ()\n    override {on} + 1\n()");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
+    }
+
     [Theory]
     [InlineData(" during other", " during other", DiagnosticCode.OverrideContractMismatch_Kd)]
     [InlineData(" during static", " during static", DiagnosticCode.UnprovenOriginContract_Kd)]

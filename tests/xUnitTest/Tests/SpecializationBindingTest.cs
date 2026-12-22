@@ -127,6 +127,28 @@ public class SpecializationBindingTest
         Assert.Empty(output.ToString());
     }
 
+    // SPEC 15.4.2, 8.13.2: a restated Function Type is completed from the original's contract too, its own per-call Origins and the ones it takes from around it.
+    [Theory]
+    [InlineData("func made<B>(f: () -> B) -> B => f()\nspecialize func made<ref/i32>(f: () -> ref/i32) -> ref/i32 => f()")]
+    [InlineData("func each<B>(f: (ref/i32) -> B, x: ref/i32) -> B => f(x)\nspecialize func each<i32>(f: (ref/i32) -> i32, x: ref/i32) -> i32 => f(x) + 100")]
+    [InlineData("func first<B>(fs: Array<(ref/i32) -> B>, x: ref/i32) -> B => fs[0](x)\nspecialize func first<ref/i32>(fs: Array<(ref/i32) -> ref/i32>, x: ref/i32) -> ref/i32 => fs[0](x)")]
+    public void RestatedFunctionTypesInheritTheOriginalContract(string source)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
+    }
+
+    [Theory]
+    [InlineData("func each<B>(f: (ref/i32) -> B, x: ref/i32) -> B => f(x)\nspecialize func each<ref/i32>(f: (ref/i32 during q) -> ref/i32 during q, x: ref/i32) -> ref/i32 => f(x)")]
+    [InlineData("func pick<B>(f: () -> B, g: () -> B) -> B => f()\nspecialize func pick<ref/i32>(f: () -> ref/i32, g: () -> ref/i32) -> ref/i32\n    let n: i32 = 5\n    return n@ref")]
+    public void RestatedFunctionTypesKeepTheOriginalContract(string source)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
+        Assert.DoesNotContain(c.Binding.Issues, x => x.Code == Kimi.DiagnosticCode.Unsupported_Kd);
+    }
+
     [Theory]
     [InlineData("specialize func pick<2, i32>(values: ref/[3 of i32]) -> i32 => 1")]
     [InlineData("specialize func pick<i32, 3>(values: ref/[3 of i32]) -> i32 => 1")]
@@ -297,7 +319,7 @@ public class SpecializationBindingTest
     [InlineData("C14 n02", "func p<s/T>(x: s/T) -> i32 => 0\nspecialize func p<ref/Box during static>(x: ref/Box) -> i32 => 1", "specialize func p<ref/Box during static>(x: ref/Box) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C14 i1", "specialize func f<Box during source>(x: ref/(Box during source)) -> i32 => 1", "specialize func f<Box during source>(x: ref/(Box during source)) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("C15 i7", "specialize func f<Box>(x: ref/(Box during static)) -> i32 => 1", "specialize func f<Box>(x: ref/(Box during static)) -> i32 => 1", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
-    [InlineData("C16 s27", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<(ref/i32) -> ref/i32 during static>(f: (ref/i32) -> ref/i32 during static) -> i32 => 1", "specialize func apply<(ref/i32) -> ref/i32 during static>(f: (ref/i32) -> ref/i32 during static) -> i32 => 1", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
+    [InlineData("C16 s27", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<(ref/i32) -> ref/i32 during static>(f: (ref/i32) -> ref/i32 during static) -> i32 => 1", "specialize func apply<(ref/i32) -> ref/i32 during static>(f: (ref/i32) -> ref/i32 during static) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)] // the header narrows T, as X19's; f's Type is the original's (SPEC 15.4.2)
     [InlineData("C18 n08", "func c<T>(x: ref/T) -> i32\n    T is Copy\n    return 0\nspecialize func c<W>(x: ref/W) -> i32 => 1", "specialize func c<W>(x: ref/W) -> i32 => 1", Kimi.DiagnosticCode.UnsatisfiedConstraint_Kd)]
     [InlineData("q1i C-331", "contract Marker\nfunc tr<T>(x: ref/T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<i32>(x: ref/i32) -> i32 => 1", "specialize func tr<i32>(x: ref/i32) -> i32 => 1", Kimi.DiagnosticCode.UnsatisfiedConstraint_Kd)]
     [InlineData("a2s C-331", "func g<T>(x: T) -> ref/i32 => g(x@move)\nspecialize func g<Box during static>(x: Box) -> ref/i32 => x.value", "specialize func g<Box during static>(x: Box) -> ref/i32 => x.value", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]

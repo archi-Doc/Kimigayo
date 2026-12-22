@@ -73,6 +73,12 @@ public sealed partial class Binding
             case FixedArrayTypeKoto array when type.Kind == BoundTypeKind.FixedArray:
                 this.InheritOriginContract(array.ElementType, type.Components[0]);
                 break;
+            case FunctionTypeKoto function when type.Kind == BoundTypeKind.Function:
+                // SPEC 15.4.2, 8.13.2 (PLAN G863 (c)): a restated nested signature is the original's, its per-call Origins and their binder with
+                // it (BindFunctionType); one without parentheses has one input.
+                this.InheritOriginContract(function.Parameters, function.Parameters is TupleTypeKoto || type.Components[0].Components.Count != 1 ? type.Components[0] : type.Components[0].Components[0]);
+                this.InheritOriginContract(function.ReturnType, type.Components[1]);
+                break;
         }
     }
 
