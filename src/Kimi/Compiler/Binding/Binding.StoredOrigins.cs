@@ -18,8 +18,8 @@ namespace Kimi.Compiler;
 // its own contract to BorrowPattern.All), whether it was reached through a held Function Type (Held) and whether it is stored in the walked
 // Type itself rather than in a part (Direct).
 // Consumers: an input's premises (InputPremises, which reads the Type slots too), every other premise's edges (AddStoredPremises), the
-// judged layer rows (RetainInnerOutlives) and the owned image's meet (StoredMeetAt), which relate Origins alone and skip a Type slot; next, an
-// associated formation outside a body (AssociatedOriginsOutlive), O-757 C1's fold c2. A use's walk (WellFormedPremises.EnterStored) is
+// judged layer rows (RetainInnerOutlives), the owned image's meet (StoredMeetAt) and an associated formation outside a body
+// (AssociatedOriginsOutlive), which relate Origins alone and skip a Type slot. A use's walk (WellFormedPremises.EnterStored) is
 // another walk, over a callee's pattern part, the Type at the use and the argument part together: it shares StoredSignature, not this one
 // (M ruling 44).
 // Invariants: lazy: an item is formed when MoveNext reaches it, so a consumer's work between items is done before the next one. One
