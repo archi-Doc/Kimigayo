@@ -633,17 +633,12 @@ public sealed partial class Binding
 
     // SPEC 9.7.2, 15.3.1 (PLAN G425): a declaration's Type at an occurrence of its Type, every Type and declared Origin slot mapped to the
     // occurrence's arguments in one pass (SubstituteType); a clause's form (StoredConstraint) uses the same images.
-    private BoundType? StoredType(BoundType field, BoundType owner)
+    // At a Contract's occurrence, a bound reference, `self` is the conforming Type, its declaration's Self in the same pass.
+    private BoundType? StoredType(BoundType field, BoundType owner, BoundType? self = null)
     {
         Span<BoundOrigin> single = [BoundOrigin.Static];
-        return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, default, OccurrenceOrigins(owner, single));
-    }
-
-    // StoredType continuing the substitution query `query` (SubstituteContractReference's, in ContractType's frames).
-    private BoundType? StoredType(BoundType field, BoundType owner, uint query)
-    {
-        Span<BoundOrigin> single = [BoundOrigin.Static];
-        return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, OccurrenceOrigins(owner, single), query);
+        var binder = owner.Symbol!.Declaration;
+        return this.Substitute(field, new CallSubstitution(binder, (BoundType[])owner.Components, default, OccurrenceOrigins(owner, single)) { SlotOwner = binder, Self = self });
     }
 
     // Substitutes a stored Origin's declared slots and the binder's per-call atoms (PerCallImages): each atom becomes its SlotImage, a meet

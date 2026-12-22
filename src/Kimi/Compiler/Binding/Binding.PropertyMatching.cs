@@ -97,9 +97,10 @@ public sealed partial class Binding
 
         // R7-C2e2 e2-5b (design R3.3.6): the requirement's parts as written, formed in the comparison, as the implementation's are.
         var demanded = new FnSig(requirement);
-        receiver = this.RequirementPart(receiver, scope, self);
-        result = this.RequirementPart(this.WrittenSignaturePart(demanded, demanded.InputCount)!, scope, self);
-        var input = this.WrittenSignaturePart(demanded, 1) is { } requiredInput ? this.RequirementPart(requiredInput, scope, self) : null;
+        var (writtenReceiver, writtenResult, writtenInput) = (receiver, this.WrittenSignaturePart(demanded, demanded.InputCount)!, this.WrittenSignaturePart(demanded, 1));
+        receiver = this.RequirementPart(receiver, conformance, scope, self);
+        result = this.RequirementPart(writtenResult, conformance, scope, self);
+        var input = writtenInput is null ? null : this.RequirementPart(writtenInput, conformance, scope, self);
         var kind = PropertyWitnessKind.AccessorCall;
         BoundOrigin[] inputOrigins = [];
         BoundOrigin[] originBindings = [];
@@ -126,6 +127,7 @@ public sealed partial class Binding
 
             var getter = requirement.Kind == PropertyAccessorKind.Get;
             var held = this.heldPairs; // The held sink's mark (RestsOnHeld): a bridge fit that read a held pair is Unknown.
+
             if (receiver.Kind != BoundTypeKind.Semantics || receiver.Semantics != (getter ? SemanticsKind.Ref : SemanticsKind.Uniq) || !ReferenceEquals(receiver.Components[0], self))
             {
                 return ConstraintProof.Refuted;
@@ -142,13 +144,13 @@ public sealed partial class Binding
                 // needs one (WritesHolder, the unsafe-context write rule's judgment) refutes it.
                 proof = input is not null && implementation.Property.Declaration.DeclarationKind == PropertyDeclarationKind.Var &&
                     !this.WritesHolder(stored, null) && this.SignatureRelation(input, field, requirement.Binder, implementation.Binder, scope, conformance.Use) != ConstraintProof.Refuted &&
-                    this.IsSubtypeAt(input, field, requirement.Binder, Bridge()) && ReferenceEquals(result, BoundType.Unit) ?
+                    this.IsSubtypeAt(input, field, conformance.Use, Bridge()) && ReferenceEquals(result, BoundType.Unit) ?
                     this.RestsOnHeld(held, ConstraintProof.Proven) : ConstraintProof.Refuted;
             }
             else if (this.SignatureRelation(field, result, implementation.Binder, requirement.Binder, scope, conformance.Use) != ConstraintProof.Refuted)
             {
                 kind = PropertyWitnessKind.StorageCopy;
-                proof = this.IsSubtypeAt(field, result, requirement.Binder, Bridge())
+                proof = this.IsSubtypeAt(field, result, conformance.Use, Bridge())
                     ? CombineProof(this.RestsOnHeld(held, ConstraintProof.Proven), this.ProveCopy(field, scope, conformance.Use), true)
                     : ConstraintProof.Refuted;
             }
@@ -157,7 +159,7 @@ public sealed partial class Binding
                 // SPEC 11.9.1, 10.7, 3.8 (R7-C2e2 e2-5b, design R3.3): a borrowed Field fits a `ref` result whose target it is a subtype of,
                 // the judge's relation (the two may differ in Origin bindings); a fit that read a held pair supplies no evidence (RestsOnHeld).
                 kind = PropertyWitnessKind.StorageBorrow;
-                proof = this.IsSubtypeAt(field, result.Components[0], requirement.Binder, Bridge()) ? this.RestsOnHeld(held, ConstraintProof.Proven) : ConstraintProof.Refuted;
+                proof = this.IsSubtypeAt(field, result.Components[0], conformance.Use, Bridge()) ? this.RestsOnHeld(held, ConstraintProof.Proven) : ConstraintProof.Refuted;
             }
             else
             {
@@ -184,9 +186,12 @@ public sealed partial class Binding
 
         return proof;
 
-        // SPEC 11.9.1, 8.8.2: a bridge is compared as a function requirement is, in the conformance scope: the Field's Type against
+        // SPEC 11.9.1, 8.8.2: a bridge is compared as a function requirement is, at the conformance and in its scope: the Field's Type against
         // the required input or result under that scope's premises and admitted sets (PLAN G801). The Field's Type is well formed
         // wherever its Type is, so a bridge adds no input premise of its own.
-        CallableInstance Bridge() => this.RequirementComparison(input is null ? [receiver] : [receiver, input], result, requirement.Binder, new(conformance, scope));
+        CallableInstance Bridge() => this.RequirementComparison(
+            input is null ? [receiver] : [receiver, input],
+            result,
+            this.Compared(requirement.Binder, writtenInput is null ? [writtenReceiver] : [writtenReceiver, writtenInput], writtenResult, conformance, self, scope));
     }
 }

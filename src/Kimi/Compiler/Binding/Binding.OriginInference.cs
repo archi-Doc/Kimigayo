@@ -768,7 +768,7 @@ public sealed partial class Binding
         foreach (var relation in declaration.FormationEvidence)
         {
             var (longer, shorter) = (Project(relation.Longer), Project(relation.Shorter));
-            if (!BoundsNone(longer, shorter) && this.BoundingCase(relation, pairs, inference.Use) is { } condition)
+            if (!BoundsNone(longer, shorter) && this.BoundingCase(relation, pairs, inference.Use, inference.Comparison) is { } condition)
             {
                 inference.Source = (0, relation.Syntax, relation.Equality);
                 this.BoundOrigins(inference, (longer, false, shorter, false), result: false, condition);

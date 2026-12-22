@@ -157,7 +157,7 @@ public sealed partial class Binding
                 frames.AsSpan(0, this.depth).CopyTo(this.frames);
             }
 
-            this.frames[this.depth++] = new(type) { Clauses = this.binding.GivenClauses(type, this.at.Use) };
+            this.frames[this.depth++] = new(type) { Clauses = this.binding.GivenClauses(type, this.at.Use, this.comparison) };
         }
 
         // One step of a part: its Type's next clause, then the stored walk of the layer it forms, then its parts (a pair layer's target,
@@ -165,7 +165,7 @@ public sealed partial class Binding
         private bool NextPart(ref InputFrame frame)
         {
             var type = frame.Type;
-            while (this.binding.NextClause(type, ref frame.Clauses, this.at.Use, out var clause))
+            while (this.binding.NextClause(type, ref frame.Clauses, this.at.Use, this.comparison, out var clause))
             {
                 if (!this.binding.AwaitsPublication(frame.Clauses))
                 {

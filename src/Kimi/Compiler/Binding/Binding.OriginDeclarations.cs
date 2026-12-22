@@ -896,7 +896,7 @@ public sealed partial class Binding
         }
 
         var cursor = CountsOutside(type, at) && type.OriginArguments.Count != 0 ? ClausesOf(type) : default;
-        while (this.NextClause(type, ref cursor, use, out var domain))
+        while (this.NextClause(type, ref cursor, use, default, out var domain))
         {
             this.domains.Add(domain);
         }
@@ -977,7 +977,7 @@ public sealed partial class Binding
             {
                 read = pending.Use;
                 var cursor = ClausesOf(type);
-                while (this.NextClause(type, ref cursor, pending.Use, out var clause))
+                while (this.NextClause(type, ref cursor, pending.Use, default, out var clause))
                 {
                     if (clause.Condition.IsNone)
                     {

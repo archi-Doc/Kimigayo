@@ -88,7 +88,7 @@ public sealed partial class Binding
     // Contract's Self the conforming Type), normalized in the binder's Constraint scope, its closures closed in the substitution; null
     // where one of these steps does not complete. Its storage is not prepared.
     internal BoundType? StorageInstance(BoundType type, Subst subst)
-        => this.DeclaredImage(type, this.SubstitutionOf(subst), this.ConstraintScope(subst.Binder), subst.Self) is { } image ? this.CloseNestedTypes(image, subst) : null;
+        => this.DeclaredImage(type, this.SubstitutionOf(subst), this.ModuleScope(subst.Binder), subst.Self) is { } image ? this.CloseNestedTypes(image, subst) : null;
 
     // SPEC 6.3.4, 15.1.5, 16.3.1: what the receiver `self` of a constructor or destructor grants, the one decision the Place checks read
     // (DECISIONS BU-15); null for a node or symbol naming no such receiver. Every special receiver writes its own initialized Fields
@@ -687,8 +687,8 @@ public sealed partial class Binding
             // A conformance's condition bounds the slots as a well-formedness does and fixes none; one on a Type parameter's Origins bounds none
             // (SPEC 15.6.4 step 3, O-831 (B); PLAN G2242).
             var occurrence = OccurrenceOf(type, [BoundOrigin.Static]);
-            var cursor = this.GivenClauses(self, call);
-            while (this.NextClause(self, ref cursor, call, out var clause))
+            var cursor = this.GivenClauses(self, call, default);
+            while (this.NextClause(self, ref cursor, call, default, out var clause))
             {
                 if (clause.Rule == OriginPremiseRule.Evidence)
                 {
@@ -705,10 +705,10 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var (longer, shorter) = (this.OwnedMeet(clause.Longer, occurrence, call), this.OwnedMeet(clause.Shorter, occurrence, call));
+                var (longer, shorter) = (this.OwnedMeet(clause.Longer, occurrence, call, default), this.OwnedMeet(clause.Shorter, occurrence, call, default));
                 AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
                 var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.OwnedImage(clause.Longer, occurrence, call, ref slots)) is { } image)
+                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.OwnedImage(clause.Longer, occurrence, call, default, ref slots)) is { } image)
                 {
                     this.ownerBounds.Add((image, false, shorter, default));
                 }

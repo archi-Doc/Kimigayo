@@ -15,13 +15,14 @@ public sealed partial class Binding
     // instantiated reference names a conformance of Self's Type.
     internal BindingSymbol? InstanceContract(BindingSymbol? recorded, BoundType self, BoundType? reference, QuerySite site)
     {
-        if (recorded is null || (!IsBoundContractReference(recorded) && !ReferenceEquals(reference?.Symbol, recorded)))
+        if (recorded is null || !HasArguments(recorded))
         {
             return recorded;
         }
 
-        // A conformance of a generic Type names its reference in the Type's own parameters (`Self is Indexable<K>`): as written.
-        return reference is null || self.Symbol is not { } owner ? null : this.SelectConformance(self, recorded, reference, this.ConstraintScope(owner.Declaration), site, out _)?.Contract;
+        // A conformance of a generic Type states its reference in the Type's own parameters (`Self is Indexable<K>`): read at Self.
+        return reference is not null && self.Symbol is { } owner &&
+            this.SelectConformance(self, reference, this.ConstraintScope(owner.Declaration), site, out _) is { } identity ? this.ReferenceAt(identity.Contract, self, self) : null;
     }
 
     // SPEC 21.3.1: a witness's Origin in its requirement call's terms, the call's Origins and inputs over the requirement's binder; an

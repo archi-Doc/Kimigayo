@@ -1310,6 +1310,11 @@ internal sealed class BindingScope(Koto owner)
     // (AddParameters), so a scope that declares none allocates no table.
     internal ScopeParameters? Parameters { get; private set; }
 
+    // SPEC 8.8.2: the declared scope of the function requirement whose premises this scope holds (Binding.WitnessScope), whose own formal
+    // parameters no conformance binds, so they are in scope here: a comparison made here reads and numbers its pair binders
+    // (Binding.AdmittedScope, PairBinders); null for any other scope.
+    internal BindingScope? Requirement { get; set; }
+
     // The scope's Value-namespace members: never a formal parameter (Parameters).
     internal Dictionary<string, BindingSymbol> Values { get; } = new(StringComparer.Ordinal);
 

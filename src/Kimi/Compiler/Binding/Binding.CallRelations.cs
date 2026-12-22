@@ -226,7 +226,7 @@ public sealed partial class Binding
                 // SPEC 15.6.1: a substituted clause is located at the first input whose parameter names its longer Origin.
                 var relation = declaration.Relations[i];
                 var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
-                foreach (var row in new RelationImages(this, substitution, declaration.Relations.Slice(i, 1), call))
+                foreach (var row in new RelationImages(this, substitution, declaration.Relations.Slice(i, 1), call, default))
                 {
                     this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax, Condition: row.Condition));
                 }

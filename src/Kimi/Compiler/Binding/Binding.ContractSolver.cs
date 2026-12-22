@@ -48,12 +48,9 @@
 //   (PremiseRefines, FirstRows) entered from a walk is InternalInvariant.
 //   Enumerate's request tables (memo, pools) live for one outermost request and are keyed by the view value (the scope and its
 //   serial, taken once per request), so a scope re-parented within a request is another view; a preparation that moves its own
-//   view is InternalInvariant. The walk reads the requirement Contract (ContractSupply's rewrites substitute
-//   activeRequirementContract), which is constant over a request (its writers bind calls, reached from no normalization and no
-//   walk): the request tables need no call context in their keys, and the view's index and the kept rows, which outlive a request,
-//   key it (Closure(view) and Kept rows, below). The caller of Reading holds its view's serial: a loop that writes the chain only
-//   through Reading (Supply's, IndexNormalized's) passes its last observation and a formation takes it again; a loop with other
-//   writes (SymbolicCapability's judgments) takes one per fact. A write added to such a loop outside Reading breaks this.
+//   view is InternalInvariant. The caller of Reading holds its view's serial: a loop that writes the chain only through Reading
+//   (Supply's, IndexNormalized's) passes its last observation and a formation takes it again; a loop with other writes
+//   (SymbolicCapability's judgments) takes one per fact. A write added to such a loop outside Reading breaks this.
 //   Rows depend on neither the order of facts or clauses nor on which check asked first (SPEC 8.3.3). Neither does a row's Source
 //   (R7-C2c2 c2-3b): it is the first available derivation's, else the first one's, in this order: the walk's steps (the
 //   Contract's own Self, the facts, the prefixes' supply, then the link's own rows' supply, row by row); the facts innermost scope first and, in one
@@ -111,7 +108,7 @@
 // The view and its closure (DECISIONS R7-C2e1). ViewOf names the state of a scope's chain: the serial changes when an environment's
 // Version, a scope's LinkVersion or the parent's serial does (each counted at its writer). Reading is the one caller of the request
 // boundary's normalization of a fact (NormalizeProofConstraint): in the capability phase, with normalizingAssociated empty, it keeps
-// the reading per (view scope, fact, requirement Contract) under the serial taken before the formation (the caller's, above), for
+// the reading per (view scope, fact) under the serial taken before the formation (the caller's, above), for
 // one publication of the source states (forgotten at the next one's start, ForgetKeptTables; emptied by ResetCapabilities), when its
 // derivation is Complete. Any other request forms its readings itself.
 // - Completion (C1 §5's, without Resource until f): each function of the normalization gives its answer with one; its zero is
@@ -132,10 +129,10 @@
 //   publication of the source states (SourceStates resets them at each), so every table kept here lives one publication.
 // - Within a member an unthreaded call counts as Complete, so a member calls only these besides the members above, each pure or
 //   final in the capability phase; each change to a member is reviewed against this list: the view's reads (HasTypeIdentity,
-//   EnclosingContractSelf, ContractEnvironment, a chain environment's sets), FactStates, NegateConstraint, InternConstraint, interning and Type rewriting
+//   EnclosingContractSelf, a chain environment's sets), FactStates, NegateConstraint, InternConstraint, interning and Type rewriting
 //   (TyCtxt.Rebuild, Intern, HeldContext, HeldType, InterpolationBound, WithContext, RentTypes, StoredType and SubstituteType where
 //   they return a Type), the static gates (KimiLibraryCatalog.IsArithmeticContract, WitnessGroup), SubstituteStoredOrigins (declared
-//   Origins), SelectConformance for a query by declaration (final after the InheritedConformances query, Binding.cs's
+//   Origins), ConformancesTo and OnlyConformanceTo (final after the InheritedConformances query, Binding.cs's
 //   RegisterInheritedConformances), and the PrepareTypeStorage memo (per storageVersion); R7-C2c2 c2-4's MemberOf (ContractTypeCore meets its Completion, the
 //   table's), SelectedBindings (declarations, the table and the held agreements, O-639 (e) A1c, and the built-in head rows, static,
 //   O-639 (e) A3; an unfinished or refused instance, a held agreement or a row's unread witness is its `pending`, the row's through
@@ -149,8 +146,8 @@
 //   through a declaration failure, the failure's own record (Inputs outside the key, below). No Provisional table is known to grow
 //   after the read within a publication.
 //
-// Closure(view) (DECISIONS R7-C2e2-1, R7-C2e2-2): a view's index of its facts by kind and subject is one table, an entry per (view
-// scope, requirement Contract) formed at the view's serial and rebuilt in place when the serial moves, its buckets by (chain scope,
+// Closure(view) (DECISIONS R7-C2e2-1, R7-C2e2-2): a view's index of its facts by kind and subject is one table, an entry per view
+// scope, formed at the view's serial and rebuilt in place when the serial moves, its buckets by (chain scope,
 // kind, SubjectKey).
 // - Rows: a kind has a row when a reader reads it by subject: each row kind (RowKinds: Contract, R7-C2c2 c2-3b's leaf kind
 //   Callable and c2-5b2's Not, every negated atom; Enumerate's walk), TypeIdentity
@@ -186,7 +183,7 @@
 //   Origin "no" while a declaration it read is not complete or the premise environment cannot be rented).
 //
 // Kept rows (DECISIONS R7-C2a1, the owner's O-206 (a)), a column of the view's Kept entry in Closure(view) (R7-C2e2 e2-3a).
-// - What and key: the rows of each link an outermost request walked, in the entry of its (view scope, requirement Contract) at the
+// - What and key: the rows of each link an outermost request walked, in the entry of its view scope at the
 //   entry's serial, per link, with whether that walk recorded an identity row or deferred a mate (c2-2, PLAN G881b: such rows answer
 //   only a refinement among them) and the first proof limit the walk wrote (W6, Not replayed below; a walk that wrote one keeps
 //   its request's subject and key links alone); and, in a table of their own, a Contract's head depth. Rows are kept only in a
@@ -257,7 +254,7 @@ public sealed partial class Binding
 
     // The closure's kept readings (Reading), emptied at each publication's start in the capability phase (ForgetKeptTables) and each
     // pass (ResetCapabilities), capacity kept.
-    private readonly Dictionary<(BindingScope View, BoundConstraint Fact, BindingSymbol? Requirement), (int Serial, BoundConstraint Reading)> readings = new();
+    private readonly Dictionary<(BindingScope View, BoundConstraint Fact), (int Serial, BoundConstraint Reading)> readings = new();
 
     private BoundConstraint[] contractFactScratch = [];
     private int readingFormations;
@@ -432,7 +429,7 @@ public sealed partial class Binding
         }
 
         var before = serial ??= SerialOf(scope);
-        var key = (scope, fact, this.activeRequirementContract);
+        var key = (scope, fact);
         if (this.readings.TryGetValue(key, out var kept) && kept.Serial == before)
         {
             return kept.Reading;
@@ -1074,17 +1071,16 @@ public sealed partial class Binding
     private bool SameClass(BoundType a, BoundType b)
         => this.enumerateClasses is { } classes && ReferenceEquals(this.ClassKey(a, classes), this.ClassKey(b, classes));
 
-    // e2-7 (G1406-30; SPEC 8.3.2): the walk's supply instance, what `root is shape` supplies in `scope` under the active requirement
-    // Contract, as a range of enumerateSupplied: ContractSupply's items in its order, each clause instance as its conjuncts
-    // (AddConjuncts, split once), a declaration item one entry with no conjunct. It is a function of (shape, root, scope, requirement)
-    // alone (ContractTypeCore, normalize off, reads the scope chain's ConformancePath, the Self and the requirement), so a Complete one
-    // is kept for HeadDepth's lifetime (enumerateSupplies, ForgetHeads). A Provisional one (W4: StoredType's null at a height refusal,
-    // the batched route) is formed again where it is read, so a refusal records at each open site. Every reader of a supply at a link
-    // reads it here and keeps its own filter (AddSupplyRows, RecordLinkIdentities; a mate's walk through Enumerate), so the rows and
-    // their order are ContractSupply's. An unkept range is its reader's to drop (DropSupply).
+    // e2-7 (G1406-30; SPEC 8.3.2): the walk's supply instance, what `root is shape` supplies in `scope`, as a range of enumerateSupplied:
+    // ContractSupply's items in its order, each clause instance as its conjuncts (AddConjuncts, split once), a declaration item one entry
+    // with no conjunct. It is a function of (shape, root, scope) alone (ContractTypeCore, normalize off, reads the Self), so a Complete one
+    // is kept for HeadDepth's lifetime (enumerateSupplies, ForgetHeads). A Provisional one (W4: StoredType's null at a height refusal, the
+    // batched route) is formed again where it is read, so a refusal records at each open site. Every reader of a supply at a link reads it
+    // here and keeps its own filter (AddSupplyRows, RecordLinkIdentities; a mate's walk through Enumerate), so the rows and their order are
+    // ContractSupply's. An unkept range is its reader's to drop (DropSupply).
     private (int Start, int Count, bool Kept) SupplyOf(BoundContract shape, BoundType root, BindingScope scope)
     {
-        var key = (shape, root, scope, this.activeRequirementContract);
+        var key = (shape, root, scope);
         if (this.enumerateSupplies.TryGetValue(key, out var kept))
         {
             return (kept.Start, kept.Count, true);

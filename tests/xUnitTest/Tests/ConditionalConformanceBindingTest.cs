@@ -1060,6 +1060,16 @@ public class ConditionalConformanceBindingTest
     public void AContractClauseNamingSelfIsReadUnderTheConditionsIdentity(string condition, string associated, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract K\n    associate E\n    E is Option<Self>\n    func get(self: ref/Self) -> i32\nstruct S<T>\n    Self is K when " + condition + "\n        associate K.E is " + associated + "\n    public func get(self: ref/Self) -> i32 => 1\n"));
 
+    // SPEC 8.8.1, 8.8.2, 9.7.1 (PLAN G2607): a block's scope names no Contract reference, so under `Self is G<B>.K when ...` the T of its
+    // headers, its bodies and its premise is G's own: the member that takes K's T takes a B, another returns G's T, and B's Copy copies no T.
+    [Theory]
+    [InlineData("T is Copy", "B", "T", "clean")]
+    [InlineData("T is Copy", "T", "T", "1*MissingContractImplementation_Kd")]
+    [InlineData("T is Copy", "B", "B", "1*TypeMismatch_Kd")]
+    [InlineData("T is J", "B", "T", "1*TransferRequired_Kd")]
+    public void AConditionalBlockReadsItsOwnTypesUnderABoundReference(string condition, string input, string output, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract J\nstruct B\n    Self is Copy\nstruct G<T>\n    Self is G<B>.K when " + condition + "\n        public func r(self: ref/Self, x: " + input + ") -> i32 => 1\n        public func h(self: ref/Self) -> " + output + " => self.y\n    public let y: T\n    public init(y: T) => self.y = y@move\n    public contract K\n        func r(self: ref/Self, x: T) -> i32\n"));
+
     [Theory]
     [InlineData("C")]
     [InlineData("Copy")]

@@ -355,13 +355,12 @@ public class NormalizedConstraintProofBindingTest
                 "contract K\n    associate X is Q\nfunc g<Z>()\n    Z is Marker\n    ()\nfunc f<T>(x: ref/T.(K).X)\n    T is K\n    T.(K).X.(Q).Y is Marker\n" +
                 "    g<T.(K).X.(Q).Y>()\n    " + uses));
 
-    // DECISIONS R7-C2e1 (F5):a requirement's signature is formed in its declaration's view under the call's reference (SPEC 8.6.4), so
-    // P's clause reads `A.(Src).Item is not Marker` under P<A> and `B.(Src).Item is not Marker` under P<B>, and each call's candidate is
-    // refuted under its own reference (SPEC 8.3.2): a reading is one per requirement Contract. Both orders.
+    // SPEC 8.6.4 (PLAN G2602): a requirement's signature is formed in its declaration's view, whatever Contract reference a call tries it
+    // under, so P's own clause refutes `read`'s `Box<E.(Src).Item>` once and each call's candidate with it. Both orders.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AReadingIsOnePerRequirementReference(bool reversed)
+    public void ARequirementsSignatureIsItsDeclarationsUnderEveryReference(bool reversed)
     {
         const string Declarations = "contract Marker\ncontract Src\n    associate Item\nstruct Box<T>\n    T is Marker\n    public init() => ()\n" +
             "contract P<E>\n    E is Src\n    E.(Src).Item is not Marker\n    func read(self: ref/Self) -> Box<E.(Src).Item>\n";

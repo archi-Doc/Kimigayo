@@ -212,9 +212,9 @@ public sealed partial class Binding
             return ConstraintProof.Error;
         }
 
-        // SPEC 8.6.1, 8.9: the one conformance the Contract selects (a Contract named without Type arguments, a requirement's owner, by
-        // its declaration); an ambiguous selection (several by declaration, or two colliding direct conformances) stays undecided here.
-        var identity = this.SelectConformance(type, contract, scope, site, out var candidates);
+        // SPEC 8.6.1, 8.9, 9.7.1: the one conformance the Contract's reference selects, the own reference of the Contract that a member of its
+        // outer Type names included; an ambiguous selection (two colliding direct conformances) stays undecided here.
+        var identity = this.SelectConformance(type, contract.Type!, scope, site, out var candidates);
         if (identity is null)
         {
             return candidates == 0 && this.capabilityMode == BindingMode.Final && !this.PathNotRuledOut(type, symbol, contract, scope, site) ? ConstraintProof.Refuted : ConstraintProof.Unknown;
@@ -446,7 +446,7 @@ public sealed partial class Binding
     // ResolveConformance does (openObligations); a request reaching it open reads no evidence and rules out nothing.
     private bool PathNotRuledOut(BoundType type, BindingSymbol symbol, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
-        if (contract.Type is not { } required || ReferenceEquals(required.Symbol, contract) || this.ConformancesOf(symbol) is not { } bindings)
+        if (!HasArguments(contract) || contract.Type is not { } required || this.ConformancesOf(symbol) is not { } bindings)
         {
             return false;
         }

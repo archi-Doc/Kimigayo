@@ -500,7 +500,7 @@ public sealed partial class Binding
 
             HirTables.WriteSymbol(syntax, symbol);
 
-            return this.NormalizedProjection(this.ProjectionIdentity(self, symbol, search.Reference, null), scope, applyingOrigins);
+            return this.NormalizedProjection(this.ProjectionIdentity(self, symbol, search.Reference!), scope, applyingOrigins);
         }
 
         if (symbol.Kind == BindingSymbolKind.SemanticsTarget && !IsDirectObjectTarget(syntax))

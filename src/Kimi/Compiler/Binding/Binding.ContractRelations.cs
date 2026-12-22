@@ -8,8 +8,9 @@ namespace Kimi.Compiler;
 // ContractRelations (SPEC 15.3.3, 15.3.7, 15.6.1, 15.6.4 step 3, 8.6.1; the owner's O-802 (A), O-803 (A), O-805 (A), O-820 (B')).
 // Responsibility: the Origin relations each contract states: what its definition may assume and what each use must prove. A comparison
 // of two contracts assumes the required one and owes every row of the implementation.
-// Inputs: the required signature, opened (OpenedSignature), and those of the comparisons around it (CallableInstance); the
-// implementation's parts as the comparison's solution instantiated them; the place whose premises are visible.
+// Inputs: the required signature, opened (OpenedSignature), those of the comparisons around it and, for a conformance, the requirement at its
+// bound reference (CallableInstance, ComparedRequirement); the implementation's parts as the comparison's solution instantiated them; the
+// place whose premises are visible, a conformance's own.
 // Outputs: premise edges (Assume, AssumeOwed); the comparison's solve (Bound, Solved); whether an Origin of a compared part fits
 // (ComparedFit, the leaf of every comparison, its members and its rows, at any depth); the first row not proven, as the comparison's
 // failure, or none (Owe, which the walk's Function arm calls once its members fit: default where every row is proven).
@@ -20,13 +21,14 @@ namespace Kimi.Compiler;
 // Must not: choose rows by syntax or by the caller; judge a fit (RelationWalk) or a region (RegionTable); record or explain a failure.
 // Temporary (removal condition): calls, constructions, written Types and associated applications still list their rows in their own
 // members: RR-2 (calls), RR-3 (the premise side), RR-4 (bodies, formations). A required Function Type's result clauses are no premise
-// until RR-2 owes an instantiated result (G2234). A conformance's verification may rest on the conforming Type's well-formedness (its
-// declared clauses) and on the Origin conditions of the associated Types that the Contract declaring the requirement declares or
-// inherits, never a child's (8.6.1, O-820), what either uses as evidence included (OriginPremiseRule.Evidence); another conformance of the
-// Type gives nothing. They are premises of every row of a conformance and of its solve (CallableInstance.Requirement).
-// A root comparison (ContractFits, CompareCallableContracts) forms the implementation's signature (ComparedContract) and starts
-// the walk at its Function arm, which fits the members and owes the rows (Owe); its verdict is one OwedContract, which only this
-// component's files make (CompareContracts, Unsolved, RestsOnSplit and the named values; ArchitectureRulesTest).
+// until RR-2 owes an instantiated result (G2234). A conformance's comparison rests, in every request and in its solve, on what each use of
+// the conformance owes and on nothing else (8.6.1, 8.6.3; CallableInstance.Requirement): what its requirement writes, which a call through
+// the Contract proves; the well-formedness of the bindings that the Contract declaring the requirement declares or inherits, never a
+// child's (O-820), and of its bound reference's arguments, with what these use as evidence, which each use of it as evidence proves
+// (AddConformingPremises), never another conformance's; and its place, the conforming declaration's clauses and formation. A root
+// comparison (ContractFits, CompareCallableContracts) forms the implementation's signature (ComparedContract) and starts the walk at its
+// Function arm, which fits the members and owes the rows (Owe); its verdict is one OwedContract, which only this component's files make
+// (CompareContracts, Unsolved, RestsOnSplit and the named values; ArchitectureRulesTest).
 public sealed partial class Binding
 {
     // DECISIONS BU-240 (temporary, PLAN G886; removed with (R)): an Item whose signature formed a Type no binding represents rests on its
@@ -47,22 +49,23 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.3.7, the owner's (a): what a request made in a Callable comparison assumes beside the premises at its place: (1) the own
-    // well-formedness of the comparison's required signature, a required definition's result clauses included (AddRequiredResultClauses),
-    // and (2) of each enclosing comparison's; (3) in a comparison that verifies a conformance (ComparedRequirement.Conformance), what that
-    // conformance's comparisons rest on (AddConformingPremises). No other request sees them.
+    // SPEC 15.3.7, 15.6.1, 8.6.1, the owner's (a): what a request made in a Callable comparison assumes beside the premises at its place: what
+    // a use of the compared contract proves. (1) For a conformance's, what its requirement states and what the conformance publishes, in every
+    // Semantics case: each call through the Contract, and each use of the conformance, owes it (AddRequirementPremises); (2) the own
+    // well-formedness of each other required signature, the comparison's and those around it, which each call of that Function Type owes
+    // (AddRequiredPremises). No other request sees them.
     private void Assume(OriginPremiseEnvironment environment, in CallableInstance comparison)
     {
-        this.AddRequiredPremises(environment, comparison.Expected);
-        this.AddRequiredResultClauses(environment);
-        for (var outer = comparison.Outer; outer is not null; outer = outer.Outer)
+        var requirement = comparison.Requirement;
+        if (requirement.Declared is not null)
         {
-            this.AddRequiredPremises(environment, outer.Required);
+            this.AddRequirementPremises(environment, requirement);
         }
 
-        if (comparison.Requirement.Conformance is { } conforming)
+        this.AddRequiredPremises(environment, comparison.Expected, comparison.ExpectedBinder, requirement);
+        for (var outer = comparison.Outer; outer is not null; outer = outer.Outer)
         {
-            this.AddConformingPremises(environment, conforming);
+            this.AddRequiredPremises(environment, outer.Required, outer.Binder, requirement);
         }
     }
 
@@ -88,71 +91,39 @@ public sealed partial class Binding
         }
     }
 
-    // A required signature's own well-formedness: its inputs' and its result's.
-    private void AddRequiredPremises(OriginPremiseEnvironment environment, BoundType? required)
+    // SPEC 8.4.3, 8.6.1, 8.6.3, 15.3.7, 15.6.1, 8.5.4 (PLAN G2607, G2676): what a conformance's comparison of one requirement assumes. What the
+    // requirement states, read at the conformance's bound reference: its signature's own well-formedness, that of the Types its where clause
+    // names, and its clauses and domains. It is the requirement's whole contract: no frame of its declaration, nor of the Contract's and its
+    // containers', is a premise of the comparison, which is made at the conformance (ExtractOriginPremises). What those containers' clauses
+    // give at the reference, the reference's own well-formedness proved. And what the conformance itself rests on and publishes
+    // (AddConformingPremises).
+    private void AddRequirementPremises(OriginPremiseEnvironment environment, in ComparedRequirement requirement)
     {
-        if (required is not { Components: [var inputs, var result] })
+        var (declared, binder) = (requirement.Declared!, requirement.Binder!);
+        var substitution = RequirementAt(requirement.Reference!, requirement.Self!);
+        for (var i = 0; i < declared.Components[0].Components.Count; i++)
         {
-            return;
+            this.AddDeclaredPart(environment, declared.Components[0].Components[i], substitution, requirement.Scope!, OriginPremiseRule.Input);
         }
 
-        for (var i = 0; i < inputs.Components.Count; i++)
+        this.AddDeclaredPart(environment, declared.Components[1], substitution, requirement.Scope!, OriginPremiseRule.Result);
+        if (this.scopes.GetValueOrDefault(binder)?.Constraints is { } clauses)
         {
-            this.AddTypePremises(environment, inputs.Components[i], OriginPremiseRule.Input);
+            foreach (var fact in clauses.DirectFacts)
+            {
+                if (WhereType(fact) is { } named)
+                {
+                    this.AddDeclaredPart(environment, named, substitution, requirement.Scope!, OriginPremiseRule.Input);
+                }
+            }
         }
 
-        this.AddResultPremises(environment, result);
+        this.AddStatedPremises(environment, binder, substitution);
+        this.AddConformingPremises(environment, requirement.Conformance!);
     }
 
-    // SPEC 15.6.1, 15.6.4 step 3, 15.3.7 (PLAN G2138's comparison half): a required definition that assumes its result (AssumesResult:
-    // a requirement function or getter, an 8.13 original) publishes that result's clauses (NextClause: declared clauses and published
-    // Field conditions), which each call through it proves, so the comparison's requests assume them beside its layers. They are read in
-    // the requirement's own terms, the Contract's Type arguments and Origins substituted: a part the requirement writes with its Self or
-    // an associated projection gives none (RequiredClausePart), since a Type's clauses and a binding's conditions are the conformance's
-    // (AddConformingPremises). A Function Type's required signature gives its layers
-    // alone (DECISIONS R4-M162), as does an enclosing comparison's.
-    private void AddRequiredResultClauses(OriginPremiseEnvironment environment)
-    {
-        if (environment.Comparison is not { ExpectedBinder: { } binder, Expected.Components: [_, var result] } || AssumedResult(binder) is not { } declared)
-        {
-            return;
-        }
-
-        var query = this.visitedParts.Begin(this.storageVersion);
-        try
-        {
-            this.RequiredClausePart(environment, declared, result, query);
-        }
-        finally
-        {
-            this.visitedParts.End(query);
-        }
-    }
-
-    // The clauses of `type`, the required result's part that the requirement writes as `declared`: the whole part's (ResultClausePart)
-    // where `declared` names neither its Self nor an associated projection, else its components' in turn; none where the two differ in
-    // shape.
-    private void RequiredClausePart(OriginPremiseEnvironment environment, BoundType declared, BoundType type, uint query)
-    {
-        if ((declared.NamedInputs & ConstraintDependence.ContractSelf) == 0 && !declared.NamesAssociatedProjection)
-        {
-            this.ResultClausePart(environment, type, query);
-            return;
-        }
-
-        if (!type.StoresOrigin || type.Kind == BoundTypeKind.Function || declared.Kind != type.Kind || declared.Components.Count != type.Components.Count)
-        {
-            return;
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            this.RequiredClausePart(environment, declared.Components[i], type.Components[i], query);
-        }
-    }
-
-    // SPEC 8.6.1, 8.6.3, 15.3.3 (the owner's O-820, O-833 (A)): what a conformance's comparisons rest on beside the requirement: its Type's
-    // declared clauses (R1), and the Origin conditions of its own associated-Type bindings, written or inferred, and of its bound reference's
+    // SPEC 8.6.1, 8.6.3, 15.3.3 (the owner's O-820, O-833 (A)): what a conformance's comparisons rest on beside the requirement and the
+    // place, which gives its Type's declared clauses (R1): the Origin conditions of its own associated-Type bindings, written or inferred, and of its bound reference's
     // Type arguments (R4), which each use of it as evidence proves (its column; PLAN G2242, G2256), with what the Type's formation and these
     // bindings use as evidence, as published (Evidence); another conformance of the Type gives none. These are the bindings that the Contract declaring
     // the requirement declares or inherits, never a child's: a path compares only what its own Contract declares (BoundContract.Declares;
@@ -163,7 +134,6 @@ public sealed partial class Binding
     // without one has failed by its own record.
     private void AddConformingPremises(OriginPremiseEnvironment environment, BoundConformancePath conformance)
     {
-        this.AddTypeClausePremises(environment, this.SelfType(conformance.Type), OriginPremiseRule.Declaration);
         foreach (var (identity, type) in conformance.AssociatedStorage)
         {
             // SPEC 8.5.4: not a family's, well formed within its domain alone: at the family's own Origins the domain would prove other rows through
@@ -174,14 +144,62 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; IsBoundContractReference(conformance.Contract) && i < conformance.Contract.Type!.Components.Count; i++)
+        var arguments = this.ReferenceOf(conformance.Contract, conformance.Type).Components;
+        for (var i = 0; i < arguments.Count; i++)
         {
-            this.AddTypePremises(environment, this.ReferenceOf(conformance.Contract, conformance.Type).Components[i], OriginPremiseRule.Associated);
+            this.AddTypePremises(environment, arguments[i], OriginPremiseRule.Associated);
         }
 
         if (this.publishesConditions == true)
         {
             this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(conformance.OriginConditions));
+        }
+    }
+
+    // SPEC 15.6.4 step 3, 15.6.1: the relations that a use owes for the Type a declaration writes as `declared`, under `substitution`: the
+    // enumeration its calls prove (WellFormedPremises), so what is assumed is what is owed, in the same Semantics cases. A layer that the
+    // declaration writes over a slot, a Self or a projection bounds all that these store (WellFormedSubject.Requirement); what they hold
+    // inside is no part of what it writes and gives none (PatternPart): it is a condition of whoever put it there.
+    private void AddDeclaredPart(OriginPremiseEnvironment environment, BoundType declared, in CallSubstitution substitution, BindingScope scope, OriginPremiseRule rule)
+    {
+        if (this.DeclaredImage(declared, substitution, scope) is not { } image)
+        {
+            return;
+        }
+
+        foreach (var premise in new WellFormedPremises(this, declared, substitution, image, null, null, WellFormedSubject.Requirement, null, environment.Use, environment.Comparison))
+        {
+            this.AddPremise(environment, premise.Value, premise.Substituted, premise.Equality, rule, premise.Condition);
+        }
+    }
+
+    // A required signature's own well-formedness, its inputs' and its result's, a Function Type's (its result gives its layers alone,
+    // DECISIONS R4-M162), and for a definition `binder` the Semantics cases that its calls read each input in (AddOwnerCase). At the
+    // requirement's own signature the well-formedness is AddRequirementPremises' alone.
+    private void AddRequiredPremises(OriginPremiseEnvironment environment, BoundType? required, Koto? binder, in ComparedRequirement requirement)
+    {
+        if (required is not { Components: [var inputs, var result] })
+        {
+            return;
+        }
+
+        var stated = binder is not null && ReferenceEquals(binder, requirement.Binder);
+        for (var i = 0; i < inputs.Components.Count; i++)
+        {
+            if (!stated)
+            {
+                this.AddTypePremises(environment, inputs.Components[i], OriginPremiseRule.Input);
+            }
+
+            if (binder is FunctionKoto or PropertyAccessorKoto)
+            {
+                this.AddOwnerCase(environment, inputs.Components[i]);
+            }
+        }
+
+        if (!stated)
+        {
+            this.AddResultPremises(environment, result);
         }
     }
 
@@ -283,14 +301,18 @@ public sealed partial class Binding
 
     // SPEC 15.3.7: a whole-contract comparison owes the implementation's instantiated input `implementation` (its `part`-th) well formed
     // from the premises at `use` wherever its solve replaced an Origin of the required input, whose own well-formedness covers every
-    // position it kept. A failed clause of the input is a failure too (PLAN G1084's input half).
+    // position it kept: that of a Function Type's signature, which the comparison assumes whole. A requirement states no more than it writes
+    // (AddRequirementPremises), so a conformance owes the whole input. A failed clause of the input is a failure too (PLAN G1084's input half).
     private ComparisonFailure OweInput(Koto definition, BoundType implementation, BoundType required, int part, Koto use, in CallableInstance comparison)
-        => ReferenceEquals(implementation, required) || !implementation.StoresOrigin ? default
+    {
+        var kept = comparison.Requirement.Conformance is null ? required : null;
+        return ReferenceEquals(implementation, kept) || !implementation.StoresOrigin ? default
             : this.FirstUnproven(
                 ComparisonFailureKind.WellFormedness,
-                new(this, implementation, default, implementation, null, required, WellFormedSubject.Input, definition, use, comparison),
+                new(this, implementation, default, implementation, null, kept, WellFormedSubject.Input, definition, use, comparison),
                 use,
                 comparison) with { Part = part };
+    }
 
     // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses (`declaration`), the conditions it states of
     // its Types' evidence included (StateEvidence), under its solution, each left to the body's rows (LeavesBodyRows, asked first: DECISIONS
@@ -300,7 +322,7 @@ public sealed partial class Binding
     {
         var limit = default(ComparisonFailure);
         var pairs = implementation.Pairs;
-        foreach (var row in new RelationImages(this, SubstitutionOf(implementation.Definition!, implementation.Declaring, pairs.Types, pairs.Lengths, implementation.Origins, implementation.Inputs!), declaration.Relations, use))
+        foreach (var row in new RelationImages(this, SubstitutionOf(implementation.Definition!, implementation.Declaring, pairs.Types, pairs.Lengths, implementation.Origins, implementation.Inputs!), declaration.Relations, use, comparison))
         {
             if (!Holds(row.Longer, row.Shorter, comparison) || (row.Equality && !Holds(row.Shorter, row.Longer, comparison)))
             {
@@ -361,8 +383,8 @@ public sealed partial class Binding
     // (ComparedFit, whose proof takes a projection's atom by its parts, SPEC 15.2.3; or left to the body's rows), an equality's failed
     // direction, classed as every failed condition of the comparison is (ComparedRegionLimit): the first that is no limit, else the first
     // limit (Decides), none when each holds; it consumes the enumeration.
-    // Every row a comparison owes is read here: a definition's inputs and named result, an anonymous implementation's result
-    // and a nested comparison's parts (an image part's own well-formedness: its stored relations and its Types' clauses).
+    // Every row a comparison owes is read here: a definition's inputs and named result, an anonymous implementation's result and a nested
+    // comparison's parts (an image part's own well-formedness: its stored relations and its Types' clauses).
     private ComparisonFailure FirstUnproven(ComparisonFailureKind kind, WellFormedPremises premises, Koto use, in CallableInstance comparison)
     {
         var limit = default(ComparisonFailure);
@@ -445,8 +467,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.7, 15.6.1 (RR-1 c2 design 1.2, 2.2 step 4): what the implementation `actual`, under its comparison's solution, owes once its
     // members fit (RelationWalk.FunctionFits), in this order: each input's well-formedness, the binder's declared clauses, the result's. A
-    // definition's contract owes each input where its solve replaced an Origin of the required input (OweInput), its declared clauses
-    // (OweClauses), for a conformance the Types its where clause names, and its result premises (OweResult); a Function Type's owes its
+    // definition's contract owes each input, for a Function Type's where its solve replaced an Origin of the required input (OweInput), its
+    // declared clauses (OweClauses), for a conformance the Types its where clause names, and its result premises (OweResult); a Function Type's owes its
     // parts' own well-formedness (OweSignature). The first failure that is no limit, else the first limit (Decides); default where every
     // row is proven.
     private ComparisonFailure Owe(in ComparedContract implementation, BoundType actual, in CallableInstance comparison, Koto use)

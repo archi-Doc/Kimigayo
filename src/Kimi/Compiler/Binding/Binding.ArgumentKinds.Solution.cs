@@ -32,7 +32,6 @@ public sealed partial class Binding
             Mapping = evaluation.MappingOf(candidate),
             Origins = evaluation.OriginsOf(candidate),
             Inputs = evaluation.InputsOf(candidate),
-            RequirementContract = evaluation.RequirementContractOf(candidate),
             Kept = evaluation.Inferences.AsSpan(candidate, 1),
         };
     }
@@ -142,7 +141,6 @@ public sealed partial class Binding
         internal ReadOnlySpan<int> Mapping;
         internal Span<BoundOrigin> Origins;
         internal Span<BoundOrigin> Inputs;
-        internal BindingSymbol? RequirementContract; // A named call's candidate's (CallEvaluation.RequirementContractOf); its trial runs under it.
         internal bool FixedConstruction;
 
         // Whether this run is the candidate's first solve, the one that composes its retained rows (SolveLate; DECISIONS BU-104 R3):
@@ -591,8 +589,8 @@ public sealed partial class Binding
             };
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
 
-            // The trial's alone until R7-C2 (b) (PLAN G375); a requirement candidate's under the Contract reference it is tried under (SPEC 8.6.4).
-            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested, this.RequirementContract), true);
+            // The trial's alone until R7-C2 (b) (PLAN G375).
+            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested), true);
             var fact = binding.ProofCause(proof) is null ? binding.ProofFact(proof) : null; // A limit takes precedence.
             var clause = binding.ProofClause(proof); // G351a: at the trial's verdict.
             proof = binding.EndProof(proof);

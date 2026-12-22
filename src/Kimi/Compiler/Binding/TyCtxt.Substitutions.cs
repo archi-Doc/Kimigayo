@@ -233,11 +233,11 @@ internal sealed partial class TyCtxt
         => this.Intern(call.Target, self, reference, call.Types, call.Lengths, [], []);
 
     // SPEC 8.6.4, 9.7.1 (selfcall F1, SF-14, SF-15): a call of a requirement on a Self that no call plan holds, its declaring Type the
-    // Contract reference its caller has, as a call plan's is (ContractReferenceType), else null; its Origins are the analyses' to relate.
+    // Contract reference its caller has, as a call plan's is, else null; its Origins are the analyses' to relate.
     // The callers decide by what they have: an Item's call passes the Item's reference (Dispatch's Witness(item)); a comparison's
     // Requirement leaf (TyCtxt.Comparison) and the instance collector's witnesses (InstanceCollector.Witnesses, two) pass their
     // Contract's Type, a non-generic Contract's, where only the key moves; a premise's signatures (Retention.Calls' RequirementSignatures)
-    // pass the bound reference BoundContracts publishes, or a declaration's own reference (its SelfType), which the key's instance binds;
+    // pass the reference of the requirement's Contract, a bound one or the declaration's own, which the key's instance binds;
     // a call-less requirement (MirEffects.Solve) and a tuple operator (MirBuilder.Calls.Comparisons), each run by declaration, pass null.
     internal Subst Synthesized(BindingSymbol requirement, BoundType self, BoundType? reference)
         => this.Intern(requirement, self, reference, [], [], [], []);

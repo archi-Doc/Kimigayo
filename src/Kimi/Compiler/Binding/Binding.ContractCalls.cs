@@ -11,10 +11,6 @@ public sealed partial class Binding
     private readonly List<RequirementGroup> requirementPool = new();
     private int requirementCursor; // The pool's next free group in this pass (ResetContracts rewinds it).
 
-    // SPEC 8.4.1, 8.6.4: the bound Contract reference whose requirement is the candidate under evaluation or the selected
-    // callee; its Type arguments substitute the requirement's signature (Key of Indexable<isize>) in ContractType.
-    private BindingSymbol? activeRequirementContract;
-
     // SPEC 8.6.4 (F's ruling N1-7 (1)): a requirement is reached through its subject Type: the requirement group a Constraint gave the
     // use's member lookup, or a pinned call's (CallTarget.Requirements), as the use's group carries it. A Name that selected one without
     // (an opened Contract's direct member at stage 5) names no Type to call it through, as `Empty.empty()` does not: read on the selected

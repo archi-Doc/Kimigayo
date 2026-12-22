@@ -526,28 +526,44 @@ internal enum TypePosition : byte
     Expression,
 }
 
-// SPEC 15.3.7, the owner's (a): the required signatures of the Callable comparisons that enclose one, innermost first. A proof request
-// made in a comparison assumes the well-formedness of its own required signature and of each enclosing one (ExtractOriginPremises);
-// no other request sees them.
-internal sealed class ComparisonPremises(BoundType required, ComparisonPremises? outer)
+// SPEC 15.3.7, the owner's (a): the required signatures of the Callable comparisons that enclose one, innermost first, each with its
+// binder (CallableInstance.ExpectedBinder). A proof request made in a comparison assumes the well-formedness of its own required
+// signature and of each enclosing one (ExtractOriginPremises); no other request sees them.
+internal sealed class ComparisonPremises(BoundType required, Koto? binder, ComparisonPremises? outer)
 {
     internal BoundType Required { get; } = required;
+
+    internal Koto? Binder { get; } = binder;
 
     internal ComparisonPremises? Outer { get; } = outer;
 }
 
-// SPEC 8.6.1, 8.6.3, 8.8.2: the requirement that a conformance's comparison is made for: the conformance that it verifies, whose Type's
-// clauses and own conditions each of its requests assumes too, beside the required signature's well-formedness (AddConformingPremises), and
-// the conformance scope of D, P and the requirement's premises, in which it is judged. A comparison nested in it carries it. Default: no
-// conformance's comparison.
-internal readonly struct ComparedRequirement(BoundConformancePath conformance, BindingScope scope)
+// SPEC 8.4.3, 8.6.3, 8.8.2, 15.3.7 (PLAN G2607): the requirement that a conformance's comparison is made for, in the conforming
+// declaration's terms: the declaration that states it (Binder), the conformance's bound reference (Reference), at which each part and
+// premise of it is read (Binding.RequirementPart, AddRequirementPremises), the conformance itself (Conformance), whose published conditions
+// are premises too, and the scope of D, P and its premises (Scope), in which the comparison is judged. Every comparison nested in the root
+// carries it. The declaration itself is no place of the comparison, which is made
+// at the conformance: its frames, as written, speak of the Contract's own parameters and Origins and of its enclosing declarations', which
+// the conforming declaration can spell too (`Self is (G{z}).K` in G). Default: no conformance's comparison.
+internal readonly struct ComparedRequirement(Koto binder, BoundType declared, BoundConformancePath conformance, BoundType reference, BoundType self, BindingScope scope)
 {
+    internal Koto? Binder { get; } = binder;
+
+    // The requirement's signature as its declaration writes it, before the reference and Self: what its own text states, apart from what a
+    // binding, an argument of the reference or Self holds (Binding.AddRequirementPremises).
+    internal BoundType? Declared { get; } = declared;
+
     internal BoundConformancePath? Conformance { get; } = conformance;
+
+    internal BoundType? Reference { get; } = reference;
+
+    // The conforming Type, the requirement's Self.
+    internal BoundType? Self { get; } = self;
 
     internal BindingScope? Scope { get; } = scope;
 
-    // Whether `other` is this requirement (without a boxing Equals).
-    internal bool Same(in ComparedRequirement other) => ReferenceEquals(this.Conformance, other.Conformance) && ReferenceEquals(this.Scope, other.Scope);
+    // Whether `other` is this requirement of this conformance, which give its reference, Self and scope.
+    internal bool Same(in ComparedRequirement other) => ReferenceEquals(this.Binder, other.Binder) && ReferenceEquals(this.Conformance, other.Conformance);
 }
 
 // SPEC 10.7, 15.3.4, 15.3.7: one Callable comparison of an implementation with a required signature (Expected), nested in the
@@ -583,8 +599,8 @@ internal readonly struct CallableInstance
     // The requirement whose implementation a conformance compares; default for any other comparison.
     internal ComparedRequirement Requirement { get; init; }
 
-    // SPEC 8.8.2: the scope the comparison is judged in when no syntax gives it, the requirement's; null: the scope of the use it is made at
-    // (Binding.RelationScope).
+    // SPEC 8.8.2: the scope the comparison is judged in when no syntax gives it, a conformance scope of D, P and the requirement's
+    // premises; null: the scope of the use it is made at (Binding.RelationScope).
     internal BindingScope? Scope => this.Requirement.Scope;
 
     // The row sink of the reader that built the query (see the type's contract); a nested comparison carries it.
@@ -619,10 +635,10 @@ internal readonly struct CallableInstance
 
     // The enclosing premises of a comparison nested in this one: this comparison's required signature before its own enclosing ones.
     // A signature that carries no Origin has no well-formedness, so it adds no node.
-    internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.outer) : this.outer;
+    internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.expectedBinder, this.outer) : this.outer;
 
-    // Whether `other` is this comparison: the same required signature, binder, enclosing comparisons, requirement, literal and row
-    // sink (without a boxing Equals).
+    // Whether `other` is this comparison: the same required signature, binder, enclosing comparisons, requirement, literal and row sink
+    // (without a boxing Equals).
     internal bool Same(in CallableInstance other)
         => ReferenceEquals(this.expected, other.expected) &&
             ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && this.Requirement.Same(other.Requirement) &&

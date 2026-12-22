@@ -895,7 +895,7 @@ public sealed partial class Binding
     private bool ConditionNames(BoundConstraint? condition, BoundOrigin origin)
         => condition is not null && ((condition.Subject is { } subject && this.MentionsOrigin(subject, origin)) ||
             (condition.RequiredType is { } required && this.MentionsOrigin(required, origin)) ||
-            (condition.Contract is { Type: not null } contract && this.MentionsOrigin(this.ContractReferenceType(contract), origin)) ||
+            (condition.Contract?.Type is { } reference && this.MentionsOrigin(reference, origin)) ||
             this.ConditionNames(condition.Left, origin) || this.ConditionNames(condition.Right, origin));
 
     // SPEC 23.1.2 (rule W): the layers of a written Type occurrence from its judged node down to its Type node `written` are that Type;

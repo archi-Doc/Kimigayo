@@ -186,12 +186,10 @@ public sealed partial class Binding
     private bool NamesInputs(BoundType? type) => type is { NamedInputs: not ConstraintDependence.None };
 
     // SPEC 6.1.4 (BoundConstraint.Dependence): the inputs a proposition's own Types name, joined at insertion from the columns
-    // (BoundType.NamedInputs) of its subject, its required Type and its Contract reference (ContractReferenceType, after its Type is
-    // tested as SubstituteConstraint does, so an own reference collapsed to its symbol counts its arguments); the constructor joins its
-    // operands'.
+    // (BoundType.NamedInputs) of its subject, its required Type and its Contract reference; the constructor joins its operands'.
     private ConstraintDependence TypeInputs(in ConstraintKey key)
         => (key.Subject?.NamedInputs ?? ConstraintDependence.None) | (key.RequiredType?.NamedInputs ?? ConstraintDependence.None) |
-            (key.Contract is { Type: not null } contract ? this.ContractReferenceType(contract).NamedInputs : ConstraintDependence.None);
+            (key.Contract?.Type?.NamedInputs ?? ConstraintDependence.None);
 
     // SPEC 6.1.4, 8.3.1: the readers' one entry, the conjunction, in order, of the conditions of `clause` in `condition` (requirement
     // precedence splits `and`; `or` and `not` are one condition each) whose row (Role) holds `column`; null when none does, `condition`
@@ -1035,7 +1033,7 @@ public sealed partial class Binding
         // through its input, never as its own premise error: KeepsPremiseErrorContext). The proposition stays as written for every other
         // reader (its capability key, the assumptions that meet it).
         if (normalized.Subject is not null && (this.ContractRestRead(scope, normalized.Subject, normalized.RequiredType) ??
-            (normalized.Contract is { } contract && IsBoundContractReference(contract) ? this.ContractRestRead(scope, contract.Type, null) : null)) is { } rest)
+            (normalized.Contract is { } contract && HasArguments(contract) ? this.ContractRestRead(scope, contract.Type, null) : null)) is { } rest)
         {
             this.ScopeReads.Limit ??= rest;
         }
@@ -1117,7 +1115,7 @@ public sealed partial class Binding
         }
 
         var contract = constraint.Contract;
-        if (contract is not null && IsBoundContractReference(contract))
+        if (contract is not null && HasArguments(contract))
         {
             contract = this.NormalizedContract(contract, scope, out var part);
             completion = Meet(completion, part);

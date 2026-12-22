@@ -848,21 +848,22 @@ public sealed partial class Binding
             return;
         }
 
-        this.AddWherePremises(environment, binder, types, OriginPremiseRule.Associated);
-        this.AddStatedPremises(environment, binder, types);
+        this.AddWherePremises(environment, this.scopes.GetValueOrDefault(binder), types, OriginPremiseRule.Associated);
+        this.AddStatedPremises(environment, binder, types is null ? SubstitutionOf(binder, null, default, default) : SubstitutionOf(binder, types.Declaring, types.Types, types.Lengths));
     }
 
-    // The relations of `binder`'s contract, substituted as AddClausePremises states: its clauses, and the domains of the associated Types that
-    // its signature applies (StateDomains, PLAN G2498), each under PremiseRule, as an enclosing declaration's (AddDeclarationPremises).
-    private void AddStatedPremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types)
+    // The relations of `binder`'s contract under `substitution`, as AddClausePremises states it, or at the bound reference of a conformance
+    // whose comparison assumes a requirement's (AddRequirementPremises): its clauses, the domains of the associated Types that its signature
+    // applies (StateDomains, PLAN G2498) and what it chose of its Types' evidence (StateEvidence), each under PremiseRule, as an enclosing
+    // declaration's (AddDeclarationPremises).
+    private void AddStatedPremises(OriginPremiseEnvironment environment, Koto binder, in CallSubstitution substitution)
     {
-        if (binder is null || this.StatedClauses(binder) is not { Completed: true } declaration)
+        if (this.StatedClauses(binder) is not { Completed: true } declaration)
         {
             return;
         }
 
-        var substitution = types is null ? SubstitutionOf(binder, null, default, default) : SubstitutionOf(binder, types.Declaring, types.Types, types.Lengths);
-        foreach (var row in new RelationImages(this, substitution, declaration.Relations, environment.Use))
+        foreach (var row in new RelationImages(this, substitution, declaration.Relations, environment.Use, environment.Comparison))
         {
             this.AddPremise(environment, row.Longer, row.Shorter, row.Equality, PremiseRule(row.Rule, OriginPremiseRule.Declaration), row.Condition);
         }
@@ -1132,7 +1133,7 @@ public sealed partial class Binding
     {
         { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => this.HasEvidence(left) && this.HasEvidence(right),
         { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } =>
-            this.KnownConformance(subject, this.ContractReferenceType(contract), out _) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
+            this.KnownConformance(subject, contract.Type!, out _) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
         _ => true,
     };
 
@@ -1228,7 +1229,7 @@ public sealed partial class Binding
 
         var (subject, contract) = premise.Kind == ConstraintKind.Contract ? (premise.Subject!, premise.Contract) : default;
         List<(BoundConformance Identity, BoundType Reference)> known = [];
-        var asked = contract is null ? null : this.ContractReferenceType(contract);
+        var asked = contract?.Type;
         var one = asked is null ? null : this.KnownConformance(subject!, asked, out known);
         var declared = known.Count > 0 && !IntrinsicContract.Of(contract!.Intrinsic).Judged;
         var proof = declared ? ConstraintProof.Proven : this.ProveConstraint(premise, scope, QuerySite.AfterPass);
@@ -1311,14 +1312,14 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.PathConditions(path, self, scope, self.Symbol.Declaration) is not { } conditions || this.DeclaredPathAt(path, self) is not { Type: var declared })
+            if (this.PathConditions(path, self, new(scope, self.Symbol.Declaration)) is not { } conditions || this.DeclaredPathAt(path, self) is not { Type: var declared })
             {
                 ways.Add(new([], [node], Kept: false));
                 continue;
             }
 
             EvidenceWay way = new([], [.. conditions.Premises.Select(x => at(x, scope))], conditions.Premises.TrueForAll(this.HasEvidence)) { Given = [this.TypeClauses(self, at), this.TypeClauses(declared, at)] };
-            List<OriginRelation> rows = [.. conditions.Rows, .. entailed.Where(x => ReferenceEquals(x.RootPath, path.RootPath)).SelectMany(x => this.PathConditions(x, self, scope, self.Symbol.Declaration)?.Rows ?? [])];
+            List<OriginRelation> rows = [.. conditions.Rows, .. entailed.Where(x => ReferenceEquals(x.RootPath, path.RootPath)).SelectMany(x => this.PathConditions(x, self, new(scope, self.Symbol.Declaration))?.Rows ?? [])];
             rows.ForEach(x => AddOwed(way.Rows, x.Longer, x.Shorter));
             ways.Add(way);
         }
@@ -1340,7 +1341,7 @@ public sealed partial class Binding
 
         EvidenceWay way = new([], [], Kept: false);
         node.Ways = [way];
-        for (var cursor = this.GivenClauses(type, declaration); this.NextClause(type, ref cursor, declaration, out var clause);)
+        for (var cursor = this.GivenClauses(type, declaration, default); this.NextClause(type, ref cursor, declaration, default, out var clause);)
         {
             if (!this.AwaitsPublication(cursor))
             {

@@ -4,14 +4,14 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Owns a Type's Contract environment rewrite (ContractType): a Contract's Self replaced by the conforming Type, a bound Contract
-// reference's arguments substituted, and completed associated identities normalized in a scope, without member selection, each distinct
-// part once per call (contractParts); a declaration's Contract reference instantiated for a conforming Type (InstantiatedContract), and a
-// declared conformance identity's reference read at a receiver by the same order (ConformanceInstance).
-// The bound reference (activeRequirementContract) has two setters: PropertyCalls' accessor window (an accessor has no own Type slot,
-// PLAN G457 (R1)(a)) and CheckSignatureTypeConstraints' bracket around a requirement candidate's signature (R7-C2 (b), PLAN G375); a
-// call's boundary (BindCall, SelectionQuery) clears and restores it; a call's requirement reference is otherwise its DeclaringType,
-// substituted through its call slots (SPEC 8.6.4, 9.7.1).
+// Owns a Type's reading in a scope (ContractType): a Contract's Self replaced by the conforming Type and completed associated identities
+// normalized, without member selection, each distinct part once per call (contractParts); the image of a conformance's requirement
+// (RequirementPart); a declaration's Contract reference instantiated for a conforming Type (InstantiatedContract), and a declared
+// conformance identity's reference read at a receiver (ConformanceInstance).
+// A reading substitutes no bound Contract reference and no scope names one (DeclaredImage's rule (b); PLAN G2607): the conforming
+// declaration's T, or the caller's, and the Contract's are one Type (`Self is G<B>.K` in `struct G<T>`), so only the maker of a declared
+// Type's image, which knows whose terms it is written in, applies the reference, once: DeclaredImage, through RequirementPart for a
+// conformance, and InstantiatedContract for a reference (SPEC 8.6.4, 9.7.1).
 // Reads the conformance tables and the scope's facts. No answer names the conformance paths it resolved through: a component summary
 // reads a binding's node (DECISIONS R7-M233). A projection it leaves unresolved resting on a record, where its Member arm's closed
 // selection rested (a head's premise error, a nested read's or a blocking rival's rest, or past PremiseClosureLimit) or the projection's
@@ -22,19 +22,18 @@ namespace Kimi.Compiler;
 // (contractRests; the owner's O-691 (a)). Read by TypeIdentity's readings (O-639 (e) A2, A4-2; DECISIONS R7-M233, R7-M271, R7-M275).
 public sealed partial class Binding
 {
-    // The images of ContractType's queries (DECISIONS BU-64): one outermost call is a query, its scope, Self, normalize flag,
-    // activeRequirementContract and normalizingAssociated's set fixed, so each distinct part is rewritten once per query; the held Type
-    // and a length's values continue the query (ContractPart). The set changes only by a push after a part's components are rewritten,
-    // popped before that part returns, and what runs under the push enters ContractType afresh: a nested query (the inner entry) in its
-    // own frame, which continues its Environment and Requirement substitution frames (ContractQuery), begun below it and ended after it
-    // (LIFO). Keyed as the associated collection's batch, without the guard set (R7-C2e2 e2-5b), so a requirement's evidence
-    // (BeginEvidence) keeps an entry in its evidence query's frame (evidenceQuery, the base) where its formation made no unkeyed read
-    // (unkeyedReads), and any other in its call's frame; a read looks in the base first, then in the call's own frame (TypeMemo's base
-    // read). This rests on the table's contract (DECISIONS BU-285), not on equality with a recomputation: the evidence's entry answers
-    // every call of its evidence, and an entry kept for its call answers that call. A hit on an entry an evidence kept for its call
-    // counts as an unkeyed read, as its formation did, so an image formed over it is kept for its call too (CC-53 B1); the batch's
-    // entries likewise (BatchedContractType). A hit on one it kept for itself is that evidence's read (evidenceReads).
-    private readonly TypeMemo<(BoundType Part, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract), (BoundType Image, Completion Completion)> contractParts = new();
+    // The images of ContractType's queries (DECISIONS BU-64): one outermost call is a query, its scope, Self, normalize flag and
+    // normalizingAssociated's set fixed, so each distinct part is rewritten once per query; the held Type and a length's values continue
+    // the query (ContractPart). The set changes only by a push after a part's components are rewritten, popped before that part returns,
+    // and what runs under the push enters ContractType afresh: a nested query (the inner entry) in its own frame. Keyed as the associated
+    // collection's batch, without the guard set (R7-C2e2 e2-5b), so a requirement's evidence (BeginEvidence) keeps an entry in its evidence
+    // query's frame (evidenceQuery, the base) where its formation made no unkeyed read (unkeyedReads), and any other in its call's frame; a
+    // read looks in the base first, then in the call's own frame (TypeMemo's base read). This rests on the table's contract (DECISIONS BU-285), not on
+    // equality with a recomputation: the evidence's entry answers every call of its evidence, and an entry kept for its call answers that
+    // call. A hit on an entry an evidence kept for its call counts as an unkeyed read, as its formation did, so an image formed over it is
+    // kept for its call too (CC-53 B1); the batch's entries likewise (BatchedContractType). A hit on one it kept for itself is that
+    // evidence's read (evidenceReads).
+    private readonly TypeMemo<(BoundType Part, BindingScope Scope, BoundType? Self, bool Normalize), (BoundType Image, Completion Completion)> contractParts = new();
 
     // SPEC 8.8.2, 8.3.2, 23.1.2 (O-639 (e) A2, A4-2; DECISIONS R7-M271, R7-M275; the owner's O-691 (a)): the images ContractTypeCore
     // answered unresolved in its query's scope resting on a Language record (a head's premise error's clause, a nested read's or a blocking
@@ -110,17 +109,11 @@ public sealed partial class Binding
     }
 
     /// <summary>Substitutes Contract Self and normalizes completed associated identities without performing member selection.</summary>
-    /// <remarks>A Type with neither an abstract part nor an Origin is its own image: the environment substitutes slots and Origins, a
-    /// Contract's Self is a Parameter and normalization rewrites only abstract kinds, so a shared closed part is never walked
-    /// (DECISIONS BU-19). Any other part is rewritten once per call (contractParts, DECISIONS BU-64).</remarks>
+    /// <remarks>A Type with neither an abstract part nor an Origin is its own image: a Contract's Self is a Parameter and normalization
+    /// rewrites only abstract kinds, so a shared closed part is never walked (DECISIONS BU-19). Any other part is rewritten once per call
+    /// (contractParts, DECISIONS BU-64).</remarks>
     private BoundType ContractType(BoundType type, BindingScope scope, BoundType? self = null, bool normalize = true)
         => this.ContractTypeAnswer(type, scope, self, normalize).Image;
-
-    // SPEC 8.4.3, 8.6.3, 8.8.2: the part of a requirement that its Contract writes as `declared`, at the conformance that `scope` belongs to (its
-    // path's scope, or the one of the requirement's premises below it), Self the conforming Type `self`: the one reading of a requirement's part,
-    // of its identification, its comparison, a Property's bridge and an inferred associated Type's demand. Temporary (PLAN G2607): the bound
-    // reference is the scope's (ContractEnvironment), under which every other Type read there stands too, the implementation's included.
-    private BoundType RequirementPart(BoundType declared, BindingScope scope, BoundType self) => this.ContractType(declared, scope, self);
 
     // SPEC 8.2.3 (PLAN G2863): the Type `type`, written in `scope`, as a declaration's contract states it: each projection in it resolved there, on
     // a constructed subject or one identical with one, and none left in a rested form, whose reader forms it again in its own query (TyCtxt.Unrested).
@@ -170,37 +163,12 @@ public sealed partial class Binding
     }
 
     // ContractType's answer with its Completion (W4, ContractSolver's): Complete for its own image, else ContractTypeCore's; the
-    // associated collection's batch is Provisional whatever it stored. The outer entry: a query of its own over the given inputs. A Type that is not its own image (the inner entry's test) has its scope's Contract
-    // environment found once (ContractEnvironment) and begins a substitution frame for it where one is found (Environment) and for the
-    // bound requirement where one is set (Requirement), each continued by every query of its tower and ended, the requirement's first,
-    // after the tower returns.
+    // associated collection's batch is Provisional whatever it stored. The outer entry: a query of its own over the given inputs.
     private (BoundType Image, Completion Completion) ContractTypeAnswer(BoundType type, BindingScope scope, BoundType? self = null, bool normalize = true)
-    {
-        var formed = type.HasAbstractPart || type.CarriesOrigin;
-        var contract = formed ? this.ContractEnvironment(scope) : null;
-        var environment = contract is null ? 0 : this.substitutedParts.Begin(this.storageVersion);
-        var requirement = formed && this.activeRequirementContract is not null ? this.substitutedParts.Begin(this.storageVersion) : 0;
-        try
-        {
-            return this.ContractTypeAnswer(type, new ContractQuery(scope, self, normalize, 0, contract, environment, requirement));
-        }
-        finally
-        {
-            if (requirement != 0)
-            {
-                this.substitutedParts.End(requirement);
-            }
-
-            if (environment != 0)
-            {
-                this.substitutedParts.End(environment);
-            }
-        }
-    }
+        => this.ContractTypeAnswer(type, new ContractQuery(scope, self, normalize, 0));
 
     // The inner entry: a nested query with `running`'s fixed inputs, its own contractParts frame begun here and ended in its finally
-    // (the calls under ContractTypeCore's guard push, whose scope, Self and normalize are their query's), continuing `running`'s
-    // substitution frames: their values are the tower's, since its scope and activeRequirementContract are.
+    // (the calls under ContractTypeCore's guard push, whose scope, Self and normalize are their query's).
     private (BoundType Image, Completion Completion) ContractTypeAnswer(BoundType type, in ContractQuery running)
     {
         if (!type.HasAbstractPart && !type.CarriesOrigin)
@@ -221,69 +189,60 @@ public sealed partial class Binding
     }
 
     // SPEC 8.4, 8.3.2: a Contract reference written in a Contract's declaration (a clause's Contract, an ancestor) for the conforming Type
-    // `self`, itself where unchanged. With a bound `reference` (the premise supply's), the Self the declaration writes is `self` first and
-    // the reference's arguments come after, so a Self they carry from the premise's context stays the context's (DECISIONS R4-M166). The
-    // declaration's own reference (`MT<A>` written in MT: the declaration symbol) is its SelfType (ContractReferenceType), which the
-    // reference binds like any other (PLAN G837). W4: `completion` meets the reference's substitution's and the image's
-    // (ContractTypeAnswer); a Contract without a Type is its own image and meets nothing.
+    // `self`, itself where unchanged. With a bound `reference` (the premise supply's, a conformance's), the Self the declaration writes
+    // is `self` and its parameters are the reference's arguments in one pass, so neither maps a part of the other: a Self that an argument
+    // carries from the premise's context stays the context's (DECISIONS R4-M166), and a parameter that `self` names stays the conforming
+    // declaration's. The declaration's own reference (`MT<A>` written in MT) is bound like any other (PLAN G837). W4: `completion` meets the reference's substitution's
+    // and the image's (ContractTypeAnswer); a Contract without a Type is its own image and meets nothing.
     private BindingSymbol InstantiatedContract(BindingSymbol contract, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
     {
-        if (contract.Type is null)
+        if (contract.Type is not { } type)
         {
             return contract;
         }
 
-        var type = this.ContractReferenceType(contract);
         var substituted = completion;
-        var written = reference is null ? type : this.SubstituteContractReference(self is null ? type : this.WithConformingSelf(type, self), reference, out substituted);
+        var written = reference is null ? type : this.SubstituteContractReference(type, reference, out substituted, self);
         var (image, formed) = this.ContractTypeAnswer(written, scope, reference is null ? self : null, normalize);
         completion = Meet(completion, Meet(substituted, formed));
         image = this.types.Unrested(image); // an interned reference is read in every scope: it holds no rested projection (O-690 (a))
         return ReferenceEquals(image, type) ? contract : this.BoundContractReference(image);
     }
 
+    // SPEC 8.4.3, 8.6.3 (PLAN G2607): `declared`, a Type of a requirement's declaration, as `conformance` reads it in `scope` (its own, or a
+    // witness's premises), Self the conforming Type `self`: the one reading of a requirement's part, of its identification, its comparison,
+    // a Property's bridge and an inferred associated Type's demand. The Contract's parameters, its enclosing Containers' included, are the
+    // arguments of the bound reference (ReferenceOf, at which the conformance's conditions are published too), applied once and here
+    // alone (RequirementAt; a clause of the Contract: ContractConstraint at the same reference, ReferenceAt). An implementation's part, a
+    // binding and `self` are in the conforming declaration's terms, which can name the same parameters (`Self is G<B>.K` in
+    // `struct G<T>`): they take no reference (ContractType). As written where the image is refused (IMPL A.4's height, recorded).
+    private BoundType RequirementPart(BoundType declared, BoundConformancePath conformance, BindingScope scope, BoundType self)
+        => this.DeclaredImage(declared, RequirementAt(this.ReferenceOf(conformance.Contract, conformance.Type), self), scope) ?? declared;
+
+    // The bound reference of `conformance` at its conforming Type (ReferenceOf), as the symbol that a clause of its Contract is read at.
+    private BindingSymbol ReferenceAt(BoundConformancePath conformance)
+        => this.BoundContractReference(this.ReferenceOf(conformance.Contract, conformance.Type));
+
     // SPEC 8.4.3, 8.6.1: a declared conformance identity's bound reference `formal` (in its Contract's and declaration's terms) as
-    // `receiver`, a Type of the declaring Type, sees it: the Self the declaration writes is the declaring Type first, then the receiver's
-    // arguments, so a Self they carry from the receiver's context stays the context's (DECISIONS R4-M166, InstantiatedContract's order).
+    // `receiver`, a Type of the declaring Type, sees it: the Self the declaration writes is the receiver and its parameters are the
+    // receiver's arguments in one pass, so a Self they carry from the receiver's context stays the context's (DECISIONS R4-M166).
     // Precondition: `receiver` is a Type of the identity's declaring Type, as every reader's `ConformancesOf(receiver.Symbol)` gives (an
     // inherited identity is read with the heir as Self, DECISIONS R4-M253's limit). A `formal` without a Contract Self is StoredType's
     // image unchanged; so is every identity of an Array, Slice or Dictionary receiver (ResolveConformance), since no library Contract
     // refines a Self-carrying parent and no declaration adds a conformance to a library Type (SPEC 8.6.1).
     private BoundType? ConformanceInstance(BoundType formal, BoundType receiver)
-        => receiver.Symbol is { } owner ? this.StoredType(this.WithConformingSelf(formal, this.SelfType(owner)), receiver) : null;
+        => receiver.Symbol is null ? null : this.StoredType(formal, receiver, receiver);
 
-    // `type` with each Contract's Self in it as `self` and nothing else rewritten: a declaration's Types name only its own Self and its
-    // ancestors', each the conforming Type (SPEC 8.4).
-    private BoundType WithConformingSelf(BoundType type, BoundType self)
-    {
-        if (IsContractSelf(type))
-        {
-            return self;
-        }
-
-        var count = type.Components.Count;
-        if (count == 0 || !type.HasAbstractPart)
-        {
-            return type;
-        }
-
-        var components = this.RentTypes(count);
-        try
-        {
-            var changed = false;
-            for (var i = 0; i < count; i++)
-            {
-                components[i] = this.WithConformingSelf(type.Components[i], self);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
-            }
-
-            return changed ? this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments) : type;
-        }
-        finally
-        {
-            this.typeScratch.Return(components, clearArray: true);
-        }
-    }
+    // SPEC 8.4.3 ("with `Self` the final conforming Type"), 8.6.1 (PLAN G2646): the reference that a question about `self` asks with, from
+    // a reference `written` in a declaration, at `occurrence` of that declaration, in one pass: a conformance's or a key of its table, at
+    // the conforming Type (which is `self` too), or a refinement's key, at the bound reference of the Contract that states it. Every
+    // reference taken out of a table and then asked, or put in a projection of `self`, is made here: as written it names the Self of the
+    // Contract that wrote it (`UniqIndexable<Self>` of `contract Keyed: UniqIndexable<Self>`), which no question outside that Contract
+    // means. At a Contract's own Self every Contract's Self is the conforming Type (ContractTypeCore), so the keys stand. Null where the
+    // substitution is refused (a height). A table's own keys stay as written (SubstituteRequirementContract, DECISIONS R4-M253).
+    private BindingSymbol? ReferenceAt(BindingSymbol written, BoundType occurrence, BoundType self)
+        => !HasArguments(written) ? written
+            : this.StoredType(written.Type!, occurrence, IsContractSelf(self) ? null : self) is { } reference ? this.BoundContractReference(reference) : null;
 
     // A component of a query: the associated collection's batch answers it where one is open (unchanged); otherwise a component with
     // components is recorded, a leaf being cheaper to rewrite again than to record and a query's root met once (DECISIONS BU-55).
@@ -304,7 +263,7 @@ public sealed partial class Binding
             return this.ContractTypeCore(type, in q);
         }
 
-        var key = (type, q.Scope, q.Self, q.Normalize, this.activeRequirementContract);
+        var key = (type, q.Scope, q.Self, q.Normalize);
         if (!this.contractParts.TryGet(key, q.Parts, this.evidenceQuery, out var answer, out var stamp))
         {
             var reads = this.unkeyedReads;
@@ -327,15 +286,14 @@ public sealed partial class Binding
     // its key does not carry (FormationRead; R7-C2e2 e2-3b Revision 4).
     private bool Batched => this.collectingAssociated is not null && this.FormationRead;
 
-    // The associated collection's answer, by every input including the active requirement and the open hold (Binding.AssociatedInference's
-    // batch; a held fact evaluated inside the run reads under its own hold, O-639 (e) A1c);
-    // Provisional (W4) whatever the batch stored, as the batch is open. An entry whose formation made an unkeyed read (unkeyedReads)
-    // keeps its call's query and answers that call only (design R3.1.1), a hit on it counting as that read (CC-53 B1); any other (Query 0)
-    // answers the batch.
+    // The associated collection's answer, by every input including the open hold (Binding.AssociatedInference's batch; a held fact
+    // evaluated inside the run reads under its own hold, O-639 (e) A1c); Provisional (W4) whatever the batch stored, as the batch is open.
+    // An entry whose formation made an unkeyed read (unkeyedReads) keeps its call's query and answers that call only (design R3.1.1), a hit
+    // on it counting as that read (CC-53 B1); any other (Query 0) answers the batch.
     private (BoundType Image, Completion Completion) BatchedContractType(BoundType type, in ContractQuery q)
     {
         var batch = this.collectingAssociated!;
-        var key = (type, q.Scope, q.Self, q.Normalize, this.activeRequirementContract, this.inferenceOpen.Hold);
+        var key = (type, q.Scope, q.Self, q.Normalize, this.inferenceOpen.Hold);
         if (!batch.Normalized.TryGetValue(key, out var known) || (known.Query != 0 && known.Query != q.Parts))
         {
             var reads = this.unkeyedReads;
@@ -350,11 +308,11 @@ public sealed partial class Binding
         return (known.Image, Completion.Provisional);
     }
 
-    // The image of one part of a query. W4: the meet of the environment's and the requirement's substitutions, the parts', the held
-    // Type's, the length's and the projection's specification (W5); a Contract Self, a kind not normalized and the guard's hit
-    // (normalizingAssociated, empty when a reading's formation starts) add nothing. No identity step (R7-C2c2 c2-4b, design R4.12): a
-    // projection or parameter that (E) and the specification leave unresolved is returned as written, never in a class's form, since
-    // the image is stored and read in other views; a judgment that needs it identified forms it at its own intake (ClassForm's readers).
+    // The image of one part of a query. W4: the meet of the parts', the held Type's, the length's and the projection's specification
+    // (W5); a Contract Self, a kind not normalized and the guard's hit (normalizingAssociated, empty when a reading's formation starts)
+    // add nothing. No identity step (R7-C2c2 c2-4b, design R4.12): a projection or parameter that (E) and the specification leave
+    // unresolved is returned as written, never in a class's form, since the image is stored and read in other views; a judgment that needs
+    // it identified forms it at its own intake (ClassForm's readers).
     private (BoundType Image, Completion Completion) ContractTypeCore(BoundType type, in ContractQuery q)
     {
         this.ContractPartWork++;
@@ -364,17 +322,6 @@ public sealed partial class Binding
         }
 
         var completion = Completion.Complete;
-        if (q.EnvironmentContract is { } environment)
-        {
-            type = this.SubstituteContractReference(type, environment, q.Environment, out completion); // The scope's Contract environment.
-        }
-
-        if (this.activeRequirementContract is { } bound)
-        {
-            type = this.SubstituteContractReference(type, bound, q.Requirement, out var substituted); // SPEC 8.4.1, 8.6.4: the requirement of a bound reference.
-            completion = Meet(completion, substituted);
-        }
-
         // SPEC 8.4: Self of any Contract, including an ancestor whose requirement is read here, is the conforming Type. A
         // reference to a Contract, such as a projection's declaring Contract, only has its Type arguments substituted.
         if (IsContractSelf(type))
@@ -522,12 +469,9 @@ public sealed partial class Binding
         return (this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [type.Components[0]], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length), completion);
     }
 
-    // A query of ContractType (DECISIONS BU-64): the fixed inputs it carries (the scope, Self and normalize flag; activeRequirementContract
-    // and normalizingAssociated's set are fixed through it as contractParts' comment states), its contractParts frame (Parts), the
-    // scope's Contract environment (EnvironmentContract, null for none) and the substitutedParts frames of its tower's two substitutions
-    // (Environment, Requirement; 0 for none). Created only by ContractTypeAnswer's entries: the outer one gives the inputs and begins the
-    // substitution frames, the inner one begins Parts for each query, its own or a nested one under the guard push, and continues the
-    // substitution frames, which stay below every Parts frame of the tower (LIFO); the walk below passes it unchanged by `in`, the held
-    // Type and a length's values included (continue).
-    private readonly record struct ContractQuery(BindingScope Scope, BoundType? Self, bool Normalize, uint Parts, BindingSymbol? EnvironmentContract, uint Environment, uint Requirement);
+    // A query of ContractType (DECISIONS BU-64): the fixed inputs it carries (the scope, Self and normalize flag;
+    // normalizingAssociated's set is fixed through it as contractParts' comment states) and its contractParts frame (Parts). Created only
+    // by ContractTypeAnswer's entries: the outer one gives the inputs, the inner one begins Parts for each query, its own or a nested one
+    // under the guard push; the walk below passes it unchanged by `in`, the held Type and a length's values included (continue).
+    private readonly record struct ContractQuery(BindingScope Scope, BoundType? Self, bool Normalize, uint Parts);
 }

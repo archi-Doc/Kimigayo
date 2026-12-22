@@ -457,7 +457,7 @@ public sealed partial class Binding
     private void FormOwnClauses(BoundType formed, Koto use)
     {
         var cursor = this.OwedClauses(formed, use);
-        while (this.NextClause(formed, ref cursor, use, out var clause))
+        while (this.NextClause(formed, ref cursor, use, default, out var clause))
         {
             this.RequireClause(use, clause);
         }
