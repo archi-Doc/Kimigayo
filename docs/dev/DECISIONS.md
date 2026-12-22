@@ -40616,6 +40616,16 @@ current plan's prefix (R7-M* during R7).
     91); the union of every path of the ancestor (R7-M415's cost, which would have refused four valid programs that dev accepts).
   - **Temporary, until PLAN G2242's second commit:** a part that the clause writes without a projection is judged at the clause; a row
     over an abstract Type or a per-call Origin, a pair layer and the container of a reference are not published.
+- **R7-M575 G2967: a synthesized member's Symbol carries the condition of the member it is made for** (Middle, 2026-12-22; closes PLAN G2967; class 1, a native
+  dangling read; `artifacts/units/region-solution/t1/build/{gen_cp,gen_oal}.py`; SPEC 8.8.2, 8.3.3, 11.3, 15.3.6.)
+  - **Cause:** a computed Property's access is a call of its accessor, a function that Binding forms for the Property. The Property's condition (`Self is C when T is Owned`)
+    was proven where its name was bound, and that proof reads a `var`'s region by the bounds recorded so far. RequireCallVerdicts asks every call again once the body is
+    bound (R7-M391 (b)), by the callee Symbol's `ConditionalDeclaration`; the accessor's Symbol had none, so a later `b = n` was never seen.
+  - **Rule:** `AccessorFunction`, the one place that forms an accessor's Symbol, gives it the Property's `ConditionalDeclaration`. StepFiveConjunction then asks the condition as for a
+    conditional function, at the access, with the same record. No reader changes.
+  - **Family:** 34 forms (get, set, update; a value, `ref`, `uniq`, `rc`, `arc`, `obj`, a Field, a derived struct; a requirement the Property fulfils; conditions on Owned, on Copy, on another
+    conditional conformance; nested declarations). A function, a function reference, a static function, an index and a generic body asked the condition already. An accessor kind other than get and set does not exist.
+  - **Rejected:** asking again at the name (`Binding.Names`): a second registration beside the call's own, for one kind of member.
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
