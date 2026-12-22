@@ -899,6 +899,11 @@ public sealed partial class Binding
     private bool HasCandidate(BoundOrigin region, BorrowPattern borrows)
         => this.ReadsLowers(region, borrows) ? this.OperandAbove(region, borrows) is not null && this.HasCandidateByRow(region, borrows & this.PairMask(region)) : this.HasUpperCandidate(region, borrows & this.PairMask(region));
 
+    // SPEC 15.6.5 (a region of a body around is there "a fixed Origin: equal to its candidate ... when it has one, each region that the candidate names read in
+    // turn; with no premise from a candidate otherwise"): whether `region` has none in the case whose borrows are `borrows`, so that nothing is read in turn there.
+    private bool WithoutCandidate(BoundOrigin region, BorrowPattern borrows)
+        => this.ReadsVarPath(region, this.Region(region)) && !this.HasCandidate(region, borrows);
+
     // SPEC 15.3.6: whether `region`, read by its upper bounds in the case, has a candidate by them, so that it reads its bounds (CaseAtoms) and nothing
     // stands in its place as an operand (OwnEnds); or has no position there (AtNoPosition), so that it is no operand.
     private bool HasUpperCandidate(BoundOrigin region, BorrowPattern borrows)

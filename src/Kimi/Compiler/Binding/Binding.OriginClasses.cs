@@ -543,8 +543,9 @@ public sealed partial class Binding
                     }
 
                     path.RemoveRange(start, path.Count - start);
-                    this.PathRegions(region, varying.IsNone ? BorrowPattern.All : borrows, scratch.Regions, path);
-                    var value = varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, CaseSet(borrows, varying));
+                    var there = varying.IsNone ? BorrowPattern.All : borrows;
+                    this.PathRegions(region, there, scratch.Regions, path);
+                    var value = this.WithoutCandidate(region, there) ? null : varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, CaseSet(borrows, varying));
                     for (var j = 0; value is not null && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
                     {
                         var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
