@@ -108,6 +108,19 @@ public partial class AssociatedOriginDomainTest
         Assert.Equal(string.Empty, MirBorrowsTest.Records(Viewed + program.Replace("USE", good)));
     }
 
+    // SPEC 23.1.2 (PLAN G2869): an implementing member whose input or result names no Type has failed there, for good: the comparison reads that
+    // failure and records no limit at the Contract's requirement. Fail-before on this unit's 5e284341a: one Unsupported_Kd there in the first two.
+    [Theory]
+    [InlineData("", "func a(self: ref/Self) -> Missing => $abort(\"none\")", "func a(self: ref/Self) -> i32")]
+    [InlineData("    associate Z is i32\n", "func a(self: ref/Self) -> Missing => $abort(\"none\")", "associate Z\n    func a(self: ref/Self) -> Z")]
+    [InlineData("", "func a(self: ref/Self, x: Missing) => ()", "func a(self: ref/Self, x: i32)")]
+    public void AFailedHeaderIsNoLimitOfItsRequirement(string binding, string member, string requirement)
+    {
+        var records = MirBorrowsTest.Records($"contract Rq\n    {requirement}\nstruct S\n    Self is Rq\n{binding}    public {member}\npublic func main() => ()\n");
+        Assert.Contains("UnresolvedBinding_Kd", records, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unsupported_Kd", records, StringComparison.Ordinal);
+    }
+
     // A signature's clauses are stated once and every later read takes them: over n functions, each naming the local before it, whose initializer
     // calls the function before it, the relations' steps and the signatures' walks grow linearly in n, and a second Bind allocates nothing.
     [Fact]
