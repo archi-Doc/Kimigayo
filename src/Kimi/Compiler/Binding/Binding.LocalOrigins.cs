@@ -212,6 +212,32 @@ public sealed partial class Binding
         return this.RewriteOrigins(type, declaration);
     }
 
+    // Whether `longer outlives shorter` at `site` is the row that ResolveInitializerOrigins leaves out: `shorter` is what the initializer's Types
+    // name for an Origin that the annotation omits, its bound of every case, and `longer` is a bound of it in some cases alone, in the case
+    // `borrows` one of them, which only the region that the local's own Type names has. MirOrigins' Debug check asks it, no judgment.
+    [Transitional("plan-r9 9.1b", Reason = "Every Origin that a local's initializer or annotation infers becomes a region slot, solved per case: the row exists then.")]
+    internal bool LacksCaseRow(BoundOrigin longer, BoundOrigin shorter, SourceRef site, BorrowPattern borrows)
+    {
+        for (var node = this.compilation.SyntaxOf(site); node is not null; node = node.Parent)
+        {
+            if (node is not VariableKoto { TypeKoto: { } annotation } || !this.initializerOrigins.TryGetValue(node, out var declaration) || !declaration.Resolves)
+            {
+                continue;
+            }
+
+            foreach (var (omitted, _) in declaration.SubstitutionPairs)
+            {
+                if (IsWithin(omitted.Binder!, annotation) && ReferenceEquals(this.ResolveOrigin(omitted, declaration), shorter) &&
+                    this.Region(omitted)?.Parents.Exists(x => !x.Condition.IsNone && x.Condition.PresentIn(borrows) && ReferenceEquals(x.Origin, longer)) == true)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     // `variable`, which `local`'s initializer omits, is the region `slot` of `local`: the one formation of an omitted Origin as a region of the local,
     // whether its bounds are handed on (a bound of some cases alone, a `var` local's) or it is a `let` local's without a bound that leads to another
     // Origin, which its caller fixes with no candidate (PublishRegionValue).

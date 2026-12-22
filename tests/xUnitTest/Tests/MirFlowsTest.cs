@@ -38,7 +38,8 @@ public sealed class MirFlowsTest
     // borrows an earlier argument, a chain through two regions, two Fixed Origins that a clause orders (no row; the premises prove it), a `let`
     // Pattern binding and a for slot of a value whose variable reaches nothing (R7-M305), calls of a Closure that a Closure returned and in a
     // Closure's body, a pair layer with an owner case, one in an Enum's pair slot, a call that borrows its Closure by case, a Field whose Type a
-    // premise gives, a contravariant result, and a function item called in its own body.
+    // premise gives, a contravariant result, a function item called in its own body, and an annotation's Origin with a bound of one case alone (the
+    // check's one known gap, until plan-r9 9.1b).
     private const string Bodies = Declarations +
         "func pick(x: ref/i32 during s, y: ref/i32) -> ref/i32 during s => x\n" +
         "func up(v: ref/i32 during a, w: ref/i32 during b) -> ref/i32 during b\n    origin a outlives b\n    return v\n" +
@@ -65,7 +66,9 @@ public sealed class MirFlowsTest
         "func nested() -> i32\n    var x: i32 = 1\n    var r = x@uniq\n    var inner = func [r] () => r\n    var outer = func [inner@uniq] () => inner@follow()\n" +
         "    let a = outer()\n    a@follow = 2\n    return 0\n" +
         "func taken<s/T>(value: s/T) -> i32\n    s is owner or uniq\n    T is Copy\n    var h = func [value] () -> ()\n        let local = value\n        _ = local\n" +
-        "    h()\n    return 0\n";
+        "    h()\n    return 0\n" +
+        "func cased<s/T>(w: ref/i32 during p, z: s/i32 during a) -> i32\n    s is owner or ref\n" +
+        "    let b: (Option<View{y}>, ref/i32 during y.v, Option<s/i32 during y.v>) = (.None, w, .Some(z))\n    return 0\n";
 
     // SPEC 15.6.4, 15.3.5: the positions of a parameter's Type, in order, an exclusive one marked `!` and a contravariant one `~`.
     [Theory]
@@ -251,12 +254,13 @@ public sealed class MirFlowsTest
     }
 
     // A body whose value `y` is replaced by `x`, one of an unrelated Origin, has a flow without a relation: into a local, into an argument whose
-    // Origin the call's result has, and, where the clause gives the first direction, the second one of an invariant position and of an exclusive
-    // borrow's referent; by one of another shape, also at an upcast's base (an object's Type has `static` alone), lists of two lengths. A
-    // Release build does not ask.
+    // Origin the call's result has, into a Case whose Origin the annotation omits, and, where the clause gives the first direction, the second one
+    // of an invariant position and of an exclusive borrow's referent; by one of another shape, also at an upcast's base (an object's Type has
+    // `static` alone), lists of two lengths. A Release build does not ask.
     [Theory]
     [InlineData("x: ref/i32 during a, y: ref/i32 during b", "let t: ref/i32 during b = y", "`a` (Parameter) outlives `b` (Parameter)")]
     [InlineData("x: ref/i32 during a, y: ref/i32 during b", "let t: ref/i32 during b = keep(y)", "`a` (Parameter) outlives `b` (Parameter)")]
+    [InlineData("x: ref/i32 during a, y: ref/i32 during b", "let t: (Option<View{q}>, Option<ref/i32 during q.v>) = (.None, .Some(y))", "`a` (Parameter) outlives `b` (Parameter)")]
     [InlineData("x: Own<ref/i32 during a>, y: Own<ref/i32 during b>", "origin a outlives b\n    let t: Own<ref/i32 during b> = y@move", "`b` (Parameter) outlives `a` (Parameter)")]
     [InlineData("p: ref/i32 during a, q: ref/i32 during b", "origin a outlives b\n    var x: ref/i32 during a = p\n    var y: ref/i32 during b = q\n    let t = y@uniq", "outlives `a` (Parameter)")]
     [InlineData("x: obj/Leaf<i32, i32>, y: obj/Leaf<i32, ref/i32 during static>", "let t = y@move@obj/Root<ref/i32 during static>", "positions")]

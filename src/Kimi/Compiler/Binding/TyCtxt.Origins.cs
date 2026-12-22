@@ -104,6 +104,10 @@ internal sealed partial class TyCtxt
     // SPEC 15.6.5: an atom's index in a body's table, resolved at its use (a MIR site) and classed there; an atom no row names is appended.
     internal int OriginAtom(ExecutableBody body, BoundOrigin origin, SourceRef site) => binding.OriginAtomIn(body, origin, site);
 
+    // Whether the view has no row for `longer outlives shorter` at a site in a case, a known gap (Binding.LacksCaseRow).
+    [Transitional("plan-r9 9.1b", Reason = "Goes with Binding.LacksCaseRow.")]
+    internal bool LacksCaseRow(BoundOrigin longer, BoundOrigin shorter, SourceRef site, BorrowPattern borrows) => binding.LacksCaseRow(longer, shorter, site, borrows);
+
     // SPEC 15.3.6: the index of an operand of a meet atom of a body's table, as the meet holds it (the view resolved the meet once, at its
     // use); never resolved again at the asking site, which only locates a broken contract.
     internal int MeetOperand(ExecutableBody body, int meet, int index, SourceRef site) => binding.MeetOperandIn(body, meet, index, site);

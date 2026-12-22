@@ -11,6 +11,7 @@
 //   accepted program rests on the answer (a Loan is moved by position, not by row), so a Release build does not ask. Work is Judge's alone.
 // - Prohibitions: no record, no row and no exemption but these: a compilation or a body with a failure of its own, a Dependent end, a hidden
 //   position, an Inlined scope, whose rows are its template's, an operand without a declared parameter, and a Never value, which arrives nowhere.
+//   One gap is known, until plan-r9 9.1b: the row that Binding leaves out in a local's initializer (TyCtxt.LacksCaseRow, asked in Require alone).
 //   A position that the view's case does not have (MirCases.Has) is none. Two ends with lists of different lengths are a broken contract too, of
 //   MirFlows or Positions. Never Outlives, which asks what could hold.
 
@@ -210,7 +211,8 @@ internal sealed partial class MirOrigins
 
     private void Require(in FlowSite at, BoundOrigin longer, BoundOrigin shorter)
     {
-        if (!this.Related(at, longer, shorter))
+        // The one known gap, removed with plan-r9 9.1b: a case's bound of an Origin that an annotation omits has no row in the initializer.
+        if (!this.Related(at, longer, shorter) && !types.LacksCaseRow(longer, shorter, at.Site, this.viewBorrows[at.View]))
         {
             throw this.Broken(at, $"the C1-F4 view has no relation `{longer.Name}` ({longer.Kind}) outlives `{shorter.Name}` ({shorter.Kind})");
         }
