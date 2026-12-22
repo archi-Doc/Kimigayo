@@ -374,8 +374,36 @@ public sealed partial class Binding
 
             row.Parents.Clear();
             row.Targets.Clear();
-            row.Row = inference.RowOf(variable.Origin);
+            row.Row = default;
             rows.Add(variable.Origin, row);
+        }
+
+        // SPEC 15.3.6 ("Lower bounds in an executable body": every fixed Origin that "the body's relations lead to from it"): a use of the result gives a
+        // variable that the result names (OriginInference.Positions' Later) lower ends that are not known at the call, and so each variable that leads to
+        // it. In those cases (Row.Covariant until the rows are placed below) a contravariant one is read by both sides of its row, as an invariant one is,
+        // so an upper bound that it has in the case gives something too.
+        var led = false;
+        foreach (var (variable, _, later) in inference.Positions)
+        {
+            led |= Lead(variable, later);
+        }
+
+        while (led)
+        {
+            led = false;
+            for (var i = inference.Bounds.Count - 1; i >= 0; i--)
+            {
+                led |= inference.Bounds[i] is { LongerVariable: true, ShorterVariable: true } bound && Lead(bound.Longer, Later(bound.Shorter));
+            }
+        }
+
+        foreach (var (variable, row) in rows)
+        {
+            if (row is not null)
+            {
+                var (later, own) = (row.Row.Covariant, inference.RowOf(variable));
+                row.Row = own.Contravariant == default ? own : own.Join(new(later.Zero ? own.Contravariant : later, default));
+            }
         }
 
         foreach (var bound in inference.Bounds)
@@ -391,22 +419,40 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 15.3.6 ("Lower bounds in an executable body": every fixed Origin that "the body's relations lead to from it"): what the uses of the result give
-        // a variable that the result names (OriginInference.Positions' Later) is not known at the call, so it is an end, in each of its cases.
-        foreach (var (variable, _, later) in inference.Positions)
-        {
-            for (var left = later; left != default && rows.GetValueOrDefault(variable) is { } named; left = new(left.Binders.Less(left.Binders.Lowest), false))
-            {
-                named.Targets.Add(new(BoundOrigin.Static, left.Zero ? BorrowPattern.None : left.Binders.Lowest));
-            }
-        }
-
         foreach (var premise in inference.WellFormed)
         {
             if (rows.GetValueOrDefault(premise.Shorter) is { } shorter)
             {
                 shorter.Parents.Add(new(End(premise.Longer, premise.LongerVariable), inference.Use, premise.Condition));
             }
+        }
+
+        // The cases in which `end`, or an operand of it, leads to what the result names, and those added to it: whether one is new.
+        PositionCases Later(BoundOrigin end)
+        {
+            var later = rows.GetValueOrDefault(end)?.Row.Covariant ?? default;
+            for (var i = 0; i < end.Operands.Count; i++)
+            {
+                later = later.Join(Later(end.Operands[i]));
+            }
+
+            return later;
+        }
+
+        bool Lead(BoundOrigin end, PositionCases later)
+        {
+            var (row, more) = (rows.GetValueOrDefault(end), false);
+            if (row is not null && row.Row.Join(new(later, default)) is var joined && joined != row.Row)
+            {
+                (row.Row, more) = (joined, true);
+            }
+
+            for (var i = 0; i < end.Operands.Count; i++)
+            {
+                more |= Lead(end.Operands[i], later);
+            }
+
+            return more;
         }
 
         // The other end of a bound as the walk reads it. An own end is an Origin of the use; in a recursive call it may be the object that is the

@@ -2158,7 +2158,7 @@ public sealed partial class Binding
         //   named call's, a Case construction's; SolveValueCallOrigins: a value call's), each write joining; cleared at the run's begin
         //   (BeginOriginInference). Readers: the reach walk's row of a call variable (RowOf).
         // - Later: the cases in which the call's result names the variable at a covariant place, so that a use of the result bounds it from below: no position
-        //   (above), but a lower bound that no row of the solve has (IndexCallRows).
+        //   (above), but lower ends that the call does not know (IndexCallRows).
         // - Prohibited: another writer, or position cases derived elsewhere (Discover's Polarity is the union, no case's row); a body
         //   variable's row, which stays the region table's.
         // - Solves that write none: a comparison's (one Origin for every case, SPEC 15.3.7).
