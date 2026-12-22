@@ -136,16 +136,21 @@ internal sealed partial class TyCtxt
     // Self and the Contract reference's bindings substituted (a function requirement's parameters and result, a Property requirement's
     // present accessors' receiver, input and result) and the declaration binding its per-call Origins (the requirement, or the
     // accessor, else its Property), into `signatures`; whether every one substitutes (false: CallRetention.Limit).
-    internal bool RequirementSignatures(BoundType self, BindingSymbol contract, List<Binding.HandedCallable> signatures)
+    internal bool RequirementSignatures(BoundType self, BindingSymbol contract, BindingScope scope, List<Binding.HandedCallable> signatures)
     {
+        var reference = ReferenceEquals(HirTables.Symbol(contract.Declaration), contract) ? this.SelfType(contract) : contract.Type;
         for (var i = 0; i < contract.Contract!.Requirements.Count; i++)
         {
             var requirement = contract.Contract!.Requirements[i];
-            var reference = requirement.Contract; // SF-15: a bound reference (BoundContracts), or the declaration, read by its own reference.
-            var subst = this.Synthesized(requirement.Symbol, self, ReferenceEquals(HirTables.Symbol(reference.Declaration), reference) ? this.SelfType(reference) : reference.Type);
+            if (!contract.Contract!.Declares(requirement))
+            {
+                continue; // An inherited requirement is its ancestor's row's, whose reference is at `self` (DECISIONS R7-M30).
+            }
+
+            var subst = this.Synthesized(requirement.Symbol, self, reference);
             var substituted = requirement.Symbol.Property is { } property
-                ? this.AccessorSignature(property.Getter, subst, signatures) && this.AccessorSignature(property.Setter, subst, signatures)
-                : this.FunctionSignature(requirement.Symbol, subst, signatures);
+                ? this.AccessorSignature(property.Getter, subst, scope, signatures) && this.AccessorSignature(property.Setter, subst, scope, signatures)
+                : this.FunctionSignature(requirement.Symbol, subst, scope, signatures);
             if (!substituted)
             {
                 return false;
@@ -1023,19 +1028,24 @@ internal sealed partial class TyCtxt
         return type is null || view is not { } read ? type : binding.InView(type, read);
     }
 
+    // A handed requirement's declared Type at its Subst, in the terms of the callee it is handed to (Binding.CallerType), with Instance's
+    // storage rule (Binding.Readable): null where it does not substitute or its storage is a Limit.
+    private BoundType? HandedType(BoundType declared, Subst call, BindingScope scope)
+        => binding.CallerType(declared, call, scope) is { } type && binding.Readable(type, binding.PrepareTypeStorage(type)) ? type : null;
+
     // A function requirement's signature under a Subst into `signatures`; whether it substitutes.
-    private bool FunctionSignature(BindingSymbol function, Subst subst, List<Binding.HandedCallable> signatures)
+    private bool FunctionSignature(BindingSymbol function, Subst subst, BindingScope scope, List<Binding.HandedCallable> signatures)
     {
         if (!this.SignatureFormed(function))
         {
             return false;
         }
 
-        var result = this.Instance(function, subst, -1, out var count);
+        var result = this.HandedType(this.Signature(function, null, -1, out var count)!, subst, scope);
         var inputs = new BoundType[count];
         for (var i = 0; i < count; i++)
         {
-            if (this.Instance(function, subst, i, out _) is not { } input)
+            if (this.HandedType(this.Signature(function, null, i, out _)!, subst, scope) is not { } input)
             {
                 return false;
             }
@@ -1048,7 +1058,7 @@ internal sealed partial class TyCtxt
 
     // A present Property accessor's signature, `(receiver, input) -> result` with each it declares, under a Subst into `signatures`;
     // whether it substitutes.
-    private bool AccessorSignature(BoundAccessor accessor, Subst subst, List<Binding.HandedCallable> signatures)
+    private bool AccessorSignature(BoundAccessor accessor, Subst subst, BindingScope scope, List<Binding.HandedCallable> signatures)
     {
         if (!accessor.IsPresent)
         {
@@ -1058,7 +1068,7 @@ internal sealed partial class TyCtxt
         var inputs = new List<BoundType>(2);
         foreach (var declared in (ReadOnlySpan<BoundType?>)[accessor.Receiver, accessor.Input])
         {
-            if (declared is not null && this.Instance(declared, subst, null) is var input)
+            if (declared is not null && this.HandedType(declared, subst, scope) is var input)
             {
                 if (input is null)
                 {
@@ -1069,7 +1079,7 @@ internal sealed partial class TyCtxt
             }
         }
 
-        var result = accessor.Result is null ? BoundType.Unit : this.Instance(accessor.Result, subst, null);
+        var result = accessor.Result is null ? BoundType.Unit : this.HandedType(accessor.Result, subst, scope);
         return result is not null && this.AddSignature(CollectionsMarshal.AsSpan(inputs), result, accessor.Binder, subst, signatures);
     }
 

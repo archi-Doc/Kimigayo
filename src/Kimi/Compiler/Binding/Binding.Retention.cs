@@ -337,7 +337,7 @@ public sealed partial class Binding
                     this.Hand(fact.Subject!, fact, handed);
                 }
                 else if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } &&
-                    this.AvailableConstraintFact(constraints, fact, out _) && !this.HandedContract(subject, contract, handed))
+                    this.AvailableConstraintFact(constraints, fact, out _) && !this.HandedContract(subject, contract, scope, handed))
                 {
                     return false;
                 }
@@ -368,7 +368,7 @@ public sealed partial class Binding
                 for (var r = start; r < end; r++)
                 {
                     var row = this.premiseRows[r];
-                    if (row is { Available: true, Symbol: { } contract } && !this.HandedContract(type, contract, handed))
+                    if (row is { Available: true, Symbol: { } contract } && !this.HandedContract(type, contract, scope, handed))
                     {
                         return false;
                     }
@@ -507,7 +507,7 @@ public sealed partial class Binding
 
     // A Contract premise's requirement signatures on its subject (HandedSignatures), once per (subject, Contract), each reached;
     // whether each substitutes.
-    private bool HandedContract(BoundType subject, BindingSymbol contract, List<HandedCallable> handed)
+    private bool HandedContract(BoundType subject, BindingSymbol contract, BindingScope scope, List<HandedCallable> handed)
     {
         if (contract.Contract is null || !this.retentionContracts.Add((subject, contract)))
         {
@@ -515,7 +515,7 @@ public sealed partial class Binding
         }
 
         var start = handed.Count;
-        if (!this.types.RequirementSignatures(subject, contract, handed))
+        if (!this.types.RequirementSignatures(subject, contract, scope, handed))
         {
             return false;
         }

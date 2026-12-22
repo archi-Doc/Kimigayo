@@ -76,6 +76,13 @@ public sealed partial class Binding
         };
     }
 
+    // SPEC 8.6.4, 8.4 (PLAN G2883): a declared Type of the requirement that `call` calls, in the terms of the code at `scope` that calls it, as
+    // CallType reads a call's own: one pass, its conforming Self in it, then normalized in that scope, so a Self that the declaring reference
+    // or Self's image names is that code's own Contract's, never `call`'s. Its reader: a handed requirement's signature
+    // (TyCtxt.RequirementSignatures). StorageInstance reads an instance, whose images name no Contract's Self.
+    internal BoundType? CallerType(BoundType type, Subst call, BindingScope scope)
+        => this.Substitute(type, this.SubstitutionOf(call) with { Self = call.Self }) is { } result ? this.ContractType(result, scope) : null;
+
     // One outermost application is one query of the substitution table, the value fixed, so a part shared within the Type is substituted
     // once (DECISIONS BU-19).
     private BoundType? Substitute(BoundType type, in CallSubstitution substitution)
