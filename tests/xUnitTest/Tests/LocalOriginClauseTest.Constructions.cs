@@ -161,7 +161,11 @@ public partial class LocalOriginClauseTest
         { "anct-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        return Rel.init(v: u@follow@ref, w: b1).conv(x)\n", Unproven + "return Rel.init(v: u@follow@ref, w: b1).conv(x)" },
         { "anct-v", Rel + RawBorrow.Replace("{o}", "    origin x outlives t\n") + "        var b1 = t\n        return Rel.init(v: u@follow@ref, w: b1).conv(x)\n", string.Empty },
         { "ancb-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        return r.conv(x)\n", Unproven + "return r.conv(x)" },
-        { "ancb-v", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        let z = r.conv(x)\n        return b1\n", string.Empty },
+
+        // Valid, and refused until PLAN G834's a3-4 gives a method call its own slots (O-1109 A (B); the owner's O-1110 question 3 (A)): the receiver's exact
+        // slot makes x outlive the raw Borrow's region, which the clause relates to t. The same call of a free function is accepted (LocalRegionInferenceTest,
+        // conv-free-v).
+        { "ancb", Rel + RawBorrow.Replace("{o}", string.Empty) + "        var b1 = t\n        let r = Rel.init(v: u@follow@ref, w: b1)\n        let z = r.conv(x)\n        return b1\n", Unproven + "let r = Rel.init(v: u@follow@ref, w: b1) | " + Unproven + "return b1" },
         { "ancl-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        return r.conv(x)\n", Unproven + "return r.conv(x)" },
         { "relopt-i", Rel + RawBorrow.Replace("{o}", string.Empty) + "        let o = Option.Some(Rel.init(v: u@follow@ref, w: t))\n        match o\n            .Some(let r) => return r.conv(x)\n            .None => return t\n", Unproven + ".Some(let r) => return r.conv(x)" },
 

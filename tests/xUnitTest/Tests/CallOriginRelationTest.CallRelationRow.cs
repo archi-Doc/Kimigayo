@@ -177,19 +177,22 @@ public partial class CallOriginRelationTest
             accepted ? string.Empty : "UnprovenOriginRelation_Kd: " + read);
     }
 
-    // SPEC 14.9.2 steps 2-3, 15.3.6, 8.15.2 (PLAN G2947): a typed source e, whose region has a value in one case alone (m, where s is a borrow) or in none
-    // (none-*), beside a waiting `.Some(w)`. The waiting source bounds a region of its own, never e's, so the join's Origin is their meet and t, which it
-    // bounds, is (y and w) where s is an owner: a nested body that reads t at y needs `w outlives y` there, which the two premises prove only where s is a
-    // borrow. -i: read so through the join's local, a Tuple, another `let`, an argument, a second call and a second join (before, accepted: w was a bound of
-    // e's region alone). -v: with no such read the call needs nothing, nor does e at a call beside or before the join (before, refused there). Labels:
-    // the reviewer's (`artifacts/units/g834/merge/review`); borrow-v's is blind (V 0.83, set 1224-m-f).
+    // SPEC 14.9.2 steps 2-3, 15.3.6, 15.4.3, 8.15.2 (PLAN G2947; the owner's O-1106 no. 2, PLAN G2973): a typed source e, whose region has a candidate in one
+    // case alone (m, where s is a borrow) or in none (none-*), beside a waiting `.Some(w)`. The waiting source bounds a region of its own, never e's, and e's
+    // gives the join nothing where it has no candidate, so there the join's Origin is w, and t, which it bounds, is (y and w): a nested body that reads t at y
+    // needs `w outlives y`. join to two: the two clauses prove it, through the join's local, a Tuple, another `let`, an argument, a second call and a second
+    // join, as a written clause is a premise in every case, also where an Origin that it names belongs to a layer that is no borrow there (15.4.3). -i: one
+    // clause alone does not. The other -v: with no such read the call needs nothing, nor does e at a call beside or before the join. Labels: blind (sets
+    // 1224-m-w, V 0.82 to 0.86, -i 0.90 to 0.95; 1224-m-f, borrow-v), else the reviewer's (`artifacts/units/g834/merge/review`).
     [Theory]
-    [InlineData("join-i", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t = mk(d, y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
-    [InlineData("tuple-i", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d1 = if b0 => (e, 0) else => (.Some(w), 0)\nlet d = d1.0\nlet t = mk(d, y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
-    [InlineData("let-i", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet d2 = d\nlet t = mk(d2, y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
-    [InlineData("argument-i", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t = mk(id(d), y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
-    [InlineData("chain-i", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t1 = mk(d, y)\nlet t = mk(.Some(t1), y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
-    [InlineData("two-i", "origin m outlives y\norigin w outlives m\norigin n outlives y\norigin m outlives n\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet e2 = part<s/i32>(z2@move)\nlet d3 = if b0 => e2 else => d\nlet t = mk(d3, y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
+    [InlineData("join-v", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t = mk(d, y)\nlet k = func [t] () -> ref/i32 during y => t", "")]
+    [InlineData("tuple-v", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d1 = if b0 => (e, 0) else => (.Some(w), 0)\nlet d = d1.0\nlet t = mk(d, y)\nlet k = func [t] () -> ref/i32 during y => t", "")]
+    [InlineData("let-v", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet d2 = d\nlet t = mk(d2, y)\nlet k = func [t] () -> ref/i32 during y => t", "")]
+    [InlineData("argument-v", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t = mk(id(d), y)\nlet k = func [t] () -> ref/i32 during y => t", "")]
+    [InlineData("chain-v", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t1 = mk(d, y)\nlet t = mk(.Some(t1), y)\nlet k = func [t] () -> ref/i32 during y => t", "")]
+    [InlineData("two-v", "origin m outlives y\norigin w outlives m\norigin n outlives y\norigin m outlives n\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet e2 = part<s/i32>(z2@move)\nlet d3 = if b0 => e2 else => d\nlet t = mk(d3, y)\nlet k = func [t] () -> ref/i32 during y => t", "")]
+    [InlineData("join-my-i", "origin m outlives y\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t = mk(d, y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
+    [InlineData("join-wm-i", "origin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t = mk(d, y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
     [InlineData("unread-v", "origin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t = mk(d, y)", "")]
     [InlineData("beside-v", "origin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t = mk(e, y)", "")]
     [InlineData("before-v", "origin w outlives m\nlet e = part<s/i32>(z@move)\nlet t = mk(e, y)\nlet d = if b0 => e else => .Some(w)", "")]
