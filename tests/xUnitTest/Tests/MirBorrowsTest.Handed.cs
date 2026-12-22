@@ -313,6 +313,54 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // The same (SPEC 8.6.1, 8.8.2, 8.8.3, 8.9.2) where S{t}, S{u} and S{e} are Mix<.., ..> at `ends`, X, Y and what D holds, and g states
+    // `stated`: give's r may hold c's Loan where each clause names A and B itself, whether give names Tg or its child C0. D is Ng<A> by the
+    // clause of In8 or In9 whose reference it is, never by one at another Origin, which is another conformance; and a condition that only a
+    // use proves (In7 is Np where T is Owned, w being static) adds nothing beside C1, which owes `p outlives r`.
+    [Theory]
+    [InlineData("Tg", "X is Mix<A, B>|Y is Mix<A, B>, D is Copy", "i32", "p q p q", "p q", true)]
+    [InlineData("C0", "X is Mix<A, B>|Y is Mix<A, B>, D is Copy", "i32", "p q p q", "p q", true)]
+    [InlineData("Tg", "X is Mix<A, B>", "i32", "p q r q", "p q", true)]
+    [InlineData("Tg", "D is Ng<A>", "In8<S{e}, ref/i32 during p, ref/i32 during q, ref/i32 during q>", "p r p q p q", "p q", true)]
+    [InlineData("Tg", "D is Ng<A>", "In8<S{e}, ref/i32 during p, ref/i32 during q, ref/i32 during r>", "p r p q p r", "p r", false)] // refused before
+    [InlineData("Tg", "D is Ng<A>", "In9<S{e}, ref/i32 during p, ref/i32 during q, ref/i32 during r>", "p r p q p r", "p r", false)] // refused before
+    [InlineData("Tg", "D is Np, D is Sealed, Y is Mix<A, B>", "In7<i32>", "p r p q", "p q", true)]
+    [InlineData("Tg", "D is Np, D is Sealed, Y is Mix<A, B>|X is Mix<A, C>", "In7<ref/i32 during w>", "p r p q", "p r", false)] // refused before
+    public void AHandedRequirementOwesWhatThePathsOfItsConformanceGive(string callee, string paths, string d, string ends, string stated, bool owed)
+    {
+        string[] whens = paths.Split('|');
+        foreach (var order in whens.Length == 1 ? new[] { new[] { 0 } } : [[0, 1], [1, 0]])
+        {
+            static string Origins(string pairs, Func<int, string, string, string> clause) => string.Concat(pairs.Split(' ').Chunk(2).Select((x, i) => clause(i, x[0], x[1])));
+            var source = "contract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\ncontract C0<A, B>: Tg<A, B>\ncontract C1<A, B>: Tg<A, B>\ncontract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\n" +
+                "contract Np\ncontract N1: Np\ncontract Ng<A>\ncontract G1<A>: Ng<A>\ncontract G2<A>: Ng<A>\nstruct In7<T>\n    Self is N1 when T is Owned\n    public let n: i32\n" +
+                "struct In8<T, E, F, H>\n    Self is G1<E> when T is Mix<E, H>\n    Self is G2<F>\n    public let n: i32\nstruct In9<T, E, F, H>\n    Self is G2<F>\n    Self is G1<E> when T is Mix<E, H>\n    public let n: i32\n" +
+                "struct S {a, b}\n    Self is Mix<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n" +
+                "struct Wr<X, Y, A, B, C, D>\n" + string.Concat(order.Select(i => $"    Self is C{i}<A, B> when {whens[i]}\n")) + "    public let n: i32\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
+                $"func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is {callee}<P, Q>\n    h.put(o@move, x@move)\n" +
+                $"func g(s: ref/Wr<S{{t}}, S{{u}}, ref/i32 during p, ref/i32 during q, ref/i32 during r, {d}>, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n" +
+                Origins(ends, static (i, a, b) => $"    origin {"tue"[i]}.a == {a}\n    origin {"tue"[i]}.b == {b}\n") + Origins(stated, static (_, a, b) => $"    origin {a} outlives {b}\n") +
+                "    var r0: ref/i32 during q = m\n    give(s, r0@uniq, c@follow@ref)\n";
+            Assert.Equal((order[0], owed ? "ComparisonLoanConflict_Kd c@follow = 5" : string.Empty), (order[0], Records(source + "    c@follow = 5\n    return r0@follow\npublic func main() => ()\n")));
+            Assert.Equal((order[0], string.Empty), (order[0], Records(source + "    let n = r0@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n")));
+        }
+    }
+
+    // SPEC 8.3.3, 8.9.2 (PLAN G2677): the supply of Bo's Dq grows at each level behind K1, `X is Sealed`, whose path ends by no reading; met
+    // again within itself at a larger Type it rests, as in a use. K2, which owes what S{t} does, `a outlives` C, is the evidence.
+    [Theory]
+    [InlineData("r", "")] // the memory limit before
+    [InlineData("q", "ComparisonLoanConflict_Kd c@follow = 5")]
+    public void ASupplyThatGrowsBesideAPathThatOwesRests(string r, string expected)
+        => Assert.Equal(expected, Records("contract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\ncontract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\ncontract K\ncontract K1: K\ncontract K2: K\ncontract Dq<E>\n    E is K\n" +
+            "struct S {a, b}\n    Self is Mix<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n" +
+            "struct G<X, Y, A, C>\n    Y is Mix<A, C>\n    Self is K2 when Y is Mix<A, C>\n    Self is K1 when X is Dq<G<Bo<X, Y, A, C>, Y, A, C>>, X is Sealed\n    public let n: i32\n" +
+            "struct Bo<T, Y, A, C>\n    Y is Mix<A, C>\n    Self is Dq<G<Bo<Bo<T, Y, A, C>, Y, A, C>, Y, A, C>>\n    public let n: i32\n" +
+            "struct Wr<X, Y, A, B, C, D>\n    Y is Mix<A, C>\n    Self is Tg<A, B> when D is Copy, X is Dq<G<Bo<X, Y, A, C>, Y, A, C>>\n    public let n: i32\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
+            "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
+            $"func g(s: ref/Wr<Bo<i32, S{{t}}, ref/i32 during p, ref/i32 during {r}>, S{{u}}, ref/i32 during p, ref/i32 during q, ref/i32 during {r}, i32>, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n" +
+            $"    origin t.a == p\n    origin t.b == {r}\n    origin u.a == p\n    origin u.b == {r}\n    origin p outlives {r}\n    var r0: ref/i32 during q = m\n    give(s, r0@uniq, c@follow@ref)\n    c@follow = 5\n    return r0@follow\npublic func main() => ()\n"));
+
     // The same (SPEC 8.6.1, 8.6.2) at the handed requirement's own Self: a conformance inherited from a generic base owes what the base's
     // does, and of two that differ by Origins alone (Z) give reads the one its reference names, whichever clause it is, by which put may
     // store x: by X is Mix of either clause, or of the Type itself.
@@ -333,21 +381,29 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records(source + "    let n = r@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n"));
     }
 
-    // SPEC 8.4.3, 8.6.1, 15.6.4 (PLAN G2677): Kn<Z> entails Mark<ref/Self during static, Z>, whose reference needs `a outlives static`, so what
-    // via gives may keep b's Loan, also where Kz entails Mark with a reference that is another Type, or the same but for its Origins.
+    // SPEC 8.4.3, 8.6.1, 15.6.4 (PLAN G2677): Kn<Z> entails Mark<ref/Self during static, Z>, whose reference needs `a outlives static`. Where via
+    // states that (N is Mark, N is Owned), what it gives may keep b's Loan, also where Kz entails Mark with a reference that is another Type, or
+    // the same but for its Origins; where it states N is Kn alone, a read before the write is accepted.
     [Theory]
-    [InlineData("", "i32")] // s1-one
-    [InlineData("    Self is Kz<Z>\n", "i32")] // s1-ne
-    [InlineData("    Self is Kz<Z>\n", "ref/i32 during w")] // s1-two: accepted before
+    [InlineData("", "i32")]
+    [InlineData("    Self is Kz<Z>\n", "i32")]
+    [InlineData("    Self is Kz<Z>\n", "ref/i32 during w")]
     public void AnAncestorIsReadAtEachReferenceThatEntailsIt(string clause, string z)
     {
-        var source = "contract Mark<E, Z>\n    func get(self: ref/Self, e: Option<E>) -> ref/i32 during static\ncontract Kn<Z>: Mark<ref/Self during static, Z>\n    func tag(self: ref/Self, k: ref/i32 during static) -> ref/i32 during static\ncontract Kz<Z>: Mark<ref/Self during static, Z>\n" +
-            "struct KK<Y, Z> {a}\n    Self is Kn<Y>\n" + clause + "    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func tag(self: ref/Self, k: ref/i32 during static) -> ref/i32 during static => k\n" +
-            "    public func get(self: ref/Self, e: Option<ref/Self during static>) -> ref/i32 during a => self.v\n" +
-            "func via<N, Z>(n: ref/N, z: Option<Z>, k: ref/i32 during static) -> ref/i32 during static\n    N is Kn<Z>\n    return n.tag(k)\n" +
-            $"func g(n: ref/i32 during v, m: ref/({z}), k: ref/i32 during static, y: uniq/i32 during v) -> i32\n    origin v outlives static\n    let b = KK<ref/i32 during v, {z}>.init(y@follow@ref)\n    let r = via(b@ref, Option<ref/i32 during v>.None, k)\n";
-        Assert.Equal("ComparisonLoanConflict_Kd y@follow = 91", Records(source + "    y@follow = 91\n    return r@follow\npublic func main() => ()\n"));
-        Assert.Equal(string.Empty, Records(source + "    let l = r@follow\n    y@follow = 91\n    return l\npublic func main() => ()\n"));
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = 91", Records(Via("    N is Mark<ref/N during static, Z>\n", "n.get(.None)") + "    y@follow = 91\n    return r@follow\npublic func main() => ()\n"));
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = 91", Records(Via("    N is Owned\n", "n.get(.None)") + "    y@follow = 91\n    return r@follow\npublic func main() => ()\n"));
+        foreach (var source in new[] { Via("    N is Mark<ref/N during static, Z>\n", "n.get(.None)"), Via("    N is Owned\n", "n.get(.None)"), Via(string.Empty, "n.tag(k)") })
+        {
+            Assert.Equal(string.Empty, Records(source + "    let l = r@follow\n    y@follow = 91\n    return l\npublic func main() => ()\n"));
+        }
+
+        string Via(string stated, string gives)
+            => "contract Mark<E, Z>\n    func get(self: ref/Self, e: Option<E>) -> ref/i32 during static\ncontract Kn<Z>: Mark<ref/Self during static, Z>\n    func tag(self: ref/Self, k: ref/i32 during static) -> ref/i32 during static\ncontract Kz<Z>: Mark<ref/Self during static, Z>\n" +
+                "struct KK<Y, Z> {a}\n    Self is Kn<Y>\n" + clause + "    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func tag(self: ref/Self, k: ref/i32 during static) -> ref/i32 during static => k\n" +
+                "    public func get(self: ref/Self, e: Option<ref/Self during static>) -> ref/i32 during a => self.v\n" +
+                $"func via<N, Z>(n: ref/N, z: Option<Z>, k: ref/i32 during static) -> ref/i32 during static\n    N is Kn<Z>\n{stated}    return {gives}\n" +
+                $"func g(n: ref/i32 during v, m: ref/({z}), k: ref/i32 during static, y: uniq/i32 during v) -> i32\n    origin v outlives static\n" + (z.EndsWith(" w", StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
+                $"    let b = KK<ref/i32 during v, {z}>.init(y@follow@ref)\n    let r = via(b@ref, Option<ref/i32 during v>.None, k)\n";
     }
 
     // SPEC 8.9.2 (PLAN G2677): evidence that is asked behind a path, dropped with it (C0, by the Copy of an Array) and asked again further
