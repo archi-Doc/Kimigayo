@@ -217,6 +217,39 @@ public partial class KimiLibraryShapeTest
         }
     }
 
+    // SPEC 15.3.6 (PLAN G2872): the meet of one set of Origins is one object whatever the order of its operands, so Binding's order of atoms
+    // (CompareOrigins) is total: no two distinct atoms of the library or a program compare equal. The calls that one interpolation, range,
+    // loop or indexer synthesizes stand at one position, and only their ids tell their atoms apart. An edit keeps the order.
+    [Fact]
+    public void NoTwoAtomsCompareEqualSoAMeetIsOneObject()
+    {
+        var c = CompilationTestHelper.Parse("func show(a: ref/i32, b: ref/i32, items: uniq/Array<i32>) -> string\n    for i in 0..2 => items@follow[i] += a@follow\n" +
+            "    for item in items@follow@ref => _ = \"\\(item@follow)\"\n    return \"\\(a@follow) and \\(b@follow) of \\(items@follow.length)\"\npublic func main()\n" +
+            "    var items: Array<i32> = [1, 2]\n    let n: i32 = 3\n    Console.writeLine(show(n@ref, n@ref, items@uniq))\n");
+        Assert.True(c.Bind().IsComplete);
+        Assert.Empty(TestDiagnostics.Of(c));
+        Ordered();
+        c.NoteSyntaxEdit(c.Kotonoha.RootKoto);
+        Assert.True(c.Bind().IsComplete);
+        Ordered();
+
+        void Ordered()
+        {
+            var compare = typeof(Binding).GetMethod("CompareOrigins", BindingFlags.Static | BindingFlags.NonPublic)!.CreateDelegate<Comparison<BoundOrigin>>();
+            var meet = typeof(Binding).GetMethod("Meet", BindingFlags.Instance | BindingFlags.NonPublic)!.CreateDelegate<Func<BoundOrigin, BoundOrigin, BoundOrigin>>(c.Binding);
+            var column = LibraryLayer.Families().First(static x => x.Name == "OriginAtoms");
+            var atoms = new[] { c.Library.Kotonoha.Syntax, c.Kotonoha.Syntax }.SelectMany(x => LibraryLayer.RowObjects(column.GetValue(HirTables.In(x).Families)!, c.Binding))
+                .OfType<BoundOrigin>().Where(static x => x.Kind is not (OriginKind.Static or OriginKind.Intersection)).Distinct(ReferenceEqualityComparer.Instance).Cast<BoundOrigin>().ToList();
+            Assert.True(atoms.Count > 100, $"{atoms.Count} atoms");
+            atoms.Sort(compare);
+            Assert.All(atoms.Zip(atoms.Skip(1)), x =>
+            {
+                Assert.True(compare(x.First, x.Second) < 0, $"{x.First} and {x.Second} at {x.First.Binder?.Span} compare equal.");
+                Assert.Same(meet(x.First, x.Second), meet(x.Second, x.First));
+            });
+        }
+    }
+
     // r1 (s11-design 3.1, 6.3; PLAN G949 S1-1 B6; ruling 203 (3b)): from the freeze no later step writes the library layer. After a
     // Final Bind each refusing writer throws the internal-invariant form on a library node, row or base store, which the compilation
     // reports as InternalInvariant_Kd: a new id (Allocate, so EnsureId), an edit (NoteSyntaxEdit, so no renumbering), a HIR row (Of, so

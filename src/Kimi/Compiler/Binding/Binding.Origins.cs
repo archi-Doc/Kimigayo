@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Kimi.Compiler.Parsing;
@@ -77,7 +78,7 @@ public sealed partial class Binding
         return order != 0 || a.Binder is not { } x || b.Binder is not { } y ? order : CompareNodes(x, y);
     }
 
-    // Whether `origin`, where it is a meet, has its operands in Meet's order (CompareOrigins, kept stable), as every meet Meet forms has.
+    // Whether `origin`, where it is a meet, has its operands in Meet's order (CompareOrigins), as every meet Meet forms has.
     private static bool InMeetOrder(BoundOrigin origin)
     {
         for (var i = 1; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
@@ -91,8 +92,11 @@ public sealed partial class Binding
         return true;
     }
 
-    // A declaration node's place among every source: its module, its source path, its span and, for a source-less generated fragment,
-    // its immutable source snapshot. Never order by addresses.
+    // A node's place among every source: its module, its source path, its span, for a source-less generated fragment its immutable source
+    // snapshot, and last its id: nodes of one position (the calls a string interpolation synthesizes, a synthesized call and its source)
+    // stand in their module's numbering, whose relative order a renumbering keeps (SyntaxTable). An atom's owner has its id from the atom's
+    // own row (OriginAtoms), and a binder, a declaration, from its source's numbering or its own HIR row. So the order is total, and a meet
+    // of one set is one object whatever the order of its operands (Meet; PLAN G2872). Never order by addresses.
     private static int CompareNodes(Koto left, Koto right)
     {
         var order = StringComparer.Ordinal.Compare(left.CodeContext.Kotonoha.Name, right.CodeContext.Kotonoha.Name);
@@ -111,7 +115,12 @@ public sealed partial class Binding
             order = left.Span.End.CompareTo(right.Span.End);
         }
 
-        return order != 0 ? order : StringComparer.Ordinal.Compare(left.CodeContext.SourceDocument?.SourceText, right.CodeContext.SourceDocument?.SourceText);
+        if (order == 0)
+        {
+            order = StringComparer.Ordinal.Compare(left.CodeContext.SourceDocument?.SourceText, right.CodeContext.SourceDocument?.SourceText);
+        }
+
+        return order != 0 ? order : left.SyntaxId.CompareTo(right.SyntaxId);
     }
 
     /// <summary>Proves only context-independent outlives facts; lack of proof is not equality. `static` outlives every Origin, and so does the
@@ -306,6 +315,7 @@ public sealed partial class Binding
                     j--;
                 }
 
+                Debug.Assert(j == 0 || CompareOrigins(item, scratch[j - 1]) > 0, "Two atoms never share a place, so a set is interned once (InternalInvariant; PLAN G2872).");
                 scratch[j] = item;
             }
 
