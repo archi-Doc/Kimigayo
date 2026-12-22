@@ -571,6 +571,23 @@ public class ClosureEnvironmentOriginTest
     public void AStoreIntoACarriedRegionReadsItsValue(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
+    // SPEC 15.6.5's Closure sentence, 15.2.3 ("a concrete Closure's fixed signature Origins"): c's region, which g names in its signature alone,
+    // is one that g's Type names, so a body that captures g carries it and reads it at its value, g whole or a part (tup), in an input or a
+    // result (res), one Closure deeper (two). A Closure in a named function states no Origin of that function at its Type (ClosureType), so the
+    // walk entered no signature there and each -v was UnprovenOriginRelation_Kd. A body that only names the region carries nothing (not).
+    [Theory]
+    [InlineData("cm-v", "func f(one: ref/i32, w: ref/i32) -> i32\n    var c: ref/i32 = w\n    let g = func [] (x: ref/i32 during c) -> i32 => x@follow\n    let k = func [g, w] () -> i32 => g(w)\n    return k()\npublic func main() => ()\n", "")]
+    [InlineData("cm-i", "func f(one: ref/i32, w: ref/i32) -> i32\n    var c: ref/i32 = w\n    let g = func [] (x: ref/i32 during c) -> i32 => x@follow\n    let k = func [g, one] () -> i32 => g(one)\n    return k()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let k = func [g, one] () -> i32 => g(one)")]
+    [InlineData("cm-tup-v", "func f(one: ref/i32, w: ref/i32) -> i32\n    var c: ref/i32 = w\n    let g = func [] (x: ref/i32 during c) -> i32 => x@follow\n    let h = (g, 1)\n    let k = func [h, w] () -> i32 => h.0(w)\n    return k()\npublic func main() => ()\n", "")]
+    [InlineData("cm-tup-i", "func f(one: ref/i32, w: ref/i32) -> i32\n    var c: ref/i32 = w\n    let g = func [] (x: ref/i32 during c) -> i32 => x@follow\n    let h = (g, 1)\n    let k = func [h, one] () -> i32 => h.0(one)\n    return k()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let k = func [h, one] () -> i32 => h.0(one)")]
+    [InlineData("cm-res-v", "func f(one: ref/i32, w: ref/i32) -> ref/i32 during w\n    var c: ref/i32 = w\n    let g = func [] (x: ref/i32 during c) -> ref/i32 during c => x\n    let k = func [g, w] () -> ref/i32 during w => g(w)\n    return k()\npublic func main() => ()\n", "")]
+    [InlineData("cm-res-i", "func f(one: ref/i32, w: ref/i32) -> ref/i32 during w\n    var c: ref/i32 = w\n    c = one\n    let g = func [] (x: ref/i32 during c) -> ref/i32 during c => x\n    let k = func [g, w] () -> ref/i32 during w => g(w)\n    return k()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let k = func [g, w] () -> ref/i32 during w => g(w)")]
+    [InlineData("cm-two-v", "func f(one: ref/i32, w: ref/i32) -> i32\n    var c: ref/i32 = w\n    let g = func [] (x: ref/i32 during c) -> i32 => x@follow\n    let e = func [g] (y: ref/i32 during w) -> i32\n        let h = func [g, y] () -> i32 => g(y)\n        return h()\n    return e(w)\npublic func main() => ()\n", "")]
+    [InlineData("cm-two-i", "func f(one: ref/i32, w: ref/i32) -> i32\n    var c: ref/i32 = w\n    let g = func [] (x: ref/i32 during c) -> i32 => x@follow\n    let e = func [g] (y: ref/i32 during one) -> i32\n        let h = func [g, y] () -> i32 => g(y)\n        return h()\n    return e(one)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: let h = func [g, y] () -> i32 => g(y)")]
+    [InlineData("cm-not-i", "func f(one: ref/i32, w: ref/i32) -> i32\n    var c: ref/i32 = w\n    let k = func [w] () -> i32\n        let g = func [] (x: ref/i32 during c) -> i32 => x@follow\n        return g(w)\n    return k()\npublic func main() => ()\n", "UnprovenOriginRelation_Kd: return g(w)")]
+    public void ARegionThatACapturedClosuresSignatureNamesIsCarried(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
     // SPEC 15.3.6, 15.6.5's Closure sentence (PLAN G2678): t, of `g4(.None)`, a call's region without a source, has the meet of what it records
     // and that region as its value, so a body that carries t reads it so, as recorded: z outlives t by its own bound (ft1), in turn through
     // u.s (ctd) or as t's assigned value (ft7); a1 does not (ctd-i, ft1-i). Each -v was UnprovenOriginRelation_Kd before.

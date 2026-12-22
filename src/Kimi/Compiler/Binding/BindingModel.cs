@@ -1030,6 +1030,11 @@ public sealed class BoundType : IEquatable<BoundType?>
     // TyCtxt.EnclosingDeclaration gives an enclosing declaration: a root function's Item passes it and the closing step leaves it as it is.
     internal bool ContainsNested => this.containsNested;
 
+    // SPEC 15.2.3: whether this subtree may name an Origin of the body it stands in: one it carries, or one that a nested definition in it
+    // names in its signature alone. A Closure's Type states only the atoms of enclosing Closures (ClosureType), so in a named function it
+    // carries none of that function's. The gate of each reader that enters such a definition or judges what it names.
+    internal bool MayNameOrigin => this.CarriesAnyOrigin || this.containsNested;
+
     // DECISIONS BU-240 (temporary with BoundTypeKind.Open): whether this subtree holds a position a split binding decides.
     internal bool ContainsOpen => this.containsOpen;
 
