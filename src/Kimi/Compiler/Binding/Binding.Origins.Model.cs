@@ -419,6 +419,12 @@ public sealed class BoundOrigin
 
     internal static BoundOrigin Holder { get; } = new(OriginKind.Holder, name: "self");
 
+    // SPEC 15.2.3, 15.3.4 (DECISIONS BU-73, R7-M561): what a Type as a borrow layer stores it (Binding.StoredSignature, its one writer) holds in the
+    // place of each per-call Origin. It is `static` to every relation and every meet, which read the Kind, but no Origin that a Type stores:
+    // the stored walk (StoredOrigins) leaves it out and gives a written `static`, and it bounds no region (HeldAlone). An identity of Types
+    // compares the atom, so a Type closed to it is never one that a premise names: the question `is Owned` closes to `static` itself.
+    internal static BoundOrigin Closed { get; } = new(OriginKind.Static, name: "static");
+
     internal Koto? Occurrence { get; init; }
 
     // SPEC 15.2.3, 15.6.1 (PLAN G2134): the abstract Type whose owned atom this is (Binding.OwnedOrigin, its one writer): the meet of

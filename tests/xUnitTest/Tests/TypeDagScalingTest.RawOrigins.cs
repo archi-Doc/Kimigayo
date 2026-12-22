@@ -119,6 +119,22 @@ public partial class TypeDagScalingTest
         Assert.Equal((BoundTypeKind.Constructed, BoundTypeKind.Tuple), (kept.Kind, kept.Components[0].Kind));
     }
 
+    // The same DAG as the argument of a formation row, `One<T> during s` over a held Function Type (SPEC 15.2.3, 15.6.1; DECISIONS
+    // R7-M561): the owned image is a fold of the one stored walk, which meets each distinct part once, and per-call Origins form no row.
+    // The row was formed and failed before, which did not end, so the check has a deadline.
+    [Fact]
+    public async Task AFormationRowsProjectionDagIsWalkedOncePerPart()
+    {
+        var source = "struct One<T> {a}\n    Self is Copy\n    public let item: ref/T during a\n" + ProjectionChain("(ref/i32) -> i32", 40)
+            .Replace("\n    internal var x: ", "\n    internal var x: Option<One<", StringComparison.Ordinal)
+            .Replace(">.Item\nfunc pv", ">.Item> during s>\nfunc pv", StringComparison.Ordinal);
+        var cancel = TestContext.Current.CancellationToken;
+        var run = Task.Run(() => MinimalEmissionTest.Analyze(source), cancel);
+        Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+        var c = await run;
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
     // The same DAG over an annotated-only pair argument's leaf, `Holder<ref/i32 during s> during s` (SPEC 8.1.1, 8.1.2; G1466b): Holder
     // stores its original only as `p/T during a`, so each edge into the leaf meets the argument's outer Origin at OuterPosition
     // (Unstored) and its target at Position (Stored), walking its own layer once (SlotLayer), so each distinct part once. No
