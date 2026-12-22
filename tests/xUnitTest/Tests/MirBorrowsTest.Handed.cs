@@ -484,20 +484,24 @@ public sealed partial class MirBorrowsTest
     // k moves its pair-layer input d to g's s2/U, handing a Closure that owns a D<s2/U>{c} (G2423's twins).
     private const string SlotK = "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during e)) -> i32\n    s is owner or uniq\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, p, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n";
 
+    // PLAN G2158 (the owner's O-1019 (A)): SlotK's d is ref/i32 behind s, so U differs by case, and g's Callable clause reads U: the located limit at the call.
+    private const string SlotLimit = "Unsupported_Kd g(pp@uniq, d@move, p, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))";
+
     // SPEC 8.1.1, 15.6.4 "through its writes" (PLAN G2423): the Closure may write through the `uniq` layer D's pair slot (`slot`, its binder
     // admitting `cases`) takes in k's uniq case, and that storage is sited at the declared pair layer read in the case the instance selects
     // (an exclusive layer; v-owncase: the owner case, U itself). One Origin e (v-base; a Tuple around the slot, v-tup; an exclusive layer
     // above D, v-uniqd; {uniq, raw}, v-raw; a nested pair slot, v-nest) is valid; r4-i's d of Origin o gives put's write no o outlives e.
     // v-ref, a shared layer above D, is the guard. Fail-before on 996d4394e: every row but v-ref CheckFaulted_Kd (InternalInvariant).
+    // The five valid rows over SlotK are refused by PLAN G2158's limit until a pair slot binds per case (removal condition: they are accepted again).
     [Theory]
-    [InlineData("ref or uniq", "t/X during r", "D<s2/U>{c}", SlotK, "")] // v-base
-    [InlineData("ref or uniq", "(t/X during r, i32)", "D<s2/U>{c}", SlotK, "")] // v-tup
-    [InlineData("ref or uniq", "t/X during r", "uniq/D<s2/U>{c}", SlotK, "")] // v-uniqd
-    [InlineData("ref or uniq", "t/X during r", "ref/D<s2/U>{c}", SlotK, "")] // v-ref
+    [InlineData("ref or uniq", "t/X during r", "D<s2/U>{c}", SlotK, SlotLimit)] // v-base
+    [InlineData("ref or uniq", "(t/X during r, i32)", "D<s2/U>{c}", SlotK, SlotLimit)] // v-tup
+    [InlineData("ref or uniq", "t/X during r", "uniq/D<s2/U>{c}", SlotK, SlotLimit)] // v-uniqd
+    [InlineData("ref or uniq", "t/X during r", "ref/D<s2/U>{c}", SlotK, SlotLimit)] // v-ref
     [InlineData("uniq or raw", "t/X during r", "D<s2/U>{c}", "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during e)) -> i32\n    s is uniq or raw\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, p, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n", "")] // v-raw
     [InlineData("owner or uniq", "t/X during r", "D<s2/U>{c}", "func k<s/T>(p: ref/i32 during e, d: s/(uniq/(ref/i32 during e) during e, i32)) -> i32\n    s is owner or uniq\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, p, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n", "")] // v-owncase
-    [InlineData("ref or uniq", "t/(t/X during r) during r", "D<s2/U>{c}", SlotK, "")] // v-nest
-    [InlineData("ref or uniq", "t/X during r", "D<s2/U>{c}", "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during o), oo: ref/i32 during o) -> i32\n    s is owner or uniq\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, oo, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n", "UnprovenOriginRelation_Kd vv")] // r4-i
+    [InlineData("ref or uniq", "t/(t/X during r) during r", "D<s2/U>{c}", SlotK, SlotLimit)] // v-nest
+    [InlineData("ref or uniq", "t/X during r", "D<s2/U>{c}", "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during o), oo: ref/i32 during o) -> i32\n    s is owner or uniq\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, oo, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n", "Unsupported_Kd g(pp@uniq, d@move, oo, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv)); UnprovenOriginRelation_Kd vv")] // r4-i
     public void APairSlotsWrittenStorageIsSitedInTheInstancesCase(string cases, string slot, string input, string k, string expected)
         => Assert.Equal(expected, Records(
             $"struct D<t/X> {{r}}\n    t is {cases}\n    public var y: Option<{slot}>\n    public init() => self.y = .None\n" +
