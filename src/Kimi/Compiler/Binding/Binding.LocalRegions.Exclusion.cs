@@ -133,9 +133,9 @@ public sealed partial class Binding
         }
 
         var (given, every) = ((BoundOrigin?)null, true);
-        foreach (var operand in bound.Operands)
+        for (var i = 0; i < bound.Operands.Count; i++)
         {
-            var gives = this.Gives(operand, body, borrows);
+            var (operand, gives) = (bound.Operands[i], this.Gives(bound.Operands[i], body, borrows));
             (given, every) = (!gives ? given : given is null ? operand : this.Meet(given, operand), every && gives);
         }
 
@@ -540,23 +540,23 @@ public sealed partial class Binding
     private void MeetsChoices(ReachWalk walk, int node, BoundOrigin meet, BorrowPattern borrows, ExecutableBody body)
     {
         var need = 1;
-        foreach (var operand in meet.Operands)
+        for (var k = 0; k < meet.Operands.Count; k++)
         {
-            need += this.AtNoPosition(operand, borrows) ? 0 : 1;
+            need += this.AtNoPosition(meet.Operands[k], borrows) ? 0 : 1;
         }
 
         var (each, one) = (walk.Add(need), walk.Add(1));
         walk.Wait(each, node);
         walk.Wait(one, each);
-        foreach (var operand in meet.Operands)
+        for (var k = 0; k < meet.Operands.Count; k++)
         {
-            this.Meets(walk, one, operand, false, borrows, body);
-            this.Meets(walk, one, operand, true, borrows, body);
-            if (!this.AtNoPosition(operand, borrows))
+            this.Meets(walk, one, meet.Operands[k], false, borrows, body);
+            this.Meets(walk, one, meet.Operands[k], true, borrows, body);
+            if (!this.AtNoPosition(meet.Operands[k], borrows))
             {
                 var choice = walk.Add(1);
-                this.Meets(walk, choice, operand, false, borrows, body);
-                this.Meets(walk, choice, operand, true, borrows, body);
+                this.Meets(walk, choice, meet.Operands[k], false, borrows, body);
+                this.Meets(walk, choice, meet.Operands[k], true, borrows, body);
                 walk.Wait(choice, each);
             }
         }

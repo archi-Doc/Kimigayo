@@ -4098,7 +4098,7 @@ public sealed partial class Binding
     // What a `let` region's declaration fixes (SPEC 15.3.6: "a `let` local's region has only the candidate its declaration fixes"; 15.4.4),
     // once per binding of it: the region's value (RegionValueAtUse), `value`'s entries, each under the Condition of the cases it stands in
     // (a value per case, LetCandidate), read through the earlier regions of the same body at its Condition (ValueEntries), one entry per
-    // Condition (MeetEntry), and one entry in every case where the slot has one Origin in each case it exists in (OneValue); also the
+    // Condition (MeetEntry), each what it gives in its cases (KeepGiving), and one entry in every case where the slot has one Origin in each case it exists in (OneValue); also the
     // region's bounds so far (the bounds its declaration recorded on it before are those of the regions it names too, HandBounds); or,
     // where `value` is none (a slot with no candidate, PublishWaiting, ResolveInitializerOrigins) or the meet of the entries read reaches
     // nothing (ValueReaches), the region with no value, fixed so (FixedWithNoCandidate), the entries read its bounds alone, each under its
