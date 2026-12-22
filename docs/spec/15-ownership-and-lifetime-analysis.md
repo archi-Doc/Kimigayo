@@ -865,6 +865,12 @@ struct Walk {a}
     let loan: Loan<uniq/i64 during a>
 
 func step(walk: uniq/(Walk during a) during u, shelf: ref/(Shelf during a) during u) -> uniq/(ref/i32 during a) during u => $abort("unused")   // Valid: loan stands for Places of any Type, so walk may lend the result through no shared layer. Without loan it is an error: the path to at stops, and only the shared shelf may lend the result.
+
+func item<T>(shelf: ref/(Shelf during a) during u) -> uniq/T during u => $abort("unused")   // Error: T may be bound to ref/i32 during a, so the shared shelf may lend the result, and T is not proven Owned.
+
+func ownItem<T>(shelf: ref/(Shelf during a) during u) -> uniq/T during u   // Valid: T is Owned.
+    T is Owned
+    return $abort("unused")
 ```
 
 ```kimi
