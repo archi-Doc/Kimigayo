@@ -366,12 +366,12 @@ public sealed partial class Binding
     // fitted input, its destination the completed parameter Type (CallFit), which FormBodyRelation forms and A5 judges; an `==` whose
     // fresh Origin `variable` (the parameter pattern's Origin there; EqualitySource) or else Type slot `slot` (SlotEqualitySource)
     // another input fixed carries that input (FixedBy; SPEC 15.6.1, Location; SPEC 10.8: the first invariant binding of a slot is its
-    // solution); a `variable` that a clause made `static` carries that clause, its call region's (LocalRegion.StaticClause; SPEC 15.3.6,
+    // solution); a `variable` that a clause made `static` carries that clause, its region's (DeclaredRegion, LocalRegion.StaticClause; SPEC 15.3.6,
     // 23.1, the owner's O-835 (A)). The row is a fit's: neither Clause nor WellFormed (BindingObligation).
     private BindingObligation CallFitRow(in CallFit context, BoundOrigin longer, BoundOrigin shorter, bool equality, BoundOrigin? variable, BoundType? slot)
     {
         Koto? fixedBy = null;
-        if (variable is not null && this.Region(this.CallRegion(context.Call, variable))?.StaticClause is { } clause)
+        if (variable is not null && this.Region(this.DeclaredRegion(context.Call, context.Selected, variable))?.StaticClause is { } clause)
         {
             fixedBy = clause;
         }

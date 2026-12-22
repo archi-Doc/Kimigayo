@@ -804,7 +804,7 @@ public sealed partial class Binding
                     origins[i] = equal ? BoundOrigin.Static : bounds[i];
                     if (clause is not null)
                     {
-                        this.WrittenRegion(this.CallRegion(call, owner.Schema.Origins[i].Origin)).StaticClause = clause; // Its fits relate it.
+                        this.WrittenRegion(this.DeclaringSlotRegion(call, i)).StaticClause = clause; // Its fits relate it.
                     }
                 }
             }

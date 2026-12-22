@@ -316,7 +316,23 @@ public sealed partial class Binding
     // no expected Type fixes (a construction's, ConstructorType), keyed by the call, so that the call is its binder as for every other
     // region of the call (CallRegionComplete, FixCallRegions); apart from the callee's own Origin parameters'
     // keys (CallRegion). IsCallRegion holds; IsSlotRegion and IsSlotVariable do not.
-    private BoundOrigin DeclaringSlotRegion(InvocationKoto call, int index) => this.OpenOrigin(call, DeclaringSlotKey - index);
+    private BoundOrigin DeclaringSlotRegion(Koto call, int index) => this.OpenOrigin(call, DeclaringSlotKey - index);
+
+    // The region of `call` for `origin`, an Origin that a parameter of the callee `function` names as declared: its declaring Type's slot
+    // of that Origin (DeclaringSlotRegion), an enclosing Type's at its place in the schema, else the callee's own (CallRegion).
+    private BoundOrigin DeclaredRegion(Koto call, FunctionKoto function, BoundOrigin origin)
+    {
+        var slots = HirTables.Symbol(function) is { Scope.Owner: DeclarationContainerKoto owner } ? HirTables.Symbol(owner)!.Schema?.Origins : null;
+        for (var i = 0; i < slots?.Count; i++)
+        {
+            if (ReferenceEquals(slots[i].Origin, origin))
+            {
+                return this.DeclaringSlotRegion(call, i);
+            }
+        }
+
+        return this.CallRegion(call, origin);
+    }
 
     // SPEC 15.3.6, 15.4.4, 15.6.4, 15.6.5 (R1-a, PLAN G2334, G2369; Binding.LocalRegions' RegionBounded reads it): whether a call's region
     // has every bound its candidate reads, so that the candidate has an answer before the body is bound. Three answers. **Its value:** the
