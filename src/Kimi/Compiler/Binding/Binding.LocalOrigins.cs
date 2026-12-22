@@ -62,10 +62,21 @@ public sealed partial class Binding
     private bool InitializerInfers(BoundOrigin origin, Koto use, VariableKoto local)
         => origin is { Kind: OriginKind.Inference, Open: false } && ReferenceEquals(this.OpenInitializer(origin, use), local);
 
-    // Whether `type`, `local`'s, names an Origin, a meet's operand included, that a resolved declaration of `local` replaced.
+    // Whether `type`, `local`'s, names an Origin, a meet's operand included, that a resolved declaration of `local` replaced. An assertion asks it at
+    // every local, so it captures nothing: a warm bind allocates nothing in Debug either.
     private bool NamesReplacedOrigin(BoundType type, VariableKoto local)
-        => Array.Exists(this.SummaryOf(type).Nodes, x => (this.initializerOrigins.TryGetValue(local, out var inferred) && inferred.Resolves && inferred.Substitution(x) is not null) ||
-            (this.originDeclarations.TryGetValue(local, out var declared) && declared.Resolves && declared.Substitution(x) is not null));
+    {
+        foreach (var origin in this.SummaryOf(type).Nodes)
+        {
+            if ((this.initializerOrigins.TryGetValue(local, out var inferred) && inferred.Resolves && inferred.Substitution(origin) is not null) ||
+                (this.originDeclarations.TryGetValue(local, out var declared) && declared.Resolves && declared.Substitution(origin) is not null))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // SPEC 15.4.4, 15.3.6, 15.6.5: `local`'s initializer has acquired every bound. Every Origin it infers, an annotation's atom that it fits
     // included, is a region slot of `local` from here on (TakeInitializerRegion), `let` or `var` alike, whose value LocalRegions fixes: a `let`
