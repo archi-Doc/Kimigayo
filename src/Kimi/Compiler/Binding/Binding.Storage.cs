@@ -470,7 +470,7 @@ public sealed partial class Binding
                             this.Fail(member, BindingFailure.InvalidTypeFormation);
                         }
                     }
-                    else if (container is EnumKoto && member is not (FunctionKoto { IsConstructor: false, IsDestructor: false } or IsKoto or EffectBoundKoto or
+                    else if (container is EnumKoto && member is not (FunctionKoto { IsConstructor: false, IsDestructor: false } or IsKoto or EffectBoundKoto or PropertyKoto or
                         SyntaxFormKoto { Akind: KotoKind.ConditionalConformance or KotoKind.AssociatedType }))
                     {
                         // An effect item's place is the parser's judgment (Parser.ParseEffectItem); it leaves the enum's formation valid.

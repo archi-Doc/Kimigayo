@@ -85,7 +85,7 @@ public sealed partial class Binding
         accessor.SignatureSymbol.Scope = property.Symbol.Scope;
         accessor.SignatureSymbol.Type = null;
         HirTables.WriteSymbol(syntax, accessor.SignatureSymbol);
-        if (syntax.ReceiverType is not null || (!accessor.IsStandard && property.Symbol.Scope.Owner is StructKoto or ContractKoto))
+        if (syntax.ReceiverType is not null || (!accessor.IsStandard && IsInstanceMember(property.Symbol)))
         {
             if (accessor.SelfSymbol is null || !ReferenceEquals(accessor.SelfSymbol.Declaration, syntax))
             {
@@ -208,7 +208,7 @@ public sealed partial class Binding
         {
             accessor.Receiver = this.BindType(receiver, scope);
         }
-        else if (property.Symbol.Scope.Owner is StructKoto or ContractKoto)
+        else if (IsInstanceMember(property.Symbol))
         {
             var self = this.DeclarationSelf(HirTables.Symbol(property.Symbol.Scope.Owner)!);
             accessor.Receiver = this.types.Intern(BoundTypeKind.Semantics, null, accessor.Kind == PropertyAccessorKind.Get ? SemanticsKind.Ref : SemanticsKind.Uniq, [self], origin: this.OriginAtom(syntax, OriginKind.Input, 0));
@@ -397,7 +397,8 @@ public sealed partial class Binding
         var owner = property.Symbol.Scope.Owner;
         if (!accessor.IsStandard && (syntax?.ReceiverType is null || accessor.Receiver is not null))
         {
-            if (owner is StructKoto or ContractKoto
+            var instance = IsInstanceMember(property.Symbol);
+            if (instance
                 ? !this.IsReceiverType(accessor.Receiver, HirTables.Symbol(owner)!)
                 : accessor.Receiver is not null)
             {
@@ -407,7 +408,7 @@ public sealed partial class Binding
 
             // SPEC 11.3: the receiver has the shape of its operation. The body was checked with the written receiver, so this
             // declaration error adds no body errors; a use that only the written shape rejects rests on it (ReceiverRestsOnAccessorShape).
-            if (owner is StructKoto or ContractKoto && AccessorReceiverShapeMismatch(accessor))
+            if (instance && AccessorReceiverShapeMismatch(accessor))
             {
                 this.Record(syntax!, BindingFailure.AccessorReceiverShape, []);
                 return ConstraintProof.Error;

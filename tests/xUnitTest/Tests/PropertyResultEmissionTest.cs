@@ -12,6 +12,14 @@ public class PropertyResultEmissionTest
 {
     internal const string Holder = "struct Holder\n    public var item: Resource\n    public computed view: ref/Resource\n        get() -> ref/Resource => self.item@ref\n    public computed fresh: Resource\n        get() -> Resource => Resource.init(self.item.id + 1)\n    public init(value: Resource) => self.item = value@move\n";
 
+    private const string EnumProperties =
+        "contract Leveled\n    property level: i32 has get, set\ncontract Sized\n    property count: i32 has get\nenum Tank\n    Self is Leveled\n    Full(i32)\n" +
+        "    Empty\n    public computed level: i32\n        get() -> i32\n            return match self\n                .Full(let x) => x@follow\n" +
+        "                .Empty => 0\n        set(value: i32) -> ()\n            self@follow = if value == 0 => .Empty else => .Full(value)\nenum Slot<T>\n" +
+        "    Item(T)\n    Vacant\n    public computed view: ref/T\n        get() -> ref/T\n            return match self\n                .Item(let x) => x\n" +
+        "                .Vacant => $abort(\"vacant\")\n        set(value: T) -> () => self@follow = .Item(value@move)\n    Self is Sized when T is Copy\n" +
+        "        public computed count: i32\n            get() -> i32 => 1\n";
+
     [Fact]
     public void BorrowGetterRetainsItsReceiverForTheCall()
         => ScalarEmissionTest.EmitFixture("PropertyResultBorrow", OwnershipPropertyEmissionTest.Resource + Holder + "func inspect(r: ref/Resource)\n    require r.id == 1 else => $abort(\"view\")\nvar h = Holder.init(Resource.init(1))\ninspect(h.view)", "1\n");
@@ -41,6 +49,34 @@ public class PropertyResultEmissionTest
     [InlineData("Temporary", "func check(r: ref/Resource)\n    require r.id == 2 else => $abort(\"temporary\")\nlet h = Holder.init(Resource.init(1))\ncheck(h.fresh@ref)")]
     public void GetterValuesUseOrdinaryAcquisition(string name, string body)
         => ScalarEmissionTest.EmitFixture("PropertyResult" + name, OwnershipPropertyEmissionTest.Resource + Holder + body, name == "Borrowed" ? "1\n" : name == "Temporary" ? "2\n1\n" : "1\n2\n");
+
+    // SPEC 6.5.1, 11.1 (R7-M584): an enum's computed Properties run as a struct's: read, replaced by a setter, updated through a Contract, in
+    // a conditional block, behind a handle, and with the old payload's destruction.
+    [Fact]
+    public void EnumPropertiesReadAndReplaceThePayload()
+        => ScalarEmissionTest.EmitFixture(
+            "PropertyResultEnum",
+            OwnershipPropertyEmissionTest.Resource + EnumProperties +
+                "func bump<T>(x: uniq/T) -> i32\n    T is Leveled\n    x.level += 1\n    return x.level\nvar tank = Tank.Full(1)\ntank.level += 1\n" +
+                "Console.writeLine(\"level \\(tank.level) \\(bump(tank@uniq))\")\ntank.level = 0\nmatch tank\n    .Full(_) => Console.writeLine(\"full\")\n" +
+                "    .Empty => Console.writeLine(\"empty\")\nlet handle = Tank.Full(4)@obj\nConsole.writeLine(\"handle \\(handle.level) \\(Slot<i32>.Item(7).count)\")\ndo\n" +
+                "    var slot = Slot<Resource>.Item(Resource.init(8))\n    Console.writeLine(\"view \\(slot.view.id)\")\n    slot.view = Resource.init(9)\n" +
+                "    Console.writeLine(\"view \\(slot.view.id)\")",
+            "level 2 3\nempty\nhandle 4 1\nview 8\n8\nview 9\n9\n");
+
+    // An enum Property has the verdict of its struct twin and of its function twin.
+    [Theory]
+    [InlineData("var s = Slot<i32>.Item(1)\nlet r = s.view\n_ = r@follow\ns.view = 2", "")]
+    [InlineData("var s = Slot<i32>.Item(1)\nlet r = s.view\ns.view = 2\n_ = r@follow", "CallActivationConflict_Kd")]
+    [InlineData("var s = Slot<i32>.Item(1)\nlet r = s.view\ns = .Vacant\n_ = r@follow", "ComparisonLoanConflict_Kd")]
+    [InlineData("var t = Tank.Full(1)\nmatch t@ref\n    .Full(let x)\n        _ = x@follow\n        t.level += 1\n    .Empty => ()", "")]
+    [InlineData("var t = Tank.Full(1)\nmatch t@ref\n    .Full(let x)\n        t.level += 1\n        _ = x@follow\n    .Empty => ()", "CallActivationConflict_Kd")]
+    [InlineData("let t = Tank.Full(1)\nt.level = 2", "InvalidAssignment_Kd")]
+    [InlineData("_ = Tank.level", "QualificationRequired_Kd")]
+    [InlineData("let s = Slot<string>.Vacant\n_ = s.count", "UnsatisfiedConstraint_Kd")]
+    [InlineData("enum Clash\n    level\n    computed level: i32\n        get() -> i32 => 1\nlet n = 1", "DuplicateBinding_Kd")]
+    public void EnumPropertiesFollowTheStructRules(string body, string code)
+        => Assert.Equal(code, string.Join(' ', DiagnosticCorpus.Check(EnumProperties + body).Diagnostics.Select(static x => x.Code)));
 
     [Fact]
     public void GetterBorrowCanBeReturnedUnderTheReceiverContract()
