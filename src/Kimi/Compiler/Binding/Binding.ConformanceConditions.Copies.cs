@@ -93,13 +93,17 @@ public sealed partial class Binding
 
     // SPEC 3.5.2: the Copy of a Type that no declaration judges rests on the Copy of its parts (CapabilityParts: a Tuple's components, a fixed
     // array's element, a Closure's captures) and of a pair layer's owner case; a reference, a raw pointer, a Slice and a Function Item are Copy
-    // for every part (TryLeafCapability).
+    // for every part (TryLeafCapability). SPEC 15.6.5 ("it is Proven only from premises that hold in that case"), 8.15.2: a Condition names borrow cases
+    // alone (BorrowPattern), never the owner case, so what a use owes in the owner case it owes in every case, wherever the binder admits `owner`,
+    // and a Type gives it (EvidenceUse.Given) only where the binder admits nothing else; both sets are the relation's (AdmittedScope), whose
+    // comparison's scope, not the requirement's, holds the conforming Type's binder.
     private void AddCopyRows(List<OriginRelation> rows, BoundType type, BindingSymbol copy, in EvidenceUse at)
     {
         if (TryPairLayer(type, out var pair, out _))
         {
             var owner = new PairCase(pair.Symbol!, SemanticsKind.Owner);
-            if ((this.AdmittedSemantics(pair, at.Scope) & SemanticsMask.Owner) != 0 && this.CaseType(type, new(in owner)) is var value &&
+            var admitted = this.AdmittedSemantics(pair, AdmittedScope(pair.Symbol!, at.Comparison.Scope ?? at.Scope));
+            if ((at.Given ? admitted == SemanticsMask.Owner : (admitted & SemanticsMask.Owner) != 0) && this.CaseType(type, new(in owner)) is var value &&
                 !(TryPairLayer(value, out var rest, out _) && ReferenceEquals(rest.Symbol, pair.Symbol)))
             {
                 Join(rows, this.EvidenceRows(value, copy, at));

@@ -15,6 +15,9 @@ public class ConditionalConformanceBindingTest
         "    public func mk(self: ref/Self) -> Option<ref/X during z>\n        return .None\n" +
         "struct Wk<T>\n    T is K\n    public let v: Option<T>\n";
 
+    // `Q<P<ref/i32 during q> during x>` is Copy where `P` is `K`, so where `q outlives x`, and `Wc` needs the Copy of its argument.
+    private const string CopyTypes = EvidenceTypes + "struct Q<T>\n    Self is Copy when T is K\n    public let n: i32\nstruct Wc<T>\n    T is Copy\n    public let v: Option<T>\n";
+
     private const string BorrowCasePremise = "x: t/(ref/i32 during p) during q, ";
     private const string PinnedQ = "z: uniq/(ref/i32 during q), ";
 
@@ -847,6 +850,38 @@ public class ConditionalConformanceBindingTest
             $"struct Cx<u/V> {{a, z}}\n    u is owner or ref\n    Self is Sh<{arguments}>\n    associate Item is Gz<u/i32 during a> during z\n" +
             "    public let r: Option<ref/i32 during a>\n    public let k: Option<ref/i32 during z>\n" +
             $"    public func sh{method}(self: ref/Self, y: ref/(ref/i32 during z) during m) -> Option<{binder}/i32 during a>\n{clause}        return .None\n"));
+
+    // SPEC 15.6.5, 8.15.2, 3.5.2 (PLAN G2957, G2242): the Copy of `u/Q<..>` needs `Q<..> is Copy`, so `q outlives x`, in `u`'s owner case alone. A Type that no
+    // definition states gives it where the conformance's scope admits `owner` and nothing else (accepted for a borrow before G2957: a dangling
+    // read through `X is Sh`), by the Type's clause, the requirement's or the path's, and through a Tuple's component.
+    [Theory]
+    [InlineData("owner", "owner", "", "clean")]
+    [InlineData("owner", "owner or ref", "", "clean")]
+    [InlineData("owner", "owner or ref", " when u is owner", "clean")]
+    [InlineData("ref", "ref", "", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("ref", "owner or ref", "", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("ref", "owner or ref", " when u is ref", "1*IncompatibleContractImplementation_Kd")]
+    public void AnOwnerCasesCopyIsGivenWhereTheConformingBinderAdmitsOwnerAlone(string required, string admitted, string premise, string records)
+    {
+        foreach (var (before, after) in new[] { (string.Empty, string.Empty), ("(", ", i32)") })
+        {
+            Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+                CopyTypes + $"contract Sh<t/W>\n    func sh(self: ref/Self, y: Wc<{before}t/Q<P<ref/i32 during q> during x> during m{after}>, d: ref/i32 during q, e: ref/i32 during x) -> ref/i32 during x\n        t is {required}\n" +
+                $"struct Cx<u/V>\n    u is {admitted}\n    Self is Sh<u/V>{premise}\n    public let n: Option<u/V>\n" +
+                $"    public func sh(self: ref/Self, y: Wc<{before}u/Q<P<ref/i32 during q> during x> during m{after}>, d: ref/i32 during q, e: ref/i32 during x) -> ref/i32 during q\n        return d\n"));
+        }
+    }
+
+    // The same where a constructor's call owes it: its Type's binder admits a borrow alone, by the Type's own clause, which the caller's scope
+    // does not see, so its Copy needs nothing of `Q` (UnprovenOriginRelation_Kd before G2957).
+    [Theory]
+    [InlineData("ref", "ref/i32 during static", "clean")]
+    [InlineData("owner", "i32", "1*UnprovenOriginRelation_Kd")]
+    public void AConstructorsCallOwesAnOwnerCasesCopyWhereItsTypeAdmitsOwner(string admitted, string argument, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            CopyTypes + $"struct S<s/T> {{a, z, m}}\n    s is {admitted}\n    public let w: Option<Wc<s/Q<P<ref/i32 during a> during z> during m>>\n    public let n: Option<s/T>\n" +
+            "    public init(w: Option<Wc<s/Q<P<ref/i32 during a> during z> during m>>, r: uniq/(ref/i32 during a), k: uniq/(ref/i32 during z), n: Option<s/T>)\n        self.w = w@move\n        self.n = n@move\n" +
+            $"func g(d: uniq/(ref/i32 during q), e: uniq/(ref/i32 during x), n: Option<{argument}>) -> i32\n    let s = S<{argument}>.init(.None, d, e, n@move)\n    return 0\n"));
 
     // SPEC 23.1.1, 8.15.2 (PLAN G2957): the comparison numbers the requirement's binders, then the conforming Type's: after 62 others `t` and `u`
     // are the 63rd and 64th, judged as ever; after 63 `u` has no number, which is the conformance's one located limit, whatever the
