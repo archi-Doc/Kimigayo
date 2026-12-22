@@ -672,7 +672,8 @@ public sealed partial class Binding
     // list's variable does not leave it out (TakesNoPart: one declared before that variable, "gives itself as a choice", which stays a bound);
     // else that one ends the way by its own row, and below leads on as an inner node (15.6.5); an inner node
     // leads on, "that other" and the starts that the walk does not pass apart; one that rests on a failure is none, so the failure's
-    // record stands alone (23.1.2). A `var` region whose body still gives it bounds counts as reached: not all of them are known.
+    // record stands alone (23.1.2). A `var` region whose body still gives it bounds counts as reached, and so does an Origin that an open initializer
+    // infers (InitializerForms), as a waited variable does: not all of its bounds are known.
     private void Meets(ReachWalk walk, int node, BoundOrigin atom, bool below, ReachCase at, BoundOrigin reader, ExecutableBody body)
     {
         if (this.exclusionCallRegions.Count != 0 && this.exclusionCallRegions.TryGetValue(atom, out var call))
@@ -713,7 +714,7 @@ public sealed partial class Binding
         }
 
         if (choice || this.IsOrigin(atom, body) ||
-            (RegionVariable(atom) && !this.RegionBounded(atom) && !this.Waiting(atom)))
+            (RegionVariable(atom) && !this.RegionBounded(atom) && !this.Waiting(atom)) || this.InitializerForms(atom))
         {
             walk.Reach(node);
             return;

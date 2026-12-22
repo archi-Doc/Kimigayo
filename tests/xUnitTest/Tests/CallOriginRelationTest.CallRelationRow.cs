@@ -143,6 +143,37 @@ public partial class CallOriginRelationTest
     public void ACallsRegionThatReachesNothingBoundsNoCaseOfAnother(string form, string callee, string call, string read)
         => AssertPairCallee(form, callee, call, read);
 
+    // SPEC 15.3.6, 15.4.4: an Origin that the local's initializer omits takes bounds until the initializer is bound, also after the call that names it is
+    // solved (late), so there it counts as reached (Binding.InitializerForms): the call's variable that it bounds is a bound of b, however the
+    // initializer writes that Origin: t is (x and z). -v reads nothing; -i needs `x outlives z` where a nested body reads t at z. none is valid (V 0.8, nothing
+    // bounds y, so t is z) and refused as before PLAN G2090: at the call it cannot be told from late. Labels: the reviewer's (`artifacts/units/g2090/land/r2-review`).
+    [Theory]
+    [InlineData("omitted", "let t = pickf(Option<ref/i32>.Some(x), z)", "t")]
+    [InlineData("set", "let t = pick(Option<D{y}>.Some(D.init(.Some(x))), z)", "t")]
+    [InlineData("argument", "let t = pickg(same<ref/i32>(x), z)", "t")]
+    [InlineData("value", "let h = pickf\n    let t = h(Option<ref/i32>.Some(x), z)", "t")]
+    [InlineData("published", "let t = pickr(Option<D{y}>.Some(D.init(.Some(x))), z)", "t.0")]
+    [InlineData("late", "let t = (pick(Option<D{y}>.None, z), Option<ref/i32 during y.s>.Some(x))", "t.0")]
+    [InlineData("none", "let t = pick(Option<D{y}>.None, z)", "t")]
+    public void AnOriginOfTheOpenInitializerCountsAsReached(string form, string call, string read)
+    {
+        const string Callees =
+            "func pick(p: Option<D{h}>, q: ref/i32 during b) -> ref/i32 during b\n    origin h.s outlives b\n    return q\n" +
+            "func pickf(p: Option<ref/i32 during a>, q: ref/i32 during b) -> ref/i32 during b\n    origin a outlives b\n    return q\n" +
+            "func pickg(p: ref/i32 during a, q: ref/i32 during b) -> ref/i32 during b\n    origin a outlives b\n    return q\n" +
+            "func pickr(p: Option<D{h}>, q: ref/i32 during b) -> (ref/i32 during b, Option<R2{z1}>)\n    origin z1.a == h.s\n    origin z1.b == b\n    return (q, .None)\n" +
+            "func same<T>(v: T) -> T => v@move\n";
+        var local = $"let a = {read}";
+        var end = "let k = func [a] () -> ref/i32 during z => a";
+        foreach (var nested in new[] { string.Empty, $"    {local}\n    {end}\n" })
+        {
+            CompilationTestHelper.AssertRecordsAtLines(
+                form + (nested.Length == 0 ? "-v" : "-i"),
+                $"{PairTypes}{Callees}func f(x: ref/i32, z: ref/i32) -> i32\n    {call}\n{nested}    return 0\n{Main}",
+                nested.Length == 0 ? string.Empty : "UnprovenOriginRelation_Kd: " + end);
+        }
+    }
+
     // `callee` called with v, a pair layer's slot at w0, in a body whose result is at y, read by a nested body (`read`), or returned at once where that is
     // null: accepted with `w0 outlives y` (-v), refused where t is read without it (-i); not `accepted`: -v is
     // refused there too.

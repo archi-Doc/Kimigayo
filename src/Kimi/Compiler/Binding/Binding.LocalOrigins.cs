@@ -74,6 +74,10 @@ public sealed partial class Binding
     private bool InitializerInfers(BoundOrigin origin, Koto use, VariableKoto local)
         => origin is { Kind: OriginKind.Inference, Open: false } && ReferenceEquals(this.OpenInitializer(origin, use), local);
 
+    // Whether an open initializer, whichever local's, infers `origin`, an Origin written in it (OpenInitializer at its own binder): it still gives it bounds.
+    private bool InitializerForms(BoundOrigin origin)
+        => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder } && this.OpenInitializer(origin, binder) is not null;
+
     // SPEC 15.4.4, 15.3.6: `local`'s initializer has acquired every bound. An Origin its initializer omits whose bounds reach no Origin
     // but its own variables (none, or a cycle among them) has no candidate and is a local region of `local` (DECISIONS R4-M112), a `let`
     // one fixed so here (PublishRegionValue); each
