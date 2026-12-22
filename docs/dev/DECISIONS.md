@@ -40579,6 +40579,24 @@ current plan's prefix (R7-M* during R7).
     `Keeps` has the answer too. `s-put-i`, `s-putn-i` (91 at O0 and O2) are the kin of `g2612/p/pt-ok-i`, with a view or without one.
     Runtime Contract Views are no Sealed Targets either; when they can be formed, `Layer`'s one test must say so, and every reader
     follows.
+- **R7-M557 G2335: an instance proves nothing again; the use proves `Self is C` at Final for every requirement call** (Middle, 2026-12-22; closes PLAN G2335, G2324, G2325;
+  Major, an acceptance mover; `artifacts/units/g2335/{design,m-ruling}.md`) SPEC 8.3.3, 8.6.1, 8.6.4, 8.8.2, 8.9.1, 8.9.2, 13.3.3, 13.4.1, 15.3.6.
+  - **Cause:** `Binding.ResolveRequirementWitness` proved the conformance a second time, under the library root's premises. A Self with no abstract part
+    may still name an Origin that only its use can read (a body's region, an Origin with a premise of the calling function, an Origin of the function around a Closure). There
+    the condition was Unknown, so a valid program ended in `InternalInvariant_Kd` or `CheckFaulted_Kd`, and an invalid one had no Language record.
+  - **Rule 1, the instance (`Binding.WitnessPath`, `Binding.InstanceProof`):** the Type and the Contract reference select the conformance (`SelectConformance`); its condition
+    excludes a path only where it is Refuted; Error stays Error. A Self with an abstract part keeps the proof under the definition's premises (8.2.3, 8.11.3). Functions and Properties read the same member. A path answers only once it `IsVerified`: a Proven that an open request holds (R7-M271, an inherited path's eligibility) has no readable mapping yet.
+  - **Rule 2, the use (`Binding.RequirementPremise`):** `CheckCallObligation` conjoins the premise that the call's Self conforms to its Contract reference (8.6.4), for every requirement call,
+    by parts for a composite comparison (13.4.1). An operator asks the same member when it is bound, to know whether it applies; a later assignment can still
+    bound a region that its operand names, so that answer is no proof for the instance. One failure gives one record, at the operator.
+    `SelectArithmetic` keeps its own proof: it chooses among several references of one Contract declaration (`ArithmeticSelection_Kd`) before any call exists.
+  - **What it leaves:** the reference is still compared with its Origins. A reference that names an Origin of the function around a nested one (`C is K<ref/i32 during b>`, PLAN G2258) selects no conformance in the
+    instance; by the design the faults unit's Rule 2 (the instance read at static Origins) closes it, which nobody has measured yet. A virtual slot's condition (`Binding.VirtualApplicability`) is the same second proof and is that unit's too (`pa-virt-v`).
+  - **It cannot choose wrongly:** two direct conformances collide whatever their conditions (8.9.1); two paths of one that may meet agree (8.9.2), and where dev cannot tell their heads
+    apart it refuses the declaration; a condition is positive (8.8.1).
+  - **Moves:** see the commit. Accepted: valid programs that ended in an internal error. Refused with a record: invalid operator programs that ended in one (`fq-{eq,eqtup,add}-i`, `op-{add,neg}-i`).
+  - **Rejected:** the proof on the Origin-erased Self (`claude/m-g2335`@056e36f27: nine valid programs lost, a Closure's signature names Origins that no argument of its Type holds);
+    one resolved Type published with the instance (the key drops Origins, so the first request would decide for all; `fx-prem` names no region at all; A5 needs the use's Origins); Rule 1 alone (it accepts the five invalid operator programs).
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
