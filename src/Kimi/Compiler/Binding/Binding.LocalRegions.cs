@@ -6326,9 +6326,9 @@ public sealed partial class Binding
         // there or has no position. Read by the oracle's meet arm, which asks an operand in those cases (Oracle.OutlivesWhere).
         internal BorrowPattern Missing(BorrowPattern borrows) => this.ExistsIn(borrows) ? BorrowPattern.None : (this.Covariant.Binders | this.Contravariant.Binders).Less(borrows);
 
-        // The variance in the case whose borrows are `borrows`; with no position there (ExistsIn), the one with every borrow (Unused: none
-        // at all).
-        internal OriginVariance At(BorrowPattern borrows) => !this.ExistsIn(borrows) ? (borrows == BorrowPattern.All ? OriginVariance.Unused : this.At(BorrowPattern.All))
+        // SPEC 15.3.6 ("a pair layer's outer Origin is a position only in the cases where its binder is a borrow"): the variance in the case whose borrows
+        // are `borrows`; with no position there (ExistsIn), Unused: the covariant candidate, else the contravariant one.
+        internal OriginVariance At(BorrowPattern borrows) => !this.ExistsIn(borrows) ? OriginVariance.Unused
             : !this.Contravariant.In(borrows) ? OriginVariance.Covariant : this.Covariant.In(borrows) ? OriginVariance.Invariant : OriginVariance.Contravariant;
     }
 
