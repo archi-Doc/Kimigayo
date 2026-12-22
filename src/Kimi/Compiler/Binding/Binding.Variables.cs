@@ -2,6 +2,7 @@
 
 // The binding of a variable declaration: a local, a Field or a Property with its initializer and accessor bodies.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -107,14 +108,16 @@ public sealed partial class Binding
         }
 
         symbol.Resolving = true;
+
+        // The rows the declaration forms from here on, before any part of it is bound: an array hole's elements' (InferArrayAnnotation) and its
+        // initializer's written set Types' (BindOriginSetTypes; SPEC 15.4.4) among them. Its initializer's close (ResolveInitializerOrigins) and
+        // its block (RecordReplacedRows) read them.
+        var begin = this.obligations.Count;
         if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is { } annotation && variable.InitializerKoto is { } arrayInitializer and not NoInitKoto)
         {
             this.InferArrayAnnotation(annotation, arrayInitializer, scope);
         }
 
-        // The rows the declaration forms from here on, its initializer's written set Types' among them (BindOriginSetTypes; SPEC 15.4.4), are
-        // the ones its initializer's close reads (ResolveInitializerOrigins).
-        var begin = this.obligations.Count;
         var originDeclaration = this.BeginOriginDeclaration(variable, scope);
         var declared = symbol.Property is not null ? symbol.Type : variable.TypeKoto is { } type ? this.BindType(type, scope) : null;
         if (symbol.Kind == BindingSymbolKind.Local && declared is not null)
@@ -220,6 +223,7 @@ public sealed partial class Binding
 
         // An unavailable written Type cannot be replaced by the initializer's Type.
         symbol.Type = variable.TypeKoto is null && !rests ? declared ?? inferred : declared;
+        Debug.Assert(symbol.Type is null || !this.NamesReplacedOrigin(symbol.Type, variable), "A local's Type names an Origin that the local's declaration replaced (InferLocalOrigins).");
         HirTables.WriteSymbol(variable.NameKoto, symbol);
         Complete(variable.NameKoto, symbol.Type);
         if (variable is PropertyKoto property)

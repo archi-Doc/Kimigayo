@@ -62,6 +62,11 @@ public sealed partial class Binding
     private bool InitializerInfers(BoundOrigin origin, Koto use, VariableKoto local)
         => origin is { Kind: OriginKind.Inference, Open: false } && ReferenceEquals(this.OpenInitializer(origin, use), local);
 
+    // Whether `type`, `local`'s, names an Origin, a meet's operand included, that a resolved declaration of `local` replaced.
+    private bool NamesReplacedOrigin(BoundType type, VariableKoto local)
+        => Array.Exists(this.SummaryOf(type).Nodes, x => (this.initializerOrigins.TryGetValue(local, out var inferred) && inferred.Resolves && inferred.Substitution(x) is not null) ||
+            (this.originDeclarations.TryGetValue(local, out var declared) && declared.Resolves && declared.Substitution(x) is not null));
+
     // SPEC 15.4.4, 15.3.6, 15.6.5: `local`'s initializer has acquired every bound. Every Origin it infers, an annotation's atom that it fits
     // included, is a region slot of `local` from here on (TakeInitializerRegion), `let` or `var` alike, whose value LocalRegions fixes: a `let`
     // local's at its declaration with the annotation's slots (FixDeclaredRegions' one close), a `var` local's at its body's end. Each such Origin's
@@ -276,9 +281,15 @@ public sealed partial class Binding
         }
 
         // An omitted slot's region, its row the slot's positions in the local's Type (read by one walk for every slot, RowsOf), its bounds
-        // handed after this (HandOmittedBounds); a slot matched again, or fixed by an equality (FixedRegion), keeps its region.
+        // handed after this (HandOmittedBounds); a slot matched again, or fixed by an equality (FixedRegion), keeps its region. An array hole's
+        // element Type may hold a meet of such Origins (its elements' common Type, SPEC 4.3.1): each operand is one.
         void Bind(BoundOrigin pending)
         {
+            for (var i = 0; i < pending.Operands.Count; i++)
+            {
+                Bind(pending.Operands[i]);
+            }
+
             if (pending.Kind == OriginKind.Inference && !IsLocalRegion(pending))
             {
                 declaration ??= this.OriginDeclarationFor(owner);

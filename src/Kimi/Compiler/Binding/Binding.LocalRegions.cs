@@ -5869,7 +5869,7 @@ public sealed partial class Binding
                 }
             }
 
-            return end is { Kind: OriginKind.Inference, Open: false } && end.Body == body && this.OpenInitializer(end, row.Use) is { } local && this.symbols[local].Property is null;
+            return end is { Kind: OriginKind.Inference, Open: false } && end.Body == body && this.OpenInitializer(end, row.Use) is not null;
         }
     }
 
