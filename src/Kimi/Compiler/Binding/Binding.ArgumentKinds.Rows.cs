@@ -402,11 +402,10 @@ public sealed partial class Binding
             inference = solution.BeginInference();
             this.DiscoverPremiseOrigins(solution, inference, type);
         }
-        else if (inference is null || (Core(row.Part) is var core &&
-            (FailureOf(core) != BindingFailure.None || BoundTypeOf(core)?.StoresOrigin == false)))
+        else if (inference is null || FailureOf(Core(row.Part)) != BindingFailure.None)
         {
-            // An Evidence position that carries an Origin has begun the inference (InferFrom); one that carries none, or a failed one
-            // (rule W, SPEC 23.1.2), supplies none, as at the judge (RequireInputPremises).
+            // An Evidence position that carries an Origin has begun the inference (InferFrom); a failed one (rule W, SPEC 23.1.2)
+            // supplies none, as at the judge (RequireInputPremises).
             return;
         }
 
@@ -478,6 +477,13 @@ public sealed partial class Binding
             var child = this.positionParts.Count;
             var element = this.AddChildPosition(start, start + 1, i, type);
             var elementPattern = ExpectedChild(core.Node!, i, pattern);
+            if (element is not null && child == this.positionParts.Count && core.Node is TupleLiteralKoto or DictionaryLiteralKoto { Entries.Count: > 0 })
+            {
+                // A part of Type Never is no part of its place (AddResultPart), but the call proves its position (OwnContribution, DECISIONS
+                // R7-M599); an array's other elements, or the array itself, stand at its element Type.
+                this.childRows.Add(new(argument, parent, i, LiteralPart(core.Node!, i, out _), elementPattern, null, Contribution.Signature));
+            }
+
             for (int j = child, end = this.positionParts.Count; element is not null && j < end; j++)
             {
                 var node = this.positionParts[j].Node!;
