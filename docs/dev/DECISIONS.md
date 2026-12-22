@@ -33609,6 +33609,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - **Rejected:** a channel through the proof's verdict (cached, in solved terms, across four caches); the conditions as bounds of the solve (the owner's O-831); the located limit where two
     conditional paths hold (it takes valid programs of dev; O-829 (D) needs no more code); owing a family's clause at the use (it loses k/fam-v, a valid program; near, light and grid did not show it); walking a binding as stored (a parent's path published nothing: the reviewer's F1, native); owing the Constraints of a container or of a constructor's Type now (four valid programs of dev
     need the assumption that comes with the second commit: as-own-v, as-fld-v, as-ctor-v, base-v).
+  - Amended by DECISIONS R7-M545 (2026-12-22): the conditions of a Contract reference and the path of an ancestor.
 
 - **R7-M391 Who asks a question about an anonymous function's value, when, and over which candidate** (Q-1287, D-1936, 2026-12-16; Front, Binding, A5's meet law; `artifacts/units/g2245/`; PLAN G2245, G2297, G2312; SPEC 7.7.1, 7.7.2, 7.7.4, 8.3.3, 15.2.3, 15.3.6, 15.6.1, 15.6.5; amends R7-O2 A1+A2, R7-M89, R7-M333).
   - **(a) Who: the body that evaluates the literal.** Creating the value evaluates its captures in the body around the literal, so that body owes what the value must satisfy; the literal's inputs, result and captured Types are premises at the nodes of its own body alone. An erasure's environment was judged in the literal's own scope, so the literal's input could prove it Owned: a native dangling read. `EvaluatedAt(node)` (the capability engine, beside `JudgedAt`) is a literal's parent, any other node itself; `ProveCopy` and `ProveOwned` by node read the scope there: an erasure's environment, a capture's Copy (a bare entry's and an omitted list's) and the Closure's own Copy. `Prove(constraint, node)`, `ProveSealed` and `ProvePrimitiveInteger` still read the literal's scope: each asks inside.
@@ -34271,6 +34272,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     Type (K decides whether this needs the owner's word).
   - **Supersedes O-360 (a) / BU-231 in part** (O-840 (A); 13.6 F4): the call of `n: u64`'s requirement reads the instantiated
     signature, so a `W` of `u64` retains no Origin (RetentionTest EveryBinding rows 1584/1585: an empty record).
+  - Amended by DECISIONS R7-M545 (2026-12-22): the conditions of a Contract reference and the path of an ancestor.
 - **R7-M416 An inferred construction's Type arguments bound its Origins, and every call proves what a held Function Type stores**
   (Q-1315, D-1965, 2026-12-17; Front, Binding; O-746 family sweeps; Major, an acceptance mover; class 1 with native leaks (G269 (C) part
   C-a, G2056) and class 3 (G2143, G2271); the owner's O-802 (A); M o757 ruling 44; `artifacts/units/g269c/`: `sweep.md`, `ca/ctor.md`,
@@ -40597,6 +40599,23 @@ current plan's prefix (R7-M* during R7).
   - **Moves:** see the commit. Accepted: valid programs that ended in an internal error. Refused with a record: invalid operator programs that ended in one (`fq-{eq,eqtup,add}-i`, `op-{add,neg}-i`).
   - **Rejected:** the proof on the Origin-erased Self (`claude/m-g2335`@056e36f27: nine valid programs lost, a Closure's signature names Origins that no argument of its Type holds);
     one resolved Type published with the instance (the key drops Origins, so the first request would decide for all; `fx-prem` names no region at all; A5 needs the use's Origins); Rule 1 alone (it accepts the five invalid operator programs).
+- **R7-M545 A conformance publishes the conditions of its Contract reference, and an ancestor is proven by the child's own path** (Q-1432,
+  2026-12-22; Back, Binding; PLAN G2242 (7), its first unit, G2716; `artifacts/units/g2242/seven/`; SPEC 8.4.3, 8.6.1, 8.8.3, 8.9.2,
+  15.6.1, 15.6.4; the owner's O-833 (A))
+  - **Defect (class 1, native; safe code only).** `contract Kid : Pi, Mark<ref/Self.(Pi).E during static>` at a Type whose E is `ref/i32
+    during a` needs `a outlives static`; the row was formed on the Contract and dropped, and no use owed it (91 for 7 at O0 and O2).
+  - **Rule.** (1) The column of a declared path (`BoundConformancePath.OriginConditions`) holds, beside the conditions of its bindings,
+    those of the parts of its Contract reference read at the conforming Type (`ReferenceOf`): every part of a reference that a refinement
+    entails, and a part that names an associated projection of one that the path's own clause writes, in whatever order the clauses stand.
+    (2) What an atom supplies (`SupplyPremises`) holds its ancestors' atoms, so a use of the child owes the parents' conditions. (3) A
+    call's evidence is asked with the call's whole solution (`solution.Pairs`), its per-call Origins included. (4) A record that assumes a
+    conformance's conditions (R7-M415) assumes for an ancestor only the conditions of the paths that the child's own clauses entail
+    (`RootPath`), never those of a clause that names the ancestor itself: `V is Tg` proves Tg's ancestor by Tg's path (SPEC 8.9.2), so
+    what only the other clause needs is no premise.
+  - **Rejected:** publishing for entailed references alone (the order `Self is Mark<..>`, `Self is Kid` reopened the leak: nine programs,
+    91); the union of every path of the ancestor (R7-M415's cost, which would have refused four valid programs that dev accepts).
+  - **Temporary, until PLAN G2242's second commit:** a part that the clause writes without a projection is judged at the clause; a row
+    over an abstract Type or a per-call Origin, a pair layer and the container of a reference are not published.
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
