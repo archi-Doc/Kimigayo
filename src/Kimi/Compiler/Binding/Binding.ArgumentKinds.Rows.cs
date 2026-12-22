@@ -477,10 +477,10 @@ public sealed partial class Binding
             var child = this.positionParts.Count;
             var element = this.AddChildPosition(start, start + 1, i, type);
             var elementPattern = ExpectedChild(core.Node!, i, pattern);
-            if (element is not null && child == this.positionParts.Count && core.Node is TupleLiteralKoto or DictionaryLiteralKoto { Entries.Count: > 0 })
+            if (element is not null && child == this.positionParts.Count && LiteralPartCount(core.Node!) > 0)
             {
                 // A part of Type Never is no part of its place (AddResultPart), but the call proves its position (OwnContribution, DECISIONS
-                // R7-M599); an array's other elements, or the array itself, stand at its element Type.
+                // R7-M599).
                 this.childRows.Add(new(argument, parent, i, LiteralPart(core.Node!, i, out _), elementPattern, null, Contribution.Signature));
             }
 

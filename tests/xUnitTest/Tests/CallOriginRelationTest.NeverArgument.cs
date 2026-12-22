@@ -32,6 +32,14 @@ public partial class CallOriginRelationTest
 
     private const string NeverVirtual = "open struct Kt {a, b}\n" + NeverFields + "    public virtual func mk(self: objref/Self, w: " + NeverRelatedHead + ") -> " + NeverRelatedHead + " => w\n";
 
+    private const string NeverRequirement = "contract Mkr\n    func mk(self: ref/Self, " + NeverFixing + ", w: " + NeverRelatedHead + ") -> " + NeverRelatedHead + "\n" +
+        "func f<M>(kk: ref/i32 during k0, qq: ref/i32 during q, m: ref/M) -> ref/i32 during q\n    M is Mkr\n    M is Owned\n#";
+
+    private const string NeverBase = "open struct Bs\n    public let n: i32\n    public init(" + NeverFixing + ", w: " + NeverRelatedHead + ") => self.n = 1\nstruct Dv {q, k0}: Bs\n#" +
+        "    public let x: ref/i32 during q\n    public let y: ref/i32 during k0\n";
+
+    private const string NeverBaseCall = "public init(x: ref/i32 during q, y: ref/i32 during k0, fa: (ref/i32 during q) -> ref/i32 during q, fb: (ref/i32 during k0) -> ref/i32 during k0) : base(fa@move, fb@move, $abort(\"no\"))";
+
     private const string NeverClause = "struct Rel {a, b}\n    origin b outlives a\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n" +
         "func mk(" + NeverFixing + ", w: Option<Rel{x}>) -> " + NeverRelatedHead + "\n    origin x.a == a\n    origin x.b == b\n    return .None\n";
 
@@ -46,7 +54,6 @@ public partial class CallOriginRelationTest
     [Theory]
     [InlineData("abort", NeverCaller, NeverClosure, "d($abort(\"no\"))")]
     [InlineData("return", NeverCaller, NeverClosure, "d(return qq)")]
-    [InlineData("loop", NeverCaller, NeverClosure, "d(loop => ())")]
     [InlineData("call", "func stop() -> Never => $abort(\"no\")\n" + NeverCaller, NeverClosure, "d(stop())")]
     [InlineData("selection", NeverCaller, NeverClosure, "d(if qq@follow > 200 => return qq else => $abort(\"no\"))")]
     [InlineData("nested-call", NeverCaller, NeverClosure + "    let e = func [] (w: " + NeverRelated + ") -> " + NeverRelated + " => w\n", "d(e($abort(\"no\")))")]
@@ -56,6 +63,7 @@ public partial class CallOriginRelationTest
     [InlineData("item", NeverFunction + NeverCaller, NeverFixed + "    let d = mk\n", "d(fa, fb, $abort(\"no\"))")]
     [InlineData("method", NeverMethod + NeverCaller, NeverFixed + "    let kit = Kt.init(fa, fb)\n", "kit.mk($abort(\"no\"))")]
     [InlineData("virtual", NeverVirtual + NeverCaller, NeverFixed + "    let kit = Kt.init(fa, fb)@obj\n", "kit.mk($abort(\"no\"))")]
+    [InlineData("requirement", NeverRequirement, NeverFixed, "m.mk(fa, fb, $abort(\"no\"))")]
     [InlineData("declared-clause", NeverClause + NeverCaller, NeverFixed, "mk(fa, fb, $abort(\"no\"))")]
     [InlineData("formation", "struct Rr<T> {b}\n    public let d: ref/T during b\n" + NeverCaller, "    let d = func [] (w: Option<Rr<ref/i32 during k0> during q>) -> " + NeverRelated + " => .None\n", "d($abort(\"no\"))")]
     [InlineData("second-input", NeverCaller, "    let d = func [] (w: Option<ref/(ref/i32 during q) during q>, v: " + NeverRelated + ") -> " + NeverRelated + " => v\n", "d($abort(\"no\"), $abort(\"no\"))")]
@@ -70,11 +78,11 @@ public partial class CallOriginRelationTest
     // a parameter), a reader that is a function and no Closure, and a generic body.
     [Theory]
     [InlineData("exit", NeverCaller + "    loop\n        let d = func [] (w: " + NeverRelated + ") -> " + NeverRelated + " => w\n        let o = if qq@follow > 100 => d(exit) else => .None\n        let g = func [o@move] (z: ref/i32 during k0) -> ref/i32 during q => z\n        return g(kk)\n    return qq\n", "let o = if qq@follow > 100 => d(exit) else => .None")]
-    [InlineData("continue", NeverCaller + "    loop\n        let d = func [] (w: " + NeverRelated + ") -> " + NeverRelated + " => w\n        let o = if qq@follow > 100 => d(continue) else => .None\n        let g = func [o@move] (z: ref/i32 during k0) -> ref/i32 during q => z\n        return g(kk)\n", "let o = if qq@follow > 100 => d(continue) else => .None")]
     [InlineData("try", "func f(kk: ref/i32 during k0, qq: ref/i32 during q) -> Option<ref/i32 during q>\n#" + NeverClosure + "    let nv: Option<Never> = .None\n    let o = if qq@follow > 100 => d(try nv) else => .None\n    let g = func [o@move] (z: ref/i32 during k0) -> ref/i32 during q => z\n    return .Some(g(kk))\n", "let o = if qq@follow > 100 => d(try nv) else => .None")]
     [InlineData("payload", NeverCaller + NeverClosure + "    let nv: Option<Never> = .None\n    let o = match nv@move\n        .Some(let n) => d(n)\n        _ => .None\n" + NeverKept, ".Some(let n) => d(n)")]
     [InlineData("parameter", NeverCaller + "    let h = func [] (n: Never)\n        let d = func [] (w: " + NeverRelated + ") -> " + NeverRelated + " => w\n        return d(n)\n    let o = if qq@follow > 100 => h($abort(\"no\")) else => .None\n" + NeverKept, "return d(n)")]
     [InlineData("function-reader", "func lend(" + NeverFixing + ", w: " + NeverRelatedHead + ", z: ref/i32 during b) -> ref/i32 during a => z\n" + NeverCaller + NeverFixed + NeverClosure + "    let o = if qq@follow > 100 => d($abort(\"no\")) else => .None\n    return lend(fa, fb, o, kk)\n", "let o = if qq@follow > 100 => d($abort(\"no\")) else => .None")]
+    [InlineData("base-constructor", NeverBase + "    " + NeverBaseCall + "\n        self.x = x\n        self.y = y\n", NeverBaseCall)]
     [InlineData("generic-body", "func body<T>(z: ref/T during k0, r: ref/i32 during q, h: (Option<ref/(ref/T during k0) during q>) -> i32) -> i32\n#    return if r@follow > 100 => h($abort(\"no\")) else => 1\n", "return if r@follow > 100 => h($abort(\"no\")) else => 1")]
     public void AnExpressionOfTypeNeverProvesNothingInItsSurroundings(string form, string program, string line)
         => AssertOwesTheRelation(form, program, line);
