@@ -792,7 +792,7 @@ public sealed partial class Binding
         // Temporary, removed by PLAN G2769 with the contravariant join (WithStanding).
         bool PublishedAbove(BoundOrigin part, BorrowPattern borrows, BoundOrigin value)
         {
-            var above = this.EveryBorrow(part.Binder!).Less(borrows);
+            var above = this.PairMask(part).Less(borrows);
             if (!above.WithinCaseBound)
             {
                 return true; // the definition failed CheckCaseBound
@@ -5275,7 +5275,7 @@ public sealed partial class Binding
             return; // the definition failed CheckCaseBound
         }
 
-        var (start, mask, more, one) = (into.Count, this.EveryBorrow(member.Binder!), true, true);
+        var (start, mask, more, one) = (into.Count, this.PairMask(member), true, true);
         while (more)
         {
             // Each value is read through at its case (PublishRegionValue), so E holds the bits its earlier rows differ by too.
@@ -5313,7 +5313,7 @@ public sealed partial class Binding
     // lower `var` row; none where `bits` holds every pair binder.
     private BorrowPattern PremiseBits(BoundOrigin member, int variable, BorrowPattern bits)
     {
-        var mask = this.EveryBorrow(member.Binder!);
+        var mask = this.PairMask(member);
         if (mask.Less(bits).IsNone)
         {
             return BorrowPattern.None;
