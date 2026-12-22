@@ -292,11 +292,12 @@ public sealed partial class Binding
             (contract.Type is not { Components: [var counterpart] } || !this.SameConformanceType(counterpart, fixedArgument, scope, site))
             ? default : ImplTable.Builtin(type, contract);
 
-    // The start of an answer whose dependence a reader asks: the depth now and the dependence of the answers enclosing it.
-    private (int Depth, int Enclosing) BeginAnswer()
+    // The start of an answer whose dependence a reader asks: the depth now, and the dependence and the deferral fact of the answers
+    // enclosing it.
+    private (int Depth, int Enclosing, bool Unbounded) BeginAnswer()
     {
-        var mark = (this.openObligations.Count, this.dependence);
-        this.dependence = int.MaxValue;
+        var mark = (this.openObligations.Count, this.dependence, this.readsUnboundedRegion);
+        (this.dependence, this.readsUnboundedRegion) = (int.MaxValue, false);
         return mark;
     }
 
@@ -304,13 +305,15 @@ public sealed partial class Binding
     // answer begun at `mark`, with `verdict`, depends on an obligation open before it began: it read one (an obligation opened and closed
     // inside it reads at or above its depth) and is Unknown. A re-entry reads Unknown, so the answer already holds the obligation pending,
     // and the proof rules are monotone in an Unknown operand: a Proven or Refuted answer stays decided whatever the obligation settles to
-    // (Error absorbs, but a failed obligation has its own record: record selection, Q13), so it depends on none. The enclosing answers
-    // keep what it read.
-    private bool EndAnswer((int Depth, int Enclosing) mark, ConstraintProof verdict)
+    // (Error absorbs, but a failed obligation has its own record: record selection, Q13), so it depends on none; but on the
+    // body's binding where a region gave it by the bounds recorded so far (StaticOrigin's deferral fact). The enclosing answers keep what
+    // it read.
+    private bool EndAnswer((int Depth, int Enclosing, bool Unbounded) mark, ConstraintProof verdict)
     {
-        var read = this.dependence < mark.Depth;
+        var (read, soFar) = (this.dependence < mark.Depth, this.readsUnboundedRegion);
         this.dependence = Math.Min(mark.Enclosing, this.dependence);
-        return read && verdict == ConstraintProof.Unknown;
+        this.readsUnboundedRegion |= mark.Unbounded;
+        return verdict == ConstraintProof.Unknown ? read : soFar;
     }
 
     // SPEC 8.6.3: the start of an evidence, an answer holding pending every obligation open when it began (heldObligations): a requirement's
@@ -318,22 +321,22 @@ public sealed partial class Binding
     // CompatibleRequirement, VerifyPropertyRequirement). Inside a formation read it raises that read's 0 to the open count; its end restores it.
     // It begins its query of contractParts (evidenceQuery, design R3.1.1), which every ContractType call inside it continues and its
     // end ends (EndEvidence, in its caller's finally).
-    private (int Depth, int Enclosing, int Held, uint Evidence) BeginEvidence()
+    private (int Depth, int Enclosing, bool Unbounded, int Held, uint Evidence) BeginEvidence()
     {
         var mark = this.BeginAnswer();
         var (held, evidence) = (this.heldObligations, this.evidenceQuery);
         this.heldObligations = mark.Depth;
         this.evidenceQuery = this.contractParts.Begin(this.storageVersion);
-        return (mark.Depth, mark.Enclosing, held, evidence);
+        return (mark.Depth, mark.Enclosing, mark.Unbounded, held, evidence);
     }
 
     // The evidence's verdict: Unknown when it depends on an obligation it held pending (EndAnswer; `held`), since it then supplies none.
-    private ConstraintProof EndEvidence((int Depth, int Enclosing, int Held, uint Evidence) mark, ConstraintProof verdict, out bool held)
+    private ConstraintProof EndEvidence((int Depth, int Enclosing, bool Unbounded, int Held, uint Evidence) mark, ConstraintProof verdict, out bool held)
     {
         this.contractParts.End(this.evidenceQuery);
         (this.heldObligations, this.evidenceQuery) = (mark.Held, mark.Evidence);
-        held = this.EndAnswer((mark.Depth, mark.Enclosing), verdict);
-        return held ? ConstraintProof.Unknown : verdict;
+        held = this.EndAnswer((mark.Depth, mark.Enclosing, mark.Unbounded), verdict) && verdict == ConstraintProof.Unknown;
+        return verdict;
     }
 
     // Whether the evidence in progress holds pending the obligation at `depth` (int.MaxValue: none).

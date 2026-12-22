@@ -91,7 +91,9 @@ public sealed partial class Binding
     // order: an unproven pattern gives Unknown, else a resting part its Error, else Proven.
     // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding
     // (SPEC 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned;
-    // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker. A function's scope judges in its body (JudgedAt): its literal
+    // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker, and beside a Proven that such a region's bounds recorded so far
+    // give (SolvedStatic): a later line may take that one away, so it depends on the body's binding too (EndAnswer), `not` reads it as no
+    // answer (ProveNegation) and every asker asks again at Final. A function's scope judges in its body (JudgedAt): its literal
     // stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin), and its proof is made in the scope's body. A
     // question about the literal's own value is asked in the scope around it (EvaluatedAt).
     private ConstraintProof StaticOrigin(BoundOrigin? origin, BindingScope scope, BorrowPattern slot)
@@ -153,7 +155,7 @@ public sealed partial class Binding
 
         if (proven)
         {
-            this.readsUnboundedRegion = held;
+            this.readsUnboundedRegion |= held;
             return rests is null ? ConstraintProof.Proven : this.ReadVerdict(ConstraintProof.Error, this.ConstraintScope(rests).FailedCause(rests), null);
         }
 
@@ -171,13 +173,15 @@ public sealed partial class Binding
     // slot value: J2's waited regions, BU-136's), in `origin` or a meet's operand, is `static`, the oracle's reading of it through its sources
     // (UniversalRelations.Outlives, SourcesOutlive), once its bounds are complete (RegionBounded: its body is bound, or its call completed
     // it, R1-a), and no own raw anchor is a source of any (OpensOnOwnAnchor: such a region has no candidate, NeverStatic's rule; PLAN
-    // G2274), under the judgment's condition (each source under it with its own Condition, the entry rule); a region variable, a region
-    // slot or a local input (IsOpenStandIn false; PLAN G1756), is read through ValueIn alone (its candidate in a body that reads it so; a
-    // region a body only names stays the region, e-ownf). Removed with PLAN G936's late solve.
+    // G2274), under the judgment's condition (each source under it with its own Condition, the entry rule). A `var` region of that body
+    // whose bounds are not complete is read so too, by those recorded so far (none: no answer), as a call's region over it is (one Type,
+    // one answer; PLAN G2331). While that body is being bound a later line may take either answer away, so ValueIn's read of it leaves
+    // the deferral fact beside it (StaticOrigin). A region slot or a local input (PLAN G1756) is read through ValueIn alone (its candidate in a body that
+    // reads it so; a region a body only names stays the region, e-ownf). Removed with PLAN G936's late solve.
     private bool SolvedStatic(BoundOrigin origin, Koto? function, BorrowPattern condition)
     {
-        if (RegionOperand(origin) is not { Binder: { } binder } region || !region.IsOpenStandIn || !ReferenceEquals(BodyOwner(binder), function) ||
-            !this.RegionBounded(region) || this.OpensOnOwnAnchor(origin))
+        if (RegionOperand(origin) is not { Binder: { } binder } region || this.OpensOnOwnAnchor(origin) ||
+            !(region.IsOpenStandIn ? ReferenceEquals(BodyOwner(binder), function) && this.RegionBounded(region) : this.OwnVarRegion(region, function)))
         {
             return false;
         }

@@ -114,8 +114,49 @@ public partial class CallOriginRelationTest
         }
     }
 
+    // SPEC 15.3.6, 10.1, 10.5, 8.3.3 (PLAN G2331): one Type has one answer whatever expression forms it. The region of the `var` v, itself, through
+    // `id` and through a call's region over it, is `static` by the bounds recorded so far, so each of these selections, conversions and copies is
+    // made; and it is judged again once the body is bound, so a later `v = b` (b1 not proven `static`) refuses it at its own place: at the end,
+    // on one path, in a loop before it in the run, and after a Closure captured v. Each is valid where that line stores p again.
+    [Theory]
+    [InlineData("fixed-signature", "    let f: (ref/i32 during #) -> i32 = need<ref/i32 during #>", "UnprovenConstraint_Kd")]
+    [InlineData("written-argument", "    let z = on(#, need<ref/i32 during #>)", "UnprovenConstraint_Kd")]
+    [InlineData("erased-argument", "    let z = run(func [#] () -> i32 => #@follow)", "UnprovenConstraint_Kd")]
+    [InlineData("conditional-copy", "    let s = Cp<ref/i32 during #>.init(#)\n    let z = s@copy", "TransferRequired_Kd")]
+    public void OneTypesOwnedIsAnsweredTheSameInEverySpelling(string form, string use, string code)
+    {
+        const string Head = "func id<T>(x: T) -> T => x@move\nfunc need<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc on<T>(x: T, f: (T) -> i32) -> i32 => f(x@move)\n" +
+            "func run(g: () -> i32) -> i32 => g()\nstruct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+            "func use(p: ref/i32 during static, b: ref/i32 during b1, c: bool)\n    var v = p\n";
+        foreach (var (region, let) in new[] { ("v", string.Empty), ("t", "    let t = id(v)\n"), ("t", "    let t = two(p, .Some(v))\n") })
+        {
+            var asked = let + use.Replace("#", region) + "\n";
+            var line = asked.TrimEnd()[(asked.TrimEnd().LastIndexOf('\n') + 1)..].Trim();
+            var indented = "    " + asked.TrimEnd().Replace("\n", "\n    ") + "\n";
+            foreach (var later in new[] { asked + "    v = $\n", asked + "    if c\n        v = $\n", "    while c\n" + indented + "        v = $\n", "    let h = func [v] () -> i32 => v@follow\n" + asked + "    v = $\n" })
+            {
+                CompilationTestHelper.AssertRecordsAtLines(form, TwoFrom + Head + later.Replace('$', 'b') + Main, code + ": " + line);
+                CompilationTestHelper.AssertRecordsAtLines(form + "-v", TwoFrom + Head + later.Replace('$', 'p') + Main, string.Empty);
+            }
+        }
+    }
+
+    // SPEC 8.2.3, 23.1.2 (PLAN G2331): a written Type's own condition is a failure of its own beside the call's: O's `T is Owned` at the Type
+    // argument and at the call, whichever spelling gives T its region, and neither where the later line stores p again.
+    [Theory]
+    [InlineData("v", "")]
+    [InlineData("t", "    let t = id(v)\n")]
+    [InlineData("t", "    let t = two(p, .Some(v))\n")]
+    public void AWrittenTypesConditionKeepsItsOwnRecordInEverySpelling(string region, string let)
+    {
+        var asked = TwoFrom + "func id<T>(x: T) -> T => x@move\nstruct O<T>\n    T is Owned\n    public init() => ()\nstruct Pair<T>\n    public init() => ()\n" +
+            $"func use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n{let}    let a = Pair<O<ref/i32 during {region}>>.init()\n    v = ";
+        CompilationTestHelper.AssertRecordsAtLines("p", asked + "p\n" + Main, string.Empty);
+        Assert.Equal(["UnprovenConstraint_Kd", "UnprovenConstraint_Kd"], CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(asked + "b\n" + Main)).Select(static x => x.Code));
+    }
+
     // SPEC 8.6.1, 13.4, 13.3.3, 8.3.3 (PLAN G2990): the requirement that an operator runs is its operand's by a conformance, here one conditional on
-    // Owned over a call's region that reads the `var` v. It is judged again once the body is bound: a later `v = b` (b1 not proven `static`)
+    // Owned over the region of the `var` v, itself, through `id` and through a call's region over it (PLAN G2331). It is judged again once the body is bound: a later `v = b` (b1 not proven `static`)
     // refuses the operator at its place, and with a later `v = p` MIR resolves the same conformance.
     [Theory]
     [InlineData("comparison", "s == s")]
@@ -124,10 +165,13 @@ public partial class CallOriginRelationTest
     [InlineData("tuple", "(s@ref, 1) == (s@ref, 1)")]
     public void AnOperatorsConformanceIsJudgedAgainOnceTheBodyIsBound(string form, string value)
     {
-        var asked = TwoFrom + Conditional + "func use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n" +
-            $"    let s = E.init(two(p, .Some(v)))\n    let r = {value}\n    v = ";
-        CompilationTestHelper.AssertRecordsAtLines(form, asked + "b\n" + Main, $"UnprovenConstraint_Kd: let r = {value}");
-        CompilationTestHelper.AssertRecordsAtLines(form + "-v", asked + "p\n" + Main, string.Empty);
+        foreach (var operand in new[] { "v", "id(v)", "two(p, .Some(v))" })
+        {
+            var asked = TwoFrom + Conditional + "func id<T>(x: T) -> T => x@move\nfunc use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n" +
+                $"    let s = E.init({operand})\n    let r = {value}\n    v = ";
+            CompilationTestHelper.AssertRecordsAtLines(form, asked + "b\n" + Main, $"UnprovenConstraint_Kd: let r = {value}");
+            CompilationTestHelper.AssertRecordsAtLines(form + "-v", asked + "p\n" + Main, string.Empty);
+        }
     }
 
     // SPEC 15.3.6, 15.6.1, 15.6.5, 8.8.2 (PLAN G2990): MIR reads each Origin of an instance's Self where it is bound or formed, with that function's

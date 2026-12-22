@@ -880,7 +880,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.4.3 rule 3, 15.4.4, 8.3.3 (R7-O2 O2-F): an input's Owned for a result slot's default. A proof that is not Proven and whose
+    // SPEC 15.4.3 rule 3, 15.4.4, 8.3.3 (R7-O2 O2-F): an input's Owned for a result slot's default. A Proven or Unknown whose
     // reading met ValueIn's deferral fact (a local region of a body being bound, or a deferred slot's atom not yet completed) while a body
     // is bound is no verdict: the slot's provisional Origin takes its own pending atom (Provisional), the input joins the slot's row and the slot's obligation (one per slot and body, Discharge ResultDefault) has JudgeObligations judge
     // the row at Final, in a candidate trial as at a commitment. Each resolution of the slot clears the row where it starts, so the
@@ -893,7 +893,7 @@ public sealed partial class Binding
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
         var proof = this.ProveOwned(input, use);
-        var deferred = proof == ConstraintProof.Unknown && this.readsUnboundedRegion && this.formingBody.IsBody;
+        var deferred = proof is ConstraintProof.Unknown or ConstraintProof.Proven && this.readsUnboundedRegion && this.formingBody.IsBody;
         this.readsUnboundedRegion = held;
         if (!deferred)
         {

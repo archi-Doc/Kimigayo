@@ -385,6 +385,7 @@ public sealed partial class Binding
 
             // The verdict alone: what the reader's own Cause rests on is settled after the verdicts (SettleCauses).
             this.ScopeReads.Origin ??= work.Result == ConstraintProof.Proven ? null : work.Origin;
+            this.readsUnboundedRegion |= work.ReadsBodyBinding && work.Result == ConstraintProof.Proven;
             return this.ReadVerdict(work.Result, null, work.Fact);
         }
 
@@ -432,7 +433,7 @@ public sealed partial class Binding
             var mark = this.BeginAnswer();
             this.CapabilityEvaluationWork++;
             var result = this.ComputeCapability(next);
-            var bodyBinding = this.dependence == BodyBinding;
+            var bodyBinding = this.dependence == BodyBinding || this.readsUnboundedRegion;
             next.Depends = this.EndAnswer(mark, result);
             next.ReadsBodyBinding = next.Depends && bodyBinding;
             if (next.Depends)
@@ -607,7 +608,7 @@ public sealed partial class Binding
             this.CapabilityEvaluationWork++;
             var result = this.ComputeCapability(next);
             this.capabilityConsumer = null;
-            _ = this.EndAnswer(mark, result); // Restores the enclosing dependence; a dependent answer is Unknown, so not Proven either.
+            next.ReadsBodyBinding = this.EndAnswer(mark, result); // Of a Proven: by the bounds a region had so far, committed as such below.
             if (result != ConstraintProof.Proven)
             {
                 next.Assumed = false;
@@ -646,6 +647,12 @@ public sealed partial class Binding
                 work.Origin = null;
                 work.Fact = null;
                 committed = true;
+                if (work.ReadsBodyBinding)
+                {
+                    work.Depends = true; // Forgotten past the outermost request, and every work that read it (ForgetDependentCapabilities).
+                    this.dependentCapabilities.Add(work);
+                }
+
                 this.RequeueDependents(work);
                 continue;
             }
