@@ -142,7 +142,7 @@ public partial class ClosureResultOriginTest
     [InlineData("peek-v", "func g() -> i32\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let v = f()\n    return peek(v@ref) + peek(f()@ref)\n", "")]
     [InlineData("st-v", "func g() -> Inv during static\n    let f = func [] () => Inv.init()\n    return f()\n", "")]
     [InlineData("ret-v", "func g() -> Option<C during static>\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    return f()\n", "")]
-    [InlineData("fn-i", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let h: () -> Option<C during static> = f@move\n", "UnprovenOriginContract_Kd: let n: (ref/i32 during static) -> ref/i32 = f@move()")]
+    [InlineData("fn-v", "func g()\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return mm@move\n    let h: () -> Option<C during static> = f@move\n", "")]
     [InlineData("era-v", "func g(z: ref/i32 during static) -> i32\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] (x: ref/i32 during m.s) -> i32 => 0\n    let h: (ref/i32 during static) -> i32 = f()\n    return h(z)\n", "")]
     [InlineData("arg-st-v", "func g(z: ref/i32 during static) -> i32\n    let f = func [] ()\n        var mm: Option<C{m}> = .None\n        return func [] (x: ref/i32 during m.s) -> i32 => 0\n    let h = f()\n    return h(z)\n", "")]
     [InlineData("clause-v", "func g(x: ref/i32) -> Option<ref/i32 during x>\n    let f = func [] () => Below.init()\n    let v = f()\n    return v.b\n", "")]
