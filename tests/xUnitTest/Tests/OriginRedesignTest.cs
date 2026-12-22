@@ -284,7 +284,8 @@ public class OriginRedesignTest
     // SPEC 15.4.2, 8.1.2 (DECISIONS R7-M579; the owner's O-1105 (B)): each omitted Origin of an input is one of its own, a borrow layer's at any
     // depth as an aggregate slot's: a function's, a method's, a constructor's, a requirement's with its implementation's and an override's.
     // The body proves of it that it outlives the layer around it alone, a caller chooses it, and a generic input takes it whole. Each valid
-    // row was MissingOriginBinding_Kd before, as was each invalid one.
+    // row was MissingOriginBinding_Kd before, as was each invalid one. A pair layer that is a borrow in no admitted case has no slot (8.1.1) and
+    // omits none: its Type stays the one that the body writes (the last two rows).
     [Theory]
     [InlineData("func f(x: Option<ref/i32>) -> i32\n    return match x\n        .Some(let v) => v@follow\n        .None => 0\nfunc use(p: ref/i32) -> i32\n    let n: i32 = 1\n    return f(.Some(p)) + f(.Some(n@ref))", "")]
     [InlineData("func f(x: ref/ref/i32) -> i32 => x@follow@follow", "")]
@@ -297,6 +298,8 @@ public class OriginRedesignTest
     [InlineData("struct K {k}\n    public let o: Option<ref/i32 during k>\n    public init(o: Option<ref/i32>) => self.o = o", "UnprovenOriginRelation_Kd")]
     [InlineData("contract Lister\n    func add(self: ref/Self, o: Option<ref/i32>) -> i32\nstruct L\n    Self is Lister\n    public func add(self: ref/Self, o: Option<ref/i32>) -> i32 => 0", "")]
     [InlineData("func g<T>(o: ref/Option<T>) -> i32 => 0\nfunc f(o: Option<ref/i32>) -> i32 => g(o@ref)", "")]
+    [InlineData("func see<T>(x: ref/T) => ()\nfunc f<t/Y>(z: ref/(ref/(t/i32) during r) during q, k: t/Y)\n    t is owner\n    see<t/i32>(z)", "")]
+    [InlineData("struct C<s/T>\n    s is owner\n    public init() => ()\n    public func on(self: ref/Self, z: ref/(s/i32)) -> i32 => 1\n    public func two(self: ref/Self, z: ref/(ref/(s/i32) during r) during q) -> i32 => self.on(z)", "")]
     public void AnInputsNestedLayerHasItsOwnOrigin(string declaration, string codes)
         => Assert.Equal(codes, string.Join(' ', ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code).Order(StringComparer.Ordinal)));
 
