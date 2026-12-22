@@ -12,26 +12,31 @@ namespace Kimi.Compiler;
 // - Inputs: each declared path's bindings and its own Contract's clauses (ContractSupply); an ancestor's are its own path's.
 // - Outputs: parts of the publication's one list (evidenceParts), and rows at the specification (FormEvidence), which the declaration judge
 //   proves from the family's domain and the conformance's own conditions (AddAssociatedRequirementPremises, AddConformancePremises).
-// - Temporary: a row over the Origins of a family that the Contract fixes has no specification whose domain would prove it; where the
-//   conformance's clause does not prove it either, it is one located Unsupported_Kd (PLAN G2242 part (3)).
+// - A row over the Origins of a family that the Contract fixes is proven where the Contract declares them, by the domain and the fixed Type's
+//   well-formedness, which each application of the family owes. So it is asked once the pass has published what a well-formed Type gives
+//   (ProveFixedFamilies). Temporary: one that neither that nor the conformance's clause proves (it names the Type's own Origins too) is one
+//   located Unsupported_Kd (PLAN G2242 part (3)).
 // - Must not: assume a domain at the conformance's clause, whose other rows it could prove through the family's Origins.
 public sealed partial class Binding
 {
+    // The rows that ProveFixedFamilies asks: each with its path and the declaration of the family whose Origins it names.
+    private readonly List<(BoundConformancePath Path, OriginRelation Row, Koto Declared)> fixedFamilyRows = new();
+
     // The specification of a family that `use` stands in: the clause that declares the Origins by which it names the requirement's.
     private static IsKoto? SpecifiedFamilyAt(Koto use)
         => FormationEnd(use).Parent is IsKoto clause && AssociatedHead(clause) is OriginApplicationKoto && ConformingDeclaration(clause) is not null ? clause : null;
 
-    // Whether `origin` names an Origin of a family by its Contract's declaration, which no specification of the conformance renamed: a fixed one's.
-    private static bool NamesFixedFamily(BoundOrigin origin)
+    // The Contract's declaration of the family whose Origin `origin` names, which no specification of the conformance renamed: a fixed one's.
+    private static Koto? FixedFamily(BoundOrigin origin)
     {
-        var names = origin is { Kind: OriginKind.Parameter, Declaration: { } declaring } && AssociatedHead(declaring) is OriginApplicationKoto &&
-            !(declaring is IsKoto clause && ConformingDeclaration(clause) is not null);
-        for (var i = 0; !names && i < origin.Operands.Count; i++)
+        var family = origin is { Kind: OriginKind.Parameter, Declaration: { } declaring } && AssociatedHead(declaring) is OriginApplicationKoto &&
+            !(declaring is IsKoto clause && ConformingDeclaration(clause) is not null) ? declaring : null;
+        for (var i = 0; family is null && i < origin.Operands.Count; i++)
         {
-            names = NamesFixedFamily(origin.Operands[i]);
+            family = FixedFamily(origin.Operands[i]);
         }
 
-        return names;
+        return family;
     }
 
     // The specification by which `path` binds the family `identity`; null for a family that its Contract fixes and for any other associated Type.
@@ -83,7 +88,8 @@ public sealed partial class Binding
         }
     }
 
-    // The columns stand: forms each row over a family's own Origins at the specification that declares them.
+    // The columns stand: forms each row over a family's own Origins at the specification that declares them, and keeps a fixed one's that the
+    // conformance's clause does not prove (ProveFixedFamilies).
     private void FormFamilyRows()
     {
         foreach (var (path, owner, use, part, proven) in this.evidenceParts)
@@ -100,12 +106,25 @@ public sealed partial class Binding
                 {
                     this.FormEvidence([row], use);
                 }
-                else if ((NamesFixedFamily(row.Longer) || NamesFixedFamily(row.Shorter)) && path.Use.BindingFailure == BindingFailure.None &&
-                    !this.ProvesOriginOutlives(row.Longer, row.Shorter, use, default, row.Condition))
+                else if ((FixedFamily(row.Longer) ?? FixedFamily(row.Shorter)) is { } declared && !this.ProvesOriginOutlives(row.Longer, row.Shorter, use, default, row.Condition))
                 {
-                    this.Fail(path.Use, BindingFailure.Unsupported);
+                    this.fixedFamilyRows.Add((path, row, declared));
                 }
             }
         }
+    }
+
+    // What the pass publishes is a premise: each kept row, where its family is declared (the contract block above).
+    private void ProveFixedFamilies()
+    {
+        foreach (var (path, row, declared) in this.fixedFamilyRows)
+        {
+            if (path.Use.BindingFailure == BindingFailure.None && !this.ProvesOriginOutlives(row.Longer, row.Shorter, declared, default, row.Condition))
+            {
+                this.Fail(path.Use, BindingFailure.Unsupported);
+            }
+        }
+
+        this.fixedFamilyRows.Clear();
     }
 }

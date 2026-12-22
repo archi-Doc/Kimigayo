@@ -922,7 +922,8 @@ public class ConformanceConditionTest
     // SPEC 8.5.4, 8.6.1 (PLAN G2242 (3)): what the binding of a family uses as evidence, for its Contract's clause, its own formation or a projection
     // that it writes: a relation over the family's Origins is proven by the specification, from the family's domain, for every value; any other
     // belongs to the conformance and each use owes it, and the domain proves none of those, nor a member's comparison. S{a, b} is K needs a outlives b,
-    // W<T> is K that T is Owned by static. A family that the Contract fixes has no specification (Temporary: a located limit).
+    // W<T> is K that T is Owned by static. A family that the Contract fixes has no
+    // specification: its Contract's domain proves them there (Temporary: what that leaves is a located limit).
     [Theory]
     [InlineData("an Origin of the Type", "contract C\n    associate El(step) is K for ref/Self during step\n", "    Self is C\n    associate C.El(step) is S{r}\n        origin r.a == step\n        origin r.b == c\n", "UnprovenOriginRelation_Kd S{r}")]
     [InlineData("the domain", "contract C\n    associate El(step) is K for ref/Self during step\n", "    Self is C\n    associate C.El(step) is S{r}\n        origin r.a == c\n        origin r.b == step\n", "")]
@@ -937,6 +938,10 @@ public class ConformanceConditionTest
     [InlineData("what the domain relates through the family", "contract C\n    associate El(step) is K for (ref/Self during step, ref/(ref/i32 during step) during static)\n", "    Self is C\n    associate C.El(step) is S{r}\n        origin r.a == c\n        origin r.b == static\n", "UnprovenOriginRelation_Kd each(h)")]
     [InlineData("a comparison", "contract C\n    associate El(step) for (ref/Self during step, ref/(ref/i32 during step) during static)\n    func out(self: ref/Self) -> ref/i32 during static\n", "    Self is C\n    associate C.El(step) is (ref/(ref/i32 during c) during step, ref/(ref/i32 during step) during static)\n", "IncompatibleContractImplementation_Kd Self is C")]
     [InlineData("fixed by the Contract", "contract P\n    associate El(s, t) is S{r}\n        origin r.a == s\n        origin r.b == t\ncontract C: P\n    associate P.El(s, t) is K\n", "    Self is C\n", "Unsupported_Kd Self is C")]
+    [InlineData("fixed by the Contract, in its domain", "contract P\n    associate El(s, t) is S{r}\n        origin r.a == s\n        origin r.b == t\n        origin s outlives t\ncontract C: P\n    associate P.El(s, t) is K\n", "    Self is C\n", "")]
+    [InlineData("fixed by a child, in its parent's domain", "contract O\n    associate El(s, t)\n        origin s outlives t\ncontract P: O\n    associate O.El(s, t) is S{r}\n        origin r.a == s\n        origin r.b == t\ncontract C: P\n    associate O.El(s, t) is K\n", "    Self is C\n", "")]
+    [InlineData("fixed by the Contract to a Type that needs it", "contract C\n    associate El(s, t) is Bx<S{r}>\n        origin r.a == s\n        origin r.b == t\n", "    Self is C\n", "")]
+    [InlineData("fixed by the Contract, against its domain", "contract P\n    associate El(s, t) is S{r}\n        origin r.a == t\n        origin r.b == s\n        origin s outlives t\ncontract C: P\n    associate P.El(s, t) is K\n", "    Self is C\n", "Unsupported_Kd Self is C")]
     public void AFamilysConditionsAreProvenByItsSpecification(string form, string contracts, string conformance, string records)
     {
         var body = "contract K\n    associate Out\n    associate Tag\n    func mk(self: ref/Self) -> Self.Out\n    func tag(self: ref/Self) -> Self.Tag\n" +
@@ -952,7 +957,7 @@ public class ConformanceConditionTest
 
     // SPEC 8.9.2, 8.8.2, 15.6.1 (PLAN G2242, G2923; `joint-1222/review/p/rv-every-v`, `rv-ftna-v`, `p-b2/gvf-*`): what the well-formed input of a
     // Function Type gives is read over the available paths of `Op<Two{t}, D> is PA`, in either order: CA's needs `a outlives b` and CC's
-    // nothing. A path whose condition is Refuted at the Type is none of them, so the input gives what f owes. One that a use may have proven
+    // nothing. A path whose condition is Refuted at the Type (SPEC 8.2.3: heads that differ, whatever Origins stand beside them) is none of them, so the input gives what f owes. One that a use may have proven
     // counts, so it gives nothing: an Origin that is `static` there, an equal one, a Type parameter; f, a definition, chooses CA's and its
     // uses owe the relation (O-829 (D)). One that is Proven leaves f itself nothing.
     [Theory]
@@ -961,6 +966,8 @@ public class ConformanceConditionTest
     [InlineData("D is Copy, D is MC", "i32", "", "", "")]
     [InlineData("T is ME, T.Va is MC", "i32", "", "", "")]
     [InlineData("T is MD<D>", "i32", "", "", "")]
+    [InlineData("T is Option<i64>", "i32", "", "", "")]
+    [InlineData("D is Option<T>", "ref/i32 during k", "", "", "")]
     [InlineData("D is Owned", "i32", "", "", "UnprovenOriginRelation_Kd x")]
     [InlineData("D is Owned", "ref/i32 during k", "", "", "UnprovenOriginContract_Kd f")]
     [InlineData("T is MD<D>", "ref/i32 during k", "", "", "UnprovenOriginContract_Kd f")]
@@ -985,6 +992,49 @@ public class ConformanceConditionTest
                 OriginRelationDiagnosticTest.AssertRecords(paths, source + value, records, null);
             }
         }
+    }
+
+    // SPEC 8.9.2: what each path proves by all of its conditions, not what each states: Fc owes `c outlives m` and `m outlives d`, Fa `c outlives d`
+    // alone, or the same two, so a well-formed input gives g the relation that f owes, whichever clause stands first (`joint-1222/review/p3/rl-two-v`).
+    [Theory]
+    [InlineData("MA", "")]
+    [InlineData("MB", "")]
+    [InlineData("MC", "UnprovenOriginContract_Kd f")]
+    public void ATypeGivesWhatEachPathsConditionsProveTogether(string other, string records)
+    {
+        string[] clauses = [$"    Self is Fa when E is {other}\n", "    Self is Fc when E is MB\n"];
+        foreach (var paths in new[] { clauses[0] + clauses[1], clauses[1] + clauses[0] })
+        {
+            var source =
+                "contract MA\n    associate Wa\ncontract MB\n    associate Wb\n    associate Wc\ncontract MC\n    associate Wd\ncontract Fw\ncontract Fa: Fw\ncontract Fc: Fw\nstruct Two {c, m, d}\n    Self is MA\n" +
+                "    associate MA.Wa is Option<ref/(ref/i32 during c) during d>\n    Self is MB\n    associate MB.Wb is Option<ref/(ref/i32 during c) during m>\n    associate MB.Wc is Option<ref/(ref/i32 during m) during d>\n" +
+                "    Self is MC\n    associate MC.Wd is Option<ref/(ref/i32 during c) during m>\n    public let x: Option<ref/i32 during c>\n    public let y: Option<ref/i32 during m>\n    public let z: Option<ref/i32 during d>\n" +
+                $"struct S<E>\n{paths}    public let e: Option<E>\nstruct Table<T>\n    T is Fw\n    public let v: Option<T>\n" +
+                "func f(t: Option<Table<S<Two{s}>>>, x: ref/i32 during u, y: ref/i32 during v) -> ref/i32 during v\n    origin s.c == u\n    origin s.d == v\n    origin u outlives v\n    return x\n" +
+                "func h(x: ref/i32 during p, y: ref/i32 during q, z: ref/i32 during e) -> i32\n    let g: (Option<Table<S<Two{s}>>>, ref/i32 during p, ref/i32 during q) -> ref/i32 during q = f\n" +
+                "        origin s.c == p\n        origin s.d == q\n        origin s.m == e\n    return 7\n";
+            OriginRelationDiagnosticTest.AssertRecords(paths, source, records, null);
+        }
+    }
+
+    // The same where CC's condition is a Callable one over a region that g's Type leaves open (SPEC 15.6.1: an Origin is never a difference of two
+    // signatures): a use may have proven it, as where the region is bound, so CC counts and the input gives nothing (`joint-1222/review/p3/rl-min-call*`).
+    [Theory]
+    [InlineData("")]
+    [InlineData("        origin m.o == i\n        origin n.o == j\n")]
+    public void APathWhoseCallableConditionReadsAnOpenRegionIsAvailable(string bound)
+    {
+        const string Type = "Option<Box<Op<Two{t}, (Hold{m}) -> i32, Hold{n}>>>";
+        const string Inputs = "x: ref/i32 during k, y: ref/i32 during l, a: ref/i32 during i, b: ref/i32 during j) -> ref/i32 during l\n";
+        var source =
+            "contract MA\n    associate Wa\nstruct Two {a, b}\n    Self is MA\n    associate MA.Wa is Option<ref/(ref/i32 during a) during b>\n" +
+            "    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\nstruct Hold {o}\n    public let v: ref/i32 during o\n" +
+            "contract PA\ncontract CA: PA\ncontract CC: PA\nstruct Op<T, F, B>\n    Self is CA when T is MA\n    Self is CC when F is Callable<(B) -> i32>\n" +
+            "    public let v: Option<T>\n    public let f: Option<F>\n    public let b: Option<B>\nstruct Box<T>\n    T is PA\n    public let v: Option<T>\n" +
+            $"func first(w: {Type}, {Inputs}    origin t.a == k\n    origin t.b == l\n    origin m.o == i\n    origin n.o == j\n    return x\n" +
+            $"func h({Inputs}    origin j outlives i\n    let g: ({Type}, ref/i32 during k, ref/i32 during l, ref/i32 during i, ref/i32 during j) -> ref/i32 during l = first\n" +
+            $"        origin t.a == k\n        origin t.b == l\n{bound}    return y\n";
+        OriginRelationDiagnosticTest.AssertRecords(bound, source, "UnprovenOriginContract_Kd first", null);
     }
 
     // SPEC 15.6.4 step 3, 8.15.2 (PLAN G2242): a callee's condition bounds the solve in the Semantics cases that the call's binding selects, as the

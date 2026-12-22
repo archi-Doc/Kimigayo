@@ -94,24 +94,6 @@ public sealed partial class Binding
         }
     }
 
-    // The relations that two paths both have, each in the Semantics cases of both.
-    private static List<OriginRelation> Common(List<OriginRelation> one, List<OriginRelation> other)
-    {
-        List<OriginRelation> common = [];
-        foreach (var x in one)
-        {
-            foreach (var y in other)
-            {
-                if (x == y with { Syntax = x.Syntax, Condition = x.Condition })
-                {
-                    Join(common, [x with { Condition = x.Condition | y.Condition }]);
-                }
-            }
-        }
-
-        return common;
-    }
-
     // SPEC 15.6.1 "A definition may assume that ... the Types its Constraints name ... are well-formed": whether the Type at `use` is one that a
     // function's where clause writes (O-789 (P)), which each call proves (RequireWhereTypes), so that its formation owes nothing there. A
     // parameter's and a result's Type is no root of the declaration judge (DeclarationTypeRoot); a declaration's own Self owes what its
@@ -236,6 +218,7 @@ public sealed partial class Binding
             this.originStateVersion++; // From here what is published is a premise (GivenEvidence), of the published fact too (PremisesProveStatic).
             this.staticPremises.Clear();
             this.ComputeSlotProperties(); // SPEC 15.3.5, Input premises: a stored signature's inputs give them too, before any body reads a variance.
+            this.ProveFixedFamilies();
         }
 
         for (var i = 0; publishes && i < this.earlyEvidence.Count; i++)
@@ -873,6 +856,7 @@ public sealed partial class Binding
 
         var (met, resting, available) = (this.evidenceRests, int.MaxValue, false);
         List<OriginRelation> owed = [], rested = []; // What the paths that stand alone leave, and those that rest on a walk in progress.
+        List<List<OriginRelation>> ways = []; // What each path that stands alone gives (Given).
         foreach (var path in this.impls.PathsOf(identity))
         {
             if (FailedPath(path) is not null || (at.Given ? this.Unavailable(path, type, at.Scope) : this.ProveConformanceConditions(path, type, at.Scope, at.Use) != ConstraintProof.Proven))
@@ -892,13 +876,14 @@ public sealed partial class Binding
             if (left.Count == 0 && !at.Every)
             {
                 owed.Clear();
+                ways.Clear();
                 available = true;
                 break;
             }
 
-            if (at.Given && available)
+            if (at.Given)
             {
-                owed = Common(owed, left);
+                ways.Add(left);
             }
             else
             {
@@ -908,8 +893,31 @@ public sealed partial class Binding
             available = true;
         }
 
+        if (ways.Count > 0)
+        {
+            owed = ways is [var only] ? only : this.Common(ways);
+        }
+
         Join(rows, available ? owed : at.Given ? [] : rested); // Where no path stands alone, what the walk in progress lacks is still owed.
         this.evidenceRests = available ? met : Math.Min(met, resting);
+    }
+
+    // What each of `ways`, the conditions of each path, gives by itself: a relation that all have, in the Semantics cases of all, and one that
+    // each proves in every case, through others too (ProvenByEach, as a record's evidence reads its paths). One that a path proves only through
+    // others and only in some cases is left out: the reader assumes less.
+    private List<OriginRelation> Common(List<List<OriginRelation>> ways)
+    {
+        var common = ways[0];
+        for (var i = 1; i < ways.Count; i++)
+        {
+            var way = ways[i];
+            common = [.. common.SelectMany(x => way.Where(y => x == y with { Syntax = x.Syntax, Condition = x.Condition }).Select(y => x with { Condition = x.Condition | y.Condition })).Distinct()];
+        }
+
+        var each = this.ProvenByEach(ways.ConvertAll(static way => way.Where(static x => x.Condition == BorrowPattern.None)
+            .SelectMany(static x => x.Equality ? new[] { (x.Longer, x.Shorter), (x.Shorter, x.Longer) } : [(x.Longer, x.Shorter)]).ToList()));
+        Join(common, [.. each.Select(x => ways[0][0] with { Longer = x.Longer, Shorter = x.Shorter, Equality = false, Condition = BorrowPattern.None })]);
+        return common;
     }
 
     // The conditions of one path at `type` (PathConditions; the proof of the path's conditions formed its declared Self) and of the evidence

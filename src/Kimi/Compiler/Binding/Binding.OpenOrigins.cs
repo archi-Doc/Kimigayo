@@ -69,57 +69,6 @@ public sealed partial class Binding
     private readonly List<List<(Koto Occurrence, int Key)>> evidenceLists = new();
     private int evidenceListCount;
 
-    // Whether `type` names an open Origin (a call's region, an evidence variable; SPEC 15.3.6), itself or as an operand of a meet.
-    internal bool HasOpenOrigin(BoundType type)
-    {
-        if (!type.CarriesOrigin)
-        {
-            return false;
-        }
-
-        if (type.Origin is { } origin && IsOpen(origin))
-        {
-            return true;
-        }
-
-        var parts = this.PartsOf(type);
-        for (var i = 0; i < parts.Origins.Count; i++)
-        {
-            if (IsOpen(parts.Origins[i]))
-            {
-                return true;
-            }
-        }
-
-        for (var i = 0; i < parts.Types.Count; i++)
-        {
-            if (this.HasOpenOrigin(parts.Types[i]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-
-        bool IsOpen(BoundOrigin origin)
-        {
-            if (origin.Open)
-            {
-                return true;
-            }
-
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (origin.Operands[i].Open)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
-
     // An Origin that a known call signature's binder quantifies, or that a nested Function Type's own syntax binds per call.
     private static bool QuantifiedBy(BoundOrigin origin, Koto binder)
     {

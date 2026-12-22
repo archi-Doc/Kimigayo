@@ -500,9 +500,9 @@ public sealed partial class Binding
     // nothing: the question names no site and leaves what the judgment in progress, and the last one, read as it is.
     private bool Unavailable(BoundConformancePath path, BoundType type, BindingScope scope)
     {
-        var (reads, unknown, clause) = (this.ScopeReads, this.failedUnknown, this.failedClause);
+        var (reads, unknown, clause, cause) = (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause);
         var proof = this.ProveConformanceConditions(path, type, scope, QuerySite.Nested);
-        (this.ScopeReads, this.failedUnknown, this.failedClause) = (reads, unknown, clause);
+        (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause) = (reads, unknown, clause, cause);
         return proof == ConstraintProof.Refuted;
     }
 

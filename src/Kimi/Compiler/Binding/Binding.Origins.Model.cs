@@ -456,8 +456,7 @@ public sealed class BoundOrigin
     // input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the display of an omitted
     // Origin (OmittedAt), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, and the each-bound reading of a call's open region
     // (the body oracle's source arm, UniversalRelations.Outlives, and SolvedStatic; PLAN G1756), which a local input, a region
-    // variable (Binding.LocalRegions' RegionVariable), never takes. `HasOpenOrigin` asks about any open Origin (a pre-gate, an inferred
-    // value no identity refutes).
+    // variable (Binding.LocalRegions' RegionVariable), never takes.
     internal bool IsOpenStandIn => this.Open && !this.IsLocalInput;
 
     internal BindingSymbol? BorrowCondition { get; set; }
