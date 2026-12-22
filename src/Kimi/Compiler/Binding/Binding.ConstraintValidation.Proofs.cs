@@ -650,11 +650,15 @@ public sealed partial class Binding
         // on its own (SPEC 8.3.3 Limits; for the cause channel's limits that order is PLAN G1930).
         internal bool Compared { get; init; }
 
+        // Whether its proof read a region with no answer yet (StaticOrigin): a Refuted by it holds by the bounds recorded so far, so it is
+        // owed where it dropped a candidate (OweRefutations; SPEC 10.1, 8.3.3), and a clause refuted for good explains the list before it.
+        internal bool SoFar { get; init; }
+
         // R > L > U > E, the conjunction's order (CombineProof, DECISIONS BU-22, R7-M286), a comparison's limit the last of the U: an Error
         // clause decides a list only beside Proven ones; a Proven clause has none.
         internal int Rank => this.Outcome switch
         {
-            ConstraintProof.Refuted => 5,
+            ConstraintProof.Refuted => this.SoFar ? 5 : 6,
             ConstraintProof.Unknown => this.Limit ? 4 : this.Compared ? 2 : 3,
             ConstraintProof.Error => 1,
             _ => 0,

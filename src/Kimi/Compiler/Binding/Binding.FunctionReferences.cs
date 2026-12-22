@@ -284,6 +284,7 @@ public sealed partial class Binding
                 return this.Record(use, BindingFailure.DirectCallFunctionValue, []);
             }
 
+            this.OweRefutations(use, evaluated.AsSpan(0, count), winner, [], 0);
             if (target.GenericArguments.Count != 0)
             {
                 // The selected generic Item keeps the arguments its trial bound in its own frame (R7-M40); at a common Function Type it is

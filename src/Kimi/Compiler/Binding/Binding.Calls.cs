@@ -629,6 +629,7 @@ public sealed partial class Binding
         this.RequireSlotSolutions(this.Solution(evaluation, winner, selected, selectedType), call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
         this.OweEvidence(selected.TypeConstraints, pairs, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
         this.OweMemberEvidence(symbol, selectedType, evaluation.Scope, call);
+        this.OweRefutations(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), winner, evaluation.Operations, evaluation.OperationStride);
         if (evaluation.RequirementContractOf(winner) is { } contract && evaluation.Self is { } self)
         {
             this.OweEvidence(self, contract, evaluation.Scope, call);

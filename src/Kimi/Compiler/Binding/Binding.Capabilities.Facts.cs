@@ -89,13 +89,13 @@ public sealed partial class Binding
     // only through an end that rests (HoldsResting with StaticLeaf, so a meet's operand that does not rest still fails on its own) makes
     // the judgment, unless another pattern is unproven, an Error carrying the part that end rests on (RestingPart), whatever the patterns'
     // order: an unproven pattern gives Unknown, else a resting part its Error, else Proven.
-    // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding
-    // (SPEC 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned;
-    // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker, and beside a Proven that such a region's bounds recorded so far
-    // give (SolvedStatic): a later line may take that one away, so it depends on the body's binding too (EndAnswer), `not` reads it as no
-    // answer (ProveNegation) and every asker asks again at Final. A function's scope judges in its body (JudgedAt): its literal
-    // stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin), and its proof is made in the scope's body. A
-    // question about the literal's own value is asked in the scope around it (EvaluatedAt).
+    // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding (SPEC
+    // 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned; the owner's
+    // O-471 (a), O-481 (b)); the fact stays set for that asker, and beside a Proven that such a region's bounds recorded so far give
+    // (SolvedStatic): a later line may take that one away, so it depends on the body's binding too (EndAnswer), and every asker asks again at
+    // Final, also where `not` of it dropped a candidate (OweRefutations). A function's scope judges in its body (JudgedAt): its literal stands
+    // in the enclosing body, whose `let` regions are not its values (D-862's e-owsin), and its proof is made in the scope's body. A question
+    // about the literal's own value is asked in the scope around it (EvaluatedAt).
     private ConstraintProof StaticOrigin(BoundOrigin? origin, BindingScope scope, BorrowPattern slot)
     {
         var held = this.readsUnboundedRegion;

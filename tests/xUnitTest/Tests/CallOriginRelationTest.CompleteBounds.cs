@@ -229,6 +229,7 @@ public partial class CallOriginRelationTest
     [InlineData("bare", "need(h)")]
     [InlineData("call", "need(id(h))")]
     [InlineData("both", "need(two(h, h))")]
+    [InlineData("not", "sel(h)")]
     public void ARegionWithAnOwnRelationAloneIsNotStatic(string form, string use)
     {
         const string Head = "func need<T>(t: T) -> i32\n    T is Owned\n    return 1\nfunc id<T>(x: T) -> T => x@move\nfunc two<T>(a: T, b: T) -> T => a@move\n" +
@@ -263,5 +264,41 @@ public partial class CallOriginRelationTest
         }
 
         string Placed(params string[] lines) => body.Replace("#", string.Concat(lines.Select(x => new string(' ', 4 * depth) + x + "\n")));
+    }
+
+    // SPEC 10.1, 8.3.2, 8.3.3, 15.3.6 (PLAN G2968): a clause whose `not` refuted a candidate by the bounds that v's region had so far decided the
+    // selection, so it is judged again once the body is bound: a later `v = b` (b1 not proven `static`) leaves that candidate unproven, and one
+    // is never dropped so that another wins. Each is valid where that line stores p again. Nothing is owed where another clause (`and`) or
+    // another part of the clause (`or`) refuted the candidate for good, or where the winner is better whatever the clause says (`better`).
+    // A literal's default gives `U` only in the selected candidate (SPEC 10.2.1), so there the first clause alone drops it (`and-literal`).
+    [Theory]
+    [InlineData("owned", "    let z = sel(#)", true)]
+    [InlineData("conditional-conformance", "    let z = mark(Cp<ref/i32 during #>.init(#))", true)]
+    [InlineData("conditional-copy", "    let z = copy(Cp<ref/i32 during #>.init(#))", true)]
+    [InlineData("method", "    let z = m.sel(#)", true)]
+    [InlineData("reference", "    let f: (Bx<ref/i32 during #>) -> i32 = boxed", true)]
+    [InlineData("and-literal", "    let z = both(#, 1)", true)]
+    [InlineData("and", "    let z = both(#, 1@i32)", false)]
+    [InlineData("or", "    let z = either(#)", false)]
+    [InlineData("better", "    let z = plain(Bx.init(#))", false)]
+    public void AClauseThatDroppedACandidateIsJudgedAgainOnceTheBodyIsBound(string form, string use, bool owed)
+    {
+        const string Head = "func id<T>(x: T) -> T => x@move\ncontract Mark\nstruct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    Self is Mark when T is Owned\n    public let v: T\n" +
+            "    public init(v: T) => self.v = v@move\nstruct Bx<T>\n    public let v: T\n    public init(v: T) => self.v = v@move\nstruct M\n    public init() => ()\n" +
+            "    public func sel<T>(self: ref/Self, t: T) -> i32\n        T is not Owned\n        return 1\n    public func sel<T>(self: ref/Self, t: T, d: i32 = 0) -> i32 => 2\n" +
+            "func sel<T>(t: T) -> i32\n    T is not Owned\n    return 1\nfunc sel<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
+            "func mark<T>(t: T) -> i32\n    T is not Mark\n    return 1\nfunc mark<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
+            "func copy<T>(t: T) -> i32\n    T is not Copy\n    return 1\nfunc copy<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
+            "func both<T, U>(t: T, u: U) -> i32\n    T is not Owned\n    U is not Copy\n    return 1\nfunc both<T, U>(t: T, u: U, d: i32 = 0) -> i32 => 2\n" +
+            "func either<T>(t: T) -> i32\n    T is not (Owned or Copy)\n    return 1\nfunc either<T>(t: T, d: i32 = 0) -> i32 => 2\n" +
+            "func boxed<T>(t: Bx<T>) -> i32\n    T is not Owned\n    return 1\nfunc boxed<T>(t: Bx<ref/T during q>) -> i32 => 2\n" +
+            "func plain<T>(t: Bx<T>) -> i32\n    T is not Owned\n    return 1\nfunc plain(t: Bx<ref/i32 during q>) -> i32 => 2\n" +
+            "func use(p: ref/i32 during static, b: ref/i32 during b1, m: ref/M)\n    var v = p\n";
+        foreach (var (region, let) in new[] { ("v", string.Empty), ("t", "    let t = id(v)\n"), ("t", "    let t = two(p, .Some(v))\n") })
+        {
+            var asked = Head + let + use.Replace("#", region) + "\n    v = ";
+            CompilationTestHelper.AssertRecordsAtLines(form, TwoFrom + asked + "b\n" + Main, owed ? "UnprovenConstraint_Kd: " + use.Replace("#", region).Trim() : string.Empty);
+            CompilationTestHelper.AssertRecordsAtLines(form + "-v", TwoFrom + asked + "p\n" + Main, string.Empty);
+        }
     }
 }

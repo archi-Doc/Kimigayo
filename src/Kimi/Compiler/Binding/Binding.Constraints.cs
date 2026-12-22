@@ -993,25 +993,6 @@ public sealed partial class Binding
         return error;
     }
 
-    // SPEC 8.3.2, 10.1, 15.3.6 (PLAN G2331): `not` of a proof. A Proven by the bounds a region has so far (StaticOrigin) is no answer here: a
-    // later bound can take it away, and its Refuted would refuse a candidate for good, while a selection is never opened again. So the
-    // clause stays Unknown and is owed, as any Unknown clause of a selected candidate is (RequireCallVerdicts).
-    private ConstraintProof ProveNegation(BoundConstraint operand, BindingScope scope)
-    {
-        var held = this.readsUnboundedRegion;
-        this.readsUnboundedRegion = false;
-        var proof = this.ProveConstraint(operand, scope, QuerySite.Nested);
-        var soFar = this.readsUnboundedRegion && proof == ConstraintProof.Proven;
-        this.readsUnboundedRegion |= held;
-        if (!soFar)
-        {
-            return NegateProof(proof);
-        }
-
-        this.ReadBodyBinding();
-        return ConstraintProof.Unknown;
-    }
-
     private ConstraintProof ProveProposition(BoundConstraint proposition, BindingScope scope)
     {
         var normalized = this.NormalizeProofConstraint(proposition, scope, out _);
@@ -1038,7 +1019,7 @@ public sealed partial class Binding
         {
             ConstraintKind.Error => ConstraintProof.Error,
             ConstraintKind.Unresolved => ConstraintProof.Unknown,
-            ConstraintKind.Not => this.ProveNegation(proposition.Left!, scope),
+            ConstraintKind.Not => NegateProof(this.ProveConstraint(proposition.Left!, scope, QuerySite.Nested)),
             ConstraintKind.And => CombineProof(this.ProveConstraint(proposition.Left!, scope, QuerySite.Nested), this.ProveConstraint(proposition.Right!, scope, QuerySite.Nested), true),
             ConstraintKind.Or => CombineProof(this.ProveConstraint(proposition.Left!, scope, QuerySite.Nested), this.ProveConstraint(proposition.Right!, scope, QuerySite.Nested), false),
             // R7-C3 (C7; J1): the written atom is checked for its operands' contexts only; the judge forms at its own intake, so judging it

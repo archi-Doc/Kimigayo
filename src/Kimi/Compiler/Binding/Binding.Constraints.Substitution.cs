@@ -132,7 +132,11 @@ public sealed partial class Binding
             var limit = this.ScopeReads.Limit;
             this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
             var compared = false; // Whether the clause is Unknown on its comparison's limit (CallableUnknown.OnLimit).
+            var unbounded = this.readsUnboundedRegion;
+            this.readsUnboundedRegion = false; // The clause's own, taken below (ClauseFact.SoFar).
             var proof = this.FailedClauseRead(constraint, bound) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConstraint(substituted, scope, QuerySite.Nested);
+            var soFar = this.readsUnboundedRegion;
+            this.readsUnboundedRegion |= unbounded;
             var conformance = this.ScopeReads.Conformance;
             this.ScopeReads.Conformance = null;
             if (skipUnresolved && proof == ConstraintProof.Unknown && substituted.HasUnresolved && !bound.HasUnresolved)
@@ -156,7 +160,7 @@ public sealed partial class Binding
             if (outcome != ConstraintProof.Proven)
             {
                 var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
-                best = FirstAtVerdict(best, new(constraint, substituted, outcome, onLimit) { Compared = compared, Conformance = conformance, Order = i });
+                best = FirstAtVerdict(best, new(constraint, substituted, outcome, onLimit) { Compared = compared, Conformance = conformance, Order = i, SoFar = soFar });
             }
 
             result = CombineProof(result, outcome, true);
