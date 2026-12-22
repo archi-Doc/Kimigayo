@@ -72,6 +72,9 @@ public sealed partial class Binding
     // SPEC 8.3.3, 15.3.5: the columns that do not stand yet: none but while PublishColumns runs.
     private HashSet<EvidenceRest> evidenceForming = [];
 
+    // SPEC 8.3.3: of those, the path whose verification is held pending while its circle is read, and each that has no way left without it: no evidence.
+    private HashSet<EvidenceRest> evidenceHeld = [];
+
     // Whether some path of the pass publishes a condition; null until the pass publishes (HoldConformanceConditions). The library's publish
     // none (KimiLibraryShapeTest), so a pass that reads its frozen paths misses none.
     private bool? publishesConditions;
@@ -245,7 +248,7 @@ public sealed partial class Binding
             this.originStateVersion++; // From here what is published is a premise (GivenEvidence), of the published fact too (PremisesProveStatic).
             this.staticPremises.Clear();
             this.ComputeSlotProperties(); // SPEC 15.3.5, Input premises: a stored signature's inputs give them too, before any body reads a variance.
-            this.ProveFixedFamilies();
+            this.ProvePlaced();
         }
 
         for (var i = 0; publishes && i < this.earlyEvidence.Count; i++)
@@ -313,7 +316,7 @@ public sealed partial class Binding
     // that holds its Types' own (FormationEvidence) at every occurrence in it: one fixed point over the declarations, never over instances,
     // which ends as a formation's does (Holds), since a set is of relations over one declaration's Origins. The evidence is chosen here, by
     // the declaration's own premises, and no later occurrence chooses it again (O-829, gap 1). Then the rows over a family's own Origins, which
-    // are its specification's (PlaceRows; SPEC 8.5.4). Last, each named signature's (StateEvidence), which no other declaration reads.
+    // are its specification's (ProvePlaced; SPEC 8.5.4). Last, each named signature's (StateEvidence), which no other declaration reads.
     private void PublishEvidence()
     {
         foreach (var node in this.nodes)
@@ -359,51 +362,94 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.3, 8.6.1, 15.3.5 (PLAN G3021): a column (EvidenceRest) stands when all on which its parts rest stand; until then a path that rests on it
-    // frees nothing (AddEvidenceRows). When no more do, the smallest set that wait only for each other grows from no row until nothing changes, and
-    // stands: paths that rest on each other never free each other. No order of the declarations decides.
+    // frees nothing (AddEvidenceRows). When no more do, the smallest set that wait only for each other is a circle: its paths stand, each as read with its
+    // own verification held pending (ReadHeld); a circle of formations alone, which are no verification, grows from no row until nothing changes. No order
+    // of the declarations decides.
     private void PublishColumns()
     {
         var parts = this.evidenceParts.GroupBy(static x => new EvidenceRest(x.Path, x.Path is null ? HirTables.Symbol(x.Owner) : null)).ToDictionary(static x => x.Key, static x => x.ToList());
         Dictionary<EvidenceRest, HashSet<EvidenceRest>> awaits = [];
-        HashSet<EvidenceRest> reading = [.. parts.Keys], set = []; // Those to be read, and those that stand next.
-        this.evidenceForming = [.. reading];
+        HashSet<EvidenceRest> grown = []; // Those that grow together.
+        this.evidenceForming = [.. parts.Keys];
+        Settle(parts.Keys.Where(Read).ToHashSet());
         while (this.evidenceForming.Count != 0)
         {
-            set = reading.Where(Read).ToHashSet();
-            if (set.Count == 0)
+            var circle = Reached(this.evidenceForming.First());
+            while (circle.Reverse().Select(Reached).FirstOrDefault(x => x.Count < circle.Count) is { } smaller)
             {
-                set = Reached(this.evidenceForming.First());
-                while (set.Reverse().Select(Reached).FirstOrDefault(x => x.Count < set.Count) is { } smaller)
-                {
-                    set = smaller;
-                }
-
-                for (var grew = set; grew.Count != 0;)
-                {
-                    grew = set.Where(x => grew.Overlaps(awaits[x]) && Read(x)).ToHashSet();
-                }
+                circle = smaller;
             }
 
-            this.PlaceRows(set.SelectMany(x => parts[x]).ToList());
-            this.evidenceForming.ExceptWith(set);
-            reading = this.evidenceForming.Where(x => set.Overlaps(awaits[x])).ToHashSet();
+            var paths = circle.Where(static x => x.Path is not null).ToHashSet();
+            foreach (var (path, own, placed) in paths.Select(x => ReadHeld(x, circle)).ToList())
+            {
+                path.OriginConditions.AddRange(own);
+                path.PlacedConditions = placed;
+            }
+
+            circle = paths.Count != 0 ? paths : Grow(circle);
+            this.evidenceForming.ExceptWith(circle);
+            Settle(circle);
         }
 
-        // Publishes what `column` owes by each part that rests on none that does not stand, and where it grows by every part. Whether it now stands, or grew.
+        // SPEC 8.3.3, 8.9.2: what `held` of `circle` owes where its verification is held pending: another column that has no way left is held too
+        // (evidenceHeld), one that waits for nothing stands, and frees where it owes nothing. The rest grow together: a circle of its own frees nothing, and
+        // takes nothing away that rests on what is held (AddEvidenceRows). Every column is left as it was.
+        (BoundConformancePath Path, List<OriginRelation> Own, List<(Koto At, OriginRelation Row)>? Placed) ReadHeld(EvidenceRest held, HashSet<EvidenceRest> circle)
+        {
+            var (forming, first, counts) = (this.evidenceForming, awaits, circle.ToDictionary(static x => x, x => Column(x).Count));
+            (this.evidenceForming, this.evidenceHeld, awaits) = ([.. circle], [held], new(first));
+            Settle([held]);
+            Grow([.. this.evidenceForming]);
+            List<OriginRelation> own = [.. Column(held).Skip(counts[held])];
+            foreach (var (column, count) in counts)
+            {
+                Column(column).RemoveRange(count, Column(column).Count - count);
+            }
+
+            (this.evidenceForming, this.evidenceHeld, awaits) = (forming, [], first);
+            return (held.Path!, own, held.Path!.PlacedConditions);
+        }
+
+        HashSet<EvidenceRest> Grow(HashSet<EvidenceRest> columns)
+        {
+            grown = columns;
+            Settle(columns.Where(Read).ToHashSet());
+            grown = [];
+            return columns;
+        }
+
+        // Reads what waits for one of `settled`, those that stand, are held or grew, until no more is.
+        void Settle(HashSet<EvidenceRest> settled)
+        {
+            while (settled.Count != 0)
+            {
+                settled = this.evidenceForming.Where(x => (grown.Count == 0 ? !this.evidenceHeld.Contains(x) : grown.Contains(x)) && settled.Overlaps(awaits[x]) && Read(x)).ToHashSet();
+            }
+        }
+
+        // Publishes what `column` owes by each part that rests on none that does not stand, and where it grows by every part. Whether it now stands or is
+        // held, or grew. While a path is held, one of whose rows another place has yet to prove waits for itself: its verification may fail there.
         bool Read(EvidenceRest column)
         {
             var (rests, grew) = (awaits[column] = [], false);
+            List<(Koto At, OriginRelation Row)> placed = [];
             foreach (var (path, owner, use, part, proven) in parts[column])
             {
                 this.evidenceAwaits = [];
                 var at = this.PartUse(path, use);
-                var rows = this.PartRows(owner, at, part, proven, own: true);
-                grew |= (this.evidenceAwaits.Count == 0 || set.Contains(column)) && this.PublishRows(path, owner, at, rows);
+                var own = this.PartRows(owner, at, part, proven, placed);
+                grew |= (this.evidenceAwaits.Count == 0 || grown.Contains(column)) && this.PublishRows(path, owner, at, own);
                 rests.UnionWith(this.evidenceAwaits);
             }
 
-            return set.Contains(column) ? grew : rests.Count == 0 && this.evidenceForming.Remove(column);
+            column.Path?.PlacedConditions = placed;
+            rests.UnionWith(this.evidenceHeld.Count != 0 && placed.Count != 0 ? [column] : []);
+            return grown.Contains(column) ? grew :
+                rests.Count == 0 ? this.evidenceForming.Remove(column) : rests.Overlaps(this.evidenceHeld) && this.evidenceHeld.Add(column);
         }
+
+        List<OriginRelation> Column(EvidenceRest column) => column.Path?.OriginConditions ?? this.FormingEvidence(parts[column][0].Owner, true);
 
         // `column` and all that it waits for, the farthest last.
         HashSet<EvidenceRest> Reached(EvidenceRest column)
@@ -434,13 +480,13 @@ public sealed partial class Binding
         return rows.Count != count;
     }
 
-    // What the formation of `part` owes at `at`, or else the evidence for `proven`, each end as it is read there, and for a container the rows that
-    // are its `own` or those that are not (FormationRow), each operand of a longer meet by itself where one of them is not. A row over a projection
-    // without evidence is neither. Of what an implementation uses, each row that names any but the Type's Origins (OfType) is not its own: the
-    // comparison with the requirement proves it (SPEC 8.6.1; Owe).
-    private List<OriginRelation> PartRows(Koto owner, in EvidenceUse at, BoundType part, BoundConstraint? proven, bool own)
+    // What the formation of `part` owes at `at`, or else the evidence for `proven`, each end as it is read there: the rows of `owner`, and
+    // into `placed`, each with the place that proves it, a container's that are not its own (FormationRow), each operand of a longer meet by itself where
+    // one of them is not: of what an implementation uses, each row that names any but the Type's Origins (OfType), at its requirement; one over a
+    // family's Origins at its specification, which no other reading places, or a fixed family's. A row over a projection without evidence is neither.
+    private List<OriginRelation> PartRows(Koto owner, in EvidenceUse at, BoundType part, BoundConstraint? proven, List<(Koto At, OriginRelation Row)> placed)
     {
-        var (use, called, rows) = (at.Use, at.Comparison.ExpectedBinder is not null, new List<OriginRelation>());
+        var (use, requirement, rows) = (at.Use, at.Comparison.ExpectedBinder, new List<OriginRelation>());
         foreach (var row in proven is null ? this.FormationEvidence(part, at) : this.EvidenceOf([proven], at))
         {
             Place(row with { Longer = this.OriginAtUse(row.Longer, use, row.Condition), Shorter = this.OriginAtUse(row.Shorter, use, row.Condition) });
@@ -455,19 +501,23 @@ public sealed partial class Binding
                 return;
             }
 
-            bool? placed = owner is not DeclarationContainerKoto ? true :
-                called && !(OfType(row.Longer, owner) && OfType(row.Shorter, owner)) ? false :
+            bool? its = owner is not DeclarationContainerKoto ? true :
+                requirement is not null && !(OfType(row.Longer, owner) && OfType(row.Shorter, owner)) ? false :
                 DeclarationAtom(row.Longer) && DeclarationAtom(row.Shorter) ? FormationRow(row.Longer, row.Shorter, owner) : null;
-            if (placed == false && row.Longer.Kind == OriginKind.Intersection)
+            if (its == false && row.Longer.Kind == OriginKind.Intersection)
             {
                 for (var i = 0; i < row.Longer.Operands.Count; i++)
                 {
                     Place(row with { Longer = row.Longer.Operands[i] });
                 }
             }
-            else if (placed == own)
+            else if (its == true)
             {
                 rows.Add(row);
+            }
+            else if (its == false && (requirement is not null || SpecifiedFamilyAt(use) is not null || (FixedFamily(row.Longer) ?? FixedFamily(row.Shorter)) is not null))
+            {
+                placed.Add((requirement ?? use, row));
             }
         }
     }
@@ -535,7 +585,7 @@ public sealed partial class Binding
         {
             var (path, owner, use, part, proven) = this.evidenceParts[i];
             var at = this.PartUse(path, use);
-            if (this.PublishRows(path, owner, at, this.PartRows(owner, at, part, proven, own: true)))
+            if (this.PublishRows(path, owner, at, this.PartRows(owner, at, part, proven, [])))
             {
                 this.originStateVersion++; // A premise environment is versioned by the declarations' state.
             }
@@ -960,10 +1010,11 @@ public sealed partial class Binding
             ways.Add((this.PathRows(path, type, at), this.evidenceAwaits));
         }
 
-        var alone = ways.FindAll(way => !way.Awaits.Any(x => x.Depth is not null || x == verified));
+        var alone = ways.FindAll(way => !way.Awaits.Any(x => x.Depth is not null || x == verified || this.evidenceHeld.Contains(x)));
         var owed = alone switch
         {
-            [] => at.Given ? [] : [.. ways.SelectMany(static way => way.Rows)], // Where no path stands alone, what the walk in progress lacks is still owed.
+            // Where no path stands alone, what the walk in progress lacks is still owed; so it is where one waits, which may have no other evidence.
+            _ when !alone.Exists(static way => way.Awaits.Count == 0) => at.Given ? [] : [.. ways.SelectMany(static way => way.Rows)],
             [var only] => only.Rows,
             _ when at.Every => [.. alone.SelectMany(static way => way.Rows)],
             _ when at.Given && alone.TrueForAll(static way => way.Rows.Count > 0) => this.Common(alone.ConvertAll(static way => way.Rows), at.Use),

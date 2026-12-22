@@ -367,9 +367,9 @@ public sealed class BoundConformancePath : ICheckCause
     // the clause that publishes it (Binding.ConformanceConditions).
     internal List<Binding.OriginRelation> OriginConditions { get; } = new();
 
-    // SPEC 8.6.1 (PLAN G3021): those that name another Origin than its Type's: the comparison of the implementation with its Requirement
-    // proves each (Binding.ConformanceConditions.PlaceRows, their one writer; Binding.Owe); null until the first.
-    internal List<(Koto Requirement, Binding.OriginRelation Row)>? RequirementConditions { get; set; }
+    // SPEC 8.5.4, 8.6.1 (PLAN G3021): those that name another Origin than its Type's, each with the place that proves it: the requirement, in its
+    // comparison with the implementation (Binding.Owe), or a family's (Binding.ProvePlaced); null until its column is read (PublishColumns, the one writer).
+    internal List<(Koto At, Binding.OriginRelation Row)>? PlacedConditions { get; set; }
 
     internal Koto Use { get; set; } = null!;
 
@@ -505,7 +505,7 @@ public sealed class BoundConformancePath : ICheckCause
         this.AssociatedStorage.Clear();
         this.InferenceStorage.Clear();
         this.OriginConditions.Clear();
-        this.RequirementConditions?.Clear();
+        this.PlacedConditions?.Clear();
         this.RequirementMatches?.Clear();
         this.InferencePublished = false;
         if (this.AssociatedBindings is { } bindings)

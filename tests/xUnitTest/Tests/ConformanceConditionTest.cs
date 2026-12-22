@@ -121,6 +121,7 @@ public class ConformanceConditionTest
     private const string Kf = "contract Kf\n    associate E\nstruct Hold<X>\n    X is Mark\n    public let x: Option<X>\n";
     private const string Rf = "struct Rn<T> {a, b}\n    Self is Kf\n    associate Kf.E is Fm<T>{v}\n" + Vs;
     private const string Fm = "struct Fm<T> {a, b}\n    public let h: Option<Hold<Wq<Rn<T>{i}, S{v}>>>\n        origin i.a == a\n        origin i.b == b\n" + Vs;
+    private const string Xy = "    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n";
     private const string Ua = "    public let u: Option<ref/i32 during a>\n" + Rv;
 
     // SPEC 8.6.3, 15.3.7, 15.6.1 (PLAN G2485): a conformance proves the Types that its implementation's own where clause names, which the
@@ -186,7 +187,9 @@ public class ConformanceConditionTest
     }
 
     // SPEC 8.3.3, 8.6.1 (PLAN G3021): a conformance is no evidence for itself, not at other Origins (the use would owe `q outlives p` too) nor at a
-    // taller Type, and conformances that rest on each other free no path of each other, whatever the order of the declarations.
+    // taller Type, and conformances that rest on each other free no path of each other, whatever the order of the declarations. Each is read with its own
+    // verification held pending: what the other proves through it alone is no evidence, and adds no condition ("its own condition", "at swapped Origins":
+    // Ro owes `b outlives a` only through Rn). Two that wait for each other alone then take away nothing that rests on it ("a circle within").
     [Theory]
     [InlineData("a family's clause", "contract Rf\n    associate El(e) is Mark\nstruct Rn<T> {a, b}\n    Self is Rf\n    associate Rf.El(e) is Wq<Rn<T>{i}, S{v}>\n        origin i.a == a\n        origin i.b == b\n" + Vs, "Rf")]
     [InlineData("a binding's formation", Kf + "struct Rn<T> {a, b}\n    Self is Kf\n    associate Kf.E is Hold<Wq<Rn<Rn<T>{j}>{i}, S{v}>>\n        origin i.a == a\n        origin i.b == b\n        origin j.a == a\n        origin j.b == b\n" + Vs, "Kf")]
@@ -195,6 +198,10 @@ public class ConformanceConditionTest
     [InlineData("two conformances", Rn + Wo + Vs + Rv + Ro)]
     [InlineData("two, the other first", Ro + Rn + Wo + Vs + Rv)]
     [InlineData("three conformances", Rn + Wo + Vs + Rv + Rur + "struct Ro<T> {a, b}\n    Self is Rum\n    associate Rum.E is Wy<Rt<T>{i}, S{v}>\n        origin i.a == a\n        origin i.b == b\n" + Vs + Rv + "struct Rt<T> {a, b}\n    Self is Rur\n    associate Rur.E is Wq<Rn<T>{i}, S{v}>\n        origin i.a == a\n        origin i.b == b\n" + Vs + Rv)]
+    [InlineData("two, the other by its own condition too", Rn + Wo + Vs + Rv + "struct Wz<X, Y>\n    Self is MB when X is Run, Y is K\n    public let x: Option<X>\n    public let y: Option<Y>\nstruct Ro<T> {a, b}\n    Self is Rum\n    associate Rum.E is Wz<Rn<T>{i}, S{v}>\n        origin i.a == a\n        origin i.b == b\n        origin v.a == b\n        origin v.b == a\n" + Xy + Rv)]
+    [InlineData("two, the other at swapped Origins", Rn + Wo + Vs + Rv + "struct Wx<X>\n    Self is MB when X is Run\n    public let x: Option<X>\nstruct Ro<T> {a, b}\n    Self is Rum\n    associate Rum.E is Wx<Rn<T>{i}>\n        origin i.a == b\n        origin i.b == a\n" + Xy + Rv)]
+    [InlineData("an ancestor's by its child's", "contract Chi: Run\n    associate F\nstruct Wc<X, Y>\n    Self is MA when Y is K\n    Self is MB when X is Chi\n    public let x: Option<X>\n    public let y: Option<Y>\nstruct Rn<T> {a, b}\n    Self is Chi\n    associate Chi.F is i32\n    associate Run.E is Wc<Rn<T>{i}, S{v}>\n        origin i.a == a\n        origin i.b == b\n" + Vs + Rv)]
+    [InlineData("a circle within", Kf + "contract Kz\n    associate E\nstruct Wz<X, Y, Z>\n    Self is MA when X is Kz\n    Self is MB when Y is Kf, Z is K\n    public let x: Option<X>\n    public let y: Option<Y>\n    public let z: Option<Z>\n" + Rf + "struct Rz<T> {a, b}\n    Self is Kz\n    associate Kz.E is Fm<T>{v}\n" + Vs + "struct Fm<T> {a, b}\n    public let h: Option<Hold<Wz<Rz<T>{i}, Rn<T>{j}, S{v}>>>\n        origin i.a == a\n        origin i.b == b\n        origin j.a == a\n        origin j.b == b\n" + Vs, "Kf")]
     [InlineData("a conformance and a formation", Kf + Rf + Fm, "Kf")]
     [InlineData("a formation and a conformance", Kf + Fm + Rf, "Kf")]
     public void ConformancesThatRestOnEachOtherFreeNone(string form, string declarations, string contract = "Run")
@@ -213,6 +220,7 @@ public class ConformanceConditionTest
     [Theory]
     [InlineData("one Type's two paths", "struct Ro<T> {a}\n    Self is Cx when T is Lf\n        associate E is T\n    Self is Cy when T is Wr2<Ro<~> during a, S during a>\n        associate E is T\n    public let t: Option<T>\n" + Ua, "Leaf", "i32", "Ro<Wr2<Ro<~> during p, S during p>>", "Rum")]
     [InlineData("another Type's two paths", "struct Rn<T> {a}\n    Self is Run\n    associate Run.E is Wr2<Ro<~> during a, S during a>\n" + Ua + "struct Ro<T> {a}\n    Self is Cx when T is Mark\n        associate E is T\n    Self is Cy when T is Wq<Rn<i32> during a, S during a>\n        associate E is T\n    public let t: Option<T>\n" + Ua, "Leaf", "Wq<Rn<i32> during a, S during a>", "Rn<i32>")]
+    [InlineData("a clause's two paths", "contract Rk: Run\n    associate F is Mark\nstruct Wk<X, Y>\n    Self is MA when Y is Ks\n    Self is MB when X is ~\n    public let x: Option<X>\n    public let y: Option<Y>\nstruct Rn<T> {a}\n    Self is Rk\n    associate Run.E is Leaf\n    associate Rk.F is Wk<Rn<T> during a, S during a>\n" + Ua, "Run", "Rk", "Rn<i32>", "Rk")]
     [InlineData("a reader of a circle", "struct Rn<T> {a}\n    Self is Run\n    associate Run.E is Wr2<Ro<T> during ~, S during a>\n" + Ua + "struct Ro<T> {a}\n    Self is Rum\n    associate Rum.E is Wr2<Ro<T> during a, S during a>\n" + Ua, "static", "a", "Rn<i32>")]
     public void APathThatOwesNothingWhereItIsUsedFreesTheOthers(string form, string declarations, string free, string bound, string type, string contract = "Run")
     {
@@ -681,17 +689,17 @@ public class ConformanceConditionTest
         }
     }
 
-    // SPEC 15.3.5 (PLAN G3021): each conformance of a circle is read a fixed number of times (EvidencePathWork), however long the circle, whatever
-    // the order of the declarations.
+    // SPEC 8.3.3, 15.3.5 (PLAN G3021): each conformance of a circle is read a fixed number of times (EvidencePathWork) for each whose verification is held
+    // pending, itself and the others, whatever the order of the declarations; one on no circle once (AFormationPublishesEachConditionOnce).
     [Fact]
-    public void ACircleReadsEachConformanceAFixedNumberOfTimes()
+    public void ACircleReadsEachConformanceAFixedNumberOfTimesForEachHeld()
     {
         foreach (var n in new[] { 8, 32 })
         {
             string[] ring = [.. Enumerable.Range(0, n).Select(i => Rur.Replace("Rur", $"Ru{i}", StringComparison.Ordinal).Replace("Wy", $"Wy{i}", StringComparison.Ordinal) +
                 Rn.Replace("Rn", $"Bo{i}", StringComparison.Ordinal).Replace("Run", $"Ru{i}", StringComparison.Ordinal) + $"Wy{(i + 1) % n}<Bo{(i + 1) % n}<T>{{i}}, S{{v}}>\n        origin i.a == a\n        origin i.b == b\n" + Vs + Rv)];
-            Assert.Equal((20 * n) + 1, Work(string.Concat(ring)));
-            Assert.Equal((20 * n) + 1, Work(string.Concat(ring.Reverse())));
+            Assert.Equal((4 * n * n) + (8 * n) + 1, Work(string.Concat(ring)));
+            Assert.Equal((4 * n * n) + (8 * n) + 1, Work(string.Concat(ring.Reverse())));
         }
 
         static int Work(string declarations)

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -10,20 +11,17 @@ namespace Kimi.Compiler;
 //   column: "the others belong to the conformance"); and a family's at its specification too, for the rows that name its Origins, which that
 //   specification proves for every value, since an implementation cannot add call conditions.
 //   What an implementation uses (AddImplementationParts) is read in the comparison with its requirement (PartUse), whose premises prove each row that
-//   does not name the Type's Origins alone (PlaceRows, Owe); the others are the conformance's.
+//   does not name the Type's Origins alone (PartRows, Owe); the others are the conformance's.
 // - Inputs: each declared path's bindings and its own Contract's clauses (ContractSupply); an ancestor's are its own path's.
 // - Outputs: parts of the publication's one list (evidenceParts), and rows at the specification (FormEvidence), which the declaration judge
 //   proves from the family's domain and the conformance's own conditions (AddAssociatedRequirementPremises, AddConformancePremises).
 // - A row over the Origins of a family that the Contract fixes is proven where the Contract declares them, by the domain and the fixed Type's
 //   well-formedness, which each application of the family owes. So it is asked once the pass has published what a well-formed Type gives
-//   (ProveFixedFamilies). Temporary: one that neither that nor the conformance's clause proves (it names the Type's own Origins too) is one
+//   (ProvePlaced). Temporary: one that neither that nor the conformance's clause proves (it names the Type's own Origins too) is one
 //   located Unsupported_Kd (PLAN G2242 part (3)).
 // - Must not: assume a domain at the conformance's clause, whose other rows it could prove through the family's Origins.
 public sealed partial class Binding
 {
-    // The rows that ProveFixedFamilies asks: each with its path and the declaration of the family whose Origins it names.
-    private readonly List<(BoundConformancePath Path, OriginRelation Row, Koto Declared)> fixedFamilyRows = new();
-
     // The specification of a family that `use` stands in: the clause that declares the Origins by which it names the requirement's.
     private static IsKoto? SpecifiedFamilyAt(Koto use)
         => FormationEnd(use).Parent is IsKoto clause && AssociatedHead(clause) is OriginApplicationKoto && ConformingDeclaration(clause) is not null ? clause : null;
@@ -124,48 +122,28 @@ public sealed partial class Binding
         return new(premises, path.Declaration, Comparison: this.RequirementComparison(parts.AsSpan(..^1), parts[^1], use, premises, path), Verified: new(path));
     }
 
-    // The columns of `parts` are about to stand (PublishColumns): places each row that is not its conformance's own where it is proven: one over a
-    // family's own Origins at the specification that declares them, one of what an implementation uses in the comparison with its requirement (Owe),
-    // and a fixed family's that the conformance's clause does not prove where the family is declared (ProveFixedFamilies).
-    private void PlaceRows(List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven)> parts)
+    // What a conformance needs and does not publish (PlacedConditions) is proven where PartRows placed it, by what the pass publishes too: a row over a
+    // specified family's Origins at the specification that declares them; a fixed family's, where the conformance's clause does not prove it, where its
+    // Contract declares the family (the contract block above). What an implementation uses is the comparison's with its requirement (Owe).
+    private void ProvePlaced()
     {
-        foreach (var (path, owner, use, part, proven) in parts)
+        var saved = this.EnterBody(ExecutableBody.Declarations);
+        foreach (var path in this.impls.InPass.Paths)
         {
-            if (path is null)
+            foreach (var (at, row) in CollectionsMarshal.AsSpan(path.PlacedConditions))
             {
-                continue;
-            }
-
-            var (at, family) = (this.PartUse(path, use), SpecifiedFamilyAt(use));
-            foreach (var row in this.PartRows(owner, at, part, proven, own: false))
-            {
-                if (family is not null)
+                if (SpecifiedFamilyAt(at) is not null)
                 {
-                    this.FormEvidence([row], use);
+                    this.FormEvidence([row], at);
                 }
-                else if (at.Comparison.ExpectedBinder is { } requirement)
+                else if (at is not FunctionKoto && path.Use.BindingFailure == BindingFailure.None && !this.ProvesOriginOutlives(row.Longer, row.Shorter, at, default, row.Condition) &&
+                    !this.ProvesOriginOutlives(row.Longer, row.Shorter, (FixedFamily(row.Longer) ?? FixedFamily(row.Shorter))!, default, row.Condition))
                 {
-                    (path.RequirementConditions ??= []).Add((requirement, row));
-                }
-                else if ((FixedFamily(row.Longer) ?? FixedFamily(row.Shorter)) is { } declared && !this.ProvesOriginOutlives(row.Longer, row.Shorter, at.Use, default, row.Condition))
-                {
-                    this.fixedFamilyRows.Add((path, row, declared));
+                    this.Fail(path.Use, BindingFailure.Unsupported);
                 }
             }
         }
-    }
 
-    // What the pass publishes is a premise: each kept row, where its family is declared (the contract block above).
-    private void ProveFixedFamilies()
-    {
-        foreach (var (path, row, declared) in this.fixedFamilyRows)
-        {
-            if (path.Use.BindingFailure == BindingFailure.None && !this.ProvesOriginOutlives(row.Longer, row.Shorter, declared, default, row.Condition))
-            {
-                this.Fail(path.Use, BindingFailure.Unsupported);
-            }
-        }
-
-        this.fixedFamilyRows.Clear();
+        this.formingBody = saved;
     }
 }
