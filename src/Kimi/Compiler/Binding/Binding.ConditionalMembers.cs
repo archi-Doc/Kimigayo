@@ -53,7 +53,7 @@ public sealed partial class Binding
         return this.ProveConditionalPremises((SyntaxFormKoto)declaration.Operands[1], declaringType, scope, site);
     }
 
-    private void ValidateConditionalBlock(SyntaxFormKoto syntax, DeclarationContainerKoto owner)
+    private void ValidateConditionalBlock(SyntaxFormKoto syntax)
     {
         if (!TryConditionalBlock(syntax, out var block))
         {
@@ -67,7 +67,7 @@ public sealed partial class Binding
             var allowed = member switch
             {
                 FunctionKoto f => !f.IsConstructor && !f.IsDestructor && !f.IsSpecialization,
-                PropertyKoto p => owner is StructKoto && p.DeclarationKind == PropertyDeclarationKind.Computed,
+                PropertyKoto p => p.DeclarationKind == PropertyDeclarationKind.Computed,
                 IsKoto { IsAssociatedConstraint: true } => true,
                 EffectBoundKoto => true, // SPEC 8.11.1: its place is the parser's judgment (Parser.ParseEffectItem); it leaves the block valid.
                 _ => false,

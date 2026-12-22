@@ -848,7 +848,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.AddWherePremises(environment, this.scopes.GetValueOrDefault(binder), types, OriginPremiseRule.Associated);
+        this.AddWherePremises(environment, binder, types, OriginPremiseRule.Associated);
         this.AddStatedPremises(environment, binder, types is null ? SubstitutionOf(binder, null, default, default) : SubstitutionOf(binder, types.Declaring, types.Types, types.Lengths));
     }
 

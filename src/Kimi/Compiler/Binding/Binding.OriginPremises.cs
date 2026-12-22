@@ -729,25 +729,28 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.1, 15.3.7, 8.15.1 (owner O-789 (P); PLAN G2479): the Types the where clause of a signature itself names (WhereType), the direct
-    // facts of its scope `stated`, are well formed wherever its body is judged, beside its signature's Types: the one producer of those
-    // premises, for the body as written (ExtractOriginPremises, each enclosing signature's too, Input) and for a reading of its contract
-    // (AddClausePremises), where `types` instantiates them as the contract's inputs are and `rule` is Associated: such a Type relates Origins,
-    // but no value of it is an input, so it ties nothing (TieLeavesOut). Each use proves them substituted (RequireWhereTypes). A requirement's
-    // comparison assumes them at the bound reference (AddRequirementPremises); a container's where Types are its formation
-    // (PublishFormations).
-    private void AddWherePremises(OriginPremiseEnvironment environment, BindingScope? stated, Subst? types, OriginPremiseRule rule)
+    // SPEC 15.6.1, 15.3.7, 8.15.1, 8.8.3 (owner O-789 (P); PLAN G2479, G2242 row 9): the Types that the where clause of `signature` names, and those
+    // of the conditional conformance and the containers that declare it (WhereTypes), are well formed wherever its body is judged, beside its
+    // signature's Types: the one producer of those premises, for the body as written (ExtractOriginPremises, each enclosing signature's too,
+    // Input) and for a reading of its contract (AddClausePremises), where `types` instantiates them as the contract's inputs are and `rule` is
+    // Associated: such a Type relates Origins, but no value of it is an input, so it ties nothing (TieLeavesOut). Each use proves them substituted
+    // (RequireWhereTypes). A requirement's comparison assumes its own at the bound reference (AddRequirementPremises); a container's where
+    // Types are its formation (PublishFormations).
+    private void AddWherePremises(OriginPremiseEnvironment environment, Koto signature, Subst? types, OriginPremiseRule rule)
     {
-        if (stated?.Constraints is not { } clauses)
+        for (var scope = this.scopes.GetValueOrDefault(signature) ?? this.ConstraintScope(signature); scope is not null && (scope.Owner is not FunctionKoto || ReferenceEquals(scope.Owner, signature)); scope = scope.Parent)
         {
-            return;
-        }
-
-        foreach (var fact in clauses.DirectFacts)
-        {
-            if (WhereType(fact) is { } named && this.Instantiated(clauses.Stated(named), types) is { } type)
+            if (scope.Constraints is not { } clauses)
             {
-                this.AddTypePremises(environment, type, rule);
+                continue;
+            }
+
+            foreach (var named in new WhereTypes(clauses))
+            {
+                if (this.Instantiated(named, types) is { } type)
+                {
+                    this.AddTypePremises(environment, type, rule);
+                }
             }
         }
     }
@@ -951,7 +954,7 @@ public sealed partial class Binding
                     }
                 }
 
-                this.AddWherePremises(environment, this.scopes.GetValueOrDefault(signature), null, OriginPremiseRule.Input);
+                this.AddWherePremises(environment, signature, null, OriginPremiseRule.Input);
                 if (signature is FunctionKoto { IsAnonymous: true } literal && HirTables.ClosureStorage(literal) is { } plan)
                 {
                     this.AddReceiverPremises(environment, literal, plan);
@@ -1502,6 +1505,44 @@ public sealed partial class Binding
             this.Places.Clear();
             (this.LocalPlaces, this.Projections) = (0, 0);
             this.Base = default;
+        }
+    }
+
+    // The Types that the clauses of one declaration name (WhereType), as its contract states them (Stated): its own facts', then those that its
+    // Constraints supply (SPEC 8.3.2), an ancestor's reference included. SPEC 8.8.3, 8.6.1, 15.6.1 (PLAN G2242 row 9): whoever proves `T is C` proves
+    // the conditions of what C supplies with it (OweEvidence, SupplyPremises), so no use is asked for them again. As there, a clause on a
+    // family is none (SPEC 8.5.4), nor is what a use alone supplied (ConstraintEnvironment.Declared).
+    private ref struct WhereTypes(ConstraintEnvironment clauses)
+    {
+        private HashSet<BoundConstraint>.Enumerator direct = clauses.DirectFacts.GetEnumerator();
+        private int next;
+
+        public BoundType Current { get; private set; } = null!;
+
+        public readonly WhereTypes GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            while (this.direct.MoveNext())
+            {
+                if (WhereType(this.direct.Current) is { } named)
+                {
+                    this.Current = clauses.Stated(named);
+                    return true;
+                }
+            }
+
+            while (this.next < clauses.Declared)
+            {
+                var (fact, _, clause) = clauses.DerivedFacts[this.next++];
+                if ((clause is null || AssociatedHead(clause) is not OriginApplicationKoto) && WhereType(fact) is { } named)
+                {
+                    this.Current = clauses.Stated(named);
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 

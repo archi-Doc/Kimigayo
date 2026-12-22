@@ -82,6 +82,18 @@ public sealed partial class Binding
             var comparison = this.RequirementComparison(demanded.AsSpan(0, count), expected, compared);
             inference.Comparison = comparison;
 
+            // SPEC 8.15.2, 15.6.5, 23.1.1 (PLAN G2957): the relations of a slot whose binder has no number here are owed in every case and given
+            // in none, which would refuse valid implementations: the conformance's limit, as OCC-X is (UnsupportedProof).
+            var at = new UseScope(conformance.Use);
+            foreach (var binder in comparison.Expected!.PairLayerBinders)
+            {
+                if (this.PairSlotCondition(binder.WholeType!, ref at, comparison) == BorrowPattern.All)
+                {
+                    conformance.Unsupported = true;
+                    return OwedContract.Proven;
+                }
+            }
+
             // The comparison is formed before any of its judgments, the bounds its solve collects included (PLAN G801). SPEC 15.3.7: only
             // the implementation's call Origins are solved (Bound), also under its result premises, read under Corresponding's binding
             // (SPEC 8.1.2) as the rows after the solve are, and its declared relations.

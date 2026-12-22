@@ -7,7 +7,8 @@ namespace Kimi.Compiler;
 // Step 5's obligation (SPEC 10.1 step 5, 8.1.3; DECISIONS BU-136, PLAN G572 U2a), a part of constraint validation.
 // - Responsibility: a candidate's Constraints and premises over its bindings, one conjunction in one order (StepFiveConjunction) over
 //   one value, CandidateBindings, the candidate's substitution; and the selected call's two verdicts at its use: its obligation
-//   (CheckCallObligation), that conjunction judged again in the Final loop with the slots past the callee's own, then its own Types
+//   (CheckCallObligation), that conjunction judged again in the Final loop with a requirement call's premise, that its Self conforms
+//   (RequirementPremise; SPEC 8.6.4), and the slots past the callee's own, then its own Types
 //   (CheckCallTypes: the result, the conforming Type), each one proof and one record (Binding.Check: the obligation's outside any
 //   frame, the Types' in the use's frame; PLAN G651 a2, B4). An instantiated input is not one of them (SPEC 15.6.4 step 3; PLAN G464):
 //   its Origin part is RequireInputPremises', its Contract part follows from this conjunction and the judgment of each Type where it
@@ -28,9 +29,9 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // SPEC 10.1 step 5: the selected candidate's obligation, its trial's conjunction (StepFiveConjunction) or a non-function target's
-    // declaring Type and member conditions, the owner slots past the callee's own and an unresolved declaration context: one proof that
-    // keeps its facts for its record. Judged before the call's own Types and recorded on its own, so a failed declaration a Type of the
-    // call names never absorbs an independent refutation (SPEC 23.1.2; PLAN G651 a2, B4).
+    // declaring Type and member conditions, a requirement call's premise (RequirementPremise), the owner slots past the callee's own and an
+    // unresolved declaration context: one proof that keeps its facts for its record. Judged before the call's own Types and recorded on its
+    // own, so a failed declaration a Type of the call names never absorbs an independent refutation (SPEC 23.1.2; PLAN G651 a2, B4).
     private ConstraintProof CheckCallObligation(Koto node, CallPlan call, BindingScope scope, QuerySite site)
     {
         // A linked constructor is judged as the public declaration it selected (SPEC 22.1).
@@ -57,6 +58,10 @@ public sealed partial class Binding
                 Call = node,
             };
             proof = this.StepFiveConjunction(bindings, scope, false, null);
+            if (call is { RequirementContract: { } contract, ConformingType: { IsAbstract: false } self })
+            {
+                proof = CombineProof(proof, this.RequirementPremise(self, contract, call.TupleOperator, scope, QuerySite.Nested, out _), true);
+            }
         }
         else
         {

@@ -942,7 +942,8 @@ public sealed partial class Binding
     // nested Type's use. SPEC 15.6.1, 8.6.1 (O-820 (B'), O-826 (A); DECISIONS R7-M460; PLAN G2242): last, the Origin conditions of the
     // conformances that the Type's formation uses as evidence (cursor.Evidence), already at the occurrence: what a well-formed Type gives where
     // the reader assumes it (GivenEvidence), and what a use owes where the reader proves it (OwedEvidence). A reader that fixes a slot or decides
-    // applicability has none (ClausesOf; O-831 (B)). The relation scope of `comparison`, or else the use's, gives the Semantics cases.
+    // applicability has none (ClausesOf; O-831 (B)). The relation scope of `comparison`, or else the use's, gives the Semantics cases. A clause's
+    // Condition is raw, as WellFormedLayer's: under All it is no premise in any case, and a reader that owes the clause takes RequiredCondition.
     private bool NextClause(BoundType type, ref ClauseCursor cursor, Koto use, in CallableInstance comparison, out OriginRelation clause)
     {
         for (; cursor.Declaration is { } declaration; cursor = cursor with { Declaration = Enclosing(declaration), Next = 0, Slot = 0 })
@@ -956,7 +957,7 @@ public sealed partial class Binding
             while (cursor.Slot != 0 || cursor.Next < stated.Relations.Length + formation.Length)
             {
                 var (i, slot) = cursor.Slot == 0 ? (cursor.Next++, 0) : (cursor.Next - 1, cursor.Slot);
-                var found = this.RelationAt(type, i < stated.Relations.Length ? stated.Relations[i] : formation[i - stated.Relations.Length], slot, use, comparison, out clause, out var next);
+                var found = this.RelationAt(OccurrenceOf(type, [BoundOrigin.Static]), i < stated.Relations.Length ? stated.Relations[i] : formation[i - stated.Relations.Length], slot, use, comparison, out clause, out var next);
                 cursor.Slot = next;
                 if (found)
                 {
@@ -972,24 +973,20 @@ public sealed partial class Binding
             => OccurrenceOrigins(type, [BoundOrigin.Static]).Length != 0 && declaration is DeclarationContainerKoto { Parent: DeclarationContainerKoto { IsRoot: false } container } ? container : null;
     }
 
-    // SPEC 15.6.1, 15.2.3, 8.5.4 (O-757 (A); DECISIONS R7-M422; PLAN G2242): the one image of a relation published over `type`'s declaration
-    // (a declared clause, a formation row, a conformance's condition) at the occurrence `type`: a pair's `o` substituted through the Type's
-    // arguments, an owned atom by the meet of the stored Origins of its parameter's Type argument (OwnedMeet), in the Semantics cases those
-    // arguments select at `use`, in the relation scope of `comparison` (FormationCase): a row whose case they never select is none (false, `next` 0). SPEC 15.6.1, 8.1.1, 8.1.2
-    // (DECISIONS R7-M422 S6): the longer end's image is per case (OwnedImage), so each pair slot that only its binder's borrow cases hold, at
-    // any depth, is stated after the row as its own row under its own binder's Bit: `slot` 0 reads the row, k > 0 its k-th slot, and `next`
-    // is the slot to read after it (0: none), as the premises give it; an equality's ends and the shorter end are read in every case
-    // (OwnedMeet; SPEC 15.3.6: a meet on the right is never split). SPEC 15.6.1, 15.6.4 step 3, 15.3.6 (o757 ruling 39.3): an empty owned
-    // image (OwnedOrigins of the argument is empty, as for `u8`) forms no row (false), never `static outlives o`, so no reader (a call's
-    // solve, its rows, FixCallRegions through them) takes it as a limit or a candidate; its slots still follow. A non-empty image's row is
-    // the instantiated well-formedness of 15.6.4 step 3: an upper bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed
-    // value. A written `static` makes the image non-empty (as for `ref/i32 during static`): its row holds by itself, and gives the region its
-    // candidate. Its readers: NextClause and a path's conditions at a Type (PathConditions).
-    private bool RelationAt(BoundType type, in OriginRelation relation, int slot, Koto use, in CallableInstance comparison, out OriginRelation image, out int next)
-        => this.RelationAt(OccurrenceOf(type, [BoundOrigin.Static]), relation, slot, use, comparison, out image, out next);
-
-    // The same image under any occurrence of a declaration: a Type's (OccurrenceOf), or a use of a callable, whose clauses and published
-    // conditions (StateEvidence) its call, its comparison and a reading of its contract take under its substitution.
+    // SPEC 15.6.1, 15.2.3, 8.5.4 (O-757 (A); DECISIONS R7-M422; PLAN G2242): the one image of a relation published over a declaration (a
+    // declared clause, a formation row, a conformance's condition) at an occurrence of it: a Type (OccurrenceOf), or a use of a callable,
+    // whose clauses and published conditions (StateEvidence) its call, its comparison and a reading of its contract take under its
+    // substitution. A pair's `o` is substituted through the occurrence's arguments, an owned atom by the meet of the stored Origins of its
+    // parameter's Type argument (OwnedMeet), in the Semantics cases those arguments select in the relation scope of `use` and `comparison` (FormationCase): a row
+    // whose case they never select is none (false, `next` 0). SPEC 15.6.1, 8.1.1, 8.1.2 (DECISIONS R7-M422 S6): the longer end's image is per
+    // case (OwnedImage), so each pair slot that only its binder's borrow cases hold, at any depth, is stated after the row as its own row
+    // under its own binder's Bit: `slot` 0 reads the row, k > 0 its k-th slot, and `next` is the slot to read after it (0: none), as the
+    // premises give it; an equality's ends and the shorter end are read in every case (OwnedMeet; SPEC 15.3.6: a meet on the right is never
+    // split). SPEC 15.6.1, 15.6.4 step 3, 15.3.6 (o757 ruling 39.3): an empty owned image (OwnedOrigins of the argument is empty, as for `u8`)
+    // forms no row (false), never `static outlives o`, so no reader (a call's solve, its rows, FixCallRegions through them) takes it as a
+    // limit or a candidate; its slots still follow. A non-empty image's row is the instantiated well-formedness of 15.6.4 step 3: an upper
+    // bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed value. A written `static` makes the image non-empty (as for
+    // `ref/i32 during static`): its row holds by itself, and gives the region its candidate. Its readers: NextClause and RelationImages.
     private bool RelationAt(in CallSubstitution occurrence, in OriginRelation relation, int slot, Koto use, in CallableInstance comparison, out OriginRelation image, out int next)
     {
         image = default;
@@ -1031,8 +1028,8 @@ public sealed partial class Binding
             var (a, b) = (clause.Longer, clause.Shorter);
             if (!ConstrainsRegions(a, b, body))
             {
-                least = Least(least, this.AnswerOriginOutlives(a, b, at, body, default, clause.Condition, default));
-                least = clause.Equality ? Least(least, this.AnswerOriginOutlives(b, a, at, body, default, clause.Condition, default)) : least;
+                least = Least(least, this.AnswerOriginOutlives(a, b, at, body, default, RequiredCondition(clause.Condition), default));
+                least = clause.Equality ? Least(least, this.AnswerOriginOutlives(b, a, at, body, default, RequiredCondition(clause.Condition), default)) : least;
             }
         }
 
@@ -1083,7 +1080,7 @@ public sealed partial class Binding
             }
 
             var (a, b) = (clause.Longer, clause.Shorter);
-            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: clause.Condition, Domain: at == NestedInput);
+            var obligation = new BindingObligation(BindingObligationKind.OriginOutlives, occurrence, BindingDeadline.BodyOrigins, null, a, b, Equality: clause.Equality, Clause: clause.Syntax, Condition: RequiredCondition(clause.Condition), Domain: at == NestedInput);
             if (!ReferenceEquals(a, b) &&
                 (ConstrainsRegions(this.OriginAtUse(a, occurrence, BorrowPattern.None), this.OriginAtUse(b, occurrence, BorrowPattern.None), this.formingBody) || !this.PublishedPremise(obligation, a, b)))
             {

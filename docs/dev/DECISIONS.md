@@ -40612,6 +40612,75 @@ current plan's prefix (R7-M* during R7).
   - **Family:** 34 forms (get, set, update; a value, `ref`, `uniq`, `rc`, `arc`, `obj`, a Field, a derived struct; a requirement the Property fulfils; conditions on Owned, on Copy, on another
     conditional conformance; nested declarations). A function, a function reference, a static function, an index and a generic body asked the condition already. An accessor kind other than get and set does not exist.
   - **Rejected:** asking again at the name (`Binding.Names`): a second registration beside the call's own, for one kind of member.
+- **R7-M584 An enum declares computed Properties as a struct does (PLAN G2979)** (Back, 2026-12-22; the owner's O-1106 no. 9 (A); an
+  acceptance mover, refused to accepted; Q-1477; `artifacts/units/g2979/`; SPEC 6.1, 6.5.1, 8.8.1, 11.1, 19.1, F.6).
+  - **Rule.** An enum body and an enum's conditional block take `computed` members under the rules of chapter 11. A `let` or `var` in an enum
+    stays misplaced (an enum has no Fields), and so does a Property requirement.
+  - **Structure.** Whether a Property takes a receiver is asked at one place: its container's published `HasStaticMembersOnly`, read by
+    Parsing for a written receiver and by Binding through `IsInstanceMember` (a receiver, or a Property that is not `IsStatic`). It replaces
+    four copies of "the owner is a struct or a Contract" in Binding.Properties and one in Parsing. Nothing in MIR or layout asks for the
+    kind: a computed member adds no storage.
+  - **An access word on an accessor** (SPEC 9.4.1 "accessors included"): `protected` stands only in a struct, on an accessor as on any member
+    (`Parser.JudgeProtectedPlacement` has a row for it, asked once per accessor where the accessor is parsed). It closes invalid programs of a
+    **group** too, which dev accepted (`acc-*-i-{pe,pg}`, twelve).
+  - **Order.** The declaration order is not changed: Cases take no part in it (STYLE 2.2 puts them before Properties), and a computed
+    member after a function gives `DeclarationOrderWarning_Kd`, as in a struct.
+  - **Evidence.** 96 scenarios as Properties of a struct and of an enum, 80 of them also as functions (`labels.tsv`): the enum's Property
+    has the struct's verdict in all but `protected`, which no enum member may be (`ProtectedPlacement_Kd`, its function too), and the
+    function's in all but two limits of STATUS "Properties" (`Unsupported_Kd` in both kinds: an Origin-bearing setter input, a setter
+    through an object handle). The review (`review/review.md`, 777 programs) names a third difference between a Property and the function of the same contract, which dev has for a struct too: under `Self is M when T is Owned`, on a value in a `var` without a written Type and with `T` = `ref/i32`, a read (`let z = s.p`, `r4-owned-get-var-v`) and a write (`s.p = 2`, `review/p/cset-owned-ref-v-pe`) of a conditional Property are `UnprovenConstraint_Kd`, while the function is accepted; with `let s`, or with the Type written `ref/i32 during static`, the Property is accepted as well; PLAN G2989.
+  - **Order of landing.** After PLAN G2967 (Q-1468): a conditional computed Property of an enum has that leak as a struct's has.
+- **R7-M557 G2335: an instance proves nothing again; the use proves `Self is C` at Final for every requirement call on a Self with no abstract part** (Middle, 2026-12-22; closes PLAN G2335, G2324, G2325;
+  Major, an acceptance mover; `artifacts/units/g2335/{design,m-ruling}.md`) SPEC 8.3.3, 8.6.1, 8.6.4, 8.8.2, 8.9.1, 8.9.2, 13.3.3, 13.4.1, 15.3.6.
+  - **Cause:** `Binding.ResolveRequirementWitness` proved the conformance a second time, under the library root's premises. A Self with no abstract part
+    may still name an Origin that only its use can read (a body's region, an Origin with a premise of the calling function, an Origin of the function around a Closure). There
+    the condition was Unknown, so a valid program ended in `InternalInvariant_Kd` or `CheckFaulted_Kd`, and an invalid one had no Language record.
+  - **Rule 1, the instance (`Binding.WitnessPath`, `Binding.InstanceProof`):** the Type and the Contract reference select the conformance (`SelectConformance`); its condition
+    excludes a path only where it is Refuted; Error stays Error. A Self with an abstract part keeps the proof under the definition's premises (8.2.3, 8.11.3). Functions and Properties read the same member. A path answers only once it `IsVerified`: a Proven that an open request holds (R7-M271, an inherited path's eligibility) has no readable mapping yet.
+  - **Rule 2, the use (`Binding.RequirementPremise`):** `CheckCallObligation` conjoins the premise that the call's Self conforms to its Contract reference (8.6.4), for every requirement call whose Self has no abstract part,
+    by parts for a composite comparison (13.4.1). An operator asks the same member when it is bound, to know whether it applies; a later assignment can still
+    bound a region that its operand names, so that answer is no proof for the instance. One failure gives one record, at the operator.
+    A call on an abstract Self is not judged again: its only evidence is a premise (8.2.3), which its binding read, the caller forwards it (8.15), and no instance rests on it;
+    a second proof ended at the bound of the closure of its Type (`TypeIdentityTest` `e7-req`, a valid program).
+    `SelectArithmetic` keeps its own proof: it chooses among several references of one Contract declaration (`ArithmeticSelection_Kd`) before any call exists.
+  - **What it leaves:** the reference is still compared with its Origins. A reference that names an Origin of the function around a nested one (`C is K<ref/i32 during b>`, PLAN G2258) selects no conformance in the
+    instance; by the design the faults unit's Rule 2 (the instance read at static Origins) closes it, which nobody has measured yet. A virtual slot's condition (`Binding.VirtualApplicability`) is the same second proof and is that unit's too (`pa-virt-v`).
+  - **It cannot choose wrongly:** two direct conformances collide whatever their conditions (8.9.1); two paths of one that may meet agree (8.9.2), and where dev cannot tell their heads
+    apart it refuses the declaration; a condition is positive (8.8.1).
+  - **Moves:** see the commit. Accepted: valid programs that ended in an internal error. Refused with a record: invalid operator programs that ended in one (`fq-{eq,eqtup,add}-i`, `op-{add,neg}-i`).
+  - **Rejected:** the proof on the Origin-erased Self (`claude/m-g2335`@056e36f27: nine valid programs lost, a Closure's signature names Origins that no argument of its Type holds);
+    one resolved Type published with the instance (the key drops Origins, so the first request would decide for all; `fx-prem` names no region at all; A5 needs the use's Origins); Rule 1 alone (it accepts the five invalid operator programs).
+- **R7-M561 What a Type argument stores has one walk: the owned image and an associated formation fold `StoredOrigins`** (Q-1456, 2026-12-22; Front, Binding; class 1, native; an acceptance mover both ways; PLAN G2946, G2215;
+  `artifacts/units/g2215r3/`, design `artifacts/units/own-contract/c3/owing/r3/design.md`; o757 ruling 41 (FOLD), 41.2, 39.3) SPEC 15.2.3, 15.3.4, 15.6.1, 15.6.5, 8.5.4.
+  - **Defect.** Two hand copies of the stored walk were left beside `StoredOrigins`: `StoredMeet`, the image of a formation row's owned atom at an occurrence, and `AssociatedOriginsOutlive`, a header's associated formation.
+    - An unresolved projection's Origin arguments were read beside its atom, which R7-M398 had ended in `StoredOrigins` alone: `Option<One<T.(K).X(b)> during q>` as an input or a result was the premise `b outlives q`, which reverses 15.2.3's implication.
+      Safe code read a dead value on dev (`g2215r3/p/pl-*-i`: 91 for 7 at O0 and O2, in every spelling: direct, a Tuple, a struct Field, a Function Type's result, an array).
+    - A held Function Type's per-call Origins were read as stored, which BU-73 had ended in `StoredSignature` alone: `Option<One<(ref/i32) -> i32> during q>` was refused (PLAN G2215).
+  - **Why the copies were wrong:** a rule about what a Type stores is made in one place, and neither BU-73's nor R7-M398's reached a second walk. No row is judged by the form of the argument.
+  - **Rule.** `StoredMeet` is a fold of `StoredOrigins`: a pair slot that only its binder's borrow cases hold goes to its own case, the rest is met. `OwnedImage` is that fold: no Origin where the argument stores none (39.3), so no row.
+    `AssociatedOriginsOutlive` asks each item of the same walk in its case. The two hand walks and their queries are gone.
+  - **A written `static` is stored, a closed per-call Origin is not** (the review's finding 1; Front's ruling). OwnedOrigins(`ref/i32 during static`) is {static} (SPEC 15.2.3, a Function Type's input and result Types too), and a `static` that a bound reaches is what
+    gives a region its candidate (15.3.6): `Ph<ref/i32 during static>.init()` is `Ph` at `static`, while `Ph<i32>.init()` and `Ph<(ref/i32) -> i32>.init()` have no candidate. BU-73's closing put `BoundOrigin.Static` for a per-call Origin, so no reader could tell the two.
+    The stored form of a held Function Type (`StoredSignature`) puts **`BoundOrigin.Closed`** now, a second atom of the Kind `Static`: every relation, meet and use's walk reads it as before; two places ask its identity: `StoredOrigins`, which leaves it out, and `HeldAlone`, where it bounds no region.
+    The question `is Owned` closes the same signature to `BoundOrigin.Static` as before: a premise names the Type at `static` (`T.(K).View(static) is Owned`), and an identity of Types compares the atom (review-h4, finding 1). `ClosedSignature` takes the atom from its caller.
+    No new OriginKind, no second per-call test. `OwnedAtomNode` of a Type that stores nothing is -1 as its contract says (it was `static`'s node for `(ref/i32) -> i32`).
+  - **Amends** BU-73 (G2221's line "Next: O-757 C1's fold c2" is done; in the stored form, `StoredSignature`, alone "closed to static" is closed to `BoundOrigin.Closed`; the question `is Owned` keeps it) and R7-M398 (its rule now holds for a Type argument's image too). **Supersedes** o757 ruling 41.2 (an image of only `static` is empty) for a written `static`;
+    for a per-call Origin it holds, by the walk.
+  - **Rejected:** a skip of a projection's Origin arguments and a call of `StoredSignature` in each copy (a third rule would miss them again); an image of only `static` as empty (the merged head: 12 valid programs lost); leaving out a `static` met inside a held Function Type (`stored.Held`: loses `sc-{own-fx,clo-fx,mix-st}-v`);
+    a per-call test in the walk (a second copy of BU-73's rule).
+  - **Moves against dev 92b950f74** (1,197 programs; each by name with its label's source in `g2215r3/moves.tsv`):
+    - 12 invalid closed: `parg-leak-i`, `parg-prem-i`, `pl-{dir,tup,opt,arr,fld,fn,one,res,recv,clo}-i`; six run natively, each 91 for 7 on dev. None opened.
+    - Invalid closed by the second repair, by one rule: **a call whose only bound on a slot is a layer over a signature gives the slot no candidate** (15.3.6; a signature stores no per-call Origin): `review-h4/p/{case-{fn,fr,fo,nn,fm,fu},gen-i32}-i` and `k-idr-{fn,nn,rn}-i`. None leaks on dev; blind batch 1225r reads its sample INVALID (0.86 to 0.96).
+      In the last ones the caller writes no Function Type: `func wg<U>(p: Option<ref/((ref/U) -> i32) during a>, ..)` at `U = i32`.
+    - 76 valid regained: 52 by the image (`g2215/p/{form,hd,n1,chain,nsig,opt,pair,pairor,proj,ref,res,tup}-v`; `A-*-v` 12, `E-*-v` 12, `pu-*-v` 6, `sole-fn-v`, `solel-fn-v`, `soles-fn-v`, `stat-v`, `parg-use-v`; `review/a3/pc-form-{dir,two,uniq,opt,res}-v`),
+      24 headers by the associated formation (`R-*-v`, `X-*-v`, `XB-mix`).
+    - Records (Q13, dependent): 29 refused programs report fewer `UnprovenOriginRelation_Kd`, each lost one over an Origin that the Type does not store. `g2215/p/as-sig-v` stays refused with G2219's `PrerequisiteUnavailable_Kd` in place of a false `InvalidOriginBinding_Kd`.
+  - **The smallest twin that stays accepted** (K 16:50): `g2215r3/p/pl-dir-v`, the leak with `origin b outlives q` in `widen`; as a use, `pf-dir-v` (`z: ref/T during q`, `origin b outlives q`: 15.2.3's first implication proves the atom).
+    As an obligation the image only loses Origins, so a use asks less; as a premise it loses only relations that 15.2.3 does not give, so a program that needs one is invalid; as a bound it loses a candidate only where the argument stores nothing,
+    which 15.3.6 leaves without one.
+  - **None lost at the final head:** 508412cc7 still refused seven that dev accepts (`review-h4/p/px-{day,ref,tup,out}-s`, `pv-own-s`, `pvc-s`, `pvi-s`: a Closure `func (x: ref/T) => x.view()` under a premise on `View(static)`; blind batch 1225r VALID), and the last commit gives them back.
+    The review's 12 valid programs that the merged head refused (`review/p/sc-{own-st,dir-st,var-st,tup-st,clo-st,era-st,fnp-st,enum-st,lst,own-fx,clo-fx,mix-st}-v`; blind batch 1225i reads its ten samples VALID) are accepted as on dev, and
+    `w-{pair-ref,pair-mix,id-static}-v` with them. Three valid ones that dev refuses are regained by the repair: `w-fx-{both,nest,tup}-v` (a per-call Origin beside a written `static`). Refused as on dev: `sc-{dir-i32,own-fn,hand}-i`. The 118 moves above are unchanged by the repair.
 - **R7-M546 A signature's clauses are one fact, stated before any use reads them** (Back, 2026-12-22; PLAN G2869 closes; class 1, native use of a dead local
   on dev; an acceptance mover; design `artifacts/units/g2242/c3/window/design.md`, M's review `window/m-review/review.md` ACCEPT IF C1-C6; amends R7-M454
   (when the domains are stated), R7-M456 (`suppliedRank`) and R7-M525 (`StateDomains` is no step of the document-local ranks)) SPEC 8.5.4, 15.3.3, 15.3.4,

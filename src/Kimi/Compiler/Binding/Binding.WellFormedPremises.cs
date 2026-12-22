@@ -441,7 +441,7 @@ public sealed partial class Binding
                     // No premise of the definition proves it for the use (SPEC 15.6.1); as a bound it is the callee's, as a layer's relation is.
                     this.Current = this.subject == WellFormedSubject.Bounds
                         ? new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, null, clause.Equality) { Rule = clause.Rule }
-                        : new(null, null, clause.Longer, clause.Shorter, clause.Condition, frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule };
+                        : new(null, null, clause.Longer, clause.Shorter, this.Case(clause.Condition), frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule };
                     return true;
                 }
 
@@ -468,7 +468,7 @@ public sealed partial class Binding
                     return false;
                 }
 
-                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, clause.Syntax, clause.Equality);
+                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, this.Case(clause.Condition), frame.Type, clause.Syntax, clause.Equality);
                 return true;
             }
 
@@ -485,7 +485,7 @@ public sealed partial class Binding
                     }
 
                     var outer = pattern is null ? null : this.binding.OuterOrigin(pattern);
-                    this.layer = (outer, formed.Outer, RequiredCondition(formed.Condition), this.binding.wellFormedParts.Begin(this.binding.storageVersion));
+                    this.layer = (outer, formed.Outer, this.Case(formed.Condition), this.binding.wellFormedParts.Begin(this.binding.storageVersion));
                     var evidence = frame.Argument;
                     if (evidence is not null && this.binding.OuterOrigin(evidence) is { } own &&
                         (this.binding.EndsAtAnchor(own, this.use) || (frame.Variance == OriginVariance.Contravariant && !this.SameAtUse(own, formed.Outer, this.layer.Condition))))
@@ -547,7 +547,7 @@ public sealed partial class Binding
                 }
 
                 return this.binding.OuterOrigin(shape) is { } origin && this.binding.StoredSlot(type, ref at, out var slot, this.comparison) is { } value &&
-                    this.Premise(ref frame, pattern is null ? null : origin, value, kept is null ? null : this.binding.OuterOrigin(kept), RequiredCondition(slot));
+                    this.Premise(ref frame, pattern is null ? null : origin, value, kept is null ? null : this.binding.OuterOrigin(kept), this.Case(slot));
             }
 
             if (step == 1)
@@ -635,6 +635,11 @@ public sealed partial class Binding
                 (this.subject != WellFormedSubject.Bounds && !InComparison(this.comparison) &&
                 this.binding.ProvesOriginOutlives(owned, this.layer.Substituted, JudgedAt(this.use), this.binding.formingBody, this.layer.Condition));
         }
+
+        // The Semantics cases of an item: those in which a use owes it (RequiredCondition), but the raw Condition of a part that a requirement writes,
+        // which the comparison reads as a premise (AddDeclaredPart).
+        private readonly BorrowPattern Case(BorrowPattern? condition)
+            => this.subject == WellFormedSubject.Requirement ? condition ?? BorrowPattern.None : RequiredCondition(condition);
 
         // Whether two Origins are one as the fit reads them at the use (OriginAtUse: a `let` region of the use's body as its value; PLAN
         // G492-a (ii)).

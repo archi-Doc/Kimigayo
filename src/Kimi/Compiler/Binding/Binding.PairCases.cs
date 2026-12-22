@@ -521,7 +521,8 @@ public sealed partial class Binding
         }
     }
 
-    // The condition of a relation required where a slot exists: a binder without a bit is judged in every case.
+    // The condition of a relation required where a slot exists: a binder without a bit is judged in every case. Never a premise's: a relation
+    // given under All is given in no case, so a premise reads the slot's raw Condition (PairSlotCondition).
     private static BorrowPattern RequiredCondition(BorrowPattern? condition) => condition is { } value && value != BorrowPattern.All ? value : BorrowPattern.None;
 
     // Whether a selector has a case for owner beside another Semantics (LimitSplits).
@@ -621,9 +622,9 @@ public sealed partial class Binding
     }
 
     // The Origins a Type stores at a use (OwnedOrigins, SPEC 15.2.3, 8.1.2), a fold of the one stored walk (StoredOrigins): the meet of those
-    // every Semantics case holds (null where none), each pair slot that only its binder's borrow cases hold (RequiredCondition: neither every
-    // case nor a binder the use does not number) going to `slots` with those cases, made at the first (SPEC 8.1.1, 8.1.2, 15.6.1: `o` is
-    // absent in the others). A written `static` is one of them, the whole meet where nothing else is stored. Its readers: OwnedImage, and an
+    // every Semantics case holds (null where none), each pair slot that only its binder's borrow cases hold going to `slots` with its raw
+    // Condition (All for a binder without a number, never joined to what every case holds), made at the first (SPEC 8.1.1, 8.1.2, 15.6.1: `o`
+    // is absent in the others). A written `static` is one of them, the whole meet where nothing else is stored. Its readers: OwnedImage, and an
     // identity premise's ends (OwnedAtomNode, AddMeetPremises).
     private BoundOrigin? StoredMeet(BoundType type, Koto use, in CallableInstance comparison, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
     {
@@ -636,9 +637,9 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (RequiredCondition(stored.Case) is { IsNone: false } cases)
+            if (!stored.Case.IsNone)
             {
-                (slots ??= new(1)).Add((origin, cases));
+                (slots ??= new(1)).Add((origin, stored.Case));
             }
             else
             {
@@ -671,7 +672,7 @@ public sealed partial class Binding
     // an identity occurrence (the Type's own SelfType) and every other Origin keep the end; a meet is rebuilt operand by operand. An empty
     // owned image is no Origin, never `static` (SPEC 15.6.1, 15.3.6; o757 ruling 39.3): an operand with none is left out of the meet, and an
     // end with none is null. A written `static` is an Origin the argument stores, in a held Function Type too, so an image of only `static`
-    // is `static` (SPEC 15.2.3; DECISIONS R7-M561). `use`: its binders give a pair slot's case.
+    // is `static` (SPEC 15.2.3; DECISIONS R7-M561). The relation scope of `use` and `comparison` gives a pair slot's case (PairSlotCondition).
     private BoundOrigin? OwnedImage(BoundOrigin origin, in CallSubstitution occurrence, Koto use, in CallableInstance comparison, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
     {
         if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)

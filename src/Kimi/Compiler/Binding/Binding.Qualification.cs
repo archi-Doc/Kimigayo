@@ -39,8 +39,9 @@ public sealed partial class Binding
         internal bool Type => !InValueNamespace(this.Role);
     }
 
+    // SPEC 6.1, 11.1: a member that takes a receiver: a function with one, or a Property that is not static (IsStatic).
     private static bool IsInstanceMember(BindingSymbol symbol)
-        => symbol.ReceiverIndex >= 0 || (symbol.Kind == BindingSymbolKind.Property && symbol.Scope.Owner is StructKoto or ContractKoto or EnumKoto);
+        => symbol.ReceiverIndex >= 0 || (symbol.Kind == BindingSymbolKind.Property && !IsStatic(symbol));
 
     // SPEC 9.5, 18.2.1 (PLAN G632; R7-N1 c2): what an unqualified Name never selects at any stage, opened members included: a Case or a
     // member that needs a receiver (an inherited declaration is InheritedStop's).

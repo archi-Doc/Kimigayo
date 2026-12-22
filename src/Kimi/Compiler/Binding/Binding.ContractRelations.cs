@@ -109,12 +109,9 @@ public sealed partial class Binding
         this.AddDeclaredPart(environment, declared.Components[1], substitution, requirement.Scope!, OriginPremiseRule.Result);
         if (this.scopes.GetValueOrDefault(binder)?.Constraints is { } clauses)
         {
-            foreach (var fact in clauses.DirectFacts)
+            foreach (var named in new WhereTypes(clauses))
             {
-                if (WhereType(fact) is { } named)
-                {
-                    this.AddDeclaredPart(environment, named, substitution, requirement.Scope!, OriginPremiseRule.Input);
-                }
+                this.AddDeclaredPart(environment, named, substitution, requirement.Scope!, OriginPremiseRule.Input);
             }
         }
 
@@ -324,9 +321,10 @@ public sealed partial class Binding
         var pairs = implementation.Pairs;
         foreach (var row in new RelationImages(this, SubstitutionOf(implementation.Definition!, implementation.Declaring, pairs.Types, pairs.Lengths, implementation.Origins, implementation.Inputs!), declaration.Relations, use, comparison))
         {
+            var condition = RequiredCondition(row.Condition);
             if (!Holds(row.Longer, row.Shorter, comparison) || (row.Equality && !Holds(row.Shorter, row.Longer, comparison)))
             {
-                var kind = this.ComparedRegionLimit(row.Longer, row.Shorter, row.Equality, use, comparison, row.Condition) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause;
+                var kind = this.ComparedRegionLimit(row.Longer, row.Shorter, row.Equality, use, comparison, condition) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause;
                 if (Decides(new(kind, row.Longer, row.Shorter, row.Equality, comparison) { Clause = row.Syntax }, comparison, ref limit) is { } failure)
                 {
                     return failure;
@@ -334,7 +332,7 @@ public sealed partial class Binding
             }
 
             bool Holds(BoundOrigin longer, BoundOrigin shorter, in CallableInstance comparison)
-                => this.LeavesBodyRows(longer, shorter, use, comparison, row.Condition, row.Syntax) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, row.Condition);
+                => this.LeavesBodyRows(longer, shorter, use, comparison, condition, row.Syntax) || this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
         }
 
         return limit;
@@ -522,7 +520,7 @@ public sealed partial class Binding
         var walk = new RelationWalk(this, this, use, part);
         if (walk.Compare(implementation, comparison))
         {
-            return this.heldPairs != heldMark ? OwedContract.Rests : new OwedContract(ConstraintProof.Proven, default);
+            return this.heldPairs != heldMark ? OwedContract.Rests : OwedContract.Proven;
         }
 
         var failure = walk.Failure;
@@ -547,6 +545,9 @@ public sealed partial class Binding
 
         // Refuted before any comparison: an arity, a kind, a Shared receiver, an identification, a part without its counterpart.
         internal static readonly OwedContract Refused = new OwedContract(ConstraintProof.Refuted, ComparisonFailure.Shape);
+
+        // Nothing is left unproven: the walk's verdict, and that of a comparison not judged beside its conformance's own limit (CompareCallableContracts).
+        internal static readonly OwedContract Proven = new OwedContract(ConstraintProof.Proven, default);
 
         private readonly ConstraintProof proof;
         private readonly bool owed;

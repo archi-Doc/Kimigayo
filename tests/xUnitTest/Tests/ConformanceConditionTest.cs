@@ -70,7 +70,12 @@ public class ConformanceConditionTest
     private const string Mk = "func mk() -> ref/i32 during static\n    let short: Array<i32> = [7, 7, 7, 7]\n    let s = S.init(short[0]@ref)\n    return k(short[0]@ref, s@ref)\n";
 
     private const string Take = "func take<T>(t: ref/T, x: ref/i32 during a, q: ref/i32 during b) -> i32\n    T is Keep<Rf<ref/i32 during a> during b>\n    return t.size()\nfunc outer(x: ref/i32 during m, q: ref/i32 during e) -> i32\n";
-    private const string Lent = "contract Mark<E>\ncontract Kid<E> : Mark<ref/E during static>\ncontract Lend\n    func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x\n";
+    private const string Lent = "contract Mark<E>\ncontract Kid<E> : Mark<ref/E during static>\ncontract Pair<E>\ncontract Lend\n    func lend(self: ref/Self, w: Option<ref/Self during x>) -> ref/i32 during x\n";
+
+    // `N is Kn` contains `N is Mark<ref/N during static>`, so a body under it hands out KK's Field at `static`.
+    private const string Kn = "contract Mark<E>\n    func get(self: ref/Self, e: Option<E>) -> ref/i32 during static\ncontract Kn : Mark<ref/Self during static>\nstruct KK {a}\n    Self is Kn\n" +
+        "    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func get(self: ref/Self, e: Option<ref/Self during static>) -> ref/i32 during a => self.v\n";
+
     private const string Call = "    let s: H0<ref/i32 during m> during e = H0.init()\n    return take(s@ref, x, q)\n";
     // Sc{a, b} is Conv needs `a outlives b` and lets cv turn its input into its output; Cv's go uses that evidence through its Type parameter.
     private const string Cv = "contract Conv\n    associate In\n    associate Out\n    associate Wit\n    func cv(x: Self.In, w: Self.Wit) -> Self.Out\n    func wt() -> Self.Wit\n" +
@@ -113,15 +118,32 @@ public class ConformanceConditionTest
             $"struct S<T, K>\n    T is Lend\n{clauses}    public var t: T\n    public var k: Option<K>\n    public init(t: T)\n        self.t = t@move\n        self.k = .None\n" +
             "    public func first(self: ref/Self) -> ref/i32 during static\n        K is Mark<ref/T during static>\n        return self.t.lend(.None)\npublic func main() => ()\n"));
 
-    // The same for a requirement's own Type parameters: its Constraints alone prove them.
+    // The same for a requirement's own Type parameters: its Constraints alone prove them. SPEC 8.6.1, 15.6.1: what a premise's Contract
+    // contains is a premise too (`Kid<T>` contains `Mark<ref/T during static>`), and each proof of the premise proves it.
     [Theory]
-    [InlineData("K is Kid<T>", "IncompatibleContractImplementation_Kd Self is G")]
+    [InlineData("K is Pair<T>", "IncompatibleContractImplementation_Kd Self is G")]
+    [InlineData("K is Kid<T>", "")]
     [InlineData("K is Mark<ref/T during static>", "")]
     public void ARequirementsConstraintsProveTheTypesItsImplementationNames(string constraint, string records)
         => Assert.Equal(records, MirBorrowsTest.Records(
             Lent + $"contract G\n    func first<K, T>(self: ref/Self, k: K, t: ref/T) -> ref/i32 during static\n        T is Lend\n        {constraint}\n" +
             "struct I0\n    Self is G\n    public init() => ()\n    public func first<K, T>(self: ref/Self, k: K, t: ref/T) -> ref/i32 during static\n" +
             "        T is Lend\n        K is Mark<ref/T during static>\n        return t.lend(.None)\npublic func main() => ()\n"));
+
+    // SPEC 8.6.1, 8.8.3, 15.6.1 (PLAN G2242): what a premise's Contract contains is a premise too, so the body uses it freely and each proof of
+    // the premise owes its Origin conditions, once, where the caller stands.
+    [Theory]
+    [InlineData("a call in the body", "func go<N>(n: ref/N) -> ref/i32 during static\n    N is Kn\n    return n.get(.None)\n", "KK.init(v)")]
+    [InlineData("a premise passed on", "func via<N>(n: ref/N) -> ref/i32 during static\n    N is Mark<ref/N during static>\n    return n.get(.None)\nfunc go<M>(m: ref/M) -> ref/i32 during static\n    M is Kn\n    return via(m)\n", "KK.init(v)")]
+    [InlineData("a member's condition", "contract Foo\n    func foo(self: ref/Self) -> ref/i32 during static\nstruct W<N>\n    public let n: N\n    public init(n: N) => self.n = n@move\n    Self is Foo when N is Kn\n        public func foo(self: ref/Self) -> ref/i32 during static => self.n.get(.None)\nfunc go<M>(w: ref/W<M>) -> ref/i32 during static\n    M is Kn\n    return w.foo()\n", "W.init(KK.init(v))")]
+    public void EachProofOfAPremiseOwesWhatItsContractContains(string form, string declarations, string value)
+    {
+        _ = form;
+        string Use(string origin) => MirBorrowsTest.Records(
+            Kn + declarations + $"func k(v: ref/i32 during {origin}) -> ref/i32 during static\n    let b = {value}\n    return go(b@ref)\npublic func main() => ()\n");
+        Assert.Equal(string.Empty, Use("static"));
+        Assert.Equal("UnprovenOriginRelation_Kd go(b@ref)", Use("q"));
+    }
 
     // SPEC 8.6.1 "Every use of the conformance as evidence, directly or indirectly": each use owes `p outlives q`, one record at `use` where
     // nothing proves it, and none where the caller states it. `body` begins with its function's further clauses.

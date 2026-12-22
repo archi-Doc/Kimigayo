@@ -82,7 +82,7 @@ public sealed partial class Binding
     // Where the conditions of a conformance are read: as what a use owes there, or (Given) as what a Type that is well formed there gives. Every: a
     // use of a definition whose own choice of the paths is not known yet, which owes each path's. Comparison: the Callable comparison that it is
     // read in, whose scope is then Scope and whose premises are the use's too (SPEC 15.3.7); default outside one.
-    private readonly record struct EvidenceUse(BindingScope Scope, Koto Use, bool Given = false, bool Every = false, CallableInstance Comparison = default);
+    private readonly record struct EvidenceUse(BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false);
 
     // Each row once: the parts that a Type shares give theirs at every level.
     private static void Join(List<OriginRelation> rows, List<OriginRelation> more)
@@ -546,7 +546,7 @@ public sealed partial class Binding
         this.readsGiven = true;
         try
         {
-            return this.FormationEvidence(type, new(this.RelationScope(use, comparison)!, use, Given: true, Comparison: comparison));
+            return this.FormationEvidence(type, new(this.RelationScope(use, comparison)!, use, comparison, Given: true));
         }
         finally
         {
@@ -601,13 +601,13 @@ public sealed partial class Binding
         {
             if (FormationOwner(use) is null && !(use is IsKoto clause && ConformingDeclaration(clause) is not null))
             {
-                this.HoldEvidence(null, type, new(this.ConstraintScope(use), use, Every: every));
+                this.HoldEvidence(null, type, new(this.RelationScope(use, comparison)!, use, comparison, Every: every));
             }
 
             return null;
         }
 
-        return this.FormationEvidence(type, new(this.RelationScope(use, comparison)!, use, Every: every, Comparison: comparison));
+        return this.FormationEvidence(type, new(this.RelationScope(use, comparison)!, use, comparison, Every: every));
     }
 
     // Whether the formation of `type` may use a conformance as evidence: it stores an Origin, its slots are bound, and its declaration or one
@@ -699,7 +699,7 @@ public sealed partial class Binding
         }
         else if (formed is not null)
         {
-            this.FormEvidence(this.OwedEvidence(formed, at.Use, default, at.Every) ?? [], at.Use);
+            this.FormEvidence(this.OwedEvidence(formed, at.Use, at.Comparison, at.Every) ?? [], at.Use);
         }
         else
         {
@@ -759,7 +759,7 @@ public sealed partial class Binding
     {
         foreach (var row in rows)
         {
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax, Condition: row.Condition));
+            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)));
         }
     }
 
