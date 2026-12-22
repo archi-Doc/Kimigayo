@@ -518,7 +518,7 @@ public sealed partial class Binding
             }
 
             solution.Fixed = this.FixCallSlots(solution);
-            origins.Slice(0, function.Origins.Count).Clear();
+            origins.Slice(0, solution.OriginCount).Clear();
             solution.InputSpan().Clear();
 
             for (var i = 0; i < CallOwnSlots(function).Count; i++)

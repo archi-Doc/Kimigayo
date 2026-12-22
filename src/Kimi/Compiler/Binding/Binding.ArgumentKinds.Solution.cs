@@ -542,7 +542,7 @@ public sealed partial class Binding
         // J2: an opening's sets over the binder's variables, rented empty (Waited; CollectCaseLimits where no position waits).
         internal readonly WaitedNames RentNames()
         {
-            var count = CallSlotCount(this.Binder) + this.OriginCount + InputOriginCount(this.Binder);
+            var count = OriginNameCount(this.Binder);
             return new(this.Binding.RentSlotSet(count), this.Binding.RentSlotSet(CallSlotCount(this.Binder)), this.Binding.RentSlotSet(count));
         }
 

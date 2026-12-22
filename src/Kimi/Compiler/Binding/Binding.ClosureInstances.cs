@@ -163,7 +163,7 @@ public sealed partial class Binding
 
     private void FixedAtoms(BoundType type, Koto subject, BoundOrigin[]? scratch, ref int count, uint query)
     {
-        if (!type.CarriesAnyOrigin && !type.ContainsNested)
+        if (!type.MayNameOrigin)
         {
             return;
         }
@@ -178,7 +178,7 @@ public sealed partial class Binding
         for (var i = 0; i < type.Components.Count; i++)
         {
             var part = type.Components[i];
-            if ((part.CarriesAnyOrigin || part.ContainsNested) && this.FirstVisit(part, query))
+            if (part.MayNameOrigin && this.FirstVisit(part, query))
             {
                 this.FixedAtoms(part, subject, scratch, ref count, query);
             }

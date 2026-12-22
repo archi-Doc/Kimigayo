@@ -508,8 +508,8 @@ public sealed partial class Binding
     // candidate it reads is complete; then, in turn, each region slot named by the value of one (RegionValue); each region once, with
     // the cases that carry it. Each borrow pattern is its own walk
     // (SPEC 8.15.2, 8.1.2), its requests the pattern's borrows alone, as StaticOrigin's are: the regions own entries name there, under
-    // their Conditions, then those that each one's candidate in that case names and those on the path to it there (PathRegions; the
-    // owner's O-730 (A)); a lower row's candidate is replaced above a case, and an exact row's value differs above it (RS-7f c2, R-2), so a
+    // their Conditions, then those that are one variable with each there, those that its candidate in that case names and those on the path to
+    // it (PathRegions, each case variable once in a pattern; the owner's O-730 (A)); a lower row's candidate is replaced above a case, and an exact row's value differs above it (RS-7f c2, R-2), so a
     // walk's cases are no up-set: each value is read over the pattern's own case (CaseSet(borrows, varying): the varying binders outside
     // its borrows no borrow).
     private List<(BoundOrigin Region, ulong Cases)> CarriedRegions(BoundClosure plan, Parsing.Koto function)
@@ -528,38 +528,47 @@ public sealed partial class Binding
             Carry(carried, entry.Origin, PatternsAbove(varying, entry.Condition) & this.AdmittedEntry(evaluating, entry.Origin, varying), ref at);
         }
 
-        var (borrows, pattern, path, start) = (BorrowPattern.None, 1UL, this.walkPath, this.walkPath.Count);
-        do
+        var (borrows, pattern, path, start, scratch) = (BorrowPattern.None, 1UL, this.walkPath, this.walkPath.Count, this.RentRegionScratch());
+        try
         {
-            for (at = 0; at < carried.Count; at++)
+            do
             {
-                var (region, cases) = carried[at];
-                if ((cases & pattern) == 0)
+                scratch.Regions.Clear();
+                for (at = 0; at < carried.Count; at++)
                 {
-                    continue;
-                }
-
-                path.RemoveRange(start, path.Count - start);
-                this.PathRegions(region, varying.IsNone ? BorrowPattern.All : borrows, path);
-                var value = varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, CaseSet(borrows, varying));
-                for (var j = 0; value is not null && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
-                {
-                    var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
-                    if (RegionVariable(atom))
+                    var (region, cases) = carried[at];
+                    if ((cases & pattern) == 0)
                     {
-                        Carry(carried, atom, pattern, ref at);
+                        continue;
+                    }
+
+                    path.RemoveRange(start, path.Count - start);
+                    this.PathRegions(region, varying.IsNone ? BorrowPattern.All : borrows, scratch.Regions, path);
+                    var value = varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, CaseSet(borrows, varying));
+                    for (var j = 0; value is not null && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
+                    {
+                        var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
+                        if (RegionVariable(atom))
+                        {
+                            Carry(carried, atom, pattern, ref at);
+                        }
+                    }
+
+                    for (var i = start; i < path.Count; i++)
+                    {
+                        Carry(carried, path[i], pattern, ref at);
                     }
                 }
 
-                for (var i = start; i < path.Count; i++)
-                {
-                    Carry(carried, path[i], pattern, ref at);
-                }
+                pattern <<= 1;
             }
-
-            pattern <<= 1;
+            while (!(borrows = borrows.Next(varying)).IsNone);
         }
-        while (!(borrows = borrows.Next(varying)).IsNone);
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
+
         path.RemoveRange(start, path.Count - start);
         plan.WalkVersion = this.regionVersion;
         this.OriginProofMetrics?.CarriedWalk();

@@ -10,8 +10,8 @@ namespace Kimi.Compiler;
 // region reading them in a case, CaseLowers), and what each reader takes from them.
 // Inputs: the region graph (LocalRegion.Targets and MeetTargets, each with its Condition) and the premises of a case. Outputs: the kept ends
 // per (region, case) (ChainsOf), the strongest of them in a case (StrongestEnd) with the floor a Closure is told, the two ends of a request
-// (ChainCandidate), all of them for a reader of the region's own body (RegionEnds) and the regions on the path to the candidate
-// (PathRegions).
+// (ChainCandidate), all of them for a reader of the region's own body (RegionEnds) and the regions of its variable and on the path to the candidate
+// (PathRegions, CandidatePath).
 // Invariants: a region outlives each of its ends in every case above the one it is read in, since a present relation stays present; an end is
 // a fixed Origin, a finite Origin of the body or a meet, each once; the ends hold for one graph version. Each comparison of two ends reads
 // both at its own case (LongerRead), and a request's bits count the binders of each region it so reads (RegionTable.Binders; RS-6a c3 R1). A read
@@ -70,15 +70,16 @@ public sealed partial class Binding
         return this.CompleteEnds(into, start);
     }
 
-    // SPEC 15.6.5 ("each region that candidate reaches, or that lies on a path from the region to that candidate, is read in turn"), 8.15.2:
-    // the region variables of the body that the candidate of `region` in the case whose borrows are `borrows` names, or that lie on a path to
-    // it there, appended to `into`: each inner node of the region's set there, and each one reached from the path whose set holds the
-    // candidate over a shorter path (the tie rule, ruling 23.1: the path is a shortest one, so an end equal to the candidate over another path
-    // reads no region in turn). The case alone decides, whatever a larger one has. None where the region reads its upper bounds there or has
-    // no candidate. Read once no body is being bound, so the kept walk stays.
-    internal void PathRegions(BoundOrigin region, BorrowPattern borrows, List<BoundOrigin> into)
+    // SPEC 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"), 15.6.5, 8.15.2: what a body that carries
+    // `region` in the case whose borrows are `borrows` carries with it, appended to `into`: each region that is one variable with it there
+    // (CaseSet), so whichever of them a body captures or names is that one, whatever bounds it reads and also with no candidate; and, where the
+    // variable reads its lower bounds there, the regions of each one's path to its candidate (CandidatePath); where it reads its upper ones,
+    // its candidate names the others. The case alone decides, whatever a larger one has. Asked once per case variable: its set and what each
+    // region of it adds are the same whichever is asked, so a region in `asked`, those of the variables asked before, adds nothing. Read once no
+    // body is being bound, so the kept walk stays.
+    internal void PathRegions(BoundOrigin region, BorrowPattern borrows, HashSet<BoundOrigin> asked, List<BoundOrigin> into)
     {
-        if (!this.ReadsVarPath(region, this.Region(region)))
+        if (asked.Contains(region) || !this.ReadsVarPath(region, this.Region(region)))
         {
             return;
         }
@@ -87,45 +88,18 @@ public sealed partial class Binding
         try
         {
             this.OutlivesCycles(region, body);
-            var (variable, k) = (this.regionVariables[region], borrows & this.PairMask(region));
-            if (!this.CaseLowers(this.CaseSet(region, variable, body, borrows), variable, body) ||
-                this.StrongestEnd(region, body, k) is not ({ } candidate, _))
+            var variable = this.regionVariables[region];
+            var set = this.CaseSet(region, variable, body, borrows);
+            var fellows = this.CaseRows(set);
+            foreach (var fellow in fellows)
             {
-                return;
+                asked.Add(fellow.Member);
+                into.Add(fellow.Member);
             }
 
-            for (var i = 0; i < (candidate.Kind == OriginKind.Intersection ? candidate.Operands.Count : 1); i++)
+            for (var i = 0; i < fellows.Length && this.CaseLowers(set, variable, body); i++)
             {
-                var atom = candidate.Kind == OriginKind.Intersection ? candidate.Operands[i] : candidate;
-                if (RegionVariable(atom))
-                {
-                    into.Add(atom);
-                }
-            }
-
-            var work = this.regionWork;
-            work.Clear();
-            this.regionVisited.Clear();
-            this.regionVisited.Add(region);
-            work.Add(region);
-            for (var w = 0; w < work.Count; w++)
-            {
-                var (row, length, set) = (this.Region(work[w]), this.EndLength(work[w], region, candidate, body, k), this.endIndex[(work[w], k)]);
-                for (var i = 0; row is not null && i < row.BelowCount; i++)
-                {
-                    var target = row.Below(i);
-                    var next = target.Condition.PresentIn(k) ? this.ReadTarget(target.Origin, body, k) : region;
-                    if (next.Kind != OriginKind.Intersection && InnerNodeIn(next, region.Body) && !this.regionVisited.Contains(next)
-                        && this.EndLength(next, region, candidate, body, k) is >= 0 and var shorter && (shorter < length || this.endIndex[(next, k)] == set))
-                    {
-                        this.regionVisited.Add(next);
-                        work.Add(next);
-                        if (RegionVariable(next))
-                        {
-                            into.Add(next);
-                        }
-                    }
-                }
+                this.CandidatePath(fellows[i].Member, body, borrows, into);
             }
         }
         finally
@@ -192,6 +166,54 @@ public sealed partial class Binding
         }
 
         return false;
+    }
+
+    // SPEC 15.6.5 ("each region that candidate reaches, or that lies on a path from the region to that candidate, is read in turn"), 8.15.2:
+    // the region variables of `body` that the candidate of `region`, which reads its lower bounds in the case whose borrows are `borrows`,
+    // names, or that lie on a path to it there, appended to `into`: each inner node of the region's set there, and each one reached from the
+    // path whose set holds the candidate over a shorter path (the tie rule, ruling 23.1: the path is a shortest one, so an end equal to the
+    // candidate over another path reads no region in turn). None where the region has no candidate.
+    private void CandidatePath(BoundOrigin region, Koto? body, BorrowPattern borrows, List<BoundOrigin> into)
+    {
+        var k = borrows & this.PairMask(region);
+        if (!this.ReadsVarPath(region, this.Region(region)) || this.StrongestEnd(region, body, k) is not ({ } candidate, _))
+        {
+            return;
+        }
+
+        for (var i = 0; i < (candidate.Kind == OriginKind.Intersection ? candidate.Operands.Count : 1); i++)
+        {
+            var atom = candidate.Kind == OriginKind.Intersection ? candidate.Operands[i] : candidate;
+            if (RegionVariable(atom))
+            {
+                into.Add(atom);
+            }
+        }
+
+        var work = this.regionWork;
+        work.Clear();
+        this.regionVisited.Clear();
+        this.regionVisited.Add(region);
+        work.Add(region);
+        for (var w = 0; w < work.Count; w++)
+        {
+            var (row, length, set) = (this.Region(work[w]), this.EndLength(work[w], region, candidate, body, k), this.endIndex[(work[w], k)]);
+            for (var i = 0; row is not null && i < row.BelowCount; i++)
+            {
+                var target = row.Below(i);
+                var next = target.Condition.PresentIn(k) ? this.ReadTarget(target.Origin, body, k) : region;
+                if (next.Kind != OriginKind.Intersection && InnerNodeIn(next, region.Body) && !this.regionVisited.Contains(next)
+                    && this.EndLength(next, region, candidate, body, k) is >= 0 and var shorter && (shorter < length || this.endIndex[(next, k)] == set))
+                {
+                    this.regionVisited.Add(next);
+                    work.Add(next);
+                    if (RegionVariable(next))
+                    {
+                        into.Add(next);
+                    }
+                }
+            }
+        }
     }
 
     // The length of the shortest path from the set of `node` in the case to `candidate`, `region`'s, among its kept ends; -1 where they do
