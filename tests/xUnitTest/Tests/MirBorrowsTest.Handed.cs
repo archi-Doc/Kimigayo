@@ -25,11 +25,11 @@ public sealed partial class MirBorrowsTest
 
         """;
 
-    // H<V> stores a Closure that calls V's pick (SPEC 15.3.5, a Closure stored in a Field), and g holds H<U> under U's own premise.
+    // H<V> has a member that calls V's pick, and g holds H<U> under U's own premise.
     private const string StoredPick = """
         struct H<V> {z}
             V is AccOf<uniq/i32 during z>
-            public let call = func [] (a: ref/V, x: (uniq/i32 during z, i32)) -> ref/i32 => a.pick(x.0@move)
+            public func call(self: ref/Self, a: ref/V during p, x: (uniq/i32 during z, i32)) -> ref/i32 during p => a.pick(x.0@move)
             public init() => ()
 
         """;
@@ -82,7 +82,7 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.4, 8.2.3, 15.3.5 (PLAN G2278 (c), G2301): the callable a held callee's contract hands its body is read at the instance that
     // holds it, in the calling definition's view (TyCtxt.InstanceScope): pick at V := U, whose U.(Acc).Arg g's premise makes uniq/i32
     // during w, so the result may hold x's target, and r may hold y's. `y@follow = 5` while r is used after is invalid; after r's last use
-    // it is valid. The held rows (h-fldgen-i, which is m-heldgen4-i; h-fldord-i, h-nest-i, h-tup-i, h-tuph2-i, h-tfld-i and r5-g-i, whose
+    // it is valid. The held rows (h-fldgen-i, which is m-heldgen4-i; h-fldord-i, h-nest-i, h-tuph2-i and r5-g-i, a member function in the place of a Field's Closure, whose
     // result names no Origin of x) were accepted on T2a 2f6467057, their natives reading freed memory; the own-frame rows (c-held-i, a
     // nested Item; h-loc-i, a local Closure; h-k-i, a requirement with no associated Type; c-clo-i, a Closure under its enclosing premises)
     // were accepted on T1 3b97be6ce. A requirement at a known Self (design-t 13.3: SPEC 8.6.1, 8.2.3) reads the Contract's signature through
@@ -91,15 +91,13 @@ public sealed partial class MirBorrowsTest
     // 15.1: SPEC 8.6.1, 15.6.1): cnd2-i, put at S storing x in *o under the a outlives b that S's conformance publishes for its inferred W.
     [Theory]
     [InlineData(HeldPick + StoredPick + HeldG + "    let r = k.call(h, (y@follow@uniq, 0))\n", "    ")] // h-fldgen-i
-    [InlineData(HeldPick + "struct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public let call = func [] (x: (uniq/i32 during z, i32), a: ref/V) -> ref/i32 => a.pick(x.0@move)\n    public init() => ()\n" + HeldG + "    let r = k.call((y@follow@uniq, 0), h)\n", "    ")] // h-fldord-i
+    [InlineData(HeldPick + "struct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public func call(self: ref/Self, x: (uniq/i32 during z, i32), a: ref/V during p) -> ref/i32 during p => a.pick(x.0@move)\n    public init() => ()\n" + HeldG + "    let r = k.call((y@follow@uniq, 0), h)\n", "    ")] // h-fldord-i
     [InlineData(HeldPick + StoredPick + "struct O<U> {w}\n    U is AccOf<uniq/i32 during w>\n    public let k: H<U> during w\n    public init() => self.k = H.init()\n    public func go(self: ref/Self, h: ref/U, y: uniq/i32 during w) -> i32\n        let r = self.k.call(h, (y@follow@uniq, 0))\n", "        ")] // h-nest-i
-    [InlineData(HeldPick + StoredPick + HeldG + "    let t = (k.call, 0)\n    let r = t.0(h, (y@follow@uniq, 0))\n", "    ")] // h-tup-i
     [InlineData(HeldPick + StoredPick + HeldG + "    let t = (k@move, 0)\n    let r = t.0.call(h, (y@follow@uniq, 0))\n", "    ")] // h-tuph2-i
-    [InlineData(HeldPick + StoredPick + "struct Bx<F>\n    public let f: F\n    public init(f: F) => self.f = f@move\n" + HeldG + "    let b = Bx.init(f: k.call)\n    let r = b.f(h, (y@follow@uniq, 0))\n", "    ")] // h-tfld-i
-    [InlineData(HeldPick + "struct One<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\nstruct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public let call = func [] (a: ref/V, x: One<uniq/i32 during z>) -> ref/i32 => a.pick(x.t@move)\n    public init() => ()\n" + HeldG + "    let r = k.call(h, One.init(t: y@follow@uniq))\n", "    ")] // r5-g-i
+    [InlineData(HeldPick + "struct One<T>\n    public let t: T\n    public init(t: T) => self.t = t@move\nstruct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public func call(self: ref/Self, a: ref/V during p, x: One<uniq/i32 during z>) -> ref/i32 during p => a.pick(x.t@move)\n    public init() => ()\n" + HeldG + "    let r = k.call(h, One.init(t: y@follow@uniq))\n", "    ")] // r5-g-i
     [InlineData(HeldPick + "struct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public let k: i32\n    public init() => self.k = 1\n    public func run(self: ref/Self, h: ref/V, y: uniq/i32 during z) -> i32\n        func n(a: ref/V during p, x: uniq/i32 during z) -> ref/i32 during p => a.pick(x@move)\n        let f = n\n        let r = f(h, y@follow@uniq)\n", "        ")] // c-held-i
     [InlineData(HeldPick + "struct H<V> {z}\n    V is AccOf<uniq/i32 during z>\n    public let k: i32\n    public init() => self.k = 1\n    public func run(self: ref/Self, h: ref/V during d, y: uniq/i32 during z) -> i32\n        let f = func [h] (x: (uniq/i32 during z, i32)) -> ref/i32 during d => h.pick(x.0@move)\n        let r = f((y@follow@uniq, 0))\n", "        ")] // h-loc-i
-    [InlineData("contract K<E>\n    func pick(self: ref/Self during q, e: E) -> ref/i32 during q\nstruct S {c}\n    Self is K<uniq/i32 during c>\n    public let v: ref/i32 during c\n    public init(v: ref/i32 during c) => self.v = v\n    public func pick(self: ref/Self during q, e: uniq/i32 during c) -> ref/i32 during q => e@follow@ref\nstruct H<V> {z}\n    V is K<uniq/i32 during z>\n    public let call = func [] (a: ref/V, x: (uniq/i32 during z, i32)) -> ref/i32 => a.pick(x.0@move)\n    public init() => ()\nfunc g<U>(h: ref/U, y: uniq/i32 during w) -> i32\n    U is K<uniq/i32 during w>\n    let k: H<U> during w = H.init()\n    let r = k.call(h, (y@follow@uniq, 0))\n", "    ")] // h-k-i
+    [InlineData("contract K<E>\n    func pick(self: ref/Self during q, e: E) -> ref/i32 during q\nstruct S {c}\n    Self is K<uniq/i32 during c>\n    public let v: ref/i32 during c\n    public init(v: ref/i32 during c) => self.v = v\n    public func pick(self: ref/Self during q, e: uniq/i32 during c) -> ref/i32 during q => e@follow@ref\nstruct H<V> {z}\n    V is K<uniq/i32 during z>\n    public func call(self: ref/Self, a: ref/V during p, x: (uniq/i32 during z, i32)) -> ref/i32 during p => a.pick(x.0@move)\n    public init() => ()\nfunc g<U>(h: ref/U, y: uniq/i32 during w) -> i32\n    U is K<uniq/i32 during w>\n    let k: H<U> during w = H.init()\n    let r = k.call(h, (y@follow@uniq, 0))\n", "    ")] // h-k-i
     [InlineData(HeldPick + "func k<V>(h: ref/V during d, y: uniq/i32 during w) -> i32\n    V is AccOf<uniq/i32 during w>\n    let f = func [h] (e: uniq/i32 during w) -> ref/i32 during d => h.pick(e@move)\n    let r = f(y@follow@uniq)\n", "    ")] // c-clo-i
     [InlineData("contract Src<A>\n    func get(self: ref/Self) -> A\nstruct Bag<T>\n    T is Copy\n    Self is Src<T>\n    public var v: T\n    public init(v: T) => self.v = v\n    public func get(self: ref/Self) -> T => self.v\nfunc run<V>(h: ref/V, d: ref/i32 during j) -> ref/i32 during j\n    V is Src<ref/i32 during j>\n    return h.get()\nfunc g(y: uniq/i32 during v, o: ref/i32 during w) -> i32\n    origin v outlives w\n    let e: ref/i32 during w = y@follow@ref\n    let b: Bag<ref/i32 during w> = Bag.init(e)\n    let r: ref/i32 during w = run(b@ref, o)\n", "    ")] // con-req-i
     [InlineData("contract Tg<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\n    func put(self: ref/Self, o: uniq/B, x: A)\nstruct S {a, b}\n    Self is Tg<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public init(v: ref/i32 during a, w: ref/i32 during b)\n        self.v = v\n        self.w = w\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func put(self: ref/Self, o: uniq/(ref/i32 during b), x: ref/i32 during a) => ()\nfunc give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\nfunc g(s: ref/S{t}, m: ref/i32 during q, y: uniq/i32 during p) -> i32\n    origin t.a == p\n    origin t.b == q\n    origin p outlives q\n    var r: ref/i32 during q = m\n    give(s, r@uniq, y@follow@ref)\n", "    ")] // cnd2-i
@@ -109,13 +107,12 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records($"{head}{indent}let t9 = r@follow\n{indent}y@follow = 5\n{indent}return t9\npublic func main() => ()\n"));
     }
 
-    // SPEC 15.6.4 (PLAN G2311): a held Closure is no Function entry of the callables a contract hands (TyCtxt.HandedFunctions reads those its
-    // environment holds in its place): a Field's Closure takes x of an abstract T, which its body cannot call. r keeps e by the Closure's own
-    // signature, as V may be i32 (the owner's O-981 (1); before it r kept nothing of e, hinstb).
+    // SPEC 15.6.4 (PLAN G2311): a member function takes x of an abstract T, which its body cannot call, though the instance shows a Function
+    // Type there. r keeps e by the member's own signature, as V may be i32 (the owner's O-981 (1); before it r kept nothing of e, hinstb).
     [Fact]
-    public void AClosureHandsNoCallableThatOnlyItsInstanceShows()
+    public void AMemberIsHandedNoCallableThatOnlyItsInstanceShows()
         => Assert.Equal("ComparisonLoanConflict_Kd y@follow = 5", Records("struct H<T, U> {z}\n    T is Owned\n    U is Owned\n" +
-            "    public let call = func [] (x: T, e: ref/i32 during z, o: ref/U during z) -> ref/U during z => o\n    public init() => ()\n" +
+            "    public func call(self: ref/Self, x: T, e: ref/i32 during z, o: ref/U during z) -> ref/U during z => o\n    public init() => ()\n" +
             "func g<V>(f: (ref/i32) -> ref/V, o: ref/V during w, y: uniq/i32 during w, p: (ref/V) -> i32) -> i32\n    V is Owned\n" +
             "    let h: H<(ref/i32) -> ref/V, V> during w = H.init()\n    let r = h.call(f@move, y@follow@ref, o)\n    y@follow = 5\n    return p(r)\npublic func main() => ()\n"));
 

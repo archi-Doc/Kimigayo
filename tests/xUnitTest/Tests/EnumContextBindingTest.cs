@@ -29,7 +29,7 @@ public class EnumContextBindingTest
     [Fact]
     public void EarlyPropertyInitializerCannotRetainInvalidConstruction()
     {
-        var c = MinimalEmissionTest.Analyze("#Unknown\ngroup Invalid\n    public enum E\n        A(i32)\ngroup Consumer\n    let value = Invalid.E.A(1)");
+        var c = MinimalEmissionTest.Analyze("#Unknown\ngroup Invalid\n    public enum E\n        A(i32)\ngroup Consumer\n    let value: Invalid.E = Invalid.E.A(1)");
         Assert.False(c.Binding.Result.IsComplete);
         var property = Assert.IsType<PropertyKoto>(c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Consumer").Members.Single());
         Assert.False(c.Binding.TryGetEnumConstruction(property.InitializerKoto!, out _));

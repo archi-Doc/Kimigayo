@@ -23,6 +23,7 @@ public sealed partial class Binding
             Signature = evaluation.Evaluated[candidate].Signature,
             Generic = evaluation.Generic,
             Receiver = evaluation.Target.Receiver,
+            ReceiverPath = evaluation.Target.Receiver is null ? null : evaluation.Target.BasePath,
             ExplicitTypes = evaluation.ExplicitTypes.AsSpan(0, evaluation.ExplicitCount),
             ExplicitLengths = evaluation.ExplicitLengths.AsSpan(0, evaluation.ExplicitCount),
             Scope = evaluation.Scope,
@@ -128,6 +129,7 @@ public sealed partial class Binding
         internal FnSig Signature;
         internal GenericsKoto? Generic;
         internal Koto? Receiver; // A candidate's call's receiver (CallEvaluation.Target), Solution's view; null for every other solution.
+        internal BoundMemberPath? ReceiverPath; // Its base path to the declaring Type; null for none and for a call without a receiver.
         internal ReadOnlySpan<BoundType?> ExplicitTypes;
         internal ReadOnlySpan<BoundLength?> ExplicitLengths;
         internal FixedSlots Fixed;

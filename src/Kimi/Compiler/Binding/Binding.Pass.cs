@@ -74,7 +74,7 @@ public sealed partial class Binding
         }
 
         FormedTypeRows.Empty(this.pass);
-        this.localLayerSites.Clear();
+        this.localSites.Clear();
         this.deferredLayers.Clear();
         this.nodes.Clear();
         this.aliases.Clear();
