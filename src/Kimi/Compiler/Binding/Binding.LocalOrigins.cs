@@ -40,6 +40,32 @@ public sealed partial class Binding
     // as casedOrigins; reused, so a warm rebind allocates nothing.
     private readonly List<(BoundOrigin Variable, int Reach)> initializerCycles = new();
 
+    // Whether `longer outlives shorter` at `site` is the row that ResolveInitializerOrigins leaves out: `shorter` is what the initializer's Types
+    // name for an Origin that the annotation omits, its bound of every case, and `longer` is a bound of it in some cases alone, in the case
+    // `borrows` one of them, which only the region that the local's own Type names has. MirOrigins' Debug check asks it, no judgment.
+    [Transitional("plan-r9 9.1b", Reason = "Every Origin that a local's initializer or annotation infers becomes a region slot, solved per case: the row exists then.")]
+    internal bool LacksCaseRow(BoundOrigin longer, BoundOrigin shorter, SourceRef site, BorrowPattern borrows)
+    {
+        for (var node = this.compilation.SyntaxOf(site); node is not null; node = node.Parent)
+        {
+            if (node is not VariableKoto { TypeKoto: { } annotation } || !this.initializerOrigins.TryGetValue(node, out var declaration) || !declaration.Resolves)
+            {
+                continue;
+            }
+
+            foreach (var (omitted, _) in declaration.SubstitutionPairs)
+            {
+                if (IsWithin(omitted.Binder!, annotation) && ReferenceEquals(this.ResolveOrigin(omitted, declaration), shorter) &&
+                    this.Region(omitted)?.Parents.Exists(x => !x.Condition.IsNone && x.Condition.PresentIn(borrows) && ReferenceEquals(x.Origin, longer)) == true)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     // One bound of an Origin a local's initializer omits (SPEC 15.4.4), met with its earlier bounds that take part (CandidateMeet).
     private void MeetInitializerBound(OriginDeclaration pending, BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
     {
@@ -210,32 +236,6 @@ public sealed partial class Binding
         }
 
         return this.RewriteOrigins(type, declaration);
-    }
-
-    // Whether `longer outlives shorter` at `site` is the row that ResolveInitializerOrigins leaves out: `shorter` is what the initializer's Types
-    // name for an Origin that the annotation omits, its bound of every case, and `longer` is a bound of it in some cases alone, in the case
-    // `borrows` one of them, which only the region that the local's own Type names has. MirOrigins' Debug check asks it, no judgment.
-    [Transitional("plan-r9 9.1b", Reason = "Every Origin that a local's initializer or annotation infers becomes a region slot, solved per case: the row exists then.")]
-    internal bool LacksCaseRow(BoundOrigin longer, BoundOrigin shorter, SourceRef site, BorrowPattern borrows)
-    {
-        for (var node = this.compilation.SyntaxOf(site); node is not null; node = node.Parent)
-        {
-            if (node is not VariableKoto { TypeKoto: { } annotation } || !this.initializerOrigins.TryGetValue(node, out var declaration) || !declaration.Resolves)
-            {
-                continue;
-            }
-
-            foreach (var (omitted, _) in declaration.SubstitutionPairs)
-            {
-                if (IsWithin(omitted.Binder!, annotation) && ReferenceEquals(this.ResolveOrigin(omitted, declaration), shorter) &&
-                    this.Region(omitted)?.Parents.Exists(x => !x.Condition.IsNone && x.Condition.PresentIn(borrows) && ReferenceEquals(x.Origin, longer)) == true)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     // `variable`, which `local`'s initializer omits, is the region `slot` of `local`: the one formation of an omitted Origin as a region of the local,

@@ -36,6 +36,10 @@ public sealed partial class Binding
     // reader, which keeps X.
     private static readonly List<string> SolvedResultOrigins = [CallResultName];
 
+    // Whether the Closure whose call receiver or call result `atom` is has `body` as its body or encloses it: where the atom is one Origin of
+    // `body`, not one that each call of the Closure's value there gives a meaning (its ρ reaches the literal's body through its Type, RootOf).
+    private static bool RunsIn(BoundOrigin atom, ExecutableBody body) => body.IsBody && (DeclaredBy(atom, body) || RunsIn(atom, EvaluatingBody(body)));
+
     // SPEC 15.8.2, 15.6.5: the inferred result a classified Closure publishes, each Origin by PublishedOrigin; a Function Type component
     // keeps its own per-call Origins. A part's result depends on the part alone, so each distinct part is rewritten once per call
     // (rewrittenParts; DECISIONS BU-19, PLAN G309).
@@ -252,10 +256,6 @@ public sealed partial class Binding
 
         return named;
     }
-
-    // Whether the Closure whose call receiver or call result `atom` is has `body` as its body or encloses it: where the atom is one Origin of
-    // `body`, not one that each call of the Closure's value there gives a meaning (its ρ reaches the literal's body through its Type, RootOf).
-    private static bool RunsIn(BoundOrigin atom, ExecutableBody body) => body.IsBody && (DeclaredBy(atom, body) || RunsIn(atom, EvaluatingBody(body)));
 
     // SPEC 15.6.5, 15.8.2: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
     // put above it (SourcesInCase), as the published position reads it, the anchor itself where they put none. A source above a meet alone is none
