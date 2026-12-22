@@ -292,20 +292,22 @@ public sealed partial class Binding
         return this.BindSynthesizedCall(source, call, scope) is null ? null : call;
     }
 
-    // SPEC 4.7.1 step 1, 8.6.1, 15.6.1 (PLAN G3032): the comparison of 8.6.3 proves that a member gives what its conformance states, by which
-    // the index reads the element, only for a key that fits `key: ref/Key` and where Key and Element are well formed at this Self. The
-    // member's own call shows neither: its key may be wider and its result finer. So the index owes them beside the conformance's conditions
-    // (OweEvidence): at the key its fit, by variance as any argument's, and at the call what Key and Element need. An abstract Self owes
-    // none: whoever gave its premise did.
+    // SPEC 4.7.1 step 1, 8.6.1, 15.6.1 (PLAN G3032): the comparison of 8.6.3 proves the element that a conformance states for a call of its
+    // requirement, `index(self: ref/Self, key: ref/Key) -> ref/Element during self`, and the call here is the member's, whose own signature
+    // may ask less. So the index owes what the requirement's signature at this Self asks of these arguments: the key's fit into `ref/Key`,
+    // whatever the form of its operation, and Key and Element well formed. The receiver is the member's own `ref/Self`, and the premises
+    // are owed with the call (OweEvidence). An abstract Self's call is the requirement's own.
     // Temporary, until PLAN G2242's second commit: the last two, once a conformance publishes the conditions of a specification that stands
     // in a `when` block or in a Contract.
     private void OweStatement(InvocationKoto call, BoundType? element, BindingScope scope)
     {
         var (plan, argument) = (this.CallOf(call)!, call.Arguments[0]);
         var key = this.ContractType(plan.Rests!.Value.Contract.Type!.Components[0], scope);
-        if (plan.ArgumentOperations[0].AdaptedType?.SafeReferent is { } supplied && !this.FitsValueAt(supplied, key, argument, out var failure))
+        var supplied = plan.ArgumentOperations[0].AdaptedType ?? plan.ArgumentOperations[0].ParameterType!; // A key that takes its position's Type has the member's parameter Type.
+        var parameter = this.types.Reference(SemanticsKind.Ref, key, supplied.Origin);
+        if (!this.FitsValueAt(supplied, parameter, argument, out var failure))
         {
-            this.FailMismatch(argument, argument, supplied, key, failure);
+            this.FailMismatch(argument, argument, supplied, parameter, failure);
         }
 
         this.RequireInputPremises(call, key, default, key, null, Contribution.Signature, null);

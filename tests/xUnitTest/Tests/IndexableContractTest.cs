@@ -99,6 +99,11 @@ public class IndexableContractTest
         "    public init() => ()\n    public func index(self: ref/Self, key: ref/(ref/i32 during k)) -> ref/i32 during self => self.n@ref\n" +
         "    public func indexUniq(self: uniq/Self, key: ref/(ref/i32 during k)) -> uniq/i32 during self => self.n@uniq\n";
 
+    private const string WidePair = "struct Px\n    Self is Indexable<(i32, ref/i32 during static)>\n    associate Indexable<(i32, ref/i32 during static)>.Element is i32\n    public let n: i32 = 7\n" +
+        "    public init() => ()\n    public func index(self: ref/Self, key: ref/(i32, ref/i32 during k)) -> ref/i32 during self => self.n@ref\n";
+
+    private const string No = "func no<T>() -> T => $abort(\"no\")\nfunc yes() -> bool => true\n";
+
     private const string Lookup = "struct Names {a}\n    Self is Indexable<ref/string during a>\n    associate Indexable<ref/string during a>.Element is i32\n    public let first: ref/string during a\n" +
         "    public let n: i32 = 7\n    public init(first: ref/string during a) => self.first = first\n" +
         "    public func index(self: ref/Self, key: ref/(ref/string during a)) -> ref/i32 during self => self.n@ref\n";
@@ -573,10 +578,14 @@ public class IndexableContractTest
     // SPEC 4.7.1 step 1, 8.6.1, 15.6.1 (PLAN G3032): the comparison of 8.6.3 proves that a member gives the element its conformance states only
     // for a key that fits Key and where Key and Element are well formed at this Self, so the index owes both, whatever the member's own
     // signature allows: a wider key, or a finer result. Each row is refused as it stands and valid with its premise. On 7ed66fb8c every row
-    // was accepted without it, and an element that its member lends for less left as static data; dev ba6f3a4d3 accepted the last six.
+    // was accepted without it, and an element that its member lends for less left as static data; 3ed9c136a asked nothing of a key that takes
+    // its position's Type. Dev ba6f3a4d3 accepted the rows whose Element holds no Origin.
     [Theory]
     [InlineData("a wider key", Pick + "func get(s: ref/Pick, k: ref/(ref/i32 during z) during y) -> ref/i32 during static", "y outlives static", "return s[k@ref]")]
     [InlineData("a wider key, in a `when` block", PickWhen + "func get(s: ref/Pick<i32>, k: ref/(ref/i32 during z) during y) -> ref/i32 during static", "y outlives static", "return s[k@ref]")]
+    [InlineData("a key that takes its position's Type", No + Pick + "func get(s: ref/Pick, k: ref/(ref/i32 during z) during y) -> ref/i32 during static", "y outlives static", "return s[if yes() => k@ref else => no()]")]
+    [InlineData("a write, by a key that takes its position's Type", No + Wide + "func get(s: uniq/Ix, k: ref/i32 during z) -> ()", "z outlives static", "s[if yes() => k@ref else => no()] = 1")]
+    [InlineData("a literal key", WidePair + "func get(s: ref/Px, k: ref/i32 during z) -> i32", "z outlives static", "return s[(3, k)]")]
     [InlineData("an Element of a `when` block", Held + WhenElement + "func get(s: ref/W<J{j}>{w}) -> ref/i32 during static\n    origin j.q == w.p", "w.p outlives static", "return s[0].1")]
     [InlineData("an Element of a Contract", RefinedElement + Held + "    Self is RI<T>\n    " + HeldIndex + "func get(s: ref/W<J{j}>{w}) -> ref/i32 during static\n    origin j.q == w.p", "w.p outlives static", "return s[0].1")]
     [InlineData("a Key", Held + StaticKey + "func get(s: ref/W<J{j}>{w}, k: ref/J{n} during static) -> ref/i32 during static\n    origin j.q == w.p", "w.p outlives static", "return s[k@ref]")]
@@ -597,6 +606,8 @@ public class IndexableContractTest
     [Theory]
     [InlineData("a key at Key's Origin", Lookup + "func get(s: ref/Names{n}, k: ref/string during n.a) -> i32 => s[k@ref]\npublic func main() => ()\n")]
     [InlineData("a shorter key in a body", Lookup + "public func main()\n    let t = \"x\"\n    let s = Names.init(t@ref)\n    do\n        let u = \"y\"\n        let k = u@ref\n        Console.writeLine(\"\\(s[k@ref])\")\n    Console.writeLine(\"\\(s.first@follow)\")\n")]
+    [InlineData("a key that diverges", No + Pick + "func get(s: ref/Pick) -> ref/i32 during static => s[no()]\npublic func main() => ()\n")]
+    [InlineData("a literal key with an erased part", "struct Fx\n    Self is Indexable<(i32, () -> i32)>\n    associate Indexable<(i32, () -> i32)>.Element is i32\n    public let n: i32 = 7\n    public init() => ()\n    public func index(self: ref/Self, key: ref/(i32, () -> i32)) -> ref/i32 during self => self.n@ref\nfunc three() -> i32 => 3\nfunc get(s: ref/Fx) -> i32 => s[(3, three)]\npublic func main() => ()\n")]
     [InlineData("the written call", Pick + "func get(s: ref/Pick, k: ref/(ref/i32 during z) during y) -> ref/i32 during z => s.index(k@ref)@follow\npublic func main() => ()\n")]
     public void AnIndexWhoseKeyFitsOwesNothing(string form, string source)
         => CompilationTestHelper.AssertRecordsAtLines(form, source, string.Empty);
