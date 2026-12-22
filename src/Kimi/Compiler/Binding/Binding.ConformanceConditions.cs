@@ -63,7 +63,7 @@ public sealed partial class Binding
     // again at a Type that is no smaller supplies nothing: it was verified without itself, and a walk that followed it need not end.
     private Dictionary<BoundConformance, (int Depth, int Height)> evidenceSupplies = new();
 
-    // SPEC 8.3.3: what the rows being read rest on that is not known yet: atoms being walked that they met again, and columns of these.
+    // SPEC 8.3.3: what the rows being read rest on that is not known yet: atoms being walked, columns that do not stand, and that of the path being verified.
     private HashSet<EvidenceRest> evidenceAwaits = [];
 
     // SPEC 8.3.3, 15.3.5: the columns that do not stand yet: none but while PublishColumns runs.
@@ -84,11 +84,12 @@ public sealed partial class Binding
 
     // Where the conditions of a conformance are read: as what a use owes there, or (Given) as what a Type that is well formed there gives. Every: a
     // use of a definition whose own choice of the paths is not known yet, which owes each path's. Comparison: that whose required side's premises may
-    // prove what an implementation uses (Remains; SPEC 8.6.3). Verified: the conformance being verified, no evidence for itself (SPEC 8.3.3).
+    // prove what an implementation uses (Remains; SPEC 8.6.3). Verified: the path being verified, no evidence for itself at any Origins or Types (SPEC 8.3.3).
     private readonly record struct EvidenceUse(BindingScope Scope, Koto Use, bool Given = false, bool Every = false, CallableInstance Comparison = default, EvidenceRest Verified = default);
 
-    // What evidence may rest on: the column of all paths of `Conformance`, that of the formation of the Type `Formed`, or else the atom being walked at `Depth`.
-    private readonly record struct EvidenceRest(BoundConformance? Conformance = null, BindingSymbol? Formed = null, int? Depth = null);
+    // What evidence may rest on: the column of the declared `Path`, that of the formation of the Type `Formed`, or else the atom being walked at `Depth`.
+    // Not that of a conformance: one path at one Type rests on nothing where another, or another Type's, rests on much (SPEC 8.6.1, 8.9.2).
+    private readonly record struct EvidenceRest(BoundConformancePath? Path = null, BindingSymbol? Formed = null, int? Depth = null);
 
     // Each row once: the parts that a Type shares give theirs at every level.
     private static void Join(List<OriginRelation> rows, List<OriginRelation> more)
@@ -356,10 +357,10 @@ public sealed partial class Binding
 
     // SPEC 8.3.3, 8.6.1, 15.3.5 (PLAN G3021): a column (EvidenceRest) stands when all on which its parts rest stand; until then a path that rests on it
     // frees nothing (AddEvidenceRows). When no more do, the smallest set that wait only for each other grows from no row until nothing changes, and
-    // stands: conformances that rest on each other never free each other. No order of the declarations decides.
+    // stands: paths that rest on each other never free each other. No order of the declarations decides.
     private void PublishColumns()
     {
-        var parts = this.evidenceParts.GroupBy(static x => new EvidenceRest(x.Path?.Identity, x.Path is null ? HirTables.Symbol(x.Owner) : null)).ToDictionary(static x => x.Key, static x => x.ToList());
+        var parts = this.evidenceParts.GroupBy(static x => new EvidenceRest(x.Path, x.Path is null ? HirTables.Symbol(x.Owner) : null)).ToDictionary(static x => x.Key, static x => x.ToList());
         Dictionary<EvidenceRest, HashSet<EvidenceRest>> awaits = [];
         HashSet<EvidenceRest> reading = [.. parts.Keys], set = []; // Those to be read, and those that stand next.
         this.evidenceForming = [.. reading];
@@ -883,7 +884,7 @@ public sealed partial class Binding
     // By its premise none; by a composed built-in row its parts'; by a declared conformance what the reference supplies, and its paths' by
     // SPEC 8.9.2 (O-829 (D)): each available path's conditions, its own and those of the evidence for its `when` premises, less the ones that
     // the use's premises prove, joined by the Semantics cases (Owing). No order, trial or comparison of two paths decides. A path that rests on the
-    // evidence that it is to give, or on the conformance being verified, is none (SPEC 8.3.3), and one that rests on a column that does not stand
+    // evidence that it is to give, or on the path being verified, is none (SPEC 8.3.3), and one that rests on a column that does not stand
     // frees nothing (PublishColumns). What a well-formed Type gives (EvidenceUse.Given) where no definition states it (StateEvidence), as a Function
     // Type's input does not, is what every use that formed it owed, also where a premise proves it, since whoever gave the premise owed it: what the
     // conditions of every available path prove (Common), since a use may have chosen any; a path that is Refuted there is none (Unavailable).
@@ -991,7 +992,7 @@ public sealed partial class Binding
             return rows;
         }
 
-        var column = new EvidenceRest((path.InheritedFrom is null ? path : path.DeclaredPath!).Identity);
+        var column = new EvidenceRest(path.InheritedFrom is null ? path : path.DeclaredPath!);
         this.evidenceAwaits.UnionWith(this.evidenceForming.Contains(column) || column == at.Verified ? [column] : []);
         Join(rows, own);
         foreach (var premise in premises)

@@ -1144,7 +1144,8 @@ public sealed partial class Binding
     // which has no abstract part and no premise of a use, judged in `scope`, the declaration's: the published conditions of the conformances
     // it rests on. A least fixpoint over those atoms and conformances (EvidenceNode), each read once: which are out and which are free, then
     // the relations of all their ways; within these, the greatest one of what every path of a conformance proves (Share; PLAN G2923). So one
-    // that rests on itself (8.3.3) is neither out nor free and takes no relation away, and no order of paths or conformances decides. They
+    // that rests on itself (8.3.3) is neither out nor free, and no order of paths or conformances decides. One met again within its own supply owes
+    // nothing there (AtomWays), with which Share takes the relations of the circle away (g2677/rescope p/c2-i; open: PLAN G3021). They
     // are read by need, a level at a time: nothing is formed past one that is out or free, but what is kept. A supply that grows without an
     // end is read as the use's walk (EvidenceRows) reads one (EvidenceSupply); what is kept is read past it, as before. That walk is no
     // reading of a key: it selects by complete Types, takes an Unknown atom for no path and discharges by the premises and body of its use.

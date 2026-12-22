@@ -116,12 +116,12 @@ public sealed partial class Binding
     {
         if (path?.WitnessScopes?.Find(x => x.Requirement.Symbol.Declaration == use).Premises is not { } premises)
         {
-            return new(this.ConstraintScope(use), use, Verified: new(path?.Identity));
+            return new(this.ConstraintScope(use), use, Verified: new(path));
         }
 
         var (signature, self) = (new FnSig((FunctionKoto)use), this.SelfType(path.Type));
         BoundType[] parts = [.. Enumerable.Range(0, signature.InputCount + 1).Select(i => this.ContractType(this.WrittenSignaturePart(signature, i) ?? BoundType.Unit, premises, self))];
-        return new(premises, path.Declaration, Comparison: this.RequirementComparison(parts.AsSpan(..^1), parts[^1], use, premises, path), Verified: new(path.Identity));
+        return new(premises, path.Declaration, Comparison: this.RequirementComparison(parts.AsSpan(..^1), parts[^1], use, premises, path), Verified: new(path));
     }
 
     // The columns of `parts` are about to stand (PublishColumns): forms each row over a family's own Origins at the specification that declares them,
