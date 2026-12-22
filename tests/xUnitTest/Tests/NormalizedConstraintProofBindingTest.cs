@@ -12,7 +12,9 @@ public class NormalizedConstraintProofBindingTest
 
     private const string Takes = "group G\n    func take<T>()\n        T is Copy\n        ()\n";
 
-    private const string Trees = "contract Tree[9]\n    associate Child is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\n" +
+    private const string CopyTrees = "contract Tree[9]\n    associate Child is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\n";
+
+    private const string Trees = CopyTrees +
         "contract K\n    associate X\n    Self.(K).X is i32\n";
 
     // R7-C2e2-1's valid twins: `Moved`, a projection's body use, whose fill writes its scope's premises between requests (the view's
@@ -94,9 +96,11 @@ public class NormalizedConstraintProofBindingTest
     // publication / between it and ValidateConformances' / after; dev -> head): 298 + 33 + 19 -> 0 + 76 + 19: 350 -> 95. The
     // document-local cut (E27-BOUND (P)) forgets the headers' filings before SettlePremiseFailures, so Check forms no reading keyed by a
     // closure the final publication forgets (after it: 33 without the cut, 19 with it; artifacts/units/g2588/land/phases-*.txt).
+    // PLAN G2978 (SPEC 8.3.3): Trees' Contracts are finite chains, so the numbers above are history: 44, measured alike with this text on
+    // the compiler before G2978 and after it.
     [Fact]
     public void AViewsIndexIsFormedAtEachSerialUntilComplete()
-        => Assert.Equal(95, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
+        => Assert.Equal(44, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
 
     // R7-C2e2 e2-3a's coverage rows (`coverage-e23.md`): a published read's Completion (W8), W6 the meet of every source read, the
     // walk's Completion admitting its rows, every kept table for one publication. Each program's records, exact (equal under dev's
@@ -158,9 +162,11 @@ public class NormalizedConstraintProofBindingTest
     // and a later read to form again; its readings form once after it. Traced by publication phase (pairs before the capability
     // publication / between it and ValidateConformances' / after; dev -> head): 84 + 35 + 21 -> 0 + 53 + 21: 140 -> 74 (after it 33
     // without the document-local cut, as AViewsIndexIsFormedAtEachSerialUntilComplete's).
+    // PLAN G2978 (SPEC 8.3.3): CopyTrees' Contracts are finite chains, so the numbers above are history: 37 beside those Contracts, measured
+    // alike with this text on the compiler before G2978 and after it.
     [Fact]
     public void ARequestInsideANormalizationIndexesItsViewAgain()
-        => Assert.Equal(74, ClosureWork(Boxed("    U is C\n")) - ClosureWork(string.Empty)); // dev 106 (98; 108 before f6324930d, below); R7-C3 C7 -19; c2-5b2 +47; e2-7 T(G) +30; A4-2 the route -24; G2588 -66
+        => Assert.Equal(37, ClosureWork(Boxed("    U is C\n")) - ClosureWork(ContractChain.Expand(CopyTrees))); // dev 106 (98; 108 before f6324930d, below); R7-C3 C7 -19; c2-5b2 +47; e2-7 T(G) +30; A4-2 the route -24; G2588 -66 (to 74); G2978: the Contracts beside
 
     // DECISIONS R7-C2e2-2: a closure validator's read forms its view's entry when it has a fact to pair, and the entry goes back when
     // the read ends. The agreement reads f's view (three identities of one projection through K<U>, K<V> and K<i32>, SPEC 8.9.2);
@@ -401,7 +407,7 @@ public class NormalizedConstraintProofBindingTest
     }
 
     private static string Boxed(string premise)
-        => ContractChain.Expand("contract Tree[9]\n    associate Child is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ncontract C\n" +
+        => ContractChain.Expand(CopyTrees + "contract C\n" +
             "contract K\n    associate X\nstruct Box<T>\n    public let v: i32\n    Self is K when T is C\n        associate K.X is i32\n" +
             "func f<T, U>(a: U.(Tree).Child, b: i32) -> (U.(Tree).Child, U.(Tree).Child)\n    T is U\n    T is CopyTree\n" + premise +
             "    let p = (a, a)\n    let y: Box<U>.(K).X = b\n    return p\n");

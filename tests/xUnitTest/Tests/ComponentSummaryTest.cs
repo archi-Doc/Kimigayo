@@ -18,6 +18,7 @@ public class ComponentSummaryTest
     private const string Child5 = ".(Tree).Child.(Tree).Child.(Tree).Child.(Tree).Child.(Tree).Child";
     private const string Child65 = Child5 + Child5 + Child5 + Child5 + Child5 + Child5 + Child5 + Child5 + Child5 + Child5 + Child5 + Child5 + Child5;
     private const string Kids = "let kids: Array<T" + Child65 + ">";
+    private const string Kids2 = "let kids2: Array<T" + Child65 + ">";
     private const string SiteNodes = "contract Tree[70]\n    associate Child is Tree\ncontract OTree[70]: Tree, Owned\n    Self.(Tree).Child is OTree\nstruct TreeNode<T>\n    T is Tree\n    let v: T\n    " + Kids + "\n";
 
     private const string SiteCells = "struct Plain\n    let x: i32\nstruct OnlyCopy<T>\n    T is Copy\nfunc two<A, B>(a: A) -> ()\n    A is Owned\n    ()\n";
@@ -38,7 +39,7 @@ public class ComponentSummaryTest
     private const string AncZ = "struct Z<U>\n    U is OTree\n    Self is V2\n    associate V.A is TreeNode<U>\n";
     private const string Y2ReadsV2 = "contract C2\n    associate X is V2\n    associate K is Copy\nstruct Y<U>\n    U is OTree\n    Self is C2\n    associate C2.X is Z<U>\n    associate C2.K is Plain\n";
     private const string AncDeep = "contract VA\n    associate A is Owned\ncontract VB: VA\n    associate B is Copy\ncontract WC: VB\nstruct Y<U>\n    U is OTree\n    Self is WC\n    associate VA.A is TreeNode<U>\n";
-    private const string AncTwo = "struct TreeNode2<T>\n    T is Tree\n    let v: T\n    " + Kids + "\ncontract VA\n    associate A is Owned\ncontract VD\n    associate D is Owned\ncontract W2: VA, VD\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is W2\n    associate VA.A is TreeNode<U>\n    associate VD.D is TreeNode2<U>\n";
+    private const string AncTwo = "struct TreeNode2<T>\n    T is Tree\n    let v: T\n    " + Kids2 + "\ncontract VA\n    associate A is Owned\ncontract VD\n    associate D is Owned\ncontract W2: VA, VD\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is W2\n    associate VA.A is TreeNode<U>\n    associate VD.D is TreeNode2<U>\n";
     private const string AncItem = "contract VA\n    associate A is Owned\ncontract WF: VA\n    func get(self: ref/Self) -> i32\nstruct Y<U>\n    U is OTree\n    Self is WF\n    associate VA.A is TreeNode<U>\n";
 
     private const string OwnerPair = "contract Has\n    associate Out\nstruct EP<s/T>\n    s is owner\n    T is Has\n    let v: s/T\n";
@@ -503,12 +504,12 @@ public class ComponentSummaryTest
     [InlineData("guard", "c5-anc-split-v", SiteNodes + SiteContract + "contract VA\n    associate A is Owned\ncontract WB: VA\n    associate B is Copy\nstruct Y<U>\n    U is OTree\n    Self is WB\n    associate VA.A is TreeNode<U>\n    associate WB.B is i32\n", "Unsupported_Kd: " + Kids)]
     [InlineData("C5", "c5-anc-deep", SiteNodes + SiteContract + AncDeep + "    associate VB.B is Plain\n", "Unsupported_Kd: " + Kids + " | UnsatisfiedConstraint_Kd: Self is WC")]
     [InlineData("guard", "c5-anc-deep-v", SiteNodes + SiteContract + AncDeep + "    associate VB.B is i32\n", "Unsupported_Kd: " + Kids)]
-    [InlineData("C5", "c5-anc-two", SiteNodes + SiteContract + AncTwo + "    associate W2.B is Plain\n", "Unsupported_Kd: " + Kids + " | Unsupported_Kd: " + Kids + " | UnsatisfiedConstraint_Kd: Self is W2")]
-    [InlineData("C5", "c5-anc-two-v", SiteNodes + SiteContract + AncTwo + "    associate W2.B is i32\n", "Unsupported_Kd: " + Kids + " | Unsupported_Kd: " + Kids)]
+    [InlineData("C5", "c5-anc-two", SiteNodes + SiteContract + AncTwo + "    associate W2.B is Plain\n", "Unsupported_Kd: " + Kids + " | Unsupported_Kd: " + Kids2 + " | UnsatisfiedConstraint_Kd: Self is W2")]
+    [InlineData("C5", "c5-anc-two-v", SiteNodes + SiteContract + AncTwo + "    associate W2.B is i32\n", "Unsupported_Kd: " + Kids + " | Unsupported_Kd: " + Kids2)]
     [InlineData("G207", "c5-anc-item", SiteNodes + SiteContract + AncItem, "Unsupported_Kd: " + Kids + " | MissingContractImplementation_Kd: Self is WF", Explicit = true)]
     [InlineData("guard", "c5-anc-item-v", SiteNodes + SiteContract + AncItem + "    public func get(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd: " + Kids)]
     [InlineData("guard", "c5-anc-v", SiteNodes + SiteContract + "contract W: V\nstruct Y<U>\n    U is OTree\n    Self is W\n    associate V.A is i32\n    associate V.B is i32\n", "")]
-    [InlineData("guard", "c5-cond", SiteNodes + SiteContract + "struct Y<U>\n    Self is V when U is OTree\n        associate V.A is TreeNode<U>\n        associate V.B is Plain\n", "UnsatisfiedConstraint_Kd: Self is V when U is OTree")]
+    [InlineData("guard", "c5-cond", SiteNodes + SiteContract + "struct Y<U>\n    Self is V when U is OTree\n        associate V.A is TreeNode<U>\n        associate V.B is Plain\n", "UnsatisfiedConstraint_Kd: Self is V when U is OTree_70")]
     [InlineData("guard", "c5-cond-v", SiteNodes + SiteContract + "struct Y<U>\n    Self is V when U is OTree\n        associate V.A is i32\n        associate V.B is i32\n", "")]
     [InlineData("guard", "c5-v", SiteNodes + SiteContract + "struct Y<U>\n    U is OTree\n    Self is V\n    associate V.A is i32\n    associate V.B is i32\n", "")]
     [InlineData("guard", "c5-item-v", SiteNodes + SiteContract + "contract VF\n    associate A is Owned\n    func get(self: ref/Self) -> i32\nstruct Y<U>\n    U is OTree\n    Self is VF\n    associate VF.A is TreeNode<U>\n    public func get(self: ref/Self) -> i32 => 1\n", "Unsupported_Kd: " + Kids)]

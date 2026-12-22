@@ -537,7 +537,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("path", "contract E\n    associate Next is E\n    associate Up\ncontract D\n    associate P is E\n    Self.(D).P.(E).Up is Option<Self.(D).P.(E).Next.(E).Up>\n", "CyclicBinding_Kd: contract E")]
     [InlineData("library", "contract D\n    associate P is Iterator\n    associate Next is D\n    Self.(D).P.(Iterator).Item is Option<Self.(D).Next.(D).P.(Iterator).Item>\n", "CyclicBinding_Kd: contract D")]
     [InlineData("inherited", "contract Base\n    associate Next is Base\n    associate X\n    associate Y\n    Self.(Base).X is Option<Self.(Base).Next.(Base).Y>\ncontract K: Base\n    Self.(Base).Next is K\n    Self.(Base).Y is Self.(Base).X\n", "CyclicBinding_Kd: contract Base | CyclicBinding_Kd: contract K: Base")]
-    [InlineData("qualifier", "contract DQ<U>\n    associate M\n    Self.(DQ<Option<U>>).M is i32\n", "*: Self.(DQ<Option<U>>).M is i32")]
+    [InlineData("qualifier", "contract DQ<U>\n    associate M\n    Self.(DQ<Option<U>>).M is i32\n", "UnprovenConstraint_Kd: contract DQ<U> | UnprovenConstraint_Kd: Self.(DQ<Option<U>>).M is i32")]
     [InlineData("identities", "contract MixCyc\n    associate A\n    associate B\n    Self.(MixCyc).A is Option<Self.(MixCyc).B>\n    Self.(MixCyc).B is Self.(MixCyc).A\n", "InvalidConstraint_Kd: Self.(MixCyc).B is Self.(MixCyc).A")]
     public void ARecursiveContractIsFoundWhateverItsArguments(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()\n", records);

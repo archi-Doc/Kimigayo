@@ -12,8 +12,8 @@ namespace XunitTest;
 // - `contract R[n]` over a body written as if R named itself declares n + 1 Contracts. The base `R` has the associated Types and every
 //   other member that needs no level; `R_i: R`, for i from 1 to n, has each Constraint that names a chain, with the chain one level lower
 //   (level 0 is the base), and each member that projects from a projection, from the first level on that proves its qualifiers.
-// - Outside these declarations `R` is the chain's deepest level and `R[k]` its level k. A qualifier `.(R)` is always the base, which
-//   declares the associated Types.
+// - Outside these declarations `R` is the chain's deepest level and `R[k]` its level k. A qualifier `.(R)` and a specification's
+//   `R.X` are always the base, which declares the associated Types.
 internal static partial class ContractChain
 {
     internal static string Expand(string program)
@@ -84,11 +84,11 @@ internal static partial class ContractChain
     [GeneratedRegex(@"^    associate (?<name>\w+(\([^()]*\))?) is (?<bound>.*)$", RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
     private static partial Regex Associate();
 
-    // `.(C).X.(D).Y`: a projection, a step for each associated Type.
-    [GeneratedRegex(@"(?<step>\.\([^()]*\)\.\w+(\([^()]*\))?)+", RegexOptions.ExplicitCapture)]
+    // `.(C).X.(D<Self.(C).X>).Y`: a projection, a step for each associated Type.
+    [GeneratedRegex(@"(?<step>\.\(((?<open>\()|(?<-open>\))|[^()])*(?(open)(?!))\)\.\w+(\([^()]*\))?)+", RegexOptions.ExplicitCapture)]
     private static partial Regex Path();
 
-    // A Name that is neither a member nor a projection's qualifier, and the level written after it.
-    [GeneratedRegex(@"(?<![\w.])(?<!\.\()(?<name>\w+)(\[(?<level>\d+)\])?(?!\w)", RegexOptions.ExplicitCapture)]
+    // A Name that is neither a member, a projection's qualifier nor a specification's, and the level written after it.
+    [GeneratedRegex(@"(?<![\w.])(?<!\.\()(?<name>\w+)(\[(?<level>\d+)\])?(?![\w.])", RegexOptions.ExplicitCapture)]
     private static partial Regex Reference();
 }
