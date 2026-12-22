@@ -214,6 +214,7 @@ public class ArchitectureRulesTest
         "Binding.AssociatedTypes.cs:InheritedBindingSource=1 declared",
         "Binding.AssociatedTypes.cs:PrepareAssociatedBindings=1 declared",
         "Binding.AssociatedTypes.cs:SameFoundReference=1 sufficient",
+        "Binding.AssociatedTypes.cs:SpecifiedForm=1 declared", // PLAN G2863: a conformance binding's one candidate as its clause wrote it (interned) against that clause's Type; no verdict: on a miss, a part of the Type included, OwedType forms it (StatedType), the same Type.
         "Binding.AssociatedTypes.cs:TakeHeldClause=1 key", // O-639 (e) A1b: a held clause's references kept distinct (interned)
         "Binding.AssociatedTypes.cs:ResolveAssociated=2 sufficient", // O-639 (e) A1b: the waited atom as written (interned); another spelling stays Undecided
         "Binding.Attributes.cs:HasNoCCounterpart=1 kind",
@@ -373,6 +374,7 @@ public class ArchitectureRulesTest
         "Binding.Operators.cs:BindBinary=1 kind",
         "Binding.Operators.cs:CompleteBinary=2 kind",
         "Binding.Operators.cs:NonNumericOperand=2 kind",
+        "Binding.OriginClauses.cs:AddDeclaredTypeObligations=1 unchanged", // PLAN G2863: a declared Type as its declaration owes it (OwedType) against the Type as written; the same Type states its clauses once.
         "Binding.OriginDeclarations.cs:Find=1 key", // R7-M259 (PLAN G1801 (14)): OriginPosition's place key, a part (an interned Type) by reference with its argument index, no verdict.
         "Binding.OriginDeclarations.cs:JoinAt=1 key", // R7-M259: the same place key, joining a place's groups into its own position.
         "Binding.OriginDeclarations.cs:OccurrenceOf=1 declared", // R7-P7b-2 commit 2 (B's ruling (s) 3; design-b3a §3e): a signature part against the declaration's own T (OccurrenceVariance's walk, OccurrenceOf since R7-M249).
@@ -381,6 +383,7 @@ public class ArchitectureRulesTest
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
         "Binding.OriginPremises.cs:AddProjectionPremises=1 key", // PLAN G2414: two projections' erasures (TyCtxt.Erase, interned) select the pair whose Origins EqualOrigins proves equal position by position; no verdict: a pair it skips gets no edge, which proves nothing. Projections identical only by an identity premise (8.2.3, equal projections of identical subjects) have different erasures and get no edge: a named limit (a valid program refused), no leak.
         "Binding.OriginPremises.cs:EqualOrigins=1 sufficient", // PLAN G2414: one Type as written has equal Origins; any other pair asks the premise closure for each Origin.
+        "Binding.OriginPremises.cs:PublishStatedTypes=1 unchanged", // PLAN G2863: a clause's Type as its projections denote it against the Type as written; kept only where it differs.
         "Binding.SlotProperties.cs:PairOrdinal=1 key",
         "Binding.Origins.Model.cs:Same=1 key", // DECISIONS BU-19 (RelationWalk.fittingParts): the Callable comparison a kept pair was related under, TypeMemo's further input.
         "Binding.OwnedConversions.cs:JudgeDeferredErasure=1 key", // R7-O2 O2-N's N-B3a: an Owned obligation's Type against the use's published subject, which deferral is the use's last

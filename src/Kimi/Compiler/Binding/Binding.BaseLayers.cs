@@ -40,7 +40,6 @@ public sealed partial class Binding
     private bool clausesBindable;
 
     private bool bindingLaterClauses; // BindBodyFunctionConstraints runs, outside a local that its clauses demand (BindVariable).
-    private int suppliedRank; // The last HeaderRank whose functions' own premises are expanded (BindBodyFunctionConstraints).
 
     // Whether a scope's clauses are still being bound, so that a premise bound later may still reach an admitted set, a layer or an object
     // form: before clausesBindable, or while a body's functions' bind after it (PLAN G2437), but for what a body forms (a literal's

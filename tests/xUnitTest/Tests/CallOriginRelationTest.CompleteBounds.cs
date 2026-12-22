@@ -74,6 +74,40 @@ public partial class CallOriginRelationTest
     public void ACallsRegionWithABoundThatIsNotCompleteWaits(string form, string head, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, head + body + Main, records);
 
+    // SPEC 8.8.2, 11.3, 15.3.6, 8.3.3 (PLAN G2967): a conditional computed Property's access is a call of its accessor, so its condition is the
+    // call's and is judged again once the body is bound, as a conditional function's is: a later line (`v = b`) bounds the region that the
+    // receiver's Type has through a call. Each row is valid where that line stores p again. The receivers: a value, a borrow of each kind, an
+    // object handle, a Field, a derived struct; the accesses: `get`, `set`, both of an update; the conditions: a capability's, another
+    // conditional conformance's; the contracts: an empty one, one whose requirement the Property fulfils.
+    [Theory]
+    [InlineData("get", "T is Owned", "    let s = Sp.init(t)\n    let r = s.#")]
+    [InlineData("set", "T is Owned", "    var s: Sp<ref/i32 during t> = Sp.init(t)\n    s.# = 1")]
+    [InlineData("update", "T is Owned", "    var s: Sp<ref/i32 during t> = Sp.init(t)\n    s.# += 1")]
+    [InlineData("ref", "T is Owned", "    let s = Sp.init(t)\n    let q = s@ref\n    let r = q.#")]
+    [InlineData("uniq", "T is Owned", "    var s: Sp<ref/i32 during t> = Sp.init(t)\n    let q = s@uniq\n    q.# = 1")]
+    [InlineData("object", "T is Owned", "    let q = Sp.init(t)@obj\n    let r = q.#")]
+    [InlineData("shared", "T is Owned", "    let q = Sp.init(t)@arc\n    let r = q.#")]
+    [InlineData("field", "T is Owned", "    let h = Hd.init(Sp.init(t))\n    let r = h.s.#")]
+    [InlineData("inherited", "T is Owned", "    let d = Dp.init(t)\n    let r = d.#")]
+    [InlineData("two-accesses", "T is Owned", "    let s = Sp.init(t)\n    let r = s.# + s.other")]
+    [InlineData("second-condition", "T is Copy, T is Owned", "    let s = Sp.init(t)\n    let r = s.#")]
+    [InlineData("conformance-condition", "T is Marked", "    let s = Sp.init(Cp.init(t))\n    let r = s.#")]
+    public void AConditionalPropertysConditionIsJudgedAgainOnceItsBodyIsBound(string form, string condition, string access)
+    {
+        var line = access[(access.LastIndexOf('\n') + 1)..].Trim();
+        foreach (var contract in new[] { "Marked", "HasCount" })
+        {
+            var head = TwoFrom + "contract Marked\ncontract HasCount\n    property count: i32 has get\nopen struct Sp<T>\n    Self is " + contract + " when " + condition + "\n" +
+                "        public computed count: i32\n            get() -> i32 => 3\n            set(value: i32) -> () => ()\n        public computed other: i32\n            get() -> i32 => 4\n" +
+                "    public let v: T\n    public init(v: T) => self.v = v@move\nstruct Dp<T> : Sp<T>\n    public init(v: T) : base(v@move) => ()\n" +
+                "struct Hd<T>\n    public let s: Sp<T>\n    public init(s: Sp<T>) => self.s = s@move\nstruct Cp<T>\n    Self is Marked when T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+                "func use(p: ref/i32 during static, b: ref/i32 during b1) -> i32\n    var v = p\n    let t = two(p, .Some(v))\n";
+            var body = access.Replace("#", "count") + "\n    v = $\n    return 0\n" + Main;
+            CompilationTestHelper.AssertRecordsAtLines(form, head + body.Replace('$', 'b'), ("UnprovenConstraint_Kd: " + line).Replace("#", "count"));
+            CompilationTestHelper.AssertRecordsAtLines(form + "-v", head + body.Replace('$', 'p'), string.Empty);
+        }
+    }
+
     // SPEC 15.3.6, 15.6.5, 5.2.2 (PLAN G2369; O-848 (V)): a call's region whose every end is a shared raw Borrow that its own declaration
     // forms has no candidate at its call's end, so a join's other part, `static`, is the join's value and `need(s)` holds: directly, through
     // pk's region (two calls), as a join of two calls, through a join inside the argument (the review's twin); beside sv's `static` in one

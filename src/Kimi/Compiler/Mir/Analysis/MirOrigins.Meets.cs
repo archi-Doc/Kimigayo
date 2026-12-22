@@ -16,17 +16,20 @@ namespace Kimi.Compiler.Mir;
 //   TyCtxt.ReadMeet, in the class's borrow binders.
 // - Outputs: the derived edges, appended to classEdges by meet in the order the meets first keep a bound, then by in-edge and bound; and
 //   meetWords, the words the choices and derived edges add to the class's arena (D20).
-// - Invariants: an operand's bounds are the operand when it is Fixed, else each Fixed node its walk over the class's edges meets (never
-//   past a Fixed node, never along an operand's edge into its own meet: `o outlives (o and ...)` bounds nothing) and each bound of another
-//   meet the walk enters; each choice's canonical meet is kept once per meet (a per-close stamp; a weaker choice stays, a redundant
-//   consequence of the rows, G's ruling (b)); meets close in a worklist, and a meet closes again when a meet one of its walks entered gains
-//   a bound; before a close enumerates, its product times m's in-edges that take derived edges is added to meetWords, so over
-//   MirDataflow.Within the law stops, no choice skipped, and the body gets OwnershipStorageLimit_Kd; storage is pooled and the view interns
-//   each canonical meet once, so a warm run allocates nothing.
-// - Cost: a close is its operands' walks (stamped, each node once per walk) plus its choices (the product of its operands' bound counts),
-//   each one MeetAtom fold over its operands and one stamp, so it is linear in its choices; a meet closes once, plus once per bound a meet
-//   it waits on gains. Work adds each walk step, each choice's fold and stamp, and each kept bound's stamp at a close; the choices and
-//   derived edges count in the arena (meetWords).
+// - Invariants: an operand's bounds are the operand when it is Fixed, else each Fixed node its walk over the class's edges meets (never past
+//   a Fixed node, never along an operand's edge into its own meet: `o outlives (o and ...)` bounds nothing) and each bound of another meet
+//   the walk enters, but a meet that names every Origin of another of them, as what outlives that other one outlives it (Strongest; SPEC
+//   15.3.6), so a chain of meets, each entered by the walks of the ones before it, has one choice per bound and not one per set of them
+//   (PLAN G2695); each choice's canonical meet is kept once per meet (a per-close stamp; a choice that only another operand's bounds or a
+//   later close make weaker stays, and its relation then holds wherever the stronger one's does); meets close in a worklist, and a meet
+//   closes again when a meet one of its walks entered gains a bound; before a close enumerates, its product times m's in-edges that take
+//   derived edges is added to meetWords, so over MirDataflow.Within the law stops, no choice skipped, and the body gets
+//   OwnershipStorageLimit_Kd; storage is pooled and the view interns each canonical meet once, so a warm run allocates nothing.
+// - Cost: a close is its operands' walks (stamped, each node once per walk), the comparison of each walk's bounds (Strongest: each Origin
+//   that a meet among them names is read once by the stamp, and the meets that name no bound of one Origin are compared in pairs) plus its
+//   choices (the product of its operands' bound counts), each one MeetAtom fold over its operands and one stamp, so it is linear in its
+//   choices; a meet closes once, plus once per bound a meet it waits on gains. Work adds each walk step, each Origin and pair compared, each
+//   choice's fold and stamp, and each kept bound's stamp at a close; the choices and derived edges count in the arena (meetWords).
 // - Prohibitions: no cap on the choices; no edge to a non-Fixed node; no record (Join and Chains judge the derived edges).
 internal sealed partial class MirOrigins
 {
@@ -177,7 +180,7 @@ internal sealed partial class MirOrigins
         for (var i = 0; i < operands; i++)
         {
             this.choiceStart[i] = found;
-            found = this.Walk(this.operandNodes[at + i], m, found);
+            found = this.Strongest(found, this.Walk(this.operandNodes[at + i], m, found), site);
             product = Math.Min(product * (found - this.choiceStart[i]), 1L << 32);
         }
 
@@ -273,6 +276,64 @@ internal sealed partial class MirOrigins
         }
 
         return found;
+    }
+
+    // SPEC 15.3.6 (`(a and b) outlives c` exactly when each does, `a outlives (a and b)`): the last walk's bounds, choices from `from` to
+    // `found`, without each meet that names every Origin of another of them, in their order; returns their end. That other bound outlives
+    // the meet, so with the same choices of the other operands what outlives its choice outlives the meet's: the relation to the meet's
+    // choice (SPEC 15.6.5) follows from the one that stays, and fails only where that one fails. The walk's stamp tells a bound that is one
+    // Origin, and the meets that name none of those are compared in pairs.
+    private int Strongest(int from, int found, SourceRef site)
+    {
+        var atoms = this.slice.Atoms;
+        var kept = from;
+        for (var i = from; i < found; i++)
+        {
+            this.choices[kept] = this.choices[i];
+            kept += NamesBound(this.choices[i]) ? 0 : 1;
+        }
+
+        (found, kept) = (kept, from);
+        for (var i = from; i < found; i++)
+        {
+            var bound = atoms[this.choices[i]].Atom;
+            var weaker = false;
+            for (var j = from; bound.Kind == OriginKind.Intersection && !weaker && j < found; j++)
+            {
+                this.work++;
+                weaker = (j < kept || j > i) && NamesEach(bound, atoms[this.choices[j]].Atom); // Between them: `bound` and slots already moved.
+            }
+
+            this.choices[kept] = this.choices[i];
+            kept += weaker ? 0 : 1;
+        }
+
+        return kept;
+
+        bool NamesBound(int bound)
+        {
+            var names = false;
+            for (var o = 0; !names && o < atoms[bound].Atom.Operands.Count; o++)
+            {
+                this.work++;
+                var origin = types.MeetOperand(this.key, bound, o, site);
+                names = origin < this.reachStamps.Length && this.reachStamps[origin] == this.reachStamp;
+            }
+
+            return names;
+        }
+
+        // Both hold their Origins in Meet's order.
+        static bool NamesEach(BoundOrigin meet, BoundOrigin other)
+        {
+            var named = 0;
+            for (var i = 0; named < TyCtxt.HeldOperands(other) && i < meet.Operands.Count; i++)
+            {
+                named += ReferenceEquals(meet.Operands[i], TyCtxt.HeldOperand(other, named)) ? 1 : 0;
+            }
+
+            return named == TyCtxt.HeldOperands(other);
+        }
     }
 
     // A bound of the walk stamped `stamp`, appended once (a Fixed node is never walked past, so its stamp marks it found).

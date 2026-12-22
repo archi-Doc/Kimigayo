@@ -280,18 +280,13 @@ public sealed partial class Binding
                 use,
                 comparison) with { Part = part };
 
-    // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses under its solution (`origins`,
-    // `inputs`), each left to the body's rows (LeavesBodyRows, asked first: DECISIONS R7-M516) or proven from the premises at `use`; the
-    // first that is neither, with its substituted ends and its syntax, or null.
+    // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses (`declaration`) under its solution
+    // (`origins`, `inputs`), each left to the body's rows (LeavesBodyRows, asked first: DECISIONS R7-M516) or proven from the premises at
+    // `use`; the first that is neither, with its substituted ends and its syntax, or null.
     private ComparisonFailure OweClauses(
-        Koto function, BoundOrigin[] origins, BoundOrigin[] inputs, Koto use, BoundType? declaringType, in CallableInstance comparison)
+        Koto function, OriginDeclaration declaration, BoundOrigin[] origins, BoundOrigin[] inputs, Koto use, BoundType? declaringType, in CallableInstance comparison)
     {
         var limit = default(ComparisonFailure);
-        if (!this.originDeclarations.TryGetValue(function, out var declaration))
-        {
-            return limit;
-        }
-
         foreach (var relation in declaration.Relations)
         {
             var a = Substitute(relation.Longer);
@@ -385,19 +380,21 @@ public sealed partial class Binding
     // The leaf of every comparison (RelationWalk.OriginFits under a required signature, FirstUnproven, the record's operand): `longer` outlives
     // `shorter` in a comparison where the fit says so (FitOrigin), but for the comparison's own readings (F's ruling of 12-17 02:1x, (b)):
     // - SPEC 15.3.6 ("a meet on the right is never split into separate requirements"; `x outlives a` proves `x outlives (a and b)`): a meet
-    //   at the shorter end is the body's row whole (LeavesBodyRows), else proven operand by operand by the premises alone (the comparison
-    //   without its row sink), the longer end operand by operand, never proven whole by a premise that names the meet;
+    //   at the shorter end is the body's row whole (LeavesBodyRows), else proven by the premises alone (the comparison without its row
+    //   sink): by one operand, as the fit reads it, or whole, by a premise that names the meet (ProvesOriginOutlives);
     // - SPEC 15.3.7: a required per-call Origin at either end relates to another only through the comparison's row (LeavesBodyRows) or the
     //   required signatures' own well-formedness (ProvesOriginOutlives), so no fit bounds an open initializer with it (FitOrigin's
     //   BoundedInitializer).
     // - SPEC 15.6.1 (DECISIONS R7-M516, PLAN G2819): each asks LeavesBodyRows first, as FitOrigin does, and the premises decide only a
     //   conjunct that leaves no row.
+    // - the ends are read first (ComparedEnd): a region read as a meet is that meet, one end for the steps below (15.3.6).
     // - a meet at the longer end is read operand by operand, so each operand meets the two readings above.
-    // Temporary: it goes when FitOrigin reads these so at every comparison with 0 moves. Measured on 12-17: FitOrigin alone as the rows'
-    // leaf accepts rr1c1/p-er/er-inner-v (V, class 3), and as the members' leaf it moves OriginRelationDiagnosticTest's def, eq and con
-    // (a deferred pair layer's per-call Origin in a result's meet) from UnprovenOriginContract_Kd to a fit that bounds an open initializer.
+    // Temporary: it goes when FitOrigin reads these so at every comparison with 0 moves. Measured on 12-17: FitOrigin alone as the members'
+    // leaf moves OriginRelationDiagnosticTest's def, eq and con (a deferred pair layer's per-call Origin in a result's meet) from
+    // UnprovenOriginContract_Kd to a fit that bounds an open initializer.
     private bool ComparedFit(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, BorrowPattern condition, Koto? clause)
     {
+        (longer, shorter) = (this.ComparedEnd(longer, use, comparison, condition), this.ComparedEnd(shorter, use, comparison, condition));
         if (ReferenceEquals(longer, shorter) || longer.Kind == OriginKind.Static)
         {
             return true;
@@ -437,7 +434,7 @@ public sealed partial class Binding
             }
         }
 
-        return false;
+        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
     }
 
     // SPEC 15.3.7, 15.6.1 (RR-1 c2 design 1.2, 2.2 step 4): what the implementation `actual`, under its comparison's solution, owes once its
@@ -462,7 +459,9 @@ public sealed partial class Binding
             }
         }
 
-        if (Decides(this.OweClauses(function, implementation.Origins!, implementation.Inputs!, use, implementation.Declaring, comparison), comparison, ref limit) is { } clause)
+        // A conformance is no use of its implementation, so a list still being formed is no limit of it: it is Unknown (CompareCallableContracts).
+        if ((implementation.Conforming is null ? this.OwedClauses(function, use) : this.StatedClauses(function)) is { } stated &&
+            Decides(this.OweClauses(function, stated, implementation.Origins!, implementation.Inputs!, use, implementation.Declaring, comparison), comparison, ref limit) is { } clause)
         {
             return clause;
         }
@@ -475,7 +474,7 @@ public sealed partial class Binding
             var substitution = SubstitutionOf(function, implementation.Declaring, implementation.Pairs.Types, implementation.Pairs.Lengths, implementation.Origins, implementation.Inputs!);
             foreach (var fact in clauses.DirectFacts)
             {
-                if (WhereType(fact) is { } type && this.Substitute(type, substitution) is { } named &&
+                if (WhereType(fact) is { } type && this.Substitute(clauses.Stated(type), substitution) is { } named &&
                     Decides(this.FirstUnproven(ComparisonFailureKind.WhereType, new(this, named, default, named, null, null, WellFormedSubject.Input, null, use, comparison), use, comparison), comparison, ref limit) is { } unproven)
                 {
                     return unproven;

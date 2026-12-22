@@ -76,9 +76,10 @@ public sealed class BoundConstraint
         this.Mask = key.Mask;
         this.Left = key.Left;
         this.Right = key.Right;
-        this.HasAssociatedProjection = projection || key.Left?.HasAssociatedProjection == true || key.Right?.HasAssociatedProjection == true;
-        this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || key.Left?.HasUnresolved == true || key.Right?.HasUnresolved == true;
-        this.Dependence = dependence | (key.Left?.Dependence ?? ConstraintDependence.None) | (key.Right?.Dependence ?? ConstraintDependence.None);
+        var (left, right) = key.Kind == ConstraintKind.Error ? (null, null) : (key.Left, key.Right); // An Error states nothing of its guess.
+        this.HasAssociatedProjection = projection || left?.HasAssociatedProjection == true || right?.HasAssociatedProjection == true;
+        this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || left?.HasUnresolved == true || right?.HasUnresolved == true;
+        this.Dependence = dependence | (left?.Dependence ?? ConstraintDependence.None) | (right?.Dependence ?? ConstraintDependence.None);
     }
 
     public ConstraintKind Kind { get; }
@@ -91,6 +92,7 @@ public sealed class BoundConstraint
 
     public SemanticsMask Mask { get; }
 
+    /// <summary>Gets the first operand; an Error keeps the rejected guess it stands for, if any.</summary>
     public BoundConstraint? Left { get; }
 
     public BoundConstraint? Right { get; }
@@ -195,6 +197,8 @@ internal sealed class ConstraintEnvironment
     // written in several clauses. Allocated at the first Statement and kept across passes (warm Bind allocates nothing, BU-64).
     private List<(BoundConstraint Fact, Koto Owner, BoundConstraint Written)>? statements;
 
+    private Dictionary<BoundType, BoundType>? stated; // Stated's forms, allocated at the first one
+
     internal HashSet<BoundConstraint> Facts { get; } = new(ReferenceEqualityComparer.Instance);
 
     internal HashSet<BoundConstraint> DirectFacts { get; } = new(ReferenceEqualityComparer.Instance);
@@ -216,6 +220,9 @@ internal sealed class ConstraintEnvironment
 
     // R7-C2c2 c2-4b (DECISIONS R4.13): the first Declared of DerivedFacts are the declaration's own supply (Declares).
     internal int Declared { get; private set; }
+
+    // Whether a body's function's own premises are expanded in the pass (Binding.SupplyOwnPremises, the one caller of MarkSupplied).
+    internal bool Supplied { get; private set; }
 
     // R7-C3 (SPEC 8.2.3, 23.1.2; F's C2 rulings 272-273): the premises whose own judgment is Error (FailPremise), their state Failed in
     // the evidence; and what a proof that consults one rests on (PremiseFailure, Use = the declaration that holds the record).
@@ -250,6 +257,17 @@ internal sealed class ConstraintEnvironment
     // Binding.AddHeadPremises: HeadScope's chain, JointHeadScope's overlap); null in every other environment; Reset clears it. No Version
     // change: no view-keyed table reads it (HeadMatch reads it on the head scope, refilled at its first read in a pass).
     internal IsKoto? HeadError { get; private set; }
+
+    // SPEC 8.2.3, 15.6.1 (PLAN G2863): the Type that a fact names (Binding.WhereType), `written`, as the declaration's contract states it
+    // (Binding.StatedType): what the declaration's premises, its own rows and each use's proof of them read. The Type as written before the
+    // publication, whose premises are true but weaker (SPEC 15.2.3: the atom of the projection), and where nothing is resolved. Written by
+    // Binding.PublishStatedTypes alone, for the Types it changes; Reset clears it and keeps its capacity.
+    internal BoundType Stated(BoundType written) => this.StatedForm(written) ?? written;
+
+    // Stated's published form, or null where the publication formed none.
+    internal BoundType? StatedForm(BoundType written) => this.stated?.GetValueOrDefault(written);
+
+    internal void State(BoundType written, BoundType form) => (this.stated ??= new())[written] = form;
 
     // The number of changes of this environment's state.
     internal int Version { get; private set; }
@@ -314,6 +332,8 @@ internal sealed class ConstraintEnvironment
         this.Declared = this.DerivedFacts.Count;
         this.PublishDeclared();
     }
+
+    internal void MarkSupplied() => this.Supplied = true;
 
     /// <summary>Records a Statement of a direct fact (SPEC 6.4.2 step 3): `owner` writes the premise this environment holds as `fact`.
     /// Once: an equal Statement is already in the set. No Version change: no view-keyed table reads one, as with MarkDeclared.</summary>
@@ -459,9 +479,11 @@ internal sealed class ConstraintEnvironment
         this.HeadError = null;
         this.statements?.Clear();
         this.Declared = 0;
+        this.Supplied = false;
         this.FailedPremises?.Clear();
         this.UnprovenInputs?.Clear();
         this.origins?.Clear();
+        this.stated?.Clear();
         this.HasAssociatedProjection = false;
         this.HasTypeIdentity = false;
     }
@@ -470,7 +492,7 @@ internal sealed class ConstraintEnvironment
     // the declaration's closure, the one fact a closure's round table reads (ExtendedClassesOf): written, or derived by the
     // declaration's own supply of its written Contract premises; never a use's supply alone. Invariant: the declaration's expansion
     // (ExpandContractPremises) runs before any use supply (Binding.AssociatedTypes holds its supply while bindingConstraintTypes, and a
-    // body's function's until its own rank is expanded, SupplyUse; Binding.ContractCalls' is body time), so every derived fact
+    // body's function's until its own premises are expanded, SupplyUse; Binding.ContractCalls' is body time), so every derived fact
     // written after the mark is a use's (the syntax-triggered supply, staged until C3). Known exception (read, not measured): an
     // override's implementation premises are expanded again after its signature is bound (PrepareVirtualOverridePremises), so there the
     // mark also covers that signature's use supply. Temporary: C3 removes the syntax-triggered supply, after which every derived fact is

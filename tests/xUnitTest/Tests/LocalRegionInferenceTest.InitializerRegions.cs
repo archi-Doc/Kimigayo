@@ -19,6 +19,16 @@ public partial class LocalRegionInferenceTest
     // A slot that a call bounds by a borrowed Place, whose region is then the slot (mk), and the Place read out (un).
     private const string JoinedJ = "struct J {s}\n    public let n: i32\n    public init() => self.n = 1\nfunc un(o: Option<ref/i32 during q>) -> ref/i32 during q\n    return match o@move\n        .Some(let r) => r\n        .None => $abort(\"none\")\nfunc mk(slot: uniq/Option<ref/i32 during q>, x: ref/i32 during q) -> J during q => $abort(\"no\")\n";
 
+    // hq leads to v0's region v through the local w0 that takes v0: a region p that v outlives is at the published result of f.
+    private const string Lead = "struct Inv {s}\n    public var f: Option<(ref/i32 during s) -> (ref/i32 during s)>\n    public init() => self.f = .None\n" + ViewD +
+        "func k(y: ref/i32, ha: ref/i32, hq: ref/i32) -> i32\n    origin y outlives hq\n    origin hq outlives ha\n    let f = func [] ()\n        let v0: Inv{v} = Inv.init()\n        var pp: Option<D{p}> = .None\n" +
+        "        let e1: Option<ref/(ref/i32 during v.s) during p.s> = .None\n";
+
+    // w0 takes v0's exclusive Borrow in an array hole; Store writes y through w0 into v0, which g returns at hb: valid only where y outlives hb.
+    private const string Held = ViewD + "func k(y: ref/i32, hb: ref/i32) -> ref/i32 during hb\n";
+    private const string HeldD = "    var v0: D{v} = D.init(hb)\n";
+    private const string Store = "    match w0[0]@uniq\n        .Some(let u) => u@follow@follow = D.init(y)\n        .None => ()\n    let g = func [v0@move] () -> ref/i32 during hb => v0.v\n    return g()\n";
+
     // SPEC 15.3.6, 15.4.4 (PLAN G2813, init-regions): every Origin that a local's initializer infers is a region of the local, whose bounds its
     // declaration's one close solves with the annotation's: the attached relations among them, an Origin without a bound none of them, and
     // no region a bound of itself. Its row holds each position that the declaration places it at, in the local's Type and in every Type
@@ -140,6 +150,30 @@ public partial class LocalRegionInferenceTest
         // a slot whose positions vary by case and that has a value in some cases alone is read at the value of each case (PLAN G2760).
         { "r13-pcu-v", CallC + "func f<s/T>(hr: C, z: ref/i32) -> i32\n    s is owner or ref\n    origin z outlives hr.s\n    let b = (Option<C{x}>.Some(hr@move), Option<s/i32 during x.s>.None)\n        origin z outlives x.s\n    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during (hr.s and z) => w\n    return 0\n", string.Empty },
         { "r13-pcu-i", CallC + "func f<s/T>(hr: C, z: ref/i32) -> i32\n    s is owner or ref\n    origin z outlives hr.s\n    let b = (Option<C{x}>.Some(hr@move), Option<s/i32 during x.s>.None)\n        origin z outlives x.s\n    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during z => w\n    return 0\n", "UnprovenOriginRelation_Kd: let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during z => w" },
+        // the fit of a value to an annotation is formed over the Origins that the annotation omits, and bounds both of its ends: v and w are one
+        // variable, so hq leads to v and to p as it does where v's relation names v itself (15.3.6, 15.8.2; `init-regions/stack-f/fix2.md`).
+        { "lead-some-v", Lead + "        let e0: Option<ref/(ref/i32 during ha) during p.s> = .None\n        var w0: Option<Inv{w}> = .Some(v0@move)\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] () -> i32 => 7\n    let g = f@move()\n    return g()\n", string.Empty },
+        { "lead-nest-v", Lead + "        let e0: Option<ref/(ref/i32 during ha) during p.s> = .None\n        var w0: Option<Option<Inv{w}>> = .Some(.Some(v0@move))\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] () -> i32 => 7\n    let g = f@move()\n    return g()\n", string.Empty },
+        { "lead-if-v", Lead + "        let e0: Option<ref/(ref/i32 during ha) during p.s> = .None\n        var w0: Option<Inv{w}> = if true => .Some(v0@move) else => .None\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] () -> i32 => 7\n    let g = f@move()\n    return g()\n", string.Empty },
+        { "lead-arg-v", Lead + "        var w0: Option<Inv{w}> = .Some(v0@move)\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] (a: ref/i32 during p.s) -> i32 => a@follow\n    let g = f@move()\n    return g(y)\n", string.Empty },
+        { "lead-var-v", Lead.Replace("let v0", "var v0", StringComparison.Ordinal) + "        var w0: Option<Inv{w}> = .Some(v0@move)\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] (a: ref/i32 during p.s) -> i32 => a@follow\n    let g = f@move()\n    return g(y)\n", string.Empty },
+        { "lead-var-i", Lead.Replace("let v0", "var v0", StringComparison.Ordinal) + "        var w0: Option<Inv{w}> = .Some(v0@move)\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] (a: ref/i32 during p.s) -> i32 => a@follow\n    let g = f@move()\n    return g(ha)\n", "UnprovenOriginRelation_Kd: return g(ha)" },
+        { "lead-arg-i", Lead + "        var w0: Option<Inv{w}> = .Some(v0@move)\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] (a: ref/i32 during p.s) -> i32 => a@follow\n    let g = f@move()\n    return g(ha)\n", "UnprovenOriginRelation_Kd: return g(ha)" },
+
+        // the rows of an array hole's elements, bound before the annotation is, are rows of the declaration as well (4.3.1, 15.4.4; `init-regions/stack-f/fix3.md`): y, stored
+        // through w0, reaches v0, whose region is returned at hb; and hq leads through ww to v.
+        { "hole-one-i", Held + HeldD + "    var w0: [1 of _] = [Option<uniq/D>.Some(v0@uniq)]\n" + Store, "UnprovenOriginRelation_Kd: let g = func [v0@move] () -> ref/i32 during hb => v0.v" },
+        { "hole-label-i", Held + HeldD + "    var w0: [_ of [_ of _]] = [[Option<uniq/D{w}>.Some(v0@uniq)]]\n" + Store.Replace("w0[0]", "w0[0][0]", StringComparison.Ordinal), "UnprovenOriginRelation_Kd: let g = func [v0@move] () -> ref/i32 during hb => v0.v" },
+        { "hole-label-v", Held + "    origin y outlives hb\n" + HeldD + "    var w0: [_ of _] = [Option<uniq/D{w}>.Some(v0@uniq)]\n" + Store, string.Empty },
+        { "hole-lead-v", "func pick<T>(a: T, b: T) -> T => a@move\n" + Lead.Replace("Inv{v} = Inv.init()", "Option<Inv{v}> = .None", StringComparison.Ordinal) + "        var ww: [_ of _] = [pick(v0@move, Option<Inv{w}>.None)]\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] (a: ref/i32 during p.s) -> i32 => a@follow\n    let g = f@move()\n    return g(y)\n", string.Empty },
+        { "hole-lead-var-v", Lead.Replace("Inv{v} = Inv.init()", "Option<Inv{v}> = .None", StringComparison.Ordinal).Replace("let v0", "var v0", StringComparison.Ordinal) + "        var ww: [_ of _] = [Option<Option<Inv{w}>>.Some(v0@move)]\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] (a: ref/i32 during p.s) -> i32 => a@follow\n    let g = f@move()\n    return g(y)\n", string.Empty },
+
+        // the elements' common Type names a meet of their Origins, each a region of w in w's Type too (15.3.6): y, stored through w[0], reaches v0 (a leak
+        // of safe code before: freed memory was read); and an inner local's declaration in an element.
+        { "hole-two-i", "func sm<T>(t: T) -> T => t@move\nfunc k(y: ref/i32, hb: ref/i32) -> ref/i32 during hb\n    var v0 = hb\n    var v1 = hb\n    let w: [_ of _] = [sm<uniq/(ref/i32)>(v0@uniq), sm<uniq/(ref/i32)>(v1@uniq)]\n    w[0]@follow = y\n    return v0\n", "UnprovenOriginRelation_Kd: return v0" },
+        { "hole-two-v", "func sm<T>(t: T) -> T => t@move\nfunc k(y: ref/i32, hb: ref/i32) -> ref/i32 during hb\n    origin y outlives hb\n    var v0 = hb\n    var v1 = hb\n    let w: [_ of _] = [sm<uniq/(ref/i32)>(v0@uniq), sm<uniq/(ref/i32)>(v1@uniq)]\n    w[0]@follow = y\n    return v0\n", string.Empty },
+        { "hole-do-i", Held + HeldD + "    var w0: [_ of _] = label b: do\n        var t: Option<uniq/D{m}> = Option<uniq/D>.Some(v0@uniq)\n        exit to b [t@move]\n" + Store, "UnprovenOriginRelation_Kd: let g = func [v0@move] () -> ref/i32 during hb => v0.v" },
+        { "hole-do-v", Held + "    origin y outlives hb\n" + HeldD + "    var w0: [_ of _] = label b: do\n        var t: Option<uniq/D{m}> = Option<uniq/D>.Some(v0@uniq)\n        exit to b [t@move]\n" + Store, string.Empty },
     };
 
     [Theory]

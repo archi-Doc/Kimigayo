@@ -26,6 +26,7 @@ public sealed partial class Binding
     // PremisesProveStatic's published fact per signature (SourceRef.Written) and BindDeclarations run: the signature's entry with
     // `static` marks it formed, each other entry is a declaration Origin its premises prove `static`.
     private readonly HashSet<(SourceRef Signature, BoundOrigin Origin)> staticPremises = new();
+    private readonly List<(BoundType Written, BoundType Form)> statedForms = new(); // PublishStatedTypes' scratch.
 
     // AddRegionPairs' per-case values of a region being interned (R-7), one range per interning, read by index and removed, as internings nest; reused.
     private readonly List<BoundOrigin> regionPairValues = new();
@@ -615,6 +616,58 @@ public sealed partial class Binding
     // Whether CollectOriginResolvers may read a declaration at `node`.
     private bool ResolvesAt(Koto node) => this.originDeclarations.ContainsKey(node) || this.initializerOrigins.ContainsKey(node);
 
+    // SPEC 8.2.3, 15.6.1, 15.3.7 (PLAN G2863): the Types that the facts of `scope` name (WhereType), each as the declaration's contract states it
+    // (StatedType), published once for what the declaration's premises and each use's proof read (ConstraintEnvironment.Stated): a clause keeps its
+    // projections as written while the premises are bound, but the Type it names is the Type each resolves to, as in a signature, whose header
+    // binds after them. Run where the scope's premises and the associated Types they read are complete: for the declarations before their formations
+    // (BindDeclarations), for a body's functions with their rank (BindBodyFunctionConstraints) and, by the premises supplied so far, for a use
+    // before it (SupplyOwnPremises), for an override with the premises it inherits (PrepareVirtualOverridePremises). A request before it reads
+    // the Type as written, whose premise is true but weaker (SPEC 15.2.3), and so does one that a resolution here makes: no form is a premise
+    // of its own resolution or of another clause's, whatever their order (as rule W for a formation, AwaitsPublication), and a changed scope
+    // moves the Origin state, so no environment built before is read after.
+    private void PublishStatedTypes()
+    {
+        for (var i = 0; i < this.nodes.Count; i++)
+        {
+            if (this.nodes[i] is FunctionKoto or DeclarationContainerKoto or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto })
+            {
+                this.PublishStatedTypes(this.scopes[this.nodes[i]]);
+            }
+        }
+    }
+
+    private void PublishStatedTypes(BindingScope scope)
+    {
+        if (scope.Constraints is not { HasAssociatedProjection: true } environment)
+        {
+            return;
+        }
+
+        var site = this.OpenQuerySite(scope.Owner);
+        try
+        {
+            foreach (var fact in environment.Facts)
+            {
+                if (WhereType(fact) is { } written && NamesStatedType(written) && this.StatedType(written, scope) is var form && !ReferenceEquals(form, written))
+                {
+                    this.statedForms.Add((written, form));
+                }
+            }
+
+            foreach (var (written, form) in this.statedForms)
+            {
+                environment.State(written, form);
+            }
+
+            this.originStateVersion += this.statedForms.Count == 0 ? 0 : 1;
+        }
+        finally
+        {
+            this.statedForms.Clear();
+            this.CloseQuerySite(site);
+        }
+    }
+
     // An Origin resolved at the environment's use: I5 resolves `==` substitutions before proof (CollectOriginResolvers' declarations). It
     // is a premise endpoint's first step (PremiseNode) and the whole reading of a row's stored end, which the row's producer read
     // (AddBodyRelations).
@@ -697,7 +750,7 @@ public sealed partial class Binding
             this.AddContractFacts(environment, constraints, from, types, OriginPremiseRule.Declaration);
             for (var i = 0; types is null && i < constraints.IdentityFacts.Count; i++)
             {
-                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.IdentityFacts[i].RequiredType!);
+                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.Stated(constraints.IdentityFacts[i].RequiredType!));
                 this.IdentityPremises(environment, subject, required, from, null);
                 this.IdentityPremises(environment, required, subject, from, null);
             }
@@ -745,7 +798,7 @@ public sealed partial class Binding
                 AddPremiseEdge(environment.Closure, owned, environment.Closure.Node(BoundOrigin.Static, out _), rule, CaseSet(BorrowPattern.None, BorrowPattern.None));
             }
 
-            if (bounds && this.Instantiated(contract.Type!, types) is { } reference)
+            if (bounds && this.Instantiated(constraints.Stated(contract.Type!), types) is { } reference)
             {
                 this.AddStoredPremises(environment, reference, owned, OriginPremiseRule.Associated);
             }
@@ -767,7 +820,7 @@ public sealed partial class Binding
 
         foreach (var fact in clauses.DirectFacts)
         {
-            if (WhereType(fact) is { } named && this.Instantiated(named, types) is { } type)
+            if (WhereType(fact) is { } named && this.Instantiated(clauses.Stated(named), types) is { } type)
             {
                 this.AddTypePremises(environment, type, rule);
             }
@@ -791,7 +844,7 @@ public sealed partial class Binding
         }
 
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var meet = this.StoredMeetAt(image, from, ref slots);
+        var meet = this.StoredMeet(image, from, ref slots);
         for (var i = 0; i < (slots?.Count ?? 0); i++)
         {
             meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
@@ -807,7 +860,7 @@ public sealed partial class Binding
     // 8.1.2). Forward: OwnedOrigins(other) is S, what it stores in every case, plus each pair slot where its binder is a borrow; for each
     // borrow pattern B over the binders j the slots name, `atom(side) outlives` the meet of S and the slots present in B, under CaseSet(B, j
     // less B): exact in each case, so a request in every case is proven case by case (OriginPremiseClosure.Entails, A5's classes). The slots'
-    // binders mix in the constraint scope of `from` (StoredMeetAt), so a layer, a Field and a function's own node need no rule of their own.
+    // binders mix in the constraint scope of `from` (StoredMeet), so a layer, a Field and a function's own node need no rule of their own.
     // Where j has more patterns than PairBinder.CaseBound, one every-case edge meets every slot in, which only shortens the right end. Back:
     // each Origin `other` stores outlives `atom(side)`, a pair slot only in its binder's borrow cases. The edges are of rule Identity, which
     // identity's own Origin judgment (a class's compared attributes, a path head's `origin` relation; OriginOutlivesAt) excludes, "never
@@ -892,7 +945,7 @@ public sealed partial class Binding
     private void AddMeetPremises(OriginPremiseEnvironment environment, int longer, BoundType within, IReadOnlyList<BoundOrigin> arguments, OriginPremiseRule rule, Koto from)
     {
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var stored = this.StoredMeetAt(within, from, ref slots);
+        var stored = this.StoredMeet(within, from, ref slots);
         for (var i = 0; i < arguments.Count; i++)
         {
             stored = stored is null ? arguments[i] : this.Meet(stored, arguments[i]);

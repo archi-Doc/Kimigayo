@@ -383,9 +383,12 @@ public sealed partial class Binding
     // use, in its walk and in its conditions alike. A comparison is a later use that constrains a `let` local's slot, so a region of the
     // use's own body that may lie inside its value, one published as an inclusion, stays the region, an inference variable, never its
     // value: RegionValueAtUse's one exception. A region equal to its value is read as it (EqualValue). Outside a comparison it is
-    // OriginAtUse.
+    // OriginAtUse, and so in the fit of a Closure's own result (FitResultSources names its body in completedBody; the close of a body's regions,
+    // which names it too, reads no comparison): that fit constrains no region of the body and no use of the body follows it, so the region is
+    // the Origin that its declaration fixed, as at every other position of the result (SPEC 15.8.2, 15.6.5). PLAN G1100 keeps the exception
+    // everywhere else.
     private BoundOrigin OriginAtUse(BoundOrigin origin, Koto use, in CallableInstance comparison, BorrowPattern least)
-        => InComparison(comparison) ? this.ResolveReceiver(this.EqualValue(this.DeclaredAtUse(origin, use), use, least)) : this.OriginAtUse(origin, use, least);
+        => InComparison(comparison) && !(this.formingBody.IsBody && this.formingBody == this.completedBody) ? this.ResolveReceiver(this.EqualValue(this.DeclaredAtUse(origin, use), use, least)) : this.OriginAtUse(origin, use, least);
 
     // An end of a body row at its use, as the row's producer read it (the owner's O-385 (a): one reading per stored Origin): a Callable
     // comparison's row (Compared) as the comparison does, the slot unless it equals its value (EqualValue), every other row as its value
@@ -798,7 +801,9 @@ public sealed partial class Binding
 
         // A conjunct the body judges: its ends chain (RegionChain; the longer end alone where the shorter end reads as its value), a
         // longer end the view classes (the shorter end's class is the guard's, above), and the requirement's own premises do not prove it.
-        bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody);
+        // SPEC 15.6.5: a raw Borrow's Origin is an inferred region of the body that formed it, so it chains as a local region does (PLAN G2005).
+        bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody) || Anchored(end) || (!valued && Anchored(shorter));
+        bool Anchored(BoundOrigin end) => this.formingBody.IsBody && HasAnchor(end) && !FixedIn(end, this.formingBody);
         bool Row(BoundOrigin operand) => Chained(operand) && this.ClassedIn(operand, this.formingBody) && !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, requirement, condition);
     }
 
@@ -945,7 +950,8 @@ public sealed partial class Binding
     // every case (OwnedMeet; SPEC 15.3.6: a meet on the right is never split). SPEC 15.6.1, 15.6.4 step 3, 15.3.6 (o757 ruling 39.3): an
     // empty owned image (OwnedOrigins of the argument is empty, as for `u8`) forms no row, never `static outlives o`, so no reader (a
     // call's solve, its rows, FixCallRegions through them) takes it as a limit or a candidate; a non-empty image's row is the instantiated
-    // well-formedness of 15.6.4 step 3: an upper bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed value.
+    // well-formedness of 15.6.4 step 3: an upper bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed value. A written
+    // `static` makes the image non-empty (as for `ref/i32 during static`): its row holds by itself, and gives the region its candidate.
     private bool NextClause(BoundType type, ref (Koto? Declaration, int Next, int Slot) cursor, Koto use, out OriginRelation clause)
     {
         for (; cursor.Declaration is { } declaration; cursor = (Enclosing(declaration), 0, 0))

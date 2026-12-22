@@ -902,7 +902,10 @@ public sealed partial class Binding
     // SPEC 15.3.6: whether `region`, read by its upper bounds in the case, has a candidate by them, so that it reads its bounds (CaseAtoms) and nothing
     // stands in its place as an operand (OwnEnds); or has no position there (AtNoPosition), so that it is no operand.
     private bool HasUpperCandidate(BoundOrigin region, BorrowPattern borrows)
-        => this.AtNoPosition(region, borrows) || (this.HasCandidateBy(region, false, borrows) && this.CandidateLasts(region));
+        => this.AtNoPosition(region, borrows) || this.UpperBoundsGive(region, borrows);
+
+    // SPEC 15.3.6: whether the upper bounds of `region` give it a candidate in the case, whatever its positions there.
+    private bool UpperBoundsGive(BoundOrigin region, BorrowPattern borrows) => this.HasCandidateBy(region, false, borrows) && this.CandidateLasts(region);
 
     // SPEC 8.1.2, 15.3.6 ("a pair layer's outer Origin is a position only in the cases where its binder is a borrow"): whether `region` has positions,
     // but none in the case whose borrows are `borrows` (RegionRow.ExistsIn).

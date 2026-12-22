@@ -1101,6 +1101,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
                 return;
             }
 
+            Parser.RecoverUngroupedNegation(ref reader, constraint);
             if (!acceptsTypeConstraints)
             {
                 reader.Diagnostic.Add(subject, DiagnosticCode.DuplicateTypeConstraintDefinition_Kd);

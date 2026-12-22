@@ -292,7 +292,6 @@ public sealed partial class Binding
         this.PrepareContracts();
         this.BindConstraints();
         this.clausesBindable = true;
-        this.FormDeferredLayers();
         this.PublishInheritedOptOuts();
         this.VerifyEarlyObjectForms();
         this.RegisterInheritedConformances();
@@ -316,6 +315,8 @@ public sealed partial class Binding
         // binding can enter a body binds after it: an inferred stored Property's header (its initializer, SPEC 11.6), a body's functions'
         // Constraints and headers, and a stored Property's left bodies and accessors (with the bodies, BindStoredParts). The order is the
         // rule; a read before the publication by no ordered step is G2427's to note (PLAN G2427).
+        this.PublishStatedTypes();
+        this.FormDeferredLayers();
         this.PublishFormations();
         this.BindLaterHeaders(InferredRank);
         this.PrepareStorage();
@@ -324,7 +325,7 @@ public sealed partial class Binding
         // SPEC 8.3.3, 23.1.2 (PLAN G2588, G2628): the steps over the Container declarations' ranks, the gates a body reads among them (the
         // capabilities, the proofs from ValidateConformances, the groups' shape contracts), all before any body a document-local
         // declaration demands. The one body bound before them is an inferred stored Property's initializer (EarlyInferredBody).
-        this.StateDomains(DeclarationRank, InferredRank); // SPEC 8.5.4 (PLAN G2498): before any comparison, inheritance or body reads a signature's relations.
+        this.StateContainerClauses(); // SPEC 8.5.4 (PLAN G2498): before any comparison or inheritance reads a signature's relations.
         this.ValidateInlineLayouts();
         this.ValidateSignatures(DeclarationRank, InferredRank);
         this.PrepareVirtualOverrides();
@@ -360,7 +361,6 @@ public sealed partial class Binding
         this.BindBodyFunctionConstraints(BodyRank);
         this.BindLaterHeaders(BodyRank);
         this.laterHeaders.Clear();
-        this.StateDomains(RootRank, BodyRank);
         this.ValidateLibraryImports(); // Reads the C-layout fact and the prepared storage (SPEC 22.6).
         this.ValidateSignatures(RootRank, BodyRank);
         this.ValidateContractDeclarations(RootRank, BodyRank);
@@ -394,7 +394,7 @@ public sealed partial class Binding
         }
     }
 
-    // One later rank's headers, in declaration order.
+    // One later rank's headers and stated clauses, in declaration order.
     private void BindLaterHeaders(int rank)
     {
         for (var i = 0; i < this.laterHeaders.Count; i++)
@@ -402,6 +402,7 @@ public sealed partial class Binding
             if (HeaderRank(this.laterHeaders[i]) == rank)
             {
                 this.BindHeader(this.laterHeaders[i]);
+                _ = this.StateClauses(this.laterHeaders[i].Declaration);
             }
         }
     }

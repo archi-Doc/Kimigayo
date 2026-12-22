@@ -53,6 +53,7 @@ public sealed partial class Binding
 
         HirTables.WriteAccessor(function, accessor);
         HirTables.Symbol(function)!.Type = accessor.Result;
+        HirTables.Symbol(function)!.ConditionalDeclaration = accessor.Property.Symbol.ConditionalDeclaration; // SPEC 8.8.2: its Property's condition, which its calls' verdicts ask (ProveMemberConditions).
         HirTables.Symbol(function)!.ReceiverIndex = accessor.Receiver is null ? -1 : 0;
         function.IsRequirement = accessor.Property.Declaration.IsContractRequirement;
         HirTables.WriteState(function, BindingState.Resolved);

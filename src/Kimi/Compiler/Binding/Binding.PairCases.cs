@@ -25,20 +25,22 @@ public sealed partial class Binding
     // InBody, so each caller rents its own list and returns it in reverse renting order (ScratchBuffers' contract). The lists
     // are retained, so a warm query allocates nothing.
     private readonly List<List<PairBinder>> binderLists = new();
-    private readonly HashSet<(BoundType Part, BindingScope Scope)> limitTypes = []; // LimitSplits' (below semanticsBound).
+
+    // LimitSplits' working state (ResetSplits empties it), retained, so a warm pass allocates nothing: the uses it judges; the Types walked and the
+    // arguments recorded in a premise scope; ReadsSlotSplit's answers, and what its query in progress asked so far (none: no query is
+    // in progress).
+    private readonly List<SplitUse> splitUses = [];
+    private readonly HashSet<(BoundType Part, BindingScope Scope)> limitTypes = [];
     private readonly HashSet<(BoundType Argument, BindingScope Scope)> limitArguments = [];
     private readonly Dictionary<(BindingSymbol Declaration, BindingSymbol Slot), bool> slotSplitReads = [];
     private readonly HashSet<(BindingSymbol Declaration, BindingSymbol Slot)> slotSplitAsked = [];
+
     private int binderDepth;
 
     // PairSlotCases' moment before clausesBindable: set when BindConstraints has bound every Semantics premise (BindSemanticsPremises),
     // cleared by ResetPass, read by PairSlotCases alone, and removed with its Unsettled answer (PairSlotCases' contract).
     private bool semanticsBound;
 
-    // LimitSplits' working state (with the fields after semanticsBound), emptied at its end, so a warm pass allocates nothing: the Types
-    // walked and the arguments recorded in a premise scope; the last premise scope met with whether a selector in scope there has a case
-    // of its own for owner; ReadsSlotSplit's answers, and what its query in progress asked so far (none: no query is in progress).
-    private (BindingScope? Scope, bool Mixes) splitScope;
     private SlotSplitHeader? slotSplitHeader; // ReadsSlotSplit's walk, made once.
 
     /// <summary>The admitted cases of its binder a pair layer's outer-Origin slot exists in (<see cref="PairSlotCases"/>); Unsettled while
@@ -250,7 +252,9 @@ public sealed partial class Binding
     /// parameter's Type argument there, the Origins the argument stores (<see cref="StoredMeet"/>), each pair slot that only its binder's
     /// borrow cases hold stated apart with those cases, at any depth, the rest met; an identity occurrence (the Type's own
     /// <c>SelfType</c>) and every other Origin keep the end; a meet is rebuilt operand by operand. An empty owned image is no Origin, never
-    /// <c>static</c> (SPEC 15.6.1, 15.3.6; o757 ruling 39.3): an operand with none is left out of the meet, and an end with none is null.</summary>
+    /// <c>static</c> (SPEC 15.6.1, 15.3.6; o757 ruling 39.3): an operand with none is left out of the meet, and an end with none is null. A
+    /// written <c>static</c> is an Origin the argument stores, in a held Function Type too, so an image of only <c>static</c> is
+    /// <c>static</c> (SPEC 15.2.3; DECISIONS R7-M561).</summary>
     /// <param name="origin">The end, already substituted through the occurrence's Origin and pair arguments.</param>
     /// <param name="type">The occurrence.</param>
     /// <param name="use">The use, whose binders give a pair slot's case.</param>
@@ -279,7 +283,7 @@ public sealed partial class Binding
             return origin; // A projection the completion leaves with no Type rests on that failure's record.
         }
 
-        return this.StoredMeetAt(image, use, ref slots);
+        return this.StoredMeet(image, use, ref slots);
     }
 
     /// <summary>Gets the outer-Origin slot of a pair occurrence (SPEC 8.1.2): its annotation, the own slot of an application
@@ -674,52 +678,29 @@ public sealed partial class Binding
         return condition;
     }
 
-    // The Origins a Type stores at a use (OwnedOrigins, SPEC 15.2.3, 8.1.2), by StoredMeet's one walk under its own query: the meet of
-    // those every Semantics case holds (null where none), each pair slot that only its binder's borrow cases hold going to `slots` with
-    // those cases. Its readers: OwnedImage, and an identity premise's forward edges per case (AddConstraintPremises).
-    private BoundOrigin? StoredMeetAt(BoundType type, Koto use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
+    // The Origins a Type stores at a use (OwnedOrigins, SPEC 15.2.3, 8.1.2), a fold of the one stored walk (StoredOrigins): the meet of those
+    // every Semantics case holds (null where none), each pair slot that only its binder's borrow cases hold (RequiredCondition: neither every
+    // case nor a binder the use does not number) going to `slots` with those cases, made at the first (SPEC 8.1.1, 8.1.2, 15.6.1: `o` is
+    // absent in the others). A written `static` is one of them, the whole meet where nothing else is stored. Its readers: OwnedImage, and an
+    // identity premise's ends (OwnedAtomNode, AddMeetPremises).
+    private BoundOrigin? StoredMeet(BoundType type, Koto use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
     {
         var at = new UseScope(use);
-        var query = this.visitedParts.Begin(this.storageVersion);
-        try
+        var meet = (BoundOrigin?)null;
+        foreach (var stored in new StoredOrigins(this, type, ref at, default))
         {
-            return this.StoredMeet(type, ref at, ref slots, query);
-        }
-        finally
-        {
-            this.visitedParts.End(query);
-        }
-    }
-
-    // The Origins a Type stores (OwnedOrigins, SPEC 15.2.3), by the steps every stored walk reads: its stored slot, its owned atom, its
-    // Origin arguments and its parts. A pair slot that only its binder's borrow cases hold (RequiredCondition: neither every case nor a
-    // binder the use does not number) goes to `slots` with those cases, made at the first (SPEC 8.1.1, 8.1.2, 15.6.1: `o` is absent in
-    // the others); the rest are met, null when none. Its one caller is StoredMeetAt. Each distinct part is met once per `query`
-    // (DECISIONS BU-19): a revisit meets the same Origins again, and states the same slots twice.
-    private BoundOrigin? StoredMeet(BoundType type, ref UseScope use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots, uint query)
-    {
-        var meet = this.StoredSlot(type, ref use, out var slot, default);
-        if (meet is not null && RequiredCondition(slot) is { IsNone: false } cases)
-        {
-            (slots ??= new(1)).Add((meet, cases));
-            meet = null;
-        }
-
-        if (this.OwnedOrigin(type) is { } owned)
-        {
-            meet = meet is null ? owned : this.Meet(meet, owned);
-        }
-
-        for (var i = 0; i < type.OriginArguments.Count; i++)
-        {
-            meet = meet is null ? type.OriginArguments[i] : this.Meet(meet, type.OriginArguments[i]);
-        }
-
-        for (var i = 0; i < PartCount(type); i++)
-        {
-            if (Part(type, i) is var next && this.FirstVisit(next, query) && this.StoredMeet(next, ref use, ref slots, query) is { } part)
+            if (stored.Origin is not { } origin)
             {
-                meet = meet is null ? part : this.Meet(meet, part);
+                continue;
+            }
+
+            if (RequiredCondition(stored.Case) is { IsNone: false } cases)
+            {
+                (slots ??= new(1)).Add((origin, cases));
+            }
+            else
+            {
+                meet = meet is null ? origin : this.Meet(meet, origin);
             }
         }
 
@@ -963,53 +944,63 @@ public sealed partial class Binding
             return;
         }
 
+        // One walk finds the nodes in whose premise scope a selector has such a case; the ranks then order those few alone.
+        (BindingScope? Scope, bool Mixes) last = default;
+        for (var i = 0; i < this.nodes.Count; i++)
+        {
+            var node = this.nodes[i];
+            if (HirTables.State(node) != BindingState.Resolved ||
+                (HirTables.TypeOf(node) is not { HasAbstractPart: true } && (node is not InvocationKoto invocation || this.CallOf(invocation) is null)))
+            {
+                continue;
+            }
+
+            var scope = this.ConstraintScope(node);
+            while (scope is { Constraints: null, Parameters: null, Parent: { } parent })
+            {
+                scope = parent; // A scope that states no premise and declares no parameter reads its parent's.
+            }
+
+            if (!ReferenceEquals(scope, last.Scope))
+            {
+                last = (scope, this.MixesOwner(scope));
+            }
+
+            if (last.Mixes)
+            {
+                this.splitUses.Add(new(node, scope));
+            }
+        }
+
         for (var rank = 0; rank < 3; rank++)
         {
-            for (var i = 0; i < this.nodes.Count; i++)
+            foreach (var use in this.splitUses)
             {
-                var node = this.nodes[i];
-                if (HirTables.State(node) == BindingState.Resolved && rank == (FormedTypeRows.Contains(node) ? 0 : node is DeclarationKoto ? 2 : 1))
+                if (rank == (FormedTypeRows.Contains(use.Node) ? 0 : use.Node is DeclarationKoto ? 2 : 1))
                 {
-                    this.LimitSplits(node);
+                    this.LimitSplits(use);
                 }
             }
         }
 
+        this.ResetSplits();
+    }
+
+    // Empties LimitSplits' working state: at its end, and at the start of a pass, as a pass that stopped at a fault did not reach that end.
+    private void ResetSplits()
+    {
+        this.splitUses.Clear();
         this.limitTypes.Clear();
         this.limitArguments.Clear();
         this.slotSplitReads.Clear();
-        this.splitScope = default;
+        this.slotSplitAsked.Clear();
     }
 
-    private void LimitSplits(Koto node)
+    private void LimitSplits(in SplitUse use)
     {
-        var type = HirTables.TypeOf(node);
-        var call = node is InvocationKoto invocation ? this.CallOf(invocation) : null;
-        if (type is not { HasAbstractPart: true } && call is null)
-        {
-            return;
-        }
-
-        var scope = this.ConstraintScope(node);
-        while (scope is { Constraints: null, Parameters: null, Parent: { } parent })
-        {
-            scope = parent; // A scope that states no premise and declares no parameter reads its parent's.
-        }
-
-        if (!ReferenceEquals(scope, this.splitScope.Scope))
-        {
-            this.splitScope = (scope, this.MixesOwner(scope));
-        }
-
-        if (!this.splitScope.Mixes)
-        {
-            return;
-        }
-
-        var site = this.OpenQuerySite(node);
-        SplitUse use = new(node, scope);
-        this.WalkSplits(type, use);
-        if (call is not null)
+        var site = this.OpenQuerySite(use.Node);
+        this.WalkSplits(HirTables.TypeOf(use.Node), use);
+        if (use.Node is InvocationKoto invocation && this.CallOf(invocation) is { } call)
         {
             this.WalkSplits(call, use);
         }

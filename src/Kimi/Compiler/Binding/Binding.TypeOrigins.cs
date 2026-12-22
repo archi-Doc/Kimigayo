@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -20,9 +21,9 @@ public sealed partial class Binding
     // The layers whose rows wait for clause binding to end (SPEC 15.6.1, 15.6.5; DECISIONS R7-M348).
     // - Contract: RetainLayerOutlives, while clauses are open (ClausesOpen), appends its layer here in place of forming the rows (no
     //   Condition is formed from an admitted set whose clauses are not all bound, PairSlotCondition), with the body it is formed in
-    //   (formingBody); FormDeferredLayers forms them, in order, each in its body, right after BindDeclarations sets clausesBindable and
-    //   after each rank of BindBodyFunctionConstraints: the same formation moved in time, never in site (its body is carried).
-    // - Invariants: a selection query's rollback truncates it beside its obligations (EndSelectionQuery); ResetPass clears it.
+    //   (formingBody); FormDeferredLayers forms them, in order, each in its body, where the clauses' Types are published (PublishStatedTypes:
+    //   before PublishFormations and after each rank of BindBodyFunctionConstraints): the same formation moved in time, never in site (its body is carried).
+    // - Invariants: a selection query appends none (querying); ResetPass clears it.
     // - Removal: at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger, R7-N2d's): a clause bound on demand forms its rows at once
     //   or at its own end.
     private readonly List<(BoundType Type, Koto Use, OriginDischarge Discharge, ExecutableBody Body)> deferredLayers = new();
@@ -340,6 +341,7 @@ public sealed partial class Binding
     {
         if (this.ClausesOpen)
         {
+            Debug.Assert(!this.querying, "A selection query defers no layer (querying; InternalInvariant; PLAN G2945).");
             this.deferredLayers.Add((type, use, discharge, this.formingBody)); // Removed at R7-D2 d3 with clausesBindable (deferredLayers).
             return;
         }
@@ -353,7 +355,8 @@ public sealed partial class Binding
         }
     }
 
-    // The rows of the layers completed while clauses were open (deferredLayers), each in the body it was completed in.
+    // The rows of the layers completed while clauses were open (deferredLayers), each in the body it was completed in and over the Type as the
+    // declaration owes it (OwedType), as the clause's premise is (PublishStatedTypes).
     private void FormDeferredLayers()
     {
         for (var i = 0; i < this.deferredLayers.Count; i++)
@@ -362,7 +365,7 @@ public sealed partial class Binding
             var saved = this.EnterBody(body);
             try
             {
-                this.RetainLayerOutlives(type, use, discharge);
+                this.RetainLayerOutlives(this.OwedType(type, use), use, discharge);
             }
             finally
             {

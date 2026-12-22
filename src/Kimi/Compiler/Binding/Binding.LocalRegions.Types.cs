@@ -541,7 +541,7 @@ public sealed partial class Binding
 
     private BoundType ResolveLocalResultPart(BoundType root, BoundType type, ExecutableBody body, uint query)
     {
-        if (!this.HasLocalRegion(type))
+        if (!type.CarriesAnyOrigin)
         {
             return type;
         }

@@ -2,6 +2,7 @@
 
 // The binding of a variable declaration: a local, a Field or a Property with its initializer and accessor bodies.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -24,6 +25,7 @@ public sealed partial class Binding
             return null;
         }
 
+        this.StateAround(variable); // SPEC 15.6.1: a body that a declaration demands early assumes the clauses of the signatures around it.
         BoundType? type;
         // What a declaration that a later clause demands demands itself, a callee's header, is no part of that clause's step (ClausesOpen).
         var (saved, later) = (this.EnterBody(body), this.bindingLaterClauses);
@@ -43,7 +45,7 @@ public sealed partial class Binding
     }
 
     // A stored Property's parts, bound with the bodies (BindContainedDeclarations, a conformance block's walk), never with its Type (PLAN
-    // G2426: no body binds before the formations are published): the literal bodies its header left and its accessors' bodies.
+    // G2426: no body binds before the formations are published): the bodies its header left and its accessors' bodies.
     private void BindStoredParts(Koto member, BindingScope scope)
     {
         if (member is PropertyKoto property && HirTables.Symbol(property)?.Property is { IsStored: true })
@@ -53,7 +55,7 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2 (DECISIONS G52-1): a Property's verdict, stored or computed, reads no binding result of its accessors (its Type is its
-    // header's or its initializer's, SPEC 11.4, 11.6), nor of the literal bodies its header left (G812 ruling 174, SPEC 10.5.4), so they
+    // header's or its initializer's, SPEC 11.4, 11.6), nor of the bodies its header left (G812 ruling 174, SPEC 10.5, 10.5.4), so they
     // are bound outside its frame, as a container's declarations are (BindContainedDeclarations).
     private void BindPropertyParts(PropertyKoto property, BindingScope scope)
     {
@@ -71,6 +73,11 @@ public sealed partial class Binding
             this.ResumeConsultation(consultation);
         }
     }
+
+    // SPEC 8.2.3: a local's Type from its annotation, one Type in the premises of the scope that declares it, whoever asks: the local's own binding
+    // or a name of it.
+    private BoundType? WrittenLocalType(Koto annotation, BindingScope scope)
+        => this.BindType(annotation, scope) is { } written ? this.ClassForm(written, scope, out _) : null;
 
     private BoundType? BindVariableCore(VariableKoto variable, BindingScope scope)
     {
@@ -94,7 +101,7 @@ public sealed partial class Binding
         // SPEC 11.6, 23.1.2 (DECISIONS BU-105; G812 rulings 173, 174): a header whose query failed (Error, its re-entry's cycle) is final in
         // the pass, even where the computation the re-entry interrupted formed its Type: the declaration rests at that record and records
         // nothing more but its case bound (CheckCaseBound: the count reads the binders, not the header; SPEC 8.15.2, 23.1.2); its Type
-        // stays the header's and it is not completed, while its parts are still bound (the initializer, the literal bodies its header left
+        // stays the header's and it is not completed, while its parts are still bound (the initializer, the bodies its header left
         // and the accessor bodies), so their independent records stay visible.
         var rests = false;
         var signaturesWait = false;
@@ -107,26 +114,23 @@ public sealed partial class Binding
         }
 
         symbol.Resolving = true;
+
+        // The rows the declaration forms from here on, before any part of it is bound: an array hole's elements' (InferArrayAnnotation) and its
+        // initializer's written set Types' (BindOriginSetTypes; SPEC 15.4.4) among them. Its initializer's close (ResolveInitializerOrigins) and
+        // its block (RecordReplacedRows) read them.
+        var begin = this.obligations.Count;
         if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is { } annotation && variable.InitializerKoto is { } arrayInitializer and not NoInitKoto)
         {
             this.InferArrayAnnotation(annotation, arrayInitializer, scope);
         }
 
-        // The rows the declaration forms from here on, its initializer's written set Types' among them (BindOriginSetTypes; SPEC 15.4.4), are
-        // the ones its initializer's close reads (ResolveInitializerOrigins).
-        var begin = this.obligations.Count;
         var originDeclaration = this.BeginOriginDeclaration(variable, scope);
-        var declared = symbol.Property is not null ? symbol.Type : variable.TypeKoto is { } type ? this.BindType(type, scope) : null;
-        if (symbol.Kind == BindingSymbolKind.Local && declared is not null)
-        {
-            declared = this.ClassForm(declared, scope, out _); // SPEC 8.2.3: one Type in the premise's scope.
-        }
-
+        var declared = symbol.Property is not null ? symbol.Type : variable.TypeKoto is { } type ? this.WrittenLocalType(type, scope) : null;
         if (originDeclaration is not null)
         {
             this.BindOriginSetTypes(originDeclaration, scope);
             this.CompleteOriginDeclaration(originDeclaration);
-            declared = (variable.TypeKoto is { } written ? HirTables.TypeOf(written) : null) ?? declared;
+            declared = (variable.TypeKoto is { } written ? this.WrittenLocalType(written, scope) : null) ?? declared; // Its regions are its clauses'.
         }
 
         if (declared is not null)
@@ -203,14 +207,14 @@ public sealed partial class Binding
                     }
                 }
 
-                this.RecordOwnRows(variable, begin); // SPEC 15.3.6, 15.4.4: its own relations over its regions.
+                this.RecordReplacedRows(begin); // SPEC 15.3.6, 15.4.4: its rows over the Origins that became its regions.
                 this.FixDeclaredRegions(variable); // SPEC 15.3.6: the declaration fixes its regions.
                 this.AddOwnAtomRows();
             }
         }
         finally
         {
-            this.formingBody = saved;
+            this.LeaveBody(saved);
         }
 
         if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is null && declared is null && inferred is not null)
@@ -220,6 +224,7 @@ public sealed partial class Binding
 
         // An unavailable written Type cannot be replaced by the initializer's Type.
         symbol.Type = variable.TypeKoto is null && !rests ? declared ?? inferred : declared;
+        Debug.Assert(symbol.Type is null || !this.NamesReplacedOrigin(symbol.Type, variable), "A local's Type names an Origin that the local's declaration replaced (InferLocalOrigins).");
         HirTables.WriteSymbol(variable.NameKoto, symbol);
         Complete(variable.NameKoto, symbol.Type);
         if (variable is PropertyKoto property)
