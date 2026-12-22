@@ -166,12 +166,16 @@ public partial class CallOriginRelationTest
     [InlineData("borrow-v", "x outlives y", "let u: Option<ref/i32 during t> = .Some(x)", true)]
     [InlineData("borrow-i", "x outlives m", "let u: Option<ref/i32 during t> = .Some(x)", false)]
     public void ALetWithAValueInOneCaseBoundsACallsRegionThereAlone(string form, string premise, string read, bool accepted)
-        => CompilationTestHelper.AssertRecordsAtLines(
-            form,
+    {
+        const string Callees =
             "func part<s2/U>(y: s2/U during q) -> Option<ref/i32 during q>\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
-            "func mk(p: Option<ref/i32 during a>, q: ref/i32 during b) -> ref/i32 during b\n    origin a outlives b\n    return q\n" +
-            $"func f<s/T>(y: ref/i32, z: s/i32 during m, x: ref/i32) -> i32\n    s is owner or ref\n    origin {premise}\n    let e = part<s/i32>(z@move)\n    let t = mk(e, y)\n    {read}\n    return 0\n{Main}",
+            "func mk(p: Option<ref/i32 during a>, q: ref/i32 during b) -> ref/i32 during b\n    origin a outlives b\n    return q\n";
+        var body = $"    s is owner or ref\n    origin {premise}\n    let e = part<s/i32>(z@move)\n    let t = mk(e, y)\n    {read}\n    return 0\n";
+        CompilationTestHelper.AssertRecordsAtLines(
+            form,
+            $"{Callees}func f<s/T>(y: ref/i32, z: s/i32 during m, x: ref/i32) -> i32\n{body}{Main}",
             accepted ? string.Empty : "UnprovenOriginRelation_Kd: " + read);
+    }
 
     // SPEC 15.3.6, 15.4.4: an Origin that the local's initializer omits takes bounds until the initializer is bound, also after the call that names it is
     // solved (late), so there it counts as reached (Binding.InitializerForms): the call's variable that it bounds is a bound of b, however the

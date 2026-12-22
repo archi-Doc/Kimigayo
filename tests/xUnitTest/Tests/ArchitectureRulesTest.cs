@@ -345,6 +345,8 @@ public class ArchitectureRulesTest
         "Binding.LibraryWitnesses.cs:WitnessReceiver=6 kind",
         "Binding.Lints.cs:FailureTargetFits=2 record",
         "Binding.Lints.cs:HasValue=2 kind",
+        "Binding.LocalOrigins.cs:InferLocalOrigins=1 key", // PLAN G2842: an assertion that the kept rows are those of the declared Type, no verdict
+        "Binding.LocalOrigins.cs:ResolveInitializerOrigins=1 key", // PLAN G2842: the same for the local's own Type
         "Binding.LocalRegions.Paths.cs:PathRegion=1 unchanged", // PLAN G922 U2: the walk's layer against the layer ProjectedSlot peeled from the same chain, an identity test, no verdict.
         "Binding.LocalRegions.Paths.cs:SubjectNode=2 unchanged", // PLAN G922 U2: the published SubjectBorrow's referent against the SubjectType it was formed over, and a Copy's or Move's Type against its operand's: identity tests, no verdict.
         "Binding.Materialization.cs:TemporaryAt=1 unchanged", // PLAN G2095: Materialization's position test, moved with its comparison.
