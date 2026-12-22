@@ -4,5 +4,4 @@
 # A family is conditions as the exclusions', joined by a space, or single:name,name, of invalid programs that the compiler accepts; after "error " of
 # programs that end in an internal error, and after "excluded " of invalid programs among SPEC's exclusions (FrameP.Invalid) that it accepts.
 G2134, G2145	source:abstractT,abstractPair,abstractPairLayer caller:abstract	O-757 C1
-G2158	single:copy-case	G2158's unit
 G2258	error use:conformanceGeneric caller:nested	G2258 and G2085's unit

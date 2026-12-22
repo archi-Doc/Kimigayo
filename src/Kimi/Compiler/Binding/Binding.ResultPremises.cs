@@ -657,7 +657,7 @@ public sealed partial class Binding
 
         foreach (var fact in clauses.DirectFacts)
         {
-            if (WhereType(fact) is { } type && this.Substitute(type, substitution) is { } instance)
+            if (WhereType(fact) is { } named && clauses.Stated(named) is var type && this.Substitute(type, substitution) is { } instance)
             {
                 this.RequireInputPremises(use, this.CallMemberPattern(type, substitution.Declaring), substitution, this.ContractType(instance, scope), null, Contribution.Signature, solved);
             }

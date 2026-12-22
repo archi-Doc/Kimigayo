@@ -27,6 +27,17 @@ public sealed partial class RetentionTest
 
     private const string OfBo = "func g(b: uniq/Bo, nb: Bo, h: ref/Hb, d: objref/De)\n";
 
+    // An open struct that shows no Array, and a derived one that lends its own.
+    private const string Hiding = "open struct Op\n    public init() => ()\n    public virtual func arr(self: objref/Self during a) -> ref/Array<i64> during a => $abort(\"arr\")\n" +
+        "    public func look(self: objref/Self during a) -> ref/Array<i64> during a => self.arr()\n" +
+        "struct Hid: Op\n    public var a: Array<i64>\n    public init(a: Array<i64>) : base() => self.a = a@move\n    override func arr(self: objref/Self during a) -> ref/Array<i64> during a => self.a@ref\n";
+
+    private const string OfOp = "func g(b: uniq/(obj/Op), nb: obj/Op)\n";
+
+    private const string ToOp = "    let r = f(b@follow@objref, same)\n";
+
+    private const string Lend = "k: (ref/Array<i64> during t) -> K) -> K => ";
+
     private const string Peek = "k: (ref/Array<i64> during t) -> K) -> K => k(Fx.peek(x))\n";
 
     private const string OfBox = "func g(b: uniq/Box, nb: Box, o: ref/Array<i64>)\n";
@@ -57,6 +68,22 @@ public sealed partial class RetentionTest
     [InlineData("group Ix\n    public func walk<T>(x: ref/T during t) -> ArrayIterator<i64> during t => $abort(\"walk\")\n    specialize func walk<Box>(x: ref/Box during t) -> ArrayIterator<i64> during t => x@follow.a.iterate()\n" +
         "func f<T, K>(x: ref/T during t, k: (ArrayIterator<i64> during t) -> K) -> K => k(Ix.walk(x))\nfunc itself(x: ArrayIterator<i64> during q) -> ArrayIterator<i64> during q => x@move\n" + OfBox + "    var r = f(b@follow@ref, itself)\n")] // iter: the T of a Loan<T>
     public void AHandedCallableTakesWhatTheCodeBehindTheBodyForms(string program) => InBothOrders(Behind + program, OverBox);
+
+    // SPEC 3.3.1, 6.4.5, 15.6.4: behind a view of an open struct stands an object whose Fields the view's Type does not show, so what the body hands on may lie in
+    // it, however the body reaches it (a virtual, a base member), wherever the view stands and whatever takes the borrow; the header decides,
+    // never the body. One reading with the contract's own result (`AVirtualResultProtectsTheFieldsItsViewHides`). PLAN G2881.
+    [Theory]
+    [InlineData("func f<K>(m: objref/Op during t, " + Lend + "k(m.arr())\n" + OfOp + ToOp)] // o-ba
+    [InlineData("func f<K>(m: objref/Op during t, " + Lend + "k(m.look())\n" + OfOp + ToOp)] // w-base
+    [InlineData("func f<K>(m: objref/Op during t, y: ref/Array<i64> during t, " + Lend + "k(y)\n" + OfOp + "    let y: Array<i64> = [1]\n    let r = f(b@follow@objref, y@ref, same)\n")] // p-*: a harmless body under the same header
+    [InlineData("func un(x: uniq/Array<i64> during q) -> uniq/Array<i64> during q => x@move\nfunc f<K>(m: objuniq/Op during t, k: (uniq/Array<i64> during t) -> K) -> K => $abort(\"f\")\n" + OfOp + "    let r = f(b@follow@objuniq, un)\n")] // o-uq
+    [InlineData("struct Hv {c}\n    public let v: objref/Op during c\n    public init(v: objref/Op during c) => self.v = v\nfunc f<K>(h: Hv during t, " + Lend + "k(h.v.arr())\n" + OfOp + "    let r = f(Hv.init(b@follow@objref), same)\n")] // h-fld
+    [InlineData("func f<K>(p: (objref/Op during t, i64), " + Lend + "k(p.0.arr())\n" + OfOp + "    let r = f((b@follow@objref, 1), same)\n")] // h-tup
+    [InlineData("func run(x: Slice<i64> during q) -> Slice<i64> during q => x\nfunc f<K>(m: objref/Op during t, k: (Slice<i64> during t) -> K) -> K => k(m.arr()@follow.slice())\n" + OfOp + "    let r = f(b@follow@objref, run)\n")] // t-run
+    [InlineData("func head(x: ref/Array<i64> during q) -> ref/i64 during q => x@follow[0]@ref\nfunc samei(x: ref/i64 during q) -> ref/i64 during q => x\n" +
+        "func f<K>(m: objref/Op during t, g: (ref/Array<i64> during t) -> ref/i64 during t, k: (ref/i64 during t) -> K) -> K => k(g(m.arr()))\n" + OfOp + "    let r = f(b@follow@objref, head, samei)\n")] // t-chain: a lender's argument
+    [InlineData("func f<W>(m: objref/Op during t, out: uniq/Option<W>, k: (ref/Array<i64> during t) -> W) -> () => out@follow = .Some(k(m.arr()))\n" + OfOp + "    var r: Option<ref/Array<i64>> = .None\n    f(b@follow@objref, r@uniq, same)\n")] // o-ws: a written storage
+    public void AHandedCallableTakesWhatAnOpenViewHides(string program) => InBothOrders(Behind + Hiding + program, OverBox);
 
     // "These rules compose through any number of such calls": a forwarder, two hands in a row, filters at a written and at a per-call Origin (what one gives
     // lasts as long as what it takes, so no filter starts a chain), a requirement whose result is a projection at its per-call Origin.
@@ -205,6 +232,8 @@ public sealed partial class RetentionTest
         "func one(n: i64) -> ref/Array<i64> during q => $abort(\"one\")\nfunc f<T, K>(x: ref/T during t, make: (T) -> ref/Array<i64> during t, k: (ref/Array<i64> during t) -> K) -> K\n    T is Copy\n" +
             "    return k(make(x@follow))\nfunc g(b: uniq/i64, nb: i64)\n    let r = f(b@follow@ref, one, same)\n",
         OverBox)] // f-copy: the body Copies x, and no part of the result holds an i64
+    [InlineData("struct Cl\n    public init() => ()\nfunc f<K>(m: objref/Cl during t, y: ref/Array<i64> during t, " + Lend + "k(y)\nfunc g(b: uniq/(obj/Cl), nb: obj/Cl, o: ref/Array<i64>)\n    let r = f(b@follow@objref, o, same)\n", OverBox)] // a Sealed Target shows its whole object
+    [InlineData(Hiding + "func f<K>(m: objref/Op, y: ref/Array<i64> during t, " + Lend + "k(y)\nfunc g(b: uniq/(obj/Op), nb: obj/Op, o: ref/Array<i64>)\n    let r = f(b@follow@objref, o, same)\n", OverBox)] // an open one at an Origin of its own
     public void WhatNoBodyCanHandOnIsNotKept(string program, string write)
         => Assert.Equal(string.Empty, Ordered(Behind + program, write, program.Contains("    var r", StringComparison.Ordinal) ? "see(r@ref)" : "see(r)", "    "));
 }

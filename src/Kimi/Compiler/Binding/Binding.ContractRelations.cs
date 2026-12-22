@@ -472,7 +472,7 @@ public sealed partial class Binding
             var substitution = SubstitutionOf(function, implementation.Declaring, implementation.Pairs.Types, implementation.Pairs.Lengths, implementation.Origins, implementation.Inputs!);
             foreach (var fact in clauses.DirectFacts)
             {
-                if (WhereType(fact) is { } type && this.Substitute(type, substitution) is { } named &&
+                if (WhereType(fact) is { } type && this.Substitute(clauses.Stated(type), substitution) is { } named &&
                     Decides(this.FirstUnproven(ComparisonFailureKind.WhereType, new(this, named, default, named, null, null, WellFormedSubject.Input, null, use, comparison), use, comparison), comparison, ref limit) is { } unproven)
                 {
                     return unproven;
