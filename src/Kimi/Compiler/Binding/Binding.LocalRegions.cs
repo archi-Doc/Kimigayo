@@ -235,10 +235,10 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.4.4 (the owner's O-799 (P), within O-758 (B)): the `let` regions whose close waits for their body's relations
     // (RegionFixing.Pending: Unanswered, PublishRegionValue), in formation order, the slots of the declaration being fixed last while its
     // close runs, each with the count of the pass's obligations at its entry (Rows: the body's later relations, re-recorded once its value
-    // is published). A body's entries are a suffix, as a nested body ends first; CompletePendingCloses closes them at their body's end. An
-    // entry left once every body is bound is a broken contract (CheckPendingCloses): each body ends in LeaveBody. One entry per region,
-    // keyed by it (pendingIndex), so a test of membership is one lookup; both change only through AddPendingMember and
-    // RemovePublishedMembers.
+    // is published). CompletePendingCloses closes a body's entries at its end, wherever they stand: a nested function's header, bound
+    // before every body, may name a slot of a body bound after others. An entry left once every body is bound is a broken contract
+    // (CheckPendingCloses): each body ends in LeaveBody. One entry per region, keyed by it (pendingIndex), so a test of membership is one
+    // lookup; both change only through AddPendingMember, RemovePublishedMembers and CompletePendingCloses, which reorders them.
     private readonly List<PendingMember> pendingCloses = new();
     private readonly Dictionary<BoundOrigin, int> pendingIndex = new(ReferenceEqualityComparer.Instance);
 
@@ -4775,21 +4775,35 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4, 15.6.5 (O-799 (P): "the choice and publication may wait until the body's relations are complete"): the closes
-    // of the body being bound that wait (pendingCloses' suffix), closed as one pass now that its relations are complete: called once, by
-    // LeaveBody, the one exit of a body, while the body is still being bound (PublishRegionValue's RS-3 R2) and before any reader takes
-    // it as bound (a Closure's ClassifyReceiver, the enclosing body's reads). Its own
+    // of the body being bound that wait, moved behind the others in their order and closed as one pass now that its relations are complete:
+    // called once, by LeaveBody, the one exit of a body, while the body is still being bound (PublishRegionValue's RS-3 R2) and before any
+    // reader takes it as bound (a Closure's ClassifyReceiver, the enclosing body's reads). Its own
     // `var` regions have answers here (completedBody, RegionBounded), so the pass admits them (ReadThrough) and none waits again.
     private void CompletePendingCloses()
     {
-        var start = this.pendingCloses.Count;
-        while (start > 0 && this.pendingCloses[start - 1].Body == this.formingBody)
+        var (start, count) = (0, this.pendingCloses.Count);
+        for (var i = 0; i < count; i++)
         {
-            start--;
+            var member = this.pendingCloses[i];
+            if (member.Body == this.formingBody)
+            {
+                this.pendingCloses.Add(member);
+            }
+            else
+            {
+                this.pendingCloses[start++] = member;
+            }
         }
 
+        this.pendingCloses.RemoveRange(start, count - start);
         if (start == this.pendingCloses.Count)
         {
             return;
+        }
+
+        for (var i = 0; i < this.pendingCloses.Count; i++)
+        {
+            this.pendingIndex[this.pendingCloses[i].Region] = i;
         }
 
         var saved = this.completedBody;
