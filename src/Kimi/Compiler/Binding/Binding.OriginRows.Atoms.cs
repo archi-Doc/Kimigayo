@@ -32,12 +32,13 @@ public sealed partial class Binding
     private OriginRowSet? classKindSlice;
 
     // An atom MIR reads (a Ref's or a dereferenced layer's Origin) at a MIR site: resolved at the site's syntax, classed in the body's table,
-    // named by its own part's unit, and returned as its index there.
-    internal int OriginAtomIn(ExecutableBody body, BoundOrigin origin, SourceRef site)
+    // named by its own part's unit, and returned as its index there; a `let` region with a value per case as its value where the binders of
+    // `borrows` borrow.
+    internal int OriginAtomIn(ExecutableBody body, BoundOrigin origin, SourceRef site, BorrowPattern borrows)
     {
         var slice = this.OriginRows(body);
         var use = this.compilation.SyntaxOf(site);
-        var atom = this.OriginAtUse(origin, use, BorrowPattern.None);
+        var atom = this.OriginAtUse(origin, use, borrows);
         Debug.Assert(InMeetOrder(atom), "A meet's operands are in Meet's order: every meet is Meet's, and one built outside it bypasses the owner (PLAN G2066).");
         return this.InternAtom(slice, atom, use, PartOf(atom, slice));
     }
