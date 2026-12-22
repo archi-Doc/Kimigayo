@@ -103,6 +103,15 @@ public sealed partial class Binding
         Koto? rests = null; // the part a pattern that held only by a resting end rests on
         if (proven)
         {
+            // SPEC 15.3.6, 15.6.1 (PLAN G2990): when no body asks, an Origin is read in the function that binds it or forms its region, with that
+            // function's premises and cases; its value is final once no body is being bound. MIR asks so of an instance's Type, whose Self can
+            // hold the Origins of several functions, none of them the instance's (TyCtxt.Dispatch).
+            if (scope.Function is null && (RegionOperand(resolved!) is { Binder: { } binder } ? BodyOwner(binder) : resolved!.Binder as FunctionKoto) is { } home)
+            {
+                scope = !this.formingBody.IsBody ? this.ConstraintScope(home)
+                    : throw new InvalidOperationException("A question no body asks read a function's Origin while a body is being bound (InternalInvariant; PLAN G2990).");
+            }
+
             var definition = Definition(JudgedAt(scope));
             var cases = this.VaryingBinders(definition);
             var (read, cased) = this.ValueIn(resolved!, scope.Function, slot & cases.GetValueOrDefault());

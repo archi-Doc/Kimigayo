@@ -8,6 +8,12 @@ namespace XunitTest;
 // candidate, the meet of those bounds. Labelled from SPEC before any build's output (artifacts/units/g2334/labels.md, case-arg/labels.md).
 public partial class CallOriginRelationTest
 {
+    // E: Equatable, Addable<i32> and Negatable while T is Owned (PLAN G2990).
+    private const string Conditional = "struct E<T>\n    Self is Equatable when T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+        "    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n    Self is Addable<i32> when T is Owned\n        associate Addable<i32>.Output is i32\n" +
+        "        public func added(self: ref/Self, right: ref/i32) -> i32 => 1\n    Self is Negatable when T is Owned\n        associate Negatable.Output is i32\n" +
+        "        public func negated(self: ref/Self) -> i32 => 1\n";
+
     private const string TwoFrom = "func two(first: ref/i32 during k, second: Option<ref/i32 during k>) -> ref/i32 during k\n    return match second\n        .Some(let v) => v\n        .None => first\n";
 
     private const string TwoCycle = "func cy(x: ref/i32 during q, w: Option<ref/i32 during q>, y: Option<ref/i32 during u>) -> ref/i32 during q\n    origin q outlives u\n    origin u outlives q\n    return x\n";
@@ -105,6 +111,46 @@ public partial class CallOriginRelationTest
             var body = access.Replace("#", "count") + "\n    v = $\n    return 0\n" + Main;
             CompilationTestHelper.AssertRecordsAtLines(form, head + body.Replace('$', 'b'), ("UnprovenConstraint_Kd: " + line).Replace("#", "count"));
             CompilationTestHelper.AssertRecordsAtLines(form + "-v", head + body.Replace('$', 'p'), string.Empty);
+        }
+    }
+
+    // SPEC 8.6.1, 13.4, 13.3.3, 8.3.3 (PLAN G2990): the requirement that an operator runs is its operand's by a conformance, here one conditional on
+    // Owned over a call's region that reads the `var` v. It is judged again once the body is bound: a later `v = b` (b1 not proven `static`)
+    // refuses the operator at its place, and with a later `v = p` MIR resolves the same conformance.
+    [Theory]
+    [InlineData("comparison", "s == s")]
+    [InlineData("arithmetic", "s + 1")]
+    [InlineData("negation", "-s")]
+    [InlineData("tuple", "(s@ref, 1) == (s@ref, 1)")]
+    public void AnOperatorsConformanceIsJudgedAgainOnceTheBodyIsBound(string form, string value)
+    {
+        var asked = TwoFrom + Conditional + "func use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n" +
+            $"    let s = E.init(two(p, .Some(v)))\n    let r = {value}\n    v = ";
+        CompilationTestHelper.AssertRecordsAtLines(form, asked + "b\n" + Main, $"UnprovenConstraint_Kd: let r = {value}");
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", asked + "p\n" + Main, string.Empty);
+    }
+
+    // SPEC 15.3.6, 15.6.1, 15.6.5, 8.8.2 (PLAN G2990): MIR reads each Origin of an instance's Self where it is bound or formed, with that function's
+    // premises and cases: in the body of a generic called with it, a caller's region, and a caller's parameter by its premise; a join of two
+    // premised parameters; the regions of two bodies in one Self; and a call's region whose value differs by s's case. Without the premise
+    // each of the premised ones is refused where its conformance is asked.
+    [Theory]
+    [InlineData("caller-region", "func use(p: ref/i32 during static)\n    var v = p\n    let s = E.init(two(p, .Some(v)))\n    let r = same(s@ref, s@ref)\n", null)]
+    [InlineData("two-bodies", "func pair<T>(x: ref/T, p: ref/i32 during static) -> bool\n    T is Owned\n    T is Copy\n    let d = D.init(x@follow, p)\n    return d == d\nfunc use(p: ref/i32 during static)\n    var v = p\n    let t = two(p, .Some(v))\n    let r = pair(t@ref, p)\n", null)]
+    [InlineData("premise", "func use(x: ref/i32 during a)\n    origin a outlives static\n    let s = E.init(x)\n    let r = s == s\n", "let r = s == s")]
+    [InlineData("caller-premise", "func use(x: ref/i32 during a)\n    origin a outlives static\n    let s = E.init(x)\n    let r = same(s@ref, s@ref)\n", "let r = same(s@ref, s@ref)")]
+    [InlineData("premise-join", "func use(x: ref/i32 during a, y: ref/i32 during a, c: bool)\n    origin a outlives static\n    let s = E.init(if c => x else => y)\n    let r = s == s\n", "let r = s == s")]
+    [InlineData("cases", "func by<s/T>(p: ref/i32 during static, z: Option<s/T during a>)\n    s is owner or ref\n    origin a outlives static\n    T is Owned\n    let e = E.init(pick(p, z@move))\n    let r = e == e\nfunc use(p: ref/i32 during static)\n    by(p, Option.Some(p))\n    by(p, Option.Some(1@i32))\n", "let r = e == e")]
+    public void AnInstancesConformanceIsReadWhereItsOriginsAreBound(string form, string use, string? unpremised)
+    {
+        const string Head = TwoFrom + Conditional + "func same<T>(a: ref/T, b: ref/T) -> bool\n    T is Equatable\n    return a == b\n" +
+            "struct D<T, U>\n    Self is Equatable when T is Owned, U is Owned\n    public let v: T\n    public let u: U\n    public init(v: T, u: U)\n        self.v = v@move\n        self.u = u@move\n" +
+            "    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n" +
+            "func pick<s/T>(x: ref/i32 during q, y: Option<s/T during q>) -> ref/i32 during q\n    s is owner or ref\n    return x\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, Head + use + Main, string.Empty);
+        if (unpremised is not null)
+        {
+            CompilationTestHelper.AssertRecordsAtLines(form + "-i", Head + use.Replace("    origin a outlives static\n", string.Empty) + Main, "UnprovenConstraint_Kd: " + unpremised);
         }
     }
 

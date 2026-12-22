@@ -57,6 +57,16 @@ public sealed partial class Binding
                 Call = node,
             };
             proof = this.StepFiveConjunction(bindings, scope, false, null);
+
+            // SPEC 8.6.1, 8.3.3 (PLAN G2990): the requirement that an operator or a statement runs (BindSelectedRequirement) is its Self's by a
+            // conformance that no clause of it states, so the conformance is judged with it, a Tuple's by its operator's parts (13.4.1).
+            if (call.Pin?.Requirements is { } requirements)
+            {
+                var (self, contract) = (requirements.Self, requirements.Contracts[0]);
+                var conforms = call.TupleOperator ? this.ComparisonProof(self, contract, scope, QuerySite.Nested, true, out _)
+                    : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, self, contract: contract)), scope, QuerySite.Nested);
+                proof = CombineProof(proof, conforms, true);
+            }
         }
         else
         {
