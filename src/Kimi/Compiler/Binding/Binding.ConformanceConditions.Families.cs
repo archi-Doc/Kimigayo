@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 //   column: "the others belong to the conformance"); and a family's at its specification too, for the rows that name its Origins, which that
 //   specification proves for every value, since an implementation cannot add call conditions.
 //   What an implementation uses (AddImplementationParts) is read in the comparison with its requirement (PartUse), whose premises prove each row that
-//   does not name the Type's Origins alone (Owe); the others are the conformance's.
+//   does not name the Type's Origins alone (PlaceRows, Owe); the others are the conformance's.
 // - Inputs: each declared path's bindings and its own Contract's clauses (ContractSupply); an ancestor's are its own path's.
 // - Outputs: parts of the publication's one list (evidenceParts), and rows at the specification (FormEvidence), which the declaration judge
 //   proves from the family's domain and the conformance's own conditions (AddAssociatedRequirementPremises, AddConformancePremises).
@@ -124,9 +124,10 @@ public sealed partial class Binding
         return new(premises, path.Declaration, Comparison: this.RequirementComparison(parts.AsSpan(..^1), parts[^1], use, premises, path), Verified: new(path));
     }
 
-    // The columns of `parts` are about to stand (PublishColumns): forms each row over a family's own Origins at the specification that declares them,
-    // and keeps a fixed one's that the conformance's clause does not prove (ProveFixedFamilies).
-    private void FormFamilyRows(List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven)> parts)
+    // The columns of `parts` are about to stand (PublishColumns): places each row that is not its conformance's own where it is proven: one over a
+    // family's own Origins at the specification that declares them, one of what an implementation uses in the comparison with its requirement (Owe),
+    // and a fixed family's that the conformance's clause does not prove where the family is declared (ProveFixedFamilies).
+    private void PlaceRows(List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven)> parts)
     {
         foreach (var (path, owner, use, part, proven) in parts)
         {
@@ -141,6 +142,10 @@ public sealed partial class Binding
                 if (family is not null)
                 {
                     this.FormEvidence([row], use);
+                }
+                else if (at.Comparison.ExpectedBinder is { } requirement)
+                {
+                    (path.RequirementConditions ??= []).Add((requirement, row));
                 }
                 else if ((FixedFamily(row.Longer) ?? FixedFamily(row.Shorter)) is { } declared && !this.ProvesOriginOutlives(row.Longer, row.Shorter, at.Use, default, row.Condition))
                 {

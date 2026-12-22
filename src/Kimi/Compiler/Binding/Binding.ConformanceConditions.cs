@@ -56,8 +56,8 @@ public sealed partial class Binding
     private bool readsGiven;
 
     // The rows of each atom of the use being read, as its proof reads it, with what they rest on: an atom that two of them rest on is walked once. An
-    // atom being walked has none yet, and rests on itself.
-    private Dictionary<(BoundType Type, BindingSymbol Contract), (List<OriginRelation>? Rows, HashSet<EvidenceRest> Awaits)> evidenceRows = new();
+    // atom being walked has none yet, and rests on itself. Met: the atoms being walked that this one's walk met again (evidenceMet).
+    private Dictionary<(BoundType Type, BindingSymbol Contract), (List<OriginRelation>? Rows, HashSet<EvidenceRest> Awaits, HashSet<int> Met)> evidenceRows = new();
 
     // SPEC 8.3.3: the declared conformances whose supply is being walked, each with the depth of its atom and its Type's height. One that is met
     // again at a Type that is no smaller supplies nothing: it was verified without itself, and a walk that followed it need not end.
@@ -65,6 +65,9 @@ public sealed partial class Binding
 
     // SPEC 8.3.3: what the rows being read rest on that is not known yet: atoms being walked, columns that do not stand, and that of the path being verified.
     private HashSet<EvidenceRest> evidenceAwaits = [];
+
+    // SPEC 8.3.3: the depths of the atoms being walked that what is being read met again, whether its rows rest on them or a path was left out for them.
+    private HashSet<int> evidenceMet = [];
 
     // SPEC 8.3.3, 15.3.5: the columns that do not stand yet: none but while PublishColumns runs.
     private HashSet<EvidenceRest> evidenceForming = [];
@@ -310,7 +313,7 @@ public sealed partial class Binding
     // that holds its Types' own (FormationEvidence) at every occurrence in it: one fixed point over the declarations, never over instances,
     // which ends as a formation's does (Holds), since a set is of relations over one declaration's Origins. The evidence is chosen here, by
     // the declaration's own premises, and no later occurrence chooses it again (O-829, gap 1). Then the rows over a family's own Origins, which
-    // are its specification's (FormFamilyRows; SPEC 8.5.4). Last, each named signature's (StateEvidence), which no other declaration reads.
+    // are its specification's (PlaceRows; SPEC 8.5.4). Last, each named signature's (StateEvidence), which no other declaration reads.
     private void PublishEvidence()
     {
         foreach (var node in this.nodes)
@@ -381,7 +384,7 @@ public sealed partial class Binding
                 }
             }
 
-            this.FormFamilyRows(set.SelectMany(x => parts[x]).ToList());
+            this.PlaceRows(set.SelectMany(x => parts[x]).ToList());
             this.evidenceForming.ExceptWith(set);
             reading = this.evidenceForming.Where(x => set.Overlaps(awaits[x])).ToHashSet();
         }
@@ -849,8 +852,8 @@ public sealed partial class Binding
         _ => [],
     };
 
-    // The rows of the evidence of `type is contract` at `at` (AddEvidenceRows), each once. An atom met again while it is walked
-    // gives none: what it owes is that walk's, and what rests on it is kept for that walk alone.
+    // The rows of the evidence of `type is contract` at `at` (AddEvidenceRows), each once. An atom met again while it is walked gives none: what it
+    // owes is that walk's, and all that was read with it met again (evidenceMet) is kept for that walk alone.
     private List<OriginRelation> EvidenceRows(BoundType type, BindingSymbol contract, in EvidenceUse at)
     {
         if (!at.Given)
@@ -858,26 +861,34 @@ public sealed partial class Binding
             this.ConformanceInput(ref type, ref contract, at.Scope);
         }
 
-        var depth = this.evidenceRows.Count;
-        if (!this.evidenceRows.TryAdd((type, contract), (null, [new(Depth: depth)])))
+        if (this.evidenceRows.TryGetValue((type, contract), out var known))
         {
-            var (known, rests) = this.evidenceRows[(type, contract)];
-            this.evidenceAwaits.UnionWith(rests);
-            return known ?? [];
+            this.evidenceAwaits.UnionWith(known.Awaits);
+            this.evidenceMet.UnionWith(known.Met);
+            return known.Rows ?? [];
         }
 
-        var (rows, awaits, enclosing) = (new List<OriginRelation>(), new HashSet<EvidenceRest>(), this.evidenceAwaits);
-        this.evidenceAwaits = awaits;
+        var depth = this.evidenceRows.Count;
+        this.evidenceRows.Add((type, contract), (null, [new(Depth: depth)], [depth]));
+        var (rows, awaits, met, enclosing) = (new List<OriginRelation>(), new HashSet<EvidenceRest>(), new HashSet<int>(), (this.evidenceAwaits, this.evidenceMet));
+        (this.evidenceAwaits, this.evidenceMet) = (awaits, met);
         this.AddEvidenceRows(rows, depth, type, contract, at);
         awaits.Remove(new(Depth: depth));
-        this.evidenceRows[(type, contract)] = (rows, awaits);
-        if (awaits.Any(static x => x.Depth is not null))
+        if (met.Remove(depth))
         {
-            this.evidenceRows.Remove((type, contract));
+            foreach (var (atom, memo) in this.evidenceRows)
+            {
+                if (memo.Met.Contains(depth))
+                {
+                    this.evidenceRows.Remove(atom);
+                }
+            }
         }
 
-        enclosing.UnionWith(awaits);
-        this.evidenceAwaits = enclosing;
+        this.evidenceRows[(type, contract)] = (rows, awaits, met);
+        enclosing.evidenceAwaits.UnionWith(awaits);
+        enclosing.evidenceMet.UnionWith(met);
+        (this.evidenceAwaits, this.evidenceMet) = enclosing;
         return rows;
     }
 
@@ -924,6 +935,7 @@ public sealed partial class Binding
         if (type.Height >= enclosing.Height)
         {
             this.evidenceAwaits.Add(new(Depth: enclosing.Depth));
+            this.evidenceMet.Add(enclosing.Depth);
             return;
         }
 
