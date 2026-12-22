@@ -557,7 +557,7 @@ public class ArchitectureRulesTest
     [InlineData("Core reads of Koto semantic slots", "src/Kimi/Compiler/Core", "*.cs", SemanticSlotReads, 0)]
     [InlineData("Testing reads of Koto semantic slots", "src/Kimi/Testing", "*.cs", SemanticSlotReads, 0)]
     [InlineData("Benchmark reads of Koto semantic slots", "src/Benchmark", "*.cs", SemanticSlotReads, 0)]
-    // R7-Y4 h (R1-a): Parsing too. Its remaining declarations forward to HirTables, so no Parsing write path is left.
+    // R7-Y4 h (R1-a): Parsing too. Its one remaining declaration forwards to HirTables, so no Parsing write path is left.
     [InlineData("Parsing reads of Koto semantic slots", "src/Kimi/Compiler/Parsing", "*.cs", SemanticSlotReads, 0)]
     // DECISIONS R4-M101 E8 (2a0-D D7, D8): only the C1-F4 view decodes an Origin's slot, binder or forming body, so no Mir source reads
     // them (G163); fixed-fixed entailment has one owner, so OriginPremiseClosure.AddEdge has one caller, the premise catalog's writer
@@ -632,8 +632,8 @@ public class ArchitectureRulesTest
     [InlineData("Reads of an attribute's Name", "src/Kimi/Compiler", @"\bIdentifierKoto\b", "Parsing/Koto/Expressions/UnaryKoto.cs=3")]
     // COMPILER_ARCHITECTURE's dependency rules (DECISIONS R5-M9; R7-M244): at R7 Syntax reads no Binding. A module's HIR store is its
     // Kotonoha's, and Syntax publishes each renumbering (SyntaxTable.PreviousIds) for HirTables to apply, so SyntaxTable names no Binding
-    // table. Koto's four forwarders (R7-Y4's rows 1, 2 and 4, `[Transitional("R7")]`) go at Y4 z; a comment counts.
-    [InlineData("Parsing's names of HirTables", "src/Kimi/Compiler/Parsing", @"\bHirTables\b", "Koto/Declarations/FunctionKoto.cs=1;Koto/Koto.cs=8")]
+    // table. Koto's last forwarder (`BindingFailure`, `[Transitional("R7")]`) goes with its enum (R7-E5 a); a comment counts.
+    [InlineData("Parsing's names of HirTables", "src/Kimi/Compiler/Parsing", @"\bHirTables\b", "Koto/Declarations/FunctionKoto.cs=1;Koto/Koto.cs=2")]
     // R7-N2a (RP6): a struct has one base clause (SPEC 6.2.2), read through StructKoto.BaseClause. `.Bases` stays only where the container may
     // be an enum, which keeps its whole list until PrepareStorage fails it, or a Contract, whose refinements are many (BuildContract).
     [InlineData("A container's base clauses", "src/Kimi/Compiler/Binding", @"\.Bases\b|\{ Bases\b", "Binding.Contracts.cs=2;Binding.Expressions.cs=2;Binding.OriginProof.cs=2;Binding.Storage.cs=3")]

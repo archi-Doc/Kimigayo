@@ -376,7 +376,7 @@ public sealed partial class Binding
     // SPEC 15.6.1, 15.4.4 (R7-O2 A4-L): `local`'s annotation's layer rows, formed by its declaration (BindVariableCore, after
     // InferLocalOrigins and before FixDeclaredRegions, which reads them as bounds of its region slots) at each site CompleteOrigins
     // published for it (localLayerSites, its only input, which it removes), over that node's Type as the declaration left it
-    // (`node.BoundType`, an omitted slot the local's region slot), Judgment rows as every Local layer's. A layer that formed keeps its
+    // (`HirTables.TypeOf(node)`, an omitted slot the local's region slot), Judgment rows as every Local layer's. A layer that formed keeps its
     // rows when the annotation as a whole fails (SPEC 23.1.2); a Function Type's layers are its signature's, at their own positions.
     private void RetainLocalWellFormedness(VariableKoto local)
     {
