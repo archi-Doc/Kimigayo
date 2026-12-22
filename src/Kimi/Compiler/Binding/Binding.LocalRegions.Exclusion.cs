@@ -560,7 +560,8 @@ public sealed partial class Binding
     // of a chain, so it is read by its lower ones in turn, never by its own row. An upper bound that is a meet is each of its operands; a lower
     // one is one bound, "once for each choice of its operands", and "a meet with an operand that has no choice gives none" (MeetsChoices). For
     // LeadsOn's walk a choice that only stands counts too, where the meet is no bound that the open member list's variable leaves out
-    // (TakesNoPart); there a region that stands is met by its own row as an operand alone, and read as a start.
+    // (TakesNoPart); there a region that stands is met by its own row as an operand alone, and read as a start; a call's walk
+    // reads one by its own row (Meets), an invariant one by its upper bounds alone, as only another use gave it a lower one.
     private void Expand(ReachWalk walk, int node, (BoundOrigin Origin, bool Below, ReachCase At) met, bool start, ExecutableBody body)
     {
         var row = this.ReachRow(met.Origin);
@@ -570,10 +571,11 @@ public sealed partial class Binding
             return;
         }
 
-        start |= !met.Below && this.Stands(met.Origin, body);
+        var stands = !met.Below && this.Stands(met.Origin, body);
+        start |= stands && this.exclusionCallRegions.Count == 0;
         var (position, exists) = (row.Row.At(met.At.Borrows), ReferenceEquals(walk, this.reachExists));
         var either = position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && (row.Row != default || RegionVariable(met.Origin) || this.exclusionCallRegions.ContainsKey(met.Origin));
-        var lowers = start || met.Below || position == OriginVariance.Contravariant || (either && (exists || !this.Bounded(met.Origin, body, met.At.Borrows)));
+        var lowers = start || met.Below || position == OriginVariance.Contravariant || (either && !stands && (exists || !this.Bounded(met.Origin, body, met.At.Borrows)));
         for (var i = start || !lowers || (exists && either && !met.Below) ? 0 : row.Parents.Count; i < row.Parents.Count + (lowers ? row.BelowCount : 0); i++)
         {
             this.ExpandBound(walk, node, met, row, i, start, body);
@@ -706,6 +708,19 @@ public sealed partial class Binding
         }
 
         var choice = stands && (at.Stands || (below && ReferenceEquals(walk, this.exclusionBelow) && !this.TakesNoPart(atom, this.exclusionFormer!, body)));
+
+        // Temporary (PLAN G2842; M's ruling 7): a call's walk does not end at a region that stands but reads its own row, in the case. SPEC 15.3.6 ends it there
+        // ("or only regions of `let` locals without a candidate"); but a waiting part completed at the Type that a typed part gave (`S1.init(p1: e, p2: .Some(w))`,
+        // `if c => e else => .Some(w)`) leaves w a bound of e's region alone, so that the earlier declaration's value, the meet of both, reads as e's region. A
+        // valid call after another use bounds e's region is refused, as before G2842. It goes once (1) a construction's own slots are variables of its call's
+        // solve (PLAN G834, a3-2) and (2) a join with one typed source keeps its waiting sources' bounds (DecideResult, BindWaitedSources). Stands owns the
+        // question, asked per case with the RegionSolution stack (as its GivesNoOrigin asks it).
+        if (stands && !below && !choice && kind != RelationNode.None && this.exclusionCallRegions.Count != 0)
+        {
+            walk.Wait(walk.Region(atom, false, at), node);
+            return;
+        }
+
         if (kind == RelationNode.None || (stands && !below && !choice) ||
             (at.Other < 0 ? !ReferenceEquals(walk, this.reachExists) && this.exclusionMembers.Contains(atom) : this.caseMembers.GetValueOrDefault((atom, at.Borrows), -1) == at.Other) ||
             (ReferenceEquals(walk, this.exclusionOwn) && this.exclusionStarts.Contains(atom)))
