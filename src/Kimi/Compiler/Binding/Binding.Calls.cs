@@ -178,8 +178,7 @@ public sealed partial class Binding
             var receiverKind = SemanticsKind.Owner;
             var unformedMark = this.unformedWrites;
             BoundType? itemInstance = null;
-            IdentityClasses? itemClasses = null;
-            var callable = callableType is not null && this.TryCallable(callableType, scope, out signature, out receiverKind, out several, out read, out itemInstance, out itemClasses);
+            var callable = callableType is not null && this.TryCallable(callableType, scope, out signature, out receiverKind, out several, out read, out itemInstance);
             if (this.UnformedSince(unformedMark))
             {
                 // DECISIONS BU-240 (temporary, PLAN G886): the callee's signature (a function item's) needed a Type no binding represents:
@@ -190,7 +189,7 @@ public sealed partial class Binding
             if (callable)
             {
                 this.NoteBound(callee); // A name's or a member's callee is bound here, not by BindNode.
-                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind, expected, itemInstance, itemClasses);
+                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind, expected, itemInstance);
             }
 
             if (several)
@@ -571,16 +570,14 @@ public sealed partial class Binding
         // SPEC 8.2.3 (F's C2 ruling 268): the call publishes its instantiated result in its one form in the call's view, the form its
         // Type takes there (BindAndAdaptNode), through the normalizer a value call's signature takes (TryCallable). A result with no
         // abstract part is its own form (F's C2 ruling 317 (2): over the whole suite no such result's form differed from it). Its result
-        // premises read the instance, the callee's result under the call's binding, never that form, in the table the form was read in
-        // (WellFormedPremises' input contract).
+        // premises read the instance, the callee's result under the call's binding, never that form (WellFormedPremises' input contract).
         if (symbol.Type is not { } returnType ||
             this.CallType(returnType, selected, solveFrame.Types, evaluation.Scope, evaluation.Self, evaluation.OriginsOf(winner), evaluation.InputsOf(winner), selectedType, solveFrame.Lengths) is not { } instance)
         {
             return this.RecordPending(call, BindingFailure.MissingType, []);
         }
 
-        IdentityClasses? classes = null;
-        var result = instance.HasAbstractPart ? this.CallableContractType(instance, evaluation.Scope, out classes) : instance;
+        var result = instance.HasAbstractPart ? this.CallableContractType(instance, evaluation.Scope) : instance;
 
         var selectedOperations = evaluation.OperationsOf(winner);
         var receiverOperation = selectedOperations[argumentCount];
@@ -627,7 +624,7 @@ public sealed partial class Binding
         // SPEC 8.6.1, 15.6.4 step 3, 15.3.7 (PLAN G2788): the call's one substitution, the one its proof read (SlotSolution.Pairs: Types,
         // lengths, the callee's Origins and per-call images, a requirement's Self); every reader below takes it, never a narrower copy.
         var solution = this.Solution(evaluation, winner, selected, selectedType);
-        this.RequireResultPremises(selected, instance, classes, call, solution.Pairs); // SPEC 15.3.7: the callee's result premises.
+        this.RequireResultPremises(selected, instance, call, solution.Pairs); // SPEC 15.3.7: the callee's result premises.
         this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
         this.OweEvidence(selected.TypeConstraints, solution.Pairs, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.

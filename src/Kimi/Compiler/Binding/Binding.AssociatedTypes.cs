@@ -483,14 +483,15 @@ public sealed partial class Binding
         }
 
         this.SupplyUse(type, evidence, scope, syntax);
-        this.FormWrittenClauses(type, receiver); // The subject, which the projection's Type does not hold.
-        if (this.formingBody.IsBody)
-        {
-            this.OweEvidence(type, evidence, scope, syntax); // SPEC 8.6.1: a projection uses the conformance.
-        }
-        else
+        this.FormAtSite(type, receiver, static (binding, subject, site) => binding.FormWrittenClauses(subject, site)); // The subject, which the projection's Type does not hold.
+        if (!this.formingBody.IsBody)
         {
             this.writtenProjections.Add((syntax, type, evidence, this.SignatureOf(syntax))); // Its declaration's contract publishes what it uses (StateProjections).
+        }
+        else if (this.publishesConditions != false)
+        {
+            var (contract, premises, use) = (evidence, scope, syntax); // Captured only where a pass publishes a condition.
+            this.FormAtSite(type, receiver, (binding, subject, _) => binding.OweEvidence(subject, contract, premises, use)); // SPEC 8.6.1: a projection uses the conformance.
         }
 
         var projection = this.ProjectionIdentity(type, associated, search.Reference, qualifier);

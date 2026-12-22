@@ -640,17 +640,22 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords(form, $"{declarations}func k(p: ref/i32, q: ref/i32, w: ref/Fl{{u}}) -> i32\n    origin u.c == p\n    origin u.d == q\n{body}", records, null);
     }
 
-    // SPEC 8.6.1, 11.6 (PLAN G2242, G2426): an inferred stored Property's initializer binds with its header, which the publication's own
-    // inputs may demand, so before the pass publishes its conformances' conditions; what it owes is owed at the publication, as in any body
+    // SPEC 8.6.1, 11.6, 23.1.2 (PLAN G2242, G2426): what a stored Property's initializer owes is owed as in any body
     // (`g2242/c2/p/sp-fld-i`, I, accepted on dev 4bb46f279; `sp-fld-v`, V; labelled before their cells), by a call's Constraint or by the
-    // formation of a Type that it writes (`hold-fl-i`, `hold-fl-v`).
+    // formation of a Type that it writes (`hold-fl-i`, `hold-fl-v`). The rows' own form states no Type. Its expectation changed by the owner's
+    // decision O-1106 no. 4 (PLAN G2975 (a)): the missing Type is an error of its own, which hides nothing that the initializer owes.
     [Theory]
     [InlineData("sp-fld-i", "p", "UnprovenOriginRelation_Kd A.tag<S during p>()")]
     [InlineData("sp-fld-v", "static", "")]
     [InlineData("hold-fl-i", "p", "UnprovenOriginRelation_Kd Hl during p", "Hl")]
     [InlineData("hold-fl-v", "static", "", "Hl")]
     public void AnInferredPropertysInitializerOwesTheConditionsItUses(string form, string origin, string records, string type = "S")
-        => OriginRelationDiagnosticTest.AssertRecords(form, "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct S {a}\n    Self is K\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during static>\n        return .None\nstruct Hl {c}\n    public let f: Option<Box<S during c>>\n" + Bx + "group A\n    public func tag<T>() -> i32\n" + (type == "S" ? "        T is K\n" : string.Empty) + "        return 0\nstruct H {p}\n    public let r: ref/i32 during p\n    public let n = A.tag<" + type + " during " + origin + ">()\n    public init(r: ref/i32 during p) => self.r = r\n", records, null);
+    {
+        string Source(string annotation) => "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct S {a}\n    Self is K\n    public let x: ref/i32 during a\n    public init(x: ref/i32 during a) => self.x = x\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during static>\n        return .None\nstruct Hl {c}\n    public let f: Option<Box<S during c>>\n" + Bx + "group A\n    public func tag<T>() -> i32\n" + (type == "S" ? "        T is K\n" : string.Empty) + "        return 0\nstruct H {p}\n    public let r: ref/i32 during p\n    public let n" + annotation + " = A.tag<" + type + " during " + origin + ">()\n    public init(r: ref/i32 during p) => self.r = r\n";
+        OriginRelationDiagnosticTest.AssertRecords(form, Source(": i32"), records, null);
+        var missing = records.Length == 0 ? "ExpectedSyntax_Kd =" : "ExpectedSyntax_Kd =; " + records;
+        Assert.Equal((form, missing), (form, MirBorrowsTest.Records(Source(string.Empty) + "public func main() => ()\n")));
+    }
 
     // SPEC 15.6.1 "Every written or inferred Type must be well-formed" (PLAN G2242; `g2242/review-m/p/v01-var-i`, `v12-patvar-i`,
     // `g2242/c2/r2/p/k*`): a `var`, a Pattern binding and a for slot have their own regions, so their Type's evidence is owed at the binding,

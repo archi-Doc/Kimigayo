@@ -41,10 +41,11 @@ namespace Kimi.Compiler;
 // - Must not: record or fail; decide by a declaration's kind what a use is (the sites call it).
 public sealed partial class Binding
 {
-    // SPEC 8.6.1, 11.6 (PLAN G2242, G2426): what a body owed before its pass published the columns, each an atom (Constraint), a Type that it
-    // formed (Formed) or a Closure whose header it bound (neither: StateEvidence), with its use and body: an inferred stored Property's initializer binds with its header, which the publication's
-    // own inputs may demand (a witness's header that PrepareAssociatedInference or ValidateConformances reads), so no place of the publication
-    // precedes every such body. Owed at the publication, in its own body, as every other.
+    // SPEC 8.6.1, 8.3.3 (PLAN G2242, G2426): what a body owed before its pass published the columns, each an atom (Constraint), a Type that it
+    // formed (Formed) or a Closure whose header it bound (neither: StateEvidence), with its use and body: the initializer of a static that a
+    // header's length names binds with that header (EarlyInferredBody), which the publication's own inputs may demand (a witness's header that
+    // PrepareAssociatedInference or ValidateConformances reads), so no place of the publication precedes every such body. Owed at the
+    // publication, in its own body, as every other.
     private readonly List<(BoundConstraint? Constraint, BoundType? Formed, EvidenceUse At, ExecutableBody Body)> earlyEvidence = new();
 
     // The Types whose formation's evidence the pass publishes (PublishEvidence): each part of a path's bindings and bound reference, with the
@@ -245,7 +246,7 @@ public sealed partial class Binding
                 return;
             }
 
-            foreach (var premise in new WellFormedPremises(this, type, default, type, null, null, WellFormedSubject.InferredType, null, path.Declaration, default))
+            foreach (var premise in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, path.Declaration, default))
             {
                 Publish(path, premise.Value, premise.Substituted, premise.Condition);
                 if (premise.Equality)
@@ -476,7 +477,7 @@ public sealed partial class Binding
     {
         if (type is { StoresOrigin: true } && !AssumesFormation(use))
         {
-            foreach (var part in new WellFormedPremises(this, type, default, type, null, null, WellFormedSubject.InferredType, null, use, default).Parts)
+            foreach (var part in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, use, default).Parts)
             {
                 if (part.StoresOrigin && part.Symbol?.Declaration is DeclarationContainerKoto && this.SlotsBound(part))
                 {
@@ -723,7 +724,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.FormEvidence(this.EvidenceOf([constraint], new(scope, use)), use);
+        this.FormEvidence(this.EvidenceOf([constraint], new(scope, OutsideInputs(use))), use);
     }
 
     // The rows of `atoms`, each once: one walk, apart from one in progress whose proof formed a Type or compared a callable.
