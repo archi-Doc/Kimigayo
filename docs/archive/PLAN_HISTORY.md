@@ -959,3 +959,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G2745**: a region read in turn that has no candidate where its entry appears no longer falls back to the case-free reading. `h2one-i`, `n-h2-i`, `n-h2c-i` and the row's eight others get the located limit (`artifacts/units/k-owner/g2877/cells-page.tsv`; W-624 accepted nine of them). Found closed at 1d9a598b4.
 - **G1972**: `letpub-i` and `letpub2-i` are refused and `letpub-v` is accepted (`artifacts/units/region-solution/cells-rows-1222.tsv`). Found closed at 1d9a598b4.
 - **G2189**: `p2-k5-nl-i` and `p2-k5t-i` give one record each again (17:74, 20:74; the same cells). Found closed at 1d9a598b4.
+- **G2872** (class 4): two atoms of one position compared equal, so one set of Origins had two meets. Closed by e4c2294e4 (Q-1428, W-628; DECISIONS R7-M539).

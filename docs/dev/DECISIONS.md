@@ -12723,7 +12723,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     owner, that is the atom's whole identity (G922-19): a row holds its owner's own atoms (owner == binder) and the atoms naming a
     Borrow rooted at it (binder == that root's declaration). `Interned` checks that identity; openOrigins, PairCases and the helper
     lookup pass false, so there is one key shape. `CompareOrigins` compares `BorrowRoot ?? Binder`, and the binder last, so Meet's
-    order, the TypeIdentity order and the declaration tie-break stay total (G922-15 C1; wmeet).
+    order, the TypeIdentity order and the declaration tie-break stay total (G922-15 C1; wmeet; for synthesized nodes of one position only since R7-M539).
   - **Not sited**, each with its owner: a capture entry (its root, the `t` of `[t@ref]`, stays unsited; envr's row), accessor `storage`, PatternCandidate,
     HelperOrigin, ReceiverOrigin and `during self` (they name the receiver, not a Borrow), temporaries and static sites (their node is
     already the binder).
@@ -40393,6 +40393,12 @@ current plan's prefix (R7-M* during R7).
     E-pa-m-a-let-C-i, g-case-i, g-caseq-i, wait-o-v, wait-o-rd-i, nest-case-i; wait-t-v (red on ae8a30e45, `t-c2-red.txt`).
     Guards: g-case-v, g-caseq-v, E-ab-ox-b-let-L-v, E-ab-ox-b-let-F-v, E-pab-mm-p-let-C-v (5a's V lost), E-ab-ox-a-let-F-i (5a's I
     opened), wait-o-rd-v, nest-case-v, wait-t-i (C4).
+- **R7-M539 The order of Origin atoms is total** (Back, 2026-12-22; PLAN G2872 closes; class 4, no record or acceptance moves) SPEC 15.3.6.
+  - **Cause.** `CompareNodes` compared a node's module, path, span and source text. The calls that an interpolation, a range, a loop or an indexer synthesizes stand at one position, so two atoms of two such calls compared equal,
+    `MeetOf`'s stable sort kept the order of its operands, and one set of Origins was interned as two objects.
+  - **Rule.** The last key is the node's `SyntaxId`. An atom's owner has its id from the atom's own row, a binder from its source's numbering or its own HIR row; a renumbering keeps the relative order. A Debug assertion in `MeetOf` states
+    that no two atoms of a meet compare equal.
+  - **Rejected.** An order by creation: it differs between a cold and a warm Bind. An order by address: it differs between two runs.
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
