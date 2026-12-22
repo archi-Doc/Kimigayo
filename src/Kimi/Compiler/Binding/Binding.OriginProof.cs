@@ -983,7 +983,8 @@ public sealed partial class Binding
     // image (OwnedOrigins of the argument is empty, as for `u8`) forms no row (false), never `static outlives o`, so no reader (a call's
     // solve, its rows, FixCallRegions through them) takes it as a limit or a candidate; its slots still follow. A non-empty image's row is
     // the instantiated well-formedness of 15.6.4 step 3: an upper bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed
-    // value. Its readers: NextClause and a path's conditions at a Type (PathConditions).
+    // value. A written `static` makes the image non-empty (as for `ref/i32 during static`): its row holds by itself, and gives the region its
+    // candidate. Its readers: NextClause and a path's conditions at a Type (PathConditions).
     private bool RelationAt(BoundType type, in OriginRelation relation, int slot, Koto use, out OriginRelation image, out int next)
         => this.RelationAt(OccurrenceOf(type, [BoundOrigin.Static]), relation, slot, use, out image, out next);
 
