@@ -90,8 +90,9 @@ public sealed partial class Binding
     // SPEC 8.6.4, 13.4.1: the premise a requirement call rests on, that its Self conforms to the Contract reference the call selected: a
     // composite comparison's by its parts (ComparisonProof), any other's as one proposition. `judged` is that proposition, or by parts the
     // one that the answer first failed on (null: none). An operator asks it first when it is bound, to know whether it applies
-    // (OperatorRequirement, ComparisonApplicability); every requirement call is judged by it at Final (CheckCallObligation), when each bound
-    // of a body's region is known: that is the proof that the call's instances rest on (WitnessPath).
+    // (OperatorRequirement, ComparisonApplicability); a requirement call on a Self that is not abstract is judged by it at Final
+    // (CheckCallObligation), when each bound of a body's region is known: that is the proof that the call's instances rest on (WitnessPath).
+    // An abstract Self has no evidence but a premise (8.2.3), which the call's binding read, and its caller forwards the call (8.15).
     private ConstraintProof RequirementPremise(BoundType self, BindingSymbol contract, bool byParts, BindingScope scope, QuerySite site, out BoundConstraint? judged)
     {
         if (byParts)
