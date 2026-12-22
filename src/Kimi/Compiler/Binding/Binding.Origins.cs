@@ -275,11 +275,10 @@ public sealed partial class Binding
         return this.MeetOf([a, b]);
     }
 
-    // The meet of `origins`, the union of their operands, interned once: at least two distinct atoms among them, `static` none of them (Meet's
-    // shortcuts, which its other caller, ResolveInitializerOrigins, has taken).
+    // The meet of `origins`, the union of their operands without `static`, interned once: `static` where nothing is left, an atom alone where one
+    // is. The one union past Meet's shortcuts, for its two and for every operand's image of a meet (MeetImage).
     private BoundOrigin MeetOf(ReadOnlySpan<BoundOrigin> origins)
     {
-        this.OriginProofMetrics?.Union();
         var capacity = 0;
         foreach (var origin in origins)
         {
@@ -294,6 +293,13 @@ public sealed partial class Binding
             {
                 Add(origin);
             }
+
+            if (count <= 1)
+            {
+                return count == 0 ? BoundOrigin.Static : scratch[0];
+            }
+
+            this.OriginProofMetrics?.Union();
 
             // Small Origin sets: insertion sort avoids a comparison delegate or boxed enumerator.
             for (var i = 1; i < count; i++)
@@ -365,6 +371,11 @@ public sealed partial class Binding
                         Add(origin.Operands[i]);
                     }
 
+                    return;
+                }
+
+                if (origin.Kind == OriginKind.Static)
+                {
                     return;
                 }
 
