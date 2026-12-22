@@ -427,7 +427,7 @@ func local() -> i32
 
 ## 6.6. Bindings
 
-Fields and local bindings begin with `let` (immutable) or `var` (mutable). The Type annotation or the initializer may be omitted when inferable; an unannotated Field takes its initializer's Type ([§11.6](11-properties.md#116-property-types-and-origins)). A local's Type is fixed at its declaration; an explicit Type that omits an Origin needs an initializer ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)). A local is visible after its declaration, so in `let x = x` the initializer refers to an outer `x` ([§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names)). Initialization follows [§15.1.1](15-ownership-and-lifetime-analysis.md#1511-initialization-state).
+Fields and local bindings begin with `let` (immutable) or `var` (mutable). The Type annotation or the initializer may be omitted when inferable; an unannotated Field takes its initializer's Type ([§11.6](11-properties.md#116-property-types-and-origins)). A local's Type is fixed at its declaration; an explicit Type that leaves an Origin to infer needs an initializer ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)). A local is visible after its declaration, so in `let x = x` the initializer refers to an outer `x` ([§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names)). Initialization follows [§15.1.1](15-ownership-and-lifetime-analysis.md#1511-initialization-state).
 
 ```kimi
 let limit: i32 = 10
