@@ -721,7 +721,7 @@ public sealed partial class Binding
             }
 
             // SPEC 15.3.6: the constructor's own relations are its call's, which fix the construction's slots as its Type's clauses do.
-            if (this.originDeclarations.TryGetValue(function, out var declared))
+            if (this.StatedClauses(function) is { } declared)
             {
                 foreach (var relation in declared.Relations)
                 {
