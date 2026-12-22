@@ -487,8 +487,9 @@ public sealed partial class Binding
     // their headers, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
     // per-function work for those functions, in its own state (bindingConstraintTypes: a clause keeps its projections as written, and the
     // scope's Contract premises are expanded before any use supplies one, ConstraintEnvironment.Declares; PLAN G2437): passes 0 and 2, their
-    // scopes' Contract premises that no demand expanded (SupplyOwnPremises), what waited for the clauses (ClausesOpen: layer rows, object
-    // forms and 9.7.3's judgments, VerifyEarlyProjections; G2588 r2.4) and their projections' access (ValidateConstraintProjectionAccess').
+    // scopes' Contract premises that no demand expanded (SupplyOwnPremises), the Types that the clauses name (PublishStatedTypes), what
+    // waited for the clauses (ClausesOpen: layer rows, object forms and 9.7.3's judgments, VerifyEarlyProjections; G2588 r2.4) and their
+    // projections' access (ValidateConstraintProjectionAccess').
     // The functions of laterHeaders are exactly those that BindConstraints leaves out (BodyFunction).
     // SPEC 8.3.3 Finality, 10.1 (PLAN G2497): a demanded body may read any function's Constraints, so the functions whose Constraints enter
     // a body (EntersBody, read before any clause of the step binds) bind after the others: the first half, then the second, each in
@@ -535,6 +536,16 @@ public sealed partial class Binding
             {
                 this.constraintPasses[this.laterHeaders[i]] = 3;
                 _ = this.SupplyOwnPremises(function);
+            }
+        }
+
+        // The rank's final publication, once every premise around a function is supplied: a form that a demand published before
+        // (SupplyOwnPremises) may lack one of an enclosing function's.
+        for (var i = 0; i < this.laterHeaders.Count; i++)
+        {
+            if (this.laterHeaders[i].Declaration is FunctionKoto function && HeaderRank(this.laterHeaders[i]) == rank)
+            {
+                this.PublishStatedTypes(this.scopes[function]);
             }
         }
 

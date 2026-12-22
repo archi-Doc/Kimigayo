@@ -82,8 +82,8 @@ public sealed partial class Binding
 
     // The steps of a signature's clauses, each reading those before it: the signatures around it, its own premises, its header with its written
     // clauses, its domains. False at the first whose input is still being formed, in a body an input or a result without a Type included, whose
-    // domain would be missing (HeaderTyped). The answer for the signatures around is not read: no clause of theirs is an input of this list, and where one
-    // is not complete yet, what binds early in its body assumes less, never more.
+    // domain would be missing (HeaderTyped). The answer for the signatures around is not read: where a clause of theirs is not bound yet, what
+    // binds early in its body assumes less, never more, and the Types published by it are published again with the rank.
     private bool StateInOrder(Koto signature, BindingSymbol symbol)
     {
         this.StateAround(signature);
@@ -139,8 +139,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2, 8.3.3 (PLAN G2437): expands a body's function's own Contract premises, once its Constraints are bound and before any use
-    // supplies one, supplies what its header held (SupplyHeld), then publishes the Types that they name (PublishStatedTypes, PLAN G2863), so
-    // no reader of its clauses meets one as written. False while a Constraint is not bound yet.
+    // supplies one, supplies what its header held (SupplyHeld), then publishes the Types that they name (PublishStatedTypes, PLAN G2863) by
+    // the premises supplied so far, for the uses before its rank publishes them all. False while a Constraint is not bound yet.
     private bool SupplyOwnPremises(FunctionKoto function)
     {
         var scope = this.scopes[function];
