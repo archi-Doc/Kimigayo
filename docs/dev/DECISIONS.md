@@ -40612,6 +40612,24 @@ current plan's prefix (R7-M* during R7).
   - **Family:** 34 forms (get, set, update; a value, `ref`, `uniq`, `rc`, `arc`, `obj`, a Field, a derived struct; a requirement the Property fulfils; conditions on Owned, on Copy, on another
     conditional conformance; nested declarations). A function, a function reference, a static function, an index and a generic body asked the condition already. An accessor kind other than get and set does not exist.
   - **Rejected:** asking again at the name (`Binding.Names`): a second registration beside the call's own, for one kind of member.
+- **R7-M584 An enum declares computed Properties as a struct does (PLAN G2979)** (Back, 2026-12-22; the owner's O-1106 no. 9 (A); an
+  acceptance mover, refused to accepted; Q-1477; `artifacts/units/g2979/`; SPEC 6.1, 6.5.1, 8.8.1, 11.1, 19.1, F.6).
+  - **Rule.** An enum body and an enum's conditional block take `computed` members under the rules of chapter 11. A `let` or `var` in an enum
+    stays misplaced (an enum has no Fields), and so does a Property requirement.
+  - **Structure.** Whether a Property takes a receiver is asked at one place: its container's published `HasStaticMembersOnly`, read by
+    Parsing for a written receiver and by Binding through `IsInstanceMember` (a receiver, or a Property that is not `IsStatic`). It replaces
+    four copies of "the owner is a struct or a Contract" in Binding.Properties and one in Parsing. Nothing in MIR or layout asks for the
+    kind: a computed member adds no storage.
+  - **An access word on an accessor** (SPEC 9.4.1 "accessors included"): `protected` stands only in a struct, on an accessor as on any member
+    (`Parser.JudgeProtectedPlacement` has a row for it, asked once per accessor where the accessor is parsed). It closes invalid programs of a
+    **group** too, which dev accepted (`acc-*-i-{pe,pg}`, twelve).
+  - **Order.** The declaration order is not changed: Cases take no part in it (STYLE 2.2 puts them before Properties), and a computed
+    member after a function gives `DeclarationOrderWarning_Kd`, as in a struct.
+  - **Evidence.** 96 scenarios as Properties of a struct and of an enum, 80 of them also as functions (`labels.tsv`): the enum's Property
+    has the struct's verdict in all but `protected`, which no enum member may be (`ProtectedPlacement_Kd`, its function too), and the
+    function's in all but two limits of STATUS "Properties" (`Unsupported_Kd` in both kinds: an Origin-bearing setter input, a setter
+    through an object handle). The review (`review/review.md`, 777 programs) names a third difference between a Property and the function of the same contract, which dev has for a struct too: under `Self is M when T is Owned`, on a value in a `var` without a written Type and with `T` = `ref/i32`, a read (`let z = s.p`, `r4-owned-get-var-v`) and a write (`s.p = 2`, `review/p/cset-owned-ref-v-pe`) of a conditional Property are `UnprovenConstraint_Kd`, while the function is accepted; with `let s`, or with the Type written `ref/i32 during static`, the Property is accepted as well; PLAN G2989.
+  - **Order of landing.** After PLAN G2967 (Q-1468): a conditional computed Property of an enum has that leak as a struct's has.
 - **R7-M557 G2335: an instance proves nothing again; the use proves `Self is C` at Final for every requirement call on a Self with no abstract part** (Middle, 2026-12-22; closes PLAN G2335, G2324, G2325;
   Major, an acceptance mover; `artifacts/units/g2335/{design,m-ruling}.md`) SPEC 8.3.3, 8.6.1, 8.6.4, 8.8.2, 8.9.1, 8.9.2, 13.3.3, 13.4.1, 15.3.6.
   - **Cause:** `Binding.ResolveRequirementWitness` proved the conformance a second time, under the library root's premises. A Self with no abstract part
