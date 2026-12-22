@@ -180,6 +180,8 @@ public class KotoHierarchyTest
                     return value
 
             enum Choice
+                computed kept: i32
+                    get() -> i32 => 4
                 var ignored: i32 = 4
 
             extension Target
@@ -215,7 +217,7 @@ public class KotoHierarchyTest
         Assert.IsType<GroupKoto>(Assert.Single(structure.NestedDeclarationContainers));
 
         var enumeration = Assert.IsType<EnumKoto>(GetDeclarationContainer(root, "Choice"));
-        Assert.Empty(enumeration.Members);
+        Assert.Equal("kept", Assert.IsType<PropertyKoto>(Assert.Single(enumeration.Members)).NameKoto.IdentifierName);
 
         Assert.DoesNotContain(root.NestedDeclarationContainers, static x => x.Name == "Target");
 
@@ -227,7 +229,7 @@ public class KotoHierarchyTest
         Assert.Empty(root.Members);
         var generatedBody = Assert.IsType<CodeBlockKoto>(compilation.Kotonoha.GeneratedFunction?.Body);
         Assert.IsType<FieldKoto>(Assert.Single(generatedBody.Items));
-        // The Properties in the enum and the Contract and the extension declaration are misplaced; an enum without cases is Binding's check.
+        // The stored Properties in the enum and the Contract and the extension declaration are misplaced; an enum without cases is Binding's check.
         var diagnostics = TestDiagnostics.Of(compilation);
         Assert.Equal(3, diagnostics.Length);
         Assert.All(diagnostics, diagnostic => Assert.Equal(nameof(DiagnosticCode.MisplacedSyntax_Kd), diagnostic.Code));
