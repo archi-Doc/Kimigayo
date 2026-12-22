@@ -91,6 +91,7 @@ public class PropertyRevisionParseTest
     [InlineData("struct S\n    let item: T\n        get(self: ref/Self) -> T => storage")]
     [InlineData("group G\n    var item: i32 = 0\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value")]
     [InlineData("rootgroup G\n    computed item: T\n        get() -> T => make()")]
+    [InlineData("enum E\n    A\n    #Marker\n    computed item: T\n        get(self: ref/Self) -> T => make()\n        private set(value: T) -> () => accept(value)")]
     [InlineData("struct S\n    computed item: T\n        set(self: uniq/Self, value: U) -> () => accept(value)\n        get(self: Self) -> T => self.source")]
     [InlineData("struct S {source}\n    var item: ref/T during source\n        get(self: ref/Self) -> ref/T during source => storage\n        set(self: uniq/Self, value: ref/T during source) -> () => storage = value")]
     [InlineData("contract C\n    property item: T has get")]
@@ -220,7 +221,7 @@ public class PropertyRevisionParseTest
 
     [Theory]
     [InlineData("enum E\n    var p: T")]
-    [InlineData("enum E\n    computed p: T\n        get(self: ref/Self) -> T => value")]
+    [InlineData("enum E\n    property p: T has get")]
     [InlineData("func f()\n    computed p: T\n        get() -> T => value")]
     [InlineData("group G\n    property p: T has get")]
     [InlineData("group G\n    static let p: T = value")]

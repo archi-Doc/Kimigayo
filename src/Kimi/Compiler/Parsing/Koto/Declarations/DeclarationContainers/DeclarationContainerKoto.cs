@@ -807,7 +807,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
         {
             if (token.Kind == TokenKind.Property)
             {
-                // A Property requirement takes no access word (SPEC F.6.2 PropertyRequirement), wherever it is written.
+                // A Property requirement takes no access word (SPEC F.7 PropertyRequirement), wherever it is written.
                 Parser.RejectAccessWord(ref reader);
             }
 
@@ -820,7 +820,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             var propertyKoto = Parser.ParseProperty(ref reader, ref token, this);
             if (propertyKoto is not null)
             {
-                if ((this is ContractKoto) != propertyKoto.IsContractRequirement || this is EnumKoto)
+                if ((this is ContractKoto) != propertyKoto.IsContractRequirement || (this is EnumKoto && propertyKoto.DeclarationKind != PropertyDeclarationKind.Computed))
                 {
                     propertyKoto.Unexpected(SyntaxForm.PropertyDeclaration);
                     return true;
@@ -828,9 +828,14 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
 
                 foreach (var accessor in propertyKoto.Accessors)
                 {
-                    if (accessor.ReceiverType is not null && this is not (StructKoto or ContractKoto))
+                    if (accessor.ReceiverType is not null && this.HasStaticMembersOnly)
                     {
                         accessor.Unexpected(SyntaxForm.ReceiverParameter);
+                    }
+
+                    if (!propertyKoto.IsContractRequirement && !propertyKoto.HasInlineAccessors)
+                    {
+                        Parser.JudgeProtectedPlacement(accessor, this);
                     }
                 }
 
