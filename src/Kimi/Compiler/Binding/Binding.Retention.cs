@@ -1264,8 +1264,8 @@ public sealed partial class Binding
         return ways;
     }
 
-    // The ways that give a conformance: its paths (8.9.2), each with its own conditions (PathConditions, in the scope of the declaration of
-    // `self`), those of the ancestors that its clause entails (8.8.3) and its `when` atoms. An ancestor is proven by the child's own clause
+    // The ways that give a conformance: its available paths (8.9.2; Unavailable), each with its own conditions (PathConditions, in the
+    // scope of the declaration of `self`), those of the ancestors that its clause entails (8.8.3) and its `when` atoms. An ancestor is proven by the child's own clause
     // (RootPath), never by one that names the ancestor itself, so its paths are sought under every identity of the Type: a reference with a
     // projection has one for each clause that spells it, and two may differ by Origins alone. Their atoms are the clause's, read once. A
     // path past the height limit has no content there: it rests on itself. On each path the clauses of `self`, and of the base that declares
@@ -1278,6 +1278,11 @@ public sealed partial class Binding
         var entailed = this.ConformancesOf(self.Symbol)!.SelectMany(this.impls.PathsOf).Where(x => ancestors.Any(y => ReferenceEquals(y.Declaration, x.Contract.Declaration))).ToList();
         foreach (var path in this.impls.PathsOf(identity))
         {
+            if (this.Unavailable(path, self, scope))
+            {
+                continue;
+            }
+
             if (this.PathConditions(path, self, scope, self.Symbol.Declaration) is not { } conditions || this.DeclaredPathAt(path, self) is not { Type: var declared })
             {
                 ways.Add(new([], [node], Kept: false));

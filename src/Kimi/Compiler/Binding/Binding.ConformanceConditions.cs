@@ -30,8 +30,8 @@ namespace Kimi.Compiler;
 //   BindDeclarations holds one, and it ends with none held. No reader takes a condition from beside the lists, and what is given is owed: the paths of a
 //   conformance are chosen once (O-829 (D)), by the declaration that publishes or states the result, whose uses owe it and choose nothing,
 //   and else where the Type is formed. So a conformance of several paths has three readings (EvidenceUse): owed, none where the use frees a
-//   path and else every path's; Given, by a Type that no declaration states (a Function Type's input), what every path has; Every, by a use
-//   of a definition whose choice is not published yet, each path's. A condition is a premise under its own rule
+//   path and else every path's; Given, by a Type that no declaration states (a Function Type's input), what every available path has
+//   (one that is Refuted there is none, Unavailable); Every, by a use of a definition whose choice is not published yet, each path's. A condition is a premise under its own rule
 //   (OriginPremiseRule.Evidence): it chooses no path (Remains) and no identity, and no applicability reads it.
 // - No Contract is named where a value is Copied (Binding.ConformanceConditions.Copies), and no resolved Type shows what a projection written in
 //   a declaration uses (Binding.ConformanceConditions.Projections).
@@ -547,8 +547,8 @@ public sealed partial class Binding
     private ClauseCursor OwedClauses(BoundType type, Koto use) => (this.StatesClauses(type) ? ClausesOf(type) : default) with { Evidence = this.OwedEvidence(type, use) };
 
     // SPEC 15.6.1, 15.3.5, 8.6.1 (DECISIONS R7-M460; PLAN G2242): those that a well-formed `type` gives at `use` once the pass publishes them, so that
-    // no publication rests on another's order (15.6.1, "Conditions of a conformance path"). It proves nothing, so a premise environment
-    // under construction may read it.
+    // no publication rests on another's order (15.6.1, "Conditions of a conformance path"). What it asks of a path (Unavailable) judges
+    // nothing and rests on no given evidence (readsGiven), so a premise environment under construction may read it.
     private List<OriginRelation>? GivenEvidence(BoundType type, Koto use)
     {
         if (this.publishesConditions != true || this.readsGiven || !this.UsesEvidence(type))
@@ -822,7 +822,8 @@ public sealed partial class Binding
     // the use's premises prove; none where a path has none left, else every path's. No order, trial or comparison of two paths decides. A
     // path that rests on the evidence that it is to give is none (SPEC 8.3.3). What a well-formed Type gives (EvidenceUse.Given) where no definition
     // states it (StateEvidence), as a Function Type's input does not, is what every use that formed it owed, also where a premise proves it, since
-    // whoever gave the premise owed it: the conditions that each path of the conformance has, since a use may have chosen any.
+    // whoever gave the premise owed it: the conditions that every available path of the conformance has, since a use may have chosen any
+    // of them, and none has one that is Refuted there (Unavailable).
     private void AddEvidenceRows(List<OriginRelation> rows, int depth, BoundType type, BindingSymbol contract, in EvidenceUse at)
     {
         if (contract.Contract is not { } shape || this.DeclarationFailed(contract.Declaration) || (!at.Given && this.PremiseRefines(type, contract, at.Scope)))
@@ -874,7 +875,7 @@ public sealed partial class Binding
         List<OriginRelation> owed = [], rested = []; // What the paths that stand alone leave, and those that rest on a walk in progress.
         foreach (var path in this.impls.PathsOf(identity))
         {
-            if (FailedPath(path) is not null || (!at.Given && this.ProveConformanceConditions(path, type, at.Scope, at.Use) != ConstraintProof.Proven))
+            if (FailedPath(path) is not null || (at.Given ? this.Unavailable(path, type, at.Scope) : this.ProveConformanceConditions(path, type, at.Scope, at.Use) != ConstraintProof.Proven))
             {
                 continue;
             }

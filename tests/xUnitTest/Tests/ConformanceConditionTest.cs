@@ -950,6 +950,43 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
     }
 
+    // SPEC 8.9.2, 8.8.2, 15.6.1 (PLAN G2242, G2923; `joint-1222/review/p/rv-every-v`, `rv-ftna-v`, `p-b2/gvf-*`): what the well-formed input of a
+    // Function Type gives is read over the available paths of `Op<Two{t}, D> is PA`, in either order: CA's needs `a outlives b` and CC's
+    // nothing. A path whose condition is Refuted at the Type is none of them, so the input gives what f owes. One that a use may have proven
+    // counts, so it gives nothing: an Origin that is `static` there, an equal one, a Type parameter; f, a definition, chooses CA's and its
+    // uses owe the relation (O-829 (D)). One that is Proven leaves f itself nothing.
+    [Theory]
+    [InlineData("D is MC", "i32", "", "", "")]
+    [InlineData("D is Copy", "Pl", "", "", "")]
+    [InlineData("D is Copy, D is MC", "i32", "", "", "")]
+    [InlineData("T is ME, T.Va is MC", "i32", "", "", "")]
+    [InlineData("T is MD<D>", "i32", "", "", "")]
+    [InlineData("D is Owned", "i32", "", "", "UnprovenOriginRelation_Kd x")]
+    [InlineData("D is Owned", "ref/i32 during k", "", "", "UnprovenOriginContract_Kd f")]
+    [InlineData("T is MD<D>", "ref/i32 during k", "", "", "UnprovenOriginContract_Kd f")]
+    [InlineData("D is MC", "E", "<E>", "", "UnprovenOriginContract_Kd f<E>")]
+    [InlineData("D is Copy, D is MC", "E", "<E>", "    E is Copy\n", "UnprovenOriginContract_Kd f<E>")]
+    public void ATypeGivesWhatItsAvailablePathsNeed(string condition, string d, string binder, string premises, string records)
+    {
+        string[] clauses = ["    Self is CA when T is MA\n", $"    Self is CC when {condition}\n"];
+        foreach (var paths in new[] { clauses[0] + clauses[1], clauses[1] + clauses[0] })
+        {
+            var source = "contract MA\n    associate Wa\ncontract MC\ncontract MD<A>\ncontract ME\n    associate Va\nstruct Two {a, b}\n    Self is MA\n" +
+                "    associate MA.Wa is Option<ref/(ref/i32 during a) during b>\n    Self is MD<ref/i32 during a>\n    Self is ME\n    associate ME.Va is i32\n" +
+                "    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\nstruct Pl\n    public let n: i32\n" +
+                $"contract PA\ncontract CA: PA\ncontract CC: PA\nstruct Op<T, D>\n{paths}    public let v: Option<T>\n    public let d: Option<D>\n" +
+                $"struct Box<T>\n    T is PA\n    public let v: Option<T>\nfunc f{binder}(w: Option<Box<Op<Two{{t}}, {d}>>>, x: ref/i32 during u, y: ref/i32 during v) -> ref/i32 during v\n" +
+                premises + "    origin t.a == u\n    origin t.b == v\n    return x\n";
+            var value = $"func h{binder}(x: ref/i32 during p, y: ref/i32 during q{(d.EndsWith('k') ? ", z: ref/i32 during k" : string.Empty)}) -> i32\n{premises}    let g: (Option<Box<Op<Two{{t}}, {d}>>>, ref/i32 during p, ref/i32 during q) -> ref/i32 during q = f{binder}\n" +
+                "        origin t.a == p\n        origin t.b == q\n    return 0\n";
+            OriginRelationDiagnosticTest.AssertRecords(paths, source, records.EndsWith(" x", StringComparison.Ordinal) ? records : string.Empty, null);
+            if (!records.EndsWith(" x", StringComparison.Ordinal))
+            {
+                OriginRelationDiagnosticTest.AssertRecords(paths, source + value, records, null);
+            }
+        }
+    }
+
     // SPEC 15.6.4 step 3, 8.15.2 (PLAN G2242): a callee's condition bounds the solve in the Semantics cases that the call's binding selects, as the
     // call owes it: `p outlives t` where s is a borrow. The callee's s and the caller's r stand at different places among their binders.
     [Theory]

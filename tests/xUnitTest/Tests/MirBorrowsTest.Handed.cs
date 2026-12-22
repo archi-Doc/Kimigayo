@@ -267,6 +267,42 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records($"{Head}{conformances}{Tail}    return r@follow\npublic func main() => ()\n"));
     }
 
+    // The same where Wr's Constraint has the evidence of an S with several paths (SPEC 8.9.2, 8.8.2; `joint-1222/review/p/rv-na{2,2f,3,3f,4}`,
+    // each `-i` 91 for 7): a path of S, or of Two around it, whose condition is Refuted at the Type is no available one, in any order, so it
+    // takes nothing of what the others need.
+    [Theory]
+    [InlineData("M1", false)]
+    [InlineData("M1 M3", false)]
+    [InlineData("M3 M1", false)]
+    [InlineData("M1 M2 M3", false)]
+    [InlineData("M3 M1 M2", false)]
+    [InlineData("M1 M3", true)]
+    [InlineData("M3 M1", true)]
+    public void ARecordReadsTheAvailablePathsOfItsSelfsFormation(string paths, bool nested)
+    {
+        var clauses = paths.Split(' ');
+        var s = "S<Kk{t}, ref/i32 during p, ref/i32 during q>";
+        var self = nested ? $"Two<{s}, ref/i32 during p, ref/i32 during q>" : s;
+        var source = "contract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\ncontract Base<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\n" +
+            "    func mix(self: ref/Self, o: uniq/B, x: A, w: Option<Self.W>)\ncontract M1<A, B>: Base<A, B>\ncontract M2<A, B>: Base<A, B>\ncontract M3<A, B>: Base<A, B>\n" +
+            "contract Fw<A, B>\n    func go(self: ref/Self, o: uniq/B, x: A)\ncontract FM1<A, B>: Fw<A, B>\ncontract FM2<A, B>: Fw<A, B>\ncontract FM3<A, B>: Fw<A, B>\n" +
+            "contract Gw<A, B>\n    func run(self: ref/Self, o: uniq/B, x: A)\ncontract GM1<A, B>: Gw<A, B>\ncontract GM3<A, B>: Gw<A, B>\n" +
+            "struct Kk {c, d}\n    Self is M1<ref/i32 during c, ref/i32 during d>\n    Self is M2<ref/i32 during c, ref/i32 during d>\n    public let v: ref/i32 during c\n    public let w: ref/i32 during d\n" +
+            "    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during c) during d> => .None\n" +
+            "    public func mix(self: ref/Self, o: uniq/(ref/i32 during d), x: ref/i32 during c, w: Option<Option<ref/(ref/i32 during c) during d>>) => o@follow = x\n" +
+            "struct S<E, A, B>\n" + string.Concat(clauses.Select(static x => $"    Self is F{x}<A, B> when E is {x}<A, B>\n")) + "    public let e: E\n" +
+            "    public func go(self: ref/Self, o: uniq/B, x: A)\n        E is Base<A, B>\n        self.e.mix(o@move, x@move, .None)\n" +
+            "struct Two<E, A, B>\n" + string.Concat(clauses.Where(static x => x != "M2").Select(static x => $"    Self is G{x}<A, B> when E is F{x}<A, B>\n")) + "    public let e: E\n" +
+            "    public func run(self: ref/Self, o: uniq/B, x: A)\n        E is Fw<A, B>\n        self.e.go(o@move, x@move)\n" +
+            $"struct Wr<X, A, B>\n    X is {(nested ? "Gw" : "Fw")}<A, B>\n    Self is Tg<A, B>\n    public let v: X\n" +
+            $"    public func put(self: ref/Self, o: uniq/B, x: A) => self.v.{(nested ? "run" : "go")}(o@move, x@move)\n" +
+            "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
+            $"func g(s: ref/Wr<{self}, ref/i32 during p, ref/i32 during q>, m: ref/i32 during q, c: uniq/Array<i32> during p) -> i32\n    origin t.c == p\n    origin t.d == q\n    origin p outlives q\n" +
+            "    var r: ref/i32 during q = m\n    give(s, r@uniq, c@follow[0]@ref)\n";
+        Assert.Equal("ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]", Records(source + "    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records(source + "    return r@follow\npublic func main() => ()\n"));
+    }
+
     // SPEC 8.6.1, 8.8.2, 8.9.2, 15.6.4 (PLAN G2677): what the handed put of `Wr<.., D>` may keep by the paths, separated by `|`, that make it
     // a Tg, whatever their order. X is Mix<A, B> owes `a outlives b`, X is Mark nothing. A condition proven by judgment (D is Copy) or built
     // in leaves the others' evidence owed (owed: r may hold c's Loan; the first six rows were accepted before); a Refuted one, an Array's
