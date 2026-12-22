@@ -353,7 +353,9 @@ public sealed partial class Binding
     // SPEC 15.2.3 ("in an executable body a local region ... is read there as its candidate"), 15.3.6: whether an open region that `origin` is
     // or meets (a call's, or a `var` region of the body of `function`) has no candidate in the case (HasCandidateByRow), so that it cannot be
     // `static`, though the oracle reads every recorded bound as a source: an own relation gives none (the owner's O-984 (A)), nor do own raw
-    // Borrows alone (the owner's O-822 (B)): one Owned reading for a region, open or solved (design 4.4; F's ruling 14).
+    // Borrows alone (the owner's O-822 (B)). Nor is it `static` where an own raw anchor is among the sources that take part in its value
+    // (ValueSources, in whatever case), which the oracle takes as above `static`: what is held during that anchor may give it a candidate
+    // (HasCandidateByRow walks through it), and that candidate is no source here. One Owned reading for a region, open or solved (design 4.4; F's ruling 14).
     private bool OpensWithoutCandidate(BoundOrigin origin, Koto? function, BorrowPattern condition)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -364,7 +366,20 @@ public sealed partial class Binding
             }
         }
 
-        return (origin.IsOpenStandIn || this.OwnVarRegion(origin, function)) && !this.HasCandidateByRow(origin, condition);
+        if (!origin.IsOpenStandIn && !this.OwnVarRegion(origin, function))
+        {
+            return false;
+        }
+
+        foreach (var source in this.ValueSources(origin))
+        {
+            if (NeverStatic(source.Origin, origin.Body))
+            {
+                return true;
+            }
+        }
+
+        return !this.HasCandidateByRow(origin, condition);
     }
 
     // StaticOrigin's leaf of HoldsResting: one conjunct's proof against `static` in the judgment's body, or its solved open region. A
