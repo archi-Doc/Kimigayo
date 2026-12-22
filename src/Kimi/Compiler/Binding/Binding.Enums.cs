@@ -708,7 +708,7 @@ public sealed partial class Binding
 
             // SPEC 10.5.1 (D4): at a classified position a construction waits while its result, which holds all its slots, holds one
             // that neither evidence nor a waiting callable fixes, as a nested call does.
-            if (solution.ResultHoldsUnsolved() && this.DeferNestedCall(use, expected, solution.DefaultsFixResult()))
+            if (solution.ResultHoldsUnsolved() && this.DeferNestedCall(use, expected, solution.AloneRelation()))
             {
                 Complete(use, null);
                 return false;

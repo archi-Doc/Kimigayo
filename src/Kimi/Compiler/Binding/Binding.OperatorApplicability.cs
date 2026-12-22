@@ -155,7 +155,7 @@ public sealed partial class Binding
     {
         var kind = OperatorKind(binary);
         var arithmetic = kind is KotoKind.Asterisk or >= KotoKind.Slash and <= KotoKind.Minus;
-        if (ReferenceEquals(right, BoundType.Never) || !(Parser.IsComparison(kind) ? this.Deferred(binary.Left) : IsUnfittedLiteral(binary.Left)) ||
+        if (ReferenceEquals(right, BoundType.Never) || !this.Deferred(binary.Left) ||
             kind is KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan)
         {
             return default;

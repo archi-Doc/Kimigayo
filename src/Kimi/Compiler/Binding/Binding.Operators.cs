@@ -113,9 +113,15 @@ public sealed partial class Binding
             return Complete(unary, type);
         }
 
-        // SPEC 12.3, 13.3.4: only a literal-only operand takes the expected Type; any other operand is typed on its own, once.
-        var operand = this.BindNode(unary.Operand, scope, unary.Akind == KotoKind.Not ? BoundType.Boolean : unary.Akind != KotoKind.Dereference && IsUnfittedLiteral(unary.Operand) ? expected : null);
-        if (unary.Akind is KotoKind.Not or KotoKind.PrefixPlus or KotoKind.PrefixMinus)
+        // SPEC 12.3, 13.3.4: a literal-only operation takes the expected Type whole; any other sign's operand is asked for its own first.
+        if (unary.Akind is KotoKind.PrefixPlus or KotoKind.PrefixMinus && !IsUnfittedLiteral(unary))
+        {
+            return !this.BindOperands(unary, unary.Operand, null, scope, expected, out var signed, out _, out var decision) || signed is null ? Complete(unary, null)
+                : decision.Failure == BindingFailure.None ? Complete(unary, signed) : this.FailOperator(unary, unary, decision);
+        }
+
+        var operand = this.BindNode(unary.Operand, scope, unary.Akind == KotoKind.Not ? BoundType.Boolean : unary.Akind != KotoKind.Dereference ? expected : null);
+        if (unary.Akind != KotoKind.Dereference)
         {
             operand = this.ReadReferent(unary.Operand, operand); // SPEC 3.3: a value operand denotes its Copy referent.
         }
@@ -130,8 +136,8 @@ public sealed partial class Binding
             case KotoKind.Not:
                 return this.FitsType(operand, BoundType.Boolean) ? Complete(unary, BoundType.Boolean) : this.RecordTypeMismatch(unary, unary, operand, BoundType.Boolean, ComparisonFailure.Shape);
             case KotoKind.PrefixPlus or KotoKind.PrefixMinus:
-                var decision = this.OperatorApplicabilityOf(unary, operand, null, scope);
-                return decision.Failure == BindingFailure.None ? Complete(unary, operand) : this.FailOperator(unary, unary, decision);
+                var literal = this.OperatorApplicabilityOf(unary, operand, null, scope);
+                return literal.Failure == BindingFailure.None ? Complete(unary, operand) : this.FailOperator(unary, unary, literal);
             case KotoKind.Dereference:
                 // SPEC 5.2: *p denotes a Place of the pointee Type; the unsafe context is checked by control flow.
                 return operand.IsPointer ? Complete(unary, operand.Components[0]) : this.Fail(unary, BindingFailure.TypeMismatch);
@@ -145,7 +151,8 @@ public sealed partial class Binding
         var kind = binary.Akind;
         if (Parser.IsComparison(kind))
         {
-            return this.BindComparison(binary, scope);
+            HirTables.WriteComparisonActive(binary, active: false);
+            return this.BindBuiltin(binary, scope, null);
         }
 
         var assignment = kind is >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals;
@@ -167,13 +174,14 @@ public sealed partial class Binding
             return this.Fail(binary, BindingFailure.Unsupported, true);
         }
 
-        var operation = OperatorKind(binary);
-        var shift = operation is KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan;
-        if (!assignment && !shift && IsUnfittedLiteral(binary.Left) && !IsUnfittedLiteral(binary.Right))
+        // SPEC 12.3: a literal-only operation takes the expected Type whole, below; so do `and` and `or`, whose operands take bool.
+        if (!assignment && kind is not (KotoKind.And or KotoKind.Or) && !IsUnfittedLiteral(binary))
         {
-            return this.BindBinaryFromRight(binary, scope, expected);
+            return this.BindBuiltin(binary, scope, expected);
         }
 
+        var operation = OperatorKind(binary);
+        var shift = operation is KotoKind.LessThanLessThan or KotoKind.GreaterThanGreaterThan;
         var context = assignment ? null : expected;
         if (kind is KotoKind.And or KotoKind.Or)
         {
@@ -241,37 +249,11 @@ public sealed partial class Binding
         return refused ? Complete(binary, null) : result;
     }
 
-    // A literal may receive a Type from the known right operand only after that ordered operation is legal.
-    private BoundType? BindBinaryFromRight(BinaryKoto binary, BindingScope scope, BoundType? expected)
-    {
-        var logical = binary.Akind is KotoKind.And or KotoKind.Or;
-        var right = this.ReadReferent(binary.Right, this.BindNode(binary.Right, scope, logical ? BoundType.Boolean : null));
-        var decision = right is null ? default : this.OperatorApplicabilityOf(binary, null, right, scope);
-        var context = ReferenceEquals(decision.ExpectedOperand, binary.Left) ? decision.Counterpart : null;
-        if (right is null)
-        {
-            context = expected;
-        }
-
-        var left = this.BindNode(binary.Left, scope, context);
-        if (decision.Failure != BindingFailure.None)
-        {
-            return this.FailOperator(binary, binary, decision);
-        }
-
-        if (left is null || right is null)
-        {
-            return Complete(binary, null);
-        }
-
-        if (decision.ExpectedOperand is null)
-        {
-            decision = this.OperatorApplicabilityOf(binary, left, right, scope);
-        }
-
-        return decision.Failure == BindingFailure.None ? this.CompleteBinary(binary, left, right, scope, decision)
-            : this.FailOperator(binary, binary, decision);
-    }
+    // SPEC 13.3.1, 13.4: an operation on the built-in route, over the operands BindOperands binds; one that waits is completed without a Type.
+    private BoundType? BindBuiltin(BinaryKoto binary, BindingScope scope, BoundType? expected)
+        => !this.BindOperands(binary, binary.Left, binary.Right, scope, expected, out var left, out var right, out var decision) ? Complete(binary, null)
+            : decision.Failure != BindingFailure.None ? this.FailOperator(binary, binary, decision)
+            : left is null || right is null ? Complete(binary, null) : this.CompleteBinary(binary, left, right, scope, decision);
 
     // SPEC 15.1.6, 13.7.1, 13.3.4: the operand a compound assignment's or update's route reads. An update of a reference binding, whose mode
     // its destination check records (ReferenceBindingAssignment, the one predicate both read), computes in the read Type its layers reach,
@@ -364,6 +346,11 @@ public sealed partial class Binding
         if (Parser.IsComparison(operation))
         {
             return this.CompleteComparison(binary, left, right, scope, decision);
+        }
+
+        if (ReferenceEquals(decision.ExpectedOperand, binary.Left) && decision.Counterpart is { } other && !this.FitsValueAt(left, other, binary.Left, out var misfit))
+        {
+            return this.FailMismatch(binary, binary.Left, left, other, misfit);
         }
 
         var assignment = binary.Akind is >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals;

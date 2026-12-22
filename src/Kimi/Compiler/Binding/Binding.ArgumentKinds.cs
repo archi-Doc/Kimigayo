@@ -31,7 +31,7 @@ namespace Kimi.Compiler;
 //   function inferring its result; SPEC 14.9.2), and the places of a collecting literal's root, which reads its parts (SPEC 4.3.1); at
 //   them a whole literal waits (WaitsAsWhole, SPEC 4.3.1) and each part that is not an Aggregate or Join is bound: a nested call that
 //   only an outer expectation could type defers (DeferNestedCall) and its kind is recorded, and a function name stays unbound
-//   (AtArgumentPosition); arithmetic operands have their own probe (SPEC 13.3.4).
+//   (AtArgumentPosition); an operation asks its operands as the sources of a result target (BindOperand; SPEC 13.3.1, 13.4).
 // - Outputs: KindOf, ClassifyPart and AwaitsCall; the preparation of a call's arguments and of each part (PrepareArgument, PrepareComposite); the
 //   fit walk, a part's fit to the parameter Type at its position (FitArgument, Binding.ArgumentKinds.Fit.cs) for call arguments,
 //   elements, Case payloads and value calls, and the erasure of a callable completed there (ErasePart); SolveSelected, the selected
@@ -53,10 +53,9 @@ namespace Kimi.Compiler;
 //   relation (RecordPart keeps Taken; SlotSolution.Default records a Literal's default through RecordPart); a record TakeArgument
 //   creates reads as an absent one; a producer records every part that awaits its call or its join's step 3 and a Literal control-flow
 //   part: P1
-//   (PrepareArgument) a Function, Case or Reference, P2 a Function or Case result (AwaitsCallAtResult) or a Reference one
+//   (PrepareArgument) a Function, Case or Reference, P2 a Function or Case result or operand (AwaitsCallAtResult) or a Reference one
 //   (AtArgumentPosition), P3 (DeferNestedCall) a Call and its Join, P4 (ClassifiedByCall, ConflictWaits) a Join, or a Literal
-//   (ClassifiedByCall), and the operand probe
-//   (BindIndependentOperand) a Function or Case; ClassifyPart derives Literal, Aggregate, Function, Case and Typed; KindOf alone
+//   (ClassifiedByCall); ClassifyPart derives Literal, Aggregate, Function, Case and Typed; KindOf alone
 //   combines the two, and PrepareArgument reads it before any probe, so a Join or a deferred Call is probed once per pass; a
 //   deferred part (WasDeferred, a recorded Call) stays so after its
 //   completion, so its Type is never evidence for an outer slot, and so does a callable one (WasWaitingCallable), whose completion
@@ -73,13 +72,13 @@ public sealed partial class Binding
 {
     private readonly Dictionary<SourceRef, KindRecord> kindRecords = new();
     private Koto? argumentProbe;
-    private InvocationKoto? nestedOperandProbe;
 
     // A recorded part's relation to its call (DECISIONS BU-74), a column of its record, one writer and one reader per bit: Awaits, its
     // producer recorded it as awaiting its call (RecordPart's row; Awaits), until its call's defaults resolved it alone (EndAwait); Taken, on a call argument's own record, its call has
     // selected and takes it (TakeArgument; TakenByCall). Taken ends no Awaits: a taken Join argument stays Join for TryCandidate's
     // re-check (KindOf), and a taken Literal or Typed argument does not start awaiting. Defaults, a waiting nested call resolved with no
-    // expected result has a Type by the defaults of the literals inside it (DeferNestedCall; TypedByDefaults).
+    // expected result has a Type by the defaults of the literals inside it (DeferNestedCall; TypedByDefaults), and Provider, that Type is
+    // a user provider or a raw pointer (AloneRelation).
     [Flags]
     private enum CallRelation : byte
     {
@@ -87,6 +86,7 @@ public sealed partial class Binding
         Awaits = 1,
         Taken = 2,
         Defaults = 4,
+        Provider = 8,
     }
 
     private enum PartKind : byte
@@ -180,7 +180,7 @@ public sealed partial class Binding
     // an expected Type is a result of control flow at a classified position (CallableTarget, AtClassifiedPosition), or an operand its
     // operation decides (collectingElements): it then awaits the Type its decider fixes, its kind recorded once, and its call completes it
     // as a waiting argument (TakeWaiting), its join's step 3 binds it at step 2's Type (BindWaitedSources) or its operation at the other
-    // operand's (BindComparison); a Case's payloads are prepared there (PreparePayloads). Elsewhere no form is classified.
+    // operand's (BindOperands); a Case's payloads are prepared there (PreparePayloads). Elsewhere no form is classified.
     private bool AwaitsCallAtResult(Koto node, BindingScope scope, BoundType? expected)
     {
         if (expected is not null || HirTables.State(node) != BindingState.Unvisited)
@@ -189,7 +189,7 @@ public sealed partial class Binding
         }
 
         var kind = ClassifyPart(node);
-        if (kind is not (PartKind.Function or PartKind.Case) || (CallableTarget(node) is null && this.collectingElements is not BinaryKoto) || !this.AtClassifiedPosition(node))
+        if (kind is not (PartKind.Function or PartKind.Case) || (CallableTarget(node) is null && this.collectingElements is not (BinaryKoto or UnaryKoto)) || !this.AtClassifiedPosition(node))
         {
             return false;
         }
@@ -611,35 +611,12 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 13.3.4: an arithmetic operand is typed independently as an argument is, but by its operator's own rule: a nested call
-    // waits only when it is ambiguous or no default fixes its slots (SolveSelected), never because a default would; an anonymous
-    // function or a contextual Case is recorded as an argument's is (P1), and awaits its operator while it stays unbound.
-    private BoundType? BindIndependentOperand(Koto operand, BindingScope scope)
+    // SPEC 10.5.1, 14.9.2 step 3 (R7-M221): at a classified position (AtClassifiedPosition) and without an expectation, a nested call or
+    // construction, or an operation none of whose operands has a Type of its own (BindOperands), waits for its outer call, its join's step
+    // 3 or its operator; `alone` is what it has when it is resolved alone (Defaults, Provider).
+    private bool DeferNestedCall(Koto call, BoundType? expected, CallRelation alone)
     {
-        if (ClassifyPart(operand) is var kind && kind is PartKind.Function or PartKind.Case)
-        {
-            this.RecordPart(operand, kind);
-            _ = kind == PartKind.Case && this.PreparePayloads(operand, scope); // As at an argument (P1): its check reads prepared payloads.
-        }
-
-        var previous = this.nestedOperandProbe;
-        this.nestedOperandProbe = KotoHelper.UnwrapParentheses(operand) as InvocationKoto;
-        try
-        {
-            return this.BindNode(operand, scope);
-        }
-        finally
-        {
-            this.nestedOperandProbe = previous;
-        }
-    }
-
-    // SPEC 10.5.1, 14.9.2 step 3 (R7-M221): at a classified position (AtClassifiedPosition), or as an operator's operand, and without
-    // an expectation, a nested call or construction waits for its outer call, its join's step 3 or its operator; `defaults` is whether it
-    // has a Type by its own literals' defaults (TypedByDefaults).
-    private bool DeferNestedCall(Koto call, BoundType? expected, bool defaults)
-    {
-        if (expected is not null || !(this.AtClassifiedPosition(call) || ReferenceEquals(this.nestedOperandProbe, call)))
+        if (expected is not null || !this.AtClassifiedPosition(call))
         {
             return false;
         }
@@ -650,7 +627,7 @@ public sealed partial class Binding
         }
 
         ref var record = ref this.RecordPart(call, PartKind.Call);
-        record = record with { Relation = record.Relation | (defaults ? CallRelation.Defaults : CallRelation.None) };
+        record = record with { Relation = record.Relation | alone };
         return true;
     }
 
@@ -675,7 +652,7 @@ public sealed partial class Binding
         var classified = evaluation.Expected is null && this.AtClassifiedPosition(call);
         if (classified && (evaluation.Applicable > 1 || solution.ResultHoldsUnsolved()))
         {
-            this.DeferNestedCall(call, evaluation.Expected, evaluation.Applicable <= 1 && solution.DefaultsFixResult());
+            this.DeferNestedCall(call, evaluation.Expected, evaluation.Applicable > 1 ? CallRelation.None : solution.AloneRelation());
             Complete(call, null);
             return false;
         }
@@ -705,7 +682,7 @@ public sealed partial class Binding
             }
         }
 
-        if (this.DeferNestedCall(call, evaluation.Expected, defaults: false))
+        if (this.DeferNestedCall(call, evaluation.Expected, CallRelation.None))
         {
             Complete(call, null);
         }

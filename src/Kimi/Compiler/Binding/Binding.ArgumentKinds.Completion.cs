@@ -236,10 +236,10 @@ public sealed partial class Binding
     private void CompleteFailedPart(Koto argument, BoundType parameter, BindingScope scope)
     {
         var consultation = this.SuspendConsultation();
-        var probes = (this.argumentProbe, this.nestedOperandProbe);
-        (this.argumentProbe, this.nestedOperandProbe) = (null, null);
+        var probe = this.argumentProbe;
+        this.argumentProbe = null;
         _ = this.CompleteValueCallPart(argument, parameter, scope);
-        (this.argumentProbe, this.nestedOperandProbe) = probes;
+        this.argumentProbe = probe;
         this.ResumeConsultation(consultation);
     }
 
@@ -286,6 +286,16 @@ public sealed partial class Binding
         for (int i = 0, count = LiteralPartCount(node); i < count; i++)
         {
             this.CompleteUnselectedPart(LiteralPart(node, i, out _), call, scope);
+        }
+
+        // An operation whose operands wait (BindOperands) holds them as a waiting nested call its arguments.
+        if (IsNumericOperation(node) && this.WasDeferred(node))
+        {
+            this.CompleteUnselectedPart(node is BinaryKoto operation ? operation.Left : ((UnaryKoto)node).Operand, call, scope);
+            if (node is BinaryKoto { Right: { } right })
+            {
+                this.CompleteUnselectedPart(right, call, scope);
+            }
         }
 
         if (node is InvocationKoto nested && (this.KindOf(node) == PartKind.Case || this.WasDeferred(nested)))

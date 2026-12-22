@@ -44,14 +44,15 @@ public class UserArithmeticOperatorTest
         Assert.Equal(DiagnosticCode.UnresolvedBinding_Kd, Assert.Single(compilation.Binding.Issues).Code);
     }
 
-    // PLAN G506 (SPEC 12.3, 13.3.4): a unary operand takes the expected Type only when it is literal-only; any other operand is typed
-    // once, on its own, and the record is the operand's. Fail-before: dev bound `-make()` and `+make()` under `i64` and accepted them.
+    // SPEC 12.3.1 (PLAN G2977; the revised words replace PLAN G506's reading): a unary operand without a Type of its own takes a built-in
+    // numeric expected Type; no other expected Type reaches it, and the record is the operand's.
     [Theory]
-    [InlineData("func make<T>() -> T => $abort(\"x\")\nfunc f() -> i64\n    return -make()", "make()")]
-    [InlineData("func make<T>() -> T => $abort(\"x\")\nfunc f() -> i64\n    return +make()", "make()")]
+    [InlineData("func make<T>() -> T => $abort(\"x\")\nfunc f() -> i64\n    return -make()", null)]
+    [InlineData("func make<T>() -> T => $abort(\"x\")\nfunc f() -> string\n    return -make()", "make()")]
+    [InlineData("func make<T>() -> T => $abort(\"x\")\nfunc f() -> i64\n    return +make()", null)]
     [InlineData("enum E\n    A\nfunc f() -> E\n    return -.A", ".A")]
     [InlineData("func f() -> Wrapping<u8>\n    return -(1)", null)]
-    public void AUnaryOperandTakesTheExpectedTypeOnlyWhenLiteralOnly(string declarations, string? failed)
+    public void AUnaryOperandTakesABuiltInNumericExpectedType(string declarations, string? failed)
     {
         var compilation = CompilationTestHelper.ParseSuccess(declarations + "\npublic func main() => ()");
         Assert.Equal(failed is null, compilation.Bind().IsComplete);
@@ -668,7 +669,9 @@ public class UserArithmeticOperatorTest
     [InlineData("s1r-range", Shift + "    return x + (0..5)\n", "none; TypeMismatch_Kd 3:16 (0..5)")]
     [InlineData("s1r-range-p", Shift + "    T is Addable<Range<i32, i32>>\n    T.(Addable<Range<i32, i32>>).Output is T\n    return x + (0..5)\n", "Addable; clean")]
     [InlineData("s1f-cf-mix", Flow + AddableOption + "    return x + (if c => 1 else => null)\n", "none; UnresolvedBinding_Kd 5:35 null")]
-    [InlineData("s1rc-cf-range", Flow + "    return x + (if c => 0..5 else => 1..3)\n", "none; ArithmeticSelection_Kd 3:12 x + (if c => 0..5 else => 1..3)")]
+    [InlineData("s1r-cf-o", Flow + AddableOption + "    return x + (if c => 1 else => 2)\n", "none; clean")]
+    [InlineData("s1f-cf-o", None + Flow + AddableOption + "    return x + (if c => none() else => none())\n", "Addable; clean")]
+    [InlineData("s1rc-cf-range", Flow + "    return x + (if c => 0..5 else => 1..3)\n", "none; TypeMismatch_Kd 3:17 if c => 0..5 else => 1..3")]
     [InlineData("s1rc-left-nofit", "func f<T, V>(x: T, v: ref/V) -> T\n    T is PrimitiveInteger\n    V is LeftAddable<i64>\n    V.(LeftAddable<i64>).Output is T\n    return x + v\n", "none; UnprovenConstraint_Kd 5:12 x + v")]
     [InlineData("s1rc-neg-p", Step + Negatable + "    return -x\n", "none; OperatorNotDefined_Kd 5:12 -x")]
     [InlineData("s1n-out", "func neg<T>(x: T) -> i64\n    T is PrimitiveInteger\n    T is Negatable\n    T.(Negatable).Output is i64\n    return -x\n", "none; OperatorNotDefined_Kd 5:12 -x")]

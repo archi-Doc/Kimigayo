@@ -699,7 +699,7 @@ public sealed partial class Binding
     private BoundType? CompleteAmbiguous(in CallEvaluation evaluation)
     {
         var call = evaluation.Call;
-        if (this.DeferNestedCall(call, evaluation.Expected, defaults: false))
+        if (this.DeferNestedCall(call, evaluation.Expected, CallRelation.None))
         {
             return Complete(call, null);
         }

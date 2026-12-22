@@ -53,47 +53,59 @@ public sealed partial class Binding
         return false;
     }
 
-    // Type independent expressions once. Candidate trials inspect only their structure or literal syntax. The right operand's independent
-    // Type leaves as `right` (none for a literal, a control flow of literals or another operator) for the built-in route's one decision (BindBinary).
+    // Asks each operand once (BindOperand). Candidate trials inspect only their structure or literal syntax. The right operand's own Type
+    // leaves as `right` (none for one that waits, or another operator) for an update's built-in decision (BindBinary).
     private bool TryArithmetic(BinaryKoto binary, BindingScope scope, out BoundType? result, out BoundType? right)
     {
         result = right = null;
         var compound = binary.Akind is >= KotoKind.PlusEquals and <= KotoKind.PercentEquals;
         var operation = compound ? KotoHelper.CompoundOperation(binary.Akind) : binary.Akind;
-        if (operation is not (KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash or KotoKind.Percent) || IsLiteralOnlyOperation(binary))
+        if (operation is not (KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash or KotoKind.Percent) || IsUnfittedLiteral(binary))
         {
             return false;
         }
 
-        // A compound assignment's left is its destination (CompleteRoutedUpdate), never a literal waiting for a Type.
-        var leftLiteral = !compound && IsUnfittedLiteral(binary.Left);
-        var rightLiteral = IsUnfittedLiteral(binary.Right);
-        var left = leftLiteral ? null : this.BindIndependentOperand(binary.Left, scope);
+        // A compound assignment's left is its destination (CompleteRoutedUpdate), which waits for no Type.
+        var left = compound ? this.BindNode(binary.Left, scope) : this.BindOperand(binary, binary.Left, scope);
+        right = this.BindOperand(binary, binary.Right, scope);
         var leftCore = left is null ? null : this.OperandTerminal(binary.Left, left);
+        var rightCore = right is null ? null : this.OperandTerminal(binary.Right, right);
         // SPEC 13.3.4 row 1, before any premise: both operands numeric (built-in numeric terminal Types, or numeric literal-only operands,
         // SPEC 12.3.3), whatever arithmetic premise is stated or supplied.
-        var leftNumeric = this.NumericOperand(leftLiteral ? binary.Left : null, leftCore, scope, binary);
-        // SPEC 14.9.2, 12.3.3: a built-in input Type still guides a control-flow operand of numeric literals, whose defaults its form walk
-        // does not commit.
-        if (leftCore is not null && leftNumeric && ControlFlowExpression(binary.Right) is { } operand &&
-            this.SurveyResult(operand, scope) is { AllLiteral: true, Default.IsNumeric: true })
+        if (this.NumericOperand(left is null ? binary.Left : null, leftCore, scope, binary) &&
+            this.NumericOperand(right is null ? binary.Right : null, rightCore, scope, binary))
         {
             return false;
         }
 
-        // A fixed left provider can give the other operand a bounded expected Type after selection.
-        right = rightLiteral ? null : this.BindIndependentOperand(binary.Right, scope);
-        var rightCore = right is null ? null : this.OperandTerminal(binary.Right, right);
-        if (leftNumeric && this.NumericOperand(rightLiteral ? binary.Right : null, rightCore, scope, binary))
+        // SPEC 13.3.4: directly applicable evidence for the pair fixes the route. Without it a waiting operand that is not literal-only
+        // counts with the Type it takes alone (BindAlone) where that is a user provider or a raw pointer, or where the other operand
+        // selects: a user provider, or for the left one a right whose evidence it is. Any other waits for the built-in route.
+        var evidence = leftCore is not null && this.ApplicablePremise(leftCore, binary.Right, rightCore, ArithmeticContract(operation), scope, binary);
+        if (!evidence && left is null && this.TakesProvider(binary.Left))
         {
-            return false;
+            left = this.BindAlone(binary, binary.Left, scope);
+            leftCore = left is null ? null : this.OperandTerminal(binary.Left, left);
+        }
+
+        if (!evidence && right is null && !IsUnfittedLiteral(binary.Right) &&
+            ((leftCore is not null && UserArithmeticProvider(leftCore)) || this.TakesProvider(binary.Right)))
+        {
+            right = this.BindAlone(binary, binary.Right, scope);
+            rightCore = right is null ? null : this.OperandTerminal(binary.Right, right);
+        }
+
+        if (left is null && rightCore is not null && !IsUnfittedLiteral(binary.Left) &&
+            (UserArithmeticProvider(rightCore) || this.ApplicablePremise(rightCore, binary.Left, null, ArithmeticContract(operation, true), scope, binary)))
+        {
+            left = this.BindAlone(binary, binary.Left, scope);
+            leftCore = left is null ? null : this.OperandTerminal(binary.Left, left);
         }
 
         // SPEC 13.3.4: a user provider fixes its route; otherwise only directly applicable evidence for the pair does.
-        var ordinary = leftCore is not null &&
-            (UserArithmeticProvider(leftCore) || this.ApplicablePremise(leftCore, binary.Right, rightCore, ArithmeticContract(operation), scope, binary));
+        var ordinary = evidence || (leftCore is not null && UserArithmeticProvider(leftCore));
         var domain = leftCore is not null && this.ArithmeticNumericDomain(leftCore, operation, scope, binary);
-        if ((!leftLiteral && this.RestsOn(binary.Left, left)) || (!rightLiteral && this.RestsOn(binary.Right, right)))
+        if ((left is null && !this.Deferred(binary.Left)) || (right is null && !this.Deferred(binary.Right)))
         {
             // Missing inputs defer provider selection, while successful operand facts retain independent prohibitions. SPEC 13.3.4: a left
             // that may take a Contract route, its own or the right's (ordinary, a numeric domain), keeps only the string restriction; any
@@ -107,7 +119,7 @@ public sealed partial class Binding
 
         // SPEC 13.3.4: a pair that takes neither Contract route is the built-in table's (BindBinary), a non-numeric left beside a right
         // provider included (no provider).
-        var reverse = ((leftLiteral && leftNumeric) || domain) && rightCore is not null &&
+        var reverse = (domain || (left is null && NumericLiteralDefault(binary.Left) is not null)) && rightCore is not null &&
             (UserArithmeticProvider(rightCore) || this.ApplicablePremise(rightCore, binary.Left, leftCore, ArithmeticContract(operation, true), scope, binary));
         if (!ordinary && !reverse)
         {
@@ -176,31 +188,51 @@ public sealed partial class Binding
     }
 
     // SPEC 13.3.4: whether the other operand can be `expected`, the counterpart of a conformance of `self`: a literal-only operand fits it
-    // (SPEC 12.3.3), a typed one fits `ref/expected` structurally, and one waiting for its Type is guided by it (Literals); never when
+    // (SPEC 12.3.3), a typed one fits `ref/expected` structurally, and one waiting for its Type is checked there (FitsWaiting); never when
     // `self` and `expected` are both built-in numeric, a pair the built-in route takes even with a premise stated (a waiting operand's
     // only settled case; another counterpart beside it fixes this route: O-654 (a)). The route (ApplicablePremise) and selection share it.
     private bool FitsArithmeticCounterpart(BoundType self, BoundType expected, Koto other, BoundType? counterpart, BindingScope scope, QuerySite site)
-        => (IsUnfittedLiteral(other) ? this.FitsInputLiteral(other, expected, scope) : counterpart is null || this.FitsStructuralPart(counterpart, expected)) &&
+        => (IsUnfittedLiteral(other) ? this.FitsInputLiteral(other, expected, scope)
+            : counterpart is null ? this.FitsWaiting(other, expected) : this.FitsStructuralPart(counterpart, expected)) &&
             !(this.BuiltinNumeric(self, scope, site) && this.BuiltinNumeric(expected, scope, site));
 
-    // SPEC 23.1.2, rule W (DECISIONS BU-79): a probed operand that bound to nothing and is no deferred call or waiting callable has failed,
-    // itself or through a part it rests on, so its operator rests at once; binding it again would bind the failed subtree again (PLAN G506).
-    private bool RestsOn(Koto operand, BoundType? bound)
-        => bound is null && !this.IsCheckedCall(operand) && !this.IsWaitingCallable(operand);
+    // SPEC 13.3.4: whether an operand without a Type can be `expected`. A nested call and a function are guided by it (Literals), whatever
+    // they then give; the parts of any other waiting operand, a selection's sources among them, fit there as an argument's do (FitsPosition).
+    private bool FitsWaiting(Koto operand, BoundType expected)
+    {
+        if (!this.Deferred(operand) || this.KindOf(operand) is PartKind.Call or PartKind.Function or PartKind.Reference)
+        {
+            return true;
+        }
+
+        var query = this.BeginSelectionQuery();
+        var (writes, adaptations) = (this.lateWrites.Count, this.lateAdaptations.Count);
+        var start = this.positionParts.Count;
+        this.AddResultPart(operand);
+        var least = ArgumentAdaptation.Exact;
+        var fits = this.FitsPosition(start, expected, ref least);
+        this.ClosePosition(start);
+        this.TruncateLate(writes, adaptations);
+        this.EndSelectionQuery(query);
+        return fits;
+    }
+
+    // SPEC 13.3.4: whether the Type a waiting operand takes alone is a user provider or a raw pointer, which then selects its route.
+    private bool TakesProvider(Koto operand) => this.Deferred(operand) && (this.AloneRelation(operand) & CallRelation.Provider) != 0;
 
     private bool TryArithmetic(UnaryKoto unary, BindingScope scope, out BoundType? result)
     {
         result = null;
-        if (unary.Akind != KotoKind.PrefixMinus || NumericLiteralDefault(unary) is not null)
+        if (unary.Akind != KotoKind.PrefixMinus || IsUnfittedLiteral(unary))
         {
             return false;
         }
 
-        var operand = this.BindIndependentOperand(unary.Operand, scope);
+        var operand = this.BindOperand(unary, unary.Operand, scope) ?? (this.TakesProvider(unary.Operand) ? this.BindAlone(unary, unary.Operand, scope) : null);
         if (operand is null)
         {
-            // A waiting operand is bound once more by the ordinary path, on its own (SPEC 13.3.4); a failed one is not bound again (PLAN G506).
-            if (!this.RestsOn(unary.Operand, operand))
+            // A waiting operand is the built-in route's (BindOperands); a failed one is not bound again (PLAN G506).
+            if (this.Deferred(unary.Operand))
             {
                 return false;
             }

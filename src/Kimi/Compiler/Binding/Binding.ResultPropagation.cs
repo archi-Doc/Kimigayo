@@ -283,7 +283,7 @@ public sealed partial class Binding
             source = parent;
         }
 
-        collecting |= source.Parent is BinaryKoto operation && ReferenceEquals(operation, this.collectingElements);
+        collecting |= source.Parent is BinaryKoto or UnaryKoto && ReferenceEquals(source.Parent, this.collectingElements);
         return ResultTarget(source);
     }
 

@@ -295,12 +295,23 @@ public sealed partial class Binding
         // SPEC 10.5.1 (D4): whether the result holds a Type or Semantics slot that neither evidence nor a waiting callable fixes with
         // no outer expectation (OpenWaitingSlots), for a call and a Case construction alike; a construction's result holds all its
         // slots (FnSig.ResultHoldsEverySlot). Origin slots are not counted.
-        internal readonly bool ResultHoldsUnsolved() => this.ResultHoldsUnsolved(defaults: false);
+        internal readonly bool ResultHoldsUnsolved()
+        {
+            var provider = false;
+            return this.ResultHoldsUnsolved(defaults: false, ref provider);
+        }
 
-        // SPEC 14.9.2 step 3, 10.2.1: whether the defaults of the literals inside the call (its literal arguments, the parts of literal
-        // ones and its waiting nested calls that are typed so, TypedByDefaults) would fix every such slot, so that the call resolved with
-        // no expected result has a Type. It applies none (DefaultArguments does).
-        internal readonly bool DefaultsFixResult() => !this.ResultHoldsUnsolved(defaults: true);
+        // SPEC 14.9.2 step 3, 10.2.1: what the waiting call has when it is resolved with no expected result. Defaults, a Type: the defaults
+        // of the literals inside it (its literal arguments, the parts of literal ones and its waiting nested calls that are typed so,
+        // TypedByDefaults) would fix every such slot. Provider, that Type is a user provider or a raw pointer (SPEC 13.3.4): by its
+        // declared result, or for a bare slot by the nested call that fixes it. It applies none (DefaultArguments does).
+        internal readonly CallRelation AloneRelation()
+        {
+            var result = this.Binder is FunctionKoto ? ComparisonReferent(this.Binding.ResultPattern(this.Function)) : null;
+            var provider = result is null || result.IsPointer || UserArithmeticProvider(result);
+            return this.ResultHoldsUnsolved(defaults: true, ref provider) ? CallRelation.None
+                : provider ? CallRelation.Defaults | CallRelation.Provider : CallRelation.Defaults;
+        }
 
         // SPEC 15.3.6, 10.8: a Callable proof that fails only because a slot holds the open region of an argument's own per-call Origin,
         // and holds once that per-call Origin stands in for it, is no inapplicability: the argument is reported after selection. An
@@ -629,7 +640,7 @@ public sealed partial class Binding
         // which the call's width covers (RequireOriginWidths).
         internal readonly Span<BoundOrigin> InputSpan() => this.Inputs.IsEmpty ? this.Inputs : this.Inputs.Slice(0, InputOriginCount(this.Binder));
 
-        private readonly bool ResultHoldsUnsolved(bool defaults)
+        private readonly bool ResultHoldsUnsolved(bool defaults, ref bool provider)
         {
             var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
             try
@@ -644,7 +655,7 @@ public sealed partial class Binding
                 for (var i = 0; defaults && i < this.Mapping.Length; i++)
                 {
                     var start = this.Binding.OpenPosition(PartAt(this.Call, i));
-                    this.RemoveDefaulted(start, this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, ref unsolved);
+                    this.RemoveDefaulted(start, this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, ref unsolved, ref provider);
                     this.Binding.ClosePosition(start);
                 }
 
