@@ -162,7 +162,7 @@ public sealed partial class Binding
     // LocalResultReading.InTurn's path: the regions whose published value is being read in turn, innermost last; empty between reads.
     private readonly List<BoundOrigin> operandPath = new();
 
-    // The walk's reading (ReadAbove, which SourcesAbove and LeadsTo read) of each entry, its Condition, slots and Brought parts of the key, for the
+    // The walk's reading (ReadAbove, which SourcesAbove and LeadsTo read) of each entry, its Condition and slots parts of the key, for the
     // running root by the walk's borrows: its range of sourceReadings, Count -1 while it is read, and Row, the request the walk made of the region (its
     // At and whether it reads its lower bounds; NoOneEnd reads it) (PLAN G2722):
     // ArgumentOrigin's collection's scratch, cleared at each root's query with argumentOrigins, as what stands above a region holds their
@@ -1616,7 +1616,7 @@ public sealed partial class Binding
     // kept were each walked again by AnchorSources, n^2/2 steps for a chain of n anchors).
     // A region whose own reading reaches no source, a raw anchor among them, and whose lower bounds reach no end (LowerEndsAlone; one that has them
     // has no source and is no per-call Origin either, so it gives nothing) is its own end, itself, its per-call Origin, beside what an argument brings
-    // there (read after that decision, never as its source): 15.8.2 publishes a region at a position of the result that has no source, "alone or as an
+    // there (never its source): 15.8.2 publishes a region at a position of the result that has no source, "alone or as an
     // operand of a meet", as one per-call Origin, which ClosureResults' AdmissibleSources gives a region of the body still named. The walk decides it
     // once, after its own reading, and a walk that meets such a region keeps it where that reading names it (EndsItself). An anchor's walk decides none:
     // a region above an anchor is what stands above it, and one that leads nothing gives nothing (15.6.5, 15.8.2; `l9-one-v`, `l9-cyc-v`).
@@ -1627,17 +1627,57 @@ public sealed partial class Binding
     // through ArgumentOrigin's first question, the one way a walk meets an anchor whose own walk is open: it reads it in place, as a region in a cycle,
     // so the regions above it with their candidates (no program of the review's 60 reaches it; PLAN G2722 keeps it open).
     // Beside either stands what a region publishes where the Closure takes an argument (ArgumentOrigin): an argument that outlives that comes out below
-    // it, and no bound of the body says so; each entry that it brings says so (Brought), so that LeadsTo reads the same walk without it. Each entry read
-    // through a region joins that region's Condition and the slots it passes (Through, R7-M507, as ReadEntries joins them), so a reader of its
-    // presence in a case (EntryIn) reads both.
-    // Each region is read once per root, `borrows`, joined Condition, slots and Brought (sourcesAbove):
-    // a walk that does not start at a raw anchor takes the reading of
+    // it, and no bound of the body says so. The walk notes it (Brought) and goes no further, so that LeadsTo reads the same walk without it; here each
+    // region that it names is read after the walk, by its own reading, so a ring of regions without a source, which are one variable (15.3.6), is one
+    // per-call Origin whichever way it is reached. Each entry read through a region joins that region's Condition and the slots it passes (Through,
+    // R7-M507, as ReadEntries joins them), so a reader of its presence in a case (EntryIn) reads both; what an argument brings joins the Condition alone.
+    // Each region is read once per root, `borrows`, joined Condition and slots (sourcesAbove): a walk that does not start at a raw anchor takes the reading of
     // each region on its way whole, as that region's own walk is the rest of its walk, and reads in its place only one being read, so relations that
     // lead back to a region end (the Front's review B1: a chain of n regions read n times each was cubic).
     private void SourcesAbove(BoundOrigin region, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
-        var start = into.Count;
+        var (start, scratch) = (into.Count, this.RentRegionScratch());
         this.ReadAbove(new(region, BorrowPattern.None), borrows, body, into);
+        try
+        {
+            for (var i = start; i < into.Count; i++)
+            {
+                var entry = into[i];
+                if (!entry.Brought)
+                {
+                    continue;
+                }
+
+                into[i] = default;
+                var own = entry with { Brought = false };
+                if (!scratch.Reads.Add(own))
+                {
+                    continue;
+                }
+
+                if (own.Origin.Kind == OriginKind.Intersection)
+                {
+                    for (var k = 0; k < own.Origin.Operands.Count; k++)
+                    {
+                        into.Add(entry with { Origin = own.Origin.Operands[k] });
+                    }
+                }
+                else if (FollowedIn(own.Origin, body))
+                {
+                    this.ReadAbove(own, borrows, body, into);
+                }
+                else
+                {
+                    into[i] = own;
+                }
+            }
+        }
+        finally
+        {
+            this.ReturnRegionScratch(scratch);
+        }
+
+        DropReplaced(into, start);
         KeepBounds(into, start, body);
     }
 
@@ -1662,7 +1702,8 @@ public sealed partial class Binding
     }
 
     // The walk from `from` that SourcesAbove and LeadsTo read, its reading cached for the running root (sourcesAbove): a raw anchor the body formed
-    // stays in it, a source that gives no bound, so a walk that meets it through another region's reading reaches a source there.
+    // stays in it, a source that gives no bound, so a walk that meets it through another region's reading reaches a source there. What an argument
+    // brings to a region on the way is noted, never followed (Brought): SourcesAbove reads it.
     private void ReadAbove(RegionEntry from, BorrowPattern borrows, ExecutableBody body, List<RegionEntry> into)
     {
         if (this.sourcesAbove.TryGetValue((from, borrows), out var known) && known.Count >= 0)
@@ -1678,108 +1719,93 @@ public sealed partial class Binding
         try
         {
             var read = scratch.Reads; // the regions read by joined Condition
-            RegionEntry? fromTaken = null; // what an argument brings to `from` itself, read after its own reading: beside it, never a source of it
             var fromRow = default((BoundOrigin? At, bool Lowers)); // the request of `from` itself (NoOneEnd's row)
-            for (var (i, decided) = (start, false); ; decided = true)
+            for (var i = start; i < into.Count; i++)
             {
-                for (; i < into.Count; i++)
+                var entry = into[i];
+                var at = into.Count;
+                if (entry.Brought)
                 {
-                    var entry = into[i];
-                    var at = into.Count;
-                    if (entry.Origin.Kind == OriginKind.Intersection)
+                    continue; // a nested reading's, kept as it is
+                }
+
+                if (entry.Origin.Kind == OriginKind.Intersection)
+                {
+                    into[i] = default;
+                    for (var k = 0; k < entry.Origin.Operands.Count; k++)
                     {
-                        into[i] = default;
-                        for (var k = 0; k < entry.Origin.Operands.Count; k++)
-                        {
-                            into.Add(entry with { Origin = entry.Origin.Operands[k] });
-                        }
+                        into.Add(entry with { Origin = entry.Origin.Operands[k] });
                     }
-                    else if (FollowedIn(entry.Origin, body))
+                }
+                else if (FollowedIn(entry.Origin, body))
+                {
+                    into[i] = entry.Origin.Kind == OriginKind.Inference && !this.EndsItself(entry, borrows) ? default : entry;
+                    if (!read.Add(entry))
                     {
+                        continue;
+                    }
+
+                    if (from.Origin.Kind != OriginKind.Anchor && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open.Count < 0))
+                    {
+                        this.ReadAbove(entry, borrows, body, into); // its Conditions joined, its ends read
                         into[i] = entry.Origin.Kind == OriginKind.Inference && !this.EndsItself(entry, borrows) ? default : entry;
-                        if (!read.Add(entry))
-                        {
-                            continue;
-                        }
-
-                        if (from.Origin.Kind != OriginKind.Anchor && !(this.sourcesAbove.TryGetValue((entry, borrows), out var open) && open.Count < 0))
-                        {
-                            this.ReadAbove(entry, borrows, body, into); // its Conditions joined, its ends read
-                            into[i] = entry.Origin.Kind == OriginKind.Inference && !this.EndsItself(entry, borrows) ? default : entry;
-                            var fresh = at; // each once, as a region met twice on the way is read once
-                            for (var k = at; k < into.Count; k++)
-                            {
-                                if (read.Add(into[k]))
-                                {
-                                    into[fresh++] = into[k];
-                                }
-                            }
-
-                            into.RemoveRange(fresh, into.Count - fresh);
-                            continue;
-                        }
-
-                        var cases = CaseSet(borrows | entry.Condition, BorrowPattern.None);
-                        if (this.ArgumentOrigin(entry.Origin, body) is { } taken && !this.EachStands(taken, body))
-                        {
-                            if (i == start)
-                            {
-                                fromTaken = new(taken, entry.Condition) { Brought = true };
-                            }
-                            else
-                            {
-                                into.Add(new(taken, BorrowPattern.None) { Brought = true });
-                            }
-                        }
-
-                        var row = from.Origin.Kind == OriginKind.Anchor ? default : this.Table.Request(entry.Origin, cases);
-                        fromRow = i == start ? (row.At, row.Lowers) : fromRow;
-                        if (row is ({ } value, _, true) && !this.StandsIn(value, cases.Fixed, body))
-                        {
-                            into.Add(new(value, BorrowPattern.None));
-                        }
-                        else if (this.Region(entry.Origin) is { Published.IsEmpty: false })
-                        {
-                            // A row with published entries is no CandidateRegion, so it never reads its lower bounds and its floor reads covariant.
-                            var covariant = this.ReadEntries(entry.Origin, default, borrows, into);
-                            Debug.Assert(covariant, "SourcesAbove reads a published row by its floor, which no lower row has.");
-                        }
-                        else
-                        {
-                            // Every recorded bound, an own relation's included: each is a source (15.8.2) whether a candidate takes it or not. R7-M507's
-                            // rule that an own bound counts only as an edge of the cycles (BoundAtoms) asks of candidate formation, another question.
-                            this.OriginProofMetrics?.CandidateStep();
-                            foreach (var bound in CollectionsMarshal.AsSpan(this.Region(entry.Origin)?.Parents))
-                            {
-                                this.BoundEntries(bound.Entry, this.RegionBody(entry.Origin), into);
-                            }
-                        }
-
+                        var fresh = at; // each once, as a region met twice on the way is read once
                         for (var k = at; k < into.Count; k++)
                         {
-                            into[k] = into[k] with { Condition = into[k].Condition | entry.Condition, Through = this.BothSlots(into[k].Through, entry.Through), Brought = into[k].Brought || entry.Brought };
+                            if (read.Add(into[k]))
+                            {
+                                into[fresh++] = into[k];
+                            }
+                        }
+
+                        into.RemoveRange(fresh, into.Count - fresh);
+                        continue;
+                    }
+
+                    var cases = CaseSet(borrows | entry.Condition, BorrowPattern.None);
+                    var brought = this.ArgumentOrigin(entry.Origin, body); // asked first: its first question drops the readings made meanwhile
+                    var row = from.Origin.Kind == OriginKind.Anchor ? default : this.Table.Request(entry.Origin, cases);
+                    fromRow = i == start ? (row.At, row.Lowers) : fromRow;
+                    if (row is ({ } value, _, true) && !this.StandsIn(value, cases.Fixed, body))
+                    {
+                        into.Add(new(value, BorrowPattern.None));
+                    }
+                    else if (this.Region(entry.Origin) is { Published.IsEmpty: false })
+                    {
+                        // A row with published entries is no CandidateRegion, so it never reads its lower bounds and its floor reads covariant.
+                        var covariant = this.ReadEntries(entry.Origin, default, borrows, into);
+                        Debug.Assert(covariant, "SourcesAbove reads a published row by its floor, which no lower row has.");
+                    }
+                    else
+                    {
+                        // Every recorded bound, an own relation's included: each is a source (15.8.2) whether a candidate takes it or not. R7-M507's
+                        // rule that an own bound counts only as an edge of the cycles (BoundAtoms) asks of candidate formation, another question.
+                        this.OriginProofMetrics?.CandidateStep();
+                        foreach (var bound in CollectionsMarshal.AsSpan(this.Region(entry.Origin)?.Parents))
+                        {
+                            this.BoundEntries(bound.Entry, this.RegionBody(entry.Origin), into);
                         }
                     }
-                }
 
-                if (decided)
-                {
-                    break;
-                }
+                    for (var k = at; k < into.Count; k++)
+                    {
+                        into[k] = into[k] with { Condition = into[k].Condition | entry.Condition, Through = this.BothSlots(into[k].Through, entry.Through) };
+                    }
 
-                // A region whose own reading reaches nothing is its own end, its per-call Origin (15.8.2; 15.3.6: "where there is none, the region
-                // itself, which then counts as reached"), where its lower bounds reach no end either (LowerEndsAlone); then what an argument brings there.
-                // What an argument brings above it is no such end, so the reading without arguments (LeadsTo) decides alike.
-                if (from.Origin.Kind == OriginKind.Inference && !Reaches(into, start + 1, from.Brought)
-                    && !(fromRow.At is null && this.LowerEndsAlone(from.Origin, borrows | from.Condition, fromRow.Lowers)))
-                {
-                    into[start] = from;
+                    if (brought is not null && !this.EachStands(brought, body))
+                    {
+                        into.Add(new(brought, entry.Condition) { Brought = true });
+                    }
                 }
+            }
 
-                if (fromTaken is { } brought)
-                {
-                    into.Add(brought);
-                }
+            // A region whose own reading reaches nothing is its own end, its per-call Origin (15.8.2; 15.3.6: "where there is none, the region
+            // itself, which then counts as reached"), where its lower bounds reach no end either (LowerEndsAlone), whatever an argument brings there or
+            // above it, which is no such end.
+            if (from.Origin.Kind == OriginKind.Inference && !Reaches(into, start + 1)
+                && !(fromRow.At is null && this.LowerEndsAlone(from.Origin, borrows | from.Condition, fromRow.Lowers)))
+            {
+                into[start] = from;
             }
 
             var kept = start; // its own range alone, as reads of `into` nest
@@ -1800,12 +1826,12 @@ public sealed partial class Binding
             this.ReturnRegionScratch(scratch);
         }
 
-        // Whether `entries` from `at` hold an end the walk keeps, brought by an argument as the region walked is (`brought`) or not.
-        static bool Reaches(List<RegionEntry> entries, int at, bool brought)
+        // Whether `entries` from `at` hold an end that relations lead from.
+        static bool Reaches(List<RegionEntry> entries, int at)
         {
             for (var k = at; k < entries.Count; k++)
             {
-                if (Ends(entries[k]) && entries[k].Brought == brought)
+                if (Ends(entries[k]) && !entries[k].Brought)
                 {
                     return true;
                 }
@@ -1814,8 +1840,8 @@ public sealed partial class Binding
             return false;
         }
 
-        // An entry the walk keeps as an end: any Origin but a variable that is no local region.
-        static bool Ends(RegionEntry entry) => entry.Origin is { } origin && (origin.Kind != OriginKind.Inference || IsLocalRegion(origin));
+        // An entry the walk keeps: what an argument brings, and as an end any Origin but a variable that is no local region.
+        static bool Ends(RegionEntry entry) => entry.Origin is { } origin && (entry.Brought || origin.Kind != OriginKind.Inference || IsLocalRegion(origin));
     }
 
     // Whether the reading of `entry`'s region (SourcesAbove, read already for the running root) names the region itself: it has no source of its own.
