@@ -184,10 +184,11 @@ public sealed partial class Binding
     // region with none yet takes the safe answer, undecided: it has a candidate (F's ruling R4). A `let` region its declaration has not fixed
     // yet, whose close waits for its body (RegionFixing.Pending; O-799 (P)) or a slot of the running close not yet published (Waiting: an
     // initializer's region read by the column inside its declaration's close, so that no order of the close decides the answer), has none
-    // where the bounds recorded on it, followed without passing the asker's members, reach nothing (ReachesNothing). They are its
+    // where the bounds recorded on it, followed without passing the asker's members, reach nothing in any admitted case (ReachesNothing): the
+    // rule of 15.3.6 itself for TakesNoPart, the one asker that meets a waiting slot, since no solve runs while a close does. They are its
     // declaration's bounds alone: a later use's, which 15.3.6 follows too where the asker is of an earlier declaration, is recorded only after
     // the close (RecordAfterClose), so a region that only a later use bounds takes no part. This answer is the exclusion's alone, never
-    // Stands': a walk asks Stands of what it meets, and this one starts a walk.
+    // Stands': a walk asks Stands of what it meets, and this one starts a walk. `borrows`: the case asked; null: in some case, the union.
     private bool Candidateless(BoundOrigin origin, ExecutableBody body, BorrowPattern? borrows)
     {
         for (var i = 0; origin.Kind == OriginKind.Intersection && i < origin.Operands.Count; i++)
@@ -209,7 +210,8 @@ public sealed partial class Binding
     // each of its atoms (1) has no candidate (Candidateless), (2) is formed by a `let` declaration (FormingPart; RawPart: a `var` one that is
     // read so; an anonymous function's result: the function) that the one `former` belongs to (DeclarationOf; with none, `former` itself) is or precedes and (3) reaches
     // nothing: for a variable of an earlier declaration, by every bound the body's relations give the local's region it is (ReachesNothing);
-    // else by its own row, which (1) read.
+    // else by its own row, which (1) read: a slot with a value in some case reaches there what that value is, and is "excluded by this rule
+    // in no case", while (1) also holds where it has none in some case only.
     private bool TakesNoPart(BoundOrigin bound, Koto former, ExecutableBody body)
     {
         for (var i = 0; bound.Kind == OriginKind.Intersection && i < bound.Operands.Count; i++)
@@ -228,8 +230,8 @@ public sealed partial class Binding
         }
 
         var declaration = function ? former : DeclarationOf(former);
-        return ReferenceEquals(declaration, part) ||
-            ((declaration is null ? former.Span.Start < part.Span.End : declaration.Span.Start < part.Span.Start) && this.ReachesNothing(bound, body));
+        return ReferenceEquals(declaration, part) ? !CasedValue(this.Region(bound))
+            : (declaration is null ? former.Span.Start < part.Span.End : declaration.Span.Start < part.Span.Start) && this.ReachesNothing(bound, body);
     }
 
     // SPEC 15.3.6 (the owner's O-1048 (D′); M's ruling 12-21 points 1-3): the Semantics cases in which bound `index` of a call's solve, an
@@ -1016,7 +1018,7 @@ public sealed partial class Binding
             for (var i = start; !stays && i < bounds.Count; i++)
             {
                 var isLeft = p < left.Count && (left[p] < 0 ? ~left[p] : left[p]) == i;
-                (p, stays) = (isLeft ? p + 1 : p, !isLeft && !members.Contains(bounds[i].Origin) && bounds[i].Condition.PresentIn(bounds[left[l]].Condition));
+                (p, stays) = (isLeft ? p + 1 : p, !isLeft && bounds[i].Condition.PresentIn(bounds[left[l]].Condition) && !members.Contains(this.ReadTarget(bounds[i].Origin, body, bounds[i].Condition)));
             }
 
             left[l] = stays ? left[l] : ~left[l];

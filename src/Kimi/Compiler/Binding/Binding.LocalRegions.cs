@@ -866,8 +866,6 @@ public sealed partial class Binding
     // distinct meet that names it as an operand with its group (Meets). Every joins the groups: every occurrence's variance and layers.
     // Positions holds, for each place of a part's Origin where a meet names it, that place's own groups (OriginPosition, R7-M259): the
     // parts of the walk's own root (a Closure argument's signature walk keeps its signature's, which OccurrenceOf's row never reads).
-    // Covariant and Contravariant are the root's positions of each polarity, whichever Origin names the target there, with the cases that
-    // have them (SPEC 8.1.2, 15.3.5), which RowOf alone reads: Pairs reads a declared Type's slot as a use, where its arguments select it.
     // Types holds the variances of the target's places before any join (PLAN G2772): each place of the root's Types that names it, through a
     // Closure Type's argument and a held slot by their signature's own places; an input premise's side (SPEC 15.3.5, Input premises) is no
     // place, and At joins it. PublishedResult reads Types (SPEC 15.8.2 asks X's positions).
@@ -876,8 +874,6 @@ public sealed partial class Binding
         PairOccurrences Pairs,
         MeetPosition? Meets = null,
         OriginPosition? Positions = null,
-        PairOccurrences Covariant = default,
-        PairOccurrences Contravariant = default,
         VarianceSet Types = default)
     {
         internal RegionPosition Every
@@ -896,13 +892,6 @@ public sealed partial class Binding
 
         // This group with occurrences of variance `at` and pair layers `pairs` joined in.
         internal RegionPosition Join(OriginVariance at, PairOccurrences pairs) => this with { At = JoinVariance(this.At, at), Pairs = this.Pairs.Join(pairs) };
-
-        // This position with a place of the target of variance `at`, in the cases `pairs` names, joined into its polarities' positions.
-        internal RegionPosition Placed(OriginVariance at, PairOccurrences pairs) => this with
-        {
-            Covariant = at is OriginVariance.Covariant or OriginVariance.Invariant ? this.Covariant.Join(pairs) : this.Covariant,
-            Contravariant = at is OriginVariance.Contravariant or OriginVariance.Invariant ? this.Contravariant.Join(pairs) : this.Contravariant,
-        };
 
         // This position with `other`'s groups joined in, each into the group of its key (`other`'s Positions are not read), and its occurrences'
         // variances.
@@ -3874,7 +3863,7 @@ public sealed partial class Binding
         var (stack, atoms, own) = (this.outlivesStack, this.valueAtoms, this.outlivesStack.Count);
         this.regionVariables[region] = ~own;
         stack.Add((region, false, false, BorrowPattern.None));
-        var (low, bounded, always, split, start) = (own, false, false, BorrowPattern.None, atoms.Count);
+        var (low, bounded, none, split, start) = (own, false, false, BorrowPattern.None, atoms.Count);
         this.BoundAtoms(region, body, atoms);
         var end = atoms.Count;
         for (var i = start; i < end; i++)
@@ -3895,10 +3884,12 @@ public sealed partial class Binding
 
             if (!atoms[i].Own)
             {
-                (bounded, always) = (true, always || (atoms[i].Condition.IsNone && this.HasUpperCandidate(region, BorrowPattern.None)));
+                (bounded, none) = (true, none || atoms[i].Condition.IsNone);
             }
         }
 
+        Debug.Assert(!none || !this.AtNoPosition(region, BorrowPattern.None), "A bound present in every case names a region with a position in each, so HasUpperCandidate answers by its bounds (InternalInvariant; O-751 (a)).");
+        var always = none && this.HasUpperCandidate(region, BorrowPattern.None);
         atoms.RemoveRange(start, end - start);
         stack[own] = (region, bounded, always, split);
         if (low != own)
@@ -4705,9 +4696,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("followed through other variables to fixed or finite Origins and `static`; if none is reached, the variable has no
     // candidate"), 15.4.4: whether `value`, the bounds of `region` as its declaration reads them, reaches an Origin. A call's open region,
-    // whose bounds are its call's, complete before the declaration publishes (R7-M170, R7-M278), an Origin the initializer omitted and a
-    // region of the same declaration not fixed yet are followed through the Origins recorded to outlive them, and one that a waiting input
-    // bounds from below (its Row, LowerBoundRows) through those; any other atom is reached: an Origin fixed in the body, a Borrow's, a
+    // whose bounds are its call's, complete before the declaration publishes (R7-M170, R7-M278), and a region of the same declaration not
+    // fixed yet are followed through the Origins recorded to outlive them (no such bound names an Origin that the initializer omitted,
+    // NamesReplaced), and one that a waiting input bounds from below (its Row, LowerBoundRows) through those; any other atom is reached: an Origin fixed in the body, a Borrow's, a
     // raw one's anchor too, another region of the body (a `let` one with no candidate counts as reached; a `var` one's bounds are its
     // body's to complete, PLAN G1526 P2b), one written before the declaration, so an earlier local's (a `let` Pattern binding or for slot
     // stores its construct's regions, FormBindingTypes), and so is the value of a region published already, whose own declaration
