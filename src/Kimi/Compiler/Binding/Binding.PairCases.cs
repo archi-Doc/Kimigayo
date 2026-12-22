@@ -652,6 +652,28 @@ public sealed partial class Binding
         return this.StoredMeet(image, use, comparison, ref slots);
     }
 
+    // SPEC 8.6.3, 15.6.5: `condition`, numbered in `comparison` at its `requirement`, in the numbers of `owner`, the conforming declaration's, for a
+    // relation over its Origins alone. A case of the requirement's own binder is one that some use of it takes, so the relation is owed whatever that binder is.
+    private BorrowPattern CasesAt(BorrowPattern condition, Koto requirement, in CallableInstance comparison, Koto owner)
+    {
+        var binders = this.RentBinders();
+        try
+        {
+            var (at, cases) = (new UseScope(owner), BorrowPattern.None);
+            this.PairBinders(this.ConstraintScope(requirement), comparison.Scope, binders);
+            foreach (var binder in binders)
+            {
+                cases |= !binder.Bit.IsNone && binder.Bit.PresentIn(condition) ? RequiredCondition(this.PairSlotCondition(binder.Target.WholeType!, ref at, default)) : BorrowPattern.None;
+            }
+
+            return cases;
+        }
+        finally
+        {
+            this.ReturnBinders(binders);
+        }
+    }
+
     // SPEC 15.6.5, 8.15.2 (O-757 (A)): a formation row's Semantics cases at an occurrence of its declaration, in the use's binders. Its Condition
     // names pair binders of its declaration (their Bits at its own layer, `row.Syntax`; a conformance's condition names its conformance's
     // clause there, so the declaration's); the Type argument each binder has at the occurrence (CallSubstitution.Slot) selects them: a

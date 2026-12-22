@@ -493,6 +493,16 @@ public sealed partial class Binding
             }
         }
 
+        // SPEC 8.6.1, 8.6.3 (PLAN G3021): so must they prove each condition that its clauses and the block that holds it use as evidence and that the
+        // conformance does not publish as its Type's own: as read when its column stood (PartRows), never by which conformances are verified by now.
+        foreach (var (requirement, row) in CollectionsMarshal.AsSpan(comparison.Conforming?.PlacedConditions))
+        {
+            if (ReferenceEquals(requirement, comparison.ExpectedBinder) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison, RequiredCondition(row.Condition), row.Syntax))
+            {
+                return new(ComparisonFailureKind.Clause, row.Longer, row.Shorter, false, comparison) { Clause = row.Syntax };
+            }
+        }
+
         return Decides(this.OweResult(function, implementation.Pairs, actual.Components[1], use, comparison), comparison, ref limit) ?? limit;
     }
 
