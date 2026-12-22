@@ -29,6 +29,28 @@ public partial class ResultPremiseTest
 
     private const string NeedKeep = "func need<T, K>(k: ref/K, p: ref/i32 during z) -> ref/i32 during z\n    T is Sr\n    K is Keep<ref/(T.(Sr).Item) during z>\n    return p\n";
 
+    // PLAN G2871: a call's subject W whose identity premise makes `W.(Sr).Item` U's or a fixed Borrow (Hd's A is a chain's first link); each need names the projection
+    // in one position of the callee.
+    private const string ChainContract = "contract Hd\n    associate A\n";
+
+    private const string NeedNone = "func need<T>(w: Option<ref/(T.(Sr).Item) during z>, p: ref/i32 during z) -> ref/i32 during z\n    T is Sr\n    return p\n";
+
+    private const string NeedResult = "func need<T>(p: ref/i32 during z) -> (ref/i32 during z, Option<ref/(T.(Sr).Item) during z>)\n    T is Sr\n    return (p, .None)\n";
+
+    private const string NeedStatic = "func need<T, K>(k: ref/K, p: ref/i32 during z) -> ref/i32 during z\n    T is Sr\n    K is Keep<ref/(T.(Sr).Item) during static>\n    return p\n";
+
+    private const string ChainIsSr = "    T is Hd\n    T.(Hd).A is Sr\n";
+
+    private const string CarrySq = "func carry<W, U>(k: Ph<W>, p: ref/i32 during e#) -> ref/i32 during e\n    W is Sq<U>\n";
+
+    private const string CarrySx = "func carry<W>(k: Ph<W>, o: ref/i32 during c, p: ref/i32 during e) -> ref/i32 during e\n#    W is Sx during c\n";
+
+    private const string CarryHd = "func carry<V, U>(k: Ph<V>, p: ref/i32 during e#) -> ref/i32 during e\n    V is Hd\n    V.(Hd).A is Sq<U>\n";
+
+    private const string UAtE = ", w8: Option<ref/U during e>";
+
+    private const string COutlivesE = "    origin c outlives e\n";
+
     private const string NeedOne = "func one<T>(w: Ph<ref/T during z>, p: ref/i32 during z) -> ref/i32 during z => p\n";
 
     private const string PickItem = "func pick<T>(t: ref/T, y: uniq/(ref/i32 during z)) -> Option<ref/T.(Source).Item during z>\n    T is Source\n    return .None\n";
@@ -325,10 +347,52 @@ public partial class ResultPremiseTest
         {
             CompilationTestHelper.AssertRecordsAtLines(form + "-i", Grouped(program.Replace("#", halves[(bar + 1)..], StringComparison.Ordinal)), Chain + invalid);
         }
-
-        // A member's body reads the functions beside its Type.
-        static string Grouped(string program) => "group P0\n    " + (KeepPrelude + program).TrimEnd('\n').Replace("\n", "\n    ", StringComparison.Ordinal) + "\n" + Main;
     }
+
+    // SPEC 8.2.3, 15.6.1, 15.6.4 step 3 (PLAN G2871): under an identity premise that makes a call's subject a constructed Type, the callee's projection over
+    // it is its binding, and each use owes that binding's Origins: at an input, a default, a Tuple's position, a where Type (a call's and a Function
+    // Item's), a result, a getter and a constructor, inside a Tuple and a held Function Type, and with an Origin argument. The subject is identical
+    // with `Sq<U>`, a Borrow's Sx, a pair's Sp, a projection, a chain's root or through another parameter. Each row is invalid with its record at the
+    // call, and valid with `#` replaced: what gives the relation. Fail first on dev 396dfce4e: every invalid row was accepted (natives
+    // `g2871/p/<row>-i`, but for wcs, wis, tpl, fnh and org, which print nothing).
+    public static TheoryData<string, string, string, string> IdentitySubjectRows => new()
+    {
+        { "sq-arg", NeedNone + CarrySq + "    return need<W>(.None, p)\n", UAtE, "return need<W>(.None, p)" },
+        { "fx-arg", NeedNone + CarrySx + "    return need<W>(.None, p)\n", COutlivesE, "return need<W>(.None, p)" },
+        { "pr-arg", "struct Sp<s/U>\n    s is owner\n    Self is Sr\n    associate Item is s/U\n" + NeedNone + "func carry<W, s/U>(k: Ph<W>, p: ref/i32 during e#) -> ref/i32 during e\n    s is owner\n    W is Sp<s/U>\n    return need<W>(.None, p)\n", W8, "return need<W>(.None, p)" },
+        { "pj-arg", ChainContract + NeedNone + CarryHd + "    return need<V.(Hd).A>(.None, p)\n", UAtE, "return need<V.(Hd).A>(.None, p)" },
+        { "pc-arg", ChainContract + "func need<T>(w: Option<ref/(T.(Hd).A.(Sr).Item) during z>, p: ref/i32 during z) -> ref/i32 during z\n" + ChainIsSr + "    return p\n" + CarryHd + "    return need<V>(.None, p)\n", UAtE, "return need<V>(.None, p)" },
+        { "dr-arg", ChainContract + NeedNone + "func carry<V, W, U>(k: Ph<(V, W)>, p: ref/i32 during e#) -> ref/i32 during e\n    V is Hd\n    W is V.(Hd).A\n    V.(Hd).A is Sq<U>\n    return need<W>(.None, p)\n", UAtE, "return need<W>(.None, p)" },
+        { "sq-dfl", "func need<T>(p: ref/i32 during z, w: Option<ref/(T.(Sr).Item) during z> = .None) -> ref/i32 during z\n    T is Sr\n    return p\n" + CarrySq + "    return need<W>(p)\n", UAtE, "return need<W>(p)" },
+        { "sq-tup", "func need<T>(t: (Option<ref/(T.(Sr).Item) during z>, ref/i32 during z)) -> ref/i32 during z\n    T is Sr\n    return t.1\n" + CarrySq + "    return need<W>((.None, p))\n", UAtE, "return need<W>((.None, p))" },
+        { "sq-wh", NeedKeep + CarrySq + "    let h: H<U> during e = H<U>.init()\n    return need<W, H<U> during e>(h@ref, p)\n", UAtE, "return need<W, H<U> during e>(h@ref, p)" },
+        { "wcs", NeedStatic + "func carry<W, U>(k: Ph<W>, h: ref/(H<U> during static), p: ref/i32 during e) -> ref/i32 during e\n    W is Sq<U>\n#    return need<W, H<U> during static>(h, p)\n", "    U is Owned\n", "return need<W, H<U> during static>(h, p)" },
+        { "wis", NeedStatic + "func carry<W, U>(k: Ph<W>, h: ref/(H<U> during static), p: ref/i32 during e) -> ref/i32 during e\n    W is Sq<U>\n#    let g = need<W, H<U> during static>\n    return g(h, p)\n", "    U is Owned\n", "let g = need<W, H<U> during static>" },
+        { "fx-res", NeedResult + CarrySx + "    return need<W>(p).0\n", COutlivesE, "return need<W>(p).0" },
+        { "fx-ivr", NeedResult + CarrySx + "    let g = need<W>\n    return g(p).0\n", COutlivesE, "return g(p).0" },
+        { "pc-get", ChainContract + "struct Gt<T> {z}\n" + ChainIsSr + "    public let r: ref/i32 during z\n    public init(r: ref/i32 during z) => self.r = r\n    public computed it: (ref/i32 during z, Option<ref/(T.(Hd).A.(Sr).Item) during z>)\n        get() -> (ref/i32 during z, Option<ref/(T.(Hd).A.(Sr).Item) during z>) => (self.r, .None)\n" + CarryHd + "    let x = Gt<V>.init(p)\n    return x.it.0\n", UAtE, "return x.it.0" },
+        { "pc-ctr", ChainContract + "struct Ct<T> {z}\n" + ChainIsSr + "    public let r: ref/i32 during z\n    public init(w: Option<ref/(T.(Hd).A.(Sr).Item) during z>, p: ref/i32 during z) => self.r = p\n" + CarryHd + "    let x = Ct<V>.init(.None, p)\n    return x.r\n", UAtE, "let x = Ct<V>.init(.None, p)" },
+        { "tpl", "func need<T>(w: Option<ref/((i32, T.(Sr).Item)) during z>, p: ref/i32 during z) -> ref/i32 during z\n    T is Sr\n    return p\n" + CarrySq + "    return need<W>(.None, p)\n", UAtE, "return need<W>(.None, p)" },
+        { "fnh", "func need<T>(w: Option<ref/((T.(Sr).Item) -> i32) during z>, p: ref/i32 during z) -> ref/i32 during z\n    T is Sr\n    return p\n" + CarrySq + "    return need<W>(.None, p)\n", UAtE, "return need<W>(.None, p)" },
+        { "org", "contract Sv\n    associate View(a)\nstruct Sz<U>\n    Self is Sv\n    associate View(a) is (U, ref/i32 during a)\nfunc need<T>(w: Option<ref/(T.(Sv).View(z)) during z>, p: ref/i32 during z) -> ref/i32 during z\n    T is Sv\n    return p\nfunc carry<W, U>(k: Ph<W>, p: ref/i32 during e#) -> ref/i32 during e\n    W is Sz<U>\n    return need<W>(.None, p)\n", UAtE, "return need<W>(.None, p)" },
+    };
+
+    [Theory]
+    [MemberData(nameof(IdentitySubjectRows))]
+    public void AUseOwesTheBindingOfItsProjectionOverAnIdenticalSubject(string form, string program, string valid, string call)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, Grouped(program.Replace("#", string.Empty, StringComparison.Ordinal)), Chain + call);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", Grouped(program.Replace("#", valid, StringComparison.Ordinal)), string.Empty);
+    }
+
+    // SPEC 8.2.3, 15.6.1 (PLAN G2871 on G2863): the premise is read in the form that the obligation is: a where Type that names the projection gives
+    // the call's relation, in a function and in a struct, and so does an identity whose own argument is the projection.
+    [Theory]
+    [InlineData("qw-w-v", NeedNone + "func carry<W, U, K>(k: Ph<W>, h: ref/K, p: ref/i32 during e) -> ref/i32 during e\n    W is Sq<U>\n    K is Keep<ref/(W.(Sr).Item) during e>\n    return need<W>(.None, p)\n")]
+    [InlineData("qw-swh-v", NeedNone + "struct Co<W, U, K> {e}\n    W is Sq<U>\n    K is Keep<ref/(W.(Sr).Item) during e>\n    public let r: ref/i32 during e\n    public init(r: ref/i32 during e) => self.r = r\n    public func go(self: ref/Self) -> ref/i32 during e => need<W>(.None, self.r)\n")]
+    [InlineData("cyc-v", NeedNone + "func carry<W>(k: Ph<W>, p: ref/i32 during e, w8: Option<ref/W during e>) -> ref/i32 during e\n    W is Sq<W.(Sr).Item>\n    return need<W>(.None, p)\n")]
+    public void APremiseOverAnIdenticalSubjectGivesTheCallsRelation(string form, string program)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Grouped(program), string.Empty);
 
     // SPEC 15.6.1, 15.3.7, 15.2.3 (PLAN G2863; review of 8e04482a7): the owned atom of an abstract Type in a held signature is owed in a whole-contract
     // comparison (its code is the comparison's), and in the result Type of a call whose T an identity premise binds. Fail first on dev 155c7149c.
@@ -340,6 +404,15 @@ public partial class ResultPremiseTest
         CompilationTestHelper.AssertRecordsAtLines(
             "identity-result", KeepPrelude + "func need<T>(p: ref/i32 during z) -> (ref/i32 during z, Option<ref/(T.(Sr).Item) during z>)\n    T is Sr\n    return (p, .None)\nfunc carry<W, U>(k: Ph<W>, o: U, p: ref/i32 during e) -> ref/i32 during e\n    W is Sq<U>\n    return need<W>(p).0\n" + Main, Chain + "return need<W>(p).0");
     }
+
+    // SPEC 8.2.3, 15.3.7, 15.6.1 (PLAN G2871): a whole-contract comparison of a Function Item owes that binding too, by the comparison's own code. Fail first
+    // on dev 396dfce4e: accepted.
+    [Theory]
+    [InlineData("cp-fix-i", "", nameof(DiagnosticCode.UnprovenConstraint_Kd) + ": return app(g@ref, s, y, w)")]
+    [InlineData("cp-fix-v", "    origin b outlives e\n", "")]
+    public void AComparisonOwesTheBindingOfItsProjectionOverAnIdenticalSubject(string form, string relation, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            form, "contract Source\n    associate Item\n" + PickItem + "func app<F, A, B, R>(f: ref/F, a: ref/A, y: B, r: Option<R>) -> i32\n    F is Callable<(ref/A, B) -> R>\n    return 0\nfunc k<T>(s: ref/T during b2, y: uniq/(ref/i32 during e), x: ref/i32 during b, v: ref/i32) -> i32\n" + relation + "    origin b outlives v\n    origin e outlives v\n    T is Source\n    T.(Source).Item is ref/i32 during b\n    let g = pick<T>\n    let w: Option<Option<ref/(ref/i32 during v) during v>> = .None\n    return app(g@ref, s, y, w)\n" + Main, records);
 
     // SPEC 15.6.1, 23.1.2 (PLAN G2863): a projection that the call binds to the caller's pair reports what the same Type reports as a slot's
     // solution, record for record: the atom's relation in every case and the slot's in a borrow case. Fail first on dev d19ea490d: `owner`
@@ -360,6 +433,9 @@ public partial class ResultPremiseTest
             return string.Join("; ", DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {source.AsSpan(0, x.Span!.Value.Start).Count('\n') + 1}").Order(StringComparer.Ordinal));
         }
     }
+
+    // KeepPrelude and `program` in one group: a member's body reads the functions beside its Type.
+    private static string Grouped(string program) => "group P0\n    " + (KeepPrelude + program).TrimEnd('\n').Replace("\n", "\n    ", StringComparison.Ordinal) + "\n" + Main;
 
     // A generic `carry` over the pair `s/U` (binder `binder`) whose call binds `need`'s T to `subject`, with Sp's Item `item`.
     private static string Carried(string binder, string item, string need, string subject)
