@@ -43,11 +43,19 @@ namespace Kimi.Compiler;
 //     and a requirement Item's (SubstitutedItemType), applied after the pass. In the pass an instance's projection of Self (a library
 //     witness's `Self.LentItem(step)`) becomes `[2 of i32].LentItem(step)`, which only ContractType's Self arm normalizes here. Removed in
 //     one step of the Front joint's merge of dev, or of a later unit: SubstitutionOf(Subst) sets Self = subst.Self, ItemType's
-//     substitution Self = the Item's conforming Type, and StorageInstance, ConformProjections and ItemType drop `self` (the joint still
+//     substitution Self = the Item's conforming Type, StorageInstance, ConformProjections and ItemType drop `self`, and CallerType its
+//     `with { Self = call.Self }` (PLAN G2883; the joint still
 //     applies it after the pass at all three; its ConformProjections, which closes such a projection by ConformanceReference, is what dev
 //     lacks); gates MirEffectsTest ADefaultsCopyEntersALibraryWitnessAtItsInstance (4 rows) and RequirementFunctionItemTest, untested.
 public sealed partial class Binding
 {
+    // SPEC 8.6.4, 8.4 (PLAN G2883): a declared Type of the requirement that `call` calls, in the terms of the code at `scope` that calls it, as
+    // CallType reads a call's own: one pass, its conforming Self in it, then normalized in that scope, so a Self that the declaring reference
+    // or Self's image names is that code's own Contract's, never `call`'s. Its reader: a handed requirement's signature
+    // (TyCtxt.RequirementSignatures). StorageInstance reads an instance, whose images name no Contract's Self.
+    internal BoundType? CallerType(BoundType type, Subst call, BindingScope scope)
+        => this.Substitute(type, this.SubstitutionOf(call) with { Self = call.Self }) is { } result ? this.ContractType(result, scope) : null;
+
     // A callee's substitution, the one builder: its slots' owner is CallSlotOwner's and its declaring Type the occurrence it is found in.
     private static CallSubstitution SubstitutionOf(
         Koto binder,
@@ -70,7 +78,7 @@ public sealed partial class Binding
         return new(declaration, (BoundType[])type.Components, default, OccurrenceOrigins(type, single)) { SlotOwner = declaration };
     }
 
-    // R7-M153: an interned substitution's, the one builder from a Subst (StorageInstance, InstanceLength): its target owns the slots, its
+    // R7-M153: an interned substitution's, the one builder from a Subst (StorageInstance, InstanceLength, CallerType): its target owns the slots, its
     // Origin binder (an accessor's) the Origins and inputs, and its target's chain (TyCtxt.Chain) numbers the columns past its own.
     private CallSubstitution SubstitutionOf(Subst subst)
     {

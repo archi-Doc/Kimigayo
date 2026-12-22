@@ -286,8 +286,9 @@ public sealed partial class Binding
 
     // SPEC 8.10, 8.4, 15.6.4 (β′; DECISIONS R4-M52, R4-M154): the callables the premises at `use` hand its body, each one erased callable:
     // in its constraint scope and those enclosing it, each available Callable fact's signature and each requirement signature of each
-    // available Contract fact on its subject (TyCtxt.RequirementSignatures, a refinement's inherited requirements included), any
-    // subject; then, by the premises' rows (FirstRows; R7-C2c2 c2-3c), of each Type the contract reaches: each available Contract row's
+    // available Contract fact on its subject (TyCtxt.RequirementSignatures: those the Contract itself declares; an inherited one is its
+    // ancestor's fact's, which the premises supply too), any subject; then, by the premises' rows (FirstRows; R7-C2c2 c2-3c), of each Type
+    // the contract reaches: each available Contract row's
     // requirement signatures there and each available Callable row's signature (SPEC 8.3.2: a clause at every depth, in any premise
     // order, through identities, a cycle through a projection included: the rows' contract, ContractSolver's row (5) and its least
     // fixpoint, PLAN G881, G881b; a row of a written
@@ -348,7 +349,7 @@ public sealed partial class Binding
                     this.Hand(fact.Subject!, fact, handed);
                 }
                 else if (fact is { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } &&
-                    this.AvailableConstraintFact(constraints, fact, out _) && !this.HandedContract(subject, contract, handed))
+                    this.AvailableConstraintFact(constraints, fact, out _) && !this.HandedContract(subject, contract, scope, handed))
                 {
                     return false;
                 }
@@ -379,7 +380,7 @@ public sealed partial class Binding
                 for (var r = start; r < end; r++)
                 {
                     var row = this.premiseRows[r];
-                    if (row is { Available: true, Symbol: { } contract } && !this.HandedContract(type, contract, handed))
+                    if (row is { Available: true, Symbol: { } contract } && !this.HandedContract(type, contract, scope, handed))
                     {
                         return false;
                     }
@@ -558,7 +559,7 @@ public sealed partial class Binding
 
     // A Contract premise's requirement signatures on its subject (HandedSignatures), once per (subject, Contract), each reached;
     // whether each substitutes.
-    private bool HandedContract(BoundType subject, BindingSymbol contract, List<HandedCallable> handed)
+    private bool HandedContract(BoundType subject, BindingSymbol contract, BindingScope scope, List<HandedCallable> handed)
     {
         if (contract.Contract is null || !this.retentionContracts.Add((subject, contract)))
         {
@@ -566,7 +567,7 @@ public sealed partial class Binding
         }
 
         var start = handed.Count;
-        if (!this.types.RequirementSignatures(subject, contract, handed))
+        if (!this.types.RequirementSignatures(subject, contract, scope, handed))
         {
             return false;
         }
