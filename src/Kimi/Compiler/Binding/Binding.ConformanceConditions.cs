@@ -30,7 +30,7 @@ namespace Kimi.Compiler;
 //   BindDeclarations holds one, and it ends with none held. No reader takes a condition from beside the lists, and what is given is owed: the paths of a
 //   conformance are chosen once (O-829 (D)), by the declaration that publishes or states the result, whose uses owe it and choose nothing,
 //   and else where the Type is formed. So a conformance of several paths has three readings (EvidenceUse): owed, none where the use frees a
-//   path and else every path's; Given, by a Type that no declaration states (a Function Type's input), a single path's alone; Every, by a use
+//   path and else every path's; Given, by a Type that no declaration states (a Function Type's input), what every path has; Every, by a use
 //   of a definition whose choice is not published yet, each path's. A condition is a premise under its own rule
 //   (OriginPremiseRule.Evidence): it chooses no path (Remains) and no identity, and no applicability reads it.
 // - No Contract is named where a value is Copied (Binding.ConformanceConditions.Copies), and no resolved Type shows what a projection written in
@@ -92,6 +92,24 @@ public sealed partial class Binding
                 rows.Add(row);
             }
         }
+    }
+
+    // The relations that two paths both have, each in the Semantics cases of both.
+    private static List<OriginRelation> Common(List<OriginRelation> one, List<OriginRelation> other)
+    {
+        List<OriginRelation> common = [];
+        foreach (var x in one)
+        {
+            foreach (var y in other)
+            {
+                if (x == y with { Syntax = x.Syntax, Condition = x.Condition })
+                {
+                    Join(common, [x with { Condition = x.Condition | y.Condition }]);
+                }
+            }
+        }
+
+        return common;
     }
 
     // SPEC 15.6.1 "A definition may assume that ... the Types its Constraints name ... are well-formed": whether the Type at `use` is one that a
@@ -797,8 +815,8 @@ public sealed partial class Binding
     // SPEC 8.9.2 (O-829 (D)): each available path's conditions, its own and those of the evidence for its `when` premises, less the ones that
     // the use's premises prove; none where a path has none left, else every path's. No order, trial or comparison of two paths decides. A
     // path that rests on the evidence that it is to give is none (SPEC 8.3.3). What a well-formed Type gives (EvidenceUse.Given) where no definition
-    // states it (StateEvidence), as a Function Type's input does not, is what every use that formed it owed: the conditions of a conformance with
-    // one path, also where a premise proves it, since whoever gave the premise owed them, and none where a use chose between several.
+    // states it (StateEvidence), as a Function Type's input does not, is what every use that formed it owed, also where a premise proves it, since
+    // whoever gave the premise owed it: the conditions that each path of the conformance has, since a use may have chosen any.
     private void AddEvidenceRows(List<OriginRelation> rows, int depth, BoundType type, BindingSymbol contract, in EvidenceUse at)
     {
         if (contract.Contract is not { } shape || this.DeclarationFailed(contract.Declaration) || (!at.Given && this.PremiseRefines(type, contract, at.Scope)))
@@ -864,14 +882,22 @@ public sealed partial class Binding
                 continue;
             }
 
-            if ((at.Given && available) || (left.Count == 0 && !at.Every))
+            if (left.Count == 0 && !at.Every)
             {
                 owed.Clear();
                 available = true;
                 break;
             }
 
-            Join(owed, left);
+            if (at.Given && available)
+            {
+                owed = Common(owed, left);
+            }
+            else
+            {
+                Join(owed, left);
+            }
+
             available = true;
         }
 

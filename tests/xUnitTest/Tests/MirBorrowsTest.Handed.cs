@@ -247,9 +247,11 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(expected, Records($"{KnownSelfGive}{g}    y@follow = 5\n    return r@follow\npublic func main() => ()\n"));
 
     // SPEC 15.6.1, 15.6.4, 8.9.2 (PLAN G2242; `g2677/review3/p/ty-i`): the record of put at Wr<S{..}, ..> reads what the formation of its Self needs: the
-    // evidence for Wr's own Constraint, `a outlives b`, which lets mix store x in *o, so r keeps c's Loan.
+    // evidence for Wr's own Constraint, `a outlives b`, which lets mix store x in *o, so r keeps c's Loan, however many paths S has to Mix.
     [Theory]
     [InlineData("    Self is Mix<ref/i32 during a, ref/i32 during b>\n")]
+    [InlineData("    Self is Ma<ref/i32 during a, ref/i32 during b>\n    Self is Mb<ref/i32 during a, ref/i32 during b>\n")]
+    [InlineData("    Self is Mix<ref/i32 during a, ref/i32 during b>\n    Self is Ma<ref/i32 during a, ref/i32 during b>\n")]
     public void ARecordReadsTheFormationOfItsSelf(string conformances)
     {
         const string Head = "contract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\ncontract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\n" +

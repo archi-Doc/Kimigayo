@@ -1093,7 +1093,7 @@ public sealed partial class Binding
     // never those of a clause that names the ancestor itself; their `when` atoms and its supplied premises are `known`'s, read here once.
     // Those paths are sought under every identity of the Type: a reference with a projection has one for each clause that spells it, and
     // KnownConformance answers the first, which may be a sibling's.
-    // The evidence of `self`'s own formation keeps that limit: a conformance of several paths gives it none (EvidenceUse.Given).
+    // The evidence of `self`'s own formation is what each path of a conformance gives (EvidenceUse.Given).
     private void AssumeConformanceConditions(OriginPremiseEnvironment environment, BoundType self, (BoundConformance Identity, BoundType Reference) known, OriginPremiseRule rule)
     {
         if (!this.retentionEvidence.Add((self, known.Identity)))
