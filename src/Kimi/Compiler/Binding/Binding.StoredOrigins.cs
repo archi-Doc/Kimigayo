@@ -17,8 +17,8 @@ namespace Kimi.Compiler;
 // Type is the Type slot stored there), the raw case of a stored slot (None for an owned atom, an Origin argument and a Type slot: each consumer applies
 // its own contract to BorrowPattern.All), whether it was reached through a held Function Type (Held) and whether it is stored in the walked
 // Type itself rather than in a part (Direct).
-// Consumers: an input's premises (InputPremises, which reads the Type slots too), every other premise's edges (AddStoredPremises) and the
-// judged layer rows (RetainInnerOutlives), which relate Origins alone and skip a Type slot; next, the formation meet (StoredMeet) and an
+// Consumers: an input's premises (InputPremises, which reads the Type slots too), every other premise's edges (AddStoredPremises), the
+// judged layer rows (RetainInnerOutlives) and the owned image's meet (StoredMeetAt), which relate Origins alone and skip a Type slot; next, an
 // associated formation outside a body (AssociatedOriginsOutlive), O-757 C1's fold c2. A use's walk (WellFormedPremises.EnterStored) is
 // another walk, over a callee's pattern part, the Type at the use and the argument part together: it shares StoredSignature, not this one
 // (M ruling 44).
