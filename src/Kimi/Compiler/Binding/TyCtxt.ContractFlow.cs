@@ -14,8 +14,9 @@ namespace Kimi.Compiler;
 // state (RetentionKey), so a Loan's Origin is in no key; a proof's answer.
 // Invariants: Numbered(type, first) has type's positions, in their order; position i has the placeholder `first + i`, one atom per number in
 // this compilation, or `static` where type has it, or the hidden part itself. A placeholder is an Origin of the kind Input without a binder:
-// no region, not rigid, not at the top, fixed in every body, of no declaration. A Closure keeps its definition's Origins, which its positions
-// are read from (Binding.Positions): only the Type arguments of the instance that closed it are numbered.
+// no region, not rigid, not at the top, fixed in every body, of no declaration. A Closure's captures are places of its Type like any other
+// (Binding.Positions). Its own graph reads them as its definition states them (ClosureEnvironment), in the Origins that its signature names,
+// where only the Type arguments of the instance that closed it are numbered.
 // A handed callable's graph is asked for by its reader alone, one level at a time (Handed): a requirement's scope hands the requirement itself,
 // and an instance that hands a larger one has no last graph, so its reader ends the walk.
 // Must not: decide a relation, or give a placeholder to a reader that relates the Origins of a body: a row or a record never names one.
@@ -210,12 +211,13 @@ internal sealed partial class TyCtxt
         {
             flow = ContractFlow.PastStorage;
             if (this.SignatureFormed(closure.Symbol!) && binding.ClosureDefinitionSignature(closure) is { } signature &&
+                this.ClosureEnvironment(closure) is { } environment &&
                 binding.HandedSignatures(definition, this.Declared(closure.Symbol!), this.retentionBounds, this.retentionSubjects, Binding.KeptCases(definition, instance, key.View.Cases)))
             {
                 var view = this.InstanceView(definition, [.. this.Declared(closure.Symbol!), .. this.DefinitionEnvironment(definition)], instance, key.View);
                 if (this.HandedInstances(instance, view))
                 {
-                    var (inputs, result) = (this.InputsInView([binding.ClosureReceiver(definition, receiver, closure), .. Inputs(signature)], view), binding.InView(signature.Components[1], view));
+                    var (inputs, result) = (this.InputsInView([binding.ClosureReceiver(definition, receiver, environment), .. Inputs(signature)], view), binding.InView(signature.Components[1], view));
                     flow = binding.FormContract(definition, inputs, result, instance, HeldType(closure), this.HandedBy(inputs, result, null, null, view), view);
                 }
             }
@@ -337,7 +339,7 @@ internal sealed partial class TyCtxt
     }
 
     // The Type part by part, in the order its positions are in (Binding.Positions): a layer's own Origin or an abstract part's hidden position,
-    // the Origin arguments, then the components.
+    // the Origin arguments, then the components. A Closure's Origin arguments are what its signature names, no places of the value.
     private BoundType Number(BoundType type, int first)
     {
         var count = this.Positions(type).Length;
@@ -346,11 +348,7 @@ internal sealed partial class TyCtxt
             return type;
         }
 
-        if (type.Kind == BoundTypeKind.Closure)
-        {
-            return this.NumberContext(type, first, count);
-        }
-
+        var closure = type.Kind == BoundTypeKind.Closure;
         var hidden = type.IsAbstract && !type.IsPairLayer;
         if (hidden && type.OriginArguments.Count == 0)
         {
@@ -363,10 +361,10 @@ internal sealed partial class TyCtxt
             origin = this.Place(binding.OuterOrigin(type), next++);
         }
 
-        var origins = new BoundOrigin[type.OriginArguments.Count];
-        for (var i = 0; i < origins.Length; i++)
+        var origins = (BoundOrigin[])[.. type.OriginArguments];
+        for (var i = 0; i < origins.Length && !closure; i++)
         {
-            origins[i] = this.Place(type.OriginArguments[i], next++);
+            origins[i] = this.Place(origins[i], next++);
         }
 
         // An abstract part's components are its subject and its Contract reference, no parts of its value: they hold no position.
@@ -377,7 +375,7 @@ internal sealed partial class TyCtxt
             next += this.Positions(components[i]).Length;
         }
 
-        return this.Rebuild(type, components, origin, origins);
+        return this.Rebuild(closure ? this.NumberContext(type, first, count) : type, components, origin, origins);
     }
 
     // A Closure under the numbered Type arguments of the function's instance that closed it, which its captures' Types name. Its numbers are of

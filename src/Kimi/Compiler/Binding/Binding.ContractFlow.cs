@@ -405,10 +405,10 @@ public sealed partial class Binding
                 return;
             }
 
-            var (parts, below) = type.Kind == BoundTypeKind.Closure ? (this.types.ClosureEnvironment(type)!, 0) : (type, depth + 1);
-            for (var i = 0; i < parts.Components.Count; i++)
+            var below = type.Kind == BoundTypeKind.Closure ? 0 : depth + 1;
+            for (var i = 0; i < type.Components.Count; i++)
             {
-                Walk(parts.Components[i], below);
+                Walk(type.Components[i], below);
             }
 
             var cases = AdtDef.CaseTypes(this.types, type);
@@ -435,7 +435,7 @@ public sealed partial class Binding
                 }
 
                 var slots = new List<short>();
-                foreach (var slot in this.StoredPositions(type, own, index).Of(i))
+                foreach (var slot in this.StoredPositions(type, own, index, part, []).Of(i))
                 {
                     if (slot >= 0 && this.PlaceOrigin(this.Positions(type)[slot]) is { Kind: not OriginKind.Static } origin && node(origin) is >= 0 and var at && !slots.Contains(at))
                     {

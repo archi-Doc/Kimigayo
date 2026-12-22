@@ -168,20 +168,6 @@ public sealed partial class Binding
         return index;
     }
 
-    private PositionMap RunOf(int first, int count)
-    {
-        if (first + count > this.ordinals.Length)
-        {
-            this.ordinals = new int[Math.Max(8, (first + count) * 2)];
-            for (var i = 0; i < this.ordinals.Length; i++)
-            {
-                this.ordinals[i] = i;
-            }
-        }
-
-        return new(null, this.ordinals, first, count);
-    }
-
     // What stands at a place of a part, `inner` in the part, below `outer`: the outermost layer that lends or shares stays. What an Open place is
     // below is not asked, and what stands in an argument that only a signature names, only that signature names.
     private static PositionLayers Under(PositionLayers outer, PositionLayers inner)
@@ -203,6 +189,20 @@ public sealed partial class Binding
             : (slot & PositionLayers.BelowExclusive) != 0 ? kept | PositionLayers.BelowExclusive
             : (slot & PositionLayers.Inline) != 0 ? kept
             : (slot & PositionLayers.BelowShared) != 0 ? kept | PositionLayers.BelowShared : slot;
+    }
+
+    private PositionMap RunOf(int first, int count)
+    {
+        if (first + count > this.ordinals.Length)
+        {
+            this.ordinals = new int[Math.Max(8, (first + count) * 2)];
+            for (var i = 0; i < this.ordinals.Length; i++)
+            {
+                this.ordinals[i] = i;
+            }
+        }
+
+        return new(null, this.ordinals, first, count);
     }
 
     private BoundType? OwnPartOf(BoundType type, OwnPart part, int index)

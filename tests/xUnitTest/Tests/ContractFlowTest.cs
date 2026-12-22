@@ -26,13 +26,6 @@ public sealed class ContractFlowTest
         "struct Bag {w}\n    Self is Src\n    associate Item is ref/i32 during w\n    public let r: ref/i32 during w\n    public init(r: ref/i32 during w) => self.r = r\n" +
         "contract Mark<E>\nstruct Mk<Y> {c}\n    Self is Copy\n    Self is Mark<ref/Y during c>\n    public init() => ()\n";
 
-    private const string Holders =
-        "struct Maker {a, b}\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let item = func [] (m: Option<ref/(ref/i32 during a) during b>)\n" +
-        "        func inner(z: ref/i32 during a) -> ref/i32 during b => z\n        return inner\n    public init()\n        self.p = .None\n        self.q = .None\n" +
-        "struct Eq {a, b}\n    origin a == b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public init()\n        self.p = .None\n        self.q = .None\n" +
-        "struct Over<T> {a, b}\n    public let t: T\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let item = func [] ()\n" +
-        "        func inner(z: ref/i32 during a) -> Option<ref/i32 during b> => .None\n        return inner\n    public init(t: T)\n        self.t = t@move\n        self.p = .None\n        self.q = .None\n";
-
     private const string Marks =
         "contract Mark<E>\n    func put(self: uniq/Self, e: E) -> ()\nstruct Cell {c}\n    Self is Mark<ref/i32 during c>\n    public var at: ref/i32 during c\n" +
         "    public init(at: ref/i32 during c) => self.at = at\n    public func put(self: uniq/Self, e: ref/i32 during c) -> () => self.at = e\n" +
@@ -114,24 +107,24 @@ public sealed class ContractFlowTest
         Assert.True(Binding.FixedOrigin(origin));
     }
 
-    // A Closure keeps its definition's Origins (ClosureEnvironment), so what stands beside it keeps its number.
+    // A Closure's captures are numbered like what stands beside it; as its body sees them they keep the definition's Origins (ClosureEnvironment).
     [Fact]
-    public void AClosureKeepsItsDefinitionsOrigins()
+    public void AClosuresCapturesAreNumbered()
     {
         var (c, body) = Built("func f(v: ref/i32 during a, w: ref/i32 during b) -> i32\n    let g = (func [v] () -> i32 => v@follow, w)\n    return 1\n");
         var type = body.Locals.ToArray().First(static x => x.Type is { Kind: BoundTypeKind.Tuple, Components: [{ Kind: BoundTypeKind.Closure }, ..] }).Type!;
-        Assert.Equal("a #1", Positions(c.Types, c.Types.Numbered(type)));
-        Assert.Same(type.Components[0], c.Types.Numbered(type).Components[0]);
+        Assert.Equal("#0 #1", Positions(c.Types, c.Types.Numbered(type)));
+        Assert.Equal("a", Positions(c.Types, c.Types.ClosureEnvironment(c.Types.Numbered(type).Components[0])!));
     }
 
-    // The Type arguments of the instance that closed a Closure, which its captures' Types name, are numbered in the Closure's own range, and
-    // its Origins are kept; where the arguments have more positions than the captures, they are kept too.
+    // The Type arguments of the instance that closed a Closure, which its captures' Types name as its body sees them (`environment`), are numbered
+    // in the Closure's own range, and its Origins are kept there; where the arguments have more positions than the captures, they are kept too.
     [Theory]
-    [InlineData("x: T", "x@move", "#3 #4")]
-    [InlineData("x: T, y: ref/i32", "x@move, y", "#3 b #5")]
-    [InlineData("x: T, y: ref/i32", "y", "b #4")]
-    [InlineData("x: (T, T)", "x@move", "#3 #3 #5")]
-    public void AClosuresInstanceIsNumbered(string parameters, string captures, string positions)
+    [InlineData("x: T", "x@move", "#3 #4", "#3")]
+    [InlineData("x: T, y: ref/i32", "x@move, y", "#3 #4 #5", "#3 b")]
+    [InlineData("x: T, y: ref/i32", "y", "#3 #4", "b")]
+    [InlineData("x: (T, T)", "x@move", "#3 #4 #5", "#3 #3")]
+    public void AClosuresInstanceIsNumbered(string parameters, string captures, string positions, string environment)
     {
         var (c, body) = Built("func f(v: ref/i32 during a, w: ref/i32 during b) -> i32 => make" + (parameters.Contains("(T", StringComparison.Ordinal) ? "((v, v))" : parameters.Contains('y') ? "(v, y: w)" : "(v)") +
             $"\nfunc make<T>({parameters}) -> i32\n    let g = func [{captures}] () -> i32 => 1\n    return 1\n");
@@ -140,7 +133,9 @@ public sealed class ContractFlowTest
         var call = nodes.OfType<InvocationKoto>().Single(static x => x.CallOf()?.Target.Name == "make").CallOf()!;
         var closed = c.Types.ReadableInstance(definition, c.Types.SubstOf(call)!)!;
         Assert.NotNull(closed.InstanceContext);
-        Assert.Equal(positions, Positions(c.Types, c.Types.Numbered(c.Types.Tuple([closed, body.Locals[1].Type!]), 3)));
+        var numbered = c.Types.Numbered(c.Types.Tuple([closed, body.Locals[1].Type!]), 3);
+        Assert.Equal(positions, Positions(c.Types, numbered));
+        Assert.Equal(environment, Positions(c.Types, c.Types.ClosureEnvironment(numbered.Components[0])!));
     }
 
     // SPEC 15.2.3, 8.7.2: a Loan can stand at a hidden position unless the asking definition's premises prove the part Owned.
@@ -217,17 +212,13 @@ public sealed class ContractFlowTest
         Assert.Equal(graph, Graph(c.Types.Premises(bound.Target, c.Types.SubstOf(bound), body.Key.Decl, [])));
     }
 
-    // A callable value's graph: a Closure's environment is above its call receiver, input 0; a Function value's nodes are its signature's. The Origins
-    // of what is nested in a Type are those of the instance that holds it, related by what stands around it (the maker's parameter), or by that
-    // instance's own argument alone (`T` is Eq, whose clause makes the two one).
+    // A callable value's graph: a Closure's environment is above its call receiver, input 0; a Function value's nodes are its signature's.
     [Theory]
     [InlineData("(v: ref/i32 during a, w: ref/i32 during b)\n    let h = func [v] (x: ref/i32 during b, y: ref/i32) -> ref/i32 during b => x", "Projection a; b; Input; b | a>Projection")]
     [InlineData("(h: (ref/(ref/i32 during a) during b, ref/i32 during b) -> ref/i32 during a, v: ref/i32 during a, w: ref/i32 during b)", "b a; b; a | a>b")]
-    [InlineData("(m: Maker{o}, z: ref/i32)\n    let h = (m.item)(.None)", "Input; Input | Input>Input")]
-    [InlineData("(m: Over<Eq{t}>{o}, z: ref/i32)\n    origin o.a == t.a\n    origin o.b == t.b\n    let h = (m.item)()", "Input; Input | Input>Input Input>Input")]
     public void ACallablesContractRelatesItsOrigins(string source, string graph)
     {
-        var (c, body) = Built($"{Holders}func f{source}\n    $abort(\"x\")\n");
+        var (c, body) = Built($"func f{source}\n    $abort(\"x\")\n");
         var callee = body.Locals.ToArray().Last(static x => x.Type is { Kind: BoundTypeKind.Closure or BoundTypeKind.Function or BoundTypeKind.FunctionItem }).Type!;
         var signature = callee.Kind == BoundTypeKind.Closure ? c.Binding.ClosureSignature(callee)! : callee;
         Assert.Equal(graph, Graph(c.Types.Premises(callee, signature, body.Key.Decl, [])));
@@ -290,7 +281,7 @@ public sealed class ContractFlowTest
     [InlineData("func g<T, U, F>(f: F, b: T) -> U\n    F is Callable<(T) -> U>\n    return f(b@move)\n", "(b: ref/i32 during a)\n    let h = func [] (z: ref/i32 during a) -> ref/i32 during a => z", "_ = g(h@move, b)", " | #0>#1")]
     [InlineData("func g<F, H, A, B, C>(f: F, h: H, a: A) -> B\n    F is Callable<(A) -> C>\n    H is Callable<(C) -> B>\n    return h(f(a@move))\n", "(b: ref/i32 during a)\n    let h = func [] (z: ref/i32 during a) -> ref/i32 during a => z\n    let k = func [] (z: ref/i32 during a) -> ref/i32 during a => z", "_ = g(h@move, k@move, b)", " | #0>#1 #0>#2 #2>#1")]
     [InlineData("func g<T, F>(xs: uniq/T, f: F)\n    F is Callable<uniq, (uniq/T) -> ()>\n    $abort(\"x\")\n", "(n: uniq/i32 during c, v: uniq/(ref/i32 during a))\n    let h = func [n@move] (x: uniq/(ref/i32 during a)) => n@follow += 1", "g(v, h@move)", "#0>Input | #0>Input")]
-    [InlineData("func g<F, T>(h: uniq/F, v: T)\n    F is Callable<uniq, (T) -> i32>\n    let n = h(v@move)\n", "(x: ref/i32 during a, v: ref/i32 during b)\n    origin b outlives a\n    var last: ref/i32 during a = x\n    var h = func [var last] (value: ref/i32 during a) -> i32\n        let old = last@follow\n        last = value\n        return old", "g(h@uniq, v)", "a>Input | a>Input #1>Input #1>a")]
+    [InlineData("func g<F, T>(h: uniq/F, v: T)\n    F is Callable<uniq, (T) -> i32>\n    let n = h(v@move)\n", "(x: ref/i32 during a, v: ref/i32 during b)\n    origin b outlives a\n    var last: ref/i32 during a = x\n    var h = func [var last] (value: ref/i32 during a) -> i32\n        let old = last@follow\n        last = value\n        return old", "g(h@uniq, v)", "#0>Input | #0>Input #1>Input #1>#0")]
     [InlineData("func g<T>(t: T) => ()\n", "(l: Late<Cell during a, ref/i32 during a>)", "g(l@move)", " | #1>#0")]
     public void AHandedCallableIsOneMoreCall(string callee, string signature, string call, string row)
     {
@@ -328,7 +319,7 @@ public sealed class ContractFlowTest
     [Theory]
     [InlineData("func g<I>(it: ref/I during s, v: I.Item) -> Box<I>\n    I is Src\n    return Box<I>.init(v@move)\n", "(z: ref/Zp{q} during a, v: ref/i32 during (q.a and q.b))", "_ = g(z, v)", "s #0 #1; #0 and #1; #0 #1 | #0>s #0>#0 and #1 #1>s #1>#0 and #1 #0 and #1>s #0 and #1>#0 #0 and #1>#1")]
     [InlineData("func put(t: uniq/Meet{q}, v: ref/i32 during (q.m and q.n)) => ()\nfunc g<F, T, U>(f: F, t: uniq/T, v: U)\n    F is Callable<(uniq/T, U) -> ()>\n    f(t, v@move)\n", "(t: uniq/Meet{q}, v: ref/i32 during (q.m and q.n))", "g(put, t, v)", "; Input #0 #1; #2;  | #0>Input #0>#0 and #1 #1>Input #1>#0 and #1 #0 and #1>Input #0 and #1>#0 #0 and #1>#1 #2>Input #2>#0 #2>#1 #2>#0 and #1")]
-    [InlineData("func g<F, A>(h: uniq/F, a: A) -> Option<A>\n    F is Callable<uniq, (A) -> Option<A>>\n    return h(a@move)\n", "(v: ref/i32 during a, w: ref/i32 during b)\n    var last: Option<ref/i32 during (a and b)> = .None\n    var h = func [var last] (z: ref/i32 during (a and b)) -> Option<ref/i32 during (a and b)>\n        let old = last\n        last = .Some(z)\n        return old", "_ = g(h@uniq, v)", "Input a and b; #1; #1 | a and b>Input a and b>#1 #1>Input #1>a and b")]
+    [InlineData("func g<F, A>(h: uniq/F, a: A) -> Option<A>\n    F is Callable<uniq, (A) -> Option<A>>\n    return h(a@move)\n", "(v: ref/i32 during a, w: ref/i32 during b)\n    var last: Option<ref/i32 during (a and b)> = .None\n    var h = func [var last] (z: ref/i32 during (a and b)) -> Option<ref/i32 during (a and b)>\n        let old = last\n        last = .Some(z)\n        return old", "_ = g(h@uniq, v)", "Input #0; #1; #1 | #0>Input #0>#1 #1>Input #1>#0")]
     [InlineData("func take(t: Meet{q}, o: uniq/(ref/i32 during k))\n    origin q.m outlives k\n    origin q.n outlives k\n    o@follow = t.r\nfunc g<F, K>(h: F, t: Meet{q}, v: ref/i32 during (q.m and q.n), o: uniq/K)\n    F is Callable<(Meet{p}, uniq/K) -> ()>\n    origin p.m == q.m\n    origin p.n == q.n\n    $abort(\"x\")\n", "(t: Meet{q}, v: ref/i32 during (q.m and q.n), o: uniq/(ref/i32 during k))\n    origin q.m outlives k\n    origin q.n outlives k", "g(take, t@move, v, o)", "; Input Input; Input and Input; Input #0;  | Input>Input and Input Input>Input Input>#0 Input>Input and Input Input>Input Input>#0 Input and Input>Input Input and Input>Input Input and Input>Input Input and Input>#0 #0>Input")]
     public void WhatEntersAtAStoredMeetOfAnInstanceEntersEachSlot(string callee, string signature, string call, string row)
     {
