@@ -37256,6 +37256,7 @@ edges; the call-region reading (FixedAtCall) stays.
   - Rejected: (a) Self after the pass at the frame: Infer compares the pattern with the evidence. (b) a Self arm in Infer: a case for one
     form. (c) renaming the callee's atoms apart (G457 (R2)): Self's image is compared, never walked as a pattern. (d) CallType alone:
     frame B, Types T. (e) an InternalInvariant "a requirement's solve has a Self": a Name selects a requirement with no subject (ns2-i).
+  - Amended by R7-M587: a handed requirement's declared Type is read by `Binding.CallerType` in one pass, Self included; "Kept (1)" stays for the instance.
 - **R7-M500 A nested body reads an enclosing region as its one entry where that entry is its value in every Semantics case** (Back, 2026-12-20; Q-1418, D-2049; PLAN G2514, the owner's O-948 (3), the owner's O-1042 (A), 12-20 22:13, verbatim 「(A) 固定先 p として読む」; the Middle's ruling, board 12-20 06:29 (2), rule D; an acceptance mover: valid programs gained, nothing invalid opened; amends R7-M483's "Nested bodies", R7-M357's rule sentence and R7-M507's "A derived equality" bullet; `artifacts/units/g2514/`) SPEC 15.6.5, 15.3.6.
   - **Rule:** `EqualRaw` gives a region of an enclosing body the node of its published entry, completed, read in turn to its end (the EqualRaw fix, below), where `LocalRegion.OneValueInEveryCase` holds: the entry is an Anchor (as before), or no pair binder is in scope of the region's declaration (`EveryBorrow` None). `Publish` writes it with the entry (`PublishRegionValue`, `FixCallRegions`), so no read walks the scopes.
   - **Cause A: `EqualRaw` reads its value as a judging reader does.** `EqualRaw` gives a region of an enclosing body the node of its published entry as `ResolveReceiver(CompletedOrigin(value))` (before: `CompletedOrigin(value)`). SPEC 15.8.2 (in a Closure body an environment binding's Borrow reads as the receiver Origin ρ under a borrowed receiver) and 15.6.5 (in g, `a` and `b` are fixed Origins equal to the one candidate). R4-M133: `CompletedOrigin` is the step before the receiver resolution, and every judging reader reads `ResolveReceiver` over it. `EqualRaw`'s result is a premise-graph node (`OriginPremiseClosure.Node`, `TryNode`), a judging reader; before D it substituted an Anchor alone, where the step is the identity.
@@ -40617,6 +40618,19 @@ current plan's prefix (R7-M* during R7).
   - **Not covered:** the comparison's state (`comparisonFacts`, `comparisonRoot`, `fitLeavesRows`), a slot solver's (`ResolveLocalResultOrigins`) and the proof scopes (`proofNesting`, `proofScopes`, `proofSite`, `frameEpoch`). By reading, none of them loses a relation while only Copy and Owned demand a header; the proof scopes give a wrong record (PLAN G2975's row). RS-F9b P2 was to take them and has ended: when a stored Property states its Type (PLAN G2975), no header demanded so binds an initializer.
   - **Rejected.** One more saved count per list: the state that is forgotten next time. Removing only the rows whose use lies in the query's call: a decision by syntax. Moving the header's rows below the mark: the marks of nested queries stand on the stack. A silent return at the door: it hides a broken contract; without it a row formed there stays, which can refuse a program and never accept one.
   - **Amends** R7-M348's "Moment" (below) and BU-252's owner of the saved state, which is `SuspendJudge` now.
+- **R7-M587 A handed requirement's signature is read once, in the terms of the code that hands it (PLAN G2883 closes)** (Back, 2026-12-22; Q-1480;
+  class 2, valid programs ended in `CheckFaulted_Kd`; `artifacts/units/g2883/`) SPEC 8.3.2, 8.4.3, 8.6.4, 15.6.4. Amends R7-M522's "Kept (1)" and
+  R4-M154.
+  - **Rule.** `Binding.CallerType` reads a declared Type of a handed requirement in one pass, its conforming Self a column of that pass
+    (`SubstitutionOf(Subst) with { Self = .. }`), then normalized in the scope of the code that hands it, as `CallType` reads a call's own. A Self that
+    the declaring reference names (`E := ref/Self` at `Self.Elem`) is that code's, never the requirement's again.
+  - **What is handed.** `RequirementSignatures` gives the requirements that the Contract itself declares; an inherited one is its ancestor's, at the
+    reference that the ancestor's own fact or row has (R7-M30), so none is read at the child's reference.
+  - **Moves (Q13), dev 3e3ac11a4:** 111 valid programs of the unit's own are accepted, 15 invalid ones get their Loan record in place of the internal
+    error, 0 refused anew, 0 opened.
+  - **Temporary.** PLAN G2852 removes the second step at an instance (`StorageInstance`) and with it `CallerType`'s `with { Self = .. }`.
+  - **Rejected.** A Self mapped after the pass in `RequirementSignatures` alone (the same fault, one level deeper); `StorageInstance` with Self in the
+    pass: 4 rows of `MirEffectsTest` lose a library witness (R7-M522 "Kept").
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
