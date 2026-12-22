@@ -250,7 +250,12 @@ public sealed partial class Binding
 
             projection = this.WithOrigins(projection, null, arguments.AsSpan(0, count));
             this.associatedApplications.Add((application, projection, this.formingBody));
-            this.FormApplicationRows(projection, application, scope);
+            if (this.formingBody.IsBody)
+            {
+                var (use, premises) = (application, scope); // Captured in a body alone: no header allocates.
+                this.FormAtSite(projection, target, (binding, applied, _) => binding.FormApplicationRows(applied, use, premises));
+            }
+
             HirTables.WriteSymbol(target, associated);
             HirTables.WriteSymbol(application, associated);
             Complete(target, projection);
@@ -270,7 +275,7 @@ public sealed partial class Binding
     private void FormApplicationRows(BoundType projection, OriginApplicationKoto application, BindingScope scope)
     {
         var context = this.TypeContext(application, scope);
-        if (!this.formingBody.IsBody || context.Position == TypePosition.Parameter || (context.Position == TypePosition.Result && AssumesResult(context.Owner)))
+        if (context.Position == TypePosition.Parameter || (context.Position == TypePosition.Result && AssumesResult(context.Owner)))
         {
             return;
         }

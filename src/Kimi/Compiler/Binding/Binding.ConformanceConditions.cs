@@ -153,7 +153,7 @@ public sealed partial class Binding
     {
         this.evidenceRows.Clear();
         this.evidenceSupplies.Clear();
-        foreach (var (longer, shorter, clause) in this.EvidenceRows(constraint, scope, use))
+        foreach (var (longer, shorter, clause) in this.EvidenceRows(constraint, scope, OutsideInputs(use)))
         {
             this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Clause: clause));
         }
