@@ -246,27 +246,23 @@ public sealed partial class MirBorrowsTest
     public void ARequirementAtAKnownSelfRelatesOnlyWhatItsConformanceRelates(string g, string expected)
         => Assert.Equal(expected, Records($"{KnownSelfGive}{g}    y@follow = 5\n    return r@follow\npublic func main() => ()\n"));
 
-    // SPEC 8.6.1, 8.9.2, 15.6.4 (PLAN G2677; `own-contract/c3/review/p/mx0` to `mx3`): the record of put at Wr<S{..}, ..> reads what the evidence for
-    // `X is Mix<A, B>` needs (`a outlives b`, which lets mix store x in *o) whatever capability stands beside it: one that the Type's structure
-    // decides gives nothing and hides nothing, so r keeps c's Loan. Fail-before on e7641911d: each row but the first was accepted.
+    // SPEC 15.6.1, 15.6.4, 8.9.2 (PLAN G2242; `g2677/review3/p/ty-i`): the record of put at Wr<S{..}, ..> reads what the formation of its Self needs: the
+    // evidence for Wr's own Constraint, `a outlives b`, which lets mix store x in *o, so r keeps c's Loan.
     [Theory]
-    [InlineData("")]
-    [InlineData(", A is Copy")]
-    [InlineData(", B is Copy")]
-    [InlineData(", X is ObjectPayload")]
-    public void ACapabilityBesideAConformanceHidesNoneOfItsConditions(string capability)
+    [InlineData("    Self is Mix<ref/i32 during a, ref/i32 during b>\n")]
+    public void ARecordReadsTheFormationOfItsSelf(string conformances)
     {
         const string Head = "contract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\ncontract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\n" +
-            "    func mix(self: ref/Self, o: uniq/B, x: A, w: Option<Self.W>)\nstruct Wr<X, A, B>\n    Self is Tg<A, B> when X is Mix<A, B>";
-        const string Tail = "\n        public func put(self: ref/Self, o: uniq/B, x: A) => self.v.mix(o@move, x@move, .None)\n    public let v: X\n    public init(v: X) => self.v = v@move\nstruct S {a, b}\n" +
-            "    Self is Mix<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public init(v: ref/i32 during a, w: ref/i32 during b)\n" +
+            "    func mix(self: ref/Self, o: uniq/B, x: A, w: Option<Self.W>)\ncontract Ma<A, B>: Mix<A, B>\ncontract Mb<A, B>: Mix<A, B>\nstruct Wr<X, A, B>\n    X is Mix<A, B>\n    Self is Tg<A, B>\n" +
+            "    public func put(self: ref/Self, o: uniq/B, x: A) => self.v.mix(o@move, x@move, .None)\n    public let v: X\n    public init(v: X) => self.v = v@move\nstruct S {a, b}\n";
+        const string Tail = "    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public init(v: ref/i32 during a, w: ref/i32 during b)\n" +
             "        self.v = v\n        self.w = w\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n" +
             "    public func mix(self: ref/Self, o: uniq/(ref/i32 during b), x: ref/i32 during a, w: Option<Option<ref/(ref/i32 during a) during b>>) => o@follow = x\n" +
             "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
             "func g(s: ref/Wr<S{t}, ref/i32 during p, ref/i32 during q>, m: ref/i32 during q, c: uniq/Array<i32> during p) -> i32\n    origin t.a == p\n    origin t.b == q\n    origin p outlives q\n" +
             "    var r: ref/i32 during q = m\n    give(s, r@uniq, c@follow[0]@ref)\n";
-        Assert.Equal("ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]", Records($"{Head}{capability}{Tail}    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n"));
-        Assert.Equal(string.Empty, Records($"{Head}{capability}{Tail}    return r@follow\npublic func main() => ()\n"));
+        Assert.Equal("ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]", Records($"{Head}{conformances}{Tail}    c@follow = [1, 2, 3, 4]\n    return r@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records($"{Head}{conformances}{Tail}    return r@follow\npublic func main() => ()\n"));
     }
 
     // SPEC 8.8.3, 8.9.2, 15.6.4 (PLAN G2242 (7)): the handing contract's `V is Tg` proves Tg's ancestor PB by the path that Tg's own clause
