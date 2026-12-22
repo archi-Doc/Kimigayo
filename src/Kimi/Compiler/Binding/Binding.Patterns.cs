@@ -720,7 +720,7 @@ public sealed partial class Binding
             if (declares)
             {
                 var opened = this.FormInferredType(opening.Part(held!, OriginVariance.Covariant), construct, subject);
-                _ = ReferenceEquals(opened, held) || this.CheckTypeUse(held!, opened, subject, OriginVariance.Covariant, out _);
+                _ = !opening.Opened || this.CheckTypeUse(held!, opened, subject, OriginVariance.Covariant, out _);
             }
 
             for (var i = 0; i < plan.PositionStorage.Count; i++)
@@ -979,6 +979,8 @@ public sealed partial class Binding
         private Dictionary<BoundOrigin, BoundOrigin>? regions; // Allocated at the first region.
         private uint query;
         private int slot = -2;
+
+        internal readonly bool Opened => this.regions is not null; // Whether a region stands for a variable.
 
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row)
         {
