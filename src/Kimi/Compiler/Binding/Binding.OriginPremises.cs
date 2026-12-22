@@ -685,7 +685,12 @@ public sealed partial class Binding
             this.IdentityPremises(environment, form, type, from, callee.Types);
             if (this.Instantiated(type, callee.Types) is { } image && this.Instantiated(form, callee.Types) is { } other)
             {
-                this.ConformanceArguments(environment, this.InView(image, view), this.InView(other, view), OriginPremiseRule.Associated);
+                List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
+                ConformanceArguments(agreed, this.InView(image, view), this.InView(other, view));
+                foreach (var (a, b) in agreed)
+                {
+                    this.AddPremise(environment, a, b, equality: true, OriginPremiseRule.Associated, BorrowPattern.None);
+                }
             }
         }
 

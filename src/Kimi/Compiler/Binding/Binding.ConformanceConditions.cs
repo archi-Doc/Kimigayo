@@ -846,7 +846,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (type.Symbol is null || (at.Given ? this.KnownConformance(type, this.ContractReferenceType(contract))?.Identity : this.SelectConformance(type, contract, at.Scope, at.Use, out _)) is not { Invalid: false } identity)
+        if (type.Symbol is null || (at.Given ? this.KnownConformance(type, this.ContractReferenceType(contract), out _)?.Identity : this.SelectConformance(type, contract, at.Scope, at.Use, out _)) is not { Invalid: false } identity)
         {
             // No conformance selects, so no row: (a) a Given reading of a Type no declaration states; (b) a call's Constraint whose Step 5
             // judgment is Unknown, decided by the Final check after publication, which records a refutation itself; (c) a per-call
