@@ -6211,14 +6211,6 @@ public sealed partial class Binding
 
         internal List<RegionEntry> Targets { get; } = new();
 
-        // ValueSources' list of what the entries of the region's value give it (SPEC 15.3.6; Binding.LocalRegions.Exclusion.cs), with the key of the table
-        // it was filled at and whether each entry gives itself, so that the entries stand for it; null before the first.
-        internal List<RegionEntry>? Taking { get; set; }
-
-        internal RegionTableKey TakenAt { get; set; }
-
-        internal bool Gives { get; set; }
-
         // The Origins a meet with this region as an operand is recorded to outlive, each of which the region outlives (RecordRegionTarget;
         // SPEC 15.3.6), null before the first. Apart from Targets, which a `let` slot's LowerEnds compares: a call's region there is compared
         // as an atom, which no bound is proven to outlive. The walk reads both (ChainsOf).

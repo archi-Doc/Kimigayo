@@ -261,6 +261,32 @@ public partial class LocalRegionInferenceTest
     public void AVarRegionWithOnlyAnOwnBoundIsReadWithoutACandidate(string form, string head, string later, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, OwnLayerCall + head + "    var v: Option<ref/(ref/i32 during w)> = .None\n    let t = or2(y, .Some(v))\n    let e: Option<ref/(ref/i32 during w)> = .None\n    v = e\n" + later + "    let k = func [t] () -> ref/(ref/i32 during w) during y => t\n    return k()\npublic func main() => ()\n", records);
 
+    // SPEC 15.3.6, 15.6.4: a call is solved by its own bounds, whatever another call of the same callee has: each program alone, with that other call in an
+    // earlier function (its regions are the callee's own Origins too, so nothing read for it may answer here), in a later one, and before and after it in
+    // the same body. -v: `other` has no candidate and the call has one, or the reverse (cap-v), of a function, a method, a function item's value and a nested
+    // function. -i: the same record each time. Labels: the attack's (units/g2090/join/no2/attack, sw-*).
+    [Theory]
+    [InlineData("loc-v", "func clause(own: ref/i32 during b, other: Option<ref/i32 during a>) -> ref/i32 during b\n    origin a outlives b\n    match other\n        .Some(let o) => return o\n        .None => return own\n", "", "    let no0: Option<ref/i32> = .None\n    let w0 = clause(value, no0)\n", "    let o: Option<ref/i32> = .Some(near@ref)\n    let best = clause(value, o)\n    let m = best@follow\n", "    return value\n", "")]
+    [InlineData("locvar-v", "func clause(own: ref/i32 during b, other: Option<ref/i32 during a>) -> ref/i32 during b\n    origin a outlives b\n    match other\n        .Some(let o) => return o\n        .None => return own\n", "", "    let no0: Option<ref/i32> = .None\n    let w0 = clause(value, no0)\n", "    var o: Option<ref/i32> = .None\n    o = .Some(near@ref)\n    let best = clause(value, o)\n    let m = best@follow\n", "    return value\n", "")]
+    [InlineData("meth-v", "struct Bx\n    public init() => ()\n    public func clause(self: ref/Self, own: ref/i32 during b, other: Option<ref/i32 during a>) -> ref/i32 during b\n        origin a outlives b\n        match other\n            .Some(let o) => return o\n            .None => return own\n", "    let bx = Bx.init()\n", "    let no0: Option<ref/i32> = .None\n    let w0 = bx.clause(value, no0)\n", "    let o: Option<ref/i32> = .Some(near@ref)\n    let best = bx.clause(value, o)\n    let m = best@follow\n", "    return value\n", "")]
+    [InlineData("item-v", "func clause(own: ref/i32 during b, other: Option<ref/i32 during a>) -> ref/i32 during b\n    origin a outlives b\n    match other\n        .Some(let o) => return o\n        .None => return own\n", "    let g = clause\n", "    let no0: Option<ref/i32> = .None\n    let w0 = g(value, no0)\n", "    let o: Option<ref/i32> = .Some(near@ref)\n    let best = g(value, o)\n    let m = best@follow\n", "    return value\n", "")]
+    [InlineData("nested-v", "", "    func clause(own: ref/i32 during b, other: Option<ref/i32 during a>) -> ref/i32 during b\n        origin a outlives b\n        match other\n            .Some(let o) => return o\n            .None => return own\n", "    let no0: Option<ref/i32> = .None\n    let w0 = clause(value, no0)\n", "    let o: Option<ref/i32> = .Some(near@ref)\n    let best = clause(value, o)\n    let m = best@follow\n", "    return value\n", "")]
+    [InlineData("cap-v", "func clause(own: ref/i32 during b, other: Option<ref/i32 during a>) -> ref/i32 during b\n    origin a outlives b\n    match other\n        .Some(let o) => return o\n        .None => return own\n", "", "    let yes0: Option<ref/i32> = .Some(value)\n    let w0 = clause(value, yes0)\n", "    let no: Option<ref/i32> = .None\n    let best = clause(value, no)\n    let c = func [best] () -> ref/i32 during value => best\n", "    return c()\n", "")]
+    [InlineData("outclo-i", "func clause(own: ref/i32 during b, other: Option<ref/i32 during a>) -> ref/i32 during b\n    origin a outlives b\n    match other\n        .Some(let o) => return o\n        .None => return own\n", "", "    let no0: Option<ref/i32> = .None\n    let w0 = clause(value, no0)\n", "    let o: Option<ref/i32> = .Some(near@ref)\n    let best = clause(value, o)\n    let c = func [best] () -> ref/i32 during value => best\n", "    return c()\n", "UnprovenOriginRelation_Kd: let c = func [best] () -> ref/i32 during value => best")]
+    [InlineData("loan-i", "func clause(own: ref/i32 during b, other: Option<ref/i32 during a>) -> ref/i32 during b\n    origin a outlives b\n    match other\n        .Some(let o) => return o\n        .None => return own\n", "", "    let no0: Option<ref/i32> = .None\n    let w0 = clause(value, no0)\n", "    let o: Option<ref/i32> = .Some(near@ref)\n    let best = clause(value, o)\n    near = 9\n    let m = best@follow\n", "    return value\n", "ComparisonLoanConflict_Kd: near = 9")]
+    public void ACallIsSolvedByItsOwnBoundsWhateverAnotherCallOfItsCalleeHas(string form, string callee, string open, string other, string body, string end, string records)
+    {
+        var calls = "func calls(value: ref/i32) -> i32\n" + open + other + "    return 0\n";
+        Check("alone", string.Empty, string.Empty, string.Empty, string.Empty);
+        Check("earlier", calls, string.Empty, string.Empty, string.Empty);
+        Check("later", string.Empty, string.Empty, string.Empty, calls);
+        Check("before", string.Empty, other, string.Empty, string.Empty);
+        Check("after", string.Empty, string.Empty, other, string.Empty);
+
+        void Check(string place, string earlier, string before, string after, string later)
+            => CompilationTestHelper.AssertRecordsAtLines(form + " " + place, callee + earlier + "func leak(value: ref/i32) -> ref/i32 during value\n    var near: i32 = 7\n" + open + before + body + after + end + later + "public func main() => ()\n", records);
+    }
+
     // SPEC 15.3.6 ("Candidate", "What a bound gives", "What is only checked", "No candidate"; the owner's O-1106 no. 2; PLAN G2973): a region has a
     // candidate by its own row, whoever it bounds. One without (a `.None` local's, a shared raw Borrow's, a copy of one) gives nothing: to a call's
     // candidate (c-keep, earlierclo-*, nn-*, newest-v; ordered-let, twocases-let: read as the bounds left), to a `var`'s (parent-*, emp-*), in each case

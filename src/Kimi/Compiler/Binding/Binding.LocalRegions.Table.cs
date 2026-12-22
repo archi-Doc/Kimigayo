@@ -54,7 +54,8 @@ namespace Kimi.Compiler;
 // writes and no candidate reads; PLAN G2420), and the existence rows (reachRows: (region, side, borrows) to whether the region has a
 // candidate by that side's ordinary bounds there, HasCandidateBy, Exclusion.cs; the RS chain's one key, which c1b-1's own key and ends
 // gave way to), with the walk that answered them, kept for the next question as the Chains walk is (reachExists, reachStanding), and the
-// upper bounds a candidate reads by them (takenRows: region to its list, TakenBounds). A solver call's
+// upper bounds a candidate reads by them (takenRows: region to its list, TakenBounds), and what the entries of a region's value give it
+// by them (givenRows: region to its list, null where each gives itself; GivenEntries). A solver call's
 // per-call scratch is no row: it is Binding's nested scratch (RentRegionScratch). The case-free value (D1) is the null request's row (M2's
 // one rule). A region with no answer yet (NoAnswerYet) has no row: its reads keep that gate inside them.
 // Validity (RS-4b c3b): one table in every context, whose key names all that a row reads there, so a nested body's rows hold while its
@@ -106,6 +107,9 @@ public sealed partial class Binding
     // The existence rows and the upper bounds a candidate reads by them (above; Exclusion.cs, HasCandidateBy, TakenBounds).
     private readonly Dictionary<(BoundOrigin Region, bool Lowers, BorrowPattern Borrows), bool> reachRows = new();
     private readonly Dictionary<BoundOrigin, List<RegionBound>> takenRows = new();
+
+    // What the entries of a region's value give it (above; Exclusion.cs, GivenEntries).
+    private readonly Dictionary<BoundOrigin, List<RegionEntry>?> givenRows = new();
 
     // The published positions' reads (PositionValue, per origin, body, variance and weakest cases; PublishedEnd, per region of a body and case).
     private readonly Dictionary<(BoundOrigin Origin, ExecutableBody Body, OriginVariance At, BorrowPattern Binders, bool Zero), (BoundOrigin? Value, bool Exact, bool Differs)> positionValues = new();
@@ -229,6 +233,7 @@ public sealed partial class Binding
         act.On(this.binderRows);
         act.On(this.positionValues);
         act.On(this.publishedRows);
+        act.On(this.givenRows);
     }
 
     // DEBUG: the check of a hit, in every context: `row` is what its read answers now, over rows emptied first, so nothing that it reads
@@ -695,7 +700,7 @@ public sealed partial class Binding
     // the row steps (Steps, regionSteps: a node bound, BindAndAdaptNode; a region's positions, JoinRow; a region fixed, PublishRegionValue,
     // FixAtCall, HoldWaiting; a close's start and end, ClosePending) and the waiting steps (Waits, waitingSteps: a change of a variable's visit
     // in a close, WaitsAt; a pending member, AddPendingMember; a closing region, ClosePending).
-    internal readonly record struct RegionTableKey(int Version, int Values, int Defaults, ExecutableBody Body, int State, int Steps, int Waits);
+    private readonly record struct RegionTableKey(int Version, int Values, int Defaults, ExecutableBody Body, int State, int Steps, int Waits);
 
     // A floor (RegionTable.Floor): its entries, valid until the key moves, the reading of the request's least case and the floor's meet.
     internal readonly ref struct RegionFloor(ReadOnlySpan<RegionEntry> entries, OriginVariance reading, BoundOrigin? meet)

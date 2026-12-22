@@ -30,9 +30,10 @@ public sealed partial class Binding
 {
     private readonly Dictionary<BoundOrigin, LocalRegion?> callRows = new(ReferenceEqualityComparer.Instance); // IndexCallRows: the call's variables' rows (null: waited), while TakeCallBounds asks.
     private readonly List<LocalRegion> callRowPool = new(); // IndexCallRows' rows, reused.
-    private readonly ReachWalk callWalk = new(); // CallTakingCases' walk over them, ended with TakeCallBounds' questions.
+    private readonly ReachWalk callWalk = new(); // CallTakingCases' walk over them: its nodes name the callee's own Origins, the same for each call of it, so it ends with the rows (EndCallRows).
     private readonly List<BorrowPattern> leastCases = new(); // LeastCases' answers: each reader reads its own range by index and removes it, as runs nest.
     private readonly List<BoundOrigin?> givingWork = new(); // KeepGiving's answers, a range per list, as a bound's read may form another.
+    private readonly List<RegionEntry> givenWork = new(); // GivenEntries' lists while they are formed, a range each, as givingWork.
     private ReachWalk reachExists = new(); // HasCandidateBy's walk, kept with its answers (reachRows; KeepTable), a store of the table (ExistenceAside).
     private ReachWalk? reachSpare; // DEBUG: the walk a check reads (ExistenceAside).
     private int reachOpen; // The existence questions open, whose walk KeepTable does not clear.
@@ -159,7 +160,7 @@ public sealed partial class Binding
             this.KeepTable();
             var question = this.OpenQuestion();
             this.Meets(this.reachExists, question, atom, false, at, body);
-            return this.CloseQuestion(question, body);
+            return this.CloseQuestion(question);
         }
 
         if (!RegionIn(atom, body) || !SlotRegion(atom))
@@ -309,8 +310,8 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.6.4: the entries that the value of `region` is the meet of, as what each gives it (KeepGiving), the one list for every value reader: a
     // published value's (LocalRegion.Published; RegionValueIn, PublishedValue, EveryCaseValue, PublishedEntries), else a call's region's sources
     // (LocalRegionSources; SourcesValue, CandidateEntries, step five's CaseValue, Owned's OpensOnOwnAnchor, a nested body's oracle); from any other start (an
-    // anchor, a `let` region without a candidate: all that its values may hold, 15.8.2) every source. Must not: be read for what a value may hold. The span
-    // is valid until the next read of the same region at another key of the table, which refills the row's list (Taking).
+    // anchor, a `let` region without a candidate: all that its values may hold, 15.8.2) every source. Must not: be read for what a value may hold. A list that
+    // leaves something out is a row of the table (GivenEntries), a new one at each fill, so a reader's span outlives the key.
     private ReadOnlySpan<RegionEntry> ValueSources(BoundOrigin region)
     {
         var row = this.Region(region);
@@ -320,16 +321,38 @@ public sealed partial class Binding
             return sources;
         }
 
-        if (row.Taking is null || row.TakenAt != this.TableKey)
+        return this.GivenEntries(region, sources) is { } given ? CollectionsMarshal.AsSpan(given) : sources;
+    }
+
+    // ValueSources' row of the table (givenRows): what `sources`, the entries that the value of `region` is the meet of, give it (KeepGiving), null where each
+    // gives itself, so that they stand for it. Read and written as each row is (TableHolds; reachVisits, as it asks the existence walk).
+    private List<RegionEntry>? GivenEntries(BoundOrigin region, ReadOnlySpan<RegionEntry> sources)
+    {
+        this.KeepTable();
+        var (began, visits) = (this.tableAt, this.reachVisits);
+        if (this.TableHolds() && this.givenRows.TryGetValue(region, out var known))
         {
-            var taking = row.Taking ??= new();
-            taking.Clear();
-            taking.AddRange(sources);
-            row.Gives = !this.KeepGiving(taking, 0, region.Body, false, BorrowPattern.None);
-            row.TakenAt = this.TableKey;
+            Debug.Assert(this.Recomputes(true, (region, known), static (b, s) => Same(b, s.region, s.known)), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            return known;
         }
 
-        return row.Gives ? sources : CollectionsMarshal.AsSpan(row.Taking);
+        var (work, start) = (this.givenWork, this.givenWork.Count);
+        work.AddRange(sources);
+        var given = this.KeepGiving(work, start, region.Body, false, BorrowPattern.None) ? work.GetRange(start, work.Count - start) : null;
+        work.RemoveRange(start, work.Count - start);
+        if (this.reachVisits == visits && this.TableHolds() && this.tableAt == began)
+        {
+            this.givenRows[region] = given;
+        }
+
+        return given;
+
+        static bool Same(Binding binding, BoundOrigin region, List<RegionEntry>? known)
+        {
+            var row = binding.Region(region)!;
+            var now = binding.GivenEntries(region, row.Published.IsEmpty ? binding.LocalRegionSources(region) : row.Published);
+            return known is null ? now is null : now is not null && CollectionsMarshal.AsSpan(now).SequenceEqual(CollectionsMarshal.AsSpan(known));
+        }
     }
 
     // SPEC 15.3.6, 8.1.2 (the owner's O-1048 (D′)): TakeCallBounds' rows of the call's variables, one row source of the walk beside the region table
@@ -338,6 +361,7 @@ public sealed partial class Binding
     // waiting set names (`waited`, J2's), whose bounds come after the opening, so that it gives something (Meets).
     private void IndexCallRows(OriginInference inference, WaitedNames? waited)
     {
+        Debug.Assert(this.callRows.Count == 0 && this.callWalk.IsEmpty, "One call's rows are indexed at a time, and no node of another call's walk answers for them (InternalInvariant; EndCallRows).");
         this.callEvery = this.VaryingBinders(Definition(inference.Use)) ?? BorrowPattern.None;
         var rows = this.callRows;
         foreach (var variable in inference.Variables)
@@ -405,8 +429,13 @@ public sealed partial class Binding
         }
     }
 
-    // The end of TakeCallBounds' questions: the call's rows leave the walk's row source (ReachRow reads the region table alone again).
-    private void EndCallRows() => this.callRows.Clear();
+    // The end of TakeCallBounds' questions, however it leaves: the call's rows leave the walk's row source (ReachRow reads the region table alone again), and
+    // what the walk read of them ends with them.
+    private void EndCallRows()
+    {
+        this.callRows.Clear();
+        this.callWalk.Clear();
+    }
 
     // The row the reach walk reads for `origin`: a variable of the call TakeCallBounds asks about, its row from the call's solve
     // (IndexCallRows); else the region table's. While a call's rows are indexed each read is one step of its questions (CallReachSteps:
@@ -443,7 +472,7 @@ public sealed partial class Binding
             {
                 var question = this.callWalk.Add(1);
                 this.Meets(this.callWalk, question, variable, false, cases, this.formingBody);
-                if (this.Answer(this.callWalk, question, this.formingBody))
+                if (this.Answer(this.callWalk, question))
                 {
                     taking.Add(cases);
                 }
@@ -452,7 +481,8 @@ public sealed partial class Binding
         while (!(cases = cases.Next(this.callEvery)).IsNone);
     }
 
-    // The existence walk's question to be asked, its walk kept while it is open (KeepTable), and its answer.
+    // The existence walk's question to be asked, its walk kept while it is open (KeepTable), and its answer. A walk ended here leaves its binders: the answers
+    // kept (reachRows) depend on them (LeastCases), and KeepTable ends both.
     private int OpenQuestion()
     {
         Debug.Assert(this.reachOpen != 0 || this.reachWalkVisits == this.reachVisits, "The existence walk holds no node read while a run's visit was open (InternalInvariant; reachVisits).");
@@ -460,26 +490,29 @@ public sealed partial class Binding
         return this.reachExists.Add(1);
     }
 
-    private bool CloseQuestion(int question, ExecutableBody body)
+    private bool CloseQuestion(int question)
     {
         var stack = this.outlivesStack.Count;
-        var has = this.Answer(this.reachExists, question, body);
+        var has = this.Answer(this.reachExists, question);
         this.reachOpen--;
         Debug.Assert(this.outlivesStack.Count == stack, "A question opens and closes no run's visit, so whether it read Waiting while one was open is its own (InternalInvariant; reachVisits).");
         if (this.reachOpen == 0 && this.reachWalkVisits != this.reachVisits)
         {
+            var binders = this.reachExists.Binders;
             this.EndExistence();
+            this.reachExists.Binders = binders;
         }
 
         return has;
     }
 
-    // Reads `walk` on until `question` is reached or nothing is open.
-    private bool Answer(ReachWalk walk, int question, ExecutableBody body)
+    // Reads `walk` on until `question` is reached or nothing is open, each node as the body that met it reads it: one left open by an earlier question may be
+    // another body's.
+    private bool Answer(ReachWalk walk, int question)
     {
         while (!walk.Reached(question) && walk.Next(out var node, out var met))
         {
-            this.Expand(walk, node, met, body);
+            this.Expand(walk, node, met);
         }
 
         return walk.Reached(question);
@@ -489,7 +522,7 @@ public sealed partial class Binding
     // reached through, each one enough: those of its own row there (RegionRow.At: a covariant one its upper bounds, a contravariant one its lower ones, an
     // invariant or unplaced one both, as it uses the upper ones "for the covariant candidate, else" the lower). Below: met below a region read by its
     // lower bounds, whose ends are those that the body's relations lead to through the inner nodes of a chain, so it is read by its lower ones in turn.
-    private void Expand(ReachWalk walk, int node, (BoundOrigin Origin, bool Below, BorrowPattern Borrows) met, ExecutableBody body)
+    private void Expand(ReachWalk walk, int node, (BoundOrigin Origin, bool Below, BorrowPattern Borrows, ExecutableBody Body) met)
     {
         this.OriginProofMetrics?.CandidateStep();
         if (this.ReachRow(met.Origin) is not { } row)
@@ -502,7 +535,7 @@ public sealed partial class Binding
         var lowers = met.Below || either || position == OriginVariance.Contravariant;
         for (var i = lowers && (met.Below || !either) ? row.Parents.Count : 0; i < row.Parents.Count + (lowers ? row.BelowCount : 0); i++)
         {
-            this.ExpandBound(walk, node, met, row, i, body);
+            this.ExpandBound(walk, node, met, row, i);
         }
     }
 
@@ -510,7 +543,7 @@ public sealed partial class Binding
     // the ends of their chains (15.3.6's "other than a `let` local's region"). An own relation is none (15.3.6: "Whether a variable has a candidate ... is
     // determined without own relations"). A meet is each of its operands, one enough ("the other operands give the candidate"; "a meet of such regions
     // alone" gives nothing), but an end of a chain is it "once for each choice of its operands" (Choices).
-    private void ExpandBound(ReachWalk walk, int node, (BoundOrigin Origin, bool Below, BorrowPattern Borrows) met, LocalRegion row, int i, ExecutableBody body)
+    private void ExpandBound(ReachWalk walk, int node, (BoundOrigin Origin, bool Below, BorrowPattern Borrows, ExecutableBody Body) met, LocalRegion row, int i)
     {
         var upper = i < row.Parents.Count;
         var bound = upper ? row.Parents[i].Entry : row.Below(i - row.Parents.Count);
@@ -524,13 +557,13 @@ public sealed partial class Binding
         var below = !upper && (met.Below || !SlotRegion(met.Origin) || VarRegion(met.Origin));
         if (below && read.Kind == OriginKind.Intersection)
         {
-            this.MeetsChoices(walk, node, read, met.Borrows, body);
+            this.MeetsChoices(walk, node, read, met.Borrows, met.Body);
             return;
         }
 
         for (var k = 0; k < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); k++)
         {
-            this.Meets(walk, node, read.Kind == OriginKind.Intersection ? read.Operands[k] : read, below, met.Borrows, body);
+            this.Meets(walk, node, read.Kind == OriginKind.Intersection ? read.Operands[k] : read, below, met.Borrows, met.Body);
         }
     }
 
@@ -578,7 +611,7 @@ public sealed partial class Binding
             }
             else
             {
-                walk.Wait(walk.Region(atom, below, borrows), node);
+                walk.Wait(walk.Region(atom, below, borrows, body), node);
             }
 
             return;
@@ -619,10 +652,10 @@ public sealed partial class Binding
             return;
         }
 
-        walk.Wait(walk.Region(atom, below, borrows), node);
+        walk.Wait(walk.Region(atom, below, borrows, body), node);
         if (below && this.FixedAtCall(atom))
         {
-            walk.Wait(walk.Region(atom, false, borrows), node);
+            walk.Wait(walk.Region(atom, false, borrows, body), node);
         }
     }
 
@@ -799,13 +832,13 @@ public sealed partial class Binding
         {
             for (var i = lowers ? row.Parents.Count : 0; !this.reachExists.Reached(question) && i < row.Parents.Count + (lowers ? row.BelowCount : 0); i++)
             {
-                this.ExpandBound(this.reachExists, question, (region, false, borrows), row, i, region.Body);
+                this.ExpandBound(this.reachExists, question, (region, false, borrows, region.Body), row, i);
             }
 
             this.OriginProofMetrics?.CandidateStep();
         }
 
-        var has = this.CloseQuestion(question, region.Body);
+        var has = this.CloseQuestion(question);
         if (this.reachVisits == visits && this.TableHolds() && this.tableAt == began)
         {
             this.reachRows[key] = has;
@@ -840,14 +873,16 @@ public sealed partial class Binding
     // reached. Reaching is passed on once per edge, so a walk is linear in the regions and relations it meets.
     private sealed class ReachWalk
     {
-        private readonly Dictionary<(BoundOrigin Origin, bool Below, BorrowPattern Borrows), int> regions = new();
+        private readonly Dictionary<(BoundOrigin Origin, bool Below, BorrowPattern Borrows, ExecutableBody Body), int> regions = new(); // Per body: what an Origin is to a node depends on the body that reads it (NodeOf).
         private readonly List<(int Need, bool Reached, int Waits)> nodes = new(); // Waits: the first of its edges, by `Next`, -1 none.
         private readonly List<(int To, int Next)> edges = new();
-        private readonly Queue<(int Node, (BoundOrigin Origin, bool Below, BorrowPattern Borrows) Met)> open = new();
+        private readonly Queue<(int Node, (BoundOrigin Origin, bool Below, BorrowPattern Borrows, ExecutableBody Body) Met)> open = new();
         private readonly Stack<int> passing = new();
 
         // The binders of the relations and positions met, present in their case or not: a walk of a case with no other of them a borrow reads the same.
         internal BorrowPattern Binders { get; set; }
+
+        internal bool IsEmpty => this.nodes.Count == 0 && this.regions.Count == 0 && this.open.Count == 0;
 
         internal bool Reached(int node) => this.nodes[node].Reached;
 
@@ -858,9 +893,9 @@ public sealed partial class Binding
         }
 
         // The node of a met region, open until it is read (Next).
-        internal int Region(BoundOrigin origin, bool below, BorrowPattern borrows)
+        internal int Region(BoundOrigin origin, bool below, BorrowPattern borrows, ExecutableBody body)
         {
-            var key = (origin, below, borrows);
+            var key = (origin, below, borrows, body);
             if (!this.regions.TryGetValue(key, out var node))
             {
                 this.regions.Add(key, node = this.Add(1));
@@ -870,7 +905,7 @@ public sealed partial class Binding
             return node;
         }
 
-        internal bool Next(out int node, out (BoundOrigin Origin, bool Below, BorrowPattern Borrows) met)
+        internal bool Next(out int node, out (BoundOrigin Origin, bool Below, BorrowPattern Borrows, ExecutableBody Body) met)
         {
             var any = this.open.TryDequeue(out var next);
             (node, met) = next;
