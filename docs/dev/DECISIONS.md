@@ -10766,6 +10766,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     covers a re-entry is a SPEC 11.6 cycle and Error is final. ResultPremises' `Definition(FunctionKoto)` is `CalleeDefinition`, so
     `Definition` has one meaning.
     Amended by R7-M432: a stored Property's left bodies and accessors bind with the bodies (`BindStoredParts`), not in `BindVariableCore`, and an inferred stored Property's header binds after `PublishFormations`.
+    Amended by R7-M549: a named function of the initializer is left too, whole, also inside a literal whose own body the header binds (an omitted result); so a use of the Property in a named function's body or default is no re-entry.
     - **Q13 rule 2 exception** (the owner's O-472 (a), widened to every capturing closure literal by O-475 (a), 11-21; G812 rulings
       178, 181): a capturing closure literal of an inferred Property's initializer (a written non-empty capture list, or none and a
       binding visible at the literal that its body can capture) keeps its body in the header frame, so a re-entry through that body
@@ -34993,7 +34994,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Cause:** `PublishFormations` ran after four steps that bind bodies. Their uses owed none of a Type's formation rows, and a later body assumed the rows published: a native read of a dead local through each route.
     - E4: a body function's Constraints in `BindConstraints`;
     - E1: a body function's header in the header loop;
-    - E2: an inferred stored Property's initializer in its header;
+    - E2: an inferred stored Property's initializer in its header; Amended by R7-M549: a named function in that initializer is left whole there and binds with the bodies.
     - E3: an inferred Field's left bodies and accessors in `PrepareStorage`.
   - **Rule (B): publication precedes every body.** `BindDeclarations` runs, in order:
     1. the declaration headers;
@@ -40516,6 +40517,14 @@ current plan's prefix (R7-M* during R7).
   - **Not losses:** six programs named `-v` that dev accepts are blind INVALID and refused now: `rs-6a/c3-3x/partb/r4b/attack/p/r7-vc-{mm,n}-v-{r,x}-v` (0.92 to 0.95), `fam/up-lb-var-v-Sm-w-hu-hu-v`, `fam/slr-ulb-let-u-Sm-c-uv-hb-v`.
   - **Rejected.** A flag that makes the walk skip arguments: a mode in the walk and in its cache key, with a second walk of every region for it. No operand rule at all: accepts `rows/arg-one-{m,uv}-i` and `rows/rawh-meet-i`, which dev refuses (the last reads a freed element natively on R1, which has no such rule either). A repair of `ArgumentOrigin` alone: leaves `p/cd-{up,let,inv}-i` accepted. The candidate of a larger Semantics case as a source (form R1): refuses eight more valid programs and accepts `rows/rawh-meet-i` (PLAN G2864).
   - **Supersedes** 4d89b6137's "What comes in at a meet that names a region gives that region what it publishes there" where that was the meet's value, and the sentences of R7-M526 in part 2.
+- **R7-M549 A named function in an early initializer binds with the Property's parts** (Front, 2026-12-22; PLAN G1973, entrance E2; amends R7-M432's E2 and the reach of BU-237's G812 ruling 174; Major, an acceptance mover; Q-1441, D-2057, W-630) SPEC 10.5, 11.6, 15.3.5, 23.1.2.
+  - **Cause:** an inferred stored Property's initializer binds in its header, before the slots are solved. A literal with a written result left its body since BU-237; one with an omitted result binds it there, and with it the named functions in it. Their bodies read every slot as invariant and every Copy as unproven, and their Constraints were bound before their step.
+  - **Rule:** while the Property's header runs or has failed (`HeaderRunningOrFailed`), a named function in its initializer, in no other named function's body, is left whole to `BoundProperty.LeftBodies` and binds once, with the Property's parts. SPEC 10.5: its result is written or Unit, so nothing but its header can type the Property (11.6), and a use demands that header itself. The node is Unit until then.
+  - **Owner:** `Binding.Closures`: `TypedByHeader` says what is left of a literal, `BindNamedFunction` what is left of a named function, `BindLeftBodies` binds both, a named function in its own node frame. `BindFunction` does not know of it. A function that a second binding of the initializer bound (`BodyBound`) is not bound again.
+  - **Limit:** a call or a reference in the header to a function with a Constraint reads a clause that is not bound yet: one located `Unsupported_Kd` at the clause (`gencall-v`, `projcall-v`, `cstref-v`, `cstarg-v`, `cstgen-v`; dev gave false Language records there). The written result removes it.
+  - **Not covered:** the literal's own statements under an omitted result, which do type it: they read a slot of a container whose slots are not solved (PLAN G1973, its next piece).
+  - **Rejected:** leaving the body alone (the function's Constraints then bind in the header, before their step: a false `InvalidTypeFormation_Kd`, `gen-v`); binding the header at the leaving (a header that stands on its own Constraint, `proj-v`, would form before it); the test inside `BindFunction` (it answers for the call from `BindLeftBodies` too, so in a failed header the function is left again without end: `cyb-i` reached 4 GB on the prototype); solving the slots in passes over the headers (RS-F9b c3's third design).
+  - **Moves:** the commit names them; `artifacts/units/rs-f9b/p1/docs.md` section 5.
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
