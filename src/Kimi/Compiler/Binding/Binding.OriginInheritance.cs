@@ -67,10 +67,9 @@ public sealed partial class Binding
 
     // Supplies omission defaults; normal Type binding and the owning feature's
     // complete-contract comparison still validate structure and explicit arguments.
-    // `original` is the original's syntax at the position, `contract` its Origin declaration. SPEC 8.13.2 (O-988 (A)): a set that a header names
-    // restates the original's of that name there; where the original names none, it selects the inherited Origin of its place, unless the
-    // original has that name elsewhere. The result tells whether each does. A nested one that restates none is the header's own Origin (SPEC
-    // 15.3.4) and inherits nothing.
+    // `original` is the original's syntax at the position, `contract` its Origin declaration. A set name applies no Origin (SPEC 15.3.1), so a
+    // set that a header names selects the inherited Origin of its place (O-988 (A)), unless the original has a set of that name elsewhere (SPEC
+    // 8.13.2). The result tells whether each does. A nested one of another name is the header's own Origin (SPEC 15.3.4) and inherits nothing.
     private bool InheritOriginContract(Koto syntax, BoundType type, Koto? original, OriginDeclaration? contract)
     {
         var set = (syntax as TypeSemanticsKoto)?.BindingSetName;
@@ -83,7 +82,7 @@ public sealed partial class Binding
         }
 
         var nested = NamesNestedSet(syntax);
-        var restates = set is null || set == named || (named is null && !nested && contract?.Set(set) is null);
+        var restates = set is null || set == named || (!nested && contract?.Set(set) is null);
         if (restates || !nested)
         {
             this.inheritedOriginTypes[syntax] = type;
