@@ -14,10 +14,10 @@ public sealed class FailedDeclarationUseTest
     [InlineData("func add(a: i32) -> i32 => a\nfunc add(a: i32) -> i32 => a\npublic func main()\n    let x = add(1)\n", nameof(DiagnosticCode.DuplicateBinding_Kd))]
     [InlineData("struct Kimi\n    public var v: i32 = 0\npublic func main()\n    let k = Kimi.init()\n", nameof(DiagnosticCode.DuplicateBinding_Kd))]
     [InlineData("open struct Base\n    public var a: i32 = 0\n    public struct Node\n        public var v: i32 = 0\nstruct Derived: Base\n    public var b: i32 = 0\n    public struct Node\n        public var w: i32 = 0\npublic func main()\n    let x: i32 = 1\n", nameof(DiagnosticCode.DuplicateBinding_Kd))]
-    // A parameter's nested borrow without its Origin (SPEC 3.3.2) keeps the candidate pending at each call, which published
-    // UnprovenConstraint_Kd at the call beside the declaration's MissingOriginBinding_Kd.
-    [InlineData("func read(p: ref/uniq/i32) -> i32 => p@follow@follow\npublic func main()\n    var a = 1\n    let t = (a@uniq, 2)\n    let x = read(t.0@ref)\n", nameof(DiagnosticCode.MissingOriginBinding_Kd))]
-    [InlineData("func total<V>(d: ref/Dictionary<i32, ref/V>) -> i32 => d.length\npublic func main()\n    var a = 1\n    let entries = [7: a@ref]\n    let n = total(entries@ref)\n", nameof(DiagnosticCode.MissingOriginBinding_Kd))]
+    // A parameter whose Origin names nothing keeps the candidate pending at each call, which published UnprovenConstraint_Kd at the call
+    // beside the declaration's record.
+    [InlineData("func read(p: ref/(uniq/i32 during nosuch.at)) -> i32 => p@follow@follow\npublic func main()\n    var a = 1\n    let t = (a@uniq, 2)\n    let x = read(t.0@ref)\n", nameof(DiagnosticCode.InvalidOriginBinding_Kd))]
+    [InlineData("func total<V>(d: ref/Dictionary<i32, ref/V during nosuch.at>) -> i32 => d.length\npublic func main()\n    var a = 1\n    let entries = [7: a@ref]\n    let n = total(entries@ref)\n", nameof(DiagnosticCode.InvalidOriginBinding_Kd))]
     // m1's store without its clause: its twin (`==`) reports the store's append, which reads the failed clause's resting slot directly
     // in the program, so it rests there (DECISIONS Q13 rule W, PLAN G739).
     [InlineData("struct V<T> {source}\n    public let value: ref/T during source\n    public init(value: ref/T during source) => self.value = value\nfunc identity(x: V<i32>) -> V<i32>{r}\n    origin r.source = x.source\n    return x@move\nfunc user(y: V<i32>) -> i32\n    let z = identity(y@move)\n    let k: i32 = z.value@follow\n    return k\nfunc pass(y: V<i32>) -> V<i32>{q}\n    origin q.source == y.source\n    return identity(y@move)\nfunc store(y: V<i32>, sink: uniq/Array<V<i32>>) => sink@follow.append(identity(y@move))\npublic func main() => ()\n", nameof(DiagnosticCode.OriginRelationOperator_Kd))]

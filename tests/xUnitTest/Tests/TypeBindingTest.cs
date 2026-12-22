@@ -25,7 +25,6 @@ public partial class TypeBindingTest
     }
 
     [Theory]
-    [InlineData("func f(x: ref/ref/i32)", DiagnosticCode.MissingOriginBinding_Kd)]
     [InlineData("struct S\n    let value: ref/i32", DiagnosticCode.MissingOriginBinding_Kd)]
     [InlineData("func f()\n    var value: ref/i32", DiagnosticCode.MissingOriginBinding_Kd)]
     [InlineData("struct S {a, a}", DiagnosticCode.DuplicateBinding_Kd)]

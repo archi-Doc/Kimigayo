@@ -137,6 +137,28 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 15.4.2 (DECISIONS R7-M579): the Origin of `owner`'s signature that stands for one omitted Origin of an input, found or created: the
+    // aggregate slot `targetSlot` at `occurrence`, or its nested layer (-1). `input` is the input that holds it, -1 where none does.
+    private static BoundOrigin PerCallAtom(Koto owner, Koto occurrence, int targetSlot, int input)
+    {
+        var slots = HirTables.Symbol(owner)!.AggregateInputOrigins ??= new();
+        foreach (var slot in slots)
+        {
+            if (ReferenceEquals(slot.Occurrence, occurrence) && slot.TargetSlot == targetSlot)
+            {
+                return slot;
+            }
+        }
+
+        var origin = new BoundOrigin(OriginKind.Input, owner, InputCount(owner) + slots.Count) { InputIndex = input, Occurrence = occurrence, TargetSlot = targetSlot };
+        slots.Add(origin);
+        return origin;
+    }
+
+    // SPEC 15.4.2: whether `context` is an input of a named callable's signature, whose every omitted Origin is that signature's own.
+    private static bool NamedInput(in TypeBindingContext context)
+        => context is { Position: TypePosition.Parameter, Owner: FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto };
+
     // The conversion whose target holds `syntax`: Type syntax holds no conversion, so it is the first conversion above, reached from its Right.
     private static ConversionKoto? AdaptationTargetOf(Koto syntax)
     {
@@ -697,44 +719,16 @@ public sealed partial class Binding
             return BoundOrigin.Static;
         }
 
-        if (aggregateSlot >= 0 && context.Position == TypePosition.Parameter &&
-            context.Owner is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto)
-        {
-            var slots = HirTables.Symbol(context.Owner)!.AggregateInputOrigins ??= new();
-            foreach (var slot in slots)
-            {
-                if (ReferenceEquals(slot.Occurrence, use) && slot.TargetSlot == aggregateSlot)
-                {
-                    return slot;
-                }
-            }
-
-            var origin = new BoundOrigin(OriginKind.Input, context.Owner, InputCount(context.Owner) + slots.Count)
-            {
-                InputIndex = context.Slot,
-                Occurrence = use,
-                TargetSlot = aggregateSlot,
-            };
-            slots.Add(origin);
-            return origin;
-        }
-
-        if (context is { Position: TypePosition.Parameter, Direct: false, Owner: FunctionKoto { IsSpecialization: true } })
-        {
-            // SPEC 8.13.2, 15.4.2 (PLAN G863): an omitted borrow layer in a specialization's Type argument, or nested in a restated
-            // input (where T's binding or the original's written layer puts one, which this probe cannot read before the target), is
-            // the inherited contract's, which the input row above cannot give (an input's nested layer is an error): a located limit
-            // until a Type argument position of its own completes it. A restated input whose target is found inherits the layer
-            // instead (CompleteImplementationOrigins rebinds it).
-            this.Fail(use, BindingFailure.Unsupported);
-            return null;
-        }
-
         if (context.Position == TypePosition.Parameter && context.Direct)
         {
             var origin = this.OriginAtom(context.Owner, OriginKind.Input, context.Slot);
             origin.BorrowCondition = null;
             return origin;
+        }
+
+        if (NamedInput(context))
+        {
+            return PerCallAtom(context.Owner, use, aggregateSlot, context.Slot);
         }
 
         if ((namesSet && this.formingBody.IsBody && context.Owner is FunctionTypeKoto or FunctionKoto { IsAnonymous: true }) ||

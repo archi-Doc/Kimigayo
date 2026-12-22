@@ -1146,29 +1146,9 @@ public sealed partial class Binding
             }
 
             BoundOrigin? completed;
-            if (quantified && HirTables.Symbol(declaration.Owner) is { } symbol)
+            if (quantified && HirTables.Symbol(declaration.Owner) is not null)
             {
-                var slots = symbol.AggregateInputOrigins ??= new();
-                completed = null;
-                for (var i = 0; i < slots.Count; i++)
-                {
-                    if (ReferenceEquals(slots[i].Occurrence, pending.Use) && slots[i].TargetSlot == pending.Slot)
-                    {
-                        completed = slots[i];
-                        break;
-                    }
-                }
-
-                if (completed is null)
-                {
-                    completed = new(OriginKind.Input, declaration.Owner, InputCount(declaration.Owner) + slots.Count)
-                    {
-                        InputIndex = -1,
-                        Occurrence = pending.Use,
-                        TargetSlot = pending.Slot,
-                    };
-                    slots.Add(completed);
-                }
+                completed = PerCallAtom(declaration.Owner, pending.Use, pending.Slot, -1);
             }
             else
             {

@@ -97,37 +97,9 @@ public sealed partial class Binding
 
         if (HirTables.Symbol(definition)!.AggregateInputOrigins is { } aggregate)
         {
-            var slots = HirTables.Symbol(function)!.AggregateInputOrigins ??= new();
-            for (var i = 0; i < aggregate.Count; i++)
+            foreach (var original in aggregate)
             {
-                var original = aggregate[i];
-                if (inputs[original.Slot] is not null)
-                {
-                    continue;
-                }
-
-                BoundOrigin? inherited = null;
-                for (var j = 0; j < slots.Count; j++)
-                {
-                    if (ReferenceEquals(slots[j].Occurrence, original.Occurrence) && slots[j].TargetSlot == original.TargetSlot)
-                    {
-                        inherited = slots[j];
-                        break;
-                    }
-                }
-
-                if (inherited is null)
-                {
-                    inherited = new(OriginKind.Input, function, function.Parameters.Count + slots.Count)
-                    {
-                        InputIndex = original.InputIndex,
-                        Occurrence = original.Occurrence,
-                        TargetSlot = original.TargetSlot,
-                    };
-                    slots.Add(inherited);
-                }
-
-                inputs[original.Slot] = inherited;
+                inputs[original.Slot] ??= PerCallAtom(function, original.Occurrence!, original.TargetSlot, original.InputIndex);
             }
         }
 
@@ -152,11 +124,7 @@ public sealed partial class Binding
                 Take(pattern.OriginArguments[i], actual.OriginArguments[i], inputs);
             }
 
-            if (pattern.Kind == BoundTypeKind.Slice)
-            {
-                Take(pattern.Origin, actual.Origin, inputs);
-            }
-
+            Take(pattern.Origin, actual.Origin, inputs);
             for (var i = 0; i < Math.Min(pattern.Components.Count, actual.Components.Count); i++)
             {
                 MapInputSlots(pattern.Components[i], actual.Components[i], inputs);

@@ -1660,10 +1660,10 @@ public sealed partial class Binding
 
         internal bool Names(BoundOrigin origin)
         {
-            var names = ReferenceEquals(origin.Binder, OriginBinder((FunctionKoto)this.Callee!.Declaration)) && origin.Kind switch
+            var names = ReferenceEquals(origin.Binder, OriginBinder((FunctionKoto)this.Callee!.Declaration)) && (uint)origin.Slot < 64 && origin.Kind switch
             {
-                OriginKind.Parameter => origin.Slot < 64 && (this.Origins & (1UL << origin.Slot)) != 0,
-                OriginKind.Input => origin.InputIndex < 64 && (this.Inputs & (1UL << origin.InputIndex)) != 0,
+                OriginKind.Parameter => (this.Origins & (1UL << origin.Slot)) != 0,
+                OriginKind.Input => (this.Inputs & (1UL << origin.Slot)) != 0,
                 _ => false,
             };
             for (var i = 0; !names && i < origin.Operands.Count; i++)
