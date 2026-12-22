@@ -1041,11 +1041,11 @@ internal sealed partial class TyCtxt
             return false;
         }
 
-        var result = this.HandedType(this.Signature(function, null, -1, out var count)!, subst, scope);
+        var result = this.HandedType(this.Instance(function, null, -1, out var count)!, subst, scope);
         var inputs = new BoundType[count];
         for (var i = 0; i < count; i++)
         {
-            if (this.HandedType(this.Signature(function, null, i, out _)!, subst, scope) is not { } input)
+            if (this.HandedType(this.Instance(function, null, i, out _)!, subst, scope) is not { } input)
             {
                 return false;
             }

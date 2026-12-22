@@ -2228,6 +2228,28 @@ public sealed partial class RetentionTest
     public void ARequirementHandedAtASelfPastTheStorageBoundIsNoLimit()
         => Assert.Equal([string.Empty], Calls(Bind(InstanceCollectorTest.DeepSource("req80")), "g"));
 
+    // SPEC 8.3.2 ("Contract refinement"), 8.4.3, 15.6.4 (PLAN G2883): `Self.Elem is Kn` in Src hands `get` of Kn's parent Mark with E the
+    // argument at `Self.Elem`, so at S, whose Elem is KK, `elem`'s record reads E at KK. Src's own Self in that argument is not mapped to
+    // `get`'s Self again (fail-before on ea3d85eb7: KK.Elem, whose storage is Rejected, a fault). `pass` returns a static borrow, which retains nothing.
+    [Theory]
+    [InlineData("Self")]
+    [InlineData("Option<Self>")]
+    [InlineData("ref/Self during static")]
+    public void AHandedRequirementReadsItsReferenceAtItsSubject(string argument)
+    {
+        var c = Bind($"contract Mark<E>\n    func get(self: ref/Self) -> (Option<E>, ref/i32 during static)\ncontract Kn : Mark<{argument}>\n    func tag(self: ref/Self) -> i32\n" +
+            "struct KK {a}\n    Self is Kn\n    public let v: ref/i32 during static\n    public let w: ref/i32 during a\n" +
+            "    public init(v: ref/i32 during static, w: ref/i32 during a)\n        self.v = v\n        self.w = w\n" +
+            $"    public func tag(self: ref/Self) -> i32 => 1\n    public func get(self: ref/Self) -> (Option<{argument}>, ref/i32 during static) => (.None, self.v)\n" +
+            "contract Src\n    associate Elem is Kn\n    func elem(self: ref/Self) -> Self.Elem\n" +
+            "struct S {a}\n    Self is Src\n    associate Elem is KK during a\n    public let v: ref/i32 during static\n    public let w: ref/i32 during a\n" +
+            "    public init(v: ref/i32 during static, w: ref/i32 during a)\n        self.v = v\n        self.w = w\n" +
+            "    public func elem(self: ref/Self) -> KK during a => KK.init(self.v, self.w)\n" +
+            "func pass<M>(m: ref/M) -> ref/i32 during static\n    M is Src\n    let e = m.elem()\n    return e.get().1\n" +
+            "func k(n0: ref/i32 during static) -> i32\n    let s: S during static = S.init(n0, n0)\n    let r = pass(s@ref)\n    return r@follow\n");
+        Assert.Equal(string.Empty, Calls(c, "k")[^1]);
+    }
+
     // SPEC 15.6.4, O-840 (A) (design-t section 2, "of a Function value by its own Type"; PLAN G2301): a Callable bound's record, where
     // its instance is a concrete Function Type, is that Type's erased record (its stated result, its per-call Origins with its Binder), not
     // the bound's signature's: F := (Option<ref/i32>, Option<ref/i32>) -> Option<ref/i32 during static> keeps nothing, where the bound's
