@@ -42,6 +42,15 @@ internal readonly record struct CallTarget(BindingSymbol? Symbol, BoundType? Dec
     /// interpolation's capacity (isize), buffer and writer borrows, <c>$tryWrite</c>'s writer borrow and its acquisition's Unit; null for a
     /// call without a prepared position. Its creator writes it with the pin every pass.</summary>
     internal BoundType? PreparedType { get; init; }
+
+    /// <summary>Gets the base path from the receiver's Type to the one that declares the target (SPEC 9.6.1): a written member access's
+    /// lookup's, a conformance's member's; null for the receiver's own member.</summary>
+    internal BoundMemberPath? BasePath { get; init; }
+
+    /// <summary>Gets the conformance that the call of a conformance's member rests on (SPEC 4.7.1): its Self and the bound Contract
+    /// reference. The target is then that member alone (Binding.ConformanceMember), never its name's other overloads. Null for every other
+    /// call; a requirement call's is its plan's (CallPlan.Rests).</summary>
+    internal (BoundType Self, BindingSymbol Contract)? Rests { get; init; }
 }
 
 /// <summary>The default of parameter <paramref name="Index"/> of a function (DefaultDecl, plan 5.6.2): one template per declaration and
@@ -178,6 +187,11 @@ public sealed class CallPlan
     // takes Type arguments, else the Contract itself. Every instance dispatches through the conformance to that reference
     // (SPEC 8.6.1). Null for calls of other functions.
     internal BindingSymbol? RequirementContract { get; set; }
+
+    // SPEC 4.7.1, 8.6.4: the conformance the call rests on, its Self and the bound Contract reference, which its use proves at Final
+    // (Binding.CheckCallObligation): a requirement call's selected reference, or the one its creator pinned a conformance's member by.
+    internal (BoundType Self, BindingSymbol Contract)? Rests
+        => this is { RequirementContract: { } contract, ConformingType: { } self } ? (self, contract) : this.Pin?.Rests;
 
     // A virtual call's semantic selection only; neither a body certificate nor a physical slot index. Target is the original slot.
     internal Binding.VirtualSlot VirtualSlot => new((FunctionKoto)this.Target.Declaration, this.VirtualSlotType!);

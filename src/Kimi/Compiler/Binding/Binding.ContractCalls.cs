@@ -34,55 +34,7 @@ public sealed partial class Binding
 
         var group = this.requirementGroups.Ref(member) ??= this.RentRequirementGroup(); // One group per member access per pass.
         group.Begin(type);
-        var name = TypeSpelling(member.Right);
-        if ((type.Symbol?.SelfOf ?? type.Symbol)?.Contract is { } own)
-        {
-            Add(Named(own));
-        }
-
-        // SPEC 8.3.2, 8.4.3, 8.9.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows (the use is
-        // judged), each giving the members its own Contract declares: ContractSupply supplies every ancestor as a row at the subject, Self
-        // the conforming Type, so an inherited member is read on its ancestor's row, never through a descendant's table, which keys it in
-        // the declaring Contract's terms (`Addable<Self>` of `contract PA: Addable<Self>`; R7-M30). The reader (Identified) identifies the rest.
-        var start = this.premiseRows.Count;
-        var classes = this.PremiseRows(type, scope, this.premiseRows);
-        for (var i = start; i < this.premiseRows.Count; i++)
-        {
-            if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape } && Named(shape) is { } members)
-            {
-                for (var j = 0; j < members.Count; j++)
-                {
-                    if (shape.Declares(members[j]))
-                    {
-                        Consider(members[j]);
-                    }
-                }
-            }
-        }
-
-        this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
-
-        // SPEC 8.7.4: PrimitiveInteger implies Position, whose requirement is called through an integer Type parameter; concrete integers
-        // gain no members; the arithmetic Contracts are its refinement parents, each read on its own premise row above (SPEC 8.4.3, 8.6.4).
-        // SPEC 8.3.3 (G1406-56 (i)): the PrimitiveInteger judgment is asked only where its answer adds a member of the name, so a lookup
-        // whose result cannot depend on it rests on no answer of it. Temporary: this clause names Position apart from
-        // PrimitiveIntegerSupplies until PLAN G776 decides the member calls an entailed built-in conformance gives; it then reads that
-        // list or goes.
-        if (this.Library.Position.Contract is { } position && Named(position) is { } positional && this.IsGenericInteger(type, scope, member))
-        {
-            Add(positional);
-        }
-
-        // Expand the proved contracts of this referenced receiver only, as for an explicit associated
-        // projection. Inherited signatures can depend on their refining contract's associated identities.
-        for (var i = 0; i < group.Contracts.Count + group.PropertyContracts.Count; i++)
-        {
-            var contract = i < group.Contracts.Count ? group.Contracts[i] : group.PropertyContracts[i - group.Contracts.Count];
-            if (this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract)), scope, member) == ConstraintProof.Proven)
-            {
-                this.AddContractPremises(contract.Contract!, type, scope);
-            }
-        }
+        var classes = this.GatherRequirements(group, member, scope, type, TypeSpelling(member.Right), null);
 
         // SPEC 9.6: requirements gathered from constraints must share one receiver shape; a mismatch is an error at the use.
         SemanticsKind? expected = null;
@@ -123,6 +75,63 @@ public sealed partial class Binding
         group.Active = group.Members.Count != 0;
         group.Read = group.Active ? null : classes; // the miss's reading, which the member-miss record reads (RequirementRead)
         return group.Active ? group.Members[0] : null;
+    }
+
+    // SPEC 9.6, 8.4.3: the requirements of `name` that the premises at `use` supply for `type`, each with the bound reference that supplied
+    // it, into `group`, and the premise rows' classes; with `contract`, those that it declares alone (SPEC 4.7.1: the index of an abstract
+    // Self calls the requirement of its Indexable premises, whatever other Contracts name).
+    private IdentityClasses? GatherRequirements(RequirementGroup group, Koto use, BindingScope scope, BoundType type, string? name, BindingSymbol? contract)
+    {
+        if ((type.Symbol?.SelfOf ?? type.Symbol)?.Contract is { } own)
+        {
+            Add(Named(own));
+        }
+
+        // SPEC 8.3.2, 8.4.3, 8.9.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows (the use is
+        // judged), each giving the members its own Contract declares: ContractSupply supplies every ancestor as a row at the subject, Self
+        // the conforming Type, so an inherited member is read on its ancestor's row, never through a descendant's table, which keys it in
+        // the declaring Contract's terms (`Addable<Self>` of `contract PA: Addable<Self>`; R7-M30). The reader (Identified) identifies the rest.
+        var start = this.premiseRows.Count;
+        var classes = this.PremiseRows(type, scope, this.premiseRows);
+        for (var i = start; i < this.premiseRows.Count; i++)
+        {
+            if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape } && Named(shape) is { } members)
+            {
+                for (var j = 0; j < members.Count; j++)
+                {
+                    if (shape.Declares(members[j]))
+                    {
+                        Consider(members[j]);
+                    }
+                }
+            }
+        }
+
+        this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+
+        // SPEC 8.7.4: PrimitiveInteger implies Position, whose requirement is called through an integer Type parameter; concrete integers
+        // gain no members; the arithmetic Contracts are its refinement parents, each read on its own premise row above (SPEC 8.4.3, 8.6.4).
+        // SPEC 8.3.3 (G1406-56 (i)): the PrimitiveInteger judgment is asked only where its answer adds a member of the name, so a lookup
+        // whose result cannot depend on it rests on no answer of it. Temporary: this clause names Position apart from
+        // PrimitiveIntegerSupplies until PLAN G776 decides the member calls an entailed built-in conformance gives; it then reads that
+        // list or goes.
+        if (this.Library.Position.Contract is { } position && Named(position) is { } positional && this.IsGenericInteger(type, scope, use))
+        {
+            Add(positional);
+        }
+
+        // Expand the proved contracts of this referenced receiver only, as for an explicit associated
+        // projection. Inherited signatures can depend on their refining contract's associated identities.
+        for (var i = 0; i < group.Contracts.Count + group.PropertyContracts.Count; i++)
+        {
+            var supplied = i < group.Contracts.Count ? group.Contracts[i] : group.PropertyContracts[i - group.Contracts.Count];
+            if (this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: supplied)), scope, use) == ConstraintProof.Proven)
+            {
+                this.AddContractPremises(supplied.Contract!, type, scope);
+            }
+        }
+
+        return classes;
 
         // The members of the name a Contract holds: the one reading of its member table, before any judgment adds them.
         List<BoundRequirement>? Named(BoundContract shape) => name is not null && shape.MembersByName.TryGetValue(name, out var members) ? members : null;
@@ -140,6 +149,11 @@ public sealed partial class Binding
         void Consider(BoundRequirement identity)
         {
             var requirement = identity.Symbol;
+            if (contract is not null && !ReferenceEquals(identity.Contract.Declaration, contract.Declaration))
+            {
+                return;
+            }
+
             if (requirement.Declaration is FunctionKoto && group.Seen.Add(identity) && !Identified(group.Members, group.Contracts, identity))
             {
                 group.Members.Add(requirement);
@@ -163,7 +177,7 @@ public sealed partial class Binding
         {
             for (var j = 0; j < requirements.Count; j++)
             {
-                if (this.SameNormalizedRequirement(new(requirements[j], contracts[j]), identity, scope, member))
+                if (this.SameNormalizedRequirement(new(requirements[j], contracts[j]), identity, scope, use))
                 {
                     return true;
                 }
