@@ -988,10 +988,10 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // SPEC 15.3.6, 8.15.2 (O-1048 (D′)): one call whose callee declares a chain of n relations between its own regions (`a_i outlives
     // a_(i+1)`, then `a_n outlives q`), each a_i at its own pair slot of one binder: each relation is asked per case and, as a case limit
-    // naming the region before it, is an edge of step five's trial (K1n), whose steps (CaseValueSteps) are quadratic. A ratchet at the
-    // counts of 2026-12-21 (F's ruling): CallReaches, the Temporary of the DECISIONS draft for RS-7f c1b-3 commit 4, rescans every bound
-    // and polarity per variable met, so its steps (CallReachSteps) are cubic in n until the "one walk" unit removes it. Its bounds may
-    // fall, never rise; that unit replaces them with its own class.
+    // naming the region before it, is an edge of step five's trial (K1n), whose steps (CaseValueSteps) are quadratic. Each relation is
+    // asked per case and per side, each question one walk over the call's O(n) rows (PLAN G2842; ReachRow), so the reach steps
+    // (CallReachSteps) are quadratic in n too: the class, and the ratchet at the counts of 2026-12-21 (F's ruling; the cubic second walk
+    // that G2842 removed), whose bounds may fall, never rise.
     [Fact]
     public void ACallsOwnRelationChainIsAskedPerCase()
     {
@@ -1001,7 +1001,20 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         output.WriteLine($"own-region chain N {string.Join(", ", sizes)}: {string.Join(' ', chain)}");
         var (rows, steps) = (chain.Select(static x => x.CallReachSteps).ToArray(), chain.Select(static x => x.CaseValueSteps).ToArray());
         Assert.True(rows[0] != 0 && rows.Zip(ratchet).All(static x => x.First <= x.Second), "reach steps " + string.Join(' ', rows));
+        Assert.True(MirBorrowsTest.Grows(rows[..3], 4.5) && MirBorrowsTest.Grows(rows[1..], 4.5), "reach steps' class " + string.Join(' ', rows));
         Assert.True(steps[0] != 0 && MirBorrowsTest.Grows(steps[..3], 4.5) && MirBorrowsTest.Grows(steps[1..], 4.5), "trial steps " + string.Join(' ', steps));
+    }
+
+    // SPEC 15.3.6 (PLAN G2842; Binding.Meets' temporary arm): one call whose argument's region, an earlier `let`'s without a candidate, is bounded by the
+    // region of the `let` before it, over a chain of n: the call's walk reads each region once, so the reach steps (CallReachSteps) are linear in n (16 to
+    // 128), and at least n, so the chain is walked. n calls over such a chain read it n times. Valid.
+    [Fact]
+    public void ACallsWalkOverEarlierLetsWithoutACandidateGrowsLinearly()
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(static n => CarriedMetrics(StandingRegionChain(n)).CallReachSteps).ToArray();
+        output.WriteLine($"standing-region chain N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.True(rows.Zip(sizes).All(static x => x.First >= x.Second) && MirBorrowsTest.Grows(rows[..3], 2.5) && MirBorrowsTest.Grows(rows[1..], 2.5), string.Join(' ', rows));
     }
 
     // SPEC 15.3.6, 10.5.1 (PLAN G1801 (13); DECISIONS BU-223, R7-M266's Cost): a chain of n J2 calls of a clause reader
@@ -1976,6 +1989,20 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         source.Append("    return $abort(\"no\")\nfunc f<s/T>(wp: ref/i32, ").AppendJoin(", ", Enumerable.Range(1, n).Select(static i => $"w{i}: s/T during m{i}"));
         source.Append(") -> i32\n    s is owner or ref\n    let t = jc<s/T>(wp, ").AppendJoin(", ", Enumerable.Range(1, n).Select(static i => $"w{i}@move"));
         return source.Append(")\n    return 0\n").ToString();
+    }
+
+    // ACallsWalkOverEarlierLetsWithoutACandidateGrowsLinearly's program: `ei.n` has no candidate, and each `mi` makes the one before it outlive it.
+    private static string StandingRegionChain(int n)
+    {
+        var source = new StringBuilder("public func main() => ()\nstruct N {n}\n    Self is Copy\n    public let v: Option<ref/i32 during n>\n    public init(v: Option<ref/i32 during n>) => self.v = v\n")
+            .Append("func mk(p: Option<ref/i32 during a>, q: ref/i32 during b) -> ref/i32 during b\n    origin a outlives b\n    return q\n")
+            .Append("func f(y: ref/i32) -> i32\n    let e0 = N.init(.None)\n");
+        for (var i = 1; i <= n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    let e{i} = N.init(.None)\n    let m{i}: Option<ref/i32 during e{i}.n> = e{i - 1}.v\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    let t = mk(e{n}.v, y)\n    return 0\n").ToString();
     }
 
     // ACallsOwnRelationsAreAskedPerCaseOverItsDefinitionsCases' program (the review's scb-n): jb's b relations `a_i outlives q`, a_i at

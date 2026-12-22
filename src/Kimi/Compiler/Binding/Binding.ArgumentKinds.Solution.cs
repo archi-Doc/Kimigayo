@@ -69,15 +69,15 @@ public sealed partial class Binding
     // fixes the call's regions after its last relation (FixCallRegions). False when the candidate is inapplicable.
     private bool SolveCallOrigins(ref SlotSolution solution)
     {
-        BoundType? frame = null;
         if (solution.OriginInference is { } collected)
         {
             this.CollectDeclaredRelations(collected, solution.DeclaringType); // Before the opening, as the result premises' after them (AddResultBounds).
             if (solution.Binder is FunctionKoto function && CarriesResultPremises(function))
             {
-                frame = solution.FrameType(HirTables.Symbol(function)!.Type!);
-                this.AddResultBounds(function, collected, solution.DeclaringType, solution.Pairs, frame);
+                this.AddResultBounds(function, collected, solution.DeclaringType, solution.Pairs, solution.FrameType(HirTables.Symbol(function)!.Type!));
             }
+
+            this.CollectPositions(collected, solution); // The column of the rows of the variables that these relations name (OriginInference.Positions).
         }
 
         solution.OpenWaited(); // J2: the Origin parameters' half, after every premise of the solve, before the solve.
@@ -89,8 +89,7 @@ public sealed partial class Binding
         try
         {
             applicable = solution.OriginInference is not { } solved ||
-                this.SolveCallOriginInference(
-                    solved, solution.Origins, solution.Inputs, slotValues.AsSpan(0, slotCount), solution.DeclaringType, solution.Pairs, frame, select: true);
+                this.SolveCallOriginInference(solved, solution.Origins, solution.Inputs, slotValues.AsSpan(0, slotCount), select: true);
             // G1128: the solve's values replace the slot variables; the root rows read them, then J2 opens the waited slots over them.
             if (solution.RestoreSlotValues(slotValues.AsSpan(0, slotCount)))
             {

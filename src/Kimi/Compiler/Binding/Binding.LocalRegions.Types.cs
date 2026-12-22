@@ -599,7 +599,7 @@ public sealed partial class Binding
             // Whether `key` with `x` for the region is `value` at each weakest case of its group.
             bool Same(BoundOrigin x, BoundOrigin key, BoundOrigin value, RegionPosition group)
             {
-                var (binders, zero) = this.WeakestCases(group.Pairs, body);
+                var (binders, zero) = this.WeakestCases(group.Pairs, SlotScope.In(body));
                 var same = zero ? In(BorrowPattern.None) : true;
                 for (var rest = binders; same && !rest.IsNone; rest = rest.Less(rest.Lowest))
                 {

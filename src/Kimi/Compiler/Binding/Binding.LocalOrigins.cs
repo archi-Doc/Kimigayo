@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Kimi.Compiler.Parsing;
 
@@ -63,6 +64,10 @@ public sealed partial class Binding
     private bool InitializerInfers(BoundOrigin origin, Koto use, VariableKoto local)
         => origin is { Kind: OriginKind.Inference, Open: false } && ReferenceEquals(this.OpenInitializer(origin, use), local);
 
+    // Whether an open initializer, whichever local's, infers `origin`, an Origin written in it (OpenInitializer at its own binder): it still gives it bounds.
+    private bool InitializerForms(BoundOrigin origin)
+        => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder } && this.OpenInitializer(origin, binder) is not null;
+
     // SPEC 15.4.4, 15.3.6, 15.6.5: `local`'s initializer has acquired every bound. Every Origin it infers, an annotation's atom that it fits
     // included, is a region slot of `local` from here on (TakeInitializerRegion), `let` or `var` alike, whose value LocalRegions fixes: a `let`
     // local's at its declaration with the annotation's slots (FixDeclaredRegions' one close), a `var` local's at its body's end. Each such Origin's
@@ -95,6 +100,7 @@ public sealed partial class Binding
             }
 
             this.TakeInitializerRegion(failed ??= this.PlaceInitializerOrigins(type, local, scope), declaration, local, pending, slot--);
+            Debug.Assert(ReferenceEquals(this.originRowsType, type), "The local's rows are read before the next RowsOf, a call's included (InternalInvariant).");
             this.obligationSet.Remove(new(inference));
             this.obligations.RemoveAt(i);
         }
@@ -192,7 +198,7 @@ public sealed partial class Binding
     // have it, each Type walked once. Returns the written ones with no bound Type, which place nothing, in one reused list.
     private List<Koto> PlaceInitializerOrigins(BoundType type, VariableKoto local, BindingScope scope)
     {
-        _ = this.RowsOf(type);
+        _ = this.RowsOf(type, SlotScope.In(this.formingBody));
         var walk = this.writtenTypeWalk ??= new(this);
         walk.Failed.Clear();
         (walk.Local, walk.Scope) = (local, scope);
@@ -304,7 +310,8 @@ public sealed partial class Binding
                     // rests there, is taken whole: its declaration is completed by now, so its resolution is read as any reader's (Substitution).
                     var taken = actual is not null && this.initializerOrigins.TryGetValue(owner, out var initializer) &&
                         initializer.Substitution(pending) is { } made && ReferenceEquals(made.Binder, owner) ? made : null;
-                    var row = actual is null ? default : (rows ??= this.RowsOf(declared)).GetValueOrDefault(pending);
+                    var row = actual is null ? default : (rows ??= this.RowsOf(declared, SlotScope.In(this.formingBody))).GetValueOrDefault(pending);
+                    Debug.Assert(rows is null || ReferenceEquals(this.originRowsType, declared), "The declaration's rows are read before the next RowsOf (InternalInvariant).");
                     declaration.Forming.Replacements[pending] = taken ?? (actual is null ? this.RestingSlot(owner, slot--, owner.InitializerKoto!) : this.DeclaredRegion(owner, slot--, row, pending));
                     if (taken is not null && SlotRegion(taken))
                     {
@@ -398,7 +405,7 @@ public sealed partial class Binding
             }
             else if (HirTables.TypeOf(node) is { } type)
             {
-                binding.AddRows(type);
+                binding.AddRows(type, SlotScope.In(binding.formingBody));
             }
             else
             {

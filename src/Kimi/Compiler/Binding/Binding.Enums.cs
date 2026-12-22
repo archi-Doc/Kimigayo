@@ -592,7 +592,7 @@ public sealed partial class Binding
 
             if (forms)
             {
-                this.FormOwnClauses(result, use); // SPEC 15.6.4 step 3: the Enum's own clauses, as a constructor's owner's (FormCallClauses).
+                this.FormConstructionClauses(this.SelfType(enumeration.Owner), result, use, solution.OriginInference); // SPEC 15.6.4 step 3: the Enum's own clauses.
             }
 
             if (call is not null)

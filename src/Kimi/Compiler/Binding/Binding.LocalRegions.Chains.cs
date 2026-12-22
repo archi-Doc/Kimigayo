@@ -57,7 +57,7 @@ public sealed partial class Binding
         var start = this.valueAtoms.Count;
         var ends = this.RegionEnds(region, borrows, this.valueAtoms);
         this.valueAtoms.RemoveRange(start, this.valueAtoms.Count - start);
-        return ends && this.LowersExist(region, this.RegionBody(region), borrows & this.EveryBorrow(region.Binder!));
+        return ends && this.LowersExist(region, this.RegionBody(region), borrows & this.PairMask(region));
     }
 
     // SPEC 15.3.6, 15.6.5, 8.15.2: the ends of `region`, a region variable on the `var` path, in the case whose borrows are `borrows`, appended
@@ -87,7 +87,7 @@ public sealed partial class Binding
         try
         {
             this.OutlivesCycles(region, body);
-            var (variable, k) = (this.regionVariables[region], borrows & this.EveryBorrow(region.Binder!));
+            var (variable, k) = (this.regionVariables[region], borrows & this.PairMask(region));
             if (!this.CaseLowers(this.CaseSet(region, variable, body, borrows), variable, body) ||
                 this.StrongestEnd(region, body, k) is not ({ } candidate, _))
             {
@@ -225,7 +225,7 @@ public sealed partial class Binding
     // otherwise: no other case's end stands for the request. Each proof reads the Origin it publishes (RS-6b c2a rv4 R1).
     private (BoundOrigin? Value, BoundOrigin? Every, bool Lowers) ChainCandidate(BoundOrigin member, int variable, Koto? body, (BorrowPattern Fixed, BorrowPattern Free) cases)
     {
-        var (mask, borrows) = (this.EveryBorrow(member.Binder!), cases.Fixed);
+        var (mask, borrows) = (this.PairMask(member), cases.Fixed);
         var k = borrows & mask;
         var u = this.RequestBinders(member, cases.Free);
         var least = this.StrongestEnd(member, body, k);
@@ -303,7 +303,7 @@ public sealed partial class Binding
     // (UpperConditions: an upper meet's operand is read in turn at a case, as CaseEnd's ReadEnd reads it; the column's closure, RegionBinders).
     private BorrowPattern ChainBits(BoundOrigin member, int variable, Koto? body, List<BoundOrigin> into)
     {
-        var (run, mask) = (this.outlivesVariables[variable], this.EveryBorrow(member.Binder!));
+        var (run, mask) = (this.outlivesVariables[variable], this.PairMask(member));
         var others = run.Uppers ? this.VariesBy(variable) | this.UpperConditions(member, body, into) : run.Split;
         return (this.ChainsOf(member, member, body, mask).Conditions | others) & mask;
     }
@@ -315,7 +315,7 @@ public sealed partial class Binding
     // covering its chain ends (RS-4b R1).
     private void ChainEnds(BoundOrigin member, Koto? body, List<BoundOrigin> into)
     {
-        var (mask, start) = (this.EveryBorrow(member.Binder!), into.Count);
+        var (mask, start) = (this.PairMask(member), into.Count);
         this.GatheredEnds(this.ChainsOf(member, member, body, mask), mask, into);
         for (int i = start, ends = into.Count; i < ends; i++)
         {
@@ -373,7 +373,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var (start, owner, every) = (work.Count, this.RegionBody(region), this.EveryBorrow(region.Binder!));
+                var (start, owner, every) = (work.Count, this.RegionBody(region), this.PairMask(region));
                 var (at, held) = (borrows & every, this.ReadEnd(candidate, region, owner, borrows & every));
                 this.GatheredEnds(this.ChainsOf(region, region, owner, every), every, work);
                 for (var k = start; k < work.Count; k++)
@@ -446,7 +446,7 @@ public sealed partial class Binding
     // end read at that case over the request's bits (RegionTable.Binders).
     private void ToldEnds(BoundOrigin region, int variable, Koto? body, BorrowPattern borrows, List<RegionEntry> into)
     {
-        var (start, mask) = (into.Count, this.EveryBorrow(region.Binder!));
+        var (start, mask) = (into.Count, this.PairMask(region));
         this.StrongestEnd(region, body, borrows & mask, into);
         var turns = this.outlivesVariables[variable].Uppers ? this.RegionBinders(region).Less(borrows) : BorrowPattern.None;
         for (var step = BorrowPattern.None; turns.Less(step) is { IsNone: false } s && into.Count != start; step = step.Next(turns))
@@ -903,7 +903,7 @@ public sealed partial class Binding
     // lower bounds, one entry over that case's up-set (OperandAbove: a larger case without one leaves it none), else by its upper ones
     // (HasUpperCandidate), a variable met that reads its lower bounds judged by its own reader.
     private bool HasCandidate(BoundOrigin region, BorrowPattern borrows)
-        => this.ReadsLowers(region, borrows) ? this.OperandAbove(region, borrows) is not null : this.HasUpperCandidate(region, borrows & this.EveryBorrow(region.Binder!));
+        => this.ReadsLowers(region, borrows) ? this.OperandAbove(region, borrows) is not null : this.HasUpperCandidate(region, borrows & this.PairMask(region));
 
     // SPEC 15.3.6: whether `region`, read by its upper bounds in the case, has a candidate by them, so that it reads its bounds (CaseAtoms) and nothing
     // stands in its place as an operand (OwnEnds); or has no position there (AtNoPosition), so that it is no operand.
@@ -975,7 +975,7 @@ public sealed partial class Binding
     {
         if (this.ReadsLowers(region, borrows))
         {
-            this.EndsIn(region, this.RegionBody(region), borrows & this.EveryBorrow(region.Binder!), into, false);
+            this.EndsIn(region, this.RegionBody(region), borrows & this.PairMask(region), into, false);
         }
     }
 
