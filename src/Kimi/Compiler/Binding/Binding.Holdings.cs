@@ -132,6 +132,12 @@ internal readonly record struct Hold(BoundType? Part, HoldStep Step, HoldContent
     /// <summary>Gets a value indicating whether the entry is a safe reference layer (SPEC 3.3.4, 13.5.6): a shared or exclusive dereference
     /// through no raw layer, whose Part is the referent, storage the value names by its Loans, not its own.</summary>
     internal bool IsReference => this.Step is HoldStep.Shared or HoldStep.Exclusive && (this.Flags & HoldFlags.Raw) == 0;
+
+    /// <summary>Gets the Type whose Places are all that lies past the entry, so that a borrow formed there is of one of them; null where the storage may
+    /// have Places that no Type shows (<see cref="HoldContent.Owned"/>: an object whose View Target is not Sealed, a library Loan's argument), so that a
+    /// borrow of any Type may be formed there, in either mode (SPEC 3.3.1, 15.6.4). The one answer to what stands behind a layer: every fit of a borrow
+    /// formed past one reads it, never the layer's own Type.</summary>
+    internal BoundType? Shown => this.Holds == HoldContent.Owned ? null : this.Part;
 }
 
 public sealed partial class Binding

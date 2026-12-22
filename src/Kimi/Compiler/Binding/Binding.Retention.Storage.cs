@@ -1074,6 +1074,15 @@ public sealed partial class Binding
         return derived && referent is { } first ? first with { Holds = HoldContent.Owned } : referent;
     }
 
+    // Referent of a Type's own layer, read in `view`: null for a Type with no borrow layer and for a referent Binding did not bind.
+    private Hold? BorrowLayer(BoundType type, RetentionView view, out bool exclusive)
+    {
+        var run = this.BodyRun(type, null, null, view, out _);
+        var layer = this.Referent(run, out exclusive);
+        this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
+        return layer;
+    }
+
     // Whether a run's layer is of one step in every admitted case (SPEC 8.1.1, 15.5), the step EntryStep reads: Exclusive an exclusive
     // borrow; Shared a shared borrow or an rc or arc handle, past which only reads and shared borrows are possible (SPEC 15.6.2, 15.6.4).
     // A raw case is neither: a raw layer is no borrow here (SPEC 15.6.4) and no shared layer (15.6.2).

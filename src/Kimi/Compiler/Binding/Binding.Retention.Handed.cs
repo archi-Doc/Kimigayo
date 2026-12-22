@@ -384,9 +384,7 @@ public sealed partial class Binding
     // through it is shared.
     private RetentionSource Taken(in StatedPart part)
     {
-        var run = this.BodyRun(part.Part, null, null, this.retentionViews.Instantiated, out _);
-        var layer = this.Referent(run, out var exclusive);
-        this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
+        var layer = this.BorrowLayer(part.Part, this.retentionViews.Instantiated, out var exclusive);
         var shared = !exclusive || !part.Lends;
         return new(-1, 0, exclusive && shared && part.Reads > 0 && layer is not null ? null : part.Part, layer, null, default, shared);
     }
