@@ -344,7 +344,8 @@ public sealed partial class Binding
 
     // DECISIONS R8-M56 (PLAN G922 U1, the owner's O-534 (a) interim): the regions of `owner`'s opened part that its opening met again on
     // another path merge those paths, each marked Merged for the name limit (UnmergedSelection); each distinct part is walked once per
-    // opening (visitedParts). A contract part keeps its own Origins, which are no regions of `owner`.
+    // opening (visitedParts). A contract part keeps its own Origins, which are no regions of `owner`. A region that a binding set of the
+    // declaration names (LocalRegion.Named) is one variable at each place of the Type, in the annotated spelling too, so it merges no paths.
     private void MarkMerged(BoundType part, Koto owner, uint query)
     {
         if (!part.RelatesOrigin || part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
@@ -369,7 +370,7 @@ public sealed partial class Binding
 
         void Mark(BoundOrigin? origin)
         {
-            if (origin is not null && SlotRegion(origin) && ReferenceEquals(origin.Binder, owner) && this.Region(origin) is { } row)
+            if (origin is not null && SlotRegion(origin) && ReferenceEquals(origin.Binder, owner) && this.Region(origin) is { Named: false } row)
             {
                 row.Merged = true;
             }
@@ -598,7 +599,7 @@ public sealed partial class Binding
             // Whether `key` with `x` for the region is `value` at each weakest case of its group.
             bool Same(BoundOrigin x, BoundOrigin key, BoundOrigin value, RegionPosition group)
             {
-                var (binders, zero) = this.WeakestCases(group.Pairs, body);
+                var (binders, zero) = this.WeakestCases(group.Pairs, SlotScope.In(body));
                 var same = zero ? In(BorrowPattern.None) : true;
                 for (var rest = binders; same && !rest.IsNone; rest = rest.Less(rest.Lowest))
                 {

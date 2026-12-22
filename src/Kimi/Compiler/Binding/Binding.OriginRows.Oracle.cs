@@ -142,6 +142,7 @@ public sealed partial class Binding
             this.targetNode = closure.Node(target, out _);
             this.Equate(from);
             this.CloseUnder(this.condition);
+            Debug.Assert(fixedBinders.IsNone || (closure.OwnerCases & CaseSet(borrows, fixedBinders).Free).IsNone, "An A5 class's graph fixes as no borrow a binder the class leaves free (InternalInvariant; RS-7f c2, S-presence S-F).");
         }
 
         internal UniversalRelations Open(Koto root, ExecutableBody body)
@@ -189,7 +190,7 @@ public sealed partial class Binding
         {
             foreach (var entry in entries)
             {
-                if (entry.Condition.PresentIn(k))
+                if (entry.In(k))
                 {
                     return true;
                 }
@@ -225,7 +226,7 @@ public sealed partial class Binding
             // local input included (SPEC 15.3.4, 15.6.5: a region variable read only as its value, PLAN G1756). Each region's answer once
             // per Close and condition. A region is read so where every case of the Close's case set under `k` carries it (Carried).
             var isCarried = this.Carried(source, CaseSet(k, this.fixedBinders), inTurn);
-            if (IsLocalRegion(source) && (isCarried || source.IsOpenStandIn || !EnclosingAtom(source, this.body)) && !binding.FixedWithNoCandidate(source))
+            if (IsLocalRegion(source) && (isCarried || source.IsOpenStandIn || !EnclosingAtom(source, this.body)) && !binding.FixedWithNoCandidate(source, k))
             {
                 if (this.solved.TryGetValue((source, k, inTurn), out var known))
                 {
@@ -250,6 +251,15 @@ public sealed partial class Binding
                 var holds = this.EntriesOutlive(start, k, inTurn || isCarried, lowers);
                 this.solved[(source, k, inTurn)] = holds;
                 return holds;
+            }
+
+            if (!named && binding.PairedRegion(source))
+            {
+                // An enclosing `let` region the graph does not name yet enters it with R-7's pairs (AddRegionPairs at its interning; RS-7f c2,
+                // design r6 §3: "a node no premise names" holds only for a region without a published row), and the Close starts again.
+                closure.Node(source, out _);
+                this.Close(this.target, this.condition, this.fixedBinders);
+                return this.Outlives(source, k, inTurn);
             }
 
             if (!named && source.Projection is not null)
@@ -301,6 +311,7 @@ public sealed partial class Binding
                 all = this.OutlivesWhere(origin, at, k, inTurn, !any);
                 if (any && all)
                 {
+                    Debug.Assert((this.entries[i].Absent & (k | CaseSet(k, this.fixedBinders).Free)).IsNone, "A lower reading's entry proved a relation over cases where it does not stand (InternalInvariant; RS-7f c2, S-presence S-p3).");
                     break;
                 }
 
@@ -537,7 +548,7 @@ public sealed partial class Binding
         private void ValueEdge(int node, BoundOrigin end, bool outlives, (BorrowPattern Fixed, BorrowPattern Free) cases)
         {
             var other = this.environment!.Closure.Node(end, out _);
-            AddPremiseEdge(this.environment, outlives ? node : other, outlives ? other : node, OriginPremiseRule.Value, cases);
+            AddPremiseEdge(this.environment.Closure, outlives ? node : other, outlives ? other : node, OriginPremiseRule.Value, cases);
         }
 
         // Each node from `from` on that is a region the body carries in some case (CarriedIn) or a region fixed at its call (FixedAtCall) is

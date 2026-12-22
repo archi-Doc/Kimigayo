@@ -331,14 +331,16 @@ public sealed partial class Binding
             : OriginJudgment.Proven;
     }
 
-    // A local's omitted Origins remain open while its initializer acquires values, whether written in its annotation or
-    // in a construction qualifier. Published contracts and subsequent uses of the local never open inference again.
-    private OriginDeclaration? OpenInitializerInference(BoundOrigin atom, Koto use)
-        => this.OpenInitializer(atom, use) is { } local ? this.InitializerDeclaration(local) : null;
-
-    // The declaration of the Origins a local's initializer infers, created with the first Origin its initializer omits or bounds.
+    // The declaration of the Origins a local's initializer infers, created with the first Origin its initializer omits or bounds. Its owner is
+    // a local: the position rule gives no other initializer an inferred Origin (TypeContext; a Property's are at its storage position), and
+    // only a local's declaration fixes such Origins as its regions (FixDeclaredRegions).
     private OriginDeclaration InitializerDeclaration(VariableKoto local)
     {
+        if (local is not FieldKoto)
+        {
+            throw new InvalidOperationException($"`{local}`'s initializer infers an Origin, but it is no local (InternalInvariant; SPEC 15.4.2, 15.4.4).");
+        }
+
         if (!this.initializerOrigins.TryGetValue(local, out var declaration))
         {
             this.initializerOrigins.Add(local, declaration = new(local));
@@ -348,8 +350,9 @@ public sealed partial class Binding
         return declaration;
     }
 
-    // The local whose initializer still infers `atom` at `use` (OpenInitializerInference), by lookup alone: a local whose
-    // declaration does not exist yet is open, since its declaration would start unresolved.
+    // The local whose initializer still infers `atom` at `use`, by lookup alone: a local's omitted Origins remain open while its initializer
+    // acquires values, whether written in its annotation or in a construction qualifier, and published contracts and later uses of the local
+    // never open inference again. A local whose declaration does not exist yet is open, since its declaration would start unresolved.
     private VariableKoto? OpenInitializer(BoundOrigin atom, Koto use)
     {
         // A body's stable storage slot is already owned by its declaration. In particular, an enclosing closure initializer
@@ -912,16 +915,15 @@ public sealed partial class Binding
         => this.RecordsFacts ? this.FitOriginOutlives(longer, shorter, use, comparison, condition) :
             this.FitsOriginOutlives(longer, shorter, use, comparison, condition);
 
-    // Records `bound` for the Origin `variable` that `local` omits. A bound required only in some Semantics cases still bounds the Origin in
-    // every case. The obligation is the fit's one row and keeps the bound whole. What a body inside the initializer publishes of it is known
-    // only once that body is bound and its receiver classified, so the local's declaration takes it from the obligation then
-    // (ResolveInitializerOrigins).
+    // Records `bound` for the Origin `variable` that `local`'s initializer infers, on its record (RecordInitializerBound). The obligation is
+    // the fit's one row and keeps the bound whole. What a body inside the initializer publishes of it is known only once that body is bound
+    // and its receiver classified, so the local's declaration takes it from the obligation then (ResolveInitializerOrigins).
     private void BoundInitializerOrigin(VariableKoto local, BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition)
     {
-        var pending = this.InitializerDeclaration(local);
+        this.InitializerDeclaration(local);
         if (this.formingBody == variable.Body)
         {
-            this.MeetInitializerBound(pending, variable, bound, use, condition);
+            this.RecordInitializerBound(variable, bound, use, condition);
         }
 
         this.AddObligation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, bound, variable, Condition: condition));

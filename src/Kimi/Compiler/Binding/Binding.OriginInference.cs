@@ -752,30 +752,24 @@ public sealed partial class Binding
     }
 
     // The positions in `type`, one Type of a call's instantiated signature (its result where `result`), of each variable that the call's
-    // relations name (OriginInference.NamePositions), joined into its row: OccurrenceOf's one walk, each side's pair layers' outer slots
-    // read at the call's scope (SlotCondition) and folded as WeakestCases folds a body's (PositionCases.With). SPEC 15.3.6's polarity of a
+    // relations name (OriginInference.NamePositions), joined into its row: a declared Type's one walk of its rows (RowsOf), numbered at the
+    // call's use, its pair layers' outer slots' cases as its bounds' Conditions are (SlotScope.At). SPEC 15.3.6's polarity of a
     // per-call Origin, the direction of the bound the position gives: at an input, a covariant place is covariant and a contravariant one
     // contravariant; a result reverses the bound, so its contravariant places are covariant, and the lower bound its covariant places
     // give makes no variable contravariant. The column's one writer of a position.
     private void PlacePositions(OriginInference inference, BoundType type, bool result)
     {
-        for (var i = 0; type.CarriesOrigin && i < inference.Positions.Count; i++)
+        if (!type.CarriesOrigin || inference.Positions.Count == 0)
         {
-            var (variable, row) = inference.Positions[i];
-            var position = this.OccurrenceOf(type, variable, null, this);
-            var (covariant, contravariant) = (Cases(position.Covariant), Cases(position.Contravariant));
-            inference.Positions[i] = (variable, row.Join(result ? new(contravariant, default) : new(covariant, contravariant)));
+            return;
         }
 
-        PositionCases Cases(PairOccurrences places)
+        var rows = this.RowsOf(type, SlotScope.At(inference.Use, inference.Comparison));
+        for (var i = 0; i < inference.Positions.Count; i++)
         {
-            var cases = new PositionCases(BorrowPattern.None, places.Unconditional);
-            for (var at = places.Layers; at is not null; at = at.Next)
-            {
-                cases = cases.With(SlotCondition(at.Layer, this, inference.Use, inference.Comparison));
-            }
-
-            return cases;
+            var (variable, row) = inference.Positions[i];
+            var at = rows.GetValueOrDefault(variable);
+            inference.Positions[i] = (variable, row.Join(result ? new(at.Contravariant, default) : at));
         }
     }
 
@@ -1074,7 +1068,7 @@ public sealed partial class Binding
             {
                 var (longer, shorter, substitute, condition) = inference.WellFormed[i];
                 if (ReferenceEquals(shorter, variable) && Bounding(longer, substitute, origins, inputs, slotValues) is { } stored && (!HoldsOwnedAtom(stored) || upper is not null) &&
-                    (upper is null || this.Candidateless(upper, this.formingBody) || !Outlives(stored, upper, condition)))
+                    (upper is null || this.Candidateless(upper, this.formingBody, null) || !Outlives(stored, upper, condition)))
                 {
                     folds |= !condition.IsNone && !CaseOpened(variable);
                     upper = !condition.IsNone && inference.OpensRegion.Contains(variable) ? upper : upper is null ? stored : this.CandidateMeet(upper, stored, former);

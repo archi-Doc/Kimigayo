@@ -142,6 +142,37 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     public void ALetsRingOfOmittedSlotsGrowsLinearly()
         => this.AssertLinearChain([16, 32, 64, 128], 2, static n => LetChain(ChainView, "View<T>", "View<T>", "source", n, $"        origin r0.source outlives r{n - 1}.source\n"));
 
+    // SPEC 15.3.6, 15.4.4 (PLAN G2813): the chain and the ring rows' unannotated twins, each slot written in the initializer (`Option<View<T>{r_i}>.Some(x_i)`)
+    // with the same attached clauses: the same Type and contract, so the same regions in the same one close and the same steps (CandidateSteps 2n).
+    // One walk of each Type written in the initializer reads every region's row (OccurrenceWork). Each size is valid. AssertLinearChain asserts it at
+    // n = 16 to 128.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnInitializersChainOfSlotsGrowsAsItsAnnotatedTwin(bool ring)
+        => this.AssertLinearChain([16, 32, 64, 128], 2, n => InitializerChain(n, ring));
+
+    // SPEC 15.4.4 (PLAN G2813): one set `y` bound in the initializer of a `let` and named by n - 1 more Types written there, each a position of the
+    // one region. Each size is valid. AssertLinearChain asserts it at n = 16 to 128.
+    [Fact]
+    public void ManyWrittenTypesOfOneSetAreWalkedOnceEach()
+        => this.AssertLinearChain([16, 32, 64, 128], 2, static n =>
+            "struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc f(z: ref/i32 during c) -> i32\n    let b = (Option<D{y}>.Some(D.init(z))" +
+            string.Concat(Enumerable.Repeat(", Option<ref/i32 during y.s>.None", n - 1)) + ")\n    return 0\npublic func main() => ()\n");
+
+    // SPEC 15.3.6 (PLAN G2813): n slots of a `let`'s initializer, covariant, contravariant or invariant, each outliving the next, bounded at the
+    // far end alone: whether a region has a candidate is one kept answer per region (HasUpperCandidate), so no region walks the chain again to ask
+    // whether a bound takes part (CandidateSteps at most 4n: 2 per slot more than a chain bounded at each slot). Each size is valid. AssertLinearChain
+    // asserts it at n = 16 to 128.
+    [Theory]
+    [InlineData("ref/i32 during s", "origin q outlives y0.s")]
+    [InlineData("(ref/i32 during s) -> i32", "origin y{last}.s outlives q")]
+    [InlineData("(ref/i32 during s) -> ref/i32 during s", "origin q outlives y0.s")]
+    public void AnInitializersChainBoundedAtItsFarEndGrowsLinearly(string field, string end)
+        => this.AssertLinearChain([16, 32, 64, 128], 4, n =>
+            $"struct S {{s}}\n    public let v: {field}\n    public init(v: {field}) => self.v = v@move\nfunc f(q: ref/i32) -> i32\n    let b = ({string.Join(", ", Enumerable.Range(0, n).Select(static i => $"Option<S{{y{i}}}>.None"))})\n" +
+            string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"        origin y{i - 1}.s outlives y{i}.s\n")) + $"        {end.Replace("{last}", $"{n - 1}", StringComparison.Ordinal)}\n    return 0\npublic func main() => ()\n");
+
     // SPEC 15.3.6, chapter 15 :445 (LR-cyc's l9-chain): a `var a` over `p: ref/i32 during static` and n - 1 contravariant slots, each
     // fit to the one before it, a fit to the last: a -> x1.s -> ... -> x{n-1}.s -> a is one outlives cycle, one invariant variable of n
     // members whose covariant candidate is `static`, so keep(z1) holds. Each size is valid. The ring is read once by OutlivesCycles and once
@@ -314,7 +345,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     }
 
     // PLAN G2654 (SPEC 15.3.6: "equal and solved as one"): n nodes in one array literal, each omitting its argument's Origin over a Borrow of its own:
-    // an Origin's bound is formed as one meet (BoundLeaves, MeetOf), never as one for each Borrow read so far, so the meets are linear in n.
+    // each Origin is a region whose value its declaration's one close forms, never a meet for each Borrow read so far, so the meets are linear in n.
     // Each size is valid; the largest is timed, the less of two runs.
     [Fact]
     public void OmittedOriginsFormOneMeetEach()
@@ -972,6 +1003,18 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(rows[0] != 0 && rows.Zip(ratchet).All(static x => x.First <= x.Second), "reach steps " + string.Join(' ', rows));
         Assert.True(MirBorrowsTest.Grows(rows[..3], 4.5) && MirBorrowsTest.Grows(rows[1..], 4.5), "reach steps' class " + string.Join(' ', rows));
         Assert.True(steps[0] != 0 && MirBorrowsTest.Grows(steps[..3], 4.5) && MirBorrowsTest.Grows(steps[1..], 4.5), "trial steps " + string.Join(' ', steps));
+    }
+
+    // SPEC 15.3.6 (PLAN G2842; Binding.Meets' temporary arm): one call whose argument's region, an earlier `let`'s without a candidate, is bounded by the
+    // region of the `let` before it, over a chain of n: the call's walk reads each region once, so the reach steps (CallReachSteps) are linear in n (16 to
+    // 128), and at least n, so the chain is walked. n calls over such a chain read it n times. Valid.
+    [Fact]
+    public void ACallsWalkOverEarlierLetsWithoutACandidateGrowsLinearly()
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(static n => CarriedMetrics(StandingRegionChain(n)).CallReachSteps).ToArray();
+        output.WriteLine($"standing-region chain N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.True(rows.Zip(sizes).All(static x => x.First >= x.Second) && MirBorrowsTest.Grows(rows[..3], 2.5) && MirBorrowsTest.Grows(rows[1..], 2.5), string.Join(' ', rows));
     }
 
     // SPEC 15.3.6, 10.5.1 (PLAN G1801 (13); DECISIONS BU-223, R7-M266's Cost): a chain of n J2 calls of a clause reader
@@ -1948,6 +1991,20 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(")\n    return 0\n").ToString();
     }
 
+    // ACallsWalkOverEarlierLetsWithoutACandidateGrowsLinearly's program: `ei.n` has no candidate, and each `mi` makes the one before it outlive it.
+    private static string StandingRegionChain(int n)
+    {
+        var source = new StringBuilder("public func main() => ()\nstruct N {n}\n    Self is Copy\n    public let v: Option<ref/i32 during n>\n    public init(v: Option<ref/i32 during n>) => self.v = v\n")
+            .Append("func mk(p: Option<ref/i32 during a>, q: ref/i32 during b) -> ref/i32 during b\n    origin a outlives b\n    return q\n")
+            .Append("func f(y: ref/i32) -> i32\n    let e0 = N.init(.None)\n");
+        for (var i = 1; i <= n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    let e{i} = N.init(.None)\n    let m{i}: Option<ref/i32 during e{i}.n> = e{i - 1}.v\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    let t = mk(e{n}.v, y)\n    return 0\n").ToString();
+    }
+
     // ACallsOwnRelationsAreAskedPerCaseOverItsDefinitionsCases' program (the review's scb-n): jb's b relations `a_i outlives q`, a_i at
     // binder s_i's slot, called from a definition of b binders.
     private static string OwnRegionBinders(int b)
@@ -2494,6 +2551,19 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(clauses).Append("public func main() => ()\n").ToString();
     }
 
+    // LetChain's View form without an annotation: the slots are named in the initializer's written Types.
+    private static string InitializerChain(int n, bool ring)
+    {
+        var source = new StringBuilder(ChainView).Append("func f<T>(").AppendJoin(", ", Enumerable.Range(0, n).Select(static i => $"x{i}: View<T>"));
+        source.Append(") -> ()\n    let t = (").AppendJoin(", ", Enumerable.Range(0, n).Select(static i => $"Option<View<T>{{r{i}}}>.Some(x{i}@move)")).Append(")\n");
+        for (var i = n - 2; i >= 0; i--)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"        origin r{i + 1}.source outlives r{i}.source\n");
+        }
+
+        return source.Append(ring ? $"        origin r0.source outlives r{n - 1}.source\n" : string.Empty).Append("public func main() => ()\n").ToString();
+    }
+
     // ARingClosedInSomeCasesIsReadLinearly's program at n: r0 over y, r_i over p and r_{i-1}, w's layer (under t for the partial form,
     // whose w1 closes {r0, r1} under s), and d reading r0 (near) or r{n-1}; the pass form adds e1, r{n-1} over the contravariant k.s
     // whose lower bound is y.
@@ -2974,9 +3044,9 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             $"func body{i}(s: ref/i32 during static) -> i32\n    var a0 = s\n    var a1 = a0\n    var a2 = a1\n    let g: () -> i32 = func [a2] () -> i32 => a2@follow\n" +
             "    let h: () -> i32 = func [a1] () -> i32 => a1@follow\n    let d = func [a2] () -> ref/i32 during static => a2\n    return g()\n"));
 
-    // A chain row's term walks (TermWalkWork), candidate steps (CandidateSteps) and the proof's worklist insertions at each
-    // size, each growing linearly, and the steps at most stepsPerSlot per slot (two, G1504 design.md r2.8's C4; three for the
-    // contravariant chain, O-1055 (A)); the time is printed.
+    // A chain row's term walks (TermWalkWork), walks of a Type's Origin positions (OccurrenceWork), candidate steps (CandidateSteps) and the
+    // proof's worklist insertions at each size, each growing linearly, and the steps at most stepsPerSlot per slot (two, G1504 design.md
+    // r2.8's C4; three for the contravariant chain, O-1055 (A)); the time is printed.
     private void AssertLinearChain(int[] sizes, int stepsPerSlot, Func<int, string> program)
     {
         var rows = sizes.Select(n =>
@@ -2985,10 +3055,10 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var c = Carried(source);
             var metrics = CarriedMetrics(c);
-            return (Slots: n, Walks: (long)c.Binding.TermWalkWork, Steps: metrics.CandidateSteps, metrics.Insertions, Ms: watch.ElapsedMilliseconds);
+            return (Slots: n, Walks: (long)c.Binding.TermWalkWork, Occurrences: (long)c.Binding.OccurrenceWork, Steps: metrics.CandidateSteps, metrics.Insertions, Ms: watch.ElapsedMilliseconds);
         }).ToArray();
         output.WriteLine($"slots {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
-        foreach (var work in new[] { rows.Select(static x => x.Walks).ToArray(), rows.Select(static x => x.Steps).ToArray(), rows.Select(static x => x.Insertions).ToArray() })
+        foreach (var work in new[] { rows.Select(static x => x.Walks).ToArray(), rows.Select(static x => x.Occurrences).ToArray(), rows.Select(static x => x.Steps).ToArray(), rows.Select(static x => x.Insertions).ToArray() })
         {
             Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
         }

@@ -645,9 +645,9 @@ public sealed partial class Binding
 
     private void SolveOmittedOrigin(BoundOrigin? written, BoundOrigin? binding, Koto use)
     {
-        if (written is { Kind: OriginKind.Inference } atom && binding is not null && !ReferenceEquals(atom, binding) && this.OpenInitializerInference(atom, use) is { } pending)
+        if (written is { Kind: OriginKind.Inference } atom && binding is not null && !ReferenceEquals(atom, binding) && this.OpenInitializer(atom, use) is { } local)
         {
-            this.MeetInitializerBound(pending, atom, this.SuppliedAtUse(binding, use, BorrowPattern.None), use, BorrowPattern.None);
+            this.BoundInitializerOrigin(local, atom, this.SuppliedAtUse(binding, use, BorrowPattern.None), use, BorrowPattern.None);
         }
     }
 
