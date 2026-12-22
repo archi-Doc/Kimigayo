@@ -202,7 +202,7 @@ public sealed partial class Binding
         => new(this.OpenedSignature(required, null), required.Binder, null) { Rows = rows };
 
     // SPEC 7.7.4: a concrete Closure or Function Item converts to an expected common Function Type when its minimum receiver is Shared, its
-    // contract fits under its conditions (DefinitionContractFits), its complete environment is Owned and its result contract does not
+    // contract fits under its conditions (DefinitionContractFits), its environment is Owned and its result contract does not
     // depend on its receiver (ReceiverIndependence). Initializations, returns and call arguments share this judgment. A failure publishes
     // its first failed part for its record (erasureOutcomes): the receiver, the signature's structure and the receiver dependence, the
     // consumer's Type mismatch; Owned (its Error's cause held, its member named) and a condition, the value's own failure, recorded at its

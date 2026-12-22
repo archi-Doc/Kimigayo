@@ -63,7 +63,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.3 (DECISIONS R7-M595, BU-73): the Type whose parts OwnedOrigins(`type`) collects, for the Owned proof and every walk of
-    // it: a common Function Type is its call signature with its own per-call Origins closed (StoredSignature), a Closure its captures,
+    // it: a common Function Type is its call signature with its own per-call Origins closed (ClosedSignature), a Closure its captures,
     // then its closed signature, a Function Item its closed signature (ItemForm); every other Type is itself. Null where a signature is not
     // readable.
     private BoundType? OwnedForm(BoundType type)
@@ -75,7 +75,7 @@ public sealed partial class Binding
 
         if (type.Kind != BoundTypeKind.Closure)
         {
-            return this.StoredSignature(type);
+            return type.Kind == BoundTypeKind.Function && type.Binder is { } binder ? this.ClosedSignature(type, binder) : type;
         }
 
         if (this.ClosureSignature(type) is not { } signature)

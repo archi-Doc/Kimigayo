@@ -868,14 +868,12 @@ public sealed partial class Binding
         => signature && proof == ConstraintProof.Unknown && part.HasAbstractPart
             ? CombineProof(proof, this.RequestCapability(part, work.Intrinsic, work.Scope, QuerySite.Nested, signature: true), false) : proof;
 
-    // SPEC 15.2.3, 15.6.1 (DECISIONS BU-73, R7-M595): a Type as a borrow layer stores it: a held Function Type is its closed call signature
-    // (its fixed Origins are stored, its per-call Origins never are: SPEC 15.3.4), a Function Item its own (ItemForm: never a bound argument;
-    // itself where that is not readable, whose header's failure is recorded), every other Type is itself. The one reading of a held
+    // SPEC 15.2.3, 15.6.1 (DECISIONS BU-73, R7-M595): a Type as a borrow layer stores it: a held callable is its own form (OwnedForm: the
+    // fixed Origins of its call signature are stored, its per-call Origins never are, SPEC 15.3.4, and no bound or inherited argument
+    // is), itself where its signature is not readable, whose failure is recorded; every other Type is itself. The one reading of a held
     // callable for the well-formedness walks of stored Origins: the stored walk (StoredOrigins), which the judged relations (RetainInnerOutlives)
     // and the premises (InputPremises, AddStoredPremises) read, and a use's walk (WellFormedPremises.EnterStored).
-    private BoundType StoredSignature(BoundType type)
-        => type.Kind == BoundTypeKind.FunctionItem ? this.ItemForm(type) ?? type
-            : type.Kind == BoundTypeKind.Function && type.Binder is { } binder ? this.ClosedSignature(type, binder) : type;
+    private BoundType StoredSignature(BoundType type) => this.OwnedForm(type) ?? type;
 
     // SPEC 15.2.3, 15.8.2 (DECISIONS BU-73): a callable signature is Owned when it is with its own per-call Origins closed to static: its
     // direct inputs, its receiver, its call result and the fixed Origin that its inferred result publishes (SPEC 15.8.2: "a per-call Origin of
