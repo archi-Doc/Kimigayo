@@ -804,6 +804,48 @@ public class ConditionalConformanceBindingTest
         Assert.Equal(2, c.Binding.GetConformanceDefinition(use.Parameters[0].Type.TypeOf()!, Container(c, "Parent").SymbolOf()!)!.Paths.Count);
     }
 
+    // SPEC 8.8.3, 8.8.2 (the owner's O-1106 no. 7): a member inside the parent's conditional block serves the child path exactly where the Type's own
+    // Constraints and the child's condition prove the block's condition (`own` a Constraint of the Type).
+    [Theory]
+    [InlineData("c7-together", "", "T is i32", "")]
+    [InlineData("c7-type-constraint", "    T is Copy\n", "T is Equatable", "")]
+    [InlineData("c7-control", "", "T is Equatable", "UnprovenConstraint_Kd: Self is Tagged when T is Equatable | ...")]
+    public void AParentBlocksMemberServesTheChildPathThatProvesItsCondition(string form, string own, string child, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, ParentBlockMember(own, child) + "public func main() => ()\n", records);
+
+    // The same reached through the child Contract from a generic caller (g7-call).
+    [Fact]
+    public void AParentBlocksMemberIsCalledThroughTheChildPath()
+    {
+        var program = ParentBlockMember("    T is Copy\n    public init() => ()\n", "T is Equatable") +
+            "func use<X>(x: ref/X) -> i32\n    X is Tagged\n    return x.name() + x.tag()\n" +
+            "public func main()\n    let b = Box<i32>.init()\n    let n = use(b)\n    ()\n";
+        CompilationTestHelper.AssertRecordsAtLines("g7-call", program, string.Empty);
+    }
+
+    // A computed Property in the parent's block follows the same rule as a function.
+    [Theory]
+    [InlineData("t7-computed-v", "T is Copy and Equatable", "")]
+    [InlineData("t7-computed-i", "T is Equatable", "UnprovenConstraint_Kd: Self is Tagged when T is Equatable | ...")]
+    public void AParentBlocksComputedPropertyServesTheChildPathThatProvesItsCondition(string form, string child, string records)
+    {
+        var program = "contract Sized\n    property size: i32 has get\ncontract Tagged: Sized\n    func tag(self: ref/Self) -> i32\nstruct Box<T>\n" +
+            "    Self is Sized when T is Copy\n        public computed size: i32\n            get() -> i32 => 7\n" +
+            $"    Self is Tagged when {child}\n        public func tag(self: ref/Self) -> i32 => 1\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+    }
+
+    // SPEC 8.8.3 (the owner's O-1106 no. 7): an associated-Type specification in the parent's block serves the parent's path alone, also where the child's
+    // condition proves the block's (g7-assoc-child).
+    [Fact]
+    public void AParentBlocksAssociatedSpecificationServesTheParentsPathAlone()
+    {
+        const string Program = "contract Holder\n    associate Item\ncontract Bag: Holder\n    func size(self: ref/Self) -> i32\nstruct Box<T>\n" +
+            "    Self is Holder when T is Copy\n        associate Holder.Item is T\n" +
+            "    Self is Bag when T is Copy and Equatable\n        public func size(self: ref/Self) -> i32 => 1\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines("g7-assoc-child", Program, "AssociatedTypeInferenceFailed_Kd: Self is Bag when T is Copy and Equatable | ...");
+    }
+
     [Theory]
     [InlineData("T is Copy", "T is Owned")]
     [InlineData("T is i32", "T is string")]
@@ -1184,6 +1226,12 @@ public class ConditionalConformanceBindingTest
         Assert.Equal(Edited.IndexOf("T is K", StringComparison.Ordinal), record.Span.Start);
         Assert.Equal(1, record.Span.Length);
     }
+
+    // The parent Contract's member in its block under `T is Copy`, the child's under `child`; `own` the Type's own lines.
+    private static string ParentBlockMember(string own, string child)
+        => "contract Named\n    func name(self: ref/Self) -> i32\ncontract Tagged: Named\n    func tag(self: ref/Self) -> i32\nstruct Box<T>\n" + own +
+            "    Self is Named when T is Copy\n        public func name(self: ref/Self) -> i32 => 5\n" +
+            $"    Self is Tagged when {child}\n        public func tag(self: ref/Self) -> i32 => 1\n";
 
     private static DeclarationContainerKoto Container(Compilation c, string name) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<DeclarationContainerKoto>().Single(x => x.Name == name);
 

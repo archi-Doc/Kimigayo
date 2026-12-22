@@ -272,7 +272,7 @@ public class UnresolvedConstraintBindingTest
     }
 
     // SPEC F.6.2 ConformanceRequirement, 8.8.1 (PB3, O1 (a)): a conformance condition joins its atoms with "and"; "or" and "not" are
-    // Parsing's record at the condition's requirement (ConformanceRequirement), so Binding judges none of its parts.
+    // Parsing's record at the condition's requirement (ConformanceRequirement).
     [Theory]
     [InlineData("public contract C\npublic struct Target<T>\n    Self is C when T is Future or Copy", "Future or Copy")]
     [InlineData("public contract C\npublic struct Target<T>\n    Self is C when T is not Future", "not Future")]

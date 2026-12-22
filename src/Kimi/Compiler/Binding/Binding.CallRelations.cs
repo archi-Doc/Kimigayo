@@ -193,8 +193,7 @@ public sealed partial class Binding
     private void FormCallClauses(InvocationKoto call, FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, BoundType? declaringType, OriginInference? solved)
     {
         var argumentCount = operations.Length - 1;
-        var binder = OriginBinder(selected);
-        if (this.originDeclarations.TryGetValue(binder, out var declaration))
+        if (this.OwedClauses(OriginBinder(selected), call) is { } declaration)
         {
             foreach (var relation in declaration.Relations)
             {
