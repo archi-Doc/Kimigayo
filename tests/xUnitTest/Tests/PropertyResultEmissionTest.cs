@@ -54,15 +54,16 @@ public class PropertyResultEmissionTest
     // a conditional block, behind a handle, and with the old payload's destruction.
     [Fact]
     public void EnumPropertiesReadAndReplaceThePayload()
-        => ScalarEmissionTest.EmitFixture(
-            "PropertyResultEnum",
+    {
+        const string Source =
             OwnershipPropertyEmissionTest.Resource + EnumProperties +
-                "func bump<T>(x: uniq/T) -> i32\n    T is Leveled\n    x.level += 1\n    return x.level\nvar tank = Tank.Full(1)\ntank.level += 1\n" +
-                "Console.writeLine(\"level \\(tank.level) \\(bump(tank@uniq))\")\ntank.level = 0\nmatch tank\n    .Full(_) => Console.writeLine(\"full\")\n" +
-                "    .Empty => Console.writeLine(\"empty\")\nlet handle = Tank.Full(4)@obj\nConsole.writeLine(\"handle \\(handle.level) \\(Slot<i32>.Item(7).count)\")\ndo\n" +
-                "    var slot = Slot<Resource>.Item(Resource.init(8))\n    Console.writeLine(\"view \\(slot.view.id)\")\n    slot.view = Resource.init(9)\n" +
-                "    Console.writeLine(\"view \\(slot.view.id)\")",
-            "level 2 3\nempty\nhandle 4 1\nview 8\n8\nview 9\n9\n");
+            "func bump<T>(x: uniq/T) -> i32\n    T is Leveled\n    x.level += 1\n    return x.level\nvar tank = Tank.Full(1)\ntank.level += 1\n" +
+            "Console.writeLine(\"level \\(tank.level) \\(bump(tank@uniq))\")\ntank.level = 0\nmatch tank\n    .Full(_) => Console.writeLine(\"full\")\n" +
+            "    .Empty => Console.writeLine(\"empty\")\nlet handle = Tank.Full(4)@obj\nConsole.writeLine(\"handle \\(handle.level) \\(Slot<i32>.Item(7).count)\")\ndo\n" +
+            "    var slot = Slot<Resource>.Item(Resource.init(8))\n    Console.writeLine(\"view \\(slot.view.id)\")\n    slot.view = Resource.init(9)\n" +
+            "    Console.writeLine(\"view \\(slot.view.id)\")";
+        ScalarEmissionTest.EmitFixture("PropertyResultEnum", Source, "level 2 3\nempty\nhandle 4 1\nview 8\n8\nview 9\n9\n");
+    }
 
     // An enum Property has the verdict of its struct twin and of its function twin.
     [Theory]

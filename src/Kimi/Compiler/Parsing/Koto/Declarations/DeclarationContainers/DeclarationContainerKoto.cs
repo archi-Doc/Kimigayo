@@ -832,6 +832,11 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
                     {
                         accessor.Unexpected(SyntaxForm.ReceiverParameter);
                     }
+
+                    if (!propertyKoto.IsContractRequirement && !propertyKoto.HasInlineAccessors)
+                    {
+                        Parser.JudgeProtectedPlacement(accessor, this);
+                    }
                 }
 
                 Parser.JudgeProtectedPlacement(propertyKoto, this);
