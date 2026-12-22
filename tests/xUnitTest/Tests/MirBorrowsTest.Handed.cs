@@ -246,6 +246,156 @@ public sealed partial class MirBorrowsTest
     public void ARequirementAtAKnownSelfRelatesOnlyWhatItsConformanceRelates(string g, string expected)
         => Assert.Equal(expected, Records($"{KnownSelfGive}{g}    y@follow = 5\n    return r@follow\npublic func main() => ()\n"));
 
+    // SPEC 8.6.1, 8.8.2, 8.9.2, 15.6.4 (PLAN G2677): what the handed put of `Wr<.., D>` may keep by the paths, separated by `|`, that make it
+    // a Tg, whatever their order. X is Mix<A, B> owes `a outlives b`, X is Mark nothing. A condition proven by judgment (D is Copy) or built
+    // in leaves the others' evidence owed (owed: r may hold c's Loan; the first six rows were accepted before); a Refuted one, an Array's
+    // Copy, leaves no path; one that only a use proves (D is Owned where g states that w is static, a Callable by g's p outlives q) adds
+    // nothing beside a path that owes nothing. Such a path frees the call of what no record read before, also where evidence itself has it
+    // (In2); In6 publishes nothing of its Type's own Constraint (PLAN G2242), so it frees none of the path beside it. Several conformances
+    // of D that differ by Origins alone (Nq, Ng) are as several paths, in any order, each owing the identity of its reference with the asked
+    // one (8.2.3); G2 at the asked one frees the call. A supply that grows at each level (Gr<Bo<..>> by Dq) is read as far as the free path
+    // beside it (8.3.3).
+    [Theory]
+    [InlineData("D is Copy, X is Mix<A, B>", "i32", true)]
+    [InlineData("X is Mix<A, B>, D is Owned", "i32", true)]
+    [InlineData("D is PrimitiveInteger, X is Mix<A, B>", "i32", true)]
+    [InlineData("D is Equatable, D is Sealed, X is Mix<A, B>", "(i32, i32)", true)]
+    [InlineData("D is Copy, X is Mix<A, B>|D is Owned, X is Mix<A, B>", "i32", true)]
+    [InlineData("D is Copy, X is Mix<A, B>|D is Owned, X is Mix<A, B>", "Array<i32>", true)]
+    [InlineData("D is Owned, X is Mix<A, B>|X is Mix<A, B>", "ref/i32 during q", true)]
+    [InlineData("D is Copy, X is Mix<A, B>|X is Mark", "i32", false)]
+    [InlineData("D is Copy, X is Mix<A, B>|X is Mark", "Array<i32>", false)]
+    [InlineData("D is Owned, X is Mix<A, B>|X is Mark", "ref/i32 during q", false)]
+    [InlineData("X is Mix<A, B>|X is Dep<Wr<X, A, B, D>, A, B>", "i32", true)]
+    [InlineData("D is Np", "In1<S{u}, ref/i32 during p, ref/i32 during q>", true)]
+    [InlineData("D is Sealed, D is Np", "In1<S{u}, ref/i32 during p, ref/i32 during q>", true)]
+    [InlineData("D is Sealed, D is Np", "In2<S{u}, ref/i32 during p, ref/i32 during q>", false)]
+    [InlineData("D is Owned, X is Mix<A, B>|X is Mx2<A, B>", "ref/i32 during static", true)]
+    [InlineData("D is Owned, X is Mix<A, B>|X is Mx2<A, B>", "i32", true)]
+    [InlineData("D is Owned, X is Mix<A, B>|X is Mark", "ref/i32 during w", false)]
+    [InlineData("D is Callable<(uniq/B, A) -> ()>, X is Mix<A, B>|X is Mx2<A, B>", "(uniq/(ref/i32 during q), ref/i32 during q) -> ()", true)]
+    [InlineData("D is Nq<X, A, B>", "In3<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during p, ref/i32 during q>", true)]
+    [InlineData("D is Nq<X, A, B>", "In3<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during q, ref/i32 during q>", true)]
+    [InlineData("D is Nq<X, A, B>, X is Mark", "In3<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during q, ref/i32 during q>", true)]
+    [InlineData("D is Ng<A>", "In4<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during q>", true)]
+    [InlineData("D is Ng<A>", "In5<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during q>", true)]
+    [InlineData("D is Ng<A>", "In5<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during p>", false)]
+    [InlineData("D is Tg<A, B>, X is Mix<A, B>|D is Tg<A, B>", "In6<S{u}, ref/i32 during p, ref/i32 during q>", true)]
+    [InlineData("D is Owned, D is Dq<Gr<Bo<D>>>", "Bo<i32>", false)]
+    [InlineData("D is Owned, D is Dq<Gr<Bo<D>>>, X is Mix<A, B>", "Bo<i32>", true)]
+    public void AHandedRequirementOwesWhatNoPathOfItsConformanceIsFreeOf(string paths, string d, bool owed)
+    {
+        string[] whens = paths.Split('|');
+        int[][] orders = whens.Length == 1 ? [[0]] : whens.Length == 2 ? [[0, 1], [1, 0]] : [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        var rests = paths.Contains("Dep<", StringComparison.Ordinal);
+        foreach (var order in orders)
+        {
+            var source = "contract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\ncontract C0<A, B>: Tg<A, B>\ncontract C1<A, B>: Tg<A, B>\ncontract C2<A, B>: Tg<A, B>\n" +
+                "contract Mark\ncontract Mk<A>\ncontract Np\ncontract N1: Np\ncontract N2: Np\ncontract Dep<E, A, B>\n    E is Tg<A, B>\n" +
+                "contract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\ncontract Mx2<A, B>\n    associate W2\n    func mk2(self: ref/Self) -> Self.W2\n" +
+                "contract Nq<X, A, B>\n    X is Mix<A, B>\ncontract Q1<X, A, B>: Nq<X, A, B>\ncontract Q2<X, A, B>: Nq<X, A, B>\ncontract Ng<A>\ncontract G1<A>: Ng<A>\ncontract G2<A>: Ng<A>\n" +
+                "contract Dq<E>\n    E is Np\nstruct Bo<T>\n    Self is Mark\n    Self is Dq<Gr<Bo<Bo<T>>>>\n    public let n: i32\nstruct Gr<X>\n    Self is N1 when X is Dq<Gr<Bo<X>>>\n    Self is N2 when X is Mark\n    public let n: i32\n" +
+                "struct In3<T, A, B, C, E>\n    Self is Q1<T, A, B> when T is Mix<A, B>\n    Self is Q2<T, C, E> when T is Mix<C, E>\n    public let t: T\n" +
+                "struct In4<T, A, B, C>\n    Self is G1<A> when T is Mix<A, B>\n    Self is G2<C> when T is Mark\n    public let t: T\nstruct In5<T, A, B, C>\n    Self is G2<C> when T is Mark\n    Self is G1<A> when T is Mix<A, B>\n    public let t: T\n" +
+                "struct In1<T, A, B>\n    Self is N1 when T is Mix<A, B>\n    public let t: T\nstruct In2<T, A, B>\n    Self is N1 when T is Mix<A, B>\n    Self is N2 when T is Mark\n    public let t: T\n" +
+                "struct In6<T, A, B>\n    T is Mix<A, B>\n    Self is Tg<A, B>\n    public let t: T\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
+                "struct Wr<X, A, B, D>\n" + string.Concat(order.Select(i => $"    Self is C{i}<A, B> when {whens[i]}\n")) +
+                "    public let v: X\n    public let d: D\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
+                "struct S {a, b}\n    Self is Mark\n    Self is Mk<ref/i32 during a>\n    Self is Mix<ref/i32 during a, ref/i32 during b>\n    Self is Mx2<ref/i32 during a, ref/i32 during b>\n" +
+                (rests ? "    Self is Dep<Wr<S{v}, ref/i32 during a, ref/i32 during b, i32>, ref/i32 during a, ref/i32 during b>\n    origin v.a == a\n    origin v.b == b\n" : string.Empty) +
+                "    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func mk2(self: ref/Self) -> Option<ref/(ref/i32 during b) during a> => .None\n" +
+                "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
+                $"func g(s: ref/Wr<S{{t}}, ref/i32 during p, ref/i32 during q, {d}>, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n" +
+                "    origin t.a == p\n    origin t.b == q\n" + (d.Contains("S{u}", StringComparison.Ordinal) ? "    origin u.a == p\n    origin u.b == q\n" : string.Empty) + (d.EndsWith(" w", StringComparison.Ordinal) ? "    origin w outlives static\n" : string.Empty) +
+                "    origin p outlives q\n    var r: ref/i32 during q = m\n    give(s, r@uniq, c@follow@ref)\n";
+            Assert.Equal((order[0], owed ? "ComparisonLoanConflict_Kd c@follow = 5" : string.Empty), (order[0], Records(source + "    c@follow = 5\n    return r@follow\npublic func main() => ()\n")));
+            Assert.Equal((order[0], string.Empty), (order[0], Records(source + "    let n = r@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n")));
+        }
+    }
+
+    // The same (SPEC 8.6.1, 8.6.2) at the handed requirement's own Self: a conformance inherited from a generic base owes what the base's
+    // does, and of two that differ by Origins alone (Z) give reads the one its reference names, whichever clause it is, by which put may
+    // store x: by X is Mix of either clause, or of the Type itself.
+    [Theory]
+    [InlineData("open struct Bs<X, A, B, Y, Z>\n    Self is Tz<A, B, Y> when X is Mix<A, B>\n        public func put(self: ref/Self, o: uniq/B, x: A) => ()\n    public let v: X\nstruct Wr<X, A, B, Y, Z>: Bs<X, A, B, Y, Z>\n    public let n: i32\n", "ref/i32 during p")]
+    [InlineData("struct Wr<X, A, B, Y, Z>\n    Self is Ca<A, B, Y> when X is Mix<A, B>\n    Self is Cb<A, B, Z> when X is Mx3<A, B>\n    public let v: X\n    public func put(self: ref/Self, o: uniq/B, x: A)\n        X is Mix<A, B>\n        ()\n", "ref/i32 during p")]
+    [InlineData("struct Wr<X, A, B, Y, Z>\n    Self is Ca<A, B, Y> when X is Mix<A, B>\n    Self is Cb<A, B, Z> when X is Mx3<A, B>\n    public let v: X\n    public func put(self: ref/Self, o: uniq/B, x: A)\n        X is Mix<A, B>\n        ()\n", "ref/i32 during q")]
+    [InlineData("struct Wr<X, A, B, Y, Z>\n    X is Mix<A, B>\n    Self is Ca<A, B, Y>\n    Self is Cb<A, B, Z>\n    public let v: X\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n", "ref/i32 during p")]
+    public void AHandedRequirementReadsEachConformanceOfItsSelf(string wr, string z)
+    {
+        var source = "contract Tz<A, B, Z>\n    func put(self: ref/Self, o: uniq/B, x: A)\ncontract Ca<A, B, Z>: Tz<A, B, Z>\ncontract Cb<A, B, Z>: Tz<A, B, Z>\ncontract Mark\ncontract Mk<A>\n" +
+            "contract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\ncontract Mx3<A, B>: Mix<A, B>\n" + wr +
+            "struct S {a, b}\n    Self is Mark\n    Self is Mk<ref/i32 during a>\n    Self is Mx3<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n" +
+            "func give<V, P, Q, Z>(h: ref/V, o: uniq/Q, x: P, z: ref/Z)\n    V is Tz<P, Q, Z>\n    h.put(o@move, x@move)\n" +
+            $"func g(s: ref/Wr<S{{t}}, ref/i32 during p, ref/i32 during q, ref/i32 during p, ref/i32 during q>, m: ref/i32 during q, z: ref/({z}), c: uniq/i32 during p) -> i32\n    origin t.a == p\n    origin t.b == q\n    origin p outlives q\n" +
+            "    var r: ref/i32 during q = m\n    give(s, r@uniq, c@follow@ref, z)\n";
+        Assert.Equal("ComparisonLoanConflict_Kd c@follow = 5", Records(source + "    c@follow = 5\n    return r@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records(source + "    let n = r@follow\n    c@follow = 5\n    return n\npublic func main() => ()\n"));
+    }
+
+    // SPEC 8.4.3, 8.6.1, 15.6.4 (PLAN G2677): Kn<Z> entails Mark<ref/Self during static, Z>, whose reference needs `a outlives static`, so what
+    // via gives may keep b's Loan, also where Kz entails Mark with a reference that is another Type, or the same but for its Origins.
+    [Theory]
+    [InlineData("", "i32")] // s1-one
+    [InlineData("    Self is Kz<Z>\n", "i32")] // s1-ne
+    [InlineData("    Self is Kz<Z>\n", "ref/i32 during w")] // s1-two: accepted before
+    public void AnAncestorIsReadAtEachReferenceThatEntailsIt(string clause, string z)
+    {
+        var source = "contract Mark<E, Z>\n    func get(self: ref/Self, e: Option<E>) -> ref/i32 during static\ncontract Kn<Z>: Mark<ref/Self during static, Z>\n    func tag(self: ref/Self, k: ref/i32 during static) -> ref/i32 during static\ncontract Kz<Z>: Mark<ref/Self during static, Z>\n" +
+            "struct KK<Y, Z> {a}\n    Self is Kn<Y>\n" + clause + "    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func tag(self: ref/Self, k: ref/i32 during static) -> ref/i32 during static => k\n" +
+            "    public func get(self: ref/Self, e: Option<ref/Self during static>) -> ref/i32 during a => self.v\n" +
+            "func via<N, Z>(n: ref/N, z: Option<Z>, k: ref/i32 during static) -> ref/i32 during static\n    N is Kn<Z>\n    return n.tag(k)\n" +
+            $"func g(n: ref/i32 during v, m: ref/({z}), k: ref/i32 during static, y: uniq/i32 during v) -> i32\n    origin v outlives static\n    let b = KK<ref/i32 during v, {z}>.init(y@follow@ref)\n    let r = via(b@ref, Option<ref/i32 during v>.None, k)\n";
+        Assert.Equal("ComparisonLoanConflict_Kd y@follow = 91", Records(source + "    y@follow = 91\n    return r@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records(source + "    let l = r@follow\n    y@follow = 91\n    return l\npublic func main() => ()\n"));
+    }
+
+    // SPEC 8.9.2 (PLAN G2677): evidence that is asked behind a path, dropped with it (C0, by the Copy of an Array) and asked again further
+    // down (E by F2 and F) is judged like any other: Mark frees it, so give keeps nothing.
+    [Fact]
+    public void EvidenceAskedAgainBehindAnotherPathIsJudged()
+        => Assert.Equal(string.Empty, Records("contract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\ncontract C0<A, B>: Tg<A, B>\ncontract C1<A, B>: Tg<A, B>\ncontract C2<A, B>: Tg<A, B>\ncontract Mark\ncontract Mk<A>\ncontract Mix<A, B>\n" +
+            "    associate W\n    func mk(self: ref/Self) -> Self.W\ncontract Mx2<A, B>\n    associate W2\n    func mk2(self: ref/Self) -> Self.W2\ncontract Np\ncontract N1: Np\ncontract N2: Np\n" +
+            "contract Nb\ncontract B1: Nb\ncontract B2: Nb\ncontract Nc\ncontract Q0\nstruct E<T, A, B, K>\n    Self is N1 when T is Mix<A, B>, K is Copy\n    Self is N2 when T is Mark\n" +
+            "    public let t: T\nstruct E1<T, A, B, K>\n    Self is N1 when T is Mix<A, B>, K is Copy\n    public let t: T\nstruct E2<T, A, B, K>\n    Self is B1 when T is Mix<A, B>, K is Copy\n    Self is B2 when T is Mark\n    public let t: T\n" +
+            "struct G<T>\n    Self is Q0 when T is Copy\n    public let t: T\nstruct F<T>\n    Self is Nc when T is Np\n    public let t: T\nstruct F2<T>\n    Self is Nc when T is Nc\n" +
+            "    public let t: T\nstruct Wr<X, A, B, D0, D1, D2, D3>\n    Self is C0<A, B> when D0 is Np, D1 is Q0\n    Self is C1<A, B> when D2 is Nb, D3 is Nc\n    public let v: X\n    public let e0: D0\n    public let e1: D1\n    public let e2: D2\n" +
+            "    public let e3: D3\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\nstruct S {a, b}\n    Self is Mark\n    Self is Mk<ref/i32 during a>\n    Self is Mix<ref/i32 during a, ref/i32 during b>\n    Self is Mx2<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n" +
+            "    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n    public func mk2(self: ref/Self) -> Option<ref/(ref/i32 during b) during a> => .None\nfunc give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\nfunc g(s: ref/Wr<S{t}, ref/i32 during p, ref/i32 during q, E<S{u0}, ref/i32 during p, ref/i32 during q, i32>, G<Array<i32>>, E2<S{u1}, ref/i32 during p, ref/i32 during q, i32>, F2<F<E<S{u2}, ref/i32 during p, ref/i32 during q, i32>>>>, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n    origin t.a == p\n" +
+            "    origin t.b == q\n    origin u0.a == p\n    origin u0.b == q\n    origin u1.a == p\n    origin u1.b == q\n    origin u2.a == p\n    origin u2.b == q\n    origin p outlives q\n" +
+            "    var r: ref/i32 during q = m\n    give(s, r@uniq, c@follow@ref)\n    c@follow = 5\n    return r@follow\npublic func main() => ()\n"));
+
+    // SPEC 8.9.2, 8.3.3 (PLAN G2677): the key's evidence reads the conditions of each path once per Type (EvidencePathWork): V0 to Vn are
+    // each K where X is D1 and D2 of the next, V0 again after Vn, else where S is Mark, which owes nothing, or Mw, which owes `a outlives b`.
+    [Theory]
+    [InlineData("Mark", "")]
+    [InlineData("Mw", "ComparisonLoanConflict_Kd c@follow = 5")]
+    public void AKeysEvidenceIsLinearInItsPaths(string by, string expected)
+    {
+        foreach (var n in new[] { 6, 12, 24 })
+        {
+            string Each(Func<int, string> form) => string.Concat(Enumerable.Range(0, n + 1).Select(form));
+            var source = "contract Mark\ncontract Mw\n    associate W\n    func mw(self: ref/Self) -> Self.W\ncontract K\ncontract K1: K\ncontract K2: K\ncontract D1<E>\n    E is K\ncontract D2<E>\n    E is K\ncontract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\n" +
+                Each(i => $"struct V{i}<X>\n    Self is K1 when X is D1<V{(i + 1) % (n + 1)}<X>>, X is D2<V{(i + 1) % (n + 1)}<X>>\n    Self is K2 when X is {by}\n    public let x: X\n") +
+                "struct S {a, b}\n    Self is Mark\n    Self is Mw\n" + Each(i => $"    Self is D1<V{i}<S{{v{i}}}>>\n    Self is D2<V{i}<S{{w{i}}}>>\n") + Each(i => $"    origin v{i}.a == a\n    origin v{i}.b == b\n    origin w{i}.a == a\n    origin w{i}.b == b\n") +
+                "    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public func mw(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n" +
+                "struct Wr<X, A, B>\n    Self is Tg<A, B> when X is D1<V0<X>>\n        public func put(self: ref/Self, o: uniq/B, x: A) => ()\n    public let x: X\n" +
+                "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
+                "func g(s: ref/Wr<S{t}, ref/i32 during p, ref/i32 during q>, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n    origin t.a == p\n    origin t.b == q\n    origin p outlives q\n    var r: ref/i32 during q = m\n    give(s, r@uniq, c@follow@ref)\n" +
+                "    c@follow = 5\n    return r@follow\npublic func main() => ()\n";
+            var c = MirBuildTest.Compile(source);
+            var use = c.Binding.EvidencePathWork;
+            new Stratum(c.Types).Run(c.BuildMir());
+            var work = c.Binding.EvidencePathWork - use;
+            output.WriteLine($"{by}, n {n}: {use} paths read by the uses, {work} by the keys");
+            Assert.InRange(work, 1, 24 * n);
+            if (n == 6)
+            {
+                Assert.Equal(expected, Records(source));
+            }
+        }
+    }
+
     // SPEC 8.8.3, 8.9.2, 15.6.4 (PLAN G2242 (7)): the handing contract's `V is Tg` proves Tg's ancestor PB by the path that Tg's own clause
     // entails, so what another clause on PB needs (`W is K` at S{u}, whose conformance has u.a outlive u.b) is no premise of the record, and r
     // keeps nothing of y; needed by the clause on Tg itself, the call owes it, unproven here, and r may hold y's.
