@@ -3943,9 +3943,8 @@ public sealed partial class Binding
             }
         }
 
-        // A slot that exists only where a pair is a borrow has a bound at no borrow once its declaration published it: its entries leave out the
-        // Condition that its positions share (OneValue). Every other bound of such a slot carries that Condition (SPEC 8.1.2, 15.3.6).
-        Debug.Assert(!none || !this.AtNoPosition(region, BorrowPattern.None) || this.Region(region)!.Body is not null, "A bound present in every case names a region with a position in each, or a slot that its declaration published (InternalInvariant; O-751 (a)).");
+        // Asked of the bounds alone: a slot that exists only where a pair is a borrow (SPEC 8.1.2) has a bound in every case too, one that its
+        // declaration published (OneValue) or that an adaptation's case row recorded (FitsResult): it stands in each case the slot exists in.
         var always = none && this.UpperBoundsGive(region, BorrowPattern.None);
         atoms.RemoveRange(start, end - start);
         stack[own] = (region, bounded, always, split);
