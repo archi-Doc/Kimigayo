@@ -123,7 +123,7 @@ public sealed partial class Binding
         OriginInference inference, byte member, Koto? clause, BoundOrigin longer, BoundOrigin shorter, bool equality)
     {
         var kind = ComparisonFailureKind.ResultPremise;
-        if (ReferenceEquals(clause, inference.Binder))
+        if (inference.IsResultPremise(clause))
         {
             (clause, equality) = (null, false);
         }
@@ -1788,9 +1788,10 @@ public sealed partial class Binding
     // O-368 (a)'s reason (a premise names no call region) does not hold for it. The region of an opened
     // variable is fixed at its call (RecordOpening; R7-M256 as amended), a fixed Origin equal to its value in each case, so a variable
     // opens only where each limit it reads here is fixed in the body: a fixed Origin, or a region fixed at its call (FixedAtCall). A case
-    // limit's longer end is tested as collected: a callee Origin (a result premise's, AddResultBounds) is fixed by its Kind, while an
-    // argument's or an own end's finite Origin, or a free region, keeps the fold (tw-m-fin-v; PLAN G834's oe-fin-call-i). An every-case
-    // limit that names a variable is read in the fixpoint, so
+    // limit's longer end is tested as collected: a callee Origin (a result premise's, AddResultBounds; a declared relation's, TakeCallBounds)
+    // is fixed by its Kind, so the limit opens whatever that Origin's value and whoever states it (DECISIONS R7-M358; its obligation reads
+    // that value, one for every case: PLAN G834-b), while an argument's or an own end's finite Origin, or a free region, keeps the fold
+    // (tw-m-fin-v; PLAN G834's oe-fin-call-i). An every-case limit that names a variable is read in the fixpoint, so
     // E may be that variable's value, which this test does not see (tw-m-fin2-i: one more record, counted under Q13; closing it here
     // would fold tw-r5-r13z, valid). A variable that a position without evidence names (`waited`, J2's waiting set) is tested only where a
     // bound holds it in every case: R7-M256's gate (b) stays for it alone (WaitsWithoutE, which states why and when it goes); one with such a
@@ -1867,30 +1868,6 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 15.3.6, 8.15.2 (G2842): a variable opened through a declared relation's case limit (its upper side, TakeCallBounds) whose longer
-        // end is another variable of the solve stays opened only where that variable is opened too or solved fixed (SolvedFixed). A result
-        // premise's case limit (IsResultPremise) opens whatever its longer end's value (DECISIONS R7-M358). The loops above start
-        // optimistic, FixedLimit taking a callee Origin as fixed by its Kind; this keeps the greatest set closed under the rule, so a cycle of
-        // such limits opens together and a limit naming a variable that cannot open keeps the fold.
-        for (var pruned = inference.CaseLimited.Count > 0; pruned;)
-        {
-            pruned = false;
-            for (var c = inference.CaseLimited.Count - 1; c >= 0; c--)
-            {
-                foreach (var bound in inference.Bounds)
-                {
-                    if (bound is { Condition.IsNone: false, ShorterVariable: true, LongerVariable: true, Clause: not null } && !inference.IsResultPremise(bound) &&
-                        ReferenceEquals(OriginInference.UpperBounded(bound), inference.CaseLimited[c]) && inference.IsVariable(bound.Longer) && !inference.CaseLimited.Contains(bound.Longer) &&
-                        !SolvedFixed(bound.Longer))
-                    {
-                        inference.CaseLimited.RemoveAt(c);
-                        pruned = true;
-                        break;
-                    }
-                }
-            }
-        }
-
         if (inference.CaseLimited.Count > 0)
         {
             var names = waited ?? solution.RentNames();
@@ -1951,28 +1928,6 @@ public sealed partial class Binding
             }
 
             return true;
-        }
-
-        // Whether `variable`'s value is fixed in the body in every case: the meet of its every-case upper bounds, none of which names a
-        // variable, is (FixedLimit), as the opening asks of a variable it opens, and so is each case limit (a result premise's `o`, solved
-        // from its argument's `a`).
-        bool SolvedFixed(BoundOrigin variable)
-        {
-            BoundOrigin? every = null;
-            foreach (var bound in inference.Bounds)
-            {
-                if (bound is { Condition.IsNone: true, ShorterVariable: true } && ReferenceEquals(OriginInference.UpperBounded(bound), variable))
-                {
-                    if (bound.LongerVariable && inference.NamesVariable(bound.Longer))
-                    {
-                        return false;
-                    }
-
-                    every = every is null ? bound.Longer : this.Meet(every, bound.Longer);
-                }
-            }
-
-            return every is not null && this.FixedLimit(every) && FixedLimits(variable);
         }
 
         // Whether each case limit of `variable` is fixed in the body (FixedLimit).
@@ -2184,7 +2139,8 @@ public sealed partial class Binding
         // per-call Origin (PlacePositions). The one walk of 15.3.6's reach reads a reached call variable's row in a case from it, as it reads
         // a body region's from the region table (row.Row.At).
         // - Key: a variable end of such a bound, and each variable operand of one, by reference (NamePositions).
-        // - No entry: no position in any case (RegionRow's default: the covariant candidate, else the contravariant one).
+        // - No entry: no position in any case, or no such bound names it (an input premise's end alone, WellFormed; PLAN G2090): either way
+        //   read as RegionRow's default, the covariant candidate, else the contravariant one.
         // - Writer: Binding.PlacePositions alone, after the run's relations and before its opening (CollectPositions in SolveCallOrigins: a
         //   named call's, a Case construction's; SolveValueCallOrigins: a value call's), each write joining; cleared at the run's begin
         //   (BeginOriginInference). Readers: the reach walk's row of a call variable (RowOf).
@@ -2509,14 +2465,13 @@ public sealed partial class Binding
             return -1;
         }
 
-        // Whether `bound` is a premise that the binder's result publishes (Binding.AddResultBounds).
-        internal bool IsResultPremise((BoundOrigin Longer, BoundOrigin Shorter, bool LongerVariable, bool ShorterVariable, byte Member, Koto? Clause, bool Equality, BorrowPattern Condition, byte Sides) bound)
-            => ReferenceEquals(bound.Clause, this.Binder);
+        // Whether a bound whose Clause is `clause` is a premise that the binder's result publishes (Binding.AddResultBounds).
+        internal bool IsResultPremise(Koto? clause) => ReferenceEquals(clause, this.Binder);
 
         // The index of the first bound from `start` that is such a premise, or -1.
         internal int ResultPremiseFrom(int start)
         {
-            while (start < this.Bounds.Count && !this.IsResultPremise(this.Bounds[start]))
+            while (start < this.Bounds.Count && !this.IsResultPremise(this.Bounds[start].Clause))
             {
                 start++;
             }
