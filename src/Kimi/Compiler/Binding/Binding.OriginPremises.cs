@@ -620,10 +620,11 @@ public sealed partial class Binding
     // (StatedType), published once for what the declaration's premises and each use's proof read (ConstraintEnvironment.Stated): a clause keeps its
     // projections as written while the premises are bound, but the Type it names is the Type each resolves to, as in a signature, whose header
     // binds after them. Run where the scope's premises and the associated Types they read are complete: for the declarations before their formations
-    // (BindDeclarations), for a body's functions with their rank (BindBodyFunctionConstraints), for an override with the premises it inherits
-    // (PrepareVirtualOverridePremises). A request before it reads the Type as written, whose premise is true but weaker (SPEC 15.2.3), and
-    // so does one that a resolution here makes: no form is a premise of its own resolution or of another clause's, whatever their order (as rule
-    // W for a formation, AwaitsPublication), and a changed scope moves the Origin state, so no environment built before is read after.
+    // (BindDeclarations), for a body's functions with their rank (BindBodyFunctionConstraints) and, by the premises supplied so far, for a use
+    // before it (SupplyOwnPremises), for an override with the premises it inherits (PrepareVirtualOverridePremises). A request before it reads
+    // the Type as written, whose premise is true but weaker (SPEC 15.2.3), and so does one that a resolution here makes: no form is a premise
+    // of its own resolution or of another clause's, whatever their order (as rule W for a formation, AwaitsPublication), and a changed scope
+    // moves the Origin state, so no environment built before is read after.
     private void PublishStatedTypes()
     {
         for (var i = 0; i < this.nodes.Count; i++)

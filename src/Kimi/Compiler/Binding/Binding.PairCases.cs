@@ -25,20 +25,22 @@ public sealed partial class Binding
     // InBody, so each caller rents its own list and returns it in reverse renting order (ScratchBuffers' contract). The lists
     // are retained, so a warm query allocates nothing.
     private readonly List<List<PairBinder>> binderLists = new();
-    private readonly HashSet<(BoundType Part, BindingScope Scope)> limitTypes = []; // LimitSplits' (below semanticsBound).
+
+    // LimitSplits' working state (ResetSplits empties it), retained, so a warm pass allocates nothing: the uses it judges; the Types walked and the
+    // arguments recorded in a premise scope; ReadsSlotSplit's answers, and what its query in progress asked so far (none: no query is
+    // in progress).
+    private readonly List<SplitUse> splitUses = [];
+    private readonly HashSet<(BoundType Part, BindingScope Scope)> limitTypes = [];
     private readonly HashSet<(BoundType Argument, BindingScope Scope)> limitArguments = [];
     private readonly Dictionary<(BindingSymbol Declaration, BindingSymbol Slot), bool> slotSplitReads = [];
     private readonly HashSet<(BindingSymbol Declaration, BindingSymbol Slot)> slotSplitAsked = [];
+
     private int binderDepth;
 
     // PairSlotCases' moment before clausesBindable: set when BindConstraints has bound every Semantics premise (BindSemanticsPremises),
     // cleared by ResetPass, read by PairSlotCases alone, and removed with its Unsettled answer (PairSlotCases' contract).
     private bool semanticsBound;
 
-    // LimitSplits' working state (with the fields after semanticsBound), emptied at its end, so a warm pass allocates nothing: the Types
-    // walked and the arguments recorded in a premise scope; the last premise scope met with whether a selector in scope there has a case
-    // of its own for owner; ReadsSlotSplit's answers, and what its query in progress asked so far (none: no query is in progress).
-    private (BindingScope? Scope, bool Mixes) splitScope;
     private SlotSplitHeader? slotSplitHeader; // ReadsSlotSplit's walk, made once.
 
     /// <summary>The admitted cases of its binder a pair layer's outer-Origin slot exists in (<see cref="PairSlotCases"/>); Unsettled while
@@ -963,53 +965,63 @@ public sealed partial class Binding
             return;
         }
 
+        // One walk finds the nodes in whose premise scope a selector has such a case; the ranks then order those few alone.
+        (BindingScope? Scope, bool Mixes) last = default;
+        for (var i = 0; i < this.nodes.Count; i++)
+        {
+            var node = this.nodes[i];
+            if (HirTables.State(node) != BindingState.Resolved ||
+                (HirTables.TypeOf(node) is not { HasAbstractPart: true } && (node is not InvocationKoto invocation || this.CallOf(invocation) is null)))
+            {
+                continue;
+            }
+
+            var scope = this.ConstraintScope(node);
+            while (scope is { Constraints: null, Parameters: null, Parent: { } parent })
+            {
+                scope = parent; // A scope that states no premise and declares no parameter reads its parent's.
+            }
+
+            if (!ReferenceEquals(scope, last.Scope))
+            {
+                last = (scope, this.MixesOwner(scope));
+            }
+
+            if (last.Mixes)
+            {
+                this.splitUses.Add(new(node, scope));
+            }
+        }
+
         for (var rank = 0; rank < 3; rank++)
         {
-            for (var i = 0; i < this.nodes.Count; i++)
+            foreach (var use in this.splitUses)
             {
-                var node = this.nodes[i];
-                if (HirTables.State(node) == BindingState.Resolved && rank == (FormedTypeRows.Contains(node) ? 0 : node is DeclarationKoto ? 2 : 1))
+                if (rank == (FormedTypeRows.Contains(use.Node) ? 0 : use.Node is DeclarationKoto ? 2 : 1))
                 {
-                    this.LimitSplits(node);
+                    this.LimitSplits(use);
                 }
             }
         }
 
+        this.ResetSplits();
+    }
+
+    // Empties LimitSplits' working state: at its end, and at the start of a pass, as a pass that stopped at a fault did not reach that end.
+    private void ResetSplits()
+    {
+        this.splitUses.Clear();
         this.limitTypes.Clear();
         this.limitArguments.Clear();
         this.slotSplitReads.Clear();
-        this.splitScope = default;
+        this.slotSplitAsked.Clear();
     }
 
-    private void LimitSplits(Koto node)
+    private void LimitSplits(in SplitUse use)
     {
-        var type = HirTables.TypeOf(node);
-        var call = node is InvocationKoto invocation ? this.CallOf(invocation) : null;
-        if (type is not { HasAbstractPart: true } && call is null)
-        {
-            return;
-        }
-
-        var scope = this.ConstraintScope(node);
-        while (scope is { Constraints: null, Parameters: null, Parent: { } parent })
-        {
-            scope = parent; // A scope that states no premise and declares no parameter reads its parent's.
-        }
-
-        if (!ReferenceEquals(scope, this.splitScope.Scope))
-        {
-            this.splitScope = (scope, this.MixesOwner(scope));
-        }
-
-        if (!this.splitScope.Mixes)
-        {
-            return;
-        }
-
-        var site = this.OpenQuerySite(node);
-        SplitUse use = new(node, scope);
-        this.WalkSplits(type, use);
-        if (call is not null)
+        var site = this.OpenQuerySite(use.Node);
+        this.WalkSplits(HirTables.TypeOf(use.Node), use);
+        if (use.Node is InvocationKoto invocation && this.CallOf(invocation) is { } call)
         {
             this.WalkSplits(call, use);
         }

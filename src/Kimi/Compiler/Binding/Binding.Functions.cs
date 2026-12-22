@@ -117,13 +117,6 @@ public sealed partial class Binding
                 this.BindHeader(symbol);
             }
 
-            // The indexing pass only had the nominal shell. A constructor/destructor body sees the complete Self,
-            // including its Type parameters and Origins, just as an explicit receiver does.
-            if (this.SpecialReceiver(function) is { } receiver && symbol is not null && HirTables.Symbol(symbol.Scope.Owner) is { Schema: not null } owner)
-            {
-                receiver.Type = this.DeclarationSelf(owner);
-            }
-
             for (var i = 0; i < function.GenericArguments.Count; i++)
             {
                 this.BindType(function.GenericArguments[i], scope);
@@ -139,20 +132,10 @@ public sealed partial class Binding
                 this.BindNode(function.EffectBounds[i], scope);
             }
 
-            for (var i = 0; i < function.Parameters.Count; i++)
+            if (symbol is not null)
             {
-                this.ParameterSymbol(function, i).Type = this.BindType(function.Parameters[i].Type, scope);
-            }
-
-            // Temporary (PLAN G230-H's Q-B row): a `let` or `var` local that a header names is demanded there (OriginCandidate). So a
-            // parameter or result that the header failed is bound again here only for a local that the demand cannot form before its
-            // evaluating construct binds: a Pattern or `for` binding, which has no declaration to demand, or a local of a Closure body
-            // whose literal's environment is not ready (FormEnvironment: an omitted parameter Type, SPEC 7.7.1, or a pending entry
-            // source such as a `for` binding). It goes when the demand can form both: the Pattern or `for` head bound on demand, and the
-            // literal's expected input formed on demand.
-            if (function.ReturnType is { } resultSyntax && symbol is { Type: null })
-            {
-                symbol.Type = this.BindType(resultSyntax, scope);
+                _ = this.HeaderTyped(function, symbol);
+                _ = this.StateClauses(function); // The body assumes them, also where only the binding above gave the header its last Type.
             }
 
             this.CheckCaseBound(function);
@@ -173,6 +156,32 @@ public sealed partial class Binding
         return Complete(function, function.IsGenerated ? BoundType.Unit : symbol?.Type);
     }
 
+    // Whether a function's inputs and its result all have their Types; each that has none is bound again first.
+    // Temporary (PLAN G230-H's Q-B row): a `let` or `var` local that a header names is demanded there (OriginCandidate). So a parameter or
+    // result that the header failed is bound again only for a local that the demand cannot form before its evaluating construct binds: a
+    // Pattern or `for` binding, which has no declaration to demand, or a local of a Closure body whose literal's environment is not ready
+    // (FormEnvironment: an omitted parameter Type, SPEC 7.7.1, or a pending entry source such as a `for` binding). The function's statement
+    // (BindFunction) and each demand of its clauses (StateInOrder), which for a body's function are not stated while a Type is missing, ask
+    // it. It goes when the demand can form both: the Pattern or `for` head bound on demand, and the literal's expected input formed on demand.
+    private bool HeaderTyped(FunctionKoto function, BindingSymbol symbol)
+    {
+        var scope = this.scopes[function];
+        var typed = true;
+        for (var i = 0; i < function.Parameters.Count; i++)
+        {
+            var input = this.ParameterSymbol(function, i);
+            input.Type = this.BindType(function.Parameters[i].Type, scope);
+            typed &= input.Type is not null;
+        }
+
+        if (function.ReturnType is { } result)
+        {
+            symbol.Type ??= this.BindType(result, scope);
+        }
+
+        return typed && symbol.Type is not null;
+    }
+
     // A function's parts (SPEC 7.2.3, 15.6): each default as its own template (f, i), then the base initializer and the body as f's body.
     private void BindFunctionParts(FunctionKoto function, BindingSymbol? symbol, BindingScope scope)
     {
@@ -181,8 +190,9 @@ public sealed partial class Binding
             var parameter = function.Parameters[i];
             if (parameter.DefaultValue is { } value)
             {
-                this.formingBody = new(symbol, i);
+                var saved = this.EnterBody(new(symbol, i));
                 this.RequireType(value, scope, this.ParameterOf(new FnSig(function), i));
+                this.LeaveBody(saved);
             }
         }
 
@@ -227,6 +237,13 @@ public sealed partial class Binding
         // outside its parameters' walks are in a site frame at the function whatever frame the demander holds, so a Type past the limit
         // formed there is refused at the function.
         var frame = this.BeginSite(function);
+        // The indexing pass only had the nominal shell. A constructor's or destructor's header, whose inputs may name a slot through it
+        // (`during self.t`), and its body see the complete Self, including its Type parameters and Origins, just as an explicit receiver does.
+        if (this.SpecialReceiver(function) is { } special && HirTables.Symbol(symbol.Scope.Owner) is { Schema: not null } owner)
+        {
+            special.Type = this.DeclarationSelf(owner);
+        }
+
         var header = this.PrepareVirtualHeaderPremises(function, scope); // An override's inputs and result bind under its header layer.
         this.ResumeConsultation(frame);
         var originDeclaration = this.BeginOriginDeclaration(function, scope);

@@ -118,7 +118,11 @@ public sealed partial class Binding
             var result = produced is not null && expected is not null ? Translate(produced) : null;
             var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [count == 0 ? BoundType.Unit : this.types.Tuple(written.AsSpan(0, count)), result is null ? place : CompatibleResult(result, place)]);
             var owed = this.CompareContracts(new(signature, implementation.Binder, declaringType, pairs, origins, inputs) { Conforming = conformance }, formed, requirement.Binder, OriginPart.Judged, held);
-            return result is null && owed.Proof == ConstraintProof.Proven ? OwedContract.Rests : owed;
+
+            // A pass rests on what the implementation has not stated yet: its result's Type, or a clause of its list (SPEC 15.6.1; PLAN G2869),
+            // which is still being formed while an associated-inference request is open, and for good where its result names an associated Type
+            // whose inference failed.
+            return owed.Proof == ConstraintProof.Proven && (result is null || !this.StateClauses(implementation.Binder)) ? OwedContract.Rests : owed;
         }
         finally
         {

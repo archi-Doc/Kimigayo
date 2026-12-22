@@ -59,6 +59,7 @@ public sealed partial class Binding
         this.directionRecorded.Clear();
         this.ResetPrerequisites();
         this.ResetMatches();
+        this.ResetSplits();
         this.kindRecords.Clear();
         this.dependentChecks.Clear();
         this.argumentProbe = null;
