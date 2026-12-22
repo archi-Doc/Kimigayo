@@ -206,6 +206,46 @@ public class DeclaredOriginSlotTest
         Assert.Equal(cell, $"{slot.Variance} {!slot.Stored.IsNone} {slot.Occurrence.Unconditional} {slot.Occurrence.Binders.Next(0)}");
     }
 
+    // SPEC 15.6.3, 15.6.4 (PLAN G3008): what stands at each position of a Type, by what its declarations put at their slots: shared layers alone,
+    // one that is written through in some case ("uniq"), or what no declaration shows ("open": an abstract part, a projection's, a slot behind a
+    // raw layer that the value owns, one that nothing stored shows, and such a slot of a nested declaration); `!` where a call that is given the
+    // whole may write there, past a shared layer only where it is open.
+    [Theory]
+    [InlineData("v: ref/(ref/i32 during a) during b", "shared shared")]
+    [InlineData("v: uniq/(ref/i32 during a) during b", "uniq uniq!")]
+    [InlineData("v: ref/(uniq/(ref/i32 during a) during b) during c", "shared uniq uniq")]
+    [InlineData("v: ref/obj/One during b", "shared shared")]
+    [InlineData("v: Slice<ref/i32 during a> during b", "shared shared")]
+    [InlineData("v: UniqSlice<ref/i32 during a> during b", "uniq uniq!")]
+    [InlineData("v: ref/UniqSlice<ref/i32 during a> during c", "shared uniq uniq")]
+    [InlineData("v: One during a", "shared")]
+    [InlineData("v: Both during a", "uniq!")]
+    [InlineData("v: Node during a", "uniq!")]
+    [InlineData("v: Reads during a", "shared!")]
+    [InlineData("v: Cel<ref/i32 during a>", "open!")]
+    [InlineData("v: ref/Cel<ref/i32 during a> during b", "shared open!")]
+    [InlineData("v: ref/Outer<ref/i32 during a> during b", "shared open!")]
+    [InlineData("v: ref/Marker<ref/i32 during a> during b", "shared open!")]
+    [InlineData("v: ref/Bare<ref/i32 during a> during b", "shared shared")]
+    [InlineData("v: ref/Shelf<Key during a> during b", "shared open!")]
+    [InlineData("v: ref/(Lent<Key during a> during b) during c", "shared open! open!")]
+    [InlineData("v: ref/(Pr<ref/(ref/i32 during a) during d> during b) during c", "shared uniq shared shared")]
+    [InlineData("v: s/U", "uniq open!")]
+    [InlineData("v: ref/r/V during b", "shared shared open!")]
+    public void ADeclarationSaysWhatStandsAtASlot(string parameter, string places)
+    {
+        const string declarations = Marker +
+            "struct One {w}\n    let s: ref/i32 during w\nstruct Both {w}\n    let s: ref/i32 during w\n    let u: Option<uniq/(ref/i32 during w) during w>\n" +
+            "struct Node {w}\n    let s: ref/i32 during w\n    let next: Option<uniq/(Node during w) during w>\nstruct Reads {w}\n    let r: ref/i32 during w\n    let call: (ref/i32 during w) -> i32\n" +
+            "struct Cel<T>\n    let p: raw/T during self\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
+            "contract Keeper\n    associate Kept\n    associate Cell(q)\nstruct Key {k}\n    Self is Keeper\n    associate Kept is ref/i32 during k\n    associate Cell(q) is ref/i32 during q\n    let r: ref/i32 during k\n" +
+            "struct Shelf<T>\n    T is Keeper\n    let key: T\n    let item: T.Kept\nstruct Lent<T> {w}\n    T is Keeper\n    let s: ref/i32 during w\n    let item: T.Cell(w)\n" +
+            "struct Pr<s/T> {w}\n    s is ref or uniq\n    let p: Option<s/T during w>\n";
+        var c = CompilationTestHelper.BindSuccess($"{declarations}func f<s/U, r/V>({parameter}) -> i32\n    s is ref or uniq\n    r is ref\n    return 1\n{Main}");
+        var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
+        Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => (x.Open ? "open" : x.Shared ? "shared" : "uniq") + (x.Written ? "!" : string.Empty))));
+    }
+
     // A record's 1-based line:column, as the corpus cells write it.
     private static string At(string source, SourceSpan? span)
     {

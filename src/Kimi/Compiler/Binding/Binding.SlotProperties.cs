@@ -183,7 +183,7 @@ public sealed partial class Binding
                         var origin = item.Schema.Origins[i];
                         if (origin.Variance != OriginVariance.Unused && item.Owner is DeclarationContainerKoto && origin.Phantom)
                         {
-                            origin.Variance = OriginVariance.Invariant;
+                            (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | PositionLayers.Open);
                         }
                     }
 
@@ -193,7 +193,7 @@ public sealed partial class Binding
                         var slot = item.Schema.GenericSlots[i];
                         if (slot.Phantom)
                         {
-                            slot.OriginVariance = OriginVariance.Invariant;
+                            (slot.OriginVariance, slot.Layers) = (OriginVariance.Invariant, slot.Layers | PositionLayers.Open);
                         }
                     }
 
@@ -216,7 +216,7 @@ public sealed partial class Binding
                         var origin = item.Schema.Origins[i];
                         if (origin.Variance == OriginVariance.Unused)
                         {
-                            origin.Variance = OriginVariance.Invariant;
+                            (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | PositionLayers.Open);
                             _ = origin.AbsorbOccurrence(new SlotCases(true, default));
                             closed = true;
                         }
@@ -324,6 +324,10 @@ public sealed partial class Binding
             {
                 // SPEC 15.3.5, Input premises: the premises its Function Types' inputs supply join the same fields (the premise scan).
                 changed |= this.AccumulateSlots(type, work.Schema, polarity, position) | this.AccumulatePremises(type, work, polarity, position);
+                if (position == StoragePosition.Stored)
+                {
+                    changed |= this.AccumulateLayers(type, work.Schema);
+                }
             }
         }
     }

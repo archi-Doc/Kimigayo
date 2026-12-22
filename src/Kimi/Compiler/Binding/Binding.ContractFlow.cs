@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -17,6 +18,13 @@ internal enum FlowState : byte
     Limited,
 }
 
+/// <summary>Two exclusive positions that a call makes one storage for what comes later (SPEC 15.6.4): they have the same Loans from then on.</summary>
+/// <param name="LeftInput">The one's input.</param>
+/// <param name="LeftPosition">The one's position there.</param>
+/// <param name="RightInput">The other's input, or <see cref="ContractFlow.Result"/>.</param>
+/// <param name="RightPosition">The other's position there.</param>
+internal readonly record struct FlowTie(short LeftInput, short LeftPosition, short RightInput, short RightPosition);
+
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.
 // Input: a contract instantiated by a numbered Subst (TyCtxt.Premises): its inputs and its result in one view, with the callee whose
 // declarations state it (null: a Function value, whose signature is all of it) and the Type instance that holds the callee.
@@ -31,10 +39,12 @@ public sealed partial class Binding
     internal ContractFlow FormContract(FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result, Subst? types, BoundType? held, RetentionView view)
     {
         var (index, origins, nodes, starts) = (new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), new List<short>(), new int[inputs.Length + 2]);
+        var (exits, symbol) = (new List<bool>(), callee is null ? null : HirTables.Symbol(callee));
         for (var i = 0; i <= inputs.Length; i++)
         {
             foreach (ref readonly var place in this.Positions(i < inputs.Length ? inputs[i] : result))
             {
+                exits.Add(i == inputs.Length || (place.Written && !NoStore(symbol, i)));
                 if (this.PlaceOrigin(place) is not { Kind: not OriginKind.Static } origin)
                 {
                     nodes.Add(-1);
@@ -58,9 +68,16 @@ public sealed partial class Binding
             return ContractFlow.PastNodes;
         }
 
+        var flow = new ContractFlow([.. origins], [.. nodes], [.. exits], starts);
+        for (var i = 0; i <= inputs.Length; i++)
+        {
+            var type = i < inputs.Length ? inputs[i] : result;
+            this.AddWays(flow, i < inputs.Length ? i : ContractFlow.Result, this.PositionsOf(type), type, 0, new());
+        }
+
         if (origins.Count < 2)
         {
-            return new([.. origins], [.. nodes], starts); // One node relates to itself alone: no premise is asked.
+            return flow; // One node relates to itself alone: no premise is asked.
         }
 
         var use = callee is null ? view.Premises!.Owner : OriginBinder(callee);
@@ -112,7 +129,7 @@ public sealed partial class Binding
             }
 
             var deep = this.AnyCarries(this.retentionPast) || this.retentionLimit;
-            var flow = new ContractFlow([.. origins], [.. nodes], starts) { State = this.retentionUnsupported ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole };
+            flow.State = this.retentionUnsupported ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
             Relate(environment.Closure, at, flow);
             return flow;
         }
@@ -169,6 +186,49 @@ public sealed partial class Binding
                 }
             }
         }
+    }
+
+    // The ways around each exclusive position of an input or of the result (ContractFlow.Tie): the layers around it that are written through; and
+    // where it is exclusive already in a declared, abstract or Closure part, each position of that part, which does not show which one leads there.
+    // `part` stands in the whole at `first`, `around` holds the layers around it.
+    private void AddWays(ContractFlow flow, int input, TypePositions whole, BoundType part, int first, List<int> around)
+    {
+        var row = this.PositionsOf(part);
+        var outer = around.Count;
+        if (part.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Closure || (part.IsAbstract && !part.IsPairLayer))
+        {
+            around.AddRange(Enumerable.Range(first, row.Count));
+            for (var i = 0; i < row.Count; i++)
+            {
+                if (whole.Positions[first + i].Exclusive)
+                {
+                    flow.AddExclusive(input, first + i, CollectionsMarshal.AsSpan(around)[..(row.Positions[i].Exclusive ? around.Count : outer)]);
+                }
+            }
+        }
+        else if (row.Count > 0)
+        {
+            if (HasOwnPosition(part))
+            {
+                if (whole.Positions[first].Exclusive)
+                {
+                    flow.AddExclusive(input, first, CollectionsMarshal.AsSpan(around));
+                }
+
+                if (this.LayersOf(part) != PositionLayers.None)
+                {
+                    around.Add(first);
+                }
+            }
+
+            var pair = TryPairLayer(part, out _, out var target);
+            for (var i = 0; i < (pair ? 1 : part.Components.Count); i++)
+            {
+                this.AddWays(flow, input, whole, pair ? target! : part.Components[i], first + row.Run(i).First, around);
+            }
+        }
+
+        around.RemoveRange(outer, around.Count - outer);
     }
 
     // The Origin at a position: the one that stands there, or the owned atom of the abstract part; null where the Type names none.
@@ -259,25 +319,29 @@ internal sealed class ContractFlow
     internal const int Result = -1;
 
     /// <summary>The graph of a contract whose signature did not form, or is past a storage limit: it has no node.</summary>
-    internal static readonly ContractFlow PastStorage = new([], [], []) { State = FlowState.Deep };
+    internal static readonly ContractFlow PastStorage = new([], [], [], []) { State = FlowState.Deep };
 
     /// <summary>The graph of a contract with more than <see cref="TyCtxt.FlowBound"/> nodes: it has none of them.</summary>
-    internal static readonly ContractFlow PastNodes = new([], [], []) { State = FlowState.Limited };
+    internal static readonly ContractFlow PastNodes = new([], [], [], []) { State = FlowState.Limited };
 
     private readonly BoundOrigin[] origins;
     private readonly short[] nodes;
+    private readonly bool[] exits;
     private readonly int[] starts;
     private readonly int words;
     private readonly ulong[] outlives;
     private readonly ulong[] leads;
+    private readonly List<(short Input, short Position)> exclusive = new();
+    private readonly List<ulong> ways = new(); // Per exclusive position, the nodes around it.
 
     /// <summary>Initializes a new instance of the <see cref="ContractFlow"/> class, whose nodes relate to none but themselves.</summary>
     /// <param name="origins">Each node's Origin.</param>
     /// <param name="nodes">The node at each position of the inputs, then of the result; -1 for none.</param>
+    /// <param name="exits">Whether the call may leave a Loan there, for each of them.</param>
     /// <param name="starts">Where each input's positions begin, the result's last, and their number.</param>
-    internal ContractFlow(BoundOrigin[] origins, short[] nodes, int[] starts)
+    internal ContractFlow(BoundOrigin[] origins, short[] nodes, bool[] exits, int[] starts)
     {
-        (this.origins, this.nodes, this.starts, this.words) = (origins, nodes, starts, (origins.Length + 63) >> 6);
+        (this.origins, this.nodes, this.exits, this.starts, this.words) = (origins, nodes, exits, starts, (origins.Length + 63) >> 6);
         (this.outlives, this.leads) = (new ulong[this.words * origins.Length], new ulong[this.words * origins.Length]);
         for (var node = 0; node < origins.Length; node++)
         {
@@ -291,8 +355,11 @@ internal sealed class ContractFlow
     /// <summary>Gets the number of inputs.</summary>
     internal int Inputs => Math.Max(this.starts.Length - 2, 0);
 
-    /// <summary>Gets what the graph is worth.</summary>
-    internal FlowState State { get; init; }
+    /// <summary>Gets the rows of <see cref="Leads"/>, for <see cref="Tie"/>.</summary>
+    internal ReadOnlySpan<ulong> Rows => this.leads;
+
+    /// <summary>Gets or sets what the graph is worth.</summary>
+    internal FlowState State { get; set; }
 
     /// <summary>Gets the node at each position of an input's Type or the result's, in <see cref="Binding.Positions"/>' order.</summary>
     /// <param name="input">The input, a Closure's or a bounded value's call receiver the first; <see cref="Result"/> for the result.</param>
@@ -305,9 +372,16 @@ internal sealed class ContractFlow
             return [];
         }
 
-        var run = input < 0 ? this.Inputs : input;
+        var run = this.Run(input);
         return this.nodes.AsSpan(this.starts[run]..this.starts[run + 1]);
     }
+
+    /// <summary>Gets whether a call may leave a Loan at a position (SPEC 15.6.4): each one of the result, and of an input an exclusive one that the
+    /// contract stores through, below a shared layer only an open one (<see cref="OriginPlace.Written"/>).</summary>
+    /// <param name="input">The input, or <see cref="Result"/>.</param>
+    /// <param name="position">The position in its Type.</param>
+    /// <returns>Whether it may.</returns>
+    internal bool Exit(int input, int position) => this.exits[this.starts[this.Run(input)] + position];
 
     /// <summary>Gets whether the declarations prove that one node outlives another; each does itself.</summary>
     /// <param name="from">The node that outlives.</param>
@@ -333,5 +407,94 @@ internal sealed class ContractFlow
         this.outlives[(from * this.words) + (to >> 6)] |= 1UL << to;
     }
 
-    private bool Has(ulong[] rows, int from, int to) => (rows[(from * this.words) + (to >> 6)] & (1UL << to)) != 0;
+    /// <summary>Adds an exclusive position; the inputs' first, in order, then the result's.</summary>
+    /// <param name="input">The input, or <see cref="Result"/>.</param>
+    /// <param name="position">The position in its Type.</param>
+    /// <param name="around">The positions of that Type that lead to it: the ways around it.</param>
+    internal void AddExclusive(int input, int position, ReadOnlySpan<int> around)
+    {
+        var start = this.ways.Count;
+        var places = this.Nodes(input);
+        this.exclusive.Add(((short)input, (short)position));
+        CollectionsMarshal.SetCount(this.ways, start + this.words);
+        var row = CollectionsMarshal.AsSpan(this.ways)[start..];
+        row.Clear();
+        foreach (var way in around)
+        {
+            if (places[way] is >= 0 and var node)
+            {
+                row[node >> 6] |= 1UL << node;
+            }
+        }
+    }
+
+    /// <summary>Finds what a call ties (SPEC 15.6.4): an exclusive position of an input with one of an input or of the result, where a Loan at
+    /// either may stand at the other, and a way around one of them leads to where the call may leave a Loan in the input of the other, or in the
+    /// result. Both are needed: without the first, the pointer that is left there has another Type than the storage; without the second, none is
+    /// left, and the call only moved what the two hold.</summary>
+    /// <param name="rows">Where a Loan may go by the whole graph, closed, in the form of <see cref="Rows"/>.</param>
+    /// <param name="ties">What receives the pairs, each once.</param>
+    internal void Tie(ReadOnlySpan<ulong> rows, List<FlowTie> ties)
+    {
+        if (this.exclusive.Count < 2)
+        {
+            return;
+        }
+
+        var (left, reach) = (new ulong[(this.Inputs + 1) * this.words], new ulong[this.ways.Count]);
+        for (var run = 0; run <= this.Inputs; run++)
+        {
+            for (var at = this.starts[run]; at < this.starts[run + 1]; at++)
+            {
+                if (this.exits[at] && this.nodes[at] is >= 0 and var node)
+                {
+                    left[(run * this.words) + (node >> 6)] |= 1UL << node;
+                }
+            }
+        }
+
+        for (var way = 0; way < reach.Length * 64; way++)
+        {
+            if ((this.ways[way >> 6] & (1UL << way)) != 0)
+            {
+                var (place, node) = (way / (this.words * 64), way % (this.words * 64));
+                for (var word = 0; word < this.words; word++)
+                {
+                    reach[(place * this.words) + word] |= rows[(node * this.words) + word];
+                }
+            }
+        }
+
+        for (var i = 0; i < this.exclusive.Count && this.exclusive[i].Input != Result; i++)
+        {
+            for (var j = i + 1; j < this.exclusive.Count; j++)
+            {
+                var ((input, position), (other, at)) = (this.exclusive[i], this.exclusive[j]);
+                var (from, to) = (this.Nodes(input)[position], this.Nodes(other)[at]);
+                if (from >= 0 && to >= 0 && this.Has(rows, from, to) && this.Has(rows, to, from) && (Leaves(i, other) || Leaves(j, input)))
+                {
+                    ties.Add(new(input, position, other, at));
+                }
+            }
+        }
+
+        bool Leaves(int place, int input)
+        {
+            var around = reach.AsSpan(place * this.words, this.words);
+            var exit = left.AsSpan(this.Run(input) * this.words, this.words);
+            for (var word = 0; word < around.Length; word++)
+            {
+                if ((around[word] & exit[word]) != 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    private int Run(int input) => input < 0 ? this.Inputs : input;
+
+    private bool Has(ReadOnlySpan<ulong> rows, int from, int to) => (rows[(from * this.words) + (to >> 6)] & (1UL << to)) != 0;
 }

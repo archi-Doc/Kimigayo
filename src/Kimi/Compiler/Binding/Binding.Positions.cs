@@ -3,7 +3,8 @@
 // Owns the positions of a Type (SPEC 15.6.4, 15.3.5; PLAN G3008): where an Origin that may carry a Loan stands in it, and which positions
 // of a Type the positions of one of its parts stand for. TyCtxt.Positions.cs is their one door.
 // Input: interned Types after Bind, a Closure Type's captures as the Type itself states them; variances (PartVariance,
-// OriginArgumentVariance); a declared Type's stored parts and its own parts as its declaration writes them (AdtDef over SelfType).
+// OriginArgumentVariance); a declared Type's stored parts and its own parts as its declaration writes them (AdtDef over SelfType), and what
+// its declaration puts at each slot (GenericSlot.Layers, OriginParameter.Layers).
 // Output: Positions, in Type order: a borrow layer's, Slice's or pair layer's own Origin, then its target's; a declared Type's Origin arguments,
 // then its Type arguments', every written one, whatever the declaration does with it; an abstract part's one hidden position, then its Origin
 // arguments; every other Type's components'. None behind a raw layer or in a callable's signature. PositionMap: per position of a part, the
@@ -25,9 +26,20 @@ namespace Kimi.Compiler;
 /// <param name="Hidden">The abstract part, whose Origins the Type does not show; null for an Origin's position.</param>
 /// <param name="Variance">The position's variance in the whole Type (SPEC 15.3.5), never Unused.</param>
 /// <param name="Exclusive">Whether a value there may be written through the whole: an invariant position, or a hidden one.</param>
+/// <param name="Layers">What else than shared layers stands there.</param>
 /// <param name="Pair">The pair binder whose layer's own Origin stands there, only in its borrow cases (SPEC 8.1.2; <see cref="Mir.MirCases.Has"/>); null
 /// for a position in every case.</param>
-internal readonly record struct OriginPlace(BoundOrigin? Origin, BoundType? Hidden, OriginVariance Variance, bool Exclusive, BindingSymbol? Pair = null);
+internal readonly record struct OriginPlace(BoundOrigin? Origin, BoundType? Hidden, OriginVariance Variance, bool Exclusive, PositionLayers Layers, BindingSymbol? Pair = null)
+{
+    /// <summary>Gets a value indicating whether the declarations do not show how what stands there is stored.</summary>
+    internal bool Open => (this.Layers & PositionLayers.Open) != 0;
+
+    /// <summary>Gets a value indicating whether only shared layers stand there, and it is not open.</summary>
+    internal bool Shared => (this.Layers & (PositionLayers.Exclusive | PositionLayers.Open)) == 0;
+
+    /// <summary>Gets a value indicating whether a call that is given the whole may write there: an exclusive position, below a shared layer only an open one.</summary>
+    internal bool Written => this.Exclusive && (this.Layers & (PositionLayers.BelowShared | PositionLayers.Open)) != PositionLayers.BelowShared;
+}
 
 /// <summary>Per position of a part, the positions of the whole Type it stands for, or <see cref="Static"/>; valid until the next pass.</summary>
 /// <param name="starts">Where each position's run begins in <paramref name="items"/>, the last one's end after it; null for a part whose
@@ -135,6 +147,9 @@ public sealed partial class Binding
         _ => false,
     };
 
+    // The slots of a struct's or an enum's declaration, which a Type of it gives its arguments to; null for every other Type.
+    private static DeclarationSchema? DeclaredSlots(BoundType type) => type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed ? type.Symbol?.Schema : null;
+
     // The slot of a declaration's own Type (SelfType) that a Type it writes names: an own parameter, or the target of an own pair; -1 for none.
     private static int ArgumentOf(BoundType self, BoundType? written)
     {
@@ -210,26 +225,29 @@ public sealed partial class Binding
 
         if (type.IsAbstract && !type.IsPairLayer)
         {
-            row.Add(new(null, type, OriginVariance.Covariant, true));
+            row.Add(new(null, type, OriginVariance.Covariant, true, PositionLayers.Open));
             for (var i = 0; i < type.OriginArguments.Count; i++)
             {
-                row.Add(new(type.OriginArguments[i], null, OriginVariance.Invariant, true));
+                row.Add(new(type.OriginArguments[i], null, OriginVariance.Invariant, true, PositionLayers.Open));
             }
 
             return;
         }
 
+        var layers = this.LayersOf(type);
         if (HasOwnPosition(type))
         {
-            row.Add(new(this.OuterOrigin(type), null, OriginVariance.Covariant, false, TyCtxt.PairBinder(type)));
+            row.Add(new(this.OuterOrigin(type), null, OriginVariance.Covariant, false, layers, TyCtxt.PairBinder(type)));
+            layers |= layers == PositionLayers.None ? PositionLayers.BelowShared : PositionLayers.None;
         }
 
         if (TryPairLayer(type, out _, out var target))
         {
-            this.AddComponent(row, target, IsInvariantLayer(type, this, null, default) ? OriginVariance.Invariant : OriginVariance.Covariant);
+            this.AddComponent(row, target, IsInvariantLayer(type, this, null, default) ? OriginVariance.Invariant : OriginVariance.Covariant, layers);
             return;
         }
 
+        var schema = DeclaredSlots(type);
         if (!IsWalked(type.Kind))
         {
             throw new InvalidOperationException($"`{type}` ({type.Kind}) has no row of positions (InternalInvariant).");
@@ -239,22 +257,22 @@ public sealed partial class Binding
         for (var i = 0; type.Kind != BoundTypeKind.Closure && i < type.OriginArguments.Count; i++)
         {
             var at = ComposeVariance(OriginVariance.Covariant, this.OriginArgumentVariance(type, i, this));
-            row.Add(new(type.OriginArguments[i], null, at, at == OriginVariance.Invariant));
+            row.Add(new(type.OriginArguments[i], null, at, at == OriginVariance.Invariant, schema?.Origins[i].Layers ?? PositionLayers.None));
         }
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            this.AddComponent(row, type.Components[i], this.PartVariance(type, i, this, null, default));
+            this.AddComponent(row, type.Components[i], this.PartVariance(type, i, this, null, default), layers | (schema?.GenericSlots[i].Layers ?? PositionLayers.None));
         }
     }
 
-    private void AddComponent(TypePositions row, BoundType component, OriginVariance variance)
+    private void AddComponent(TypePositions row, BoundType component, OriginVariance variance, PositionLayers layers)
     {
         row.BeginRun();
         foreach (var position in this.PositionsOf(component).Positions)
         {
             var at = ComposeVariance(variance, position.Variance);
-            row.Add(position with { Variance = at, Exclusive = position.Exclusive || at == OriginVariance.Invariant });
+            row.Add(position with { Variance = at, Exclusive = position.Exclusive || at == OriginVariance.Invariant, Layers = position.Layers | layers });
         }
     }
 
