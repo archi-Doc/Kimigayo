@@ -5036,9 +5036,10 @@ public sealed partial class Binding
                 link = this.VisitWaiting(this.outlivesMembers[m], bound.Entry, false, body, link);
             }
 
-            for (var i = 0; run.Lowers && i < record.Targets.Count && this.HasCandidateBy(this.outlivesMembers[m], true, BorrowPattern.All); i++)
+            for (var i = 0; run.Lowers && i < record.Targets.Count; i++)
             {
-                link = this.VisitWaiting(this.outlivesMembers[m], record.Targets[i], true, body, link);
+                // The bounds that CaseTaking reads: an own one only beside a candidate by the ordinary ones.
+                link = record.Targets[i].Own && !this.HasCandidateBy(this.outlivesMembers[m], true, BorrowPattern.All) ? link : this.VisitWaiting(this.outlivesMembers[m], record.Targets[i], true, body, link);
             }
         }
 
