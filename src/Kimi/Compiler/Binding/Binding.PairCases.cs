@@ -26,7 +26,7 @@ public sealed partial class Binding
     // are retained, so a warm query allocates nothing.
     private readonly List<List<PairBinder>> binderLists = new();
 
-    // LimitSplits' working state, emptied at its end, so a warm pass allocates nothing: the uses it judges; the Types walked and the
+    // LimitSplits' working state (ResetSplits empties it), retained, so a warm pass allocates nothing: the uses it judges; the Types walked and the
     // arguments recorded in a premise scope; ReadsSlotSplit's answers, and what its query in progress asked so far (none: no query is
     // in progress).
     private readonly List<SplitUse> splitUses = [];
@@ -1004,10 +1004,17 @@ public sealed partial class Binding
             }
         }
 
+        this.ResetSplits();
+    }
+
+    // Empties LimitSplits' working state: at its end, and at the start of a pass, as a pass that stopped at a fault did not reach that end.
+    private void ResetSplits()
+    {
         this.splitUses.Clear();
         this.limitTypes.Clear();
         this.limitArguments.Clear();
         this.slotSplitReads.Clear();
+        this.slotSplitAsked.Clear();
     }
 
     private void LimitSplits(in SplitUse use)
