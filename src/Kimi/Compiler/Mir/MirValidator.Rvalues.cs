@@ -6,7 +6,7 @@ namespace Kimi.Compiler.Mir;
 
 // Rvalues and operands (plan 5.4).
 // - Responsibility: an rvalue's kind row, operand range, marked Use (a PairAcquire's only, A3 E13 (4)), Opaque site and arity by its
-//   kind and Type (Rvalue, Arity), an aggregate's by its shape, the one rule of its operand count and each operand's Type (Shape), a
+//   kind and Type (Rvalue, Arity), an aggregate's by its shape, the one rule of its operand count and each operand's Type (MirFlows.Shape), a
 //   Discriminant's enum Place and a Len's sequence Place (IsSequence); and each operand MirUses reports (Operand): its kind row, a
 //   constant in range and an Integer constant its Type's canonical payload or of the widthless family MirTypes.HoldsIntegerConstant
 //   publishes, ranged by its member (Holds, G620, G644), a Length constant an isize term the body leaves open (Holds, SPEC 4.4.1), a

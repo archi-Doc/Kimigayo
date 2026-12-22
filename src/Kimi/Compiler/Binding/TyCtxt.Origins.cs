@@ -101,9 +101,8 @@ internal sealed partial class TyCtxt
     // SPEC 15.6.1: a body's rows and atom table, a constructor's followed by its layer's.
     internal Binding.OriginRowSet OriginRows(ExecutableBody body) => binding.OriginRows(body);
 
-    // SPEC 15.6.5: an atom's index in a body's table, resolved at its use (a MIR site) and classed there; an atom no row names is appended;
-    // a `let` region with a value per case is its value at `borrows`.
-    internal int OriginAtom(ExecutableBody body, BoundOrigin origin, SourceRef site, BorrowPattern borrows = default) => binding.OriginAtomIn(body, origin, site, borrows);
+    // SPEC 15.6.5: an atom's index in a body's table, resolved at its use (a MIR site) and classed there; an atom no row names is appended.
+    internal int OriginAtom(ExecutableBody body, BoundOrigin origin, SourceRef site) => binding.OriginAtomIn(body, origin, site);
 
     // SPEC 15.3.6: the index of an operand of a meet atom of a body's table, as the meet holds it (the view resolved the meet once, at its
     // use); never resolved again at the asking site, which only locates a broken contract.

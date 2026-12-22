@@ -53,6 +53,11 @@ internal sealed partial class MirValidator
                 return;
             }
 
+            if (value is not null)
+            {
+                this.Agree(body.Consts[call.Callee.Arg].Type, value); // The callee's token, which MirFlows reads, is the operand's Function Type.
+            }
+
             var result = MirFlows.Signature(types, call.Callee, value, -1, out var count);
             if (count != call.Count)
             {

@@ -1,17 +1,18 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // MirOrigins' check of its own view in a Debug build (SPEC 15.3.7, 15.6.5; PLAN G3008): every value flow of a judged body is related.
-// - Responsibility: for each class of views, at each location its first view reaches, for each value or borrow flow (MirFlows.At) and each
-//   position the two Types share: the Origin the value has outlives the Origin of what takes it (a covariant position), is outlived by it (a
-//   contravariant one), or both (an invariant one); of a call, whose signature names the callee's own Origins, the Origins its arguments give
-//   one of them outlive those that its result and its written parameters take from it.
+// - Responsibility (Covered, which MirAnalysis asks after Judge): for each class of views, at each location its first view reaches, for each
+//   value or borrow flow (MirFlows.At) and each position the two Types share: the Origin the value has outlives the Origin of what takes it (a
+//   covariant position), is outlived by it (a contravariant one), or both (an invariant one); of a call, whose signature names the callee's own
+//   Origins, the Origins its arguments give one of them outlive those that its result and its written parameters take from it.
 // - Inputs: the body Judge last judged, whose class edges, atoms, kinds and oracle answer (Related).
 // - Outputs: none; a flow without a relation is a broken contract of the C1-F4 view, Binding's rows, and throws.
 // - Invariants: a relation is an identity, a chain of the class's edges, or the premises' proof between two Fixed Origins the chains reach. No
 //   accepted program rests on the answer (a Loan is moved by position, not by row), so a Release build does not ask. Work is Judge's alone.
 // - Prohibitions: no record, no row and no exemption but these: a compilation or a body with a failure of its own, a Dependent end, a hidden
-//   position, an Inlined scope, whose rows are its template's, an operand without a declared parameter, and lists of different lengths, which only an
-//   identity premise makes. Never Outlives, which asks what could hold.
+//   position, an Inlined scope, whose rows are its template's, an operand without a declared parameter, and a Never value, which arrives nowhere.
+//   A position that the view's case does not have (MirCases.Has) is none. Two ends with lists of different lengths are a broken contract too, of
+//   MirFlows or Positions. Never Outlives, which asks what could hold.
 
 using System.Diagnostics;
 using System.Numerics;
@@ -26,15 +27,10 @@ internal sealed partial class MirOrigins
     private readonly List<int> ascended = [];
     private readonly HashSet<(int Longer, int Shorter)> asked = []; // The pairs one relation has asked (Joined).
 
-    private static OriginVariance Reversed(OriginVariance variance) => variance switch
-    {
-        OriginVariance.Covariant => OriginVariance.Contravariant,
-        OriginVariance.Contravariant => OriginVariance.Covariant,
-        _ => variance,
-    };
-
+    /// <summary>Checks, in a Debug build, that the body <see cref="Judge"/> last judged has a relation for each of its value flows; the driver of a
+    /// compiled body asks, whose rows and MIR are one Binding's.</summary>
     [Conditional("DEBUG")]
-    private void Covered()
+    internal void Covered()
     {
         if (!types.BindingComplete || this.body.HasFinding || this.body.HasConstructionRecord || this.pending.Count > 0)
         {
@@ -66,39 +62,63 @@ internal sealed partial class MirOrigins
         (this.work, this.chains.Work) = (judged, chained);
     }
 
+    private static OriginVariance Reversed(OriginVariance variance) => variance switch
+    {
+        OriginVariance.Covariant => OriginVariance.Contravariant,
+        OriginVariance.Contravariant => OriginVariance.Covariant,
+        _ => variance,
+    };
+
+    // The positions a borrow's reference has behind its own layer, each with its variance in the whole reference.
+    private static ReadOnlySpan<OriginPlace> Behind(TyCtxt types, BoundType reference)
+    {
+        var map = types.ComponentPositions(reference, 0);
+        return map.Count == 0 ? [] : types.Positions(reference).Slice(map.Of(0)[0], map.Count);
+    }
+
     private void Covered(in FlowSite at)
     {
-        var callee = at.Index == this.body.Blocks[at.Block].Count && this.body.Blocks[at.Block].Terminator is { Kind: MirTerminatorKind.Call } call ? call.Callee : (MirCallee?)null;
+        ref readonly var block = ref this.body.Blocks[at.Block];
+        var calls = at.Index == block.Count && block.Terminator.Kind == MirTerminatorKind.Call;
+        var callee = calls ? this.Called(block.Terminator) : null;
         var ran = false; // Whether the callee's body has run, after which its result flows.
         this.calleeEnds.Clear();
         foreach (ref readonly var flow in this.flows.At(at.Block, at.Index))
         {
             ran |= flow.Kind == MirFlowKind.Call;
-            if (flow is not { Kind: MirFlowKind.Value or MirFlowKind.Borrow, From: { } from, To: { } to } ||
+            if (flow is not { From: { } from, To: { } to } || ReferenceEquals(from, BoundType.Never) ||
                 (flow.Source.Root >= 0 && this.body.Inlining(this.body.Locals[flow.Source.Root].Source.Scope) >= 0))
             {
                 continue;
             }
 
             var given = types.Positions(from);
-            var taken = types.Positions(to);
-            if (callee is { } called)
+            var taken = flow.Kind == MirFlowKind.Borrow ? Behind(types, to) : types.Positions(to);
+
+            // An upcast's payload is read at the base its target names (MirFlow.Base).
+            var own = flow.Base == 0 ? given.Length : given.Length - types.Positions(from.Components[0]).Length;
+            var bases = flow.Base == 0 ? default : this.flows.PartPositions(from.Components[0], MirProjectionKind.Base, flow.Base, to.Components[0]);
+            if (own + bases.Count != taken.Length)
             {
-                for (var i = 0; i < taken.Length && given.Length == taken.Length; i++)
+                throw this.Broken(at, $"`{from}` gives {own + bases.Count} positions and `{to}` takes {taken.Length}");
+            }
+
+            if (calls)
+            {
+                // The callee itself: where its definition's Origin is one of this body, the environment it states is the value's own.
+                var itself = !ran && flow.Operand < 0;
+                for (var i = 0; i < taken.Length; i++)
                 {
-                    if (given[i].Origin is { } value && taken[i].Origin is { } place)
+                    if (cases.Has(taken[i]) && given[i].Origin is { } value && taken[i].Origin is { } place && !(itself && !types.IsCalleeOrigin(place, callee, this.key)))
                     {
-                        this.AtCallee(at, called.Symbol, ran ? new(value, place, Reversed(taken[i].Variance)) : new(place, value, taken[i].Variance));
+                        this.AtCallee(at, callee, ran ? new(value, place, Reversed(taken[i].Variance)) : new(place, value, taken[i].Variance));
                     }
                 }
 
                 continue;
             }
 
-            // An upcast's payload is read at the base its target names (MirFlow.Base).
-            var own = flow.Base == 0 ? taken.Length : given.Length - types.Positions(from.Components[0]).Length;
-            var bases = flow.Base == 0 ? default : MirFlows.PartPositions(types, from.Components[0], MirProjectionKind.Base, flow.Base);
-            for (var i = 0; i < taken.Length && (flow.Base == 0 ? given.Length : own + bases.Count) == taken.Length; i++)
+            for (var i = 0; i < taken.Length; i++)
             {
                 var run = i < own ? new ReadOnlySpan<int>(in i) : bases.Of(i - own);
                 this.Flows(at, given[(i < own ? 0 : own)..], run, taken[i]);
@@ -117,23 +137,32 @@ internal sealed partial class MirOrigins
         }
     }
 
+    // The function whose own Origins a call's signature names (TyCtxt.IsCalleeOrigin): the callee, or the definition of the function item that a
+    // value callee is; none for a Closure or a value of a Function Type.
+    private BindingSymbol? Called(in MirTerminator call)
+        => call.Callee.Symbol ?? (call.Callee.Kind == MirCalleeKind.Value &&
+            Binding.CallableCore(cases.KnownTypeOf(call.Operand)) is { Kind: BoundTypeKind.FunctionItem, Symbol: { } item } ? item : null);
+
     // One position of a place, and the value's positions it stands for, the operands of a meet where they are several: as the longer end all of
-    // them, as the shorter end one.
+    // them, as the shorter end one. A hidden operand is not asked: as the shorter end it may be the one.
     private void Flows(in FlowSite at, ReadOnlySpan<OriginPlace> given, ReadOnlySpan<int> run, in OriginPlace taken)
     {
-        if (taken.Origin is not { } place)
+        if (taken.Origin is not { } place || !cases.Has(taken))
         {
             return;
         }
 
         var held = run.IsEmpty;
+        BoundOrigin? shown = null;
         foreach (var i in run)
         {
             if (Given(given, i) is not { } value)
             {
-                return;
+                held = true;
+                continue;
             }
 
+            shown ??= value;
             if (taken.Variance != OriginVariance.Contravariant)
             {
                 this.Require(at, value, place);
@@ -144,7 +173,7 @@ internal sealed partial class MirOrigins
 
         if (!held)
         {
-            this.Require(at, place, Given(given, run[0])!);
+            this.Require(at, place, shown!);
         }
 
         static BoundOrigin? Given(ReadOnlySpan<OriginPlace> given, int i) => i == PositionMap.Static ? BoundOrigin.Static : given[i].Origin;
@@ -183,9 +212,12 @@ internal sealed partial class MirOrigins
     {
         if (!this.Related(at, longer, shorter))
         {
-            throw new InvalidOperationException($"The C1-F4 view has no relation for a flow at b{at.Block}.{at.Index} (`{at.Site}`, view {at.View}) in {this.body.Key}: `{longer.Name}` ({longer.Kind}) outlives `{shorter.Name}` ({shorter.Kind}) (InternalInvariant).");
+            throw this.Broken(at, $"the C1-F4 view has no relation `{longer.Name}` ({longer.Kind}) outlives `{shorter.Name}` ({shorter.Kind})");
         }
     }
+
+    private InvalidOperationException Broken(in FlowSite at, string contract)
+        => new($"A flow at b{at.Block}.{at.Index} (`{at.Site}`, view {at.View}) in {this.body.Key}: {contract} (InternalInvariant).");
 
     // Whether the class proves `longer outlives shorter` at the site: by a walk down from `longer` over the class's edges, or between two
     // Fixed ends by the oracle.
@@ -200,8 +232,8 @@ internal sealed partial class MirOrigins
         this.asked.Clear();
         return this.Joined(
             at,
-            this.CaseRead(types.OriginAtom(this.key, longer, at.Site, borrows), at.Site, borrows),
-            this.CaseRead(types.OriginAtom(this.key, shorter, at.Site, borrows), at.Site, borrows));
+            this.CaseRead(types.OriginAtom(this.key, longer, at.Site), at.Site, borrows),
+            this.CaseRead(types.OriginAtom(this.key, shorter, at.Site), at.Site, borrows));
     }
 
     // Related over nodes: a meet, or an atom with a value in the class, is as the longer end every operand and as the shorter end one of them

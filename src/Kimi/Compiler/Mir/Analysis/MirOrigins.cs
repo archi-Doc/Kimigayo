@@ -143,7 +143,6 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
         this.recorded.Clear();
         this.Report(report);
         this.IndexCauses();
-        this.Covered();
     }
 
     // Forms the classes of the body's views. A body with more than one opens its oracle here, whose premises are half of the class key

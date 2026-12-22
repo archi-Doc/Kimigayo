@@ -2,18 +2,21 @@
 
 // Owns the positions of a Type (SPEC 15.6.4, 15.3.5; PLAN G3008): where an Origin that may carry a Loan stands in it, and which positions
 // of a Type the positions of one of its parts stand for. TyCtxt.Positions.cs is their one door.
-// Input: interned Types after Bind; variances (PartVariance, OriginArgumentVariance), a Closure's environment as its body sees it
-// (TyCtxt.ClosureEnvironment), a declared Type's stored parts and its own parts as its declaration writes them (AdtDef over SelfType).
+// Input: interned Types after Bind, a Closure Type's captures as the Type itself states them; variances (PartVariance,
+// OriginArgumentVariance); a declared Type's stored parts and its own parts as its declaration writes them (AdtDef over SelfType).
 // Output: Positions, in Type order: a borrow layer's, Slice's or pair layer's own Origin, then its target's; a declared Type's Origin arguments,
 // then its Type arguments', every written one, whatever the declaration does with it; an abstract part's one hidden position, then its Origin
 // arguments; every other Type's components'. None behind a raw layer or in a callable's signature. PositionMap: per position of a part, the
 // positions of the whole it stands for: one, `static` (a value of its own), a meet's operands', all of an argument's where the instance
 // normalizes a projection over it or an identity premise gives the part another form, or none (behind a raw layer).
 // Invariants: two Types that agree modulo Origins (MirTypes.Agree) have lists of one length, position by position the same place; rows are
-// kept by the Type's dense id and formed once per pass (storageVersion), so a warm pass allocates nothing. IsCalleeOrigin: which Origins of a
+// kept by the Type's dense id and formed once per pass (storageVersion), so a warm pass allocates nothing. A Type kind without a row, and an Origin that a
+// declaration writes and its own Type does not have, throw (InternalInvariant): no position would lose a Loan. IsCalleeOrigin: which Origins of a
 // callee's signature are no atoms of the calling body.
 // Must not: judge a relation, resolve an Origin at a use, read a body, or decide which positions a Loan is in. A hidden position is exclusive
 // whatever its Type's Owned proof says: a Type gives no scope to prove it in, and exclusive is the answer that only joins more.
+
+using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
@@ -22,7 +25,9 @@ namespace Kimi.Compiler;
 /// <param name="Hidden">The abstract part, whose Origins the Type does not show; null for an Origin's position.</param>
 /// <param name="Variance">The position's variance in the whole Type (SPEC 15.3.5), never Unused.</param>
 /// <param name="Exclusive">Whether a value there may be written through the whole: an invariant position, or a hidden one.</param>
-internal readonly record struct OriginPlace(BoundOrigin? Origin, BoundType? Hidden, OriginVariance Variance, bool Exclusive);
+/// <param name="Pair">The pair binder whose layer's own Origin stands there, only in its borrow cases (SPEC 8.1.2; <see cref="Mir.MirCases.Has"/>); null
+/// for a position in every case.</param>
+internal readonly record struct OriginPlace(BoundOrigin? Origin, BoundType? Hidden, OriginVariance Variance, bool Exclusive, BindingSymbol? Pair = null);
 
 /// <summary>Per position of a part, the positions of the whole Type it stands for, or <see cref="Static"/>; valid until the next pass.</summary>
 /// <param name="starts">Where each position's run begins in <paramref name="items"/>, the last one's end after it; null for a part whose
@@ -69,32 +74,26 @@ public sealed partial class Binding
             return new(null, [], -1, this.PositionsOf(type.Components[index]).Count);
         }
 
-        var row = this.PositionsOf(type);
-        var (first, count) = row.Run(index);
-        if (row.Count > this.ordinals.Length)
-        {
-            this.ordinals = new int[Math.Max(8, row.Count * 2)];
-            for (var i = 0; i < this.ordinals.Length; i++)
-            {
-                this.ordinals[i] = i;
-            }
-        }
-
-        return new(null, this.ordinals, first, count);
+        var (first, count) = this.PositionsOf(type).Run(index);
+        return this.RunOf(first, count);
     }
 
+    // The positions of a Type as those of the whole of it, each standing for itself.
+    internal PositionMap OwnPositions(BoundType type) => this.RunOf(0, this.PositionsOf(type).Count);
+
     // The positions of a stored part of a declared Type (SPEC 6.2.2, 8.15): the part as the declaration writes it over its own parameters
-    // beside the part in the instance, both walked in the one order. A part that the instance does not store has none.
-    internal PositionMap StoredPositions(BoundType type, OwnPart part, int index)
+    // beside `stored`, the part in the instance as the reader's scope and its case (`view`) make it, both walked in the one order.
+    internal PositionMap StoredPositions(BoundType type, OwnPart part, int index, BoundType stored, ReadOnlySpan<PairCase> view)
     {
         var row = this.PositionsOf(type);
-        ref var map = ref row.Map(part, index, out var formed);
+        var cases = this.types.CasesOf(type, view);
+        ref var map = ref row.Map(part, index, stored.Id, cases, out var formed);
         if (!formed)
         {
             var self = this.SelfType(type.Symbol!);
-            if (this.OwnPartOf(type, part, index) is { } actual && this.OwnPartOf(self, part, index) is { } written)
+            if (this.OwnPartOf(self, part, index) is { } written)
             {
-                this.MapWritten(new(self, type, row), written, actual, ref map);
+                this.MapWritten(new(self, type, row, cases), written, stored, ref map);
             }
 
             map.End();
@@ -118,7 +117,7 @@ public sealed partial class Binding
         }
 
         return (origin.Declaration is { } declaration && ReferenceEquals(declaration, callee?.Declaration)) || !this.ClassedIn(origin, body) ||
-            (RoleOf(origin) is ProjectionRole.ClosureValue or ProjectionRole.CallResult && !DeclaredBy(origin, body) && !EnclosingAtom(origin, body));
+            (RoleOf(origin) is ProjectionRole.ClosureValue or ProjectionRole.CallResult && !RunsIn(origin, body));
     }
 
     // Whether a Type's first position is its own layer's: a borrow layer, or a Slice.
@@ -126,6 +125,15 @@ public sealed partial class Binding
 
     // Whether a Type is a borrow or a pair layer, whose position a pair binder's own Origin is where the Type is the binder's argument.
     private static bool HasBorrowLayer(BoundType type) => type.IsPairLayer || (type.Kind == BoundTypeKind.Semantics && IsBorrow(type.Semantics));
+
+    // Whether a Type of the kind has its Origin arguments' and its components' positions: a list of the kinds that do, so a new kind states its row.
+    private static bool IsWalked(BoundTypeKind kind) => kind switch
+    {
+        BoundTypeKind.Primitive or BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Semantics => true,
+        BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Array or BoundTypeKind.Slice => true,
+        BoundTypeKind.Dictionary or BoundTypeKind.Range or BoundTypeKind.Closure => true,
+        _ => false,
+    };
 
     // The slot of a declaration's own Type (SelfType) that a Type it writes names: an own parameter, or the target of an own pair; -1 for none.
     private static int ArgumentOf(BoundType self, BoundType? written)
@@ -140,6 +148,20 @@ public sealed partial class Binding
         return index;
     }
 
+    private PositionMap RunOf(int first, int count)
+    {
+        if (first + count > this.ordinals.Length)
+        {
+            this.ordinals = new int[Math.Max(8, (first + count) * 2)];
+            for (var i = 0; i < this.ordinals.Length; i++)
+            {
+                this.ordinals[i] = i;
+            }
+        }
+
+        return new(null, this.ordinals, first, count);
+    }
+
     private BoundType? OwnPartOf(BoundType type, OwnPart part, int index)
     {
         switch (part)
@@ -148,7 +170,7 @@ public sealed partial class Binding
                 return AdtDef.FieldType(this.types, type, index);
             case OwnPart.Case:
                 return AdtDef.CaseTypes(this.types, type)![index];
-            default:
+            case OwnPart.Base:
                 var parent = (BoundType?)type;
                 for (; index > 0 && parent is not null; index--)
                 {
@@ -156,6 +178,8 @@ public sealed partial class Binding
                 }
 
                 return parent;
+            default:
+                throw new InvalidOperationException($"A declared Type has no stored part of kind {part} (InternalInvariant).");
         }
     }
 
@@ -197,7 +221,7 @@ public sealed partial class Binding
 
         if (HasOwnPosition(type))
         {
-            row.Add(new(this.OuterOrigin(type), null, OriginVariance.Covariant, false));
+            row.Add(new(this.OuterOrigin(type), null, OriginVariance.Covariant, false, TyCtxt.PairBinder(type)));
         }
 
         if (TryPairLayer(type, out _, out var target))
@@ -206,28 +230,21 @@ public sealed partial class Binding
             return;
         }
 
-        var parts = type;
-        if (type.Kind == BoundTypeKind.Closure)
+        if (!IsWalked(type.Kind))
         {
-            if (this.types.ClosureEnvironment(type) is not { } environment)
-            {
-                return; // Its context does not substitute (CallRetention.Limit).
-            }
-
-            parts = environment;
-        }
-        else
-        {
-            for (var i = 0; i < type.OriginArguments.Count; i++)
-            {
-                var at = ComposeVariance(OriginVariance.Covariant, this.OriginArgumentVariance(type, i, this));
-                row.Add(new(type.OriginArguments[i], null, at, at == OriginVariance.Invariant));
-            }
+            throw new InvalidOperationException($"`{type}` ({type.Kind}) has no row of positions (InternalInvariant).");
         }
 
-        for (var i = 0; i < parts.Components.Count; i++)
+        // A Closure's components are its captures; its Origin arguments are what its signature names, no part of the value.
+        for (var i = 0; type.Kind != BoundTypeKind.Closure && i < type.OriginArguments.Count; i++)
         {
-            this.AddComponent(row, parts.Components[i], this.PartVariance(parts, i, this, null, default));
+            var at = ComposeVariance(OriginVariance.Covariant, this.OriginArgumentVariance(type, i, this));
+            row.Add(new(type.OriginArguments[i], null, at, at == OriginVariance.Invariant));
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            this.AddComponent(row, type.Components[i], this.PartVariance(type, i, this, null, default));
         }
     }
 
@@ -243,7 +260,8 @@ public sealed partial class Binding
 
     // The one walk of a written Type: the positions of `part`, in order, over `written`, any Type that the declaration writes over its own
     // parameters, of which `part` is the Type in the instance. An own parameter's are its argument's run; a pair layer's own position is its
-    // argument's layer's, where the instance has that layer; a constructor both sides share is walked part by part. Else the instance gives
+    // argument's layer's, where the instance has that layer (a pair slot keeps one in every case, which its part has as the case gives it,
+    // unless that is a pair slot's too: Binding.CaseType); a constructor both sides share is walked part by part. Else the instance gives
     // the written part a form of its own, a projection's or an identity premise's: each position stands for every one of what it names.
     private void MapWritten(in MappedInstance whole, BoundType written, BoundType part, ref PartMap map)
     {
@@ -257,13 +275,15 @@ public sealed partial class Binding
         var (first, length) = argument < 0 ? (0, whole.Row.Count) : whole.Row.Run(argument);
         if (argument < 0 && TryPairLayer(written, out var pair, out var target) && ArgumentOf(whole.Self, pair) is >= 0 and var layered)
         {
-            if (HasBorrowLayer(whole.Type.Components[layered]))
+            var given = whole.Type.Components[layered];
+            var at = given.IsPairLayer && !part.IsPairLayer ? PairCase.Of(whole.Cases, given.Symbol!) : null;
+            if (at is { } semantics ? IsBorrow(semantics) : HasBorrowLayer(given))
             {
                 map.Begin();
                 this.MapOrigin(whole, written.Origin ?? this.OuterOrigin(whole.Self.Components[layered]), ref map);
             }
 
-            var layer = whole.Type.Components[layered] is { Kind: BoundTypeKind.Semantics } or { IsPairLayer: true };
+            var layer = at is { } selected ? selected != SemanticsKind.Owner : given is { Kind: BoundTypeKind.Semantics } or { IsPairLayer: true };
             this.MapWritten(whole, target, layer ? Part(part, 0) : part, ref map);
             return;
         }
@@ -324,7 +344,8 @@ public sealed partial class Binding
     }
 
     // The positions of the whole at which an Origin that its declaration writes stands: a parameter's, a pair's outer Origin's (its argument's
-    // own layer, where it has one), each operand's of a meet, or PositionMap.Static; none for a layer without an Origin.
+    // own layer, where it has one), each operand's of a meet, or PositionMap.Static; none for a layer without an Origin. Any other is no Origin
+    // of the declaration: no position would read as one behind a raw layer.
     private void MapOrigin(in MappedInstance whole, BoundOrigin? origin, ref PartMap map)
     {
         if (origin is null)
@@ -349,11 +370,16 @@ public sealed partial class Binding
 
         for (var j = 0; j < whole.Self.Components.Count; j++)
         {
-            if (whole.Self.Components[j].IsPairLayer && ReferenceEquals(this.OuterOrigin(whole.Self.Components[j]), origin) && HasBorrowLayer(whole.Type.Components[j]))
+            if (whole.Self.Components[j].IsPairLayer && ReferenceEquals(this.OuterOrigin(whole.Self.Components[j]), origin))
             {
-                map.Add(whole.Row.Run(j).First, 1);
+                map.Add(whole.Row.Run(j).First, HasBorrowLayer(whole.Type.Components[j]) ? 1 : 0);
                 return;
             }
+        }
+
+        if (origin.Operands.Count == 0)
+        {
+            throw new InvalidOperationException($"`{origin.Name}` ({origin.Kind}) is no Origin of `{whole.Self}`, whose stored part names it (InternalInvariant).");
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -362,22 +388,24 @@ public sealed partial class Binding
         }
     }
 
-    // A declared Type whose part is mapped: its declaration's own Type, the instance and its positions.
-    private readonly record struct MappedInstance(BoundType Self, BoundType Type, TypePositions Row);
+    // A declared Type whose part is mapped: its declaration's own Type, the instance, its positions and the view's cases that it reads.
+    private readonly record struct MappedInstance(BoundType Self, BoundType Type, TypePositions Row, PairCase[] Cases);
 
     // A stored part's map: where each of its positions' runs begins in Items; its arrays are kept across passes.
     private struct PartMap
     {
         internal OwnPart Part;
         internal int Index;
+        internal int Stored; // The part's Type, by its dense id.
+        internal PairCase[] Cases; // The view's cases that the whole reads (TyCtxt.CasesOf's one array).
         internal int Count;
         internal int[] Starts;
         internal int[] Items;
         private int length;
 
-        internal void Clear(OwnPart part, int index)
+        internal void Clear(OwnPart part, int index, int stored, PairCase[] cases)
         {
-            (this.Part, this.Index, this.Count, this.length) = (part, index, 0, 0);
+            (this.Part, this.Index, this.Stored, this.Cases, this.Count, this.length) = (part, index, stored, cases, 0, 0);
             this.Starts ??= new int[4];
             this.Items ??= [];
         }
@@ -456,12 +484,12 @@ public sealed partial class Binding
             return (first, (component + 1 < this.runCount ? this.runs[component + 1] : this.Count) - first);
         }
 
-        internal ref PartMap Map(OwnPart part, int index, out bool formed)
+        internal ref PartMap Map(OwnPart part, int index, int stored, PairCase[] cases, out bool formed)
         {
             formed = true;
             for (var i = 0; i < this.mapCount; i++)
             {
-                if (this.maps[i].Part == part && this.maps[i].Index == index)
+                if (this.maps[i].Part == part && this.maps[i].Index == index && this.maps[i].Stored == stored && ReferenceEquals(this.maps[i].Cases, cases))
                 {
                     return ref this.maps[i];
                 }
@@ -473,7 +501,7 @@ public sealed partial class Binding
             }
 
             formed = false;
-            this.maps[this.mapCount].Clear(part, index);
+            this.maps[this.mapCount].Clear(part, index, stored, cases);
             return ref this.maps[this.mapCount++];
         }
     }

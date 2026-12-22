@@ -5,8 +5,10 @@
 // Input: a validated body (no HasFinding) in the view MirCases has selected; Positions and part maps (TyCtxt).
 // Output: At, the location's flows in evaluation order, in storage reused by the next call; Shape and Component, an aggregate's operands' Types;
 // Signature, a callee's; PartPositions, a projection step's map of positions.
-// Invariants: every form has its row, a form without one an InternalInvariant; both ends of a flow have one Type modulo Origins, as
-// MirValidator proved there, so one list of positions, but where a premise makes them agree (MirTypes.Premised); a warm body allocates nothing.
+// Invariants: every form has its row, a form without one an InternalInvariant; both ends of a flow, as the body's premises make them
+// (MirTypes.Premised), have one Type modulo Origins, a borrow's the referent, so one list of positions, but where the value is Never, which
+// arrives nowhere. MirValidator proves that but for the inputs of a Closure's, a function item's and an intrinsic's call (their arity alone) and
+// an upcast's base (BaseDepth does); MirOrigins' Debug check asks it of every flow. A warm body allocates nothing.
 // Must not: judge a relation, compare Origins as atoms (`let c = b` keeps two names in MIR's Types), read a Loan or liveness, or report.
 
 namespace Kimi.Compiler.Mir;
@@ -29,10 +31,13 @@ internal enum MirFlowKind : byte
 
 /// <summary>A value that moves at a location, or a body that runs there.</summary>
 /// <param name="Kind">What happens to the value.</param>
-/// <param name="From">The Type the value has; null where MIR knows none.</param>
-/// <param name="To">The Type of what takes it; null where MIR knows none.</param>
+/// <param name="From">The Type the value has: of a Borrow, the borrowed Place's; of a default template's argument, the referent of the shared
+/// reference that its operand is; null where MIR knows none.</param>
+/// <param name="To">The Type of what takes it: of a Borrow, the reference formed, whose positions behind its own layer are the borrowed Place's
+/// (<see cref="TyCtxt.ComponentPositions"/> of its component 0); null where MIR knows none.</param>
 /// <param name="Operand">The operand's index in <see cref="MirBody.Operands"/>, or -1 when the value is no operand of its list.</param>
-/// <param name="Source">The Place the value is read, borrowed or destroyed at, where it has one.</param>
+/// <param name="Source">The Place the value is read, borrowed or destroyed at, where it has one; of a Borrow with an operand, a pair binder's
+/// Reborrow, the reference whose referent is borrowed.</param>
 /// <param name="Target">The Place that takes it, where it has one.</param>
 /// <param name="Base">For an upcast, the steps from the payload of <paramref name="From"/> up to the base <paramref name="To"/> names, else 0.</param>
 internal readonly record struct MirFlow(
@@ -133,23 +138,32 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
     /// <returns>The parameter's slot.</returns>
     internal static int Template(in MirCallee callee) => callee.Kind == MirCalleeKind.Fn ? callee.Arg - 1 : -1;
 
-    /// <summary>Gets, per position of the part a projection step selects, the positions of the Type it is selected in (SPEC 15.6.4).</summary>
-    /// <param name="types">The Type context.</param>
-    /// <param name="type">The Type the step is applied to, in the view asked in.</param>
+    /// <summary>Gets, per position of the part a projection step selects under the selected view, the positions of the Type it is selected in (SPEC
+    /// 15.6.4).</summary>
+    /// <param name="type">The case Type the step is applied to.</param>
     /// <param name="step">The step's kind.</param>
     /// <param name="arg">The step's argument.</param>
-    /// <returns>The map; no position of the whole for a part behind a raw pointer.</returns>
-    internal static PositionMap PartPositions(TyCtxt types, BoundType type, MirProjectionKind step, int arg) => step switch
+    /// <param name="part">The case Type of the Place the step makes, as the body's premises make it.</param>
+    /// <returns>The map, of as many positions as <paramref name="part"/> has: each its own in a pair layer's owner case, whose step selects the
+    /// Place itself (<see cref="MirCases.Layer"/>); no position of the whole for a part behind a raw pointer.</returns>
+    internal PositionMap PartPositions(BoundType type, MirProjectionKind step, int arg, BoundType part)
     {
-        MirProjectionKind.Deref or MirProjectionKind.PairLayer or MirProjectionKind.Index or MirProjectionKind.ConstIndex => types.ComponentPositions(type, 0),
-        MirProjectionKind.Field when type.Kind is BoundTypeKind.Tuple or BoundTypeKind.Closure => types.ComponentPositions(type, arg),
-        MirProjectionKind.Field => types.StoredPositions(type, Binding.OwnPart.Field, arg),
-        MirProjectionKind.Downcast => types.StoredPositions(type, Binding.OwnPart.Case, arg),
-        MirProjectionKind.Base => types.StoredPositions(type, Binding.OwnPart.Base, arg),
-        _ => throw Unlisted("projection", (int)step),
-    };
+        var map = step switch
+        {
+            MirProjectionKind.PairLayer when ReferenceEquals(type, part) => types.OwnPositions(type),
+            MirProjectionKind.Deref or MirProjectionKind.PairLayer or MirProjectionKind.Index or MirProjectionKind.ConstIndex => types.ComponentPositions(type, 0),
+            MirProjectionKind.Field when type.Kind is BoundTypeKind.Tuple or BoundTypeKind.Closure => types.ComponentPositions(type, arg),
+            MirProjectionKind.Field => types.StoredPositions(type, Binding.OwnPart.Field, arg, part, cases.View),
+            MirProjectionKind.Downcast => types.StoredPositions(type, Binding.OwnPart.Case, arg, part, cases.View),
+            MirProjectionKind.Base => types.StoredPositions(type, Binding.OwnPart.Base, arg, part, cases.View),
+            _ => throw Unlisted("projection", (int)step),
+        };
+        return map.Count == types.Positions(part).Length ? map
+            : throw new InvalidOperationException($"The {step} step {arg} of `{type}` maps {map.Count} positions, and `{part}` has {types.Positions(part).Length} (InternalInvariant).");
+    }
 
-    /// <summary>Gets the flows of a location in evaluation order, empty for none; valid until the next call.</summary>
+    /// <summary>Gets the flows of a location in evaluation order, empty for none; valid until the next call. The location is one that the view
+    /// reaches (an Adapt has an operation only there); a Return has no flow, as its value is in local 0 already.</summary>
     /// <param name="block">The block.</param>
     /// <param name="index">The statement's index in the block, or the block's statement count for its terminator.</param>
     /// <returns>The flows.</returns>
@@ -211,31 +225,37 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
         switch (rvalue.Kind)
         {
             case MirRvalueKind.Use:
-                // A pair binder's exclusive case reborrows the Place (MirBorrows.Reborrowing).
-                var reborrowed = rvalue.Op != 0 && cases.Reborrows(body.Operands[rvalue.Start]);
-                this.Operand(body, reborrowed ? MirFlowKind.Borrow : MirFlowKind.Value, rvalue.Start, cases.KnownTypeOf(target), target);
+                // A pair binder's exclusive case reborrows (MirBorrows.Reborrowing): its referent is borrowed, as a Ref's Place is, before it moves.
+                if (rvalue.Op != 0 && body.Operands[rvalue.Start] is var acquire && cases.Reborrows(acquire))
+                {
+                    this.Add(new(MirFlowKind.Borrow, cases.TypeOf(acquire).Components[0], cases.TypeOf(acquire), rvalue.Start, acquire.Place));
+                }
+
+                this.Operand(body, rvalue.Start, cases.KnownTypeOf(target), target);
                 break;
             case MirRvalueKind.Adapt when cases.Adapt(rvalue, out var operation) is var adapted && operation != ConversionBinding.None:
                 this.Assign(body, target, adapted);
                 break;
+            case MirRvalueKind.Adapt:
+                throw new InvalidOperationException("MirFlows read a location that its view does not reach: an Adapt without an operation (InternalInvariant).");
             case MirRvalueKind.Ref when (MirRefKind)rvalue.Op != MirRefKind.Raw:
-                var reference = cases.KnownType(rvalue.Type)!;
-                this.Add(new(MirFlowKind.Borrow, cases.KnownTypeOf(rvalue.Place), reference.Components[0], Source: rvalue.Place));
+                var reference = this.End(body, rvalue.Type);
+                this.Add(new(MirFlowKind.Borrow, cases.KnownTypeOf(rvalue.Place), reference, Source: rvalue.Place));
                 this.Add(new(MirFlowKind.Value, reference, cases.KnownTypeOf(target), Target: target));
                 break;
             case MirRvalueKind.Cast when Carries((MirCastKind)rvalue.Op):
-                this.Operand(body, MirFlowKind.Value, rvalue.Start, cases.KnownTypeOf(target), target);
+                this.Operand(body, rvalue.Start, cases.KnownTypeOf(target), target);
                 ref var upcast = ref this.flows[this.count - 1];
-                upcast = upcast with { Base = this.BaseDepth(upcast.From, cases.KnownType(rvalue.Type)) };
+                upcast = upcast with { Base = this.BaseDepth(body, upcast.From, this.End(body, rvalue.Type)) };
                 break;
             case MirRvalueKind.Aggregate:
                 var shape = Shape(types, rvalue);
                 for (var i = 0; i < rvalue.Count; i++)
                 {
-                    this.Operand(body, MirFlowKind.Value, rvalue.Start + i, cases.KnownType(Component(types, body, shape, i)), default);
+                    this.Operand(body, rvalue.Start + i, this.End(body, Component(types, body, shape, i)), default);
                 }
 
-                this.Add(new(MirFlowKind.Value, cases.KnownType(rvalue.Type), cases.KnownTypeOf(target), Target: target));
+                this.Add(new(MirFlowKind.Value, this.End(body, rvalue.Type), cases.KnownTypeOf(target), Target: target));
                 break;
             case MirRvalueKind.Ref or MirRvalueKind.Storage or MirRvalueKind.Cast: // An address, or a value of no position (Carries).
             case MirRvalueKind.BinaryOp or MirRvalueKind.UnaryOp or MirRvalueKind.Discriminant or MirRvalueKind.Len:
@@ -258,7 +278,7 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
             case MirCalleeKind.Value:
                 declared = body.Consts[callee.Arg].Type;
                 var value = cases.KnownTypeOf(call.Operand);
-                this.Add(new(MirFlowKind.Value, value, value is null ? null : types.DeclaredReceiver(value), Source: call.Operand.Place));
+                this.Add(new(MirFlowKind.Value, value, value is null ? null : this.End(body, types.DeclaredReceiver(value)), Source: call.Operand.Place));
                 break;
             case MirCalleeKind.Fn or MirCalleeKind.Requirement or MirCalleeKind.Virtual or MirCalleeKind.Intrinsic:
                 break;
@@ -270,7 +290,7 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
         var result = callee.Symbol is null && declared is null ? null : Signature(types, callee, declared, -1, out inputs);
         for (var i = 0; i < Math.Min(inputs, call.Count); i++)
         {
-            this.Operand(body, MirFlowKind.Value, call.Start + i, cases.KnownType(Signature(types, callee, declared, i, out _)), default);
+            this.Operand(body, call.Start + i, this.End(body, Signature(types, callee, declared, i, out _)), default);
             if (Template(callee) >= 0)
             {
                 ref var input = ref this.flows[this.count - 1];
@@ -281,24 +301,31 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
         this.Add(new(MirFlowKind.Call, null, null));
         if (call.Target >= 0 && result is not null)
         {
-            this.Add(new(MirFlowKind.Value, cases.KnownType(result), cases.KnownTypeOf(call.Place), Target: call.Place));
+            this.Add(new(MirFlowKind.Value, this.End(body, result), cases.KnownTypeOf(call.Place), Target: call.Place));
         }
     }
 
-    // The steps from an upcast's payload up to the base its target names (SPEC 13.6.1).
-    private int BaseDepth(BoundType? source, BoundType? target)
+    // The steps from an upcast's payload up to the base that its target names, the one of the chain whose Type agrees with it (SPEC 13.6.1).
+    private int BaseDepth(MirBody body, BoundType? source, BoundType? target)
     {
         var depth = 0;
-        for (var payload = source?.Components[0]; payload is not null && !ReferenceEquals(payload.Symbol, target?.Components[0].Symbol); depth++)
+        for (var payload = source?.Components[0]; !MirTypes.Agrees(types, body, target?.Components[0], payload); depth++)
         {
-            payload = AdtDef.Base(types, payload);
+            payload = AdtDef.Base(types, payload!) ?? throw new InvalidOperationException($"An upcast of `{source}` names `{target}`, no base of it (InternalInvariant).");
         }
 
         return depth;
     }
 
-    private void Operand(MirBody body, MirFlowKind kind, int operand, BoundType? to, MirPlace target)
-        => this.Add(new(kind, cases.KnownTypeOf(body.Operands[operand]), to, operand, body.Operands[operand].Place, target));
+    // An end's Type as the body's premises make it (SPEC 8.2.3), as a Place's is, in the view.
+    private BoundType? End(MirBody body, BoundType? type) => cases.KnownType(MirTypes.Premised(types, body, type));
+
+    private void Operand(MirBody body, int index, BoundType? to, MirPlace target)
+    {
+        ref readonly var operand = ref body.Operands[index];
+        var from = operand.Kind == MirOperandKind.Const ? this.End(body, body.Consts[operand.Arg].Type) : cases.KnownTypeOf(operand.Place);
+        this.Add(new(MirFlowKind.Value, from, to, index, operand.Place, target));
+    }
 
     private void Add(in MirFlow flow)
     {
