@@ -163,7 +163,7 @@ public sealed partial class Binding
     // A Type with its binder's slots, lengths and pair Origins and the images of its Origin binder's declared slots and per-call atoms
     // substituted in one pass, so an argument's own Origins are never mapped again (PLAN G425, G457). The Origin binder is `binder`, or a
     // constructor whose Type slots its structure owns (CallSlotOwner) or an accessor's binder (OriginBinder). One outermost call is one query
-    // of the substitution table, its binder, arguments, lengths and images fixed, so a part shared within the Type is substituted once
+    // of the substitution table, its binder, arguments, lengths, images and Self fixed, so a part shared within the Type is substituted once
     // (DECISIONS BU-19).
     private BoundType? SubstituteType(
         BoundType type,
@@ -172,8 +172,9 @@ public sealed partial class Binding
         ReadOnlySpan<BoundLength?> lengths = default,
         ReadOnlySpan<BoundOrigin> origins = default,
         PerCallImages images = default,
-        Koto? originBinder = null)
-        => this.Substitute(type, new CallSubstitution(originBinder ?? binder, arguments, lengths, origins) { SlotOwner = binder, Images = images });
+        Koto? originBinder = null,
+        BoundType? self = null)
+        => this.Substitute(type, new CallSubstitution(originBinder ?? binder, arguments, lengths, origins) { SlotOwner = binder, Images = images, Self = self });
 
     // SubstituteType's binder slots and Origins alone, continuing the substitution query `query` (StoredType's part form).
     private BoundType? SubstituteType(BoundType type, Koto binder, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundOrigin> origins, uint query)

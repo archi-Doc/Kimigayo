@@ -119,7 +119,7 @@
 //   ArchitectureRulesTest): NormalizeProofConstraint (W1); ClassForm (as MemberOf: Complete without an identity
 //   premise in the view, else the view's table's W7; a re-entered build answers the Type itself, Provisional, and keeps nothing; forms
 //   are kept by their table alone; R7-C2c2 c2-4b, whose deletion of SubstituteIdentity and IdentityPremise left W7 for W2 and W3);
-//   ContractType, ContractPart, ContractTypeCore, ContractLength, SubstituteContractReference, and
+//   ContractType, ContractPart, ContractTypeCore, ContractLength, SubstituteContractReference, and InstantiatedType,
 //   InstantiatedContract and the ContractConstraint overload taking a `ref Completion`, each meeting its parts' into it (W4; G1406-31:
 //   the walk's supply memo keeps a Complete supply alone, SupplyOf, from ContractSupply's empty meet);
 //   ProjectionSpecification, ResolveAssociated(receiver), BuiltinArithmeticOutput's and FixedArrayIteratorType's gates (W5);
@@ -1389,7 +1389,7 @@ public sealed partial class Binding
 
     // SPEC 8.3.2: what a Contract premise `self is shape` supplies from its declarations, the one enumeration of it, in the order
     // AddContractPremises adds it: the Contract, then each ancestor of its declaration (Ancestor: -1, then the ancestor's index there) as
-    // `self` and the shape make it (InstantiatedContract: the declaration's Self is `self`, the shape's arguments keep theirs; G180), each
+    // `self` and the shape make it (InstantiatedContract: the declaration's Self is `self`, the shape's arguments keep theirs), each
     // first as itself (Premise null: its own facts, an ancestor's `self is A` and the arithmetic premises, AddContractPremises'), then each
     // of its clause constraints' supplied part (RolePart: its input conditions and implementation requirements) as `self`, `scope` and that reference
     // make it (ContractConstraint, not normalized), evaluated when reached. Read by AddContractPremises, Enumerate's walk (SupplyOf)

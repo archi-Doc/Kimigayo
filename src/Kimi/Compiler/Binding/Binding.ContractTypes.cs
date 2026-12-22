@@ -6,8 +6,9 @@ namespace Kimi.Compiler;
 
 // Owns a Type's Contract environment rewrite (ContractType): a Contract's Self replaced by the conforming Type, a bound Contract
 // reference's arguments substituted, and completed associated identities normalized in a scope, without member selection, each distinct
-// part once per call (contractParts); a declaration's Contract reference instantiated for a conforming Type (InstantiatedContract), and a
-// declared conformance identity's reference read at a receiver by the same order (ConformanceInstance).
+// part once per call (contractParts); a Type or Contract reference that a Contract's declaration writes, for a conforming Type
+// (InstantiatedType, InstantiatedContract), and a declared conformance identity's reference at a receiver (ConformanceInstance), each in
+// the one pass of a substitution (Binding.CallSubstitution).
 // The bound reference (activeRequirementContract) has two setters: PropertyCalls' accessor window (an accessor has no own Type slot,
 // PLAN G457 (R1)(a)) and CheckSignatureTypeConstraints' bracket around a requirement candidate's signature (R7-C2 (b), PLAN G375); a
 // call's boundary (BindCall, SelectionQuery) clears and restores it; a call's requirement reference is otherwise its DeclaringType,
@@ -218,12 +219,23 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.4, 8.3.2: a Contract reference written in a Contract's declaration (a clause's Contract, an ancestor) for the conforming Type
-    // `self`, itself where unchanged. With a bound `reference` (the premise supply's), the Self the declaration writes is `self` first and
-    // the reference's arguments come after, so a Self they carry from the premise's context stays the context's (DECISIONS R4-M166). The
-    // declaration's own reference (`MT<A>` written in MT: the declaration symbol) is its SelfType (ContractReferenceType), which the
-    // reference binds like any other (PLAN G837). W4: `completion` meets the reference's substitution's and the image's
-    // (ContractTypeAnswer); a Contract without a Type is its own image and meets nothing.
+    // SPEC 8.4, 8.3.2 (PLAN G402): a Type that a Contract's declaration writes (a clause's, the reference of a clause's Contract or of an
+    // ancestor) for the conforming Type `self` under `reference`, in the terms of the code at `scope`: one pass, as CallerType reads a
+    // requirement's (Binding.CallSubstitution), then formed in that scope. A declaration under no bound reference, its own included, has no
+    // argument to map, so `scope`'s rewrite maps its Self. W4: `completion` meets the image's (ContractTypeAnswer), or Provisional where the
+    // reference gives no image (a height refusal), the Type then read as written.
+    private BoundType InstantiatedType(BoundType type, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
+    {
+        var bound = reference is not null && IsBoundContractReference(reference) ? reference.Type : null;
+        var instance = bound is null ? null : this.StoredType(type, bound, self);
+        var (image, formed) = this.ContractTypeAnswer(instance ?? type, scope, instance is null ? self : null, normalize);
+        completion = Meet(completion, bound is not null && instance is null ? Completion.Provisional : formed);
+        return image;
+    }
+
+    // InstantiatedType for a Contract reference (a clause's Contract, an ancestor), itself where unchanged. The declaration's own reference
+    // (`MT<A>` written in MT: the declaration symbol) is its SelfType (ContractReferenceType), which `reference` binds like any other (PLAN
+    // G837); a Contract without a Type is its own image and meets nothing.
     private BindingSymbol InstantiatedContract(BindingSymbol contract, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
     {
         if (contract.Type is null)
@@ -232,56 +244,20 @@ public sealed partial class Binding
         }
 
         var type = this.ContractReferenceType(contract);
-        var substituted = completion;
-        var written = reference is null ? type : this.SubstituteContractReference(self is null ? type : this.WithConformingSelf(type, self), reference, out substituted);
-        var (image, formed) = this.ContractTypeAnswer(written, scope, reference is null ? self : null, normalize);
-        completion = Meet(completion, Meet(substituted, formed));
-        image = this.types.Unrested(image); // an interned reference is read in every scope: it holds no rested projection (O-690 (a))
+
+        // An interned reference is read in every scope: it holds no rested projection (O-690 (a)).
+        var image = this.types.Unrested(this.InstantiatedType(type, scope, self, normalize, reference, ref completion));
         return ReferenceEquals(image, type) ? contract : this.BoundContractReference(image);
     }
 
     // SPEC 8.4.3, 8.6.1: a declared conformance identity's bound reference `formal` (in its Contract's and declaration's terms) as
-    // `receiver`, a Type of the declaring Type, sees it: the Self the declaration writes is the declaring Type first, then the receiver's
-    // arguments, so a Self they carry from the receiver's context stays the context's (DECISIONS R4-M166, InstantiatedContract's order).
+    // `receiver`, a Type of the declaring Type, sees it: one pass, Self the declaring Type at the receiver (Binding.CallSubstitution).
     // Precondition: `receiver` is a Type of the identity's declaring Type, as every reader's `ConformancesOf(receiver.Symbol)` gives (an
     // inherited identity is read with the heir as Self, DECISIONS R4-M253's limit). A `formal` without a Contract Self is StoredType's
     // image unchanged; so is every identity of an Array, Slice or Dictionary receiver (ResolveConformance), since no library Contract
     // refines a Self-carrying parent and no declaration adds a conformance to a library Type (SPEC 8.6.1).
     private BoundType? ConformanceInstance(BoundType formal, BoundType receiver)
-        => receiver.Symbol is { } owner ? this.StoredType(this.WithConformingSelf(formal, this.SelfType(owner)), receiver) : null;
-
-    // `type` with each Contract's Self in it as `self` and nothing else rewritten: a declaration's Types name only its own Self and its
-    // ancestors', each the conforming Type (SPEC 8.4).
-    private BoundType WithConformingSelf(BoundType type, BoundType self)
-    {
-        if (IsContractSelf(type))
-        {
-            return self;
-        }
-
-        var count = type.Components.Count;
-        if (count == 0 || !type.HasAbstractPart)
-        {
-            return type;
-        }
-
-        var components = this.RentTypes(count);
-        try
-        {
-            var changed = false;
-            for (var i = 0; i < count; i++)
-            {
-                components[i] = this.WithConformingSelf(type.Components[i], self);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
-            }
-
-            return changed ? this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments) : type;
-        }
-        finally
-        {
-            this.typeScratch.Return(components, clearArray: true);
-        }
-    }
+        => receiver.Symbol is { } owner && this.StoredType(this.SelfType(owner), receiver) is { } self ? this.StoredType(formal, receiver, self) : null;
 
     // A component of a query: the associated collection's batch answers it where one is open (unchanged); otherwise a component with
     // components is recorded, a leaf being cheaper to rewrite again than to record and a query's root met once (DECISIONS BU-55).

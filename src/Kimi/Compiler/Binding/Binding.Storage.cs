@@ -632,11 +632,12 @@ public sealed partial class Binding
     }
 
     // SPEC 9.7.2, 15.3.1 (PLAN G425): a declaration's Type at an occurrence of its Type, every Type and declared Origin slot mapped to the
-    // occurrence's arguments in one pass (SubstituteType); a clause's form (StoredConstraint) uses the same images.
-    private BoundType? StoredType(BoundType field, BoundType owner)
+    // occurrence's arguments in one pass (SubstituteType), and with `self` a Contract's Self to it (InstantiatedType, ConformanceInstance); a
+    // clause's form (StoredConstraint) uses the same images.
+    private BoundType? StoredType(BoundType field, BoundType owner, BoundType? self = null)
     {
         Span<BoundOrigin> single = [BoundOrigin.Static];
-        return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, default, OccurrenceOrigins(owner, single));
+        return this.SubstituteType(field, owner.Symbol!.Declaration, (BoundType[])owner.Components, default, OccurrenceOrigins(owner, single), self: self);
     }
 
     // StoredType continuing the substitution query `query` (SubstituteContractReference's, in ContractType's frames).

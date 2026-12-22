@@ -380,8 +380,8 @@ public sealed partial class Binding
     private readonly record struct EvidenceRow(BoundOrigin Longer, BoundOrigin Shorter, IsKoto Clause);
 
     // SPEC 8.6.1, 8.8.3, 8.3.2: the ancestors of `self is shape`'s reference and the premises that it supplies (ContractSupply), each an atom
-    // that `scope` only forms, when reached, and whether it is an ancestor's. A clause on a family (`Elem(step) is K`) holds for every
-    // `step`, so its specification proves it (SPEC 8.5.4; PLAN G2242's second commit). It selects and proves nothing.
+    // at `self` already, which `scope` only forms, when reached, and whether it is an ancestor's. A clause on a family (`Elem(step) is K`)
+    // holds for every `step`, so its specification proves it (SPEC 8.5.4; PLAN G2242's second commit). It selects and proves nothing.
     private ref struct SupplyPremises(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private ContractSupply supply = new(binding, shape, self, scope);
@@ -398,7 +398,7 @@ public sealed partial class Binding
                 if (premise is null ? ancestor >= 0 : clause is not null && AssociatedHead(clause) is not OriginApplicationKoto)
                 {
                     var atom = premise ?? binding.InternConstraint(new(ConstraintKind.Contract, self, contract: inherited.Symbol));
-                    this.Current = (binding.ContractConstraint(atom, scope, self), premise is null);
+                    this.Current = (binding.ContractConstraint(atom, scope, null), premise is null);
                     return true;
                 }
             }

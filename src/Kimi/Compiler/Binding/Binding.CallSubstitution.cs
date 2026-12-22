@@ -15,13 +15,17 @@ namespace Kimi.Compiler;
 //   as separate parameters.
 // - Inputs: a candidate's solution (SlotSolution.Substitution), a selected call's plan, a function reference's arguments, a witness
 //   comparison's solved images; for a binder's own substitution (a container's clauses at an occurrence of its Type, SubstituteType's
-//   slots), the binder's columns alone.
+//   slots), the binder's columns alone, with the conforming Type where a Contract's declaration is read for one.
 // - Outputs: the Type or clause in the caller's terms; null where a slot the Type names is unbound.
 // - Invariants: one application is one pass over both binders: an atom or slot takes its image under the callee, else under the
 //   declaring occurrence, and no image is substituted again, so a caller's Type or Origin that names the callee's own or its declaring
 //   Type's slots (a call in the callee's body, a call from another member of the same Type) is kept. Declaring is an occurrence of a
 //   declaration or null (the value normalizes it). An image past the binder's slots is never read (SlotImage reads by the atom's slot),
 //   so the columns are taken as given. Its interned form after selection is Subst (TyCtxt.Substitutions), column for column.
+//   A conforming Self is a column of that pass (SPEC 8.4, 8.6.4; PLAN G2883, G402), and the result is only formed in its reader's scope:
+//   a Self or a slot that an image names is the reader's own. Either order of two steps is wrong: the arguments first maps the Self that
+//   an argument brings (`associate Elem is Mark2<Self>` in Src gives Mark2's `E is K` for Src's Self, not for its Elem), Self first maps
+//   the slots that Self's image names (`V.(D<U>).N is D<Self>` in D<U> gives D's `associate M is K` for `V.(D<U>).N.(D<Self>).M`).
 //   R7-M153: a substitution Binding builds for a call or a frame holds its slot owner's own columns and the empty chain; only the
 //   builder from a Subst (SubstitutionOf(Subst)) sets Chain, the slot owner's TyCtxt.Chain, derived there and never passed in, so a
 //   slot the slot owner does not own is read in the chain's column before the declaring occurrence, and a chain column at or past the
@@ -155,7 +159,8 @@ public sealed partial class Binding
         // SPEC 8.4, 8.6.4, 18.2.1 (PLAN G2798): a requirement call's conforming Type (its solve's and its plan's), which its callee's
         // declared Types write as Self, applied in the same one pass: its image is in the caller's terms, so no slot of either binder maps
         // it. Where a Name selects the requirement with no subject Type (an opened Contract's member), its trial's fixed slots carry Self's
-        // own parameter (FixedSlots.Self), which maps Self to itself, as null does. Null for every other substitution.
+        // own parameter (FixedSlots.Self), which maps Self to itself, as null does. A Contract's declaration read for a conforming Type
+        // (InstantiatedType, ConformanceInstance) carries that Type. Null for every other substitution.
         internal BoundType? Self { get; init; }
 
         // SPEC 8.1.1, 10.8 (PLAN G2793): a candidate trial's selector evidence per frame slot (SlotFrame.Selectors), a pair binder a source
