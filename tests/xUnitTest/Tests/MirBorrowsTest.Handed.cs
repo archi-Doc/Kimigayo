@@ -251,7 +251,8 @@ public sealed partial class MirBorrowsTest
     // in leaves the others' evidence owed (owed: r may hold c's Loan; the first six rows were accepted before); a Refuted one, an Array's
     // Copy, leaves no path; one that only a use proves (D is Owned where g states that w is static, a Callable by g's p outlives q) adds
     // nothing beside a path that owes nothing. Such a path frees the call of what no record read before, also where evidence itself has it
-    // (In2); In6 publishes nothing of its Type's own Constraint (PLAN G2242), so it frees none of the path beside it. Several conformances
+    // (In2); In6 owes what its Type's own Constraint does (PLAN G2923), so it frees none of the path beside it. X is Mx2<A, B> owes the
+    // converse, `b outlives a`, so beside it no path that is left gives put what each proves (PLAN G2923). Several conformances
     // of D that differ by Origins alone (Nq, Ng) are as several paths, in any order, each owing the identity of its reference with the asked
     // one (8.2.3); G2 at the asked one frees the call. A supply that grows at each level (Gr<Bo<..>> by Dq) is read as far as the free path
     // beside it (8.3.3).
@@ -270,8 +271,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("D is Np", "In1<S{u}, ref/i32 during p, ref/i32 during q>", true)]
     [InlineData("D is Sealed, D is Np", "In1<S{u}, ref/i32 during p, ref/i32 during q>", true)]
     [InlineData("D is Sealed, D is Np", "In2<S{u}, ref/i32 during p, ref/i32 during q>", false)]
-    [InlineData("D is Owned, X is Mix<A, B>|X is Mx2<A, B>", "ref/i32 during static", true)]
-    [InlineData("D is Owned, X is Mix<A, B>|X is Mx2<A, B>", "i32", true)]
+    [InlineData("D is Owned, X is Mix<A, B>|X is Mx2<A, B>", "ref/i32 during static", false)] // refused before
+    [InlineData("D is Owned, X is Mix<A, B>|X is Mx2<A, B>", "i32", false)] // refused before
     [InlineData("D is Owned, X is Mix<A, B>|X is Mark", "ref/i32 during w", false)]
     [InlineData("D is Callable<(uniq/B, A) -> ()>, X is Mix<A, B>|X is Mx2<A, B>", "(uniq/(ref/i32 during q), ref/i32 during q) -> ()", true)]
     [InlineData("D is Nq<X, A, B>", "In3<S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during p, ref/i32 during q>", true)]
@@ -316,7 +317,9 @@ public sealed partial class MirBorrowsTest
     // The same (SPEC 8.6.1, 8.8.2, 8.8.3, 8.9.2) where S{t}, S{u} and S{e} are Mix<.., ..> at `ends`, X, Y and what D holds, and g states
     // `stated`: give's r may hold c's Loan where each clause names A and B itself, whether give names Tg or its child C0. D is Ng<A> by the
     // clause of In8 or In9 whose reference it is, never by one at another Origin, which is another conformance; and a condition that only a
-    // use proves (In7 is Np where T is Owned, w being static) adds nothing beside C1, which owes `p outlives r`.
+    // use proves (In7 is Np where T is Owned, w being static) adds nothing beside C1, which owes `p outlives r`. PLAN G2923: one put serves
+    // both clauses and is checked under each, so it has what each proves by itself: nothing of `a outlives c` and `c outlives b`; `a
+    // outlives b` where one gives it through c and the other at once; and always what the Type's own Constraint, before the `;`, gives.
     [Theory]
     [InlineData("Tg", "X is Mix<A, B>|Y is Mix<A, B>, D is Copy", "i32", "p q p q", "p q", true)]
     [InlineData("C0", "X is Mix<A, B>|Y is Mix<A, B>, D is Copy", "i32", "p q p q", "p q", true)]
@@ -326,9 +329,15 @@ public sealed partial class MirBorrowsTest
     [InlineData("Tg", "D is Ng<A>", "In9<S{e}, ref/i32 during p, ref/i32 during q, ref/i32 during r>", "p r p q p r", "p r", false)] // refused before
     [InlineData("Tg", "D is Np, D is Sealed, Y is Mix<A, B>", "In7<i32>", "p r p q", "p q", true)]
     [InlineData("Tg", "D is Np, D is Sealed, Y is Mix<A, B>|X is Mix<A, C>", "In7<ref/i32 during w>", "p r p q", "p r", false)] // refused before
+    [InlineData("Tg", "X is Mix<A, C>, D is Copy|Y is Mix<C, B>, D is Copy", "i32", "p r r q", "p r r q", false)] // refused before
+    [InlineData("Tg", "X is Mix<A, C>, D is Copy|Y is Mix<C, B>, D is Copy", "i32", "p r r q", "p r", false)] // refused before
+    [InlineData("Tg", "X is Mix<A, C>, Y is Mix<C, B>, D is Sealed|D is Mix<A, B>, D is Sealed", "S{e}", "p r r q p q", "p r r q", true)]
+    [InlineData("Tg", "Y is Mix<A, B>;X is Mix<A, C>, D is Copy", "i32", "p r p q", "p r p q", true)] // accepted before
+    [InlineData("Tg", "Y is Mix<A, B>;X is Mix<A, C>, D is Copy|D is Copy, D is Owned", "i32", "p r p q", "p r p q", true)] // accepted before
     public void AHandedRequirementOwesWhatThePathsOfItsConformanceGive(string callee, string paths, string d, string ends, string stated, bool owed)
     {
-        string[] whens = paths.Split('|');
+        var own = paths.IndexOf(';') + 1;
+        string[] whens = paths[own..].Split('|');
         foreach (var order in whens.Length == 1 ? new[] { new[] { 0 } } : [[0, 1], [1, 0]])
         {
             static string Origins(string pairs, Func<int, string, string, string> clause) => string.Concat(pairs.Split(' ').Chunk(2).Select((x, i) => clause(i, x[0], x[1])));
@@ -336,7 +345,7 @@ public sealed partial class MirBorrowsTest
                 "contract Np\ncontract N1: Np\ncontract Ng<A>\ncontract G1<A>: Ng<A>\ncontract G2<A>: Ng<A>\nstruct In7<T>\n    Self is N1 when T is Owned\n    public let n: i32\n" +
                 "struct In8<T, E, F, H>\n    Self is G1<E> when T is Mix<E, H>\n    Self is G2<F>\n    public let n: i32\nstruct In9<T, E, F, H>\n    Self is G2<F>\n    Self is G1<E> when T is Mix<E, H>\n    public let n: i32\n" +
                 "struct S {a, b}\n    Self is Mix<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n" +
-                "struct Wr<X, Y, A, B, C, D>\n" + string.Concat(order.Select(i => $"    Self is C{i}<A, B> when {whens[i]}\n")) + "    public let n: i32\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
+                "struct Wr<X, Y, A, B, C, D>\n" + (own == 0 ? string.Empty : $"    {paths[..(own - 1)]}\n") + string.Concat(order.Select(i => $"    Self is C{i}<A, B> when {whens[i]}\n")) + "    public let n: i32\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
                 $"func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is {callee}<P, Q>\n    h.put(o@move, x@move)\n" +
                 $"func g(s: ref/Wr<S{{t}}, S{{u}}, ref/i32 during p, ref/i32 during q, ref/i32 during r, {d}>, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n" +
                 Origins(ends, static (i, a, b) => $"    origin {"tue"[i]}.a == {a}\n    origin {"tue"[i]}.b == {b}\n") + Origins(stated, static (_, a, b) => $"    origin {a} outlives {b}\n") +
@@ -423,6 +432,7 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 8.9.2, 8.3.3 (PLAN G2677): the key's evidence reads the conditions of each path once per Type (EvidencePathWork): V0 to Vn are
     // each K where X is D1 and D2 of the next, V0 again after Vn, else where S is Mark, which owes nothing, or Mw, which owes `a outlives b`.
+    // What the paths of each prove is compared as often (EvidenceCloseWork; PLAN G2923).
     [Theory]
     [InlineData("Mark", "")]
     [InlineData("Mw", "ComparisonLoanConflict_Kd c@follow = 5")]
@@ -440,15 +450,40 @@ public sealed partial class MirBorrowsTest
                 "func g(s: ref/Wr<S{t}, ref/i32 during p, ref/i32 during q>, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n    origin t.a == p\n    origin t.b == q\n    origin p outlives q\n    var r: ref/i32 during q = m\n    give(s, r@uniq, c@follow@ref)\n" +
                 "    c@follow = 5\n    return r@follow\npublic func main() => ()\n";
             var c = MirBuildTest.Compile(source);
-            var use = c.Binding.EvidencePathWork;
+            var (use, compared) = (c.Binding.EvidencePathWork, c.Binding.EvidenceCloseWork);
             new Stratum(c.Types).Run(c.BuildMir());
-            var work = c.Binding.EvidencePathWork - use;
-            output.WriteLine($"{by}, n {n}: {use} paths read by the uses, {work} by the keys");
+            var (work, closes) = (c.Binding.EvidencePathWork - use, c.Binding.EvidenceCloseWork - compared);
+            output.WriteLine($"{by}, n {n}: {use} paths read by the uses, {work} by the keys, {closes} closures");
             Assert.InRange(work, 1, 24 * n);
+            Assert.InRange(closes, 0, 48 * n);
             if (n == 6)
             {
                 Assert.Equal(expected, Records(source));
             }
+        }
+    }
+
+    // SPEC 8.6.1, 15.6.4 (PLAN G2923): n paths of one conformance, each owing one of two relations, are compared in work linear in n
+    // (EvidenceCloseWork), and what none but some prove is owed by no use.
+    [Fact]
+    public void ThePathsOfOneConformanceAreComparedInLinearWork()
+    {
+        foreach (var n in new[] { 6, 12, 24 })
+        {
+            string Each(Func<int, string> form) => string.Concat(Enumerable.Range(0, n).Select(form));
+            var source = "contract Tg<A, B>\n    func put(self: ref/Self, o: uniq/B, x: A)\n" + Each(static i => $"contract C{i}<A, B>: Tg<A, B>\n") + "contract Mix<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\n" +
+                "struct S {a, b}\n    Self is Mix<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n" +
+                "struct Wr<X, Y, A, B, C, D>\n" + Each(static i => $"    Self is C{i}<A, B> when {(i % 2 == 0 ? "X is Mix<A, C>" : "Y is Mix<C, B>")}, D is Copy\n") + "    public let n: i32\n    public func put(self: ref/Self, o: uniq/B, x: A) => ()\n" +
+                "func give<V, P, Q>(h: ref/V, o: uniq/Q, x: P)\n    V is Tg<P, Q>\n    h.put(o@move, x@move)\n" +
+                "func g(s: ref/Wr<S{t}, S{u}, ref/i32 during p, ref/i32 during q, ref/i32 during r, i32>, m: ref/i32 during q, c: uniq/i32 during p) -> i32\n    origin t.a == p\n    origin t.b == r\n    origin u.a == r\n    origin u.b == q\n    origin p outlives r\n    origin r outlives q\n" +
+                "    var o: ref/i32 during q = m\n    give(s, o@uniq, c@follow@ref)\n    c@follow = 5\n    return o@follow\npublic func main() => ()\n";
+            var c = MirBuildTest.Compile(source);
+            var compared = c.Binding.EvidenceCloseWork;
+            new Stratum(c.Types).Run(c.BuildMir());
+            var closes = c.Binding.EvidenceCloseWork - compared;
+            output.WriteLine($"n {n}: {closes} closures");
+            Assert.InRange(closes, 1, 24 * n);
+            Assert.Equal(string.Empty, Records(source));
         }
     }
 
