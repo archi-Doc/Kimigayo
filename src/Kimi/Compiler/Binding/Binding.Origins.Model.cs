@@ -301,8 +301,8 @@ public enum PositionLayers : byte
     /// slot that nothing stored shows. A body may write there through a shared layer.</summary>
     Open = 2,
 
-    /// <summary>A shared layer of the Type itself stands above the position, past which nothing is written that is not Open. Never of a slot:
-    /// another occurrence of it may stand above that layer.</summary>
+    /// <summary>The outermost borrow layer above the position is a shared one that the Type itself has: past it nothing is written that is not Open.
+    /// Never of a slot: a shared layer in a Field of a declared Type does not count.</summary>
     BelowShared = 4,
 }
 

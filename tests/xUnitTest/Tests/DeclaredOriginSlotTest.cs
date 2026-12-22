@@ -209,11 +209,28 @@ public class DeclaredOriginSlotTest
     // SPEC 15.6.3, 15.6.4 (PLAN G3008): what stands at each position of a Type, by what its declarations put at their slots: shared layers alone,
     // one that is written through in some case ("uniq"), or what no declaration shows ("open": an abstract part, a projection's, a slot behind a
     // raw layer that the value owns, one that nothing stored shows, and such a slot of a nested declaration); `!` where a call that is given the
-    // whole may write there, past a shared layer only where it is open.
+    // whole may write there: not where the outermost borrow layer that the Type itself has above it is a shared one, unless it is open. What
+    // stands past a shared layer below an exclusive one, the Type's own or a slot's, is replaced with that layer's whole value; a shared layer
+    // in a Field of a declared Type does not count (View).
     [Theory]
     [InlineData("v: ref/(ref/i32 during a) during b", "shared shared")]
     [InlineData("v: uniq/(ref/i32 during a) during b", "uniq uniq!")]
     [InlineData("v: ref/(uniq/(ref/i32 during a) during b) during c", "shared uniq uniq")]
+    [InlineData("v: uniq/(ref/(ref/i32 during a) during d) during b", "uniq uniq! uniq!")]
+    [InlineData("v: ref/(uniq/(ref/(ref/i32 during a) during d) during b) during c", "shared uniq uniq uniq")]
+    [InlineData("v: uniq/Holds<ref/(ref/i32 during a) during d> during b", "uniq uniq! uniq!")]
+    [InlineData("v: Mut<ref/(ref/i32 during a) during d> during b", "uniq uniq! uniq!")]
+    [InlineData("v: ref/(Mut<ref/(ref/i32 during a) during d> during b) during c", "shared uniq uniq uniq")]
+    [InlineData("v: ref/Array<ref/i32 during a> during b", "shared shared")]
+    [InlineData("v: ref/(uniq/Array<ref/i32 during a> during d) during b", "shared uniq uniq")]
+    [InlineData("v: uniq/(ref/Array<ref/i32 during a> during d) during b", "uniq uniq! uniq!")]
+    [InlineData("v: uniq/Option<ref/Array<ref/i32 during a> during d> during b", "uniq uniq! uniq!")]
+    [InlineData("v: uniq/Array<ref/Array<ref/i32 during a> during d> during b", "uniq uniq! uniq!")]
+    [InlineData("v: UniqSlice<ref/Array<ref/i32 during a> during d> during b", "uniq uniq! uniq!")]
+    [InlineData("v: Two<ref/i32 during a> during b", "uniq uniq!")]
+    [InlineData("v: View<uniq/Array<ref/i32 during a> during d> during b", "shared uniq uniq!")]
+    [InlineData("v: Loan<uniq/(ref/Array<ref/i32 during a> during d) during b>", "uniq uniq! uniq!")]
+    [InlineData("v: Loan<ref/(ref/i32 during a) during b>", "shared shared")]
     [InlineData("v: ref/obj/One during b", "shared shared")]
     [InlineData("v: Slice<ref/i32 during a> during b", "shared shared")]
     [InlineData("v: UniqSlice<ref/i32 during a> during b", "uniq uniq!")]
@@ -237,6 +254,8 @@ public class DeclaredOriginSlotTest
         const string declarations = Marker +
             "struct One {w}\n    let s: ref/i32 during w\nstruct Both {w}\n    let s: ref/i32 during w\n    let u: Option<uniq/(ref/i32 during w) during w>\n" +
             "struct Node {w}\n    let s: ref/i32 during w\n    let next: Option<uniq/(Node during w) during w>\nstruct Reads {w}\n    let r: ref/i32 during w\n    let call: (ref/i32 during w) -> i32\n" +
+            "struct Holds<X>\n    let at: X\nstruct Mut<X> {w}\n    let u: Option<uniq/X during w>\n" +
+            "struct View<X> {w}\n    let r: ref/X during w\nstruct Two<X> {w}\n    let r: ref/Array<X> during w\n    let u: uniq/Array<X> during w\n" +
             "struct Cel<T>\n    let p: raw/T during self\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
             "contract Keeper\n    associate Kept\n    associate Cell(q)\nstruct Key {k}\n    Self is Keeper\n    associate Kept is ref/i32 during k\n    associate Cell(q) is ref/i32 during q\n    let r: ref/i32 during k\n" +
             "struct Shelf<T>\n    T is Keeper\n    let key: T\n    let item: T.Kept\nstruct Lent<T> {w}\n    T is Keeper\n    let s: ref/i32 during w\n    let item: T.Cell(w)\n" +

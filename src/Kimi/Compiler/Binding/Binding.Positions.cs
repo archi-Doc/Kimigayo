@@ -37,7 +37,7 @@ internal readonly record struct OriginPlace(BoundOrigin? Origin, BoundType? Hidd
     /// <summary>Gets a value indicating whether only shared layers stand there, and it is not open.</summary>
     internal bool Shared => (this.Layers & (PositionLayers.Exclusive | PositionLayers.Open)) == 0;
 
-    /// <summary>Gets a value indicating whether a call that is given the whole may write there: an exclusive position, below a shared layer only an open one.</summary>
+    /// <summary>Gets a value indicating whether a call that is given the whole may write there: an exclusive position, below an outermost shared layer only an open one.</summary>
     internal bool Written => this.Exclusive && (this.Layers & (PositionLayers.BelowShared | PositionLayers.Open)) != PositionLayers.BelowShared;
 }
 
@@ -266,13 +266,16 @@ public sealed partial class Binding
         }
     }
 
+    // The positions of a component below `layers`, its whole's own layer or what stands above the slot that it fills. The outermost borrow layer
+    // decides BelowShared: through an exclusive one a shared borrow below it is replaced whole, with what stands past that borrow.
     private void AddComponent(TypePositions row, BoundType component, OriginVariance variance, PositionLayers layers)
     {
         row.BeginRun();
+        var kept = layers == PositionLayers.None ? ~PositionLayers.None : ~PositionLayers.BelowShared;
         foreach (var position in this.PositionsOf(component).Positions)
         {
             var at = ComposeVariance(variance, position.Variance);
-            row.Add(position with { Variance = at, Exclusive = position.Exclusive || at == OriginVariance.Invariant, Layers = position.Layers | layers });
+            row.Add(position with { Variance = at, Exclusive = position.Exclusive || at == OriginVariance.Invariant, Layers = (position.Layers & kept) | layers });
         }
     }
 
