@@ -1088,6 +1088,10 @@ public sealed partial class Binding
     // path's own conditions, as r8 assumed: a use may prove a `when` atom by a premise of its own (M's G2389 r1 note, b-idp's shape). An
     // extra premise only adds retention, and nothing is discharged: a record has no premise of a use. Each atom is read once
     // (retentionEvidence); a Type past the height limit has no content (PathConditions and KnownConformance are null there).
+    // An ancestor (SPEC 8.8.3) is proven by the paths that `known`'s own clauses entail (RootPath), so their conditions alone are assumed,
+    // never those of a clause that names the ancestor itself; their `when` atoms and its supplied premises are `known`'s, read here once.
+    // Those paths are sought under every identity of the Type: a reference with a projection has one for each clause that spells it, and
+    // KnownConformance answers the first, which may be a sibling's.
     private void AssumeConformanceConditions(OriginPremiseEnvironment environment, BoundType self, (BoundConformance Identity, BoundType Reference) known, OriginPremiseRule rule)
     {
         if (!this.retentionEvidence.Add((self, known.Identity)))
@@ -1096,16 +1100,46 @@ public sealed partial class Binding
         }
 
         var scope = this.ConstraintScope(self.Symbol!.Declaration);
-        foreach (var premise in new SupplyPremises(this, this.BoundContractReference(known.Reference).Contract!, self, scope))
+        var paths = this.impls.PathsOf(known.Identity);
+        foreach (var (premise, ancestor) in new SupplyPremises(this, this.BoundContractReference(known.Reference).Contract!, self, scope))
         {
-            this.AssumeEvidence(environment, premise, rule);
+            if (!ancestor)
+            {
+                this.AssumeEvidence(environment, premise, rule);
+            }
+            else if (this.ContractReferenceType(premise.Contract!) is var reference && this.KnownConformance(self, reference) is { } entailed)
+            {
+                this.ConformanceArguments(environment, reference, entailed.Reference, rule);
+                foreach (var member in this.ConformancesOf(self.Symbol)!)
+                {
+                    foreach (var path in this.impls.PathsOf(member))
+                    {
+                        if (ReferenceEquals(path.Contract.Declaration, premise.Contract!.Declaration) && paths.Exists(own => ReferenceEquals(own.RootPath, path.RootPath)))
+                        {
+                            AssumeRows(path);
+                        }
+                    }
+                }
+            }
         }
 
-        foreach (var path in this.impls.PathsOf(known.Identity))
+        foreach (var path in paths)
+        {
+            if (AssumeRows(path) is { } premises && premises.TrueForAll(this.HasEvidence))
+            {
+                foreach (var premise in premises)
+                {
+                    this.AssumeEvidence(environment, premise, rule);
+                }
+            }
+        }
+
+        // The path's own conditions, assumed; its `when` atoms.
+        List<BoundConstraint>? AssumeRows(BoundConformancePath path)
         {
             if (this.PathConditions(path, self, scope) is not (var rows, var premises))
             {
-                continue;
+                return null;
             }
 
             foreach (var row in rows)
@@ -1113,13 +1147,7 @@ public sealed partial class Binding
                 this.AddPremise(environment, row.Longer, row.Shorter, equality: false, rule, BorrowPattern.None);
             }
 
-            if (premises.TrueForAll(this.HasEvidence))
-            {
-                foreach (var premise in premises)
-                {
-                    this.AssumeEvidence(environment, premise, rule);
-                }
-            }
+            return premises;
         }
     }
 

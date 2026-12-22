@@ -207,6 +207,9 @@ public sealed partial class Binding
         this.bindingConstraintTypes &= !this.clausesBindable;
         var inferring = this.inferringHeader;
         this.inferringHeader = symbol.Property is { IsStored: true, Declaration.TypeKoto: null }; // SPEC 11.6's walk (DemandContainedHeaders)
+        var judge = this.SuspendJudge(); // Nor is it part of the selection whose judgment demands it (DemandContainedHeaders; PLAN G2945):
+        var evaluation = (this.candidateTrials, this.resolutionWork, this.resolutionLimited); // its fits record (RecordsFacts), and its resolutions count their own.
+        this.candidateTrials = 0;
         try
         {
             if (symbol.Declaration is FunctionKoto function)
@@ -232,6 +235,8 @@ public sealed partial class Binding
         {
             (this.formingBody, this.bindingConstraintTypes) = (saved, clause);
             this.inferringHeader = inferring;
+            (this.candidateTrials, this.resolutionWork, this.resolutionLimited) = evaluation;
+            this.ResumeJudge(judge);
         }
     }
 
