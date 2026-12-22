@@ -326,7 +326,8 @@ public sealed partial class Binding
 
     // The one hand-over of the bounds recorded on the Origins that `owner`'s initializer infers and its annotation omits, once both of its
     // declarations are resolved: each end read as they resolve it (DeclaredAtUse, as a row's end is read at its use), then handed to the
-    // Origin's region (HandBounds); no reader asks an omitted Origin's own bounds after this.
+    // Origin's region (HandBounds); no reader asks an omitted Origin's own bounds after this. The row at each of those other ends names the
+    // omitted Origin too, and is read so: the candidate of a `var` that a branch borrows at the annotation's Type reads the slot there.
     private void HandOmittedBounds(VariableKoto owner)
     {
         this.initializerOrigins.TryGetValue(owner, out var initializer);
@@ -348,18 +349,34 @@ public sealed partial class Binding
                     continue;
                 }
 
+                Read(record);
                 for (var i = 0; i < record.BelowCount; i++)
                 {
-                    var (targets, at) = i < record.Targets.Count ? (record.Targets, i) : (record.MeetTargets!, i - record.Targets.Count);
-                    targets[at] = targets[at] with { Origin = this.DeclaredAtUse(targets[at].Origin, owner) };
+                    Read(this.Region(record.Below(i).Origin));
                 }
 
                 for (var i = 0; i < record.Parents.Count; i++)
                 {
-                    record.Parents[i] = record.Parents[i] with { Origin = this.DeclaredAtUse(record.Parents[i].Origin, owner) };
+                    Read(this.Region(record.Parents[i].Origin));
                 }
 
+                this.regionVersion++;
                 this.HandBounds(pending, record, new RegionEntry(region, BorrowPattern.None));
+            }
+        }
+
+        // Each bound of `row`, its other end as the two declarations resolve it.
+        void Read(LocalRegion? row)
+        {
+            for (var i = 0; i < row?.BelowCount; i++)
+            {
+                var (targets, at) = i < row.Targets.Count ? (row.Targets, i) : (row.MeetTargets!, i - row.Targets.Count);
+                targets[at] = targets[at] with { Origin = this.DeclaredAtUse(targets[at].Origin, owner) };
+            }
+
+            for (var i = 0; i < row?.Parents.Count; i++)
+            {
+                row.Parents[i] = row.Parents[i] with { Origin = this.DeclaredAtUse(row.Parents[i].Origin, owner) };
             }
         }
     }
