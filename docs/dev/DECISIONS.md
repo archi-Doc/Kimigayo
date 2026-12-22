@@ -8457,6 +8457,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
 - **BU-196 A solve's bound carries the Semantics cases it is required in (PLAN G809)** (2026-11-13; Front, Binding; Major with
   design reviews 1-3, implementation review ACCEPT WITH NOTES; the Middle's C-299 consent; the owner's O-233 (C)) SPEC 15.6.5; for
   comparisons SPEC 15.3.6's sentence and 15.3.7; for calls SPEC 8.15.2, with the limit of PLAN G834.
+  The reading for comparisons, one candidate for all cases, no longer holds in SPEC (the owner's O-1104 (B), 12-22: a comparison is
+  solved in each admitted case); the code follows with PLAN G2962.
   - Each `OriginInference.Bounds` entry has a `Condition`: the pair binders that are borrows in every case of the entry, written by
     `CollectOriginInference` with the walk's reader (`SlotCondition` at `OriginInference.Use`, the solve's one source of its use), 0
     for every other bound. A bound required again exists in the union of its case sets: an entry whose binders are among the new
