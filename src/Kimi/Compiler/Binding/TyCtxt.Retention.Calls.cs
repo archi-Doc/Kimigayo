@@ -416,6 +416,8 @@ internal sealed partial class TyCtxt
         this.retentions.Clear();
         this.sharedLending.Clear();
         this.numbered.Clear(); // A Closure's captures are read from its definition.
+        this.numberedInstances.Clear();
+        this.contracts.Clear();
         this.specializationBounds.Clear();
         this.statedSignatures.Clear();
         this.statedFits.Clear();

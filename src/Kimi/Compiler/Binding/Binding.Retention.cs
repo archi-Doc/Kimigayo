@@ -1639,19 +1639,25 @@ public sealed partial class Binding
     {
         for (var edge = 0; edge < environment.Closure.EdgeCount; edge++)
         {
-            var (longer, shorter, rule, cases) = environment.Closure.Edge(edge);
-            if (environment.Closure.Origin(longer)?.Projection is not { } projection || environment.Closure.Repeats(edge))
-            {
-                continue;
-            }
-
-            for (var i = 0; i < projection.OriginArguments.Count; i++)
-            {
-                AddPremiseEdge(environment, this.PremiseNode(environment, projection.OriginArguments[i]), shorter, rule, cases);
-            }
-
-            this.AddStoredPremises(environment, projection.Components[1], shorter, rule, cases.Fixed);
+            this.AddOwnedPart(environment, edge);
         }
+    }
+
+    // The same for one edge (AddOwnedParts; FormContract's loop, which leaves out the edges to `static`).
+    private void AddOwnedPart(OriginPremiseEnvironment environment, int edge)
+    {
+        var (longer, shorter, rule, cases) = environment.Closure.Edge(edge);
+        if (environment.Closure.Origin(longer)?.Projection is not { } projection || environment.Closure.Repeats(edge))
+        {
+            return;
+        }
+
+        for (var i = 0; i < projection.OriginArguments.Count; i++)
+        {
+            AddPremiseEdge(environment, this.PremiseNode(environment, projection.OriginArguments[i]), shorter, rule, cases);
+        }
+
+        this.AddStoredPremises(environment, projection.Components[1], shorter, rule, cases.Fixed);
     }
 
     // An atom's node: an Origin's own, or a carrier's one unnamed node for the computation, the Origins its instances hide (SPEC 15.3.5,
