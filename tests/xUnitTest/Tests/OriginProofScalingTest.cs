@@ -302,7 +302,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
 
     // PLAN G2458 (SPEC 15.3.6, 15.6.5): AMeetRingIsReadThroughOnePartitionPerCase's ring, each r_i.s outliving a `let` region v_i.s without a
     // candidate (which outlives h_i, which outlives t): v_i.s is r_i.s's candidate, so a choice of each meet that names r_i.s. (h_j and t) is t (SPEC
-    // 15.2.2), in which each (v_j.s and t) lies, so a region keeps three bounds, and each such candidate is read once (StandingCandidate): the steps
+    // 15.2.2), in which each (v_j.s and t) lies, so a region keeps three bounds, and each such candidate is read once: the steps
     // and the requests are linear in n. Each size is valid; the largest is timed, the less of two runs.
     [Fact]
     public void ARegionThatStandsOnAMeetRingIsReadOncePerRegion()

@@ -3735,7 +3735,7 @@ public sealed partial class Binding
     // admits and `root`. An edge to an admitted atom not yet visited visits it; one to an open atom (on outlivesStack, so in the visit's
     // set) lowers the low link; any other atom (a fixed Origin, a region not admitted, a closed variable) marks the visit Bounded, but an
     // own relation's, which is an edge alone (OwnEdge); and Always, where it is present in every case and the region has a candidate by its upper
-    // bounds (HasUpperCandidate, as CaseAtoms asks; its one kept answer reads the exclusion too, so no bound is asked apart): a bound that is
+    // bounds (HasUpperCandidate, as CaseAtoms asks; its one kept answer reads what each bound gives, so no bound is asked apart): a bound that is
     // present gives none by itself (SPEC 15.3.6: "uses its upper bounds for the covariant candidate, else its lower bounds"). Each set closes at its
     // root as one variable (OutlivesVariable, created fixed), its members in stack order. A root that has a variable already, a kept one (outlivesKept) included, is not visited again. A run
     // starts with an empty stack: a visit reads no candidate (BoundAtoms), so no run nests in it.
@@ -5543,8 +5543,8 @@ public sealed partial class Binding
     // 3), so no declaration test applies to it. What such a source holds is read through its own sources (RegionContains,
     // JudgeLocalRegion, Retention's AddRegionMeet). SPEC 15.3.6 (PLAN G2090): a region that `from`'s own
     // call gave a variable taking no part (LocalRegion.NoPart) is a variable of that call, which the call's own variables read as a variable,
-    // never by its value: a source too, read through its own sources, which the exclusion leaves out by the call's answer (TakesNoPart).
-    // Its one bound is a value that names no region of its call, so no two such ends name each other. Any other region of the call is read
+    // never by its value: a source too, read through its own sources, which gives their candidates nothing (Giving).
+    // Its one bound is a value without a candidate that names no region of its call, so no two such ends name each other. Any other region of the call is read
     // by the test above (ReachedWithoutBound).
     private bool ReachedRegion(BoundOrigin region, BorrowPattern least, BoundOrigin from)
         => this.SourcesAreValue(from) && !EnclosingAtom(region, from.Body) &&
@@ -6299,8 +6299,8 @@ public sealed partial class Binding
         // SPEC 15.3.6 (PLAN G2090): whether this is a call's region for a callee variable that takes no part in the candidate of another
         // variable of the call, in any case (OriginInference.Untaken), which a relation of the call names in place of the variable's value
         // (CallRelationRow, the one writer). Invariant: its bounds are that value alone, which names no region of its call; no formed Type
-        // of the call names it, so nothing fixes or publishes it (FixCallRegions checks). Read else by TakesNoPartIn alone: the answer for the call's own
-        // variables (TakesNoPart, ValueSources) and the walk's end (ReachedRegion). Reset with Solved.
+        // of the call names it, so nothing fixes or publishes it (FixCallRegions checks). Read else by TakesNoPartIn alone, for the walk's end
+        // (ReachedRegion). Reset with Solved.
         internal bool NoPart { get; set; }
 
         // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none,

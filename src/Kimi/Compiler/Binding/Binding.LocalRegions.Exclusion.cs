@@ -145,9 +145,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.6: whether `atom`, an Origin that bounds a variable of `body`, gives the variable's candidate something in the case: the existence walk's
     // answer to that one bound (Meets), so HasCandidateBy's of a region. `borrows` null: a solve's, so what is settled alone gives nothing: a raw Borrow's
-    // Origin, a region that its `let` declaration fixed and that has a candidate in no case ("in every case": a bound that gives one in some case
-    // stays), or a call's region that its call completed with no value. Any other region stays in the value, whose reader leaves it out once the body has
-    // ended (KeepGiving).
+    // Origin, a region that its `let` declaration fixed and that has a candidate in no case (one that gives something in some case stays), or a call's
+    // region that its call completed with no value, or with one that differs by case (Stands reads null as "in some case"; such a bound is then checked
+    // by its own row alone). Any other region stays in the value, whose reader leaves it out once the body has ended (KeepGiving).
     private bool Gives(BoundOrigin atom, ExecutableBody body, BorrowPattern? borrows)
     {
         if (FixedIn(atom, body))
@@ -291,7 +291,7 @@ public sealed partial class Binding
             return known;
         }
 
-        var (left, at) = (false, this.tableAt);
+        var (left, at, visits) = (false, this.tableAt, this.reachVisits);
         foreach (var bound in this.TakenBounds(origin))
         {
             var read = bound.Condition.PresentIn(borrows) ? this.ReadTarget(bound.Origin, this.RegionBody(origin), borrows) : null;
@@ -299,7 +299,7 @@ public sealed partial class Binding
         }
 
         left = left && this.HasCandidateBy(origin, false, borrows);
-        if (this.TableHolds() && this.tableAt == at)
+        if (this.reachVisits == visits && this.TableHolds() && this.tableAt == at)
         {
             this.leftRows[(origin, borrows)] = left;
         }

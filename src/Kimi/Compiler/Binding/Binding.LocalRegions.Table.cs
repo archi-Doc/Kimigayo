@@ -53,7 +53,7 @@ namespace Kimi.Compiler;
 // LeavesOut alone, for every member of the set at its run's key; the predicate's answer over the rows, which no candidate's formation
 // writes and no candidate reads; PLAN G2420), and the existence rows (reachRows: (region, side, borrows) to whether the region has a
 // candidate by that side's ordinary bounds there, HasCandidateBy, Exclusion.cs; the RS chain's one key, which c1b-1's own key and ends
-// gave way to), with the walk that answered them, kept for the next question as the Chains walk is (reachExists, reachStanding), and the
+// gave way to), with the walk that answered them, kept for the next question as the Chains walk is (reachExists), and the
 // upper bounds a candidate reads by them (takenRows: region to its list, TakenBounds), and what the entries of a region's value give it
 // by them (givenRows: region to its list, null where each gives itself; GivenEntries). A solver call's
 // per-call scratch is no row: it is Binding's nested scratch (RentRegionScratch). The case-free value (D1) is the null request's row (M2's

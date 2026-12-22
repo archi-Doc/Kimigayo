@@ -1348,7 +1348,7 @@ public sealed partial class MirOriginsTest
 
     // SPEC 15.3.6 ("each case keeps its own bounds"), 15.6.5 ("An operand that is an inferred region with a candidate ... also gives that candidate as
     // a choice, as one Origin"): where s is owner q.s's one lower bound is ra, its candidate; where s is ref w3 is a second one, unordered, so q.s has
-    // no candidate over the up-set of owner. x.s's bound (q.s and w1) is (ra and w1) where s is owner, never dropped (StandingCandidate).
+    // no candidate over the up-set of owner. x.s's bound (q.s and w1) is (ra and w1) where s is owner, never dropped (Giving).
     [Theory]
     [InlineData("w3 outlives w1", "", "w3", true)] // V: r5-0819-ge0 (bpmix-0819-v's core): x.s is (ra and w1) where owner, (w3 and w1) where ref
     [InlineData("z outlives w3", "x.s > z", "z", false)] // I: r5-0819-dropz: where owner (ra and w1) and z are unordered, so x.s has no candidate

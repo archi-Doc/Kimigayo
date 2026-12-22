@@ -229,7 +229,7 @@ public sealed partial class Binding
     // the solve above a region of the call still forming, and that variable takes part in the other's candidate in no case (the one answer,
     // CallTakingCases, published as OriginInference.Untaken, read here and never asked again), the variable's value would bound that region.
     // So the relation is two rows: one that this forms, the variable's value above its own region of the call (LocalRegion.NoPart), and the
-    // returned one, which names that region, so the other variable leaves it out (TakesNoPart, ReachedRegion) and the relation is still
+    // returned one, which names that region, so it gives the other variable nothing (Giving, ReachedRegion) and the relation is still
     // judged. Everywhere else, also where the variable's value names a region of the call (it still waits) or the variable takes part in
     // some case (the case limits' answer, OpenedLimit), it returns `row`. One region per variable, whichever statement forms it first.
     // The plain row still bounds the other's candidate, a valid program refused, in two cases that this rule does not reach (PLAN G2090): the
