@@ -240,7 +240,7 @@ public sealed partial class Binding
             var inheritedSyntax = accessor.Kind == PropertyAccessorKind.Set ? syntax!.ValueType : syntax!.ReturnType;
             if (inheritedSyntax is not null)
             {
-                this.InheritOriginContract(inheritedSyntax, storageType, null, null);
+                this.InheritOriginContract(inheritedSyntax, storageType, null);
             }
         }
 

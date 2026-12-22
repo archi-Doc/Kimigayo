@@ -67,12 +67,11 @@ public sealed partial class Binding
 
     // Supplies omission defaults; normal Type binding and the owning feature's
     // complete-contract comparison still validate structure and explicit arguments.
-    // `original` is the original's syntax at the position, `contract` its Origin declaration. A set name applies no Origin (SPEC 15.3.1), so a
-    // set that a header names selects the inherited Origin of its place (O-988 (A)), unless the original has a set of that name elsewhere (SPEC
-    // 8.13.2). The result tells whether each does. A nested one of another name is the header's own Origin (SPEC 15.3.4) and inherits nothing.
-    private bool InheritOriginContract(Koto syntax, BoundType type, Koto? original, OriginDeclaration? contract)
+    // `original` is the original's syntax at the position. A set name applies no Origin (SPEC 15.3.1), so a set that the header names selects the
+    // inherited Origin of its place. In a nested signature it names an Origin of the declaration (SPEC 15.3.4): under another name than the
+    // original's it is the header's own and inherits nothing. The result tells whether the header has no such set.
+    private bool InheritOriginContract(Koto syntax, BoundType type, Koto? original)
     {
-        var set = (syntax as TypeSemanticsKoto)?.BindingSetName;
         var named = (original as TypeSemanticsKoto)?.BindingSetName;
         var layer = original;
         while (layer is not null && OriginalInner(layer, type) is { } inner)
@@ -81,9 +80,8 @@ public sealed partial class Binding
             named = (layer as TypeSemanticsKoto)?.BindingSetName ?? named;
         }
 
-        var nested = NamesNestedSet(syntax);
-        var restates = set is null || set == named || (!nested && contract?.Set(set) is null);
-        if (restates || !nested)
+        var restates = !NamesNestedSet(syntax) || ((TypeSemanticsKoto)syntax).BindingSetName == named;
+        if (restates)
         {
             this.inheritedOriginTypes[syntax] = type;
         }
@@ -91,46 +89,46 @@ public sealed partial class Binding
         switch (syntax)
         {
             case ParenthesizedTypeKoto grouped:
-                restates &= this.InheritOriginContract(grouped.Type, type, original, contract);
+                restates &= this.InheritOriginContract(grouped.Type, type, original);
                 break;
             case TypeSemanticsKoto { Type: { } target } semantics:
                 if (semantics.IsTransparentWrapper || (semantics.SemanticsParameter is null && semantics.SemanticsKind == SemanticsKind.Owner))
                 {
-                    restates &= this.InheritOriginContract(target, type, original, contract);
+                    restates &= this.InheritOriginContract(target, type, original);
                 }
                 else if (type.Kind is BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication && type.Components.Count == 1)
                 {
-                    restates &= this.InheritOriginContract(target, type.Components[0], OriginalPart(layer, 0), contract);
+                    restates &= this.InheritOriginContract(target, type.Components[0], OriginalPart(layer, 0));
                 }
 
                 break;
             case GenericsKoto generic when generic.TypeArguments.Count == type.Components.Count:
                 for (var i = 0; i < generic.TypeArguments.Count; i++)
                 {
-                    restates &= this.InheritOriginContract(generic.TypeArguments[i], type.Components[i], OriginalPart(layer, i), contract);
+                    restates &= this.InheritOriginContract(generic.TypeArguments[i], type.Components[i], OriginalPart(layer, i));
                 }
 
                 break;
             case TupleTypeKoto tuple when tuple.ElementNodes.Count == type.Components.Count:
                 for (var i = 0; i < tuple.ElementNodes.Count; i++)
                 {
-                    restates &= this.InheritOriginContract(tuple.ElementNodes[i], type.Components[i], OriginalPart(layer, i), contract);
+                    restates &= this.InheritOriginContract(tuple.ElementNodes[i], type.Components[i], OriginalPart(layer, i));
                 }
 
                 break;
             case FixedArrayTypeKoto array when type.Kind == BoundTypeKind.FixedArray:
-                restates &= this.InheritOriginContract(array.ElementType, type.Components[0], OriginalPart(layer, 0), contract);
+                restates &= this.InheritOriginContract(array.ElementType, type.Components[0], OriginalPart(layer, 0));
                 break;
             case OptionalTypeKoto optional when type.Components.Count == 1:
-                restates &= this.InheritOriginContract(optional.Type, type.Components[0], OriginalPart(layer, 0), contract);
+                restates &= this.InheritOriginContract(optional.Type, type.Components[0], OriginalPart(layer, 0));
                 break;
             case FunctionTypeKoto function when RestatesSignature(function, type):
                 for (var i = 0; i < InputCount(function); i++)
                 {
-                    restates &= this.InheritOriginContract(InputType(function, i)!, type.Components[0].Components[i], OriginalPart(layer, i), contract);
+                    restates &= this.InheritOriginContract(InputType(function, i)!, type.Components[0].Components[i], OriginalPart(layer, i));
                 }
 
-                restates &= this.InheritOriginContract(function.ReturnType, type.Components[1], OriginalPart(layer, InputCount(function)), contract);
+                restates &= this.InheritOriginContract(function.ReturnType, type.Components[1], OriginalPart(layer, InputCount(function)));
                 break;
         }
 
@@ -295,7 +293,7 @@ public sealed partial class Binding
                     pattern = this.types.Intern(BoundTypeKind.Semantics, null, pattern.Semantics, [implementingType], origin: pattern.Origin);
                 }
 
-                valid &= this.InheritOriginContract(function.Parameters[i].Type, pattern, definition.Parameters[i].Type, originalDeclaration);
+                valid &= this.InheritOriginContract(function.Parameters[i].Type, pattern, definition.Parameters[i].Type);
             }
 
             // Every preliminary Type, the result's too, goes before an input is bound again, so an Origin that a header names through another
@@ -312,7 +310,7 @@ public sealed partial class Binding
 
             if (function.ReturnType is { } returnSyntax)
             {
-                valid &= this.InheritOriginContract(returnSyntax, result, definition.ReturnType, originalDeclaration);
+                valid &= this.InheritOriginContract(returnSyntax, result, definition.ReturnType);
                 Reset(returnSyntax);
             }
 
