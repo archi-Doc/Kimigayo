@@ -31,7 +31,8 @@ public sealed class MirFlowsTest
 
     // One program per form of the flows: a Field store, a constructor, an Enum Case, a fixed array and an Array of borrows, a Closure with a
     // capture, a call whose result borrows, a swap, an upcast through a generic base, a pair binder's Copy or Reborrow, an inlined default that
-    // borrows an earlier argument, a chain through two regions, and two Fixed Origins that a clause orders (no row; the premises prove it).
+    // borrows an earlier argument, a chain through two regions, two Fixed Origins that a clause orders (no row; the premises prove it), and a `let`
+    // Pattern binding and a for slot of a value whose variable reaches nothing (R7-M305).
     private const string Bodies = Declarations +
         "func pick(x: ref/i32 during s, y: ref/i32) -> ref/i32 during s => x\n" +
         "func up(v: ref/i32 during a, w: ref/i32 during b) -> ref/i32 during b\n    origin a outlives b\n    return v\n" +
@@ -42,7 +43,9 @@ public sealed class MirFlowsTest
         "func same<s/T>(v: s/T) -> s/T\n    s is ref or uniq\n    return v\n" +
         "func least(x: ref/i32, y: ref/i32 during x = x) -> i32 => y@follow\n" +
         "func call(v: ref/i32) -> i32 => least(v)\n" +
-        "func again(v: ref/i32 during a, n: i32) -> ref/i32 during a\n    let local = 1\n    let k = again(local@ref, n: n)\n    return v\n";
+        "func again(v: ref/i32 during a, n: i32) -> ref/i32 during a\n    let local = 1\n    let k = again(local@ref, n: n)\n    return v\n" +
+        "func none() -> Option<ref/i32 during q> => .None\nfunc held(b: bool) -> i32\n    match none()\n        .Some(let t) if b\n            let r = t\n        _ => ()\n" +
+        "    for t in [none()]\n        let r = t\n    return 0\n";
 
     // SPEC 15.6.4: the positions of a parameter's Type, in order, an exclusive one marked.
     [Theory]
