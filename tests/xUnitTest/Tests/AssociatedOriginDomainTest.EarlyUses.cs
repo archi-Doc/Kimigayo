@@ -92,7 +92,7 @@ public partial class AssociatedOriginDomainTest
     // The same at the other levels, where USE is what proves the clause or not: a function nested in a nested one, a root function before and after
     // the top-level local, a function's call of itself, and a nested one under an enclosing signature's own domain, which its body assumes in
     // the direction it states. Fail-before on 155c7149c: each was accepted either way. Then an early constructor, requirement and override use, whose
-    // clauses the Container ranks state.
+    // clauses the Container ranks state, and a constructor whose input names a slot of its receiver (accepted either way on ea3d85eb7 and 8397532ce).
     [Theory]
     [InlineData("func k(a: ref/i32, b: ref/i32) -> i32\n    func h(c: ref/i32, d: ref/i32) -> ref/i32 during d\nUSE        func g<X>(x: ref/i32 during q, y: ref/i32 during r, o: X, m: Option<X.(KV).View(q, r)>) -> ref/i32 during r\n            X is KV\n            return x\n        let v = g(c, d, S0.init(), .None)\n        func inner(u: Option<ref/i32 during v>) -> i32 => 0\n        return v\n    return 0\npublic func main() => ()\n", "", "        origin c outlives d\n")]
     [InlineData(Root + Top, "x", "y")]
@@ -102,10 +102,23 @@ public partial class AssociatedOriginDomainTest
     [InlineData("struct Bx {s}\n    public let v: ref/i32 during s\n    public init(x: ref/i32 during q, y: ref/i32 during s)\n        origin q outlives s\n        self.v = x\nfunc k(a: ref/i32, b: ref/i32) -> ref/i32 during b\n    let w = Bx.init(USE, b)\n    func inner(u: Option<ref/i32 during w.s>) -> i32 => 0\n    return w.v\npublic func main() => ()\n", "a", "b")]
     [InlineData("contract Rq\n    func rq(self: ref/Self, x: ref/i32 during q, y: ref/i32 during r) -> ref/i32 during r\n        origin q outlives r\nfunc k<T>(t: ref/T, a: ref/i32, b: ref/i32) -> ref/i32 during b\n    T is Rq\n    let w = t.rq(USE, b)\n    func inner(u: Option<ref/i32 during w>) -> i32 => 0\n    return w\npublic func main() => ()\n", "a", "b")]
     [InlineData("open struct K\n    public init() => ()\n    public virtual func pick(self: objref/Self, x: ref/i32 during q, y: ref/i32 during r) -> ref/i32 during r\n        origin q outlives r\n        return x\nstruct D : K\n    public init() : base() => ()\n    override func pick(self: objref/Self, x: ref/i32, y: ref/i32) -> ref/i32 => x\nfunc k(d: objref/D, a: ref/i32, b: ref/i32) -> ref/i32 during b\n    let w = d.pick(USE, b)\n    func inner(u: Option<ref/i32 during w>) -> i32 => 0\n    return w\npublic func main() => ()\n", "a", "b")]
+    [InlineData("struct Keep<X> {t}\n    X is KV\n    public let o: X\n    public let v: ref/i32 during t\n    public init(x: ref/i32 during q, o: X, m: Option<X.(KV).View(q, self.t)>)\n        self.o = o@move\n        self.v = x\nfunc k(a: ref/i32, b: ref/i32) -> ref/i32 during b\n    let w: Keep<S0> during b = Keep<S0>.init(USE, S0.init(), .None)\n    return w.v\npublic func main() => ()\n", "a", "b")]
     public void AnEarlyUseOwesTheWholeContractAtEachLevel(string program, string bad, string good)
     {
         Assert.StartsWith("Unproven", MirBorrowsTest.Records(Viewed + program.Replace("USE", bad)));
         Assert.Equal(string.Empty, MirBorrowsTest.Records(Viewed + program.Replace("USE", good)));
+    }
+
+    // SPEC 23.1.2 (PLAN G2869): an implementing member whose input or result names no Type has failed there, for good: the comparison reads that
+    // failure and records no limit at the Contract's requirement. Fail-before on this unit's 5e284341a: one Unsupported_Kd there in the first two.
+    [Theory]
+    [InlineData("", "func a(self: ref/Self) -> Missing => $abort(\"none\")", "func a(self: ref/Self) -> i32")]
+    [InlineData("    associate Z is i32\n", "func a(self: ref/Self) -> Missing => $abort(\"none\")", "associate Z\n    func a(self: ref/Self) -> Z")]
+    [InlineData("", "func a(self: ref/Self, x: Missing) => ()", "func a(self: ref/Self, x: i32)")]
+    public void AFailedHeaderIsNoLimitOfItsRequirement(string binding, string member, string requirement)
+    {
+        var records = MirBorrowsTest.Records($"contract Rq\n    {requirement}\nstruct S\n    Self is Rq\n{binding}    public {member}\npublic func main() => ()\n");
+        Assert.Equal("UnprovenConstraint_Kd Self is Rq; UnresolvedBinding_Kd Missing", records);
     }
 
     // A signature's clauses are stated once and every later read takes them: over n functions, each naming the local before it, whose initializer
