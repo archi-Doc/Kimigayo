@@ -69,6 +69,10 @@ public sealed partial class Binding
     private readonly HashSet<BoundOrigin> retentionInstantiated = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ExecutableBody, BoundOrigin> solvedLocals = new(); // Solve's atom for each body.
 
+    // EvidenceAt's answers, which a requirement's own record and each record that is handed the requirement ask (AddEvidence), at their
+    // state (RetentionState), kept as they are (ForgetRecords).
+    private readonly Dictionary<(BoundConstraint Atom, BindingScope Scope, int State), (HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Owed, List<BoundType> Selves)> retentionEvidence = new();
+
     // The walked signature as its declaration writes it (DeclareSignature): its inputs, then its result, each the declared counterpart
     // the walks pair with an instantiated position (StorageAt.Signature, RetentionAtom.Signature; DECISIONS BU-113); empty for an erased
     // signature and where the declaration's parameters are not the contract's inputs (a `drop`'s receiver). Reused.
@@ -188,6 +192,11 @@ public sealed partial class Binding
             this.HandedPremises(environment, bounds);
             this.AddClausePremises(environment, use, clauses);
             this.AddInstancePremises(environment, callee, types);
+            if (callee.IsRequirement && types is { Self.HasAbstractPart: false, Declaring: not null })
+            {
+                this.AddEvidence(environment, types, OriginPremiseRule.Declaration);
+            }
+
             if (this.retentionLimit)
             {
                 return CallRetention.Limit;
@@ -423,8 +432,12 @@ public sealed partial class Binding
         }
     }
 
-    // Drops Solve's atoms, at an edit, with the records that name them (TyCtxt.ResetRetentions).
-    internal void ForgetSolved() => this.solvedLocals.Clear();
+    // Drops Solve's atoms and the evidence at the records' keys, at an edit, with the records that name them (TyCtxt.ResetRetentions).
+    internal void ForgetRecords()
+    {
+        this.solvedLocals.Clear();
+        this.retentionEvidence.Clear();
+    }
 
     // SPEC 15.6.4 (step 3: the call fixes the callee's Origins), 15.6.5: which of the callee's own Origins a direct call fixes at a finite Origin of
     // the calling body, read once the call's Origins are solved and that body checked (RetentionComplete); null for none, and where the
@@ -948,16 +961,8 @@ public sealed partial class Binding
         this.LendRelations(environment, start, entry, rule);
         if (entry.Row == HandedRow.Conformance)
         {
-            // In place of R4-M52's relations: a known Self is no erased callee. Nothing is discharged: a record has no premise of a use. First,
-            // the well-formedness of each Self read, which the signature may name below a projection alone (SPEC 15.6.1; T of
-            // `gw<T>(x: T.In) -> T.Out`): the callee's own premise, as its where clause's Types are (AddWherePremises), and under their rule,
-            // since a Type is entered once, whatever the rule.
-            var owed = this.EvidenceAt(this.EvidenceAtom(entry.Member!), this.ConstraintScope(entry.Member!.Target.Declaration), out var selves);
-            selves.ForEach(x => this.AddTypePremises(environment, x, OriginPremiseRule.Associated));
-            foreach (var (longer, shorter) in owed)
-            {
-                this.AddPremise(environment, longer, shorter, equality: false, rule, BorrowPattern.None);
-            }
+            // In place of R4-M52's relations: a known Self is no erased callee. Nothing is discharged: a record has no premise of a use.
+            this.AddEvidence(environment, entry.Member!, rule);
         }
         else
         {
@@ -970,6 +975,27 @@ public sealed partial class Binding
 
         atoms.RemoveRange(start, atoms.Count - start);
         this.retentionRawSources.RemoveRange(raws, this.retentionRawSources.Count - raws);
+    }
+
+    // SPEC 8.6.1, 15.6.4: what every use of the evidence for a requirement's atom at a known Self owes (EvidenceAt), so what the requirement's
+    // own contract may assume there beside its inputs' well-formedness, which may complete a chain (`p` above B's Origin, B's above a
+    // per-call one), and what the contract that is handed it may assume of its Origins. First, the well-formedness of each Self read, which the
+    // signature may name below a projection alone (SPEC 15.6.1; T of `gw<T>(x: T.In) -> T.Out`): the callee's own premise, as its where
+    // clause's Types are (AddWherePremises), and under their rule, since a Type is entered once, whatever the rule. A call that has no
+    // Contract reference, a tuple operator's (SPEC 13.4, TyCtxt.Synthesized), names no evidence.
+    private void AddEvidence(OriginPremiseEnvironment environment, Subst requirement, OriginPremiseRule rule)
+    {
+        var key = (Atom: this.EvidenceAtom(requirement), Scope: this.ConstraintScope(requirement.Target.Declaration), this.RetentionState);
+        if (!this.retentionEvidence.TryGetValue(key, out var evidence))
+        {
+            this.retentionEvidence.Add(key, evidence = this.EvidenceAt(key.Atom, key.Scope));
+        }
+
+        evidence.Selves.ForEach(x => this.AddTypePremises(environment, x, OriginPremiseRule.Associated));
+        foreach (var (longer, shorter) in evidence.Owed)
+        {
+            this.AddPremise(environment, longer, shorter, equality: false, rule, BorrowPattern.None);
+        }
     }
 
     // SPEC 15.6.4 ("where the result of such a callable, or a part of it, may be an exclusive borrow formed within an input's storage,
@@ -1108,7 +1134,7 @@ public sealed partial class Binding
         _ => true,
     };
 
-    // A handed requirement's atom `Self is reference`: its Declaring, a bound reference, or its Contract's own reference as the key binds it.
+    // A requirement's atom `Self is reference`: its Declaring, a bound reference, or its Contract's own reference as the key binds it.
     private BoundConstraint EvidenceAtom(Subst requirement)
         => this.InternConstraint(new(ConstraintKind.Contract, requirement.Self, contract: this.BoundContractReference(requirement.Declaring!)));
 
@@ -1120,14 +1146,14 @@ public sealed partial class Binding
     // are read by need, a level at a time: nothing is formed past one that is out or free, but what is kept. A supply that grows without an
     // end is read as the use's walk (EvidenceRows) reads one (EvidenceSupply); what is kept is read past it, as before. That walk is no
     // reading of a key: it selects by complete Types, takes an Unknown atom for no path and discharges by the premises and body of its use.
+    // Selves: the Types whose conformances are kept.
     // Temporary, until PLAN G2677's second unit, which can remove them now that a Type publishes what its formation takes (PLAN G2242): the
     // kept ways (EvidenceWay.Kept, HasEvidence), what the record read before the fold, which stay assumed beside a free one.
-    private HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> EvidenceAt(BoundConstraint atom, BindingScope scope, out List<BoundType> selves)
+    private (HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> Owed, List<BoundType> Selves) EvidenceAt(BoundConstraint atom, BindingScope scope)
     {
         Dictionary<(object Of, object At), EvidenceNode> nodes = [];
         var root = Node(atom, scope, null);
         var kept = Reached(x => (x.Ways = Ways(x, null)).Where(static y => y.Kept).SelectMany(static y => y.Needs));
-        selves = [.. kept.Where(static x => x.Of is BoundConformance).Select(static x => (BoundType)x.At)];
         var needed = kept;
         Settle(static x => x.Decide());
         for (needed = Needed(); needed.FindAll(static x => x.Ways is null) is { Count: > 0 } level; needed = Needed())
@@ -1139,7 +1165,7 @@ public sealed partial class Binding
 
         Settle(x => x.Gather(this.ProvenByEach));
         Settle(x => x.Share(this.ProvenByEach));
-        return [.. root.Kept, .. root.Rows];
+        return ([.. root.Kept, .. root.Rows], [.. kept.Where(static x => x.Of is BoundConformance).Select(static x => (BoundType)x.At)]);
 
         EvidenceNode Node(object of, object at, EvidenceSupply? supplies)
         {

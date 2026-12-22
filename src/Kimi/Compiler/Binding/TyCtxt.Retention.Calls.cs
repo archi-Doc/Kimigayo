@@ -415,7 +415,7 @@ internal sealed partial class TyCtxt
         this.statedParts.Clear();
         this.handedCallables.Clear();
         this.handing.Clear();
-        binding.ForgetSolved();
+        binding.ForgetRecords();
         this.recordStack.Clear();
         this.recordAt.Clear();
         this.recordAsker = -1;
