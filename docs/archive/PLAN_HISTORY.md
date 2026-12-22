@@ -980,3 +980,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G2716** (class 1, native; a Contract reference's Origin conditions were formed on the Contract and dropped; Back): a declared path publishes them, and each use owes them; its 26 programs are refused. Q-1432, DECISIONS R7-M545.
 - **G2542** (class 3, `OwnershipDepthLimit_Kd` at a call of a requirement with its own Type parameter): the same row as PLAN G832, which holds it from 12-22 on; not repaired.
 - **G2967** (class 1, native; a conditional computed Property's condition was judged once, at its name, by the bounds recorded so far; Middle): the accessor's Symbol carries the Property's condition, so every access asks it again once the body is bound. Closed by 29285929d (Q-1468, DECISIONS R7-M575).
+- **G2945** (class 1, native since BU-267; Front): the rows of a header demanded inside a selection query went with the query's. Closed by 94afba954 (Q-1455, DECISIONS R7-M560).

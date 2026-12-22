@@ -33019,8 +33019,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     MIR through it, CheckCaseBound), and it is the one caller of Of(int). One scope for every reader: an enclosing scope's numbers are a
     prefix of an inner one's, and a member's clause that narrows its Type's binder changes no number.
   - **Moment.** While clausesBindable is false (from ResetPass to BindDeclarations' write after BindConstraints) RetainLayerOutlives forms
-    no row: it appends to a pass list (deferredLayers) that FormDeferredLayers forms right after that write, and a selection query's
-    rollback truncates it beside its obligations. PairSlotCondition while clausesBindable is false is InternalInvariant_Kd. Both readers
+    no row: it appends to a pass list (deferredLayers) that FormDeferredLayers forms right after that write, and a selection query
+    appends none (R7-M560). PairSlotCondition while clausesBindable is false is InternalInvariant_Kd. Both readers
     join R7-N2d's set, removed at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger; a later stage delay goes to the owner then).
   - **InBody** renumbers nothing: it returns its Condition after one test, the Condition within EveryBorrow of the body's root.
   - **Reason.** An index made a mixing binder after 64 one-case binders lose its bit (R7-M295's Reason), and a number taken in the
@@ -40626,6 +40626,15 @@ current plan's prefix (R7-M* during R7).
   - **Family:** 34 forms (get, set, update; a value, `ref`, `uniq`, `rc`, `arc`, `obj`, a Field, a derived struct; a requirement the Property fulfils; conditions on Owned, on Copy, on another
     conditional conformance; nested declarations). A function, a function reference, a static function, an index and a generic body asked the condition already. An accessor kind other than get and set does not exist.
   - **Rejected:** asking again at the name (`Binding.Names`): a second registration beside the call's own, for one kind of member.
+- **R7-M560 A demanded header's rows are its declaration's; a selection query forms none** (Front, 2026-12-22; Q-1455; PLAN G2945; class 1, native in safe code since 6214895223 (BU-267); an acceptance mover) SPEC 10.1, 11.6, 15.6.1.
+  - **Rule.** A row belongs to the declaration that is being bound, and a selection query is none: it forms no row, so it cuts none at its end. A header that a query's judgment demands (`RequestCapability`, `DemandStoredHeaders`: Copy or Owned of a Type that contains another inferred Property) is a declaration of its own: `BindHeader` sets the judge aside, so no query is open while it binds.
+  - **Cause.** `EndSelectionQuery` cut `obligations` and `deferredLayers` back to the query's mark, the demanded header's rows included. That header is Done and never binds again, so its Origin relations, Type clauses, Type roles and pair applications were judged by nobody, in one order of the declarations alone: with the demanded struct declared first the program was refused.
+  - **Form.** `SuspendJudge`/`ResumeJudge` (`JudgeState`) own what a selection holds between its steps, for both a query and a demanded header; the inference counters stay the query's. `BindHeader` also sets aside `candidateTrials` (the header's fits record, `RecordsFacts`) with `resolutionWork` and `resolutionLimited` (its resolutions count their own). These three are not in `JudgeState`: a nested query counts toward its outermost resolution (SPEC 10.6), and restoring the count at its end would lift the limit.
+  - **Invariant.** `querying` says whether a query is open. Each door of the rows asserts that none is (`AddObligation`, with `ownAtomRows` behind it, and `RetainLayerOutlives`). A later list of rows behind a door needs no mark and no cut.
+  - **Evidence.** A census of the doors: asked 0 times while a query is open, over the whole test project (94,175 queries, 1,868,594 rows asked) and 1,859 programs of the unit and of the standing list; the control, `BindHeader` leaving the query open, is seen in 175 of 1,260 programs.
+  - **Not covered:** the comparison's state (`comparisonFacts`, `comparisonRoot`, `fitLeavesRows`), a slot solver's (`ResolveLocalResultOrigins`) and the proof scopes (`proofNesting`, `proofScopes`, `proofSite`, `frameEpoch`). By reading, none of them loses a relation while only Copy and Owned demand a header; the proof scopes give a wrong record (PLAN G2975's row). RS-F9b P2 was to take them and has ended: when a stored Property states its Type (PLAN G2975), no header demanded so binds an initializer.
+  - **Rejected.** One more saved count per list: the state that is forgotten next time. Removing only the rows whose use lies in the query's call: a decision by syntax. Moving the header's rows below the mark: the marks of nested queries stand on the stack. A silent return at the door: it hides a broken contract; without it a row formed there stays, which can refuse a program and never accept one.
+  - **Amends** R7-M348's "Moment" (below) and BU-252's owner of the saved state, which is `SuspendJudge` now.
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
