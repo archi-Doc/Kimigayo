@@ -486,6 +486,17 @@ public sealed partial class Binding
                     return unproven;
                 }
             }
+
+            // SPEC 8.6.1 (PLAN G3021): so must they prove a condition on an Origin of the call that its clauses use as evidence, which nobody publishes;
+            // one on the Type's own Origins is the conformance's (AddImplementationParts).
+            var publishes = this.publishesConditions == true && comparison.Conforming.InheritedFrom is null;
+            foreach (var row in CollectionsMarshal.AsSpan(publishes ? this.EvidenceOf(this.MemberAtoms(HirTables.Symbol(function)!, substitution, null, comparison.Scope!), new(comparison.Scope!, use, Comparison: comparison)) : null))
+            {
+                if ((OfCall(row.Longer) || OfCall(row.Shorter)) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison, row.Condition, row.Syntax))
+                {
+                    return new(ComparisonFailureKind.Clause, row.Longer, row.Shorter, false, comparison) { Clause = row.Syntax };
+                }
+            }
         }
 
         return Decides(this.OweResult(function, implementation.Pairs, actual.Components[1], use, comparison), comparison, ref limit) ?? limit;

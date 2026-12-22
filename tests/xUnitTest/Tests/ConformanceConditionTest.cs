@@ -99,6 +99,11 @@ public class ConformanceConditionTest
     private const string Used = "    Console.writeLine(\"\\(r@follow)\")\n";
     private const string Wr = "contract Z\n    func z(self: ref/Self) -> i32\nfunc gz<T>(t: ref/T) -> i32\n    T is Z\n    return 0\nstruct Wr<W> {w}\n    public let v: ref/W during w\n    Self is Z when W is ";
 
+    // S{a} is Ks needs `a outlives static`; Wt and Gk1 are the Fields of a Wr<T> {i} and an implementation of Gt that uses `T is Ks`.
+    private const string Ks = "contract Ks\n    associate Out\n    func mk(self: ref/Self) -> Self.Out\nstruct S {a}\n    Self is Ks\n    public let x: ref/i32 during a\n    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during static> => .None\ncontract Gt\n    func get(self: ref/Self) -> i32\n";
+    private const string Wt = "    public let s: T\n    public let n: Option<ref/i32 during i>\n";
+    private const string Gk1 = "    public func get(self: ref/Self) -> i32\n        T is Ks\n        return 0\n";
+
     // SPEC 8.6.3, 15.3.7, 15.6.1 (PLAN G2485): a conformance proves the Types that its implementation's own where clause names, which the
     // implementation's body assumes: from the Type's clauses, the conformance's `when` and the requirement's Constraints. Fail-before on
     // edf248bef: the rows that prove nothing were accepted, and a native lent past its storage.
@@ -122,6 +127,35 @@ public class ConformanceConditionTest
             Lent + $"contract G\n    func first<K, T>(self: ref/Self, k: K, t: ref/T) -> ref/i32 during static\n        T is Lend\n        {constraint}\n" +
             "struct I0\n    Self is G\n    public init() => ()\n    public func first<K, T>(self: ref/Self, k: K, t: ref/T) -> ref/i32 during static\n" +
             "        T is Lend\n        K is Mark<ref/T during static>\n        return t.lend(.None)\npublic func main() => ()\n"));
+
+    // SPEC 8.6.1, 8.6.3, 8.8.3 (PLAN G3021): what the verification of a conformance proves of its implementations by another conformance's evidence is
+    // a condition of the conformance, which each use owes: S is Ks needs `a outlives static`, and the verification of Wr proves `T is Ks` by it.
+    [Theory]
+    [InlineData("a function's clause", "struct Wr<T> {i}\n    Self is Gt when T is S during i\n" + Wt + Gk1)]
+    [InlineData("the block that holds the function", "contract Ch: Gt\nstruct Wr<T> {i}\n    Self is Gt when T is Ks\n        public func get(self: ref/Self) -> i32 => 0\n    Self is Ch when T is S during i\n" + Wt)]
+    [InlineData("the block that holds a computed Property", "contract Gp\n    property g: i32 has get\ncontract Cp: Gp\nstruct Wr<T> {i}\n    Self is Gp when T is Ks\n        public computed g: i32\n            get() -> i32 => 0\n    Self is Cp when T is S during i\n" + Wt, "Gp")]
+    [InlineData("an enum", "enum Wr<T> {i}\n    Self is Gt when T is S during i\n    Has(T, Option<ref/i32 during i>)\n" + Gk1)]
+    [InlineData("a base's conformance", "open struct Bs<T> {i}\n    Self is Gt when T is S during i\n" + Wt + Gk1 + "struct Wr<T> {i}: Bs<T>{b}\n    origin b.i == i\n")]
+    public void AConformanceOwesWhatItsImplementationsUseAsEvidence(string form, string declarations, string contract = "Gt")
+    {
+        foreach (var given in new[] { false, true })
+        {
+            var source = Ks + declarations + $"func need<V>(v: ref/V) -> i32\n    V is {contract}\n    return 0\n" +
+                $"func use(w: ref/Wr<S during p>{{u}}, x: ref/i32 during p) -> i32\n    origin u.i == p\n{(given ? "    origin p outlives static\n" : string.Empty)}    return need(w)\n";
+            OriginRelationDiagnosticTest.AssertRecords(form, source, given ? string.Empty : "UnprovenOriginRelation_Kd need(w)", null);
+        }
+    }
+
+    // SPEC 8.6.1: "A condition on an Origin that a requirement itself introduces is not published: the requirement's premises must prove it".
+    [Theory]
+    [InlineData("", "IncompatibleContractImplementation_Kd Self is Run")]
+    [InlineData("        origin c outlives static\n", "")]
+    public void ARequirementProvesWhatItsImplementationUsesAsEvidenceOverACallsOrigins(string clause, string records)
+    {
+        const string Head = "    func run<U>(self: ref/Self, u: ref/U, z: ref/i32 during c) -> i32\n        U is ";
+        var source = Ks + $"contract Run\n{Head}S during c\n{clause}struct R\n    Self is Run\n{Head.Replace("func", "public func", StringComparison.Ordinal)}Ks\n        return 0\n";
+        OriginRelationDiagnosticTest.AssertRecords(clause, source, records, null);
+    }
 
     // SPEC 8.6.1 "Every use of the conformance as evidence, directly or indirectly": each use owes `p outlives q`, one record at `use` where
     // nothing proves it, and none where the caller states it. `body` begins with its function's further clauses.

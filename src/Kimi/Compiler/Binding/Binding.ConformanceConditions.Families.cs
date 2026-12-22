@@ -88,6 +88,40 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.6.1, 8.6.3, 8.8.3 (PLAN G3021): what the verification of each declared path proves of its implementations, a base's member included:
+    // MemberAtoms under the witness's correspondence, in the requirement's premises. An ancestor's requirement is its own path's.
+    private void AddImplementationParts()
+    {
+        foreach (var path in this.impls.InPass.Paths)
+        {
+            foreach (var witness in path.InheritedFrom is not null || path.Invalid ? [] : path.WitnessStorage.FindAll(x => path.Contract.Contract!.Declares(x.Identity)))
+            {
+                var (self, implementation, mapped, requirement) = (this.SelfType(path.Type), witness.Implementation, witness.Function, witness.Requirement.Declaration as FunctionKoto);
+                BoundType[] slots = [.. (requirement?.BoundSymbol!.Schema!.GenericSlots ?? []).Select(static x => x.Symbol.WholeType!)];
+                var pairs = SubstitutionOf(implementation.Declaration, mapped?.DeclaringType, slots, default, mapped is null ? default : mapped.Origins, mapped is null ? default : mapped.InputOrigins);
+                var scope = requirement is null ? path.Scope : WitnessScope(path, witness.Identity, requirement);
+                foreach (var atom in this.MemberAtoms(implementation, pairs, this.InheritedWitnessSelection(self, implementation).DeclaringType, scope))
+                {
+                    this.evidenceParts.Add((path, path.Type.Declaration!, (Koto?)requirement ?? path.Declaration, self, atom));
+                }
+            }
+        }
+    }
+
+    // Where a part is read: at `use`, or for what an implementation uses, which stands at its requirement, at the conforming clause in the
+    // comparison with that requirement, whose premises the path keeps.
+    private EvidenceUse PartUse(BoundConformancePath? path, Koto use)
+    {
+        if (path?.WitnessScopes?.Find(x => x.Requirement.Symbol.Declaration == use).Premises is not { } premises)
+        {
+            return new(this.ConstraintScope(use), use);
+        }
+
+        var (signature, self) = (new FnSig((FunctionKoto)use), this.SelfType(path.Type));
+        BoundType[] parts = [.. Enumerable.Range(0, signature.InputCount + 1).Select(i => this.ContractType(this.WrittenSignaturePart(signature, i) ?? BoundType.Unit, premises, self))];
+        return new(premises, path.Declaration, Comparison: this.RequirementComparison(parts.AsSpan(..^1), parts[^1], use, premises, path));
+    }
+
     // The columns stand: forms each row over a family's own Origins at the specification that declares them, and keeps a fixed one's that the
     // conformance's clause does not prove (ProveFixedFamilies).
     private void FormFamilyRows()
@@ -99,14 +133,14 @@ public sealed partial class Binding
                 continue;
             }
 
-            var family = SpecifiedFamilyAt(use);
-            foreach (var row in this.PartRows(owner, use, part, proven, own: false))
+            var (at, family) = (this.PartUse(path, use), SpecifiedFamilyAt(use));
+            foreach (var row in this.PartRows(owner, at, part, proven, own: false))
             {
                 if (family is not null)
                 {
                     this.FormEvidence([row], use);
                 }
-                else if ((FixedFamily(row.Longer) ?? FixedFamily(row.Shorter)) is { } declared && !this.ProvesOriginOutlives(row.Longer, row.Shorter, use, default, row.Condition))
+                else if ((FixedFamily(row.Longer) ?? FixedFamily(row.Shorter)) is { } declared && !this.ProvesOriginOutlives(row.Longer, row.Shorter, at.Use, default, row.Condition))
                 {
                     this.fixedFamilyRows.Add((path, row, declared));
                 }
