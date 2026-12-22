@@ -157,8 +157,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.3, 8.6.1 (O-820 (B'), O-833 (A); DECISIONS R7-M460): the column of every declared path of the pass, once its Types and
     // premises are formed and before any body that the publication does not depend on; an owe before it (earlyEvidence) is owed here, in its
-    // body. A path's column is the well-formedness of each of its bindings, written or inferred, and of each Type argument of its bound
-    // reference read at the conforming Type (ReferenceOf), as written and as formed, in every Semantics case: its own rows (FormationRow over
+    // body. A path's column is the well-formedness of each of its bindings, written or inferred, and of its bound reference read at the
+    // conforming Type (ReferenceOf; its Containers' clauses with it), the subjects of the projections in them included, as written and as formed, in
+    // every Semantics case: its own rows (FormationRow over
     // the conforming declaration, as a formation's; a family's are its specification's, SPEC 8.5.4, and one over a projection without
     // evidence rests on that projection's record), less those its declaration's premises prove. Its declaration walk formed the same rows at their roots and left them (MoveFormationRows). An inherited
     // path's is its declared path's, at the declared Self (EvidenceRows).
@@ -192,14 +193,16 @@ public sealed partial class Binding
                 }
             }
 
-            for (var i = 0; IsBoundContractReference(path.Contract) && i < path.Contract.Type!.Components.Count; i++)
+            if (IsBoundContractReference(path.Contract))
             {
-                var part = this.ReferenceOf(path.Contract, path.Type).Components[i];
-                var formed = this.ContractType(part, path.Scope);
-                PublishWellFormed(path, part);
-                PublishWellFormed(path, formed);
-                this.AddEvidenceParts(path, path.Type.Declaration!, path.Declaration, part);
-                this.AddEvidenceParts(path, path.Type.Declaration!, path.Declaration, formed);
+                var reference = this.ReferenceOf(path.Contract, path.Type);
+                PublishWellFormed(path, reference);
+                PublishWellFormed(path, this.ContractType(reference, path.Scope));
+                for (var i = 0; i < reference.Components.Count; i++)
+                {
+                    this.AddEvidenceParts(path, path.Type.Declaration!, path.Declaration, reference.Components[i]);
+                    this.AddEvidenceParts(path, path.Type.Declaration!, path.Declaration, this.ContractType(reference.Components[i], path.Scope));
+                }
             }
         }
 
@@ -245,26 +248,39 @@ public sealed partial class Binding
                 return;
             }
 
-            foreach (var premise in new WellFormedPremises(this, type, default, type, null, null, WellFormedSubject.InferredType, null, path.Declaration, default))
-            {
-                Publish(path, premise.Value, premise.Substituted, premise.Condition);
-                if (premise.Equality)
-                {
-                    Publish(path, premise.Substituted, premise.Value, premise.Condition);
-                }
-            }
-
             // SPEC 15.3.4, 8.5.4 (PLAN G2498): a nested signature's inputs too, whose calls cannot see the domain once the binding is resolved.
             this.domains.Clear();
+            this.projectedSubjects.Clear();
             var query = this.visitedParts.Begin(this.storageVersion);
             this.AddDomains(type, Outside, path.Declaration, query);
             this.visitedParts.End(query);
+
+            // SPEC 8.6.1 (PLAN G3020): a projection's subject is a written Type of the same place, which the resolved Type no longer names.
+            PublishParts(path, type);
+            foreach (var subject in this.projectedSubjects)
+            {
+                PublishParts(path, subject);
+                PublishParts(path, this.ContractType(subject, path.Scope));
+            }
+
             foreach (var domain in this.domains)
             {
                 Publish(path, domain.Longer, domain.Shorter, domain.Condition);
                 if (domain.Equality)
                 {
                     Publish(path, domain.Shorter, domain.Longer, domain.Condition);
+                }
+            }
+        }
+
+        void PublishParts(BoundConformancePath path, BoundType type)
+        {
+            foreach (var premise in new WellFormedPremises(this, type, default, type, null, null, WellFormedSubject.InferredType, null, path.Declaration, default))
+            {
+                Publish(path, premise.Value, premise.Substituted, premise.Condition);
+                if (premise.Equality)
+                {
+                    Publish(path, premise.Substituted, premise.Value, premise.Condition);
                 }
             }
         }

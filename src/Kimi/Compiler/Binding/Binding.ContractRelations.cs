@@ -179,9 +179,10 @@ public sealed partial class Binding
             this.AddTypePremises(environment, this.ReferenceOf(conformance.Contract, conformance.Type).Components[i], OriginPremiseRule.Associated);
         }
 
-        if (this.publishesConditions == true)
+        // An inherited path's column is its declared path's, at the declared Self, as a use reads it (PathConditions).
+        if (this.publishesConditions == true && this.DeclaredPathAt(conformance, this.SelfType(conformance.Type)) is (var declared, var at))
         {
-            this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(conformance.OriginConditions));
+            this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(this.RelationsAt(at, CollectionsMarshal.AsSpan(declared.OriginConditions), environment.Use)));
         }
     }
 

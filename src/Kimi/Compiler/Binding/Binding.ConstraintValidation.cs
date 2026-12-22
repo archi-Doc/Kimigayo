@@ -612,8 +612,12 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.6.1: a specification's subject is formed where it is written, its relations by the conformance (PublishConformanceConditions).
     private ConstraintProof CheckProjectionInputs(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
-        => CombineProof(this.CheckTypeConstraints(type, scope, site), this.ProveConformance(type, contract, scope, site), true);
+        => CombineProof(
+            site.Node is IsKoto { IsAssociatedConstraint: true } ? ConstraintProof.Proven : this.CheckTypeConstraints(type, scope, site),
+            this.ProveConformance(type, contract, scope, site),
+            true);
 
     private bool ValidateClosedTypeConstraints(BindingMode mode)
     {
