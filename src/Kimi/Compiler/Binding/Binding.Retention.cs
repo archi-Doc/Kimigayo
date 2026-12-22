@@ -142,6 +142,20 @@ public sealed partial class Binding
     internal static PairCase[] KeptCases(FunctionKoto callee, Subst? types, PairCase[] cases)
         => DeclaredTarget(callee, types) is null ? cases : [];
 
+    // Whether an Origin is a per-call Origin of an erased signature or, at any depth, a meet of one (SPEC 15.4.3: an elided result's).
+    internal static bool NamesPerCall(BoundOrigin? origin, Koto? binder)
+    {
+        for (var i = 0; origin is not null && i < origin.Operands.Count; i++)
+        {
+            if (NamesPerCall(origin.Operands[i], binder))
+            {
+                return true;
+            }
+        }
+
+        return origin is { Kind: OriginKind.Input or OriginKind.Parameter } && binder is not null && ReferenceEquals(origin.Binder, binder);
+    }
+
     // SPEC 15.6.4: the retention of a callee's contract whose inputs and result are instantiated (a function, or the closure or item a
     // Value call names), under the premises its body is checked under: its own part, its clauses substituted under the declaring Type,
     // the relations its own Constraint scopes supply as the call instantiates them (AddConstraintPremises; o757 2c-R: retention holds every
@@ -490,20 +504,6 @@ public sealed partial class Binding
     // per-call Origins, an input or parameter Origin its own syntax binds (`binder`, the signature's Binder; SPEC 8.10, 15.3.4).
     private static bool IsFixed(in RetentionAtom atom, Koto? binder)
         => atom.Carrier is not null || (atom.Origin is { } origin && !IsTop(origin) && (origin.Operands.Count != 0 || !NamesPerCall(origin, binder)));
-
-    // Whether an Origin is a per-call Origin of an erased signature or, at any depth, a meet of one (SPEC 15.4.3: an elided result's).
-    private static bool NamesPerCall(BoundOrigin? origin, Koto? binder)
-    {
-        for (var i = 0; origin is not null && i < origin.Operands.Count; i++)
-        {
-            if (NamesPerCall(origin.Operands[i], binder))
-            {
-                return true;
-            }
-        }
-
-        return origin is { Kind: OriginKind.Input or OriginKind.Parameter } && binder is not null && ReferenceEquals(origin.Binder, binder);
-    }
 
     // Whether a projection's chain repeats an associated declaration (HandedSignatures' bound on the Types it walks).
     private static bool Recurs(BoundType type)

@@ -26,6 +26,18 @@ public sealed class ContractFlowTest
         "struct Bag {w}\n    Self is Src\n    associate Item is ref/i32 during w\n    public let r: ref/i32 during w\n    public init(r: ref/i32 during w) => self.r = r\n" +
         "contract Mark<E>\nstruct Mk<Y> {c}\n    Self is Copy\n    Self is Mark<ref/Y during c>\n    public init() => ()\n";
 
+    private const string Holders =
+        "struct Maker {a, b}\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let item = func [] (m: Option<ref/(ref/i32 during a) during b>)\n" +
+        "        func inner(z: ref/i32 during a) -> ref/i32 during b => z\n        return inner\n    public init()\n        self.p = .None\n        self.q = .None\n" +
+        "struct Eq {a, b}\n    origin a == b\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public init()\n        self.p = .None\n        self.q = .None\n" +
+        "struct Over<T> {a, b}\n    public let t: T\n    public let p: Option<ref/i32 during a>\n    public let q: Option<ref/i32 during b>\n    public let item = func [] ()\n" +
+        "        func inner(z: ref/i32 during a) -> Option<ref/i32 during b> => .None\n        return inner\n    public init(t: T)\n        self.t = t@move\n        self.p = .None\n        self.q = .None\n";
+
+    private const string Marks =
+        "contract Mark<E>\n    func put(self: uniq/Self, e: E) -> ()\nstruct Cell {c}\n    Self is Mark<ref/i32 during c>\n    public var at: ref/i32 during c\n" +
+        "    public init(at: ref/i32 during c) => self.at = at\n    public func put(self: uniq/Self, e: ref/i32 during c) -> () => self.at = e\n" +
+        "struct Late<V, W>\n    V is Mark<W>\n    public var v: V\n    public var w: Option<W>\n    public init(v: V, w: W)\n        self.v = v@move\n        self.w = .Some(w@move)\n";
+
     // SPEC 15.6.4: each position has the placeholder of its place, though two places have one Origin; `static` and a hidden part stay, and an
     // Origin that is no position's (behind a raw layer, in a callable's signature) is kept.
     [Theory]
@@ -198,15 +210,19 @@ public sealed class ContractFlowTest
         Assert.Equal(graph, Graph(c.Types.Premises(bound.Target, c.Types.SubstOf(bound), body.Key.Decl, [])));
     }
 
-    // A callable value's graph: a Closure's environment is above its call receiver, input 0; a Function value's nodes are its signature's.
+    // A callable value's graph: a Closure's environment is above its call receiver, input 0; a Function value's nodes are its signature's. The Origins
+    // of what is nested in a Type are those of the instance that holds it, related by what stands around it (the maker's parameter), or by that
+    // instance's own argument alone (`T` is Eq, whose clause makes the two one).
     [Theory]
     [InlineData("(v: ref/i32 during a, w: ref/i32 during b)\n    let h = func [v] (x: ref/i32 during b, y: ref/i32) -> ref/i32 during b => x", "Projection a; b; Input; b | a>Projection")]
     [InlineData("(h: (ref/(ref/i32 during a) during b, ref/i32 during b) -> ref/i32 during a, v: ref/i32 during a, w: ref/i32 during b)", "b a; b; a | a>b")]
+    [InlineData("(m: Maker{o}, z: ref/i32)\n    let h = (m.item)(.None)", "Input; Input | Input>Input")]
+    [InlineData("(m: Over<Eq{t}>{o}, z: ref/i32)\n    origin o.a == t.a\n    origin o.b == t.b\n    let h = (m.item)()", "Input; Input | Input>Input Input>Input")]
     public void ACallablesContractRelatesItsOrigins(string source, string graph)
     {
-        var (c, body) = Built($"func f{source}\n    $abort(\"x\")\n");
-        var callee = body.Locals.ToArray().First(static x => x.Type is { Kind: BoundTypeKind.Closure or BoundTypeKind.Function }).Type!;
-        var signature = callee.Kind == BoundTypeKind.Function ? callee : c.Binding.ClosureSignature(callee)!;
+        var (c, body) = Built($"{Holders}func f{source}\n    $abort(\"x\")\n");
+        var callee = body.Locals.ToArray().Last(static x => x.Type is { Kind: BoundTypeKind.Closure or BoundTypeKind.Function or BoundTypeKind.FunctionItem }).Type!;
+        var signature = callee.Kind == BoundTypeKind.Closure ? c.Binding.ClosureSignature(callee)! : callee;
         Assert.Equal(graph, Graph(c.Types.Premises(callee, signature, body.Key.Decl, [])));
     }
 
@@ -254,18 +270,132 @@ public sealed class ContractFlowTest
             input => string.Concat(Enumerable.Range(0, flow.Nodes(input).Length).Select(position => flow.Exit(input, position) ? "+" : "-")))));
     }
 
+    // SPEC 15.6.4 (PLAN G3008), stage 2: a callable that the contract hands its body is one more call. A requirement at a Self that is known is
+    // read by its Contract (`K is Mark<T>`: what `k.put(b)` stores), so the edge that numbering took from stage 1 is its own row's; at an
+    // abstract Self it is a group. A requirement whose scope hands itself ends; an Item and a Closure have their own rows; one that relates
+    // nothing adds nothing; an Origin that only handed signatures name joins two of them; a Type that an
+    // argument reaches hands what its declaration states (Late, whose `drop` could put one Field into the other).
+    [Theory]
+    [InlineData("func g<T, K>(k: uniq/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: uniq/(Cell during a), b: ref/i32 during a)", "g(k, b)", "#1>Input | #1>Input #0>Input #0>#1")]
+    [InlineData("func g<T, K>(k: ref/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "(k: ref/(Cell during a), b: ref/i32 during a)", "g(k, b)", "#1>Input | #1>Input #0>Input #0>#1")]
+    [InlineData("func g<T, K>(k: uniq/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\n", "<J, S>(k: uniq/J, b: S)\n    J is Mark<S>", "g(k, b@move)", "J>Input | J>Input {J S}")]
+    [InlineData("func g<T, U, F>(f: F, b: T) -> U\n    F is Callable<(T) -> U>\n    return f(b@move)\n", "(h: (ref/i32 during a) -> ref/i32 during a, b: ref/i32 during a)", "_ = g(h@move, b)", " |  {#0 #1 a}")]
+    [InlineData("func g<T, U, F>(f: F, b: T) -> U\n    F is Callable<(T) -> U>\n    return f(b@move)\n", "(b: ref/i32 during a)\n    let h = func [] (z: ref/i32 during a) -> ref/i32 during a => z", "_ = g(h@move, b)", " | #0>#1")]
+    [InlineData("func g<F, H, A, B, C>(f: F, h: H, a: A) -> B\n    F is Callable<(A) -> C>\n    H is Callable<(C) -> B>\n    return h(f(a@move))\n", "(b: ref/i32 during a)\n    let h = func [] (z: ref/i32 during a) -> ref/i32 during a => z\n    let k = func [] (z: ref/i32 during a) -> ref/i32 during a => z", "_ = g(h@move, k@move, b)", " | #0>#1 #0>#2 #2>#1")]
+    [InlineData("func g<T, F>(xs: uniq/T, f: F)\n    F is Callable<uniq, (uniq/T) -> ()>\n    $abort(\"x\")\n", "(n: uniq/i32 during c, v: uniq/(ref/i32 during a))\n    let h = func [n@move] (x: uniq/(ref/i32 during a)) => n@follow += 1", "g(v, h@move)", "#0>Input | #0>Input")]
+    [InlineData("func g<T>(t: T) => ()\n", "(l: Late<Cell during a, ref/i32 during a>)", "g(l@move)", " | #1>#0")]
+    public void AHandedCallableIsOneMoreCall(string callee, string signature, string call, string row)
+    {
+        var (c, body) = Built($"{Marks}{callee}func f{signature}\n    {call}\n");
+        var flow = Called(c, body);
+        var stage = new MirContracts(c.Types).Flow(c.BuildMir(), flow);
+        Assert.Equal(row, $"{Edges(flow, flow.Leads)} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
+    }
+
+    // The handed requirements of one Contract hand each other, and those of a chain of refining Contracts the ones below: their rows are the
+    // least fixed point whichever is asked first, each composed in at most two rounds over all that they hand.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RequirementsThatHandEachOtherAreOneFixedPoint(bool chain)
+    {
+        foreach (var n in new[] { 1, 8, 32, 40 })
+        {
+            string[] requirements = [.. Enumerable.Range(0, n).Select(static i => $"    func r{i}(self: uniq/Self, {(i % 2 == 0 ? "e: E" : "h: (E) -> ref/i32 during static")}) -> ()\n")];
+            var contracts = chain ? string.Concat(Enumerable.Range(0, n).Select(i => $"contract C{i}<E>{(i + 1 < n ? $": C{i + 1}<E>" : string.Empty)}\n{requirements[i]}")) : $"contract C0<E>\n{string.Concat(requirements)}";
+            var members = string.Concat(requirements.Select(static x => $"    public {x[4..^1].Replace("E", "ref/i32 during c", StringComparison.Ordinal)} => ()\n"));
+            var (c, body) = Built($"{contracts}struct Tab {{c}}\n    Self is C0<ref/i32 during c>\n    public var at: ref/i32 during c\n    public init(at: ref/i32 during c) => self.at = at\n{members}" +
+                "func g<T, K>(k: uniq/K, b: T)\n    K is C0<T>\n    $abort(\"x\")\nfunc f(k: uniq/(Tab during a), b: ref/i32 during a)\n    g(k, b)\n");
+            var flow = Called(c, body);
+            var program = c.BuildMir();
+            ContractFlow[] asked = [flow, .. c.Types.Handed(flow).ToArray().Select(static x => x.Contract)];
+            (string Rows, int Work) Ask(IEnumerable<ContractFlow> order)
+            {
+                var stage = new MirContracts(c.Types);
+                Assert.All(order, x => Assert.Equal(FlowState.Whole, stage.Flow(program, x).State));
+                return (string.Join("; ", asked.Select(x => $"{Edges(x, stage.Flow(program, x).Edge)}{Groups(x, stage.Flow(program, x).Unseen)}")), stage.Work);
+            }
+
+            var (rows, work) = Ask(asked);
+            Assert.StartsWith(n == 1 ? "#1>Input #0>Input #0>#1" : "#1>Input #1>#0 #0>Input #0>#1", rows, StringComparison.Ordinal); // `h` is given what Self holds.
+            Assert.Equal(rows, Ask(asked.Reverse()).Rows);
+            var handed = asked.Sum(x => c.Types.Handed(x).Length);
+            Assert.True(work <= 2 * handed, $"{n}: {work} of {handed}");
+        }
+    }
+
+    // SPEC 15.6.4's recorded bound: a callable that an argument holds past HandedBound alone is not read, so the row says that it is a lower
+    // bound; one that is met within it too is read there.
+    [Theory]
+    [InlineData("f30", "Deep")]
+    [InlineData("f30 f0", "Whole")]
+    [InlineData("f0 f30", "Whole")]
+    public void ACallablePastTheBoundMakesTheRowDeep(string fields, string state)
+    {
+        var held = string.Concat(fields.Split(' ').Select(static x => $"    public var {x}: {(x == "f30" ? string.Concat(Enumerable.Repeat("(i32, ", 30)) + "CB<T>" + new string(')', 30) : "CB<T>")}\n"));
+        var (c, body) = Built($"struct CB<T>\n    public var x: (i32, (i32, (raw/u8) -> T))\nstruct H<T>\n{held}func g<T>(to: uniq/T, h: H<T>) => ()\nfunc f<T>(t: uniq/T, h: H<T>)\n    g(t, h@move)\n");
+        Assert.Equal(state, new MirContracts(c.Types).Flow(c.BuildMir(), Called(c, body)).State.ToString());
+    }
+
+    // Both stages answer a known call from their tables: a callee with a Subst, one without, one that is handed a requirement.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmFlowAllocatesNothing()
+    {
+        var (c, body) = Built($"{Marks}func g<T, K>(k: uniq/K, b: T)\n    K is Mark<T>\n    $abort(\"x\")\nfunc h(b: ref/i32 during a, n: i32) -> ref/i32 during a => b\nfunc f(k: uniq/(Cell during a), b: ref/i32 during a)\n    g(k, b)\n    k.put(h(b, 1))\n");
+        var calls = KotoTree.Walk(body.Key.Decl!.Declaration).OfType<InvocationKoto>().Select(static x => x.CallOf()).OfType<CallPlan>().Select(x => (x.Target, Subst: c.Types.SubstOf(x))).ToArray();
+        var (program, contracts, nodes) = (c.BuildMir(), new MirContracts(c.Types), 0);
+        void Run()
+        {
+            nodes = 0;
+            foreach (var (target, subst) in calls)
+            {
+                nodes += contracts.Flow(program, c.Types.Premises(target, subst, body.Key.Decl, [])).Premises.Origins.Length;
+            }
+        }
+
+        Run();
+        Assert.True(calls.Length == 3 && nodes > 3, $"{calls.Length} calls, {nodes} nodes");
+        Assert.Equal(0, AllocationMeasurement.Measure(Run));
+    }
+
+    // The stage-1 row of the one call of `g`.
+    private static ContractFlow Called(Compilation c, MirBody body)
+        => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(static x => x.CallOf()).Single(static x => x?.Target.Name == "g") is { } bound
+            ? c.Types.Premises(bound.Target, c.Types.SubstOf(bound), body.Key.Decl, []) : throw new InvalidOperationException();
+
     // A graph: the nodes of each input, then of the result, `-` for none; its relations but identity, `>` where a Loan may go so and `~` where
     // none may; the nodes at `static`.
     private static string Graph(ContractFlow flow)
     {
         Assert.Equal(FlowState.Whole, flow.State);
-        var origins = flow.Origins.ToArray();
-        string Name(int node) => node < 0 ? "-" : origins[node].OwnedType?.ToString() ?? (origins[node].Operands is { Count: > 0 } meet ? string.Join(" and ", meet.Select(static x => x.Name)) : origins[node].Name);
-        var lists = Enumerable.Range(0, flow.Inputs).Append(ContractFlow.Result).Select(input => string.Join(" ", flow.Nodes(input).ToArray().Select(x => Name(x))));
-        var nodes = Enumerable.Range(0, origins.Length).ToArray();
-        var edges = nodes.SelectMany(from => nodes.Where(to => to != from && flow.Proven(from, to)).Select(to => $"{Name(from)}{(flow.Leads(from, to) ? '>' : '~')}{Name(to)}"));
-        return string.Join("; ", lists) + " | " + string.Join(" ", edges.Concat(nodes.Where(x => !flow.Leads(x, x)).Select(x => $"={Name(x)}")));
+        var lists = Enumerable.Range(0, flow.Inputs).Append(ContractFlow.Result).Select(input => string.Join(" ", flow.Nodes(input).ToArray().Select(x => Name(flow, x))));
+        var nodes = Enumerable.Range(0, flow.Origins.Length).ToArray();
+        var edges = nodes.SelectMany(from => nodes.Where(to => to != from && flow.Proven(from, to)).Select(to => $"{Name(flow, from)}{(flow.Leads(from, to) ? '>' : '~')}{Name(flow, to)}"));
+        return string.Join("; ", lists) + " | " + string.Join(" ", edges.Concat(nodes.Where(x => !flow.Leads(x, x)).Select(x => $"={Name(flow, x)}")));
     }
+
+    private static string Edges(ContractFlow flow, Func<int, int, bool> leads)
+    {
+        var nodes = Enumerable.Range(0, flow.Origins.Length).ToArray();
+        return string.Join(" ", nodes.SelectMany(from => nodes.Where(to => to != from && leads(from, to)).Select(to => $"{Name(flow, from)}>{Name(flow, to)}")));
+    }
+
+    private static string Groups(ContractFlow flow, ReadOnlySpan<ulong> groups)
+    {
+        var text = string.Empty;
+        for (var start = 0; start < groups.Length; start += flow.Words)
+        {
+            var group = groups.Slice(start, flow.Words).ToArray();
+            text += $" {{{string.Join(" ", Enumerable.Range(0, flow.Origins.Length).Where(x => (group[x >> 6] & (1UL << x)) != 0).Select(x => Name(flow, x)))}}}";
+        }
+
+        return text;
+    }
+
+    private static string Name(ContractFlow flow, int node)
+        => node < 0 ? "-" : flow.Origins[node] is var origin && origin.OwnedType is { } owned ? owned.ToString()
+            : origin.Operands is { Count: > 0 } meet ? string.Join(" and ", meet.Select(static x => x.Name)) : origin.Name;
 
     // A Type's positions: each one's Origin or hidden part, an exclusive one marked.
     private static string Positions(TyCtxt types, BoundType type)

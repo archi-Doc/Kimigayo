@@ -25,18 +25,41 @@ internal enum FlowState : byte
 /// <param name="RightPosition">The right place's position in that input.</param>
 internal readonly record struct FlowTie(short LeftInput, short LeftPosition, short RightInput, short RightPosition);
 
+/// <summary>Two Origins at one place of two Types side by side (<see cref="Binding.Pair"/>).</summary>
+/// <param name="Left">The one's Origin.</param>
+/// <param name="Right">The other's.</param>
+/// <param name="Variance">The place's variance: what stands at Left may come to Right where it is covariant, the reverse where it is
+/// contravariant, both where it is invariant or written through.</param>
+internal readonly record struct FlowPair(BoundOrigin Left, BoundOrigin Right, OriginVariance Variance);
+
+/// <summary>A place where a contract meets the one of a callable that it hands its body.</summary>
+/// <param name="Node">The node of the contract.</param>
+/// <param name="Own">The node of the callable's contract.</param>
+/// <param name="Given">Whether a Loan at the node may be given to the callable there.</param>
+/// <param name="Taken">Whether a Loan in the callable's contract may come to the node there.</param>
+internal readonly record struct HandedPlace(short Node, short Own, bool Given, bool Taken);
+
+/// <summary>A callable that a contract hands its body, one more call whose own contract is known (SPEC 15.6.4).</summary>
+/// <param name="Contract">What the declarations say of the callable's contract.</param>
+/// <param name="Places">Where the two meet.</param>
+internal readonly record struct HandedCall(ContractFlow Contract, HandedPlace[] Places);
+
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.
 // Input: a contract instantiated by a numbered Subst (TyCtxt.Premises): its inputs and its result in one view, with the callee whose
-// declarations state it (null: a Function value, whose signature is all of it) and the Type instance that holds the callee.
-// Output: the graph. It asks no body and no MIR, so Binding may read it before one is built.
+// declarations state it (null: a Function value, whose signature is all of it), the Type instance that holds the callee, and the callables
+// that it hands its body, itself among them where its call does not see what runs.
+// Output: the graph; the callables whose own contract is known, as they are (TyCtxt.Handed reads them), and the nodes of each other one, a
+// group. It asks no body and no MIR, so Binding may read it before one is built.
 // Invariants: a node is an Origin at a position; the premises are the ones the callee's body may assume, formed by the members that call
 // retention forms them by, in their order (Binding.Retains); each region that numbering leaves among the nodes is read at its value or its
-// sources (AddRegionMeet). An edge holds in some Semantics case of the view; a node is placed at `static` by an edge of its own in every one.
+// sources (AddRegionMeet). An Origin that only a handed callable names has a node besides: two of them may relate the contract's through it.
+// An edge holds in some Semantics case of the view; a node is placed at `static` by an edge of its own in every one.
 // Must not: decide a verdict, read what a callable that is handed over may do (the graph of a call, stage 2, composes those), or relate the
 // nodes of a callable that the call does not see: its signature's edges are here, what its body may do besides is the reader's.
 public sealed partial class Binding
 {
-    internal ContractFlow FormContract(FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result, Subst? types, BoundType? held, RetentionView view)
+    internal ContractFlow FormContract(
+        FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result, Subst? types, BoundType? held, ReadOnlySpan<HandedCallable> handed, RetentionView view)
     {
         var (index, origins, nodes, starts) = (new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), new List<short>(), new int[inputs.Length + 2]);
         var exclusive = new List<(short Input, short Position)>();
@@ -51,39 +74,43 @@ public sealed partial class Binding
                 }
 
                 exits.Add(i == inputs.Length || (place.Written && !NoStore(symbol, i)));
-                if (this.PlaceOrigin(place) is not { Kind: not OriginKind.Static } origin)
-                {
-                    nodes.Add(-1);
-                    continue;
-                }
-
-                if (!index.TryGetValue(origin, out var node))
-                {
-                    index.Add(origin, node = (short)Math.Min(origins.Count, short.MaxValue));
-                    origins.Add(origin);
-                }
-
-                nodes.Add(node);
+                nodes.Add(this.PlaceOrigin(place) is { Kind: not OriginKind.Static } origin ? Node(origin, adds: true) : (short)-1);
             }
 
             starts[i + 1] = nodes.Count;
         }
 
+        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node));
         if (origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
         }
 
-        var flow = new ContractFlow([.. origins], [.. nodes], [.. exits], starts, [.. exclusive]);
+        var flow = new ContractFlow([.. inputs, result], [.. origins], index, [.. nodes], [.. exits], starts, [.. exclusive]) { Callee = symbol };
         if (origins.Count < 2)
         {
-            return flow; // One node relates to itself alone: no premise is asked.
+            return flow; // One node relates to itself alone: no premise and no callable is asked.
         }
 
+        var known = new List<HandedCallable>();
+        for (var i = 0; i < callables.Length; i++)
+        {
+            if (callables[i].Count >= 2 && handed[i].Row == HandedRow.Erased)
+            {
+                flow.AddUnseen(CollectionsMarshal.AsSpan(callables[i]));
+            }
+            else if (callables[i].Count >= 2)
+            {
+                known.Add(handed[i]);
+            }
+        }
+
+        flow.Unread = known.Count == 0 ? null : ([.. known], view);
         var use = callee is null ? view.Premises!.Owner : OriginBinder(callee);
         OriginPremiseEnvironment? environment = null;
         try
         {
+            this.retentionPast.AddRange(this.types.HandedSubjects);
             this.retentionViews = (callee is null ? default : new(this.ConstraintScope(callee), KeptCases(callee, types, view.Cases), ShownTypes.Kept), view);
             this.ResetRetention(callee, view.Premises);
             environment = this.RentRetention(use);
@@ -137,6 +164,43 @@ public sealed partial class Binding
         {
             this.EndRetention(environment);
         }
+
+        short Node(BoundOrigin origin, bool adds)
+        {
+            if (!index.TryGetValue(origin, out var node))
+            {
+                if (!adds)
+                {
+                    return -1;
+                }
+
+                index.Add(origin, node = (short)Math.Min(origins.Count, short.MaxValue));
+                origins.Add(origin);
+            }
+
+            return node;
+        }
+    }
+
+    // The one walk of two Types side by side (SPEC 15.6.4): the Origins at each same place, a hidden part's owned atom among them, and those of
+    // the signatures of the Function parts at a same place, which no position shows. Two parts of unequal shape, one of which a premise gives a
+    // form that the other does not have, meet everywhere.
+    internal void Pair(BoundType left, BoundType right, OriginVariance variance, List<FlowPair> pairs)
+    {
+        var (count, other) = (this.Positions(left).Length, this.Positions(right).Length);
+        for (var i = 0; i < count; i++)
+        {
+            for (var j = count == other ? i : 0; j < (count == other ? i + 1 : other); j++)
+            {
+                var (a, b) = (this.Positions(left)[i], this.Positions(right)[j]);
+                if (this.PlaceOrigin(a) is { } from && this.PlaceOrigin(b) is { } to)
+                {
+                    pairs.Add(new(from, to, a.Exclusive || b.Exclusive || count != other ? OriginVariance.Invariant : ComposeVariance(variance, a.Variance)));
+                }
+            }
+        }
+
+        this.PairCallables(left, right, variance, pairs);
     }
 
     // The closure of the premises between the nodes `at`, into the graph's rows. A node that is above `static` outlives all: what it leads to is
@@ -186,6 +250,133 @@ public sealed partial class Binding
                 }
             }
         }
+    }
+
+    private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
+
+    // Pair's walk to the Function parts, which stand in a Type as its components do; a declared Type's own are at its arguments' positions.
+    private void PairCallables(BoundType left, BoundType right, OriginVariance variance, List<FlowPair> pairs)
+    {
+        if (!this.HandsFunction(left) && !this.HandsFunction(right))
+        {
+            return;
+        }
+
+        if (left.Kind == BoundTypeKind.Closure && right.Kind == BoundTypeKind.Closure && this.types.ClosureEnvironment(left) is { } own && this.types.ClosureEnvironment(right) is { } its)
+        {
+            (left, right) = (own, its);
+        }
+
+        if (left.Kind == BoundTypeKind.Function && right.Kind == BoundTypeKind.Function && TyCtxt.Inputs(left).Length == TyCtxt.Inputs(right).Length)
+        {
+            for (var i = 0; i < TyCtxt.Inputs(left).Length; i++)
+            {
+                this.Pair(TyCtxt.Inputs(left)[i], TyCtxt.Inputs(right)[i], ComposeVariance(variance, OriginVariance.Contravariant), pairs);
+            }
+
+            this.Pair(left.Components[1], right.Components[1], variance, pairs);
+        }
+        else if (left.Kind == right.Kind && ReferenceEquals(left.Symbol, right.Symbol) && left.Components.Count == right.Components.Count)
+        {
+            for (var i = 0; i < left.Components.Count; i++)
+            {
+                this.PairCallables(left.Components[i], right.Components[i], ComposeVariance(variance, this.PartVariance(left, i, this, null, default)), pairs);
+            }
+        }
+        else
+        {
+            foreach (var from in this.CallableOrigins(left))
+            {
+                foreach (var to in this.CallableOrigins(right))
+                {
+                    pairs.Add(new(from, to, OriginVariance.Invariant));
+                }
+            }
+        }
+    }
+
+    // Whether a Type has a Function part (TyCtxt.HandedCallables).
+    private bool HandsFunction(BoundType type)
+    {
+        foreach (var callable in this.types.HandedCallables(type, out _))
+        {
+            if (callable.Kind == BoundTypeKind.Function)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Every Origin of a Type and of the signatures of its Function parts.
+    private List<BoundOrigin> CallableOrigins(BoundType type)
+    {
+        var origins = new List<BoundOrigin>();
+        Add(type);
+        foreach (var callable in this.types.HandedCallables(type, out _))
+        {
+            if (callable.Kind == BoundTypeKind.Function)
+            {
+                Array.ForEach(TyCtxt.Inputs(callable), Add);
+                Add(callable.Components[1]);
+            }
+        }
+
+        return origins;
+
+        void Add(BoundType part)
+        {
+            foreach (ref readonly var place in this.Positions(part))
+            {
+                if (this.PlaceOrigin(place) is { } origin)
+                {
+                    origins.Add(origin);
+                }
+            }
+        }
+    }
+
+    // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
+    // Origins that it chooses per call. An Origin of it that is no node becomes one; an abstract part that names such an Origin is one only
+    // where the contract names it.
+    private List<short> CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node)
+    {
+        var nodes = new List<short>();
+        foreach (var function in this.types.HandedCallables(callable.Signature, out _))
+        {
+            if (function.Kind != BoundTypeKind.Function)
+            {
+                continue;
+            }
+
+            foreach (var type in (BoundType[])[.. TyCtxt.Inputs(function), function.Components[1]])
+            {
+                foreach (ref readonly var place in this.Positions(type))
+                {
+                    var chosen = place.Hidden is { } hidden ? this.ChoosesIn(hidden, callable.Binder, function.Binder) : Chosen(place.Origin, callable.Binder, function.Binder);
+                    if (this.PlaceOrigin(place) is { Kind: not OriginKind.Static } origin && (!chosen || place.Hidden is not null) && node(origin, !chosen) is >= 0 and var at && !nodes.Contains(at))
+                    {
+                        nodes.Add(at);
+                    }
+                }
+            }
+        }
+
+        return nodes;
+    }
+
+    private bool ChoosesIn(BoundType hidden, Koto? binder, Koto? inner)
+    {
+        foreach (var origin in this.SummaryOf(hidden).Nodes)
+        {
+            if (Chosen(origin, binder, inner))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The Origin at a position: the one that stands there, or the owned atom of the abstract part; null where the Type names none.
@@ -276,12 +467,14 @@ internal sealed class ContractFlow
     internal const int Result = -1;
 
     /// <summary>The graph of a contract whose signature did not form, or is past a storage limit: it has no node.</summary>
-    internal static readonly ContractFlow PastStorage = new([], [], [], [], []) { State = FlowState.Deep };
+    internal static readonly ContractFlow PastStorage = new([], [], new(), [], [], [], []) { State = FlowState.Deep };
 
     /// <summary>The graph of a contract with more than <see cref="TyCtxt.FlowBound"/> nodes: it has none of them.</summary>
-    internal static readonly ContractFlow PastNodes = new([], [], [], [], []) { State = FlowState.Limited };
+    internal static readonly ContractFlow PastNodes = new([], [], new(), [], [], [], []) { State = FlowState.Limited };
 
+    private readonly BoundType[] types;
     private readonly BoundOrigin[] origins;
+    private readonly Dictionary<BoundOrigin, short> index;
     private readonly short[] nodes;
     private readonly bool[] exits;
     private readonly int[] starts;
@@ -289,16 +482,20 @@ internal sealed class ContractFlow
     private readonly ulong[] outlives;
     private readonly ulong[] leads;
     private readonly (short Input, short Position)[] exclusive;
+    private readonly List<ulong> unseen = new(); // Per group, its nodes.
 
     /// <summary>Initializes a new instance of the <see cref="ContractFlow"/> class, whose nodes relate to none but themselves.</summary>
+    /// <param name="types">The Type of each input, then the result's.</param>
     /// <param name="origins">Each node's Origin.</param>
+    /// <param name="index">Each Origin's node.</param>
     /// <param name="nodes">The node at each position of the inputs, then of the result; -1 for none.</param>
     /// <param name="exits">Whether the call may leave a Loan there, for each of them.</param>
     /// <param name="starts">Where each input's positions begin, the result's last, and their number.</param>
     /// <param name="exclusive">The exclusive positions, the inputs' first, in order.</param>
-    internal ContractFlow(BoundOrigin[] origins, short[] nodes, bool[] exits, int[] starts, (short Input, short Position)[] exclusive)
+    internal ContractFlow(
+        BoundType[] types, BoundOrigin[] origins, Dictionary<BoundOrigin, short> index, short[] nodes, bool[] exits, int[] starts, (short Input, short Position)[] exclusive)
     {
-        (this.origins, this.nodes, this.exits, this.starts, this.exclusive) = (origins, nodes, exits, starts, exclusive);
+        (this.types, this.origins, this.index, this.nodes, this.exits, this.starts, this.exclusive) = (types, origins, index, nodes, exits, starts, exclusive);
         this.words = (origins.Length + 63) >> 6;
         (this.outlives, this.leads) = (new ulong[this.words * origins.Length], new ulong[this.words * origins.Length]);
         for (var node = 0; node < origins.Length; node++)
@@ -316,8 +513,59 @@ internal sealed class ContractFlow
     /// <summary>Gets the rows of <see cref="Leads"/>, for <see cref="Tie"/>.</summary>
     internal ReadOnlySpan<ulong> Rows => this.leads;
 
+    /// <summary>Gets the number of words that a row of <see cref="Rows"/> and a group of <see cref="StatedUnseen"/> have, a bit for each node.</summary>
+    internal int Words => this.words;
+
+    /// <summary>Gets the groups, one after another: each the nodes of a callable that the contract hands its body, or of the callee itself,
+    /// whose own contract no one knows here. What it relates is decided per call.</summary>
+    internal ReadOnlySpan<ulong> StatedUnseen => CollectionsMarshal.AsSpan(this.unseen);
+
+    /// <summary>Gets the function, or the Closure's definition, whose contract it is; null for a Function value's.</summary>
+    internal BindingSymbol? Callee { get; init; }
+
+    /// <summary>Gets or sets the callables that the contract hands its body whose own contract is known, as its Types name them, with the
+    /// reading they are in, until they are asked for (<see cref="TyCtxt.Handed(ContractFlow)"/>).</summary>
+    internal (Binding.HandedCallable[] Callables, Binding.RetentionView View)? Unread { get; set; }
+
+    /// <summary>Gets or sets the same, once asked for.</summary>
+    internal HandedCall[] Handed { get; set; } = [];
+
     /// <summary>Gets or sets what the graph is worth.</summary>
     internal FlowState State { get; set; }
+
+    /// <summary>Adds a group to a list of them, unless one of it has all its nodes.</summary>
+    /// <param name="groups">The groups, one after another.</param>
+    /// <param name="group">The group's nodes, a bit for each.</param>
+    /// <returns>Whether it was added.</returns>
+    internal static bool AddGroup(List<ulong> groups, ReadOnlySpan<ulong> group)
+    {
+        for (var start = 0; start < groups.Count; start += group.Length)
+        {
+            var word = 0;
+            while (word < group.Length && (group[word] & ~groups[start + word]) == 0)
+            {
+                word++;
+            }
+
+            if (word == group.Length)
+            {
+                return false;
+            }
+        }
+
+        groups.AddRange(group);
+        return true;
+    }
+
+    /// <summary>Gets the Type of an input, or the result's; none for a graph without nodes that is past a limit.</summary>
+    /// <param name="input">The input, or <see cref="Result"/>.</param>
+    /// <returns>The Type, in the terms of the nodes.</returns>
+    internal BoundType Type(int input) => this.types[this.Run(input)];
+
+    /// <summary>Gets an Origin's node.</summary>
+    /// <param name="origin">The Origin.</param>
+    /// <returns>The node, or -1.</returns>
+    internal int Node(BoundOrigin origin) => this.index.TryGetValue(origin, out var node) ? node : -1;
 
     /// <summary>Gets the node at each position of an input's Type or the result's, in <see cref="Binding.Positions"/>' order.</summary>
     /// <param name="input">The input, a Closure's or a bounded value's call receiver the first; <see cref="Result"/> for the result.</param>
@@ -363,6 +611,19 @@ internal sealed class ContractFlow
         ref var row = ref this.leads[(from * this.words) + (to >> 6)];
         row = leads ? row | (1UL << to) : row & ~(1UL << to);
         this.outlives[(from * this.words) + (to >> 6)] |= 1UL << to;
+    }
+
+    /// <summary>Adds the group of a callable whose own contract is not known (<see cref="StatedUnseen"/>), once.</summary>
+    /// <param name="group">Its nodes.</param>
+    internal void AddUnseen(ReadOnlySpan<short> group)
+    {
+        Span<ulong> row = new ulong[this.words];
+        foreach (var node in group)
+        {
+            row[node >> 6] |= 1UL << node;
+        }
+
+        AddGroup(this.unseen, row);
     }
 
     /// <summary>Finds the relations of a call that last (SPEC 15.6): each edge of its graph from one exclusive position of an input or of the result
