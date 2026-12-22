@@ -179,13 +179,13 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _, out _))
+                if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _))
                 {
                     row.RequiredRead ??= miss is { Limited: true } ? miss : null;
                     continue;
                 }
 
-                if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out _, out _, out miss, out _, out _))
+                if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out _, out _, out miss, out _))
                 {
                     row.CallableRead ??= miss is { Limited: true } ? miss : null;
                     continue;
