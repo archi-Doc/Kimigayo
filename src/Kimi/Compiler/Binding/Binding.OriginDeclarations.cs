@@ -920,7 +920,8 @@ public sealed partial class Binding
     // initializer (ValidateOriginRelations).
     private void SubstituteOriginEqualities(OriginDeclaration declaration)
     {
-        var (slots, regions, changed) = (declaration.Forming.Pending, 0, false);
+        var forming = declaration.Forming;
+        var (slots, regions, changed) = (forming.Pending, 0, false);
         for (var pass = 0; !declaration.IsLocal && pass <= declaration.Relations.Length; pass++)
         {
             changed = false;
@@ -996,6 +997,14 @@ public sealed partial class Binding
             }
         }
 
+        for (var i = 0; declaration.IsLocal && i < declaration.Relations.Length; i++)
+        {
+            if (declaration.Relations[i] is var relation && declaration.ProvenAtUse(relation.Syntax) is not null)
+            {
+                forming.Relations[i] = relation with { Longer = this.OneOrigin(relation.Longer), Shorter = this.OneOrigin(relation.Shorter) };
+            }
+        }
+
         CloseStatics(this.statics, this.staticClauses, start);
         this.staticClauses.RemoveRange(start, this.staticClauses.Count - start);
         foreach (var pending in slots)
@@ -1009,7 +1018,7 @@ public sealed partial class Binding
         // An unfixed slot takes `value`: a local's its region, which has that value (FixedRegion).
         void Substitute(BoundOrigin slot, BoundOrigin value)
         {
-            declaration.Forming.Replacements[slot] = declaration.IsLocal ? this.FixedRegion(declaration.Owner, slot, value, -1 - regions++) : value;
+            forming.Replacements[slot] = declaration.IsLocal ? this.FixedRegion(declaration.Owner, slot, value, -1 - regions++) : value;
             this.originStateVersion++;
             changed = true;
         }
