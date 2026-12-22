@@ -117,7 +117,8 @@ public sealed partial class Binding
     // select the conformance (SelectConformance), never its conditions: the call's check proved them (RequirementPremise), so on a Self with
     // no abstract part they are read as in an instance (InstanceProof); on one with an abstract part the definition's premises prove them
     // here, since a conformance that only a premise states has no known mapping (8.2.3, 8.11.3). Several paths of one conformance that may
-    // meet agree on its mapping (8.9.2, VerifyConformanceAgreement), so the first stands for them.
+    // meet agree on its mapping (8.9.2, VerifyConformanceAgreement), so the first stands for them. A Proven that an open request only holds
+    // (HeldFact, an inherited path's eligibility) is no evidence here: its mapping is readable once the path IsVerified.
     private BoundConformancePath? WitnessPath(BoundType self, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
         if (this.SelectConformance(self, contract, scope, site, out _) is not { Invalid: false } identity)
@@ -128,7 +129,8 @@ public sealed partial class Binding
         var paths = this.impls.PathsOf(identity);
         for (var i = 0; i < paths.Count; i++)
         {
-            if (this.VerifyConformance(paths[i]) == ConstraintProof.Proven && this.PathEvidence(paths[i], self, scope, site) is var condition &&
+            if (this.VerifyConformance(paths[i]) == ConstraintProof.Proven && paths[i].IsVerified &&
+                this.PathEvidence(paths[i], self, scope, site) is var condition &&
                 (self.HasAbstractPart ? condition : InstanceProof(condition)) == ConstraintProof.Proven)
             {
                 return paths[i];
