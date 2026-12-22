@@ -30,8 +30,8 @@ namespace Kimi.Compiler;
 //   held and owed at the publication, never dropped but by a selection query's rollback, as its rows would be (EndSelectionQuery); only
 //   BindDeclarations holds one, and it ends with none held. No reader takes a condition from beside the lists, and what is given is owed: the paths of a
 //   conformance are chosen once (O-829 (D)), by the declaration that publishes or states the result, whose uses owe it and choose nothing,
-//   and else where the Type is formed. So a conformance of several paths has three readings (EvidenceUse): owed, none where the use frees a
-//   path and else every path's; Given, by a Type that no declaration states (a Function Type's input), what every available path proves
+//   and else where the Type is formed. So a conformance of several paths has three readings (EvidenceUse): owed, each path's in the
+//   Semantics cases in which no path is free (Owing); Given, by a Type that no declaration states (a Function Type's input), what every available path proves
 //   (one that is Refuted there is none, Unavailable); Every, by a use of a definition whose choice is not published yet, each path's. A condition is a premise under its own rule
 //   (OriginPremiseRule.Evidence): it chooses no path (Remains) and no identity, and no applicability reads it.
 // - No Contract is named where a value is Copied (Binding.ConformanceConditions.Copies), and no resolved Type shows what a projection written in
@@ -94,6 +94,12 @@ public sealed partial class Binding
             }
         }
     }
+
+    // SPEC 8.9.2, 15.3.5: what a use owes of `ways`, what each path leaves: a relation of one path in the Semantics cases in which every other
+    // path leaves one; a path that leaves none in a case frees that case.
+    private static List<OriginRelation> Owing(List<List<OriginRelation>> ways)
+        => [.. ways.SelectMany((way, i) => ways.Where((_, j) => j != i).Aggregate(way, static (rows, other) =>
+            [.. rows.SelectMany(x => other.Select(y => x with { Condition = x.Condition | y.Condition })).Distinct()])).Distinct()];
 
     // SPEC 15.6.1 "A definition may assume that ... the Types its Constraints name ... are well-formed": whether the Type at `use` is one that a
     // function's where clause writes (O-789 (P)), which each call proves (RequireWhereTypes), so that its formation owes nothing there. A
@@ -804,7 +810,7 @@ public sealed partial class Binding
 
     // By its premise none; by a composed built-in row its parts'; by a declared conformance what the reference supplies, and its paths' by
     // SPEC 8.9.2 (O-829 (D)): each available path's conditions, its own and those of the evidence for its `when` premises, less the ones that
-    // the use's premises prove; none where a path has none left, else every path's. No order, trial or comparison of two paths decides. A
+    // the use's premises prove, joined by the Semantics cases (Owing). No order, trial or comparison of two paths decides. A
     // path that rests on the evidence that it is to give is none (SPEC 8.3.3). What a well-formed Type gives (EvidenceUse.Given) where no definition
     // states it (StateEvidence), as a Function Type's input does not, is what every use that formed it owed, also where a premise proves it, since
     // whoever gave the premise owed it: what the conditions of every available path of the conformance prove (Common), since a use may
@@ -856,9 +862,9 @@ public sealed partial class Binding
 
         this.evidenceSupplies[identity] = enclosing;
 
-        var (met, resting, available) = (this.evidenceRests, int.MaxValue, false);
-        List<OriginRelation> owed = [], rested = []; // What the paths that stand alone leave, and those that rest on a walk in progress.
-        List<List<OriginRelation>> ways = []; // What each path that stands alone gives (Given).
+        var (met, resting) = (this.evidenceRests, int.MaxValue);
+        List<OriginRelation> rested = []; // What the paths that rest on a walk in progress leave.
+        List<List<OriginRelation>> ways = []; // What each path that stands alone leaves.
         foreach (var path in this.impls.PathsOf(identity))
         {
             if (FailedPath(path) is not null || (at.Given ? this.Unavailable(path, type, at.Scope) : this.ProveConformanceConditions(path, type, at.Scope, at.Use) != ConstraintProof.Proven))
@@ -875,33 +881,19 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (left.Count == 0 && !at.Every)
-            {
-                owed.Clear();
-                ways.Clear();
-                available = true;
-                break;
-            }
-
-            if (at.Given)
-            {
-                ways.Add(left);
-            }
-            else
-            {
-                Join(owed, left);
-            }
-
-            available = true;
+            ways.Add(left);
         }
 
-        if (ways.Count > 0)
+        var owed = ways switch
         {
-            owed = ways is [var only] ? only : this.Common(ways, at.Use);
-        }
-
-        Join(rows, available ? owed : at.Given ? [] : rested); // Where no path stands alone, what the walk in progress lacks is still owed.
-        this.evidenceRests = available ? met : Math.Min(met, resting);
+            [] => at.Given ? [] : rested, // Where no path stands alone, what the walk in progress lacks is still owed.
+            [var only] => only,
+            _ when at.Every => [.. ways.SelectMany(static way => way)],
+            _ when at.Given && ways.TrueForAll(static way => way.Count > 0) => this.Common(ways, at.Use),
+            _ => Owing(ways),
+        };
+        Join(rows, owed);
+        this.evidenceRests = ways.Count != 0 ? met : Math.Min(met, resting);
     }
 
     // What each of `ways`, the conditions of each path, gives by itself: a relation that all have, in the Semantics cases of all, and one that
