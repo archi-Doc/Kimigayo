@@ -1973,7 +1973,7 @@ public sealed partial class Binding
     // which the opening reads (CollectCaseLimits; K2) and step five reads per case; the solve reads a lower side wherever it is collected
     // (Floor: one solution for every case, PLAN G2880). Every answer is asked before any bound changes, as each walk reads the bounds as
     // collected. Written at the opening, the one writer, after the run's last bound but the waiting part's, whose variables (`waited`)
-    // reach in every case (CallTakesPart). An upper side that takes part in no case is published (OriginInference.Untaken), which the call's
+    // give something in every case (IndexCallRows). An upper side that takes part in no case is published (OriginInference.Untaken), which the call's
     // relations read after the solve (CallRelationRow; PLAN G2090).
     private void TakeCallBounds(OriginInference inference, WaitedNames? waited)
     {
@@ -1991,19 +1991,20 @@ public sealed partial class Binding
 
         try
         {
-            if (bounds.Count == 0 || !this.IndexCallRows(inference, waited))
+            if (bounds.Count == 0)
             {
-                bounds.Clear();
                 return;
             }
+
+            this.IndexCallRows(inference, waited);
 
             var asked = 0;
             for (var b = 0; b < bounds.Count; b++)
             {
                 var (bound, first) = (inference.Bounds[bounds[b].Bound], cases.Count);
-                this.CallTakingCases(bound.Longer, bound.Shorter, cases);
+                this.CallTakingCases(bound.Longer, cases);
                 var upper = cases.Count;
-                this.CallTakingCases(bound.Shorter, bound.Longer, cases);
+                this.CallTakingCases(bound.Shorter, cases);
                 if (upper - first != 1 || !cases[first].IsNone || cases.Count - upper != 1 || !cases[upper].IsNone)
                 {
                     bounds[asked++] = (bounds[b].Bound, first, upper, cases.Count);

@@ -100,15 +100,12 @@ public sealed partial class Binding
     private readonly Dictionary<(BoundOrigin Region, (BorrowPattern Fixed, BorrowPattern Free)? Request), (BoundOrigin? Value, BoundOrigin? Every, bool Lowers, BoundOrigin? Raw)> requestRows = new();
     private readonly Dictionary<(BoundOrigin Region, BorrowPattern Borrows), (BoundOrigin? End, BoundOrigin? Read)> strongestRows = new();
 
-    // The exclusion's check rows (above; Exclusion.cs, LeavesOut).
+    // Whether a region's candidate leaves out part of a bound of it (above; Exclusion.cs, LeavesOut).
     private readonly Dictionary<(BoundOrigin Member, BorrowPattern Borrows), bool> leftRows = new();
 
     // The existence rows and the upper bounds a candidate reads by them (above; Exclusion.cs, HasCandidateBy, TakenBounds).
     private readonly Dictionary<(BoundOrigin Region, bool Lowers, BorrowPattern Borrows), bool> reachRows = new();
     private readonly Dictionary<BoundOrigin, List<RegionBound>> takenRows = new();
-
-    // StandingCandidate by operand and case, kept as strongestRows.
-    private readonly Dictionary<(BoundOrigin Operand, BorrowPattern Borrows), BoundOrigin?> standingRows = new();
 
     // The published positions' reads (PositionValue, per origin, body, variance and weakest cases; PublishedEnd, per region of a body and case).
     private readonly Dictionary<(BoundOrigin Origin, ExecutableBody Body, OriginVariance At, BorrowPattern Binders, bool Zero), (BoundOrigin? Value, bool Exact, bool Differs)> positionValues = new();
@@ -227,7 +224,6 @@ public sealed partial class Binding
         act.On(this.requestRows);
         act.On(this.strongestRows);
         act.On(this.leftRows);
-        act.On(this.standingRows);
         act.On(this.floorRows);
         act.On(this.valueInReads);
         act.On(this.binderRows);
@@ -619,6 +615,11 @@ public sealed partial class Binding
 
         var binders = BorrowPattern.None;
         var (column, first) = (region.Published.IsEmpty && this.SourcesAreValue(origin), into.Count);
+        foreach (var entry in this.ValueSources(origin))
+        {
+            binders |= entry.Condition | entry.Absent; // SPEC 15.3.6: the cases in which a region that an entry names has a candidate (KeepGiving).
+        }
+
         foreach (var entry in column ? this.LocalRegionSources(origin) : region.Published)
         {
             binders |= entry.Condition | entry.Absent; // RS-7f c2, R-4: an exact row's binders are its E
@@ -694,7 +695,7 @@ public sealed partial class Binding
     // the row steps (Steps, regionSteps: a node bound, BindAndAdaptNode; a region's positions, JoinRow; a region fixed, PublishRegionValue,
     // FixAtCall, HoldWaiting; a close's start and end, ClosePending) and the waiting steps (Waits, waitingSteps: a change of a variable's visit
     // in a close, WaitsAt; a pending member, AddPendingMember; a closing region, ClosePending).
-    private readonly record struct RegionTableKey(int Version, int Values, int Defaults, ExecutableBody Body, int State, int Steps, int Waits);
+    internal readonly record struct RegionTableKey(int Version, int Values, int Defaults, ExecutableBody Body, int State, int Steps, int Waits);
 
     // A floor (RegionTable.Floor): its entries, valid until the key moves, the reading of the request's least case and the floor's meet.
     internal readonly ref struct RegionFloor(ReadOnlySpan<RegionEntry> entries, OriginVariance reading, BoundOrigin? meet)
