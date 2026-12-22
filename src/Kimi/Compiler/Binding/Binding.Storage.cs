@@ -522,7 +522,7 @@ public sealed partial class Binding
     // (inferringHeader, which BindHeader sets for that header alone, so a function's or an annotated header's own requests walk nothing)
     // demands the Signature query of every stored Property the request's Type contains: the parts the capability rows read and its
     // declaration's storage in its formals (StoredSyntax; the base through DirectBase), each part the leaf rule does not decide. The parts
-    // are CapabilityParts', except that Copy of a declaration-judged instance reads, as NominalCopy does, each conditional opt-in's premises
+    // are StructuralCapability's (OwnedForm for Owned), except that Copy of a declaration-judged instance reads, as NominalCopy does, each conditional opt-in's premises
     // for the instance's arguments under each premise's own kind (SubstitutedPremise; SPEC 8.8.2), never an argument no premise names. A
     // demand that meets the running header is its re-entry, whose rule records the cycle (ReenterHeader); the request then answers as
     // before. Each Type is visited once per kind per walk (headerParts, this walk's own table), a declaration's storage once per instance
@@ -564,12 +564,10 @@ public sealed partial class Binding
             }
         }
 
-        foreach (var (part, _, _) in new CapabilityParts(type, BoundType.Unit))
+        var form = kind == IntrinsicKind.Owned ? this.OwnedForm(type) : type;
+        for (var i = 0; i < form?.Components.Count; i++)
         {
-            if (part is not null)
-            {
-                this.DemandHeaders(part, kind, scope, query);
-            }
+            this.DemandHeaders(form.Components[i], kind, scope, query);
         }
     }
 
@@ -825,8 +823,8 @@ public sealed partial class Binding
     }
 
     // SubstituteStoredOrigins of a call signature's own per-call atoms, entered at its parts: the result quantifies none of the inputs it
-    // images (BoundType.Binder); a signature nested in it keeps its own. What a Function Item inherits, an environment Tuple that Owned
-    // closes as the Item's signature (CallSignature, ClosedSignature), enters here too, so the parts are the Type's, never two members.
+    // images (BoundType.Binder); a signature nested in it keeps its own. A Function Item's declared signature, an environment
+    // Tuple that ItemForm closes, enters here too, so the parts are the Type's, never two members.
     private BoundType SubstituteSignature(BoundType signature, Koto binder, PerCallImages images)
     {
         var query = this.rewrittenParts.Begin(this.storageVersion);

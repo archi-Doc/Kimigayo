@@ -175,14 +175,8 @@ public sealed partial class Binding
             if (resting)
             {
                 // DECISIONS BU-240 (temporary, PLAN G886): a candidate rests on a Type no binding represents (SplitState's Pending), so the reference
-                // is one located Unsupported_Kd, whatever the other candidates (SPEC 10.1's unproven candidate). Its erasure's Owned
-                // proof reads only its bound Type arguments, so it is still judged (FailUnformedOwned), and a reference resting on a
-                // failed argument is no record of its own (SPEC 23.1.2).
-                if (erase)
-                {
-                    this.FailUnformedOwned(use, required, count == 1 ? frames[0] : null);
-                }
-
+                // is one located Unsupported_Kd, whatever the other candidates (SPEC 10.1's unproven candidate). Its erasure asks nothing
+                // more: a Function Item holds nothing (SPEC 7.7.4).
                 return this.Fail(use, BindingFailure.Unsupported);
             }
 

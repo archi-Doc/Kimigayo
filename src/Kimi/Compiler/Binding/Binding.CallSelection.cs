@@ -139,30 +139,6 @@ public sealed partial class Binding
         return shape;
     }
 
-    // SPEC 7.7.4, 10.1, 10.2.2: the common Function Type a call's argument is declared at by every candidate a case can still select,
-    // each one not Inapplicable (the first one's, for the record: the Owned proof does not read it). Null where one of them declares
-    // another Type there, so that some case erases nothing (an applicable `f: F` beside a resting `f: (Z, Box) -> i32`), or none is left.
-    private BoundType? ErasedByEveryCandidate(ref CallEvaluation evaluation, int argument)
-    {
-        BoundType? erased = null;
-        for (var i = 0; i < evaluation.Count; i++)
-        {
-            if (evaluation.Evaluated[i] is not { State: not CandidateApplicability.Inapplicable, Symbol.Declaration: FunctionKoto })
-            {
-                continue;
-            }
-
-            if (this.ParameterOf(evaluation.Evaluated[i].Signature, evaluation.MappingOf(i)[argument]) is not { Kind: BoundTypeKind.Function } declared)
-            {
-                return null;
-            }
-
-            erased ??= declared;
-        }
-
-        return erased;
-    }
-
     // A named call's candidate rows (RentCandidates, rented before the set is measured), its Self (its group's, a pinned requirement
     // callee's) and the measured shape: what RentEvaluation leaves to its caller, shared by BindCall and ProbeSelection. The rows go
     // into the evaluation RentEvaluation rents (returned with it by ReturnEvaluation), or are returned alone before it is rented.
@@ -609,11 +585,8 @@ public sealed partial class Binding
         return (winner < 0 ? CallSelection.Ambiguous : CallSelection.Selected, winner);
     }
 
-    // DECISIONS BU-240 (temporary, PLAN G886), SPEC 7.7.4, 23.1.2 (C-359 C2): a call whose selection rests on an unformed split is one located
-    // Unsupported_Kd. A Function Item or reference part that every candidate a case can still select declares at a common Function Type
-    // (ErasedByEveryCandidate) is erased whichever of them a case selects, so its environment is still judged, once, as a conversion's
-    // is (FailErasedOwned; a reference part by its written arguments, FailUnformedOwned): the erasure comes after a selection that
-    // the split leaves open, and its Owned proof reads no unformed Type. The selection is first judged in each combination of split
+    // DECISIONS BU-240 (temporary, PLAN G886), SPEC 23.1.2 (C-359 C2): a call whose selection rests on an unformed split is one located
+    // Unsupported_Kd. The selection is first judged in each combination of split
     // cases (SelectionOnSplit, G812 ruling 139): where it fails in every one the call keeps its own record, the canonical run's
     // classification, as BindCall records it with no evaluation to explain it (FailWaitingSelection). Each part awaiting the call is
     // judged and completed as a value call's part on the split is (CompleteNamedPartOnSplit; G812 rulings 134, 136, 143, 156), at the
@@ -643,20 +616,6 @@ public sealed partial class Binding
                     (call, a, declared, evaluation.Scope),
                     (Evaluation: evaluation, Candidate: shaped),
                     static (binding, s, type) => binding.CallType(type, s.Evaluation.Evaluated[s.Candidate].Symbol!.Declaration, s.Evaluation.Frames[s.Candidate].Types, s.Evaluation.Scope, s.Evaluation.Self, s.Evaluation.OriginsOf(s.Candidate), s.Evaluation.InputsOf(s.Candidate), s.Evaluation.Evaluated[s.Candidate].DeclaringType, s.Evaluation.Frames[s.Candidate].Lengths));
-            }
-
-            if (this.ErasedByEveryCandidate(ref evaluation, a) is not { } erased)
-            {
-                continue;
-            }
-
-            if (BoundTypeOf(part) is { Kind: BoundTypeKind.FunctionItem } item)
-            {
-                this.FailErasedOwned(part.Node!, item, erased);
-            }
-            else if (this.KindOf(part) == PartKind.Reference)
-            {
-                this.FailUnformedOwned(part.Node!, erased, null);
             }
         }
 
