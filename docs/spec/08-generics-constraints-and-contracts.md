@@ -86,13 +86,14 @@ struct Labeled<T>
 
 ### 8.2.2. Requirement expressions
 
-`subject is requirement` is a compile-time test in Constraint Clauses and associated-Type declarations and specifications. It is never a runtime test and is not allowed in `#if` or `#case`; expressions use runtime `is` tests ([§13.6.4](13-operators-and-assignment.md#1364-runtime-is-tests)). Requirements combine with `and`, `or`, `not` and parentheses (grammar: `IsRequirement`, [§F.6](appendices/F-syntax-summary.md#f6-declarations)); a `not` directly after `is` negates the whole right side:
+`subject is requirement` is a compile-time test in Constraint Clauses and associated-Type declarations and specifications. It is never a runtime test and is not allowed in `#if` or `#case`; expressions use runtime `is` tests ([§13.6.4](13-operators-and-assignment.md#1364-runtime-is-tests)). Requirements combine with `and`, `or`, `not` and parentheses (grammar: `IsRequirement`, [§F.6](appendices/F-syntax-summary.md#f6-declarations)). After `is not` stands one requirement; a combination takes parentheses. An `and` or `or` that follows it at the same level is an error that names both groupings:
 
 | Form | Meaning |
 | --- | --- |
 | `T is A and B` / `T is A or B` | `T` satisfies both / either. |
-| `T is not A or B` | `T` satisfies neither. |
+| `T is not (A or B)` | `T` satisfies neither. |
 | `T is (not A) or B` | `T` does not satisfy `A`, or satisfies `B`. |
+| `T is not A or B` | Error: write one of the two forms above. |
 
 A Requirement Test cannot be part of a Boolean expression such as `(T is A) and enabled`.
 
@@ -883,7 +884,7 @@ func keyOf<K>(locate: (ref/i32) -> ref/K, values: uniq/Array<i32>)
 
 A generic struct or enum may declare `Self is C when P` at a member position. The Type's Constraints `D` govern every use; `P` governs only this conformance. `P` is a comma-separated list of clauses that must all hold, with subjects among the enclosing parameters, pair binders and targets, and projections, and positive requirements joined by `and` (grammar: `ConformanceCondition`, [§F.6](appendices/F-syntax-summary.md#f6-declarations)); `or`, `not` and value tests are errors. An identity atom between enclosing parameters makes them one Type in the conformance scope ([§8.2.3](#823-type-identity-and-identity-premises)).
 
-An optional indented **implementation block** declares members in the Type's namespace: functions, computed members where the Type kind allows them and associated-Type specifications, but no Fields, Cases, constructors, `drop`, nested Types or conformances. Layout never changes. `P` is a precondition of each block member only. The block may be omitted when existing members or an intrinsic derivation satisfy `C`. There is no external registration, extension declaration or partial specialization.
+An optional indented **implementation block** declares members in the Type's namespace: functions, computed members and associated-Type specifications, but no Fields, Cases, constructors, `drop`, nested Types or conformances. Layout never changes. `P` is a precondition of each block member only. The block may be omitted when existing members or an intrinsic derivation satisfy `C`. There is no external registration, extension declaration or partial specialization.
 
 ```kimi
 enum Option<T>
@@ -934,7 +935,7 @@ func fill<V>(slot: Slot<Array<V>>) -> i32
 
 ### 8.8.3. Parent Contracts
 
-For `Child: Parent`, Parent evidence comes from either the direct Parent conformance or the Child conformance. A path through a child Contract supplies parent evidence under the child's condition `P` alone; its Origin conditions are those of the parent conformance and of the evidence for `P`, never what only the child's conformance publishes ([§8.6.1](#861-conformance-declarations-and-identity)). Every parent implementation that the child path uses must therefore be applicable under the child's conditions. A member inside the parent's conditional block carries the parent's condition and cannot serve. Implement it outside the block, either unconditionally or with a condition that the child's conditions prove. Paths must agree ([§8.9.2](#892-merging-paths-and-cycles)); where several available paths to the same conformance are considered together, their Origin obligations follow the same section. Evidence already available as a premise supplies its ancestor conformances without additional proof of a Constraint; each use of one still establishes its Origin conditions ([§8.6.1](#861-conformance-declarations-and-identity)). Block members with equal Signatures that differ only in conditions are duplicates.
+For `Child: Parent`, Parent evidence comes from either the direct Parent conformance or the Child conformance. A path through a child Contract supplies parent evidence under the child's condition `P` alone; its Origin conditions are those of the parent conformance and of the evidence for `P`, never what only the child's conformance publishes ([§8.6.1](#861-conformance-declarations-and-identity)). Every parent implementation that the child path uses must therefore be applicable under the child's conditions. A function or computed member inside the parent's conditional block carries the parent's condition: it serves the child path exactly where the Type's Constraints and the child's conditions prove that condition. Otherwise implement it outside the block, either unconditionally or with a condition that they prove. An associated-Type specification in the block serves the parent's path alone; write it outside the block or in the child's too. Paths must agree ([§8.9.2](#892-merging-paths-and-cycles)); where several available paths to the same conformance are considered together, their Origin obligations follow the same section. Evidence already available as a premise supplies its ancestor conformances without additional proof of a Constraint; each use of one still establishes its Origin conditions ([§8.6.1](#861-conformance-declarations-and-identity)). Block members with equal Signatures that differ only in conditions are duplicates.
 
 ```kimi
 contract Named
@@ -948,7 +949,13 @@ struct Tag<T>
     Self is Named when T is Copy
     Self is Tagged when T is Equatable
         public func tag(self: ref/Self) -> i32 => 1
-// Moving name into a Self is Named when T is Copy block makes the Tagged declaration an error.
+// Moving name into a Self is Named when T is Copy block makes the Tagged declaration an error: Equatable does not prove Copy.
+
+struct Box<T>
+    Self is Named when T is Copy
+        public func name(self: ref/Self) -> string => "box"   // Serves both paths.
+    Self is Tagged when T is Copy and Equatable               // Valid: the condition proves T is Copy.
+        public func tag(self: ref/Self) -> i32 => 1
 ```
 
 ## 8.9. Collisions and proof paths
