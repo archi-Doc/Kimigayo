@@ -384,9 +384,7 @@ public sealed partial class Binding
     // through it is shared.
     private RetentionSource Taken(in StatedPart part)
     {
-        var run = this.BodyRun(part.Part, null, null, this.retentionViews.Instantiated, out _);
-        var layer = this.Referent(run, out var exclusive);
-        this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
+        var layer = this.BorrowLayer(part.Part, this.retentionViews.Instantiated, out var exclusive);
         var shared = !exclusive || !part.Lends;
         return new(-1, 0, exclusive && shared && part.Reads > 0 && layer is not null ? null : part.Part, layer, null, default, shared);
     }
@@ -721,8 +719,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 (design-t 5.3): whether a value of Type `value` may stand at a place of Type `place`, by the declared Types alone: one
-    // Type (Identical); a Borrow formed through the value's borrow layer (BorrowsFrom: past a shared layer an exclusive place only of
-    // storage whose Places no Type shows); raw to raw; or (C1) an object view place (`objref`, `objuniq`) formed from any value that names
+    // Type (Identical); a Borrow formed through the value's borrow layer, of what that layer's entry shows, as CanHold asks for the
+    // contract's own result (BorrowsFrom of Hold.Shown: any Type behind a view of an open struct, SPEC 3.3.1; past a shared layer an exclusive
+    // place only of storage whose Places no Type shows); raw to raw; or (C1) an object view place (`objref`, `objuniq`) formed from any value that names
     // an Origin, conservatively. A handle place (`obj`, `rc`, `arc`) meets by case 1 only: a body forms a view from a handle or borrow,
     // never a handle from a view or borrow (design-t 5.3 (3), M's ruling; attack's s5-rcbx-hr). The body cannot turn an opaque value into
     // another Type: an abstract part meets only by the first, and a borrow of one lends a borrow of that one Type alone (PLAN G2620); what a
@@ -739,7 +738,7 @@ public sealed partial class Binding
         if (this.BorrowReferent(borrow, out _, out var exclusive) is { } asked && this.BorrowReferent(value, out _, out var lends) is { } referent)
         {
             return Abstract(referent) ? (lends || !exclusive) && this.Identical(referent, asked, this.retentionViews.Kept)
-                : this.BorrowsFrom(borrow, referent, !lends, this.retentionViews.Kept);
+                : this.BorrowsFrom(borrow, this.BorrowLayer(value, this.retentionViews.Kept, out _)?.Shown, !lends, this.retentionViews.Kept);
         }
 
         if (value.IsAbstract || place.IsAbstract)

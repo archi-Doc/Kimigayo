@@ -364,6 +364,7 @@ ContainerItem        := Declaration | ConstraintClause | OriginRelation
 EnumDeclaration      := Access? "enum" Name GenericParameters? OriginHeader?
                         IndentedList<EnumItem>
 EnumItem             := EnumCase | AttributedFunctionDefinition | SpecializationDeclaration
+                      | AttributePrefix? ComputedDeclaration
                       | ConstraintClause | OriginRelation | AssociatedTypeSpecification
                       | ConditionalConformance | Directive<EnumItem>
 EnumCase             := Name ("(" TrailingList<Type> ")")? OriginClauses?
@@ -427,7 +428,7 @@ ConditionalImplementationItem := AttributedFunctionDefinition | OverrideDeclarat
 ConstraintClause     := ConstraintSubject "is" IsRequirement CallableEffects?
 CallableEffects      := IndentedList<EffectClause>
 ConstraintSubject    := "::"? Name | "Self" | PrimitiveType | AssociatedTypeReference
-IsRequirement        := "not" Requirement | PositiveRequirement
+IsRequirement        := "not" RequirementUnary | PositiveRequirement
 PositiveRequirement  := RequirementAtom ("and" RequirementUnary)* ("or" RequirementAnd)*
 Requirement          := RequirementAnd ("or" RequirementAnd)*
 RequirementAnd       := RequirementUnary ("and" RequirementUnary)*
@@ -440,7 +441,7 @@ CallableRequirement  := "Callable" "<" (CallableReceiver ",")? FunctionType ">"
 CallableReceiver     := "ref" | "uniq" | "owner"
 ```
 
-- `is` in a requirement consumes its right side through `or`, and a `not` directly after `is` negates all of it: `T is not A or B` means `T is not (A or B)` ([§8.2](../08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions)). An outer `and` after a BorrowOrigin belongs to the requirement: `T is ref/U during a and Copy`.
+- `is` in a requirement consumes its right side through `or`, but `is not` only one RequirementUnary: `T is not A or B` is an error ([§8.2.2](../08-generics-constraints-and-contracts.md#822-requirement-expressions)). An outer `and` after a BorrowOrigin belongs to the requirement: `T is ref/U during a and Copy`.
 - Placement of Constraint Clauses, effect items and OriginRelations: [§7.5](../07-functions-and-callable-values.md#75-function-constraints), [§8.2](../08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions), [§8.11.1](../08-generics-constraints-and-contracts.md#8111-declarations). Associated Types: [§8.5](../08-generics-constraints-and-contracts.md#85-associated-types). Conditional conformance: [§8.8](../08-generics-constraints-and-contracts.md#88-conditional-conformance).
 
 ```kimi
@@ -508,7 +509,7 @@ func f(x: i32 = noinit) => x       // Error: noinit is only for a local var
 ## F.7. Properties
 
 ```ebnf
-StoredPropertyDeclaration := Access? ("let" | "var") Name (":" Type)? ("=" Initializer)?
+StoredPropertyDeclaration := Access? ("let" | "var") Name ":" Type ("=" Initializer)?
                              IndentedList<OriginRelation | StoredAccessor>?
 ComputedDeclaration  := Access? "computed" Name ":" Type
                         IndentedList<OriginRelation | CustomAccessor>

@@ -292,18 +292,13 @@ public sealed partial class Binding
                 use,
                 comparison) with { Part = part };
 
-    // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses, the conditions it states of its Types' evidence
-    // included (StateEvidence), under its solution, each left to the body's rows (LeavesBodyRows, asked first: DECISIONS R7-M516) or proven
-    // from the premises at `use`: the comparison's failure for the first that is neither, substituted, that is no limit, else the first limit
-    // (Decides), none where each holds.
-    private ComparisonFailure OweClauses(in ComparedContract implementation, Koto use, in CallableInstance comparison)
+    // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses (`declaration`), the conditions it states of
+    // its Types' evidence included (StateEvidence), under its solution, each left to the body's rows (LeavesBodyRows, asked first: DECISIONS
+    // R7-M516) or proven from the premises at `use`: the comparison's failure for the first that is neither, substituted, that is no limit,
+    // else the first limit (Decides), none where each holds.
+    private ComparisonFailure OweClauses(in ComparedContract implementation, OriginDeclaration declaration, Koto use, in CallableInstance comparison)
     {
         var limit = default(ComparisonFailure);
-        if (this.OwedClauses(implementation.Definition!, use) is not { } declaration)
-        {
-            return limit;
-        }
-
         var pairs = implementation.Pairs;
         foreach (var row in new RelationImages(this, SubstitutionOf(implementation.Definition!, implementation.Declaring, pairs.Types, pairs.Lengths, implementation.Origins, implementation.Inputs!), declaration.Relations, use))
         {
@@ -470,7 +465,9 @@ public sealed partial class Binding
             }
         }
 
-        if (Decides(this.OweClauses(implementation, use, comparison), comparison, ref limit) is { } clause)
+        // A conformance is no use of its implementation, so a list still being formed is no limit of it: it is Unknown (CompareCallableContracts).
+        if ((comparison.Conforming is null ? this.OwedClauses(function, use) : this.StatedClauses(function)) is { } stated &&
+            Decides(this.OweClauses(implementation, stated, use, comparison), comparison, ref limit) is { } clause)
         {
             return clause;
         }

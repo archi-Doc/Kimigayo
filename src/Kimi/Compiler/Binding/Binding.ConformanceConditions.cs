@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
@@ -705,6 +706,7 @@ public sealed partial class Binding
 
     private void HoldEvidence(BoundConstraint? constraint, BoundType? formed, in EvidenceUse at)
     {
+        Debug.Assert(!this.querying, "A selection query holds no owe (querying; InternalInvariant; PLAN G2945).");
         if (!this.holdsEvidence)
         {
             throw new InvalidOperationException($"An owe at `{at.Use}` met no publication of its pass (InternalInvariant; PLAN G2242).");

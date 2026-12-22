@@ -23,6 +23,12 @@ public sealed partial class Binding
     // The rows over an atom that names a slot which the local being bound has not fixed yet, until its declaration does (AddOwnAtomRows).
     private readonly List<BindingObligation> ownAtomRows = new();
 
+    // Whether a selection query is open (BeginSelectionQuery). A query relates nothing that is a row or becomes one: its trials record no
+    // facts (RecordsFacts), and a header it demands is a declaration of its own, bound with no query open (BindHeader), whose rows stay (SPEC
+    // 10.1, 11.6, 15.6.1; DECISIONS R7-M560). So no list of rows is cut at a query's end, and each door of them asserts this (AddObligation,
+    // RetainLayerOutlives, HoldEvidence).
+    private bool querying;
+
     internal bool IsVerifiedLengthObligation(BindingObligation obligation)
     {
         if (obligation is not { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.Instantiation, Length: { } length } ||
@@ -134,8 +140,10 @@ public sealed partial class Binding
         }
     }
 
+    // The door of a declaration's rows, those that wait to become one (ownAtomRows) included.
     private void AddObligation(BindingObligation obligation)
     {
+        Debug.Assert(!this.querying, "A selection query forms no row (querying; InternalInvariant; PLAN G2945).");
         if (obligation is { Longer.Projection: { } projection, Equality: false })
         {
             // SPEC 15.3.6: a declaration's own relation is checked against its candidates, so one over a slot it has yet to fix waits for it.

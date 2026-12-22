@@ -530,7 +530,7 @@ public sealed partial class Binding
 
                 return Complete(node, HirTables.Symbol(container)?.Type ?? BoundType.Unit);
             case FunctionKoto function:
-                return function.IsAnonymous ? this.BindClosure(function, scope, expected) : this.BindFunction(function, scope);
+                return function.IsAnonymous ? this.BindClosure(function, scope, expected) : this.BindNamedFunction(function, scope);
             case VariableKoto variable:
                 return this.BindVariable(variable, scope);
             case NoInitKoto directive:

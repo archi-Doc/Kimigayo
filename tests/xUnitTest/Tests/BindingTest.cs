@@ -172,7 +172,8 @@ public class BindingTest
     // written result, or the expected signature's), not its body, which the variable binding checks with the Property's parts; so a use
     // of the Property in that body is no cycle in either pass. A Closure in static storage and its call stay located limits. Its
     // environment is empty: a written `[]`, or no runtime binding visible at the literal (SPEC 9.3: a local only after its declaration,
-    // so neither the local whose initializer holds the literal nor a later one; G812 ruling 182).
+    // so neither the local whose initializer holds the literal nor a later one; G812 ruling 182). A named function's header alone types
+    // the initializer (SPEC 10.5: its result is written or Unit; PLAN G1973): neither its body nor a default is part of it.
     [Theory]
     [InlineData("group V\n    let f = func () -> i32 => V.a\n    let a = f()")]
     [InlineData("group V\n    let a = f()\n    let f = func () -> i32 => V.a")]
@@ -184,7 +185,9 @@ public class BindingTest
     [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let r = (func () -> i32 => V.b)()\n            yield r\n    let b = a")]
     [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            _ = (func () -> i32 => V.b)()\n            let z = 1\n            yield z\n    let b = a")]
     [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            yield (func () -> i32 => V.b)()\n    let b = a")]
-    public void AnAnonymousHeaderTypesItsPropertyWithoutItsBody(string source)
+    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            func mid() -> i32 => V.b\n            yield mid()\n    let b = a")]
+    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            func mid(n: i32 = V.b) -> i32 => n\n            yield mid()\n    let b = a")]
+    public void AFunctionsHeaderTypesItsPropertyWithoutItsBody(string source)
     {
         var compilation = CompilationTestHelper.ParseSuccess(source);
         for (var pass = 0; pass < 2; pass++)
@@ -195,12 +198,19 @@ public class BindingTest
     }
 
     // G812 rulings 174, 176 (SPEC 23.1.2): the body the header left keeps its own records, bound once with the Property's parts, in a cycle
-    // too (the drain on the Error path), the literal before the re-entry or after it in the same computation.
+    // too (the drain on the Error path), the literal before the re-entry or after it in the same computation. A named function's rest
+    // does too (PLAN G1973), also where the initializer binds again, since it is unresolved, with the function in it (its result failed), and
+    // in a literal that a failed header left (the last row: the drain itself leaves the function).
     [Theory]
     [InlineData("group V\n    let f = func () -> i32 => V.g\n    let g: bool = true", DiagnosticCode.TypeMismatch_Kd)]
     [InlineData("group V\n    let a = (b, func () -> i32 => nosuch)\n    let b = a", DiagnosticCode.UnresolvedBinding_Kd)]
     [InlineData("group V\n    let a = (func () -> i32 => nosuch, b)\n    let b = a", DiagnosticCode.UnresolvedBinding_Kd)]
     [InlineData("group V\n    let a = (func () -> i32 => V.g, b)\n    let b = a\n    let g: bool = true", DiagnosticCode.TypeMismatch_Kd)]
+    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            func mid() -> i32 => nosuch\n            yield V.b\n    let b = a", DiagnosticCode.UnresolvedBinding_Kd)]
+    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let r = V.b\n            func mid() -> i32 => true\n            yield r\n    let b = a", DiagnosticCode.TypeMismatch_Kd)]
+    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            func mid() -> Missing\n                let t: string = 1\n                return 0\n            yield nosuch", DiagnosticCode.TypeMismatch_Kd)]
+    [InlineData("group V\n    let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            func mid() -> Missing\n                let t: string = 1\n                return 0\n            yield V.b\n    let b = a", DiagnosticCode.TypeMismatch_Kd)]
+    [InlineData("group V\n    public let a = match Option.Some(1)\n        Option.Some(let x) => x\n        .None\n            let f = func () -> i32\n                func mid() -> i32 => nosuch\n                return mid()\n            yield V.b\n    public let b = a\npublic func main() => ()", DiagnosticCode.UnresolvedBinding_Kd)]
     public void ABodyTheHeaderLeftKeepsItsRecords(string source, DiagnosticCode code)
     {
         var compilation = CompilationTestHelper.ParseSuccess(source);
