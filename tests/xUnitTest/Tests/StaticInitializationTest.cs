@@ -52,7 +52,7 @@ public class StaticInitializationTest
     [InlineData("i128", "170141183460469231731687303715884105727", "Wide")]
     public void InitializesScalarRepresentations(string type, string value, string name)
     {
-        var source = "group Values\n    public let value = initialize()\n    func initialize() -> " + type + " => " + value + "\nrequire Values.value == " + value + " else => $abort(\"Value\")";
+        var source = "group Values\n    public let value: " + type + " = initialize()\n    func initialize() -> " + type + " => " + value + "\nrequire Values.value == " + value + " else => $abort(\"Value\")";
         ScalarEmissionTest.EmitFixture("StaticInitialization" + name, source, string.Empty);
     }
 

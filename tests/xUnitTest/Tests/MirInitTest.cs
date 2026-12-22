@@ -267,12 +267,12 @@ public sealed class MirInitTest
     // f5e9aaf7d: UninitializedPlace_Kd at the struct or the init for the failed Field). An annotated Field whose Type failed and that its
     // constructor never places reports at the exit since Z28's M3 (AFieldWhoseSlotFailedIsItsOwnPlace's q07 rows).
     [Theory]
-    [InlineData("struct Node\n    var next = (1 x)\n", "")]
-    [InlineData("struct Node\n    var next = undefinedName\n", "")]
-    [InlineData("struct Node\n    var next = (1 x)\n    var k: i32\n    init(k: i32) => self.k = k\n", "")]
-    [InlineData("struct Box<T>\n    var next = (1 x)\nfunc f()\n    let b = Box<i32>.init()\n", "")]
-    [InlineData("struct Outer\n    public let k: i32 = 1\n    struct Inner\n        var next = (1 x)\n", "")]
-    [InlineData("struct Node\n    var next = (1 x)\n    var k: i32\n    var m: i32\n    init(k: i32) => self.k = k\n", "UninitializedPlace_Kd init(k: i32) => self.k = k 1")]
+    [InlineData("struct Node\n    var next: Missing = (1 x)\n", "")]
+    [InlineData("struct Node\n    var next: Missing = undefinedName\n", "")]
+    [InlineData("struct Node\n    var next: Missing = (1 x)\n    var k: i32\n    init(k: i32) => self.k = k\n", "")]
+    [InlineData("struct Box<T>\n    var next: Missing = (1 x)\nfunc f()\n    let b = Box<i32>.init()\n", "")]
+    [InlineData("struct Outer\n    public let k: i32 = 1\n    struct Inner\n        var next: Missing = (1 x)\n", "")]
+    [InlineData("struct Node\n    var next: Missing = (1 x)\n    var k: i32\n    var m: i32\n    init(k: i32) => self.k = k\n", "UninitializedPlace_Kd init(k: i32) => self.k = k 1")]
     public void AFailedFieldsInitializerPlacesIt(string source, string expected)
     {
         var c = CompilationTestHelper.Parse(source);

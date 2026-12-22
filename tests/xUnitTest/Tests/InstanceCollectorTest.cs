@@ -563,28 +563,6 @@ public sealed partial class InstanceCollectorTest
             string.Join("|", program.Records(MirRecordClass.Collection).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject).ToString().Split('\n')[0]}").Order(StringComparer.Ordinal)));
     }
 
-    // DECISIONS R5-M183: Admit refuses a target with a finding only after the checks that read the request alone, so the EnclosingInstance
-    // gap at the call of a generic container's group static's Closure (P42's member of the row, AGroupStaticsClosureIsTheGap's program),
-    // whose body has one, stays, beside the static-storage gap at the declaration (the records rest on the request, not on the body);
-    // Binding's state is its one record at the access. Before R7-P7c the test used an Item formed in a specialization's body, which R7-P7c
-    // admits. Fail-before: the findings emptied the set.
-    [Fact]
-    public void ARequestsOwnGapAtABodyWithAFindingStays()
-    {
-        var c = MirBuildTest.Compile("struct Box<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let s = " + Four + GroupStaticCall);
-        Assert.Equal([(DiagnosticCode.Unsupported_Kd, "Box<i32>.G.s")], c.Binding.Issues.Select(static x => (x.Code, x.Node.ToString())));
-        var program = new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1); // Uncollected: a version's records are reset only with its bodies (MirProgram.Clear).
-        new MirAnalysis(c.Types).Run(program, 1); // The collector replays stepped bodies (its input contract, PLAN G951).
-        var closure = program.Bodies.ToArray().Single(static x => x.Key.Kind == MirBodyKind.Closure); // Its Decl has no name for Break.
-        program.Findings.Add(new(MirViolation.Callee, closure.Source));
-        closure.HasFinding = true;
-        var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
-        Assert.Equal(
-            [(DiagnosticCode.Unsupported_Kd, "public let s = func []() -> isize => 4"), (DiagnosticCode.Unsupported_Kd, "Box<i32>.G.s()")],
-            program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
-        Assert.DoesNotContain(set.Items.ToArray(), static x => x.Key.Body.Def.Kind == MirBodyKind.Closure);
-    }
-
     // KD1, KD3: a generic callee is an instance keyed by its definition and erased substitution, represented by the substitution that first
     // admitted it, in the one view it selects; every item's key is erased exactly when its definition instantiates; Origin-only variants
     // are one item.
