@@ -118,6 +118,10 @@ public sealed partial class Binding
     // RetainsErased set them, at their entry, from their own argument; EndRetention resets them.
     private (RetentionView Kept, RetentionView Instantiated) retentionViews;
 
+    // EvidenceAt's answers, which a requirement's own record and each record that is handed the requirement ask (AddEvidence), at their
+    // state (RetentionState), kept as they are (ForgetRecords).
+    private readonly Dictionary<(BoundConstraint Atom, BindingScope Scope, int State), HashSet<(BoundOrigin Longer, BoundOrigin Shorter)>> retentionEvidence = new();
+
     // Whether the running pass's bodies are bound and checked (RunPass after Check; StartPass clears it): true between Binds.
     private bool retentionComplete;
 
@@ -188,6 +192,11 @@ public sealed partial class Binding
             this.HandedPremises(environment, bounds);
             this.AddClausePremises(environment, use, clauses);
             this.AddInstancePremises(environment, callee, types);
+            if (callee.IsRequirement && types is not null && this.HasKnownEvidence(types))
+            {
+                this.AddEvidence(environment, types, OriginPremiseRule.Declaration);
+            }
+
             if (this.retentionLimit)
             {
                 return CallRetention.Limit;
@@ -396,7 +405,7 @@ public sealed partial class Binding
     // abstract part whose atom `Self is reference` (EvidenceAtom) has a declared or built-in evidence (HasEvidence); any other entry takes
     // 15.6.4's erased reading (R4-M52): a known Self whose atom has none is a rejected program's, whose use has its record.
     internal bool HasHandedEvidence(in HandedCallable entry)
-        => entry.Function is { Self.HasAbstractPart: false } requirement && this.HasEvidence(this.EvidenceAtom(requirement));
+        => entry.Function is { } called && this.HasKnownEvidence(called);
 
     // Whether the Types that an instance hands its function name an own Origin of `binder`.
     internal bool NamesOwn(Subst types, Koto binder)
@@ -423,8 +432,12 @@ public sealed partial class Binding
         }
     }
 
-    // Drops Solve's atoms, at an edit, with the records that name them (TyCtxt.ResetRetentions).
-    internal void ForgetSolved() => this.solvedLocals.Clear();
+    // Drops Solve's atoms and the evidence at the records' keys, at an edit, with the records that name them (TyCtxt.ResetRetentions).
+    internal void ForgetRecords()
+    {
+        this.solvedLocals.Clear();
+        this.retentionEvidence.Clear();
+    }
 
     // SPEC 15.6.4 (step 3: the call fixes the callee's Origins), 15.6.5: which of the callee's own Origins a direct call fixes at a finite Origin of
     // the calling body, read once the call's Origins are solved and that body checked (RetentionComplete); null for none, and where the
@@ -950,10 +963,7 @@ public sealed partial class Binding
         if (entry.Row == HandedRow.Conformance)
         {
             // In place of R4-M52's relations: a known Self is no erased callee. Nothing is discharged: a record has no premise of a use.
-            foreach (var (longer, shorter) in this.EvidenceAt(this.EvidenceAtom(entry.Member!), this.ConstraintScope(entry.Member!.Target.Declaration)))
-            {
-                this.AddPremise(environment, longer, shorter, equality: false, rule, BorrowPattern.None);
-            }
+            this.AddEvidence(environment, entry.Member!, rule);
         }
         else
         {
@@ -966,6 +976,23 @@ public sealed partial class Binding
 
         atoms.RemoveRange(start, atoms.Count - start);
         this.retentionRawSources.RemoveRange(raws, this.retentionRawSources.Count - raws);
+    }
+
+    // SPEC 8.6.1, 15.6.4: what every use of the evidence for a requirement's atom at a known Self owes (EvidenceAt), so what the requirement's
+    // own contract may assume there beside its inputs' well-formedness, which may complete a chain (`p` above B's Origin, B's above a
+    // per-call one), and what the contract that is handed it may assume of its Origins.
+    private void AddEvidence(OriginPremiseEnvironment environment, Subst requirement, OriginPremiseRule rule)
+    {
+        var key = (Atom: this.EvidenceAtom(requirement), Scope: this.ConstraintScope(requirement.Target.Declaration), this.RetentionState);
+        if (!this.retentionEvidence.TryGetValue(key, out var owed))
+        {
+            this.retentionEvidence.Add(key, owed = this.EvidenceAt(key.Atom, key.Scope));
+        }
+
+        foreach (var (longer, shorter) in owed)
+        {
+            this.AddPremise(environment, longer, shorter, equality: false, rule, BorrowPattern.None);
+        }
     }
 
     // SPEC 15.6.4 ("where the result of such a callable, or a part of it, may be an exclusive borrow formed within an input's storage,
@@ -1103,6 +1130,10 @@ public sealed partial class Binding
             this.KnownConformance(subject, this.ContractReferenceType(contract), out _) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
         _ => true,
     };
+
+    // HasHandedEvidence of the requirement that `called` names at its Self, which its own record asks too (Retains); a call that has no Contract
+    // reference, a tuple operator's (SPEC 13.4, TyCtxt.Synthesized), names no evidence.
+    private bool HasKnownEvidence(Subst called) => called is { Self.HasAbstractPart: false, Declaring: not null } && this.HasEvidence(this.EvidenceAtom(called));
 
     // A handed requirement's atom `Self is reference`: its Declaring, a bound reference, or its Contract's own reference as the key binds it.
     private BoundConstraint EvidenceAtom(Subst requirement)

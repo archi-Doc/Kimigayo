@@ -314,6 +314,30 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 8.6.1, 15.6.4 (PLAN G2987; `g2677/c/review2/p/r2-conv-{own,one,two}-i`, 91 for 7 before): the record of a requirement at a known
+    // Self holds what every use of the evidence for it owes, as the contract that is handed it does. S{t} is Mx<.. p, .. r> owes `p outlives r`, and
+    // k gives `r outlives c`, so conv, which returns its x, keeps c's Loan in what get returns and in what it writes to o.
+    [Theory]
+    [InlineData("    X is Mx<@A, @B>\n    Self is C0<@A, @B>\n", "")]
+    [InlineData("    Self is C0<@A, @B> when X is Mx<@A, @B>\n", "        X is Mx<@A, @B>\n")]
+    [InlineData("    Self is C0<@A, @B> when X is Mx<@A, @B>, J is Copy\n    Self is C1<@A, @B> when X is Mx<@A, @B>, J is Copy, J is Owned\n", "        X is Mx<@A, @B>\n")]
+    public void AHandedRequirementsOwnRecordHoldsWhatItsEvidenceOwes(string clauses, string premise)
+    {
+        var source = ("contract Tg<A, B>\n    func get(self: Self, x: A, k: ref/B during c, o: uniq/(ref/i32 during c)) -> ref/i32 during c\ncontract C0<A, B>: Tg<A, B>\ncontract C1<A, B>: Tg<A, B>\n" +
+            "contract Mx<A, B>\n    associate W\n    func mk(self: ref/Self) -> Self.W\n    func conv(self: ref/Self, x: A, w: Option<Self.W>) -> B\n" +
+            "struct S {a, b}\n    Self is Mx<ref/i32 during a, ref/i32 during b>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n" +
+            "    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b> => .None\n" +
+            "    public func conv(self: ref/Self, x: ref/i32 during a, w: Option<Option<ref/(ref/i32 during a) during b>>) -> ref/i32 during b => x\n" +
+            $"struct Wr<X, J> {{p, r}}\n{clauses}    public let v: X\n    public let j: J\n    public let y: Option<@A>\n    public let z: Option<@B>\n" +
+            $"    public func get(self: Self, x: @A, k: ref/(@B) during c, o: uniq/(ref/i32 during c)) -> ref/i32 during c\n{premise}        o@follow = self.v.conv(x, .None)\n        return k@follow\n" +
+            "func give<V, P, Q>(h: V, x: P, k: ref/Q during c, o: uniq/(ref/i32 during c)) -> ref/i32 during c\n    V is Tg<P, Q>\n    return h@move.get(x@move, k, o@move)\n" +
+            "func g(h: Wr<S{t}, i32>{i}, c: uniq/Array<i32> during p, k: ref/(@B) during e) -> i32\n    origin t.a == p\n    origin t.b == r\n    origin i.p == p\n    origin i.r == r\n    origin p outlives r\n" +
+            "    var o: ref/i32 during e = k@follow\n    let q = give(h@move, c@follow[0]@ref, k, o@uniq)\n").Replace("@A", "ref/i32 during p").Replace("@B", "ref/i32 during r");
+        Assert.Equal("ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]", Records(source + "    c@follow = [1, 2, 3, 4]\n    return o@follow\npublic func main() => ()\n"));
+        Assert.Equal("ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]", Records(source + "    c@follow = [1, 2, 3, 4]\n    return q@follow\npublic func main() => ()\n"));
+        Assert.Equal(string.Empty, Records(source + "    let n = o@follow + q@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
+    }
+
     // The same (SPEC 8.6.1, 8.8.2, 8.8.3, 8.9.2) where S{t}, S{u} and S{e} are Mix<.., ..> at `ends`, X, Y and what D holds, and g states
     // `stated`: give's r may hold c's Loan where each clause names A and B itself, whether give names Tg or its child C0. D is Ng<A> by the
     // clause of In8 or In9 whose reference it is, never by one at another Origin, which is another conformance; and a condition that only a
