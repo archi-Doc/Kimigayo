@@ -71,7 +71,7 @@ public partial class CallOriginRelationTest
     // read, also where the result's Type alone names a (OriginInference.NamePositions). recursive: the caller's fixed w is the same Origin as the
     // callee's variable w, and a, given at w, takes part (IndexCallRows). waited-atom: a takes no part in z's candidate beside the published
     // `s/U outlives z`, so z keeps e and the abstract Type's borrow; read at e alone it is dead storage (R7-M535's leak with one more relation
-    // of the call).
+    // of the call). pair-store: a0 is w0 where s is a borrow, so what a later use stores at the dead h.s outlives w0 there, as in the plain twin.
     // Labels: blind for value-waiting and waited-atom (`artifacts/units/m-blind-1222b`), the author's for the others.
     [Theory]
     [InlineData("pair-raw-v", "func mkg<s2/U>(p: Option<ref/i32 during a>, q: ref/i32 during b, z: Option<s2/U during b>) -> ref/i32 during b\n    s2 is owner or ref\n    origin a outlives b\n    return q\nfunc f<s/T>(y: ref/i32, z: s/i32 during m, rp: raw/i32) -> ref/i32 during y\n    s is owner or ref\n    origin m outlives y\n    unsafe\n        let e0: Option<ref/i32> = .Some((*rp)@ref)\n        let e = e0\n        let t = mkg<s/i32>(e, y, .Some(z@move))\n        let k = func [t] () -> ref/i32 during y => t\n        return k()\n", "")]
@@ -93,6 +93,8 @@ public partial class CallOriginRelationTest
     [InlineData("recursive-written-v", "func rec(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>, n: i32, y: ref/i32, w: ref/i32) -> Option<ref/i32 during b>\n    origin a outlives b\n    if n == 0\n        return q\n    let e: Option<ref/i32> = .Some(w)\n    let t = rec(e, .Some(y), n - 1, y, w)\n    return q\n", "")]
     [InlineData("recursive-published-v", "func rec(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>, n: i32, y: ref/i32, w: ref/i32) -> (Option<ref/i32 during b>, Option<ref/(Option<ref/i32 during a>) during b>)\n    if n == 0\n        return (q, .None)\n    let e: Option<ref/i32> = .Some(w)\n    let t = rec(e, .Some(y), n - 1, y, w)\n    return (q, .None)\n", "")]
     [InlineData("recursive-published-i", "func rec(p: Option<ref/i32 during a>, q: Option<ref/i32 during b>, n: i32, y: ref/i32, w: ref/i32) -> (Option<ref/i32 during b>, Option<ref/(Option<ref/i32 during a>) during b>)\n    if n == 0\n        return (q, .None)\n    let e: Option<ref/i32> = .Some(w)\n    let t = rec(e, .Some(y), n - 1, y, w)\n    let k = func [t] () -> Option<ref/i32 during y> => t.0\n    let u = k()\n    return (q, .None)\n", "UnprovenOriginRelation_Kd: let k = func [t] () -> Option<ref/i32 during y> => t.0")]
+    [InlineData("pair-store-v", "struct D {s}\n    Self is Copy\n    public let v: Option<ref/i32 during s>\n    public init(v: Option<ref/i32 during s>) => self.v = v\nfunc mk<s2/U>(p0: s2/U during a0, p1: Option<D{h}>, p2: ref/i32 during b1) -> (s2/U during a0, Option<ref/(Option<ref/i32 during h.s>) during b1>)\n    s2 is owner or ref\n    origin h.s outlives b1\n    origin h.s outlives a0\n    return (p0@move, .None)\nfunc f<s/T>(v: s/i32 during w0, x: ref/i32, y: ref/i32) -> ref/i32 during y\n    s is owner or ref\n    origin x outlives y\n    origin w0 outlives y\n    origin x outlives w0\n    let e: Option<D{u}> = .None\n    let t = mk<s/i32>(v@move, e, y)\n    let m: ref/i32 during u.s = x\n    let k = func [m, t@move] () -> ref/i32 during y => m\n    return k()\n", "")]
+    [InlineData("pair-store-i", "struct D {s}\n    Self is Copy\n    public let v: Option<ref/i32 during s>\n    public init(v: Option<ref/i32 during s>) => self.v = v\nfunc mk<s2/U>(p0: s2/U during a0, p1: Option<D{h}>, p2: ref/i32 during b1) -> (s2/U during a0, Option<ref/(Option<ref/i32 during h.s>) during b1>)\n    s2 is owner or ref\n    origin h.s outlives b1\n    origin h.s outlives a0\n    return (p0@move, .None)\nfunc f<s/T>(v: s/i32 during w0, x: ref/i32, y: ref/i32) -> ref/i32 during y\n    s is owner or ref\n    origin x outlives y\n    origin w0 outlives y\n    let e: Option<D{u}> = .None\n    let t = mk<s/i32>(v@move, e, y)\n    let m: ref/i32 during u.s = x\n    let k = func [m, t@move] () -> ref/i32 during y => m\n    return k()\n", "UnprovenOriginRelation_Kd: let t = mk<s/i32>(v@move, e, y)")]
     public void ACallsOwnRegionTakesNoPartInEachFormOfItsBound(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
@@ -127,6 +129,19 @@ public partial class CallOriginRelationTest
                 "UnprovenOriginRelation_Kd: let k = func [m, t@move] () -> ref/i32 during y => m");
         }
     }
+
+    // SPEC 15.3.6 ("in every admitted Semantics case"), 15.6.5: a1, given the region of an empty call, reaches nothing in any case, so it bounds a0 in none:
+    // a0 is w0 in the case where s is a borrow and has no value in the other, as without the clause, and a nested body reads that value as the call's own
+    // body does (Binding.ValueSources), however the call is spelled and also where the result names a1 itself. Labels: blind, V 0.87 to 0.91 and I 0.95 for one-i
+    // (`artifacts/units/m-blind-1222w`); the reviewer's for the other -i.
+    [Theory]
+    [InlineData("one", "func mk<s2/U>(p1: Option<ref/i32 during a1>, p0: s2/U during a0) -> s2/U during a0\n    s2 is owner or ref\n    origin a1 outlives a0\n    return p0@move\n", "let t = mk<s/i32>(none(), v@move)", "t")]
+    [InlineData("one-value", "func mk<s2/U>(p1: Option<ref/i32 during a1>, p0: s2/U during a0) -> s2/U during a0\n    s2 is owner or ref\n    origin a1 outlives a0\n    return p0@move\n", "let g = mk<s/i32>\n    let t = g(none(), v@move)", "t")]
+    [InlineData("one-method", "struct Mt\n    Self is Copy\n    public init() => ()\n    public func mk<s2/U>(self: ref/Self, p1: Option<ref/i32 during a1>, p0: s2/U during a0) -> s2/U during a0\n        s2 is owner or ref\n        origin a1 outlives a0\n        return p0@move\n", "let z = Mt.init()\n    let t = z.mk<s/i32>(none(), v@move)", "t")]
+    [InlineData("both", "func mk<s2/U>(p1: Option<ref/i32 during a1>, p0: s2/U during a0) -> (s2/U during a0, Option<ref/i32 during a1>)\n    s2 is owner or ref\n    origin a1 outlives a0\n    return (p0@move, p1)\n", "let t = mk<s/i32>(none(), v@move)", "t.0")]
+    [InlineData("layer", "func mk<s2/U>(p1: Option<ref/i32 during a1>, p0: s2/U during a0) -> (s2/U during a0, Option<ref/i32 during a1>, Option<ref/(Option<ref/i32 during a1>) during a0>)\n    s2 is owner or ref\n    origin a1 outlives a0\n    return (p0@move, p1, .None)\n", "let t = mk<s/i32>(none(), v@move)", "t.0")]
+    public void ACallsRegionThatReachesNothingBoundsNoCaseOfAnother(string form, string callee, string call, string read)
+        => AssertPairCallee(form, callee, call, read);
 
     // `callee` called with v, a pair layer's slot at w0, in a body whose result is at y, read by a nested body (`read`), or returned at once where that is
     // null: accepted with `w0 outlives y` (-v), refused where t is read without it (-i); not `accepted`: -v is

@@ -5299,7 +5299,7 @@ public sealed partial class Binding
     private bool ReachedRegion(BoundOrigin region, BorrowPattern least, BoundOrigin from)
         => this.SourcesAreValue(from) && !EnclosingAtom(region, from.Body) &&
             ((this.ReachedWithoutBound(region, least) && (DeclaringPart(region.Binder!) is not { } part || !IsWithin(from.Binder!, part))) ||
-                (NamesRegionOf(region, from.Binder!) && this.Region(region) is { NoPart: true }));
+                this.TakesNoPartIn(region, from.Binder!));
 
     // A write's row: the one the find returns, else a new row in the running pass's part, so an Origin has one row.
     private LocalRegion WrittenRegion(BoundOrigin origin)
@@ -6044,8 +6044,8 @@ public sealed partial class Binding
         // SPEC 15.3.6 (PLAN G2090): whether this is a call's region for a callee variable that takes no part in the candidate of another
         // variable of the call, in any case (OriginInference.Untaken), which a relation of the call names in place of the variable's value
         // (CallRelationRow, the one writer). Invariant: its bounds are that value alone, which names no region of its call; no formed Type
-        // of the call names it, so nothing fixes or publishes it (FixCallRegions checks). Read by TakesNoPart (the answer for the call's own
-        // variables) and ReachedRegion (the walk's end). Reset with Solved.
+        // of the call names it, so nothing fixes or publishes it (FixCallRegions checks). Read else by TakesNoPartIn alone: the answer for the call's own
+        // variables (TakesNoPart, ValueSources) and the walk's end (ReachedRegion). Reset with Solved.
         internal bool NoPart { get; set; }
 
         // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none,

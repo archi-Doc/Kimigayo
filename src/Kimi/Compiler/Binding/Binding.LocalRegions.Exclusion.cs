@@ -168,6 +168,10 @@ public sealed partial class Binding
         return origin.IsOpenStandIn && ReferenceEquals(origin.Binder, call);
     }
 
+    // Whether `region` is a region that `call` gave a variable taking no part (CallRelationRow's answer, read, never asked again): the one read of
+    // LocalRegion.NoPart but FixCallRegions' check.
+    private bool TakesNoPartIn(BoundOrigin region, Koto call) => NamesRegionOf(region, call) && this.Region(region) is { NoPart: true };
+
     // SPEC 14.9.2 step 2, 15.3.6: whether one of `types`, a join's sources, names an Origin of the body being bound without a candidate.
     private bool NamesCandidateless(List<BoundType> types)
     {
@@ -241,7 +245,7 @@ public sealed partial class Binding
 
         // SPEC 15.3.6 (O-812 (A); PLAN G2090): a region that the asker's own call gave a variable taking no part takes none: the call's answer
         // (LocalRegion.NoPart), read, never asked again. Every other candidate reads that region as any other.
-        if (NamesRegionOf(bound, former) && this.Region(bound) is { NoPart: true })
+        if (this.TakesNoPartIn(bound, former))
         {
             return true;
         }
@@ -1207,7 +1211,9 @@ public sealed partial class Binding
     // CandidateEntries (the column's fill, which ReadEntries reads through the Floor), step five's CaseValue, Owned's OpensOnOwnAnchor, a nested
     // body's oracle): LocalRegionSources, those that take part, into the row's own list (Taking): one met through a `var` region's row as that
     // region's candidate reads it (InTurn), first; past them (`tail`) every other as the region's own exclusion reads it (LeaveOut); from any
-    // other start (an anchor, a `let` region without a candidate: all that its values may hold, 15.8.2) every source. Must not: be read for
+    // other start (an anchor, a `let` region without a candidate: all that its values may hold, 15.8.2) every source. A region that the call gave a
+    // variable taking no part (TakesNoPartIn) reaches nothing in every case (15.3.6), so beside any other source it is no bound in any: in a case that no
+    // other source is present in, the region has no value, as where the relation were not written, never that region's. Must not: be read for
     // what a value may hold. The span is valid until the next read of the same region, which refills Taking.
     private ReadOnlySpan<RegionEntry> ValueSources(BoundOrigin region)
     {
@@ -1221,6 +1227,11 @@ public sealed partial class Binding
         taking.Clear();
         foreach (var source in sources)
         {
+            if (this.TakesNoPartIn(source.Origin, region.Binder!))
+            {
+                continue;
+            }
+
             if (this.InTurn(source.Origin, region) is not { } kept)
             {
                 taking.Add(source);
