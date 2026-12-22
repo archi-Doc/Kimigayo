@@ -209,26 +209,28 @@ public sealed class ContractFlowTest
         Assert.Equal(graph, Graph(c.Types.Premises(callee, signature, body.Key.Decl, [])));
     }
 
-    // SPEC 15.6.4: what a call ties: an exclusive position of an input with one of an input or of the result, where the two have the same Loans
-    // and the call may leave a way into the one beside the other. Two borrows of one Type tie nothing (`sw` of two places); two exclusive
-    // references do, by the inner layer; so do an initializer, an iterator and a result that keeps the pointer.
+    // SPEC 15.6: "A relation holds from its operation on": the edges between two exclusive places of a call last, whether or not a body could leave
+    // a pointer from the one to the other (`g` that gives back n alone). An equality is a pair each way; past an outermost shared layer nothing
+    // is written, so a place there is the left side alone; what is given at a covariant position is a value of its own.
     [Theory]
-    [InlineData("func g<T>(a: uniq/T, b: uniq/T) => ()\n", "(v: uniq/(ref/i32 during a), w: uniq/(ref/i32 during a))", "g(v, w)", "")]
-    [InlineData("func g<T>(a: uniq/T, b: uniq/T) => ()\n", "(v: uniq/(uniq/(ref/i32 during a) during b), w: uniq/(uniq/(ref/i32 during a) during b))", "g(v, w)", "0.2=1.2")]
-    [InlineData("func g<T>(a: uniq/T during r, b: uniq/T during r) -> uniq/T during r => $abort(\"x\")\n", "(v: uniq/(ref/i32 during a) during c, w: uniq/(ref/i32 during a) during c)", "_ = g(v, w)", "0.1=r.1 1.1=r.1")]
-    [InlineData("struct W<T> {w}\n    public var t: uniq/Array<T> during w\n    public init(t: uniq/Array<T> during w) => self.t = t\nfunc g<T>(t: uniq/Array<T> during w) -> W<T> during w => W.init(t)\n", "(v: uniq/Array<ref/i32 during a> during c)", "_ = g(v)", "0.1=r.1")]
-    [InlineData("struct W<T> {w}\n    public var t: uniq/Array<T> during w\n    public init(t: uniq/Array<T> during w) => self.t = t\n    public func g(self: uniq/Self) -> Option<uniq/T during self.w> => .None\n", "(v: uniq/(W<ref/i32 during a> during c))", "_ = v.g()", "0.2=r.1")]
-    [InlineData("struct Q<T>\n    public var item: Array<T>\n    public init() => self.item = []\n    public func g(self: uniq/Self, x: T) => ()\n", "(q: uniq/Q<uniq/(ref/i32 during a) during b>, v: uniq/(ref/i32 during a) during b)", "q.g(v)", "0.2=1.1")]
-    [InlineData("", "(v: uniq/Array<ref/i32 during a> during b)", "_ = v.iterateUniq()", "0.1=r.1")]
+    [InlineData("func g<T>(a: uniq/T, b: uniq/T) => ()\n", "(v: uniq/(ref/i32 during a), w: uniq/(ref/i32 during a))", "g(v, w)", "0.1>1.1 1.1>0.1")]
+    [InlineData("func g<T>(a: uniq/T, b: uniq/T) => ()\n", "(v: uniq/(uniq/(ref/i32 during a) during b), w: uniq/(uniq/(ref/i32 during a) during b))", "g(v, w)", "0.1>1.1 0.2>0.1 0.2>1.1 0.2>1.2 1.1>0.1 1.2>0.1 1.2>0.2 1.2>1.1")]
+    [InlineData("func g<T>(a: uniq/T during r, b: uniq/T during r) -> uniq/T during r => $abort(\"x\")\n", "(v: uniq/(ref/i32 during a) during c, w: uniq/(ref/i32 during a) during c)", "_ = g(v, w)", "0.1>1.1 0.1>r.1 1.1>0.1 1.1>r.1 r.1>0.1 r.1>1.1")]
+    [InlineData("struct W<T> {w}\n    public var t: uniq/Array<T> during w\n    public init(t: uniq/Array<T> during w) => self.t = t\nfunc g<T>(t: uniq/Array<T> during w) -> W<T> during w => W.init(t)\n", "(v: uniq/Array<ref/i32 during a> during c)", "_ = g(v)", "0.1>r.1 r.1>0.1")]
+    [InlineData("struct W<T> {w}\n    public var t: uniq/Array<T> during w\n    public init(t: uniq/Array<T> during w) => self.t = t\n    public func g(self: uniq/Self) -> Option<uniq/T during self.w> => .None\n", "(v: uniq/(W<ref/i32 during a> during c))", "_ = v.g()", "0.2>0.1 0.2>r.1 r.1>0.1 r.1>0.2")]
+    [InlineData("struct Q<T>\n    public var item: Array<T>\n    public init() => self.item = []\n    public func g(self: uniq/Self, x: T) => ()\n", "(q: uniq/Q<uniq/(ref/i32 during a) during b>, v: uniq/(ref/i32 during a) during b)", "q.g(v)", "0.2>0.1 0.2>1.1 1.1>0.1 1.1>0.2")]
+    [InlineData("", "(v: uniq/Array<ref/i32 during a> during b)", "_ = v.iterateUniq()", "0.1>r.1 r.1>0.1")]
     [InlineData("func g<T>(out: uniq/Array<T>, x: T) => ()\n", "(v: uniq/Array<ref/i32 during a>, w: ref/i32 during a)", "g(v, w)", "")]
-    public void ACallTiesWhatItLeavesAWayInto(string callee, string signature, string call, string ties)
+    [InlineData("func g<T>(a: uniq/Array<T> during r, b: uniq/Array<T>, n: ref/i32 during r) -> ref/i32 during r => n\n", "(v: uniq/Array<ref/i32 during a> during c, w: uniq/Array<ref/i32 during a>, n: ref/i32 during c)", "_ = g(v, w, n)", "0.1>1.1 1.1>0.1")]
+    [InlineData("func g<T>(a: uniq/Array<T>, b: ref/(uniq/Array<T> during d)) => ()\n", "(v: uniq/Array<ref/i32 during a>, w: ref/(uniq/Array<ref/i32 during a> during c))", "g(v, w)", "1.2>0.1")]
+    public void ARelationBetweenTwoExclusivePlacesLasts(string callee, string signature, string call, string ties)
     {
         var (c, body) = Built($"{callee}func f{signature}\n    {call}\n");
         var bound = KotoTree.Walk(body.Key.Decl!.Declaration).OfType<InvocationKoto>().Select(static x => x.CallOf()).First(static x => x is not null)!;
         var flow = c.Types.Premises(bound.Target, c.Types.SubstOf(bound), body.Key.Decl, []);
         var found = new List<FlowTie>();
         flow.Tie(flow.Rows, found);
-        Assert.Equal(ties, string.Join(" ", found.Select(static x => $"{x.LeftInput}.{x.LeftPosition}={(x.RightInput == ContractFlow.Result ? "r" : x.RightInput)}.{x.RightPosition}")));
+        Assert.Equal(ties, string.Join(" ", found.Select(static x => $"{(x.LeftInput == ContractFlow.Result ? "r" : x.LeftInput)}.{x.LeftPosition}>{(x.RightInput == ContractFlow.Result ? "r" : x.RightInput)}.{x.RightPosition}")));
     }
 
     // Where a call may leave a Loan: every position of the result, and of an input an exclusive one that the contract stores through (5.2's
