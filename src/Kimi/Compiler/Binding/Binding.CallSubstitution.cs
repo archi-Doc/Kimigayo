@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 // - Responsibility: the one value a call's signature and its callee's clauses are read under (CallSubstitution: the callee, the owner of
 //   its Type slots, the occurrence of the Type declaring it, its Type and length slots' bindings, the images of its declared Origins and
 //   of its per-call atoms, a requirement call's conforming Self), its one builder for a callee (SubstitutionOf; a selected call's from
-//   its plan) and its one application
+//   its plan), the one maker of a declared Type's image under it (DeclaredImage) and its one application
 //   (Substitute, to a Type or an Origin; a clause's is SubstituteConstraint), to a Type in a substitution query entered fresh or continuing
 //   ContractType's frames (the stamped form, which owns the height refusal). The substitution core (Binding.TypeRelations: SubstitutePart,
 //   SubstituteTypeCore, SubstituteSlotOrigin, AtomImage; SubstituteFamilyArgument, SubstituteLength) reads the value, never its columns
@@ -39,11 +39,11 @@ namespace Kimi.Compiler;
 //     (a witness's signature in the requirement's terms), OriginInheritance's BindContractType and BindContractOrigin (an inherited
 //     definition's contract);
 //   - an associated Type's formation under its projection (AssociatedOrigins): the projection's substitution, not a call's;
-//   - PLAN G2798, a staged removal: an instance's conforming Self (SubstitutionOf(Subst) sets none; StorageInstance applies subst.Self)
-//     and a requirement Item's (SubstitutedItemType), applied after the pass. In the pass an instance's projection of Self (a library
+//   - PLAN G2798, a staged removal: an instance's conforming Self (SubstitutionOf(Subst) sets none; StorageInstance passes subst.Self), a
+//     requirement Item's (ItemType) and an accessor's, which DeclaredImage applies after the pass (`self`). In the pass an instance's projection of Self (a library
 //     witness's `Self.LentItem(step)`) becomes `[2 of i32].LentItem(step)`, which only ContractType's Self arm normalizes here. Removed in
 //     one step of the Front joint's merge of dev, or of a later unit: SubstitutionOf(Subst) sets Self = subst.Self, ItemType's
-//     substitution Self = the Item's conforming Type, StorageInstance, ConformProjections and ItemType drop `self`, and CallerType its
+//     and the accessor's substitution Self = the conforming Type, DeclaredImage and ConformProjections drop `self`, and CallerType its
 //     `with { Self = call.Self }` (PLAN G2883; the joint still
 //     applies it after the pass at all three; its ConformProjections, which closes such a projection by ConformanceReference, is what dev
 //     lacks); gates MirEffectsTest ADefaultsCopyEntersALibraryWitnessAtItsInstance (4 rows) and RequirementFunctionItemTest, untested.
@@ -54,7 +54,7 @@ public sealed partial class Binding
     // or Self's image names is that code's own Contract's, never `call`'s. Its reader: a handed requirement's signature
     // (TyCtxt.RequirementSignatures). StorageInstance reads an instance, whose images name no Contract's Self.
     internal BoundType? CallerType(BoundType type, Subst call, BindingScope scope)
-        => this.Substitute(type, this.SubstitutionOf(call) with { Self = call.Self }) is { } result ? this.ContractType(result, scope) : null;
+        => this.DeclaredImage(type, this.SubstitutionOf(call) with { Self = call.Self }, scope);
 
     // A callee's substitution, the one builder: its slots' owner is CallSlotOwner's and its declaring Type the occurrence it is found in.
     private static CallSubstitution SubstitutionOf(
@@ -91,6 +91,15 @@ public sealed partial class Binding
             Chain = this.types.Chain(subst.Target),
         };
     }
+
+    // The image of a declared Type, its one maker (a call's part, CallType and SlotSolution.FrameType; a Type that a where clause names,
+    // RequireWhereTypes; a handed requirement's part, CallerType; an instance's, StorageInstance; an Item's, ItemType; an accessor's,
+    // BindPropertyCall): `declared` under its substitution, in one pass, then normalized in `reader`; null where it does not substitute.
+    // `reader` has no default, since its premises read the image: the scope that wrote the arguments, but at StorageInstance and ItemType
+    // still the binder's own, whose `T is B` then reads the caller's T too (temporary, PLAN G2602). `self` is a conforming Type applied
+    // after the pass, where the substitution does not hold it yet (PLAN G2798, above).
+    private BoundType? DeclaredImage(BoundType declared, in CallSubstitution substitution, BindingScope reader, BoundType? self = null)
+        => this.Substitute(declared, substitution) is { } image ? this.ContractType(image, reader, self) : null;
 
     // One outermost application is one query of the substitution table, the value fixed, so a part shared within the Type is substituted
     // once (DECISIONS BU-19).

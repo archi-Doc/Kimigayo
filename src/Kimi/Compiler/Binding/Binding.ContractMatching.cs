@@ -777,7 +777,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                required = this.ContractType(required, scope, self);
+                required = this.RequirementPart(required, scope, self);
                 if (i == demanded.ReceiverIndex && selection.Path is not null)
                 {
                     required = this.ProjectRequirementReceiver(required, self, selection.DeclaringType)!;
@@ -867,7 +867,7 @@ public sealed partial class Binding
             // SPEC 23.1.2 (R7-N6, t-k10): a result naming an identity of the conformance that no Type fills is compared with nothing; the
             // comparison rests on that identity, whose verdict is the conformance's own (TypeHole, as CandidateHole's reads a candidate).
             var demanded = new FnSig(requirement);
-            var compared = this.WrittenSignaturePart(demanded, demanded.InputCount) is { } result && this.TypeHole(conformance, this.ContractType(result, premises, self)) is not null
+            var compared = this.WrittenSignaturePart(demanded, demanded.InputCount) is { } result && this.TypeHole(conformance, this.RequirementPart(result, premises, self)) is not null
                 ? OwedContract.Rests
                 : this.CompareCallableContracts(demanded, new(implementation), premises, conformance, self, selection.DeclaringType, arguments, origins, inputs, selection.Path);
             proof = CombineProof(proof, compared.Proof, true);
@@ -908,7 +908,7 @@ public sealed partial class Binding
             var witness = this.FunctionWitness(conformance, identity);
             witness.DeclaringType = selection.DeclaringType!;
             witness.BasePath = selection.Path;
-            witness.RequirementReceiver = requirement.BoundSymbol!.ReceiverIndex is var receiverIndex && receiverIndex >= 0 ? this.ContractType(requirement.Parameters[receiverIndex].Type.BoundType!, premises, self) : null;
+            witness.RequirementReceiver = requirement.BoundSymbol!.ReceiverIndex is var receiverIndex && receiverIndex >= 0 ? this.RequirementPart(requirement.Parameters[receiverIndex].Type.BoundType!, premises, self) : null;
             witness.ImplementationReceiver = implementation.BoundSymbol!.ReceiverIndex is var implementationIndex && implementationIndex >= 0 ? this.CallType(implementation.Parameters[implementationIndex].Type.BoundType!, implementation, arguments, premises, null, origins, inputs, selection.DeclaringType) : null;
             witness.SetOrigins(origins.AsSpan(0, implementation.Origins.Count), inputs.AsSpan(0, InputOriginCount(implementation)));
             witness.ObjectCompatibility = selection.Path is not null && receiverIndex >= 0 ? this.ProjectedReceiverProof(implementation.BoundSymbol!) : ConstraintProof.Proven;

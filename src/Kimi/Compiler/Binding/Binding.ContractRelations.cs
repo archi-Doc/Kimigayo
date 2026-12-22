@@ -23,7 +23,7 @@ namespace Kimi.Compiler;
 // until RR-2 owes an instantiated result (G2234). A conformance's verification may rest on the conforming Type's well-formedness (its
 // declared clauses) and on the Origin conditions of the associated Types that the Contract declaring the requirement declares or
 // inherits, never a child's (8.6.1, O-820), what either uses as evidence included (OriginPremiseRule.Evidence); another conformance of the
-// Type gives nothing. They are premises of every row of a conformance and of its solve (CallableInstance.Conforming).
+// Type gives nothing. They are premises of every row of a conformance and of its solve (CallableInstance.Requirement).
 // A root comparison (ContractFits, CompareCallableContracts) forms the implementation's signature (ComparedContract) and starts
 // the walk at its Function arm, which fits the members and owes the rows (Owe); its verdict is one OwedContract, which only this
 // component's files make (CompareContracts, Unsolved, RestsOnSplit and the named values; ArchitectureRulesTest).
@@ -49,7 +49,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.7, the owner's (a): what a request made in a Callable comparison assumes beside the premises at its place: (1) the own
     // well-formedness of the comparison's required signature, a required definition's result clauses included (AddRequiredResultClauses),
-    // and (2) of each enclosing comparison's; (3) in a comparison that verifies a conformance (CallableInstance.Conforming), what that
+    // and (2) of each enclosing comparison's; (3) in a comparison that verifies a conformance (ComparedRequirement.Conformance), what that
     // conformance's comparisons rest on (AddConformingPremises). No other request sees them.
     private void Assume(OriginPremiseEnvironment environment, in CallableInstance comparison)
     {
@@ -60,7 +60,7 @@ public sealed partial class Binding
             this.AddRequiredPremises(environment, outer.Required);
         }
 
-        if (comparison.Conforming is { } conforming)
+        if (comparison.Requirement.Conformance is { } conforming)
         {
             this.AddConformingPremises(environment, conforming);
         }
@@ -466,7 +466,7 @@ public sealed partial class Binding
         }
 
         // A conformance is no use of its implementation, so a list still being formed is no limit of it: it is Unknown (CompareCallableContracts).
-        if ((comparison.Conforming is null ? this.OwedClauses(function, use) : this.StatedClauses(function)) is { } stated &&
+        if ((comparison.Requirement.Conformance is null ? this.OwedClauses(function, use) : this.StatedClauses(function)) is { } stated &&
             Decides(this.OweClauses(implementation, stated, use, comparison), comparison, ref limit) is { } clause)
         {
             return clause;
@@ -475,7 +475,7 @@ public sealed partial class Binding
         // SPEC 8.6.3 (Constraints), 15.3.7, 15.6.1 (PLAN G2485): a conformance's premises prove the Types that its implementation's own where clause
         // names (WhereType) well formed, which its body assumes (AddWherePremises); a call and a Function Item prove them where they are made
         // (RequireWhereTypes).
-        if (comparison.Conforming is not null && this.scopes.GetValueOrDefault(function)?.Constraints is { } clauses)
+        if (comparison.Requirement.Conformance is not null && this.scopes.GetValueOrDefault(function)?.Constraints is { } clauses)
         {
             var substitution = SubstitutionOf(function, implementation.Declaring, implementation.Pairs.Types, implementation.Pairs.Lengths, implementation.Origins, implementation.Inputs!);
             foreach (var fact in clauses.DirectFacts)

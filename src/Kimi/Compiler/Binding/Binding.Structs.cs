@@ -84,20 +84,11 @@ public sealed partial class Binding
         return height > StorageHeightLimit ? StorageOutcome.Limit : rejected ? StorageOutcome.Rejected : StorageOutcome.Prepared;
     }
 
-    // A declared Type in the instance a substitution makes: its binder's slots and stored Origins substituted in one pass (PLAN G457),
-    // normalized in the binder's Constraint scope (a Contract's Self the conforming Type), its closures closed in the substitution; null
+    // A declared Type in the instance a substitution makes: its image (DeclaredImage: its binder's slots and stored Origins in one pass, a
+    // Contract's Self the conforming Type), normalized in the binder's Constraint scope, its closures closed in the substitution; null
     // where one of these steps does not complete. Its storage is not prepared.
     internal BoundType? StorageInstance(BoundType type, Subst subst)
-    {
-        var binder = subst.Binder;
-        var result = this.Substitute(type, this.SubstitutionOf(subst));
-        if (result is not null)
-        {
-            result = this.ContractType(result, this.ConstraintScope(binder), subst.Self);
-        }
-
-        return result is null ? null : this.CloseNestedTypes(result, subst);
-    }
+        => this.DeclaredImage(type, this.SubstitutionOf(subst), this.ConstraintScope(subst.Binder), subst.Self) is { } image ? this.CloseNestedTypes(image, subst) : null;
 
     // SPEC 6.3.4, 15.1.5, 16.3.1: what the receiver `self` of a constructor or destructor grants, the one decision the Place checks read
     // (DECISIONS BU-15); null for a node or symbol naming no such receiver. Every special receiver writes its own initialized Fields

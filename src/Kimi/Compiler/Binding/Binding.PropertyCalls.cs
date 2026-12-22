@@ -414,7 +414,7 @@ public sealed partial class Binding
                 this.argumentOperationScratch.Return(operations, clearArray: true);
             }
 
-            BoundType? Signature(BoundType type) => this.MemberType(type, declaringType) is { } member ? this.ContractType(member, scope, requirement?.Self) : null;
+            BoundType? Signature(BoundType type) => this.DeclaredImage(type, SubstitutionOf(accessor.Binder, declaringType, default, default), scope, requirement?.Self);
         }
     }
 

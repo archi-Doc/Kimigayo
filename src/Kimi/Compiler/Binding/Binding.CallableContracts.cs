@@ -37,7 +37,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                required = this.ContractType(required, scope, self);
+                required = this.RequirementPart(required, scope, self);
                 if (i == requirement.ReceiverIndex && path is not null)
                 {
                     required = this.ProjectRequirementReceiver(required, self, declaringType)!;
@@ -69,11 +69,12 @@ public sealed partial class Binding
                 demanded[count++] = required;
             }
 
-            var expected = this.WrittenSignaturePart(requirement, requirement.InputCount) is { } requiredOutput ? this.ContractType(requiredOutput, scope, self) : null;
+            var expected = this.WrittenSignaturePart(requirement, requirement.InputCount) is { } requiredOutput ? this.RequirementPart(requiredOutput, scope, self) : null;
 
             // SPEC 15.3.7, 15.6.1, the owner's (a): a whole-contract comparison; each of its proofs, its solve's too, assumes the own
             // well-formedness of the requirement as substituted (Self, the Type's arguments), as 10.7's does (ContractFits).
-            var comparison = this.RequirementComparison(demanded.AsSpan(0, count), expected, requirement.Binder, scope, conformance);
+            var compared = new ComparedRequirement(conformance, scope);
+            var comparison = this.RequirementComparison(demanded.AsSpan(0, count), expected, requirement.Binder, compared);
             inference.Comparison = comparison;
 
             // The comparison is formed before any of its judgments, the bounds its solve collects included (PLAN G801). SPEC 15.3.7: only
@@ -113,7 +114,7 @@ public sealed partial class Binding
                 j++;
             }
 
-            var formed = this.RequirementComparison(demanded.AsSpan(0, count), expected is null ? null : this.ClassForm(expected, scope, out _), requirement.Binder, scope, conformance);
+            var formed = this.RequirementComparison(demanded.AsSpan(0, count), expected is null ? null : this.ClassForm(expected, scope, out _), requirement.Binder, compared);
             var place = formed.Expected!.Components[1];
             var result = produced is not null && expected is not null ? Translate(produced) : null;
             var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [count == 0 ? BoundType.Unit : this.types.Tuple(written.AsSpan(0, count)), result is null ? place : CompatibleResult(result, place)]);
@@ -156,16 +157,16 @@ public sealed partial class Binding
     }
 
     // SPEC 8.8.2, 15.3.7: the whole-contract comparison of one requirement as substituted, its required inputs `inputs` and result
-    // `result`, judged in the conformance scope `scope` of D, P and the requirement's premises, which gives its relations their
-    // premises and its pair binders their admitted sets (Binding.RelationScope; PLAN G801). The one producer of a comparison's scope:
+    // `result`, judged in the conformance scope of `requirement`, of D, P and the requirement's premises, which gives its relations their
+    // premises and its pair binders their admitted sets (Binding.RelationScope; PLAN G801). The one producer of a comparison's requirement:
     // a callable implementation's comparison (CompareCallableContracts) and a stored Field's bridge (MatchPropertyOperation) form theirs here.
     // It has no row sink (CallableInstance.Rows): a contract match is no reader of region conjuncts, so its premises alone decide (B-3).
     // Its scope gives its relations the held arm (HeldSide, counted in heldPairs), which its readers read.
-    private CallableInstance RequirementComparison(ReadOnlySpan<BoundType> inputs, BoundType? result, Koto binder, BindingScope scope, BoundConformancePath conformance)
+    private CallableInstance RequirementComparison(ReadOnlySpan<BoundType> inputs, BoundType? result, Koto binder, in ComparedRequirement requirement)
     {
         var demanded = inputs.Length == 0 ? BoundType.Unit : this.types.Tuple(inputs);
         var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [demanded, result ?? BoundType.Unit]);
-        return new(signature, binder, null) { Scope = scope, Conforming = conformance };
+        return new(signature, binder, null) { Requirement = requirement };
     }
 
     private BoundType? ProjectCallableType(BoundType type, BoundType? declaringType)

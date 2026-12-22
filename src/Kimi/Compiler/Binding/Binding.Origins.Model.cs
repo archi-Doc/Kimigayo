@@ -536,6 +536,20 @@ internal sealed class ComparisonPremises(BoundType required, ComparisonPremises?
     internal ComparisonPremises? Outer { get; } = outer;
 }
 
+// SPEC 8.6.1, 8.6.3, 8.8.2: the requirement that a conformance's comparison is made for: the conformance that it verifies, whose Type's
+// clauses and own conditions each of its requests assumes too, beside the required signature's well-formedness (AddConformingPremises), and
+// the conformance scope of D, P and the requirement's premises, in which it is judged. A comparison nested in it carries it. Default: no
+// conformance's comparison.
+internal readonly struct ComparedRequirement(BoundConformancePath conformance, BindingScope scope)
+{
+    internal BoundConformancePath? Conformance { get; } = conformance;
+
+    internal BindingScope? Scope { get; } = scope;
+
+    // Whether `other` is this requirement (without a boxing Equals).
+    internal bool Same(in ComparedRequirement other) => ReferenceEquals(this.Conformance, other.Conformance) && ReferenceEquals(this.Scope, other.Scope);
+}
+
 // SPEC 10.7, 15.3.4, 15.3.7: one Callable comparison of an implementation with a required signature (Expected), nested in the
 // comparisons Outer names. Expected is the required signature opened (Binding.OpenedSignature): its own per-call Origins are this
 // comparison's rigid ones (BoundOrigin.InputSlot), which no other comparison of the chain names, whatever syntax formed its signatures; a
@@ -566,13 +580,12 @@ internal readonly struct CallableInstance
 
     internal ComparisonPremises? Outer => this.outer;
 
-    // SPEC 8.8.2: the scope the comparison is judged in when no syntax gives it, a conformance scope of D, P and the requirement's
-    // premises; null: the scope of the use it is made at (Binding.RelationScope).
-    internal BindingScope? Scope { get; init; }
+    // The requirement whose implementation a conformance compares; default for any other comparison.
+    internal ComparedRequirement Requirement { get; init; }
 
-    // SPEC 8.6.1, 8.6.3: the conformance that the comparison verifies, whose Type's clauses and own conditions each of its requests assumes too,
-    // beside the required signature's well-formedness (AddConformingPremises); a comparison nested in it carries it. Null: none.
-    internal BoundConformancePath? Conforming { get; init; }
+    // SPEC 8.8.2: the scope the comparison is judged in when no syntax gives it, the requirement's; null: the scope of the use it is made at
+    // (Binding.RelationScope).
+    internal BindingScope? Scope => this.Requirement.Scope;
 
     // The row sink of the reader that built the query (see the type's contract); a nested comparison carries it.
     internal List<BindingObligation>? Rows { get; init; }
@@ -593,12 +606,12 @@ internal readonly struct CallableInstance
     internal CallableInstance LiteralAlone => new() { Literal = this.Literal };
 
     // SPEC 15.6.1 ("unless the requirement's own premises prove it"; DECISIONS R7-M516, PLAN G2819), the mirror of LiteralAlone: the same
-    // comparison without the place where it is made: its required sides (Expected, its binder, Outer, Scope, Conforming), no row sink and
+    // comparison without the place where it is made: its required sides (Expected, its binder, Outer, Requirement), no row sink and
     // no literal. A request in it assumes what the comparison itself brings (Binding.Assume: the required signatures' own well-formedness,
     // a required definition's result clauses, the conformance) with the solver's premise-free rules, and nothing of the place: no
     // enclosing definition's premises and no relation of the body (R5, J1, the owed rows), which are no premises (15.6.1 Errors). Its one
     // reader is LeavesBodyRows' Row: a conjunct it proves is exempt, any other conjunct over a body region is the body's relation.
-    internal CallableInstance RequirementAlone => new(this.expected, this.expectedBinder, this.outer) { Scope = this.Scope, Conforming = this.Conforming, RequirementOnly = true };
+    internal CallableInstance RequirementAlone => new(this.expected, this.expectedBinder, this.outer) { Requirement = this.Requirement, RequirementOnly = true };
 
     // Whether the request is RequirementAlone's: the premise session keys its environment apart (OriginPremiseSession.Environment) and
     // BeginRequest builds it from Assume alone.
@@ -608,12 +621,12 @@ internal readonly struct CallableInstance
     // A signature that carries no Origin has no well-formedness, so it adds no node.
     internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.outer) : this.outer;
 
-    // Whether `other` is this comparison: the same required signature, binder, enclosing comparisons, scope, conformance, literal and row
+    // Whether `other` is this comparison: the same required signature, binder, enclosing comparisons, requirement, literal and row
     // sink (without a boxing Equals).
     internal bool Same(in CallableInstance other)
         => ReferenceEquals(this.expected, other.expected) &&
-            ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && ReferenceEquals(this.Scope, other.Scope) &&
-            ReferenceEquals(this.Conforming, other.Conforming) && ReferenceEquals(this.Literal, other.Literal) && ReferenceEquals(this.Rows, other.Rows);
+            ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && this.Requirement.Same(other.Requirement) &&
+            ReferenceEquals(this.Literal, other.Literal) && ReferenceEquals(this.Rows, other.Rows);
 
     // SPEC 15.3.7: whether the comparison quantifies `origin`, or an operand of it: an Origin that its required signature declares, or a
     // required per-call Origin, this comparison's or an enclosing one's (BoundOrigin.IsRigid); the implementation's own are replaced by

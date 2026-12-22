@@ -116,6 +116,12 @@ public sealed partial class Binding
     private BoundType ContractType(BoundType type, BindingScope scope, BoundType? self = null, bool normalize = true)
         => this.ContractTypeAnswer(type, scope, self, normalize).Image;
 
+    // SPEC 8.4.3, 8.6.3, 8.8.2: the part of a requirement that its Contract writes as `declared`, at the conformance that `scope` belongs to (its
+    // path's scope, or the one of the requirement's premises below it), Self the conforming Type `self`: the one reading of a requirement's part,
+    // of its identification, its comparison, a Property's bridge and an inferred associated Type's demand. Temporary (PLAN G2607): the bound
+    // reference is the scope's (ContractEnvironment), under which every other Type read there stands too, the implementation's included.
+    private BoundType RequirementPart(BoundType declared, BindingScope scope, BoundType self) => this.ContractType(declared, scope, self);
+
     // SPEC 8.2.3 (PLAN G2863): the Type `type`, written in `scope`, as a declaration's contract states it: each projection in it resolved there, on
     // a constructed subject or one identical with one, and none left in a rested form, whose reader forms it again in its own query (TyCtxt.Unrested).
     // The one reading of a written Type: where it is bound (NormalizedProjection) or, for a clause, which keeps its projections as written while the

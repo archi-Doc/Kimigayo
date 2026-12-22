@@ -636,7 +636,7 @@ public sealed partial class Binding
         }
 
         var query = this.visitedParts.Begin(this.storageVersion);
-        var awaits = Uses(this.SelfType(comparison.Conforming!.Type)) || Uses(comparison.Expected!);
+        var awaits = Uses(this.SelfType(comparison.Requirement.Conformance!.Type)) || Uses(comparison.Expected!);
         this.visitedParts.End(query);
         return awaits;
 

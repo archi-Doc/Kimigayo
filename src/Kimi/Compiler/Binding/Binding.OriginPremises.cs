@@ -1507,14 +1507,14 @@ public sealed partial class Binding
     // (Binding.Closures.cs). No opener's request writes the other premise inputs (scopes, bound input Types, a re-binding's reset of a
     // Closure's classification, which moves nothing). The environments are the session's own scratch (PLAN G949 S1-e's call-scratch
     // rule; F's ruling 187): each found by its key, the anchor (a comparison request's use) and the comparison's required signature and
-    // its binder, enclosing comparisons' required signatures, scope, conformance and literal (identity keys, the enclosing
+    // its binder, enclosing comparisons' required signatures, requirement and literal (identity keys, the enclosing
     // ones level by level, scanned from the latest) and whether it is the requirement's alone (CallableInstance.RequirementOnly: at one
     // use it shares every other column with its full comparison; PLAN G2819), taken from Pool in order and emptied at Close, which ends
     // the session; Pool holds at most the distinct keys one session met. No Binding table holds them, in a program's module or the library's.
     private sealed class OriginPremiseSession
     {
         // The key of each environment the session took from Pool, in Pool's order.
-        private readonly List<(Koto Anchor, BoundType? Expected, Koto? ExpectedBinder, ComparisonPremises? Outer, BindingScope? Scope, BoundConformancePath? Conforming, FunctionKoto? Literal, bool RequirementOnly)> keys = new();
+        private readonly List<(Koto Anchor, BoundType? Expected, Koto? ExpectedBinder, ComparisonPremises? Outer, ComparedRequirement Requirement, FunctionKoto? Literal, bool RequirementOnly)> keys = new();
 
         internal List<OriginPremiseEnvironment> Pool { get; } = new();
 
@@ -1530,7 +1530,7 @@ public sealed partial class Binding
             {
                 if (ReferenceEquals(this.keys[i].Anchor, anchor) &&
                     ReferenceEquals(this.keys[i].Expected, comparison.Expected) && ReferenceEquals(this.keys[i].ExpectedBinder, comparison.ExpectedBinder) && SameRequired(this.keys[i].Outer, comparison.Outer) &&
-                    ReferenceEquals(this.keys[i].Scope, comparison.Scope) && ReferenceEquals(this.keys[i].Conforming, comparison.Conforming) &&
+                    this.keys[i].Requirement.Same(comparison.Requirement) &&
                     ReferenceEquals(this.keys[i].Literal, comparison.Literal) && this.keys[i].RequirementOnly == comparison.RequirementOnly)
                 {
                     return this.Pool[i];
@@ -1542,7 +1542,7 @@ public sealed partial class Binding
                 this.Pool.Add(new(shared: true));
             }
 
-            this.keys.Add((anchor, comparison.Expected, comparison.ExpectedBinder, comparison.Outer, comparison.Scope, comparison.Conforming, comparison.Literal, comparison.RequirementOnly));
+            this.keys.Add((anchor, comparison.Expected, comparison.ExpectedBinder, comparison.Outer, comparison.Requirement, comparison.Literal, comparison.RequirementOnly));
             return this.Pool[this.keys.Count - 1];
 
             // Two enclosing chains are one key when their required signatures are, level by level: ExtractOriginPremises reads a chain

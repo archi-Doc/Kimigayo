@@ -182,21 +182,19 @@ public sealed partial class Binding
 
     // Components hold Type slots followed by a generic member's declaring Type; LengthArguments retain declaration-slot
     // positions. Substitution uses the same aligned argument lists as an ordinary call; per-call Origins stay in place.
+    // A requirement Item's are its conforming Self and its Contract reference (RequirementItems), under which its signature is read. The
+    // signature's consumers and the entry's ABI must see the same normalized Type as an ordinary selected call: the image (DeclaredImage).
     private BoundType? ItemType(BoundType type, BoundType item, FunctionKoto function)
-        // Substitution can close an associated projection. Signature consumers and entry ABI
-        // preparation must see the same normalized Type as an ordinary selected call.
-        => this.SubstitutedItemType(type, item, function) is { } bound ? this.ContractType(bound, this.ConstraintScope(function)) : null;
-
-    private BoundType? SubstitutedItemType(BoundType type, BoundType item, FunctionKoto function)
     {
+        var scope = this.ConstraintScope(function);
         if (function.IsRequirement && item.Components is [var self, var reference])
         {
-            return this.ContractType(this.SubstituteContractReference(type, this.BoundContractReference(reference), out _), this.ConstraintScope(function), self);
+            return this.DeclaredImage(type, OccurrenceOf(reference, [BoundOrigin.Static]), scope, self);
         }
 
         if (item.Components.Count == 0 && item.LengthArguments.Length == 0 && item.InstanceContext is null)
         {
-            return type;
+            return this.ContractType(type, scope); // No argument: a generic function's too, where a reference leaves a slot unbound (SPEC 10.5.3).
         }
 
         // PLAN G457 (b): the item's own arguments and its declaring occurrence's in one pass, as a call's (CallSubstitution), so an
@@ -205,7 +203,7 @@ public sealed partial class Binding
         try
         {
             CopyItemArguments(item, function, arguments);
-            return this.Substitute(type, SubstitutionOf(function, ItemDeclaringType(item, function), arguments.AsSpan(0, function.GenericArguments.Count), item.LengthArguments));
+            return this.DeclaredImage(type, SubstitutionOf(function, ItemDeclaringType(item, function), arguments.AsSpan(0, function.GenericArguments.Count), item.LengthArguments), scope);
         }
         finally
         {

@@ -198,8 +198,7 @@ public sealed partial class Binding
         // conforming Self, so a Type argument naming either's own slot or Origin (a call in its own body, a call from another member) keeps
         // the caller's, and so does Self's image (the caller's Type, never read through a slot of the callee); then normalized in the
         // caller's terms, never before (selfcall SF-18: a candidate's Types reach the caller's terms only as images of the one pass).
-        var result = this.Substitute(type, SubstitutionOf(binder, declaringType, arguments, lengths, origins, inputs) with { Self = self });
-        return result is null ? null : this.ContractType(result, scope);
+        return this.DeclaredImage(type, SubstitutionOf(binder, declaringType, arguments, lengths, origins, inputs) with { Self = self }, scope);
     }
 
     // Rents a group from the pass-local pool: the first lookup of a member access in a pass takes the next one, each later lookup of it

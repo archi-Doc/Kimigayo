@@ -97,9 +97,9 @@ public sealed partial class Binding
 
         // R7-C2e2 e2-5b (design R3.3.6): the requirement's parts as written, formed in the comparison, as the implementation's are.
         var demanded = new FnSig(requirement);
-        receiver = this.ContractType(receiver, scope, self);
-        result = this.ContractType(this.WrittenSignaturePart(demanded, demanded.InputCount)!, scope, self);
-        var input = this.WrittenSignaturePart(demanded, 1) is { } requiredInput ? this.ContractType(requiredInput, scope, self) : null;
+        receiver = this.RequirementPart(receiver, scope, self);
+        result = this.RequirementPart(this.WrittenSignaturePart(demanded, demanded.InputCount)!, scope, self);
+        var input = this.WrittenSignaturePart(demanded, 1) is { } requiredInput ? this.RequirementPart(requiredInput, scope, self) : null;
         var kind = PropertyWitnessKind.AccessorCall;
         BoundOrigin[] inputOrigins = [];
         BoundOrigin[] originBindings = [];
@@ -187,6 +187,6 @@ public sealed partial class Binding
         // SPEC 11.9.1, 8.8.2: a bridge is compared as a function requirement is, in the conformance scope: the Field's Type against
         // the required input or result under that scope's premises and admitted sets (PLAN G801). The Field's Type is well formed
         // wherever its Type is, so a bridge adds no input premise of its own.
-        CallableInstance Bridge() => this.RequirementComparison(input is null ? [receiver] : [receiver, input], result, requirement.Binder, scope, conformance);
+        CallableInstance Bridge() => this.RequirementComparison(input is null ? [receiver] : [receiver, input], result, requirement.Binder, new(conformance, scope));
     }
 }
