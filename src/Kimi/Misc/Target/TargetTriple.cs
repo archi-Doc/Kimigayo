@@ -36,6 +36,12 @@ public sealed record class TargetTriple(
         ("aarch64", "aarch64"), ("arm64", "aarch64"), ("riscv64", "riscv64"),
     ];
 
+    /// <summary>Gets the values of the built-in Condition <c>os</c> (SPEC 19.2.1), in its table's order.</summary>
+    public static IReadOnlyList<string> OsValues { get; } = Values(OsFamilies);
+
+    /// <summary>Gets the values of the built-in Condition <c>arch</c> (SPEC 19.2.1), in its table's order.</summary>
+    public static IReadOnlyList<string> ArchValues { get; } = Values(ArchFamilies);
+
     /// <summary>
     /// Parse a target triple string. Mirrors Triple::Triple(std::string):
     /// split into at most 4 dash-separated components, parse each positionally.
@@ -281,6 +287,9 @@ public sealed record class TargetTriple(
     // ------------------------------------------------------------------
     // Condition families (IMPL 20.2.1)
     // ------------------------------------------------------------------
+
+    private static string[] Values((string Spelling, string Family)[] families)
+        => [.. families.Select(static x => x.Family).Distinct(), UnknownFamily];
 
     private static string OsFamilyOf(ReadOnlySpan<char> os)
     {
