@@ -261,6 +261,13 @@ public sealed partial class Binding
 
             if (this.DependentType(subject) || this.DependentType(required))
             {
+                // Two Types whose only inputs are Origins differ where they do without them, whatever these are (as CallableSignatureRefuted).
+                var (left, right) = (this.types.Erase(subject), this.types.Erase(required));
+                if (!this.DependentType(left) && !this.DependentType(right) && this.IdentityRefuted(left, right, scope, out _))
+                {
+                    return ConstraintProof.Refuted;
+                }
+
                 // G1406-11 C-a (SPEC 8.3.3): a Limited reading is refused; an erroneous class reads its error instead (IdentityProven),
                 // and its answer reads no table (IdentityRead, G1406-60).
                 this.ReadIdentityLimit(null, scope, read);
@@ -302,8 +309,8 @@ public sealed partial class Binding
             }
 
             // SPEC 15.6.1, 8.3: once the structural part of the whole-contract comparison holds, its Origin part is Proven or Unknown,
-            // never Refuted (CallableOriginFailure explains it). A required signature over an open region is decided by the per-call
-            // stand-in instead (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
+            // never Refuted (CallableOriginFailure explains it), over an open region too, where a call asks its per-call stand-in after the
+            // Unknown (SPEC 15.3.6, PerCallCallables). A Function Item's Origin conditions, its clauses and result premises, are
             // proven from the required contract and belong to that Origin part (SPEC 15.3.7).
             // The Unknown's comparison failure joins the proof as its U fact (design-r2 Amendment 4).
             // The comparison is made in the scope's own body, whoever asks and when (JudgedAt, JudgedBody), as an Owned proof is.
@@ -331,13 +338,11 @@ public sealed partial class Binding
                 this.formingBody = saved;
             }
 
-            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature) || this.HasOpenOrigin(proposition.RequiredType!))
+            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature))
             {
                 // SPEC 8.3.2, 10.7: only a known difference from the required signature, as compatibility compares it (a Never result
-                // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes; a
-                // stand-in decides an open region's (PerCallCallables).
-                if (TyCtxt.StorageMatches(proposition.RequiredType, signature) ||
-                    this.CallableSignatureRefuted(signature, proposition.RequiredType!, scope, out var read))
+                // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes.
+                if (this.CallableSignatureRefuted(signature, proposition.RequiredType!, scope, out var read))
                 {
                     return ConstraintProof.Refuted;
                 }
@@ -853,7 +858,7 @@ public sealed partial class Binding
         var subjectProjections = this.projectionUses.Count; // The projection uses the subject's binding registers: from here to subjectEnd.
         var symbol = this.TypeName(clause.Left, bindingScope); // The subject's one lookup (Requirement, SPEC 8.2.1).
         var semantics = symbol?.Kind == BindingSymbolKind.SemanticsParameter;
-        var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope);
+        var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope, this.TypeContext(clause.Left, bindingScope));
         clause.Left.BoundSymbol = symbol ?? clause.Left.BoundSymbol;
         this.PublishType(clause.Left, subject);
         var subjectEnd = this.projectionUses.Count; // The requirement's own projection uses come after it and stay its own (SPEC 23.1.2).

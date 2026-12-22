@@ -462,8 +462,7 @@ public sealed class BoundOrigin
     // input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the display of an omitted
     // Origin (OmittedAt), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, and the each-bound reading of a call's open region
     // (the body oracle's source arm, UniversalRelations.Outlives, and SolvedStatic; PLAN G1756), which a local input, a region
-    // variable (Binding.LocalRegions' RegionVariable), never takes. `HasOpenOrigin` asks about any open Origin (a pre-gate, an inferred
-    // value no identity refutes).
+    // variable (Binding.LocalRegions' RegionVariable), never takes.
     internal bool IsOpenStandIn => this.Open && !this.IsLocalInput;
 
     internal BindingSymbol? BorrowCondition { get; set; }
@@ -571,9 +570,8 @@ internal readonly struct CallableInstance
     // premises; null: the scope of the use it is made at (Binding.RelationScope).
     internal BindingScope? Scope { get; init; }
 
-    // SPEC 8.6.1, 8.6.3: the conformance whose Type's clauses and own bindings' conditions a request assumes too, beside the required
-    // signature's well-formedness (AddConformingPremises); null but for the result premises that ReadsConformingType names: one row's of a
-    // root comparison, which no comparison nested in it, exchanged or not, carries.
+    // SPEC 8.6.1, 8.6.3: the conformance that the comparison verifies, whose Type's clauses and own conditions each of its requests assumes too,
+    // beside the required signature's well-formedness (AddConformingPremises); a comparison nested in it carries it. Null: none.
     internal BoundConformancePath? Conforming { get; init; }
 
     // The row sink of the reader that built the query (see the type's contract); a nested comparison carries it.
@@ -647,7 +645,8 @@ internal readonly struct CallableInstance
 
 // CallQualifier: the Type expression qualifies a called member in an expression (SPEC 15.4.4), whose omitted Origin slots the call
 // infers; Member judges them once the member is known.
-internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false)
+// Projected: the Type stands in a projection's subject or Contract reference, which the projection's Type does not hold (SPEC 8.2.3).
+internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false, bool Projected = false)
 {
     internal TypeBindingContext Nested => this with { Direct = false, SuppressOuter = false };
 }
@@ -662,7 +661,8 @@ internal readonly record struct TypeBindingContext(TypePosition Position, Koto O
 // - Outputs: `Resolves`, `Substitution`, `Substitutions` and `SubstitutionPairs` (ResolveOrigin follows them; a function's inherited
 //   contract copies its original's, a local's declaration fixes its regions); `Completed`, `Relations` and `Body`; `PendingCause`; `PendingUse`;
 //   `Set`; a struct's or enum's `FormationRows`, the rows of its stored Types, its base included, the declaration judge publishes
-//   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)). Each is the state as the formation left it, with no judgment.
+//   (PublishFormations, SPEC 15.3.2, 15.3.3; O-757 (A), O-819 (B)), and its `FormationEvidence`, the conditions of the conformances
+//   that their formation uses (SPEC 15.6.1; PublishEvidence; PLAN G2242). Each is the state as the formation left it, with no judgment.
 // - A failed clause's answers (SPEC 15.3.3, 23.1.2; H11b-0 B1): a clause that does not bind fails itself, never its owner or the
 //   declaration's other clauses. A failed clause's bound Origins (the formation's FailedClauses)
 //   are no premise or obligation anywhere and name only the slots it leaves Unbound (RestsOnFailedClause). Every other
@@ -685,6 +685,7 @@ public sealed partial class Binding
         private readonly List<PendingOriginSlot> pending = new(2);
         private readonly List<OriginRelation> relations = new(2);
         private List<OriginRelation>? formation;
+        private List<OriginRelation>? evidence;
         private bool published;
         private BindingScope? scope;
 
@@ -732,12 +733,19 @@ public sealed partial class Binding
         // region slots a local's declaration fixes (FixDeclaredRegions).
         internal SubstitutionList SubstitutionPairs => new(this.replacements);
 
-        // The clauses that bound, in order, each failed one aside: empty before completion, which adds them one by one.
+        // The clauses that bound, in order, each failed one aside: empty before completion, which adds them one by one. A signature's domains
+        // (StateDomains) and the conditions of the conformances that its Types use as evidence (StateEvidence) follow them, each under its rule.
         internal ReadOnlySpan<OriginRelation> Relations => CollectionsMarshal.AsSpan(this.relations);
 
         // A struct's or enum's published well-formedness beside its clauses, in its own terms (PublishFormations): empty for every other
         // owner and before the declaration judge publishes it.
         internal ReadOnlySpan<OriginRelation> FormationRows => CollectionsMarshal.AsSpan(this.formation);
+
+        // SPEC 15.3.2, 15.6.1, 8.6.1 (PLAN G2242): the Origin conditions of the conformances that the formation of its stored Types uses as
+        // evidence, in its own terms as its rows are (Binding.PublishEvidence, their one writer): owed where the Type is formed
+        // and assumed where it is assumed well formed, as every row of the one list (Binding.NextClause). A signature's are those of its Relations that
+        // its written projections use (Binding.StateProjections): no part of its resolved Types shows them to a solve (CollectDeclaredRelations).
+        internal ReadOnlySpan<OriginRelation> FormationEvidence => CollectionsMarshal.AsSpan(this.evidence);
 
         // Whether the declaration judge published its formation (PublishFormations ended, its one writer; false for every other owner):
         // before it the formation is no premise (rule W, DECISIONS R7-M422), which its two premise readers test (ExtractOriginPremises' own
@@ -812,6 +820,7 @@ public sealed partial class Binding
             this.pending.Clear();
             this.relations.Clear();
             this.formation?.Clear();
+            this.evidence?.Clear();
             this.published = false;
         }
 
@@ -837,6 +846,8 @@ public sealed partial class Binding
 
             internal List<OriginRelation> FormationRows => declaration.formation ??= new(2);
 
+            internal List<OriginRelation> FormationEvidence => declaration.evidence ??= new(2);
+
             internal ref bool Published => ref declaration.published;
         }
 
@@ -851,9 +862,11 @@ public sealed partial class Binding
 
     // A clause (Syntax its OriginRelationKoto, every case) or a formation row (Syntax the stored Type's layer node, Condition its Semantics
     // cases in its declaration's pair binders, SPEC 15.6.5).
-    // `Domain`: a condition of an associated Type that a written Type applies (StateDomains: a signature's; a Field's among a nested signature's
-    // inputs, its container's formation row, MoveFormationRows), no clause of the declaration: every reader takes it as one, but a call's solve
-    // takes it as the well-formedness that it is (CollectDeclaredRelations), and every premise walk enters it under OriginPremiseRule.Domain
-    // (PremiseRule).
-    internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, bool Domain = false);
+    // `Rule`: the rule that every premise walk enters the row under, where the row has one of its own (null: the walk's). Domain: a condition of an
+    // associated Type that a written Type applies (StateDomains: a signature's; a Field's among a nested signature's inputs, its container's
+    // formation row, MoveFormationRows), no clause of the declaration: every reader takes it as one, but a call's solve takes it as the
+    // well-formedness that it is (CollectDeclaredRelations). Evidence: a condition of a conformance (a path's OriginConditions, FormationEvidence, a
+    // signature's StateEvidence), which bounds a solve with the part that uses the conformance (BoundingEvidence; a written projection's, with the
+    // clauses) and fixes no slot.
+    internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, OriginPremiseRule? Rule = null);
 }

@@ -163,6 +163,8 @@ public sealed partial class Binding
             {
                 proof = ConstraintProof.Refuted;
             }
+
+            proof = proof == ConstraintProof.Refuted && this.AwaitsConditions(Bridge()) ? ConstraintProof.Unknown : proof;
         }
 
         if (proof == ConstraintProof.Proven)
@@ -185,6 +187,6 @@ public sealed partial class Binding
         // SPEC 11.9.1, 8.8.2: a bridge is compared as a function requirement is, in the conformance scope: the Field's Type against
         // the required input or result under that scope's premises and admitted sets (PLAN G801). The Field's Type is well formed
         // wherever its Type is, so a bridge adds no input premise of its own.
-        CallableInstance Bridge() => this.RequirementComparison(input is null ? [receiver] : [receiver, input], result, requirement.Binder, scope);
+        CallableInstance Bridge() => this.RequirementComparison(input is null ? [receiver] : [receiver, input], result, requirement.Binder, scope, conformance);
     }
 }

@@ -494,6 +494,18 @@ public sealed partial class Binding
     private ConstraintProof ProveConformanceConditions(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)
         => this.DeclaredPathAt(path, type) is { } declared ? this.ProveConditionalPremises(declared.Path.Premises, declared.Type, scope, site) : ConstraintProof.Unknown;
 
+    // SPEC 8.9.2, 8.8.2 (PLAN G2242, G2923): whether no use has the path at this Type, so that it is none of the available ones, over which
+    // what a conformance's evidence gives is read: the one question of a well-formed Type's (AddEvidenceRows, Given) and of a record's
+    // (PathWays). Its conditions are Refuted there; where they are Unknown a use may have proven them, so it counts. A premise judges
+    // nothing: the question names no site and leaves what the judgment in progress, and the last one, read as it is.
+    private bool Unavailable(BoundConformancePath path, BoundType type, BindingScope scope)
+    {
+        var (reads, unknown, clause, cause) = (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause);
+        var proof = this.ProveConformanceConditions(path, type, scope, QuerySite.Nested);
+        (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause) = (reads, unknown, clause, cause);
+        return proof == ConstraintProof.Refuted;
+    }
+
     private ConstraintProof ProveConditionalPremises(SyntaxFormKoto? premises, BoundType type, BindingScope scope, QuerySite site)
     {
         if (premises is null)

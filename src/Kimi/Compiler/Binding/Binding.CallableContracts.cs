@@ -73,8 +73,20 @@ public sealed partial class Binding
 
             // SPEC 15.3.7, 15.6.1, the owner's (a): a whole-contract comparison; each of its proofs, its solve's too, assumes the own
             // well-formedness of the requirement as substituted (Self, the Type's arguments), as 10.7's does (ContractFits).
-            var comparison = this.RequirementComparison(demanded.AsSpan(0, count), expected, requirement.Binder, scope);
+            var comparison = this.RequirementComparison(demanded.AsSpan(0, count), expected, requirement.Binder, scope, conformance);
             inference.Comparison = comparison;
+
+            // SPEC 8.15.2, 15.6.5, 23.1.1 (PLAN G2957): the relations of a slot whose binder has no number here are owed in every case and given
+            // in none, which would refuse valid implementations: the conformance's limit, as OCC-X is (UnsupportedProof).
+            var at = new UseScope(requirement.Binder);
+            foreach (var binder in comparison.Expected!.PairLayerBinders)
+            {
+                if (this.PairSlotCondition(binder.WholeType!, ref at, comparison) == BorrowPattern.All)
+                {
+                    conformance.Unsupported = true;
+                    return OwedContract.Proven;
+                }
+            }
 
             // The comparison is formed before any of its judgments, the bounds its solve collects included (PLAN G801). SPEC 15.3.7: only
             // the implementation's call Origins are solved (Bound), also under its result premises, read under Corresponding's binding
@@ -86,7 +98,7 @@ public sealed partial class Binding
             {
                 // SPEC 15.3.6: no candidate or a conflict may rest on a skipped held pair. An early verdict (R7-C2e2 e2-5b R2.1): every
                 // later part reads the solution (the Origins bound here).
-                return this.Unsolved(held, inference.Failure);
+                return this.AwaitsConditions(comparison) ? OwedContract.Rests : this.Unsolved(held, inference.Failure);
             }
 
             // SPEC 10.7, 15.6.1 (RR-1 c2 design 0.1, 2.1, 2.3): the implementation's signature under the solution, the solve having read
@@ -113,16 +125,22 @@ public sealed partial class Binding
                 j++;
             }
 
-            var formed = this.RequirementComparison(demanded.AsSpan(0, count), expected is null ? null : this.ClassForm(expected, scope, out _), requirement.Binder, scope);
+            var formed = this.RequirementComparison(demanded.AsSpan(0, count), expected is null ? null : this.ClassForm(expected, scope, out _), requirement.Binder, scope, conformance);
             var place = formed.Expected!.Components[1];
             var result = produced is not null && expected is not null ? Translate(produced) : null;
             var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [count == 0 ? BoundType.Unit : this.types.Tuple(written.AsSpan(0, count)), result is null ? place : CompatibleResult(result, place)]);
-            var owed = this.CompareContracts(new(signature, implementation.Binder, declaringType, pairs, origins, inputs) { Conforming = conformance }, formed, requirement.Binder, OriginPart.Judged, held);
+            var owed = this.CompareContracts(new(signature, implementation.Binder, declaringType, pairs, origins, inputs), formed, requirement.Binder, OriginPart.Judged, held);
 
             // A pass rests on what the implementation has not stated yet: its result's Type, or a clause of its list (SPEC 15.6.1; PLAN G2869),
             // which is still being formed while an associated-inference request is open, and for good where its result names an associated Type
-            // whose inference failed.
-            return owed.Proof == ConstraintProof.Proven && (result is null || !this.StateClauses(implementation.Binder)) ? OwedContract.Rests : owed;
+            // whose inference failed. A refusal rests on the conditions that the pass has not published (AwaitsConditions).
+            var rests = owed.Proof switch
+            {
+                ConstraintProof.Proven => result is null || !this.StateClauses(implementation.Binder),
+                ConstraintProof.Refuted => this.AwaitsConditions(formed),
+                _ => false,
+            };
+            return rests ? OwedContract.Rests : owed;
         }
         finally
         {
@@ -155,11 +173,11 @@ public sealed partial class Binding
     // a callable implementation's comparison (CompareCallableContracts) and a stored Field's bridge (MatchPropertyOperation) form theirs here.
     // It has no row sink (CallableInstance.Rows): a contract match is no reader of region conjuncts, so its premises alone decide (B-3).
     // Its scope gives its relations the held arm (HeldSide, counted in heldPairs), which its readers read.
-    private CallableInstance RequirementComparison(ReadOnlySpan<BoundType> inputs, BoundType? result, Koto binder, BindingScope scope)
+    private CallableInstance RequirementComparison(ReadOnlySpan<BoundType> inputs, BoundType? result, Koto binder, BindingScope scope, BoundConformancePath conformance)
     {
         var demanded = inputs.Length == 0 ? BoundType.Unit : this.types.Tuple(inputs);
         var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [demanded, result ?? BoundType.Unit]);
-        return new(signature, binder, null) { Scope = scope };
+        return new(signature, binder, null) { Scope = scope, Conforming = conformance };
     }
 
     private BoundType? ProjectCallableType(BoundType type, BoundType? declaringType)

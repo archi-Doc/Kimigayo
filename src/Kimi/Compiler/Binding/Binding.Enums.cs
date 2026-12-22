@@ -586,7 +586,7 @@ public sealed partial class Binding
                 }
                 else
                 {
-                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, solution.Pairs, operations[done].ParameterType!, adapted[done], this.OwnContribution(source), solution.OriginInference);
+                    this.RequireInputPremises(source, HirTables.TypeOf(payload[done])!, solution.Pairs, operations[done].ParameterType!, adapted[done], this.OwnContribution(source), solution.Binder, solution.OriginInference);
                 }
             }
 
@@ -771,6 +771,22 @@ public sealed partial class Binding
         this.ReturnSlotSet(solution.EvidenceNamed); // Read by the discoveries above only.
         solution.BeginDeclaredInference(); // The enum's clauses bound and close its Origins with no evidence too, as a callee's (SolveLate).
         _ = this.SolveCallOrigins(ref solution); // A selection's solve never fails; the payload walk and the Type-formation check judge it.
+    }
+
+    // SPEC 15.6.4 step 3, 10.8 (PLAN G2242): what the enum's formation needs beside its clauses, its rows and the conditions of the conformances
+    // that it uses as evidence, shortens the construction's own Origins, as a struct's does (JoinOwnerBounds); one on a Type parameter's
+    // Origins bounds none (O-831 (B)). The construction owes the same list (FormOwnClauses).
+    private void CollectFormationBounds(OriginInference inference, InvocationKoto call)
+    {
+        var self = this.SelfType(HirTables.Symbol(inference.Binder)!);
+        var cursor = this.GivenClauses(self, call, default);
+        while (this.NextClause(self, ref cursor, call, default, out var clause))
+        {
+            if ((clause.Rule == OriginPremiseRule.Evidence || this.FormationOf(cursor) is not null) && !BoundsNone(clause.Longer, clause.Shorter))
+            {
+                this.BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), result: false, clause.Condition);
+            }
+        }
     }
 
     // SPEC 10.8: each payload but a settled one is evidence by its kind, in the early or the late pass, the nested calls' own Types the

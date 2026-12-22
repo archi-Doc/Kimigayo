@@ -256,6 +256,7 @@ public class ArchitectureRulesTest
         "Binding.ComponentSummaries.cs:AddPart=1 key",
         "Binding.ComponentSummaries.cs:Antisubstitute=2 unchanged",
         "Binding.ConditionalConformances.cs:SameConformanceType=1 sufficient",
+        "Binding.ConformanceConditions.cs:PublishConformanceConditions=1 declared", // PLAN G3020: a projection's subject against the declaration's Self: another instance's binding is not the column's
         "Binding.ConstraintValidation.Proofs.cs:UnprovenInputRead=1 sufficient",
         "Binding.ConstraintValidation.cs:SameTypeOperand=1 unchanged",
         "Binding.ConstraintValidation.cs:SemanticsPremise=1 declared",
@@ -735,14 +736,15 @@ public class ArchitectureRulesTest
     // SubstituteOriginEqualities reads the completed relations and counts a local's fixed regions (FixedRegions; 29 -> 28).
     // O-757 (A) (DECISIONS R7-M422): `Binding.OriginClauses.cs`'s two are the declaration judge's publication of a struct's or enum's
     // formation: MoveFormationRows, the formation's only writer, which forms the declaration it names, and PublishFormations' flip of
-    // FormationPublished (rule W), that fact's only writer.
+    // FormationPublished (rule W), that fact's only writer. PLAN G2242: `Binding.ConformanceConditions.cs`'s one is PublishEvidence, the only
+    // writer of FormationEvidence.
     // PLAN G2498: `Binding.OriginDeclarations.cs` rises to 29 by StateDomains, the one producer of the relations that a signature's applied
     // associated Types state, formed beside its clauses.
     // PLAN G2857: SubstituteOriginEqualities also writes the ends of the clauses that CloseEqualities moved to the use, and names its
     // formation once (29 -> 28).
-    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.LocalOrigins.cs=12;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
+    [InlineData("Formation of an Origin declaration", "src/Kimi/Compiler", @"\bForming\b", "Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.LocalOrigins.cs=12;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OriginDeclarations.Failures.cs=3;Binding/Binding.OriginDeclarations.cs=28;Binding/Binding.OriginInheritance.cs=6;Binding/Binding.Origins.Model.cs=4")]
     // RR-1 c2 design 1.2: a root comparison's verdict (OwedContract) is made by ContractRelations alone: its constructor, the named values
-    // Rests and Refused, and the makers CompareContracts (the walk's verdict), Unsolved (the solve's) and RestsOnSplit (DECISIONS BU-240's
+    // Rests, Refused and Proven, and the makers CompareContracts (the walk's refusal), Unsolved (the solve's) and RestsOnSplit (DECISIONS BU-240's
     // split, temporary); every publisher reads its Proof and Failure. Each construction spells the type's name (no target-typed `new`).
     [InlineData("Makers of a root comparison's verdict", "src/Kimi/Compiler", @"\bOwedContract\(", "Binding/Binding.ContractRelations.cs=7")]
     // PLAN G949 S1-0b r2 and r3 (the library-layer dump's number rule, KimiLibraryShapeTest.LibraryLayer): a number naming a walk's or
@@ -836,8 +838,9 @@ public class ArchitectureRulesTest
     // - Questions: the proof's own recursion (Constraints, ConditionalConformances, ConstraintValidation's fact and closed clauses, SourceStates),
     //   which form or member applies (ArithmeticContracts, ContractAgreement, ContractCalls, Operators, ReadTypes, RecursiveContracts, VirtualOverrides,
     //   AssociatedTypes' SuppliesPremises), a failed loop's record (Sequences' FailIterationSubject), a requirement's Item, whose call owes
-    //   (RequirementItems), layout after the judgment (InlineLayouts); dispatch proves nothing again (RequirementWitness' WitnessPath).
-    [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveConstraint|ProveProposition)\(", "Binding.ArithmeticContracts.cs=1;Binding.ArithmeticOperators.cs=1;Binding.AssociatedTypes.cs=2;Binding.Capabilities.Facts.cs=1;Binding.Capabilities.cs=4;Binding.ComparisonProofs.cs=1;Binding.ComponentSummaries.cs=1;Binding.ConditionalConformances.cs=2;Binding.ConstraintValidation.cs=7;Binding.Constraints.Substitution.cs=2;Binding.Constraints.cs=8;Binding.ContractAgreement.cs=1;Binding.ContractCalls.cs=1;Binding.ContractMatching.cs=3;Binding.Contracts.cs=3;Binding.Indexers.cs=1;Binding.InheritedConformances.cs=1;Binding.InlineLayouts.cs=1;Binding.Operators.cs=1;Binding.ReadTypes.cs=1;Binding.RecursiveContracts.cs=1;Binding.RequirementItems.cs=1;Binding.RequirementWitness.cs=1;Binding.Sequences.cs=2;Binding.SourceStates.cs=1;Binding.VirtualOverrides.cs=3")]
+    //   (RequirementItems), layout after the judgment (InlineLayouts), whether a `when` atom at a record's key is Refuted, Proven or open (Retention's
+    //   AtomWays; PLAN G2677): the record assumes what each use owes, and is itself no use. Dispatch proves nothing again (RequirementWitness' WitnessPath).
+    [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveConstraint|ProveProposition)\(", "Binding.ArithmeticContracts.cs=1;Binding.ArithmeticOperators.cs=1;Binding.AssociatedTypes.cs=2;Binding.Capabilities.Facts.cs=1;Binding.Capabilities.cs=4;Binding.ComparisonProofs.cs=1;Binding.ComponentSummaries.cs=1;Binding.ConditionalConformances.cs=2;Binding.ConstraintValidation.cs=7;Binding.Constraints.Substitution.cs=2;Binding.Constraints.cs=8;Binding.ContractAgreement.cs=1;Binding.ContractCalls.cs=1;Binding.ContractMatching.cs=3;Binding.Contracts.cs=3;Binding.Indexers.cs=1;Binding.InheritedConformances.cs=1;Binding.InlineLayouts.cs=1;Binding.Operators.cs=1;Binding.ReadTypes.cs=1;Binding.RecursiveContracts.cs=1;Binding.RequirementItems.cs=1;Binding.RequirementWitness.cs=1;Binding.Retention.cs=1;Binding.Sequences.cs=2;Binding.SourceStates.cs=1;Binding.VirtualOverrides.cs=3")]
     // R9-M37 (R9 G1733 (S)-op-1, op-2; R7-M214): the argument binder reads a call's positions only through PartAt and PartCount
     // (Binding.ArgumentParts.cs), so a prepared position is a part on every binder path; ArgumentNodes is read elsewhere in Binding only
     // by a call's creators and by readers that see written calls (design-op1.md P2.2.1, group C).

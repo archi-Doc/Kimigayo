@@ -457,7 +457,8 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     {
         var source = "func pick(n: ref/i32) -> ref/i32 => n\nfunc owned<T, F>(action: ref/F) -> i32\n    F is Callable<(ref/i32) -> T>\n    T is Owned\n    return 7\npublic func main() -> ()\n    let c = owned(pick)\n";
         var owned = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.NoApplicableOverload_Kd), "owned(pick)"), (owned.Code, Text(source, owned.Span)));
+        // The one candidate is unproven, never refuted by an Origin (SPEC 10.1, 15.6.1; PLAN G2242).
+        Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "pick"), (owned.Code, Text(source, owned.Span)));
         ScalarEmissionTest.EmitFixture("OriginSignatureEvidencePerCallValid", Len + "func pick(n: ref/i32) -> ref/i32 => n\nfunc same<T>(action: (T) -> T) -> i32 => 7\nfunc make<T>(action: (ref/i32) -> T) -> i32 => 7\nrequire same(pick) + make(len) == 14 else => $abort(\"valid\")", string.Empty);
     }
 

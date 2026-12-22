@@ -13,9 +13,9 @@ public sealed partial class Binding
     private const int MaxOriginPremiseDepth = 16;
 
     // The rules EqualOrigins' proof rests on none of: the result's premise, a Type identity's, an anchor's top reading, a local's rows, a region's
-    // value and a handed relation.
+    // value, a handed relation and conformance evidence.
     private static readonly OriginPremiseRules NotOfTypes = OriginPremiseRules.Of(OriginPremiseRule.Result).With(OriginPremiseRule.Identity).With(OriginPremiseRule.Anchor)
-        .With(OriginPremiseRule.LocalPlace).With(OriginPremiseRule.Value).With(OriginPremiseRule.Handed);
+        .With(OriginPremiseRule.LocalPlace).With(OriginPremiseRule.Value).With(OriginPremiseRule.Handed).With(OriginPremiseRule.Evidence);
 
     // One reusable premise environment per active proof request (PLAN G74).
     private readonly List<OriginPremiseEnvironment> originPremiseEnvironments = new();
@@ -94,10 +94,11 @@ public sealed partial class Binding
             ReferenceEquals(header, previous) && HirTables.Symbol(property)?.Property is not null ? property.GetAccessor(PropertyAccessorKind.Get) : null;
 
     // Whether ExtractOriginPremises reads `node`, reached from its child `previous`: an associated requirement or application (R4), a
-    // signature (R2, R3; a computed or requirement Property's header reads its getter's) or a declaration whose clauses it reads (R1).
+    // conformance or an associated specification (AddConformancePremises), a signature (R2, R3; a computed or requirement Property's header
+    // reads its getter's) or a declaration whose clauses it reads (R1).
     private static bool PremiseFrame(Koto node, Koto? previous)
         => node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto or DeclarationContainerKoto || AssociatedHead(node) is OriginApplicationKoto ||
-            HeaderGetter(node, previous) is not null;
+            (node is IsKoto clause && ConformingDeclaration(clause) is not null) || HeaderGetter(node, previous) is not null;
 
     // The signature whose premises a request at `node` has: the innermost function (an anonymous one included), Function Type or
     // accessor at or above it; null at the top level.
@@ -166,9 +167,9 @@ public sealed partial class Binding
         => fact is { Kind: ConstraintKind.Contract, Contract.Type: { } reference } ? reference : fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: { } required } ? required : null;
 
     // SPEC 8.5.4, 15.6.1 (PLAN G2498, G2485): the one rule under which a premise walk enters a stated relation, a declaration's (R1), a callee's
-    // (AddStatedPremises) or a Type's clause (R2, R3): a domain (OriginRelation.Domain) under OriginPremiseRule.Domain, whatever walk reads it, so
-    // that its readers decide by the rule alone (TieLeavesOut, LendingLeavesOut); any other under the walk's `rule`.
-    private static OriginPremiseRule PremiseRule(bool domain, OriginPremiseRule rule) => domain ? OriginPremiseRule.Domain : rule;
+    // (AddStatedPremises) or a Type's clause (R2, R3): one with a rule of its own (OriginRelation.Rule: a domain, a conformance's condition) under
+    // that rule, whatever walk reads it, so that its readers decide by the rule alone (TieLeavesOut, LendingLeavesOut); any other under the walk's.
+    private static OriginPremiseRule PremiseRule(OriginPremiseRule? own, OriginPremiseRule rule) => own ?? rule;
 
     // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.
     // The structural instances of reflexivity, `static` and meets (I1, I2, I4) answer first. A proof never rests on an anchor's top reading in
@@ -719,7 +720,12 @@ public sealed partial class Binding
             this.IdentityPremises(environment, form, type, from, callee.Types);
             if (this.Instantiated(type, callee.Types) is { } image && this.Instantiated(form, callee.Types) is { } other)
             {
-                this.ConformanceArguments(environment, this.InView(image, view), this.InView(other, view), OriginPremiseRule.Associated);
+                List<(BoundOrigin Reference, BoundOrigin Conformance)> agreed = [];
+                ConformanceArguments(agreed, this.InView(image, view), this.InView(other, view));
+                foreach (var (a, b) in agreed)
+                {
+                    this.AddPremise(environment, a, b, equality: true, OriginPremiseRule.Associated, BorrowPattern.None);
+                }
             }
         }
 
@@ -796,7 +802,7 @@ public sealed partial class Binding
         }
 
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var meet = this.StoredMeet(image, from, ref slots);
+        var meet = this.StoredMeet(image, from, environment.Comparison, ref slots);
         for (var i = 0; i < (slots?.Count ?? 0); i++)
         {
             meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
@@ -897,7 +903,7 @@ public sealed partial class Binding
     private void AddMeetPremises(OriginPremiseEnvironment environment, int longer, BoundType within, IReadOnlyList<BoundOrigin> arguments, OriginPremiseRule rule, Koto from)
     {
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var stored = this.StoredMeet(within, from, ref slots);
+        var stored = this.StoredMeet(within, from, environment.Comparison, ref slots);
         for (var i = 0; i < arguments.Count; i++)
         {
             stored = stored is null ? arguments[i] : this.Meet(stored, arguments[i]);
@@ -962,6 +968,7 @@ public sealed partial class Binding
                 this.AddTypePremises(environment, formation, OriginPremiseRule.Associated);
             }
 
+            this.AddConformancePremises(environment, node);
             this.AddAssociatedRequirementPremises(environment, node);
             if ((node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto ? node : HeaderGetter(node, previous)) is { } signature)
             {
@@ -1003,6 +1010,12 @@ public sealed partial class Binding
                 {
                     this.AddDeclarationPremises(environment, declaration.FormationRows);
                 }
+            }
+
+            // The conditions of the conformances that its formation uses as evidence, the last rows of the same list (NextClause; PLAN G2242).
+            if (own && (node is StructKoto or EnumKoto))
+            {
+                this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(this.GivenEvidence(this.SelfType(HirTables.Symbol(node)!), node, default)));
             }
 
             own &= node is not DeclarationContainerKoto;
@@ -1215,7 +1228,29 @@ public sealed partial class Binding
     {
         foreach (var relation in relations)
         {
-            this.AddPremise(environment, relation.Longer, relation.Shorter, relation.Equality, PremiseRule(relation.Domain, OriginPremiseRule.Declaration), relation.Condition);
+            this.AddPremise(environment, relation.Longer, relation.Shorter, relation.Equality, PremiseRule(relation.Rule, OriginPremiseRule.Declaration), relation.Condition);
+        }
+    }
+
+    // SPEC 8.6.1, 8.5.4 (O-820 (B'); DECISIONS R7-M460): a conformance's verification assumes its conditions once published
+    // (PublishConformanceConditions), where its clause or one of its associated specifications `node` is judged: a specification's proof of
+    // 8.5.4's conditions and an application of a family that either writes (ValidateAssociatedApplications). A specification's are the
+    // column of each path whose Contract declares the specified identity, a parent Contract's under its own conformance alone.
+    private void AddConformancePremises(OriginPremiseEnvironment environment, Koto node)
+    {
+        if (this.publishesConditions != true || node is not IsKoto clause || ConformingDeclaration(clause) is not { } conforming)
+        {
+            return;
+        }
+
+        var identity = this.AssociatedIdentity(HirTables.TypeOf(clause.Left));
+        foreach (var path in this.impls.InPass.Paths)
+        {
+            if (ReferenceEquals(path.Type.Declaration, conforming) &&
+                (ReferenceEquals(path.Declaration, clause) || (identity is { } specified && path.Contract.Contract!.Declares(specified) && path.AssociatedStorage.ContainsKey(specified))))
+            {
+                this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(path.OriginConditions));
+            }
         }
     }
 
@@ -1293,7 +1328,7 @@ public sealed partial class Binding
             if (premise.Longer is { } longer)
             {
                 var (a, b) = (this.PremiseNode(environment, longer), this.PremiseNode(environment, premise.Shorter));
-                var by = PremiseRule(premise.Domain, rule);
+                var by = PremiseRule(premise.Rule, rule);
                 AddPremiseEdge(environment, a, b, by, CaseSet(premise.Condition, BorrowPattern.None));
                 if (premise.Equality)
                 {
@@ -1321,12 +1356,12 @@ public sealed partial class Binding
     // InputPremises' (R2).
     private void AddTypeClausePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
     {
-        var cursor = ClausesOf(type);
-        while (this.NextClause(type, ref cursor, environment.Use, out var clause))
+        var cursor = this.GivenClauses(type, environment.Use, environment.Comparison);
+        while (this.NextClause(type, ref cursor, environment.Use, environment.Comparison, out var clause))
         {
             if (!this.AwaitsPublication(cursor))
             {
-                this.AddPremise(environment, clause.Longer, clause.Shorter, clause.Equality, PremiseRule(clause.Domain, rule), clause.Condition);
+                this.AddPremise(environment, clause.Longer, clause.Shorter, clause.Equality, PremiseRule(clause.Rule, rule), clause.Condition);
             }
         }
     }
@@ -1334,7 +1369,7 @@ public sealed partial class Binding
     // Rule W (O-774 (A); DECISIONS R7-M422): a declaration's formation part (its rows after its Relations) is a premise once published;
     // whether the clause NextClause last gave at `cursor` is such a row (FormationOf) still unpublished. Its readers: AddTypeClausePremises
     // and InputPremises, the premise readers of a Type's clauses.
-    private bool AwaitsPublication(in (Koto? Declaration, int Next, int Slot) cursor) => this.FormationOf(cursor) is { FormationPublished: false };
+    private bool AwaitsPublication(in ClauseCursor cursor) => this.FormationOf(cursor) is { FormationPublished: false };
 
     // SPEC 15.6.1, 15.3.3 (PLAN G962 C1): a named function's definition assumes its result Type well formed (R3): every Origin stored
     // below a well-formedness layer outlives that layer's Origin (AddResultPremises), and each of its Types' own clauses holds; each call

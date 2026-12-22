@@ -84,9 +84,11 @@ public sealed partial class Binding
                 if (ClosurePlan(this.nodes[i]) is { Published: true } plan)
                 {
                     this.JudgeCopiedCaptures((FunctionKoto)this.nodes[i], plan); // Before the erasures, which rest on a failed creation.
+                    this.OweCaptures((FunctionKoto)this.nodes[i], plan);
                 }
             }
 
+            this.OweCopies(); // Before the Owned obligations, whose reads take every region bound of the pass.
             this.JudgeObligations();
             this.JudgeSharedLending(); // SPEC 15.5: an Owned obligation of each contract, once every rejection of the pass is recorded.
             judged = this.regionVersion;

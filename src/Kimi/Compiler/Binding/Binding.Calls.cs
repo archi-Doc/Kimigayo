@@ -188,6 +188,7 @@ public sealed partial class Binding
 
             if (callable)
             {
+                this.NoteBound(callee); // A name's or a member's callee is bound here, not by BindNode.
                 return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind, expected, itemInstance);
             }
 
@@ -620,13 +621,13 @@ public sealed partial class Binding
             return this.Fail(call, BindingFailure.MissingType, unresolved: true); // Fail, not Record: the method's Transitional (R7-E5).
         }
 
-        var pairs = SubstitutionOf(selected, selectedType, solveFrame.Types, solveFrame.Lengths) with { Self = evaluation.Self };
-        this.RequireResultPremises(selected, instance, call, pairs); // SPEC 15.3.7: the callee's result premises.
-        this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
+        // SPEC 8.6.1, 15.6.4 step 3, 15.3.7 (PLAN G2788): the call's one substitution, the one its proof read (SlotSolution.Pairs: Types,
+        // lengths, the callee's Origins and per-call images, a requirement's Self); every reader below takes it, never a narrower copy.
         var solution = this.Solution(evaluation, winner, selected, selectedType);
+        this.RequireResultPremises(selected, instance, call, solution.Pairs); // SPEC 15.3.7: the callee's result premises.
+        this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
-        this.OweEvidence(selected.TypeConstraints, solution.Pairs, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
-        this.OweMemberEvidence(symbol, selectedType, evaluation.Scope, call);
+        this.OweMemberEvidence(symbol, solution.Pairs, selectedType, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.
         if (evaluation.RequirementContractOf(winner) is { } contract && evaluation.Self is { } self)
         {
             this.OweEvidence(self, contract, evaluation.Scope, call);

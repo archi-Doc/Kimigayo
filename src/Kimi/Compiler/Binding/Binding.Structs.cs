@@ -339,7 +339,7 @@ public sealed partial class Binding
         var path = this.NamePath(member.Left, scope, arity: Omitted);
         var projection = path.End == PathEnd.Projection ? UseNode(member.Left) as MemberAccessKoto : null;
         Koto? projectionRecorded = null;
-        var projected = projection is not null ? this.BindAssociatedProjection(projection, scope, out projectionRecorded) : null;
+        var projected = projection is not null ? this.BindAssociatedProjection(projection, scope, this.TypeContext(projection, scope), out projectionRecorded) : null;
         if (path.Symbol is null && projected is null)
         {
             // A qualifier that names no Type is reported by the call as missing or inaccessible (BindCall).
@@ -693,18 +693,31 @@ public sealed partial class Binding
             // slot apart in its binder's borrow cases, the only cases that store it (OwnedImage, as NextClause states the row at a use; SPEC
             // 8.1.1); as a static clause and an equality, the meet (OwnedMeet). A row of some Semantics cases is no bound and fixes no slot
             // (bounds are optional; FormOwnClauses judges it).
-            var cursor = ClausesOf(self);
-            while (this.NextClause(self, ref cursor, call, out var clause))
+            // A conformance's condition bounds the slots as a well-formedness does and fixes none; one on a Type parameter's Origins bounds none
+            // (SPEC 15.6.4 step 3, O-831 (B); PLAN G2242).
+            var occurrence = OccurrenceOf(type, [BoundOrigin.Static]);
+            var cursor = this.GivenClauses(self, call, default);
+            while (this.NextClause(self, ref cursor, call, default, out var clause))
             {
+                if (clause.Rule == OriginPremiseRule.Evidence)
+                {
+                    if (!BoundsNone(clause.Longer, clause.Shorter))
+                    {
+                        this.ownerBounds.Add((clause.Longer, false, clause.Shorter, clause.Condition));
+                    }
+
+                    continue;
+                }
+
                 if (!clause.Condition.IsNone)
                 {
                     continue;
                 }
 
-                var (longer, shorter) = (this.OwnedMeet(clause.Longer, type, call), this.OwnedMeet(clause.Shorter, type, call));
+                var (longer, shorter) = (this.OwnedMeet(clause.Longer, occurrence, call, default), this.OwnedMeet(clause.Shorter, occurrence, call, default));
                 AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
                 var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.OwnedImage(clause.Longer, type, call, ref slots)) is { } image)
+                if (!OwnerAtom(longer, owner.Declaration) && (clause.Equality ? longer : this.OwnedImage(clause.Longer, occurrence, call, default, ref slots)) is { } image)
                 {
                     this.ownerBounds.Add((image, false, shorter, default));
                 }
@@ -725,7 +738,10 @@ public sealed partial class Binding
             {
                 foreach (var relation in declared.Relations)
                 {
-                    AddStaticClause(this.staticClauses, relation.Longer, relation.Shorter, relation.Equality, relation.Syntax);
+                    if (relation.Rule != OriginPremiseRule.Evidence)
+                    {
+                        AddStaticClause(this.staticClauses, relation.Longer, relation.Shorter, relation.Equality, relation.Syntax);
+                    }
                 }
             }
 

@@ -26,7 +26,7 @@ public sealed partial class Binding
     // Whether a selection query is open (BeginSelectionQuery). A query relates nothing that is a row or becomes one: its trials record no
     // facts (RecordsFacts), and a header it demands is a declaration of its own, bound with no query open (BindHeader), whose rows stay (SPEC
     // 10.1, 11.6, 15.6.1; DECISIONS R7-M560). So no list of rows is cut at a query's end, and each door of them asserts this (AddObligation,
-    // RetainLayerOutlives).
+    // RetainLayerOutlives, HoldEvidence).
     private bool querying;
 
     internal bool IsVerifiedLengthObligation(BindingObligation obligation)

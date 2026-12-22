@@ -1510,9 +1510,10 @@ public sealed partial class Binding
     // 8.2.3: decomposition creates none), and no proof rests on a raw anchor's top reading (EntailsOrigin) or on what a body states of the
     // anchor (OrderedInBody), which no solver rule of 15.3.6 gives (15.6.5; 15.2.3's example; the owner's O-851 (B)): two distinct raw
     // Borrows never agree, nor one with `static` (PLAN G2377, G2477). Nor on any identity's own Origin image (OriginPremiseRule.Identity: SPEC
-    // 8.2.3 "never through that identity or what depends on it"; IdentityPremises). A "no" is final once the declarations around `owner`
-    // are complete, the premise environment can be rented and no read end names a region with no answer yet (NoAnswerYet); a "yes" only
-    // grows with the premises.
+    // 8.2.3 "never through that identity or what depends on it"; IdentityPremises), nor on what conformance evidence needs
+    // (OriginPremiseRule.Evidence: SPEC 8.6.1, these conditions take no part in identity or path selection). A "no" is final once the
+    // declarations around `owner` are complete, the premise environment can be rented and no read end names a region with no answer yet
+    // (NoAnswerYet); a "yes" only grows with the premises.
     private bool OriginOutlivesRead(BoundOrigin? longer, BoundOrigin? shorter, Koto owner, ref bool provisional)
     {
         if (ReferenceEquals(longer, shorter))
@@ -1531,7 +1532,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRules.Of(OriginPremiseRule.Identity)) == OriginEntailment.Proven;
+        var holds = this.EntailsOrigin(longer, shorter, owner, this.formingBody, default, BorrowPattern.None, OriginPremiseRules.Of(OriginPremiseRule.Identity).With(OriginPremiseRule.Evidence)) == OriginEntailment.Proven;
         provisional |= !holds && (this.Incomplete(owner) || this.NoAnswerIn(longer) || this.NoAnswerIn(shorter));
         return holds;
     }

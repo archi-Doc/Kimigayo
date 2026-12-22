@@ -1196,7 +1196,7 @@ public sealed partial class Binding
     // (OriginPremiseRule.Domain) among them, and the equal Origins of one Type read by its identity (Associated; PLAN G2515). They say what a
     // position may keep (the other closures follow them), never that its value is an argument's, which alone ties it. Nor does an abstract part's owned
     // atom (StatesOrigins): no premise makes a value one of such a part's, so Reaches counts no occurrence of one.
-    private static OriginPremiseRules TieLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Associated).With(OriginPremiseRule.Domain);
+    private static OriginPremiseRules TieLeavesOut => OriginPremiseRules.Of(OriginPremiseRule.Associated).With(OriginPremiseRule.Domain).With(OriginPremiseRule.Evidence);
 
     // The nodes the premise closure from a node reaches without the edges of `excluded`, once per computation and rule (OriginPremiseClosure.Close's
     // work, OriginProofMetrics measured; SPEC 15.6.4, PLAN G2301): the Own closure leaves out OriginPremiseRule.Handed, the relations of the

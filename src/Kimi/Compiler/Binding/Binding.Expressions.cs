@@ -278,6 +278,7 @@ public sealed partial class Binding
             type = this.CompleteDependent(node, failedType);
         }
 
+        this.NoteBound(node);
         this.EndConsultation(node, parent);
         if (!this.RestsBelowOpenPosition(node, type, expected))
         {

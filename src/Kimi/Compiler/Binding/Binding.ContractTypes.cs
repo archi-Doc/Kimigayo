@@ -70,7 +70,7 @@ public sealed partial class Binding
     // selects states, at `self` (KnownConformance), with the conformance's associated-Type bindings in it; null where `self` declares none.
     // The one reading of a handed requirement at a known Self: its record (TyCtxt.RecordOf) and the relation of its Contract arguments
     // (Binding.ConformanceArguments).
-    internal BoundType? ConformanceReference(BoundType self, BoundType reference) => this.KnownConformance(self, reference)?.Reference;
+    internal BoundType? ConformanceReference(BoundType self, BoundType reference) => this.KnownConformance(self, reference, out _)?.Reference;
 
     // Whether `type`'s form as its contract states it (StatedType) can give another row than `type` as written: it names a projection, and an Origin or
     // an input whose atom one is (BoundType.AtomRoot). Another Type's form may name one through an identity premise, but where that premise holds, its
@@ -85,32 +85,28 @@ public sealed partial class Binding
     // complete Types, Origins included (SameCompleteType), and the reference's Origins are the handing callee's own (`Src<ref/i32 during
     // j>` at a conformance `Src<ref/i32 during w>`), so it selects none. Exact by 8.9.1: two conformances differing by Origins alone
     // collide, so two matches with different references select none (M's C12 guard), never the first; members naming one reference are
-    // one conformance (SelectConformance's set), the first its representative. Null where `self` declares none. The one lookup of
-    // ConformanceReference, AddErasedSignature's known-Self arm and the evidence its record reads (HasEvidence, AssumeEvidence).
-    private (BoundConformance Identity, BoundType Reference)? KnownConformance(BoundType self, BoundType reference)
+    // one conformance (SelectConformance's set), the first its representative. Null where `self` declares none. Two that differ by
+    // Origins alone may be given by refinements (`Np<A>` and `Np<C>`; 8.9.1 compares the direct ones): `known` lists every match, of which a
+    // use takes any (EvidenceAt). The one lookup of ConformanceReference, HasEvidence and EvidenceAt.
+    private (BoundConformance Identity, BoundType Reference)? KnownConformance(BoundType self, BoundType reference, out List<(BoundConformance Identity, BoundType Reference)> known)
     {
+        List<(BoundConformance Identity, BoundType Reference)> found = known = [];
         if (self.Symbol is not { } owner || this.ConformancesOf(owner) is not { } identities)
         {
             return null;
         }
 
         var (erased, scope) = (this.types.Erase(reference), this.ConstraintScope(owner.Declaration));
-        (BoundConformance Identity, BoundType Reference)? found = null;
         for (var i = 0; i < identities.Count; i++)
         {
             if (identities[i].Contract.Type is { } formal && ReferenceEquals(formal.Symbol, reference.Symbol) && this.ConformanceInstance(formal, self) is { } instance &&
                 this.ContractType(instance, scope) is var bound && ReferenceEquals(this.types.Erase(bound), erased))
             {
-                if (found is { } first && !ReferenceEquals(first.Reference, bound))
-                {
-                    return null;
-                }
-
-                found ??= (identities[i], bound);
+                found.Add((identities[i], bound));
             }
         }
 
-        return found;
+        return found.Count > 0 && found.TrueForAll(x => ReferenceEquals(x.Reference, found[0].Reference)) ? found[0] : null;
     }
 
     /// <summary>Substitutes Contract Self and normalizes completed associated identities without performing member selection.</summary>

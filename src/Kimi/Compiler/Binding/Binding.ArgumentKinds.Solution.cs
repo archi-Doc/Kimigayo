@@ -61,8 +61,8 @@ public sealed partial class Binding
         };
 
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (J2, DECISIONS BU-223; PLAN G2808 piece 3): the one step list of a call's Origin solve, after its
-    // inputs' premises (CollectPositionPremises): the binder's declared relations, then the callee's result premises (AddResultBounds),
-    // then J2's opening of the Origin parameters (SlotSolution.OpenWaited), which reads every bound before it, then the solve, whose values
+    // inputs' premises (CollectPositionPremises): the binder's declared relations, then the callee's result premises (AddResultBounds) or
+    // what the constructed enum's formation needs beside its clauses (CollectFormationBounds), then J2's opening of the Origin parameters (SlotSolution.OpenWaited), which reads every bound before it, then the solve, whose values
     // replace the slot variables (G1128 R1.3 (e)), then J2's Type slots' half over those values (OpenWaitedSlots): the whole opening. Its
     // callers: a candidate's late solve (SolveLate) and a Case construction's (SolveConstructionOrigins; SPEC 15.6.4, 10.8.1: a
     // construction is a call; an enum carries no result premises). Each call's judgment then records the openings (RecordOpenings) and
@@ -72,11 +72,15 @@ public sealed partial class Binding
         BoundType? frame = null;
         if (solution.OriginInference is { } collected)
         {
-            this.CollectDeclaredRelations(collected, solution.DeclaringType); // Before the opening, as the result premises' after them (AddResultBounds).
+            this.CollectDeclaredRelations(collected, solution.DeclaringType, solution.Pairs); // Before the opening, as the result premises' after them (AddResultBounds).
             if (solution.Binder is FunctionKoto function && CarriesResultPremises(function))
             {
                 frame = solution.FrameType(HirTables.Symbol(function)!.Type!);
                 this.AddResultBounds(function, collected, solution.DeclaringType, solution.Pairs, frame);
+            }
+            else if (solution.Binder is EnumKoto && solution.Call is { } construction)
+            {
+                this.CollectFormationBounds(collected, construction);
             }
         }
 
@@ -239,10 +243,11 @@ public sealed partial class Binding
 
         // SPEC 15.3.6, 15.6.4 step 3 (O-1048 (D′), O-1054 (L)): a binder that declares relations solves though no evidence began its solve,
         // a function's call and a Case construction alike: its relations are the solve's bounds, and a slot its clauses put above `static`
-        // is `static` (CollectDeclaredRelations, CloseStatics), as a constructor's owner's clauses fix its construction (JoinOwnerBounds).
+        // is `static` (CollectDeclaredRelations, CloseStatics), as a constructor's owner's clauses fix its construction (JoinOwnerBounds). The
+        // conditions of the conformances that its Types use, which follow the others (StateConditions), bound none by themselves.
         internal void BeginDeclaredInference()
         {
-            if (this.OriginInference is null && this.Binding.StatedClauses(this.Binder) is { Relations.Length: > 0 })
+            if (this.OriginInference is null && this.Binding.StatedClauses(this.Binder) is { Relations: [{ Rule: not OriginPremiseRule.Evidence }, ..] })
             {
                 this.BeginInference();
             }
