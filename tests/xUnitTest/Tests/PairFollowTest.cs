@@ -566,6 +566,7 @@ public class PairFollowTest
     }
 
     [Theory]
+    [InlineData("func peekFirst<s/T>(c: ref/Collection<s/Option<i32>>, marker: s/T) -> i32\n    s is value or valueborrow\n    return 0")]
     [InlineData("func same<s/T>(item: s/T, left: s/i32, right: s/i32) -> bool\n    s is value or valueborrow\n    return left == right")]
     [InlineData("func equal<s/T>(a: s/T, b: s/T) -> bool\n    s is value or valueborrow\n    T is Equatable\n    return a == b")]
     [InlineData("func peek<s/T>(c: ref/Collection<s/T>, i: isize) -> ref/T during c\n    s is value or valueborrow\n    return c[i]")]

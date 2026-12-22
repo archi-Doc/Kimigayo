@@ -283,6 +283,7 @@ public class OriginRedesignTest
     // row was MissingOriginBinding_Kd before, as was each invalid one.
     [Theory]
     [InlineData("func f(x: Option<ref/i32>) -> i32\n    return match x\n        .Some(let v) => v@follow\n        .None => 0\nfunc use(p: ref/i32) -> i32\n    let n: i32 = 1\n    return f(.Some(p)) + f(.Some(n@ref))", "")]
+    [InlineData("func f(x: ref/ref/i32) -> i32 => x@follow@follow", "")]
     [InlineData("func f(x: ref/(ref/i32)) -> ref/i32 => x@follow", "")]
     [InlineData("func f(x: ref/(ref/i32)) -> ref/i32 during static => x@follow", "UnprovenOriginRelation_Kd")]
     [InlineData("func f(target: uniq/(ref/i32), value: ref/i32) => target@follow = value", "UnprovenOriginRelation_Kd")]
