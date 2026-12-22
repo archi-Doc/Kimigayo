@@ -40609,6 +40609,60 @@ current plan's prefix (R7-M* during R7).
   - **Family:** 34 forms (get, set, update; a value, `ref`, `uniq`, `rc`, `arc`, `obj`, a Field, a derived struct; a requirement the Property fulfils; conditions on Owned, on Copy, on another
     conditional conformance; nested declarations). A function, a function reference, a static function, an index and a generic body asked the condition already. An accessor kind other than get and set does not exist.
   - **Rejected:** asking again at the name (`Binding.Names`): a second registration beside the call's own, for one kind of member.
+- **R7-M586 (PLAN G2981; the owner's O-1106 (11) of 12-22; SPEC 8.2.2, F.6.2 `IsRequirement := "not" RequirementUnary |
+  PositiveRequirement`): `is not` takes one requirement.** A requirement is parsed by one precedence everywhere (`not` before `and` before
+  `or`; the second reading of a leading `not`, `ParseCondition`, is gone), and `Parser.RecoverUngroupedNegation` judges each finished
+  IsRequirement: a combination at the top whose first operand is a `not` has two groupings open.
+  - **Where:** every place that reads an IsRequirement calls it: a function's, struct's, enum's, group's and Contract function's
+    Constraint, and an associated Type's item (its declaration and its specification); pair binders are the same production. The parts of a
+    ConditionalConformance have productions without `not` and keep their own form (`ExpectedSyntax_Kd`).
+  - **Record:** `MisplacedSyntax_Kd` at the whole requirement, new form `Syntax.UngroupedNegation` ("ungrouped 'and' or 'or' after
+    'is not'"), with two `Repair.ReplaceToken` candidates that write the parentheses: `(not A) or B` and `not (A or B)`. It is the same for `and`, for
+    `not not A or B` and for a parenthesized first operand (`T is not (A) and B`).
+  - **Recovery (DIAGNOSTICS 4.3):** the recovery is the requirement, not the Constraint: Binding reads the subject and binds each operand on
+    its own, so an unknown Name, an unknown subject and a private Contract in a public signature keep their records beside this one. Only
+    the guessed combination is unjudged: `BindRequirement` gives a recovered `and`, `or` or `not` an Error, which keeps its operands for
+    what they name (`InaccessibleConstraint`), and the clause fails resting on the syntax Error (`RestsOnRequirement`), so neither its
+    declaration nor a call adds a record. A Constraint a part of which failed (a syntax Error inside it) stays a recovery as a whole.
+  - **The subject is judged first, on its own input (SPEC 7.5, 8.2.1, 23.1.2):** `i32 is not Cat or Dog` in a function keeps its
+    `InvalidConstraint_Kd`, as beside the grouped requirement, and so do an outer function's `T`, a Contract function's `Self`, a struct's
+    `Box<T>.Inner` and a condition's `i32` (`Self is Cat when i32 is Copy or Dog`). Two verdicts read the requirement: a Contract's `Self`
+    (8.7's Self requirements) and a struct's or enum's subject that depends on an input without being one (its nested `Inner`,
+    `D<T>.Item`; 6.1.4's input condition). A guess holds nothing against those subjects, so the clause rests on the syntax Error:
+    `Self is not Cat or Dog` in a Contract and `Inner is not Cat or Dog` in a `struct W<T>` give the one syntax record.
+  - **The same rule for a ConditionalConformance:** a condition outside its production (`or`, `not`) records its recovery at the
+    requirement too, so `Self is Cat when T is Copy or Dgo` now reports `Dgo` (BU-227 PB3's "each on its own input"); a head outside its
+    production (`Self is Cat and Dog when`, `Self is not Cat when`, `Self is ref/Cat when`) loses the `UnsatisfiedConstraint_Kd` or
+    `InvalidConstraint_Kd` that judged the guess.
+  - **`Binding.Access` is a Stated row** (R7-M243; it was Node): an accessibility verdict reads what a declaration exposes, never what else
+    its node consulted, so a function with a rejected Constraint keeps its `InaccessibleBinding_Kd`.
+    **Departure from R7-M243's "in the commit that converts every recording site of it":** the ten owner copies without facts stay as they
+    are (Binding.Access: the conditional and the conformance use of a condition, the use of a specification, a function, Type or Contract
+    over a projection in its own clause, a struct over its base clause, an enum over its storage, a container over its clause; ContractMatching: the conditional and the
+    conformance proof over a premise; Contracts: the Contract over its clause). Reason: each stands beside the part's own record and
+    reads only that failed part; naming it (`Record(owner, Access, [Cause(part)])`) makes the copy derived and takes one
+    `InaccessibleBinding_Kd` from each owner on every such program, valid syntax included, and one of them is a proof result and no
+    record. That is G1141's y2, a unit of its own by its size, and it stays open. As a Node row the copies were direct too; the one
+    difference now is that a copy beside a part that rests on a syntax Error or on a reached limit is reported
+    (`review/p2/r2-when-ctl-i`, 6:5 and 6:22), as it is with valid syntax (`r3-when-one-i`).
+  - **Inside parentheses the same precedence holds** (F.6.2 `"(" Requirement ")"`): `T is (not A or B)` is `(not A) or B`; dev read it as
+    `not (A or B)`. No program of the repository wrote it.
+    Verdicts move both ways without a record at the clause: `t11-inner-turn-i` (`T is (not Cat and Dog)`) and `t11-inner-turn2-i`
+    (`T is Cat and (not Dog and Copy)`) are accepted by dev and refused now, `t11-inner-opens-v` (`T is (not Copy or Owned)`) is refused by
+    dev and accepted now (`U/g2977/review/p`). The owner's answer to O-1110 question 2 (12-22, 20:17) keeps this reading; the three are
+    rows of `ANotInsideParenthesesTakesOneRequirement`.
+  - **Rejected:** a diagnostic code of its own (the form row says it, DIAGNOSTICS 4.4); a repair of another kind (ReplaceToken's title
+    shows both groupings in full).
+- **R7-M585 (PLAN G2980; the owner's O-1106 (10) of 12-22; SPEC 19.2.1, 19.3): a string literal compared with `os` or `arch` is a listed
+  value.** The Condition evaluator (`CompileTimeConditionEvaluator`, the one evaluator of `#if` and `#case`, excluded syntax included)
+  judges the literal at its `==`/`!=`, on either side and through parentheses, whatever the target; the values are `TargetTriple.OsValues`
+  and `ArchValues`, derived from the spelling tables of IMPL 20.2.1, so the list exists once, and `Compilation.Conditions` holds them per
+  Name (`ListedValues`).
+  - **Record:** the new public Language code `UnlistedCompileTimeValue_Kd` at the string (SPEC 19.3 lists the unlisted value as a cause of its
+    own; DIAGNOSTICS section 2, rule 2): `"Windows" is not a value of 'os'`, with the value and the Name as its facts and a Note that
+    names the listed values. `InvalidCompileTimeCondition_Kd` keeps its meaning and its message.
+  - **Error** is absorbing (19.3), so the Condition gives no second record.
+  - **Rejected:** a warning (the owner's page); a check at the target's own value only (a branch not taken would keep the typo).
 - **R7-M560 A demanded header's rows are its declaration's; a selection query forms none** (Front, 2026-12-22; Q-1455; PLAN G2945; class 1, native in safe code since 6214895223 (BU-267); an acceptance mover) SPEC 10.1, 11.6, 15.6.1.
   - **Rule.** A row belongs to the declaration that is being bound, and a selection query is none: it forms no row, so it cuts none at its end. A header that a query's judgment demands (`RequestCapability`, `DemandStoredHeaders`: Copy or Owned of a Type that contains another inferred Property) is a declaration of its own: `BindHeader` sets the judge aside, so no query is open while it binds.
   - **Cause.** `EndSelectionQuery` cut `obligations` and `deferredLayers` back to the query's mark, the demanded header's rows included. That header is Done and never binds again, so its Origin relations, Type clauses, Type roles and pair applications were judged by nobody, in one order of the declarations alone: with the demanded struct declared first the program was refused.

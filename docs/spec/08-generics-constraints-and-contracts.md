@@ -93,6 +93,7 @@ struct Labeled<T>
 | `T is A and B` / `T is A or B` | `T` satisfies both / either. |
 | `T is not (A or B)` | `T` satisfies neither. |
 | `T is (not A) or B` | `T` does not satisfy `A`, or satisfies `B`. |
+| `T is (not A and B)` | `T` does not satisfy `A`, and satisfies `B`: `not` binds first, as in an expression ([§13](13-operators-and-assignment.md)). |
 | `T is not A or B` | Error: write one of the two forms above. |
 
 A Requirement Test cannot be part of a Boolean expression such as `(T is A) and enabled`.
