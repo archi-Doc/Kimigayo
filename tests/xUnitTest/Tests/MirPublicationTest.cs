@@ -21,7 +21,7 @@ public sealed class MirPublicationTest
     // PropertyBindingTest's x1: a stored Field whose inferred header failed (an unresolved initializer), so a use of it rests on the
     // header's record (DECISIONS BU-105).
     private const string ClosureView = "struct View {source}\n    public let data: ref/i32 during source\n" +
-        "    public let cb = missingName\n    public init(data: ref/i32 during source) => self.data = data\n\n" +
+        "    public let cb: Missing = missingName\n    public init(data: ref/i32 during source) => self.data = data\n\n" +
         "func f(r: ref/i32) -> i32\n    let view = View.init(r)\n";
 
     private static readonly DiagnosticRequirement Moved = DiagnosticRequirement.Ownership(OwnershipRequirement.PossiblyMovedUse);

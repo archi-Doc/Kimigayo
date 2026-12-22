@@ -329,10 +329,10 @@ public sealed class HoverProjectionTest
     [Fact]
     public void PropertyOperationsAndImplicitResultsAreExplicit()
     {
-        const string text = "struct Cell\n    public var count = 0\nfunc value() => 42\n";
+        const string text = "struct Cell\n    public var count: i32 = 0\nfunc value() => 42\n";
         var snapshot = Project(text);
         var property = Assert.Single(At(snapshot, text.IndexOf("count", StringComparison.Ordinal)).Declarations);
-        Assert.Equal("Inferred type: i32\nget: public; standard place access\nset: public; standard place access", property.Details?.Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.Equal("Type: i32\nget: public; standard place access\nset: public; standard place access", property.Details?.Replace("\r\n", "\n", StringComparison.Ordinal));
         var function = Assert.Single(At(snapshot, text.IndexOf("value", StringComparison.Ordinal)).Declarations);
         Assert.Equal("Implicit result: ()", function.Details);
     }

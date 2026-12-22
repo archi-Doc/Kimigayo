@@ -229,7 +229,7 @@ public partial class KimiLibraryShapeTest
     [Fact]
     public void ARefusedLibrarysExcludedRecordNamesItsDirective()
     {
-        const string Source = "public group ZX\n    #if not windows\n        let pending =\n";
+        const string Source = "public group ZX\n    #if not windows\n        let pending: i32 =\n";
         var freeze = Unfrozen(TargetTriple.Parse(TargetProfile.Windows.Target), debugAndSetting: false);
         freeze.Library.Kotonoha.AddSource(new("ZX.kimi", Source));
         var library = KimiLibrary.Freeze(freeze);

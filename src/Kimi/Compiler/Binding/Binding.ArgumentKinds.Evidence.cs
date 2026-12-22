@@ -41,12 +41,13 @@ public sealed partial class Binding
     // (its form, IsLiteralForm, or its record: control flow whose sources are literals) takes its position's Type, also where it
     // materializes a temporary (SPEC 10.2 row 2: the temporary stores its position's Type U, below its own Place Origin), an aggregate
     // (ClassifyPart) contributes by its child positions (G216 (a) U2.2 U2, ComposePositionRows; `[]` has none), and a part recorded as
-    // waiting (Case, Call, Function, Reference) has its callee's Type: each proves nothing (Signature). A receiver is Evidence; a default is
-    // a Signature position.
+    // waiting (Case, Call, Function, Reference) has its callee's Type: each proves nothing (Signature). A part of Type Never fits its
+    // position (NeverFits) without being an instance of its Type, so it proves nothing either (DECISIONS R7-M599). A receiver is Evidence;
+    // a default is a Signature position.
     private Contribution OwnContribution(Koto part)
     {
         var core = KotoHelper.UnwrapParentheses(part);
-        return ClassifyPart(core) == PartKind.Aggregate || IsLiteralForm(core) ? Contribution.Signature : this.RecordedPart(core).Kind switch
+        return ClassifyPart(core) == PartKind.Aggregate || IsLiteralForm(core) || (BoundTypeOf(core) is { } own && NeverFits(own)) ? Contribution.Signature : this.RecordedPart(core).Kind switch
         {
             PartKind.Typed or PartKind.Aggregate or PartKind.Join => Contribution.Evidence,
             _ => Contribution.Signature,
@@ -179,13 +180,13 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _, out _))
+                if (!binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _, out _, out var miss, out _))
                 {
                     row.RequiredRead ??= miss is { Limited: true } ? miss : null;
                     continue;
                 }
 
-                if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out _, out _, out miss, out _, out _))
+                if (!binding.TryCallable(actual, this.Scope, out var actualSignature, out _, out _, out miss, out _))
                 {
                     row.CallableRead ??= miss is { Limited: true } ? miss : null;
                     continue;

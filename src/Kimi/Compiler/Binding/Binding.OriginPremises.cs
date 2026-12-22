@@ -112,8 +112,43 @@ public sealed partial class Binding
     }
 
     // Where a relation at `use` is judged: there, but for one at a written Function Type or a literal, which is its inputs' (ClauseObligationPart)
-    // or its creation's (RelateCarriedAnchors): where that one stands, outside the premises that its own inputs and bindings give (SPEC 15.6.1).
-    private static Koto JudgedAt(Koto use) => use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? use.Parent! : use;
+    // or its creation's (RelateCarriedAnchors): where that one stands, outside the premises that its own inputs and bindings give (SPEC 15.6.1);
+    // and one in a nested signature's input (OutsideInputs).
+    private static Koto JudgedAt(Koto use) => use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? use.Parent! : OutsideInputs(use);
+
+    // SPEC 15.6.1 (PLAN G2995): where a relation at the written Type `site` stands: there, but for one in an input of the innermost nested
+    // signature around it (a Function Type's, a literal's), outside that signature and every Function Type it is written in. Four relations
+    // come from there, each owed by a projection or by what it drops: a clause of its subject, a layer inside the subject, its evidence
+    // (OweEvidence) and a family application's rows (FormApplicationRows): once the projection is resolved no call can see them, so the
+    // inputs do not give them; any other condition of an input is the signature's premise and forms no row. A literal's result is not left:
+    // it may name the literal's own per-call Origin, whose relation only that literal's inputs prove.
+    private static Koto OutsideInputs(Koto site)
+    {
+        var outside = site;
+        for (var (node, part) = (site.Parent, site); node is not null; (node, part) = (node.Parent, node))
+        {
+            if (node is FunctionTypeKoto type)
+            {
+                if (ReferenceEquals(type.ReturnType, part) && ReferenceEquals(outside, site))
+                {
+                    return site;
+                }
+
+                outside = node.Parent!;
+            }
+            else if (node is FunctionKoto or PropertyAccessorKoto)
+            {
+                for (var i = 0; node is FunctionKoto { IsAnonymous: true } && i < InputCount(node); i++)
+                {
+                    outside = ReferenceEquals(InputType(node, i), part) ? node.Parent! : outside;
+                }
+
+                return outside;
+            }
+        }
+
+        return outside;
+    }
 
     // Whether a request is made in a Callable comparison, whose required signatures' premises it assumes (ExtractOriginPremises).
     private static bool InComparison(in CallableInstance comparison) => comparison.Expected is not null || comparison.Outer is not null;
