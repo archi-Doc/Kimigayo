@@ -69,6 +69,10 @@ public sealed partial class Binding
     private readonly HashSet<BoundOrigin> retentionInstantiated = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ExecutableBody, BoundOrigin> solvedLocals = new(); // Solve's atom for each body.
 
+    // EvidenceAt's answers, which a requirement's own record and each record that is handed the requirement ask (AddEvidence), at their
+    // state (RetentionState), kept as they are (ForgetRecords).
+    private readonly Dictionary<(BoundConstraint Atom, BindingScope Scope, int State), HashSet<(BoundOrigin Longer, BoundOrigin Shorter)>> retentionEvidence = new();
+
     // The walked signature as its declaration writes it (DeclareSignature): its inputs, then its result, each the declared counterpart
     // the walks pair with an instantiated position (StorageAt.Signature, RetentionAtom.Signature; DECISIONS BU-113); empty for an erased
     // signature and where the declaration's parameters are not the contract's inputs (a `drop`'s receiver). Reused.
@@ -117,10 +121,6 @@ public sealed partial class Binding
     // cases (RetentionView.Cases): Instantiated the instance's, Kept the callee's declared reading's (KeptCases). Only Retains and
     // RetainsErased set them, at their entry, from their own argument; EndRetention resets them.
     private (RetentionView Kept, RetentionView Instantiated) retentionViews;
-
-    // EvidenceAt's answers, which a requirement's own record and each record that is handed the requirement ask (AddEvidence), at their
-    // state (RetentionState), kept as they are (ForgetRecords).
-    private readonly Dictionary<(BoundConstraint Atom, BindingScope Scope, int State), HashSet<(BoundOrigin Longer, BoundOrigin Shorter)>> retentionEvidence = new();
 
     // Whether the running pass's bodies are bound and checked (RunPass after Check; StartPass clears it): true between Binds.
     private bool retentionComplete;
