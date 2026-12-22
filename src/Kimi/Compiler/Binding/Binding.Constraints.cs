@@ -861,6 +861,7 @@ public sealed partial class Binding
         // A failed selector supplies no subject. Check the independent requirement syntax, then discard the provisional
         // proposition; its valid Type or Contract must not become another failure merely because the selector failed.
         var requirement = this.BindRequirement(clause.Right, unresolvedSubject || failedSubject ? BoundType.Unit : subject, semantics, bindingScope);
+        this.RestsOnRequirement(clause, requirement);
         if (AssociatedHead(clause) is OriginApplicationKoto && this.HasUnsupportedAssociatedIdentity(requirement))
         {
             this.Fail(clause, BindingFailure.Unsupported, true);
@@ -958,12 +959,26 @@ public sealed partial class Binding
         // Self clauses remain implementation obligations, never assumptions.
     }
 
+    // Whether a clause's requirement is the parser's guess of a rejected form (BindRequirement's Error of it): the clause then fails resting
+    // on that syntax Error, as a recovery clause does, its subject and the requirement's operands checked on their own (DIAGNOSTICS.md §4.3).
+    private bool RestsOnRequirement(IsKoto clause, BoundConstraint requirement)
+    {
+        if (requirement.Kind != ConstraintKind.Error || !IsRecovery(clause.Right, out _))
+        {
+            return false;
+        }
+
+        this.AddPrerequisite(clause, clause.Right);
+        this.Record(clause, BindingFailure.InvalidConstraint, []);
+        return true;
+    }
+
     // R7-C3 (F's C2 rulings 272-273; PLAN G2437 B7): each failed atom of a requirement's conjunction, the whole requirement included, keeps
     // the clause's bound subject, so each failed fact the environment holds of the clause (AddConjuncts) is a premise of that subject, which
     // every judgment of it consults (the rows, RowKinds). An atom under `not` or `or` is no fact of its own and stays as bound.
     private BoundConstraint WithSubject(BoundConstraint requirement, BoundType subject) => requirement switch
     {
-        { Kind: ConstraintKind.Error, Subject: null } => this.InternConstraint(new(ConstraintKind.Error, subject)),
+        { Kind: ConstraintKind.Error, Subject: null } => this.InternConstraint(new(ConstraintKind.Error, subject, left: requirement.Left)),
         { Kind: ConstraintKind.And, Left: { } left, Right: { } right } when this.WithSubject(left, subject) is var l && this.WithSubject(right, subject) is var r &&
             (!ReferenceEquals(l, left) || !ReferenceEquals(r, right)) => this.InternConstraint(new(ConstraintKind.And, left: l, right: r)),
         _ => requirement,

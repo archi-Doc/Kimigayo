@@ -166,7 +166,7 @@ public class ExpressionPrecedenceTest
     }
 
     // SPEC 8.2.2, F.6.2 (IsRequirement := "not" RequirementUnary | PositiveRequirement): an `and` or `or` after `is not` at its level is one
-    // record at the requirement that offers both groupings, wherever a Constraint is written, and Binding judges no part of it.
+    // record at the requirement that offers both groupings, wherever a Constraint is written.
     [Theory]
     [InlineData("func f<T>(x: T)\n    T is {0}\n    ()", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
     [InlineData("func f<T>(x: T)\n    T is {0}\n    ()", "not Copy and Owned or Copy", "(not Copy) and Owned or Copy", "not (Copy and Owned or Copy)")]
@@ -193,6 +193,32 @@ public class ExpressionPrecedenceTest
             Assert.Equal(declaration.Replace("{0}", grouped, StringComparison.Ordinal) + "\n", repaired);
             Assert.Empty(TestDiagnostics.Of(CompilationTestHelper.Parse(repaired)));
         }
+    }
+
+    // DIAGNOSTICS 4.3, SPEC 23.1.2: the requirement alone is the recovery, so its subject and each operand keep their own records (an unknown
+    // Name or subject, a private Contract in a public signature), and nothing else rests on the guessed combination; a conformance
+    // condition outside its production (`or`, `not`) likewise.
+    [Theory]
+    [InlineData("t11-names-a-i", "func put<T>(value: ref/T) -> i32\n    T is not Cat or Dgo\n    return 1\n", "MisplacedSyntax_Kd: T is not Cat or Dgo | UnresolvedBinding_Kd: T is not Cat or Dgo")]
+    [InlineData("t11-names-c-i", "func put<T>(value: ref/T) -> i32\n    T is not Cta and not Dgo\n    return 1\n", "MisplacedSyntax_Kd: T is not Cta and not Dgo | UnresolvedBinding_Kd: T is not Cta and not Dgo")]
+    [InlineData("t11-subject-i", "func put<T>(value: ref/T) -> i32\n    U is not Cat or Dog\n    return 1\n", "MisplacedSyntax_Kd: U is not Cat or Dog | UnresolvedBinding_Kd: U is not Cat or Dog")]
+    [InlineData("t11-access-i", "public group Tools\n    public func put<T>(value: ref/T) -> i32\n        T is not Cat or Dog\n        return 1\n", "InaccessibleBinding_Kd: T is not Cat or Dog | MisplacedSyntax_Kd: T is not Cat or Dog")]
+    [InlineData("g-assoc-names-i", "contract Holder\n    associate Item is not Cat and Dgo\n", "MisplacedSyntax_Kd: associate Item is not Cat and Dgo | UnresolvedBinding_Kd: associate Item is not Cat and Dgo")]
+    [InlineData("w-or-names-i", "struct Box<T>\n    Self is Cat when T is Copy or Dgo\n", "ExpectedSyntax_Kd: Self is Cat when T is Copy or Dgo | UnresolvedBinding_Kd: Self is Cat when T is Copy or Dgo")]
+    [InlineData("w-group-or-i", "struct Box<T>\n    Self is Cat when T is (Copy or Dog)\n", "ExpectedSyntax_Kd: Self is Cat when T is (Copy or Dog)")]
+    public void AnUngroupedRequirementsPartsKeepTheirOwnRecords(string form, string declaration, string records)
+        => CompilationTestHelper.AssertBindingRecordsAtLines(form, "contract Cat\ncontract Dog\n" + declaration + "public func main() => ()\n", records);
+
+    // The owner's O-1110 question 2 (SPEC 8.2.2, F.6.2): inside parentheses `not` binds first, so `(not Cat and Dog)` is `(not Cat) and Dog`.
+    [Theory]
+    [InlineData("t11-inner-turn-i", "(not Cat and Dog)", "put(r)", "NoApplicableOverload_Kd: return put(r)")]
+    [InlineData("t11-inner-turn2-i", "Cat and (not Dog and Copy)", "put(r)", "NoApplicableOverload_Kd: return put(r)")]
+    [InlineData("t11-inner-opens-v", "(not Copy or Owned)", "put(1)", "")]
+    public void ANotInsideParenthesesTakesOneRequirement(string form, string requirement, string call, string records)
+    {
+        var program = "contract Cat\ncontract Dog\nstruct Rex\n    Self is Cat\n    public init() => ()\n" +
+            $"func put<T>(value: ref/T) -> i32\n    T is {requirement}\n    return 1\nfunc use() -> i32\n    let r = Rex.init()\n    return {call}\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
     // One requirement after `is not`, a grouped combination, a `not` later in a combination, and F.6.2's precedence inside parentheses.

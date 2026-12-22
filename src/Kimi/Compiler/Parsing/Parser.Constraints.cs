@@ -11,7 +11,8 @@ namespace Kimi.Compiler;
 // Constraint clauses (SPEC 8.2, Appendix F.6): `subject is requirement` in a `when` list, a function's Constraint prefix and an associated
 // Type's specification, with the lookahead that tells a Constraint from an expression statement (SPEC 7.5).
 // Input: a reader at the subject, or at an item whose start the lookahead classifies. Output: an IsKoto; the lookahead consumes nothing.
-// Invariants: a Constraint a part of which failed stays a recovery, so Binding judges none of its parts (DIAGNOSTICS.md §4.3).
+// Invariants: a Constraint a part of which failed stays a recovery, so Binding judges none of its parts; a complete requirement
+// that its production does not admit is the recovery alone, so Binding checks the subject and each operand (DIAGNOSTICS.md §4.3).
 // Prohibitions: what a subject or a requirement means belongs to Binding; a requirement's Type parts to Parser.Types and Parser.Syntax.
 public static partial class Parser
 {
@@ -65,7 +66,7 @@ public static partial class Parser
             if (reader.CodeContext.RecoveryCause(condition) is null && !IsConformanceRequirement(condition.Right) &&
                 condition.Right.Expected(SyntaxForm.ConformanceRequirement) is { } cause)
             {
-                reader.CodeContext.RecordRecovery(condition, cause);
+                reader.CodeContext.RecordRecovery(condition.Right, cause);
             }
 
             conditions.Add(condition);
@@ -126,7 +127,8 @@ public static partial class Parser
     /// requirement, so an <c>and</c> or <c>or</c> after it at its level leaves two groupings open, and the record offers both. The parts of a
     /// ConditionalConformance have productions of their own (<see cref="ParseConformanceConditions"/>).</summary>
     /// <param name="reader">The token reader after the Constraint.</param>
-    /// <param name="constraint">The Constraint, recorded as a recovery when its requirement is ungrouped.</param>
+    /// <param name="constraint">The Constraint; its requirement is recorded as a recovery when it is ungrouped, so Binding checks the subject
+    /// and each operand on its own (DIAGNOSTICS.md §4.3).</param>
     /// <returns><paramref name="constraint"/>.</returns>
     internal static IsKoto RecoverUngroupedNegation(ref TokenReader reader, IsKoto constraint)
     {
@@ -139,24 +141,11 @@ public static partial class Parser
 
         if (first != requirement && first is UnaryKoto { Akind: KotoKind.Not } negation && reader.CodeContext.RecoveryCause(constraint) is null)
         {
-            DiagnosticRepairFact[]? repairs = [.. Group(ref reader, requirement.Span, negation.Span), .. Group(ref reader, requirement.Span, SourceSpan.FromBounds(negation.Operand.Span.Start, requirement.Span.End))];
-            reader.CodeContext.RecordRecovery(constraint, reader.Unexpected(SyntaxForm.UngroupedNegation, requirement.Span, repairs));
+            var repairs = reader.Group(requirement.Span, negation.Span, SourceSpan.FromBounds(negation.Operand.Span.Start, requirement.Span.End));
+            reader.CodeContext.RecordRecovery(requirement, reader.Unexpected(SyntaxForm.UngroupedNegation, requirement.Span, repairs));
         }
 
         return constraint;
-
-        // The candidate that writes one part of the requirement in parentheses.
-        static DiagnosticRepairFact[] Group(ref TokenReader reader, SourceSpan whole, SourceSpan part)
-        {
-            if (reader.CodeContext.SourceDocument is not { } document)
-            {
-                return [];
-            }
-
-            var text = document.SourceText;
-            var grouped = $"{text[whole.Start..part.Start]}({text[part.Start..part.End]}){text[part.End..whole.End]}";
-            return [new(RepairKind.ReplaceToken, [text[whole.Start..whole.End], grouped], [reader.Diagnostic.Edit(new(part.Start, 0), "(", document), reader.Diagnostic.Edit(new(part.End, 0), ")", document)], RepairConditionSet.None)];
-        }
     }
 
     /// <summary>Whether an associate item's head is F.6.2's <c>AssociatedTypeName := Name | ContractSelector "." Name</c>, with its Origin
