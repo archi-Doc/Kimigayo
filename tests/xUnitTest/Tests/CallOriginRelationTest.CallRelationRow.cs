@@ -177,6 +177,35 @@ public partial class CallOriginRelationTest
             accepted ? string.Empty : "UnprovenOriginRelation_Kd: " + read);
     }
 
+    // SPEC 14.9.2 steps 2-3, 15.3.6, 8.15.2 (PLAN G2947): a typed source e, whose region has a value in one case alone (m, where s is a borrow) or in none
+    // (none-*), beside a waiting `.Some(w)`. The waiting source bounds a region of its own, never e's, so the join's Origin is their meet and t, which it
+    // bounds, is (y and w) where s is an owner: a nested body that reads t at y needs `w outlives y` there, which the two premises prove only where s is a
+    // borrow. -i: read so through the join's local, a Tuple, another `let`, an argument, a second call and a second join (before, accepted: w was a bound of
+    // e's region alone). -v: with no such read the call needs nothing, nor does e at a call beside or before the join (before, refused there). Labels:
+    // the reviewer's (`artifacts/units/g834/merge/review`); borrow-v's is blind (V 0.83, set 1224-m-f).
+    [Theory]
+    [InlineData("join-i", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t = mk(d, y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
+    [InlineData("tuple-i", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d1 = if b0 => (e, 0) else => (.Some(w), 0)\nlet d = d1.0\nlet t = mk(d, y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
+    [InlineData("let-i", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet d2 = d\nlet t = mk(d2, y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
+    [InlineData("argument-i", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t = mk(id(d), y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
+    [InlineData("chain-i", "origin m outlives y\norigin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t1 = mk(d, y)\nlet t = mk(.Some(t1), y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
+    [InlineData("two-i", "origin m outlives y\norigin w outlives m\norigin n outlives y\norigin m outlives n\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet e2 = part<s/i32>(z2@move)\nlet d3 = if b0 => e2 else => d\nlet t = mk(d3, y)\nlet k = func [t] () -> ref/i32 during y => t", "UnprovenOriginRelation_Kd: let k = func [t] () -> ref/i32 during y => t")]
+    [InlineData("unread-v", "origin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t = mk(d, y)", "")]
+    [InlineData("beside-v", "origin w outlives m\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t = mk(e, y)", "")]
+    [InlineData("before-v", "origin w outlives m\nlet e = part<s/i32>(z@move)\nlet t = mk(e, y)\nlet d = if b0 => e else => .Some(w)", "")]
+    [InlineData("borrow-v", "origin w outlives m\norigin x outlives m\norigin x outlives y\nlet e = part<s/i32>(z@move)\nlet d = if b0 => e else => .Some(w)\nlet t = mk(d, y)\nlet u: Option<ref/i32 during t> = .Some(x)", "")]
+    [InlineData("none-v", "let e: Option<ref/i32> = .None\nlet t = mk(e, y)\nlet d = if b0 => e else => .Some(w)", "")]
+    [InlineData("none-call-v", "let e = id(.None)\nlet t = mk(e, y)\nlet d = if b0 => e else => .Some(w)", "")]
+    [InlineData("none-read-v", "origin w outlives y\nlet e: Option<ref/i32> = .None\nlet d = if b0 => e else => .Some(w)\nlet t = mk(e, y)\nlet k = func [t] () -> ref/i32 during y => t", "")]
+    public void AWaitingSourceOfAJoinBoundsNoRegionOfItsTypedSource(string form, string body, string records)
+    {
+        const string Head = "func part<s2/U>(y: s2/U during q) -> Option<ref/i32 during q>\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+            "func id(p: Option<ref/i32 during a>) -> Option<ref/i32 during a> => p\n" +
+            "func mk(p: Option<ref/i32 during a>, q: ref/i32 during b) -> ref/i32 during b\n    origin a outlives b\n    return q\n" +
+            "func f<s/T>(y: ref/i32, z: s/i32 during m, z2: s/i32 during n, w: ref/i32, x: ref/i32, b0: bool) -> i32\n    s is owner or ref\n    ";
+        CompilationTestHelper.AssertRecordsAtLines(form, $"{Head}{body.Replace("\n", "\n    ", StringComparison.Ordinal)}\n    return 0\n{Main}", records);
+    }
+
     // SPEC 15.3.6, 15.4.4: an Origin that the local's initializer omits takes bounds until the initializer is bound, also after the call that names it is
     // solved (late), so there it counts as reached (Binding.InitializerForms): the call's variable that it bounds is a bound of b, however the
     // initializer writes that Origin: t is (x and z). -v reads nothing; -i needs `x outlives z` where a nested body reads t at z. none is valid (V 0.8, nothing

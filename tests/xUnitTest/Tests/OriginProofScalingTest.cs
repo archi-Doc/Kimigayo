@@ -856,6 +856,25 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 14.9.2 step 2, 15.3.6 (PLAN G2947): n joins, each over the last one's local and a nested join of it and a waiting `.Some(a{i}@ref)`. The nested
+    // join's Origins are its candidates in the place's Type (Binding's CandidateOfPart), so both joins have one meet and A5 judges what it judges for the
+    // typed twin, whose payload writes its Type. With the nested join's own regions named there, each meet closed again over every later one's.
+    [Fact]
+    public void AChainOfWaitedJoinsCostsWhatItsTypedTwinDoes()
+    {
+        int[] sizes = [10, 20, 40];
+        var rows = sizes.Select(static n => (Waited: OriginWork(Chain(n, ".Some")), Typed: OriginWork(Chain(n, "Option<ref/i32>.Some")))).ToArray();
+        output.WriteLine($"waited joins N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.All(rows, static x => Assert.True(x.Typed != 0 && x.Waited <= x.Typed * 1.1, x.ToString()));
+
+        static string Chain(int n, string some)
+            => "func use(p: Option<ref/i32 during a>) -> i32\n    match p\n        .Some(let r) => return r@follow\n        .None => return 0\n" +
+                "func f(c: bool, c2: bool, p: Option<ref/i32 during y>) -> i32\n" +
+                string.Concat(Enumerable.Range(0, n).Select(static i => $"    let a{i}: i32 = {i}\n")) + "    let d0 = p\n" +
+                string.Concat(Enumerable.Range(0, n).Select(i => $"    let d{i + 1} = if c => d{i} else => (if c2 => d{i} else => {some}(a{i}@ref))\n")) +
+                $"    return use(d{n})\npublic func main() => ()\n";
+    }
+
     // SPEC 15.3.6, 15.6.5 (DECISIONS R7-M185 R2, r2.4): a chain of n two-entry diamonds. r{i} is bounded by p, then by m{i} where
     // s is ref (mk's result fit into c{i}'s header, the conditional bound stored first), then by n{i} in every case, and m{i} and n{i}
     // are each bounded by r{i-1}: LocalRegionSources reaches r{i-1} first under {s} and again under no Condition, which replaces it and

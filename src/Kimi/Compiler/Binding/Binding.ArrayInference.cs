@@ -329,7 +329,8 @@ public sealed partial class Binding
     // and no decider reaches. Its parts are reached with the literal as their decider (collectingElements: its whole literals, unfitted
     // literals, joins and nested calls wait for it, DecidedLater), then its places form its Type (FormRoot), its waiting nested calls,
     // then its anonymous functions, taking their own Types where they form nothing (TakeOwnTypes), as at a join's root. Returns the
-    // formed Type, at which its caller binds each part (RequireAtPosition). A conflict among its places' typed parts or shapes, among
+    // formed Type over the waiting parts too, each bound at its place as a join's waited source is (PlaceWaited), at which its caller fits
+    // each part (RequireAtPosition). A conflict among its places' typed parts or shapes, among
     // their literal defaults or of a standing Type is the literal's own record (FailJoin), else a failed part is its cause
     // (CompleteDependent); either way its waiting parts are bound as a failed join's are (BindWithoutType), and null is
     // returned.
@@ -359,7 +360,19 @@ public sealed partial class Binding
             // Transitional, R7-E5 (FailUnselected's reason): a part with no own Type (an empty literal or `null`, SPEC 4.3.1, 10.5.1:
             // `[([], 1)]`) may leave a place formed by nothing; the parts stay unbound and the miss keeps the slot's Fail, a Record would
             // publish a dependent miss beside it.
-            return type ?? this.Fail(literal, BindingFailure.MissingType, true);
+            if (type is null)
+            {
+                return this.Fail(literal, BindingFailure.MissingType, true);
+            }
+
+            Span<BoundType> places = [type.Components[0], type.Components[type.Components.Count - 1]]; // An Array's one place, a Dictionary's two.
+            for (var i = 0; i < count; i++)
+            {
+                var part = LiteralPart(literal, i, out var place);
+                places[place] = this.PlaceWaited(part, places[place], literal, out _) ?? places[place];
+            }
+
+            return this.types.Rebuild(type, places[..type.Components.Count], type.Origin, (BoundOrigin[])type.OriginArguments);
         }
 
         var failure = kind != ComparisonFailureKind.None ? literal : cause!;

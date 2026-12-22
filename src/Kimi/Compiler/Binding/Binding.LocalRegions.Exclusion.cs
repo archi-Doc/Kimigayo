@@ -742,11 +742,10 @@ public sealed partial class Binding
         var choice = stands && (at.Stands || (below && ReferenceEquals(walk, this.exclusionBelow) && !this.TakesNoPart(atom, this.exclusionFormer!, body)));
 
         // Temporary (PLAN G2842; M's ruling 7): a call's walk does not end at a region that stands but reads its own row, in the case. SPEC 15.3.6 ends it there
-        // ("or only regions of `let` locals without a candidate"); but a waiting part completed at the Type that a typed part gave (`S1.init(p1: e, p2: .Some(w))`,
-        // `if c => e else => .Some(w)`) leaves w a bound of e's region alone, so that the earlier declaration's value, the meet of both, reads as e's region. A
-        // valid call after another use bounds e's region is refused, as before G2842. It goes once (1) a construction's own slots are variables of its call's
-        // solve (PLAN G834, a3-2) and (2) a join with one typed source keeps its waiting sources' bounds (DecideResult, BindWaitedSources). Stands owns the
-        // question, asked in each case (as GivesNoOrigin asks it).
+        // ("or only regions of `let` locals without a candidate"); but a waiting argument of a construction completed at the Type that a typed one gave
+        // (`S1.init(p1: e, p2: .Some(w))`) leaves w a bound of e's region alone, so that the earlier declaration's value, the meet of both, reads as e's
+        // region. A valid call after another use bounds e's region is refused, as before G2842. It goes once a construction's own slots are variables of its
+        // call's solve (PLAN G834, a3-2). Stands owns the question, asked in each case (as GivesNoOrigin asks it).
         if (stands && !below && !choice && kind != RelationNode.None && this.exclusionCallRegions.Count != 0)
         {
             walk.Wait(walk.Region(atom, false, at), node);

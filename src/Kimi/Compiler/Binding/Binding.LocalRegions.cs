@@ -6013,13 +6013,15 @@ public sealed partial class Binding
     // upper bound in every case (RecordOpening) and is fixed here like any other: each relation of its call, its waiting parts' fits
     // included, is formed before this, so its value holds every one (SPEC 15.3.6; PLAN G1921). Must not: fix a region with no bound
     // recorded at its call (a local region of the body, BU-104), another call's region (its binder is that call), an unformed
-    // call's, or one its call opened without an evidence candidate (Unevidenced) while a bound recorded on it is not fixed (FixedLimit: a
+    // call's, a place's own variable (IsPlaceVariable: the place's fits, still to come, equate it), or one its call opened without an evidence candidate (Unevidenced) while a bound recorded on it is not fixed (FixedLimit: a
     // `var`'s region, a free call region or a finite Origin): the class of a region fixed at its call is that of its sources, which reads
     // a `var`'s region as its own bounds and so would ask a use of them where the call typed first asks nothing (r-vars-v). A region a
     // `let` declaration fixed already keeps its fixing. A region that its call gave a variable taking no part (LocalRegion.NoPart) is in no
     // formed Type, which names that variable's value. Output also (PLAN G2334): the value of each region it fixed whose bounds are complete
-    // (CompleteMeet), published in its row; a call's regions are the last of its body's (CallRegionsFixedIn).
-    private void FixCallRegions(InvocationKoto call, BoundType? result, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> inputs, ReadOnlySpan<BoundDefaultArgument> defaults)
+    // (CompleteMeet), published in its row; a call's regions are the last of its body's (CallRegionsFixedIn). "The call" is a waited part of a
+    // place too (SPEC 14.9.2 step 3; PLAN G2947), its regions PartRegion's, fixed once the part is bound (PlaceWaited): again for a part that is
+    // itself a call, which has published its own.
+    private void FixCallRegions(Koto call, BoundType? result, BoundType? declaringType, ReadOnlySpan<BoundArgumentOperation> inputs, ReadOnlySpan<BoundDefaultArgument> defaults)
     {
         this.FixCallRegions(call, result);
         this.FixCallRegions(call, declaringType);
@@ -6038,7 +6040,7 @@ public sealed partial class Binding
         var regions = this.CallRegionsFixedIn(this.formingBody);
         for (var i = regions.Length - 1; i >= 0 && ReferenceEquals(regions[i].Binder, call); i--)
         {
-            if (this.CompleteMeet(regions[i]) is (true, { } value))
+            if (this.Region(regions[i])!.Published.IsEmpty && this.CompleteMeet(regions[i]) is (true, { } value))
             {
                 var row = this.WrittenRegion(regions[i]);
                 (row.Body, row.Equality) = (BodyOwner(call), true);
@@ -6122,7 +6124,7 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("an input position that gives a lower bound is contravariant"; "else its lower bounds for the contravariant candidate"):
     // an open region of `call` that a relation of the call bounds from below alone, and that `input` names at a contravariant position, has
     // the contravariant row, by which ValueReaches reads its Targets. A lower bound that a result or a clause gives makes none.
-    private void LowerBoundRows(InvocationKoto call, BoundType? input)
+    private void LowerBoundRows(Koto call, BoundType? input)
     {
         foreach (var node in input is null ? [] : this.SummaryOf(input).Nodes)
         {
@@ -6134,7 +6136,7 @@ public sealed partial class Binding
         }
     }
 
-    private void FixCallRegions(InvocationKoto call, BoundType? type)
+    private void FixCallRegions(Koto call, BoundType? type)
     {
         if (type is null)
         {
@@ -6144,7 +6146,7 @@ public sealed partial class Binding
         // A meet and its operands, each once (Binding.OriginSummaries).
         foreach (var node in this.SummaryOf(type).Nodes)
         {
-            if (node.IsOpenStandIn && ReferenceEquals(node.Binder, call) && this.Region(node) is { } row &&
+            if (node.IsOpenStandIn && ReferenceEquals(node.Binder, call) && !IsPlaceVariable(node) && this.Region(node) is { } row &&
                 (row.FixedBy == RegionFixing.CaseLimits || (row.FixedBy == RegionFixing.None && row.Parents.Count != 0 &&
                 (!row.Unevidenced || row.Parents.TrueForAll(bound => this.FixedLimit(bound.Origin))))))
             {

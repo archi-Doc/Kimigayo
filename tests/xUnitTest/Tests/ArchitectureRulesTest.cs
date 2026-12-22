@@ -418,7 +418,7 @@ public class ArchitectureRulesTest
         "Binding.ResultPremises.cs:SolveValueCallOrigins=1 kind",
         "Binding.ResultPropagation.Parts.cs:AddResultPart=1 kind",
         "Binding.ResultPropagation.Parts.cs:DeliveredSource=1 kind", // A join's Never source delivers no value (AddResults, RestValue)
-        "Binding.ResultPropagation.cs:BindWaitedSources=1 kind",
+        "Binding.ResultPropagation.cs:FitSources=1 kind",
         "Binding.ResultPropagation.cs:FittedTupleType=1 kind",
         "Binding.ResultPropagation.cs:LateResultType=1 kind",
         "Binding.ResultPropagation.cs:LateType=1 kind",
