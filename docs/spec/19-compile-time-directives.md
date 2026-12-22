@@ -12,7 +12,7 @@ A directive selects whole items of the list that contains it:
 | --- | --- |
 | SourceDocument root | Source declarations, source-local aliases and the executable items allowed there |
 | group, rootgroup, struct body | The Container items allowed by that kind |
-| enum body | Enum Cases, functions, Constraints, associated-Type specifications |
+| enum body | Enum Cases, functions, computed members, Constraints, associated-Type specifications |
 | contract body | Requirements, associated-Type declarations, Constraints |
 | Conditional-conformance implementation block | Functions, computed members and associated-Type specifications |
 | Executable or function body | Executable items and a function's leading Constraints, including Origin relations |
@@ -91,7 +91,7 @@ Condition Names resolve case-sensitively ([§2.5](02-source-and-lexical-structur
 | `debug`, `release` | `bool` | The build mode; `release == not debug` |
 | `pointerWidth` | `i64` | The raw-pointer width in bits |
 
-`os` and `arch` are derived from the target ([§20.2.1](../impl/20-compilation-configuration.md#2021-targets-and-compile-time-settings)). A module's CompileTimeSettings must not reuse a built-in Name.
+`os` and `arch` are derived from the target ([§20.2.1](../impl/20-compilation-configuration.md#2021-targets-and-compile-time-settings)). A string literal that `==` or `!=` compares with one of them must be a value listed for it, whatever the target; any other is an error. A module's CompileTimeSettings must not reuse a built-in Name.
 
 ```kimi
 #switch
@@ -99,11 +99,14 @@ Condition Names resolve case-sensitively ([§2.5](02-source-and-lexical-structur
         func platformName() -> string => "win-x64"
     #case _
         func platformName() -> string => "other"
+
+#if os == "Windows"                   // Error for every target: the listed value is "windows".
+    func separator() -> string => "\\"
 ```
 
 ## 19.3. Evaluation and selection
 
-The target, build mode and the module's CompileTimeSettings fix every Condition input before parsing. A Condition evaluates to True, False or Error. Error means an invalid form, an unknown Name, mismatched operand Types or a non-`bool` result; it is a compile-time error and is absorbing for `not`, `and` and `or`. Both operands are always validated, so `false and missing`, `true or (T is i32)` and `false and 1` are errors. Every Condition in a SourceDocument is validated, including those in excluded syntax ([§19.4](#194-excluded-syntax)), in later `#switch` arms and in a misplaced `#case`.
+The target, build mode and the module's CompileTimeSettings fix every Condition input before parsing. A Condition evaluates to True, False or Error. Error means an invalid form, an unknown Name, an unlisted `os` or `arch` value ([§19.2.1](#1921-built-in-conditions)), mismatched operand Types or a non-`bool` result; it is a compile-time error and is absorbing for `not`, `and` and `or`. Both operands are always validated, so `false and missing`, `true or (T is i32)` and `false and 1` are errors. Every Condition in a SourceDocument is validated, including those in excluded syntax ([§19.4](#194-excluded-syntax)), in later `#switch` arms and in a misplaced `#case`.
 
 Only directives outside excluded syntax select:
 

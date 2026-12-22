@@ -314,7 +314,7 @@ let reader = read        // Error: an unsafe function is not a value.
 
 An anonymous function is `func`, an optional Capture List, parameters, an optional result annotation and a body (grammar: [§F.9](appendices/F-syntax-summary.md#f9-expressions)). There is no bare `(x) => x` form, and there are no labels, defaults, `!` boundaries or generic anonymous functions. It has a task slot exactly when its header writes one ([§24.2.1](24-suspension-and-asynchronous-tasks.md#2421-form)). Every parameter needs an argument, and calls are positional.
 
-An omitted parameter Type needs a fixed expected call signature ([§10.5.2](10-overload-resolution-and-inference.md#1052-call-signatures)), which supplies the Types aligned after any task slot; parameter Types are never inferred from the body or later uses. The result comes from that expectation or, once the parameters are fixed, from the body, with its result Origins and Loans ([§15.8.2](15-ownership-and-lifetime-analysis.md#1582-closure-dependencies)). A body's result is never evidence for an enclosing call's slots: the anonymous function is an argument checked against the expected Type ([§10.5.1](10-overload-resolution-and-inference.md#1051-argument-kinds)), and a completed Closure Type bound to a slot fills no other slot ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference)). A `try` failure supplies no result Type candidate ([§17.3](17-failure-handling.md#173-try-propagation)); success values are never wrapped.
+An omitted parameter Type needs a fixed expected call signature ([§10.5.2](10-overload-resolution-and-inference.md#1052-call-signatures)), which supplies the Types aligned after any task slot; where there is one, an Origin that a written input omits ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)) is the one it has there, once its slots are solved ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference)). Parameter Types are never inferred from the body or later uses. The result comes from that expectation or, once the parameters are fixed, from the body, with its result Origins and Loans ([§15.8.2](15-ownership-and-lifetime-analysis.md#1582-closure-dependencies)). A body's result is never evidence for an enclosing call's slots: the anonymous function is an argument checked against the expected Type ([§10.5.1](10-overload-resolution-and-inference.md#1051-argument-kinds)), and a completed Closure Type bound to a slot fills no other slot ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference)). A `try` failure supplies no result Type candidate ([§17.3](17-failure-handling.md#173-try-propagation)); success values are never wrapped.
 
 Creation evaluates only the captures. A call runs the body under its own Function Boundary, with no outer transfer targets and no inherited Unsafe permission.
 
@@ -322,6 +322,10 @@ Creation evaluates only the captures. A call runs the body under its own Functio
 let twice = func (value: i32) => value * 2              // Result: i32.
 let positive: (i32) -> bool = func (value) => value > 0
 let invalid = func (value) => value * 2                 // Error: no fixed input signature.
+
+func pick(p: ref/i32)
+    let same: (ref/i32 during p) -> ref/i32 during p = func [] (x: ref/i32) -> ref/i32 during p => x   // Valid: x's Origin is p.
+    let other = func [] (x: ref/i32) -> ref/i32 during p => x   // Error: x's Origin is new for each call.
 ```
 
 ### 7.7.2. Captures

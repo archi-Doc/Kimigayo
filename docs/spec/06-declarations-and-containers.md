@@ -17,7 +17,7 @@ A **Declaration Container** is a named scope whose kind decides its permitted me
 
 There is no `extension` declaration; lookup has no extension candidates.
 
-**Static members.** `static` is not a declaration modifier. Group and rootgroup members are static; a struct function without a receiver is a Type function; struct Fields and computed members are instance members. The Origin `static` is unrelated.
+**Static members.** `static` is not a declaration modifier. Group and rootgroup members are static; a struct or enum function without a receiver is a Type function; struct Fields and the computed members of a struct or enum are instance members. The Origin `static` is unrelated.
 
 ```kimi
 group Limits
@@ -369,9 +369,25 @@ An enum is a nominal, closed sum Core. A value holds exactly one **Case** and th
 
 Each Case is written on its own line; Case names are unique. A payload element is one complete Type, with no name, default or variadic form. `Quit` has no payload and `Quit()` is invalid; `Wrapped(())` has a Unit payload.
 
-The header takes generic parameters and an optional Origin header ([§15.3.2](15-ownership-and-lifetime-analysis.md#1532-type-schemas-and-storage)). The body may contain Cases, Constraint Clauses, associated-Type specifications, functions, conditional conformances ([§8.8](08-generics-constraints-and-contracts.md#88-conditional-conformance)) and directives; no Fields, computed members, `init`, `drop`, nested Containers or inheritance. At least one Case must remain after selection. Every Case has the enum's access domain and takes no modifier; payload Types must be accessible there ([§9.4.4](09-names-signatures-and-access.md#944-api-signature-accessibility)). A Case colliding with another Value declaration is an error.
+The header takes generic parameters and an optional Origin header ([§15.3.2](15-ownership-and-lifetime-analysis.md#1532-type-schemas-and-storage)). The body may contain Cases, Constraint Clauses, associated-Type specifications, functions, computed members, conditional conformances ([§8.8](08-generics-constraints-and-contracts.md#88-conditional-conformance)) and directives; no Fields, `init`, `drop`, nested Containers or inheritance. At least one Case must remain after selection. Every Case has the enum's access domain and takes no modifier; payload Types must be accessible there ([§9.4.4](09-names-signatures-and-access.md#944-api-signature-accessibility)). A Case colliding with another Value declaration is an error.
 
 Payload elements are anonymous storage checked like Fields; their dependencies bind to the enum's Origin arguments, variance and Phantom status come from all Cases ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)), and selecting a Case never weakens the enum's Origin contract. A `uniq/T` payload reached through a shared path is bound as `ref/(uniq/T)`, and a fixed expected `ref/T` Reborrows it through both layers ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)). Storage must be finite ([§6.2](#62-structure-declarations)); no heap allocation is implied. A Case change is a whole-value assignment; there is no `value.0` extraction. Equality and ordering are never derived ([§13.4.1](13-operators-and-assignment.md#1341-contract-comparison-mapping)); discriminants, tag size and ABI are unspecified.
+
+```kimi
+contract Named
+    property name: string has get
+
+enum Color
+    Self is Named
+    Red
+    Green
+    // var shade: i32 = 0             // Error: an enum has no Fields.
+    public computed name: string      // Implements Named.name.
+        get() -> string
+            return match self
+                .Red => "red"
+                .Green => "green"
+```
 
 **Objects.** An enum object is created from an owned enum value by `@obj`, `@rc` or `@arc` ([§13.6.2](13-operators-and-assignment.md#1362-object-creation-clone-and-lifecycle)). Its payload is matched by following the handle with `@follow` ([§13.5.5](13-operators-and-assignment.md#1355-follow)) and matching the resulting value Place. `.Case` at an object expected Type is an error ([§6.5.2](#652-case-references)); no operation creates an object implicitly. A Case Pattern never selects through an object handle ([§14.8.1](14-control-flow.md#1481-patterns)). Payloads may contain Object Semantics.
 
@@ -427,13 +443,14 @@ func local() -> i32
 
 ## 6.6. Bindings
 
-Fields and local bindings begin with `let` (immutable) or `var` (mutable). The Type annotation or the initializer may be omitted when inferable; an unannotated Field takes its initializer's Type ([§11.6](11-properties.md#116-property-types-and-origins)). A local's Type is fixed at its declaration; an explicit Type that omits an Origin needs an initializer ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)). A local is visible after its declaration, so in `let x = x` the initializer refers to an outer `x` ([§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names)). Initialization follows [§15.1.1](15-ownership-and-lifetime-analysis.md#1511-initialization-state).
+Fields and local bindings begin with `let` (immutable) or `var` (mutable). A Field states its Type ([§11.6](11-properties.md#116-property-types-and-origins)); a local may omit its Type or its initializer when inferable. A local's Type is fixed at its declaration; an Origin that it omits follows [§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision). A local is visible after its declaration, so in `let x = x` the initializer refers to an outer `x` ([§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names)). Initialization follows [§15.1.1](15-ownership-and-lifetime-analysis.md#1511-initialization-state).
 
 ```kimi
 let limit: i32 = 10
 var later: i32                     // Fully specified: no initializer needed.
 later = limit
-// let r: ref/i32                  // Error: the omitted Origin needs an initializer.
+let r: ref/i32                     // The omitted Origin is inferred from the assignment.
+r = limit@ref
 ```
 
 ## 6.7. Attributes

@@ -294,6 +294,38 @@ public class DirectiveConditionValidationTest
         Assert.Null(restored.GeneratedFunction);
     }
 
+    // SPEC 19.2.1: a string literal compared with os or arch is a value listed for it, whatever the target; 19.4: in excluded syntax too.
+    [Theory]
+    [InlineData("#if os == \"window\"", "\"window\"", "'os' is one of \"windows\", \"linux\", \"macos\", \"none\", \"unknown\"")]
+    [InlineData("#if \"Windows\" == os", "\"Windows\"", "'os' is one of ")]
+    [InlineData("#if (os) != (\"darwin\")", "\"darwin\"", "'os' is one of ")]
+    [InlineData("#if arch == \"arm64\"", "\"arm64\"", "'arch' is one of \"x86_64\", \"x86\", \"aarch64\", \"riscv64\", \"unknown\"")]
+    [InlineData("#if false and not (arch != \"windows\")", "\"windows\"", "'arch' is one of ")]
+    [InlineData("#if true or os == \"\"", "\"\"", "'os' is one of ")]
+    [InlineData("#if false\n#if os == \"window\"", "\"window\"", "'os' is one of ")]
+    public void AnUnlistedOsOrArchValueIsAnErrorAtTheString(string directives, string literal, string note)
+    {
+        var source = directives + "\nvar value = 1";
+        var diagnostic = Assert.Single(TestDiagnostics.Of(Parse(source)));
+        Assert.Equal(nameof(DiagnosticCode.UnlistedCompileTimeValue_Kd), diagnostic.Code);
+        Assert.StartsWith($"{literal} is not a value of '{note.Split('\'')[1]}'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(source.IndexOf(literal, StringComparison.Ordinal), diagnostic.Span.Start);
+        Assert.Equal(literal.Length, diagnostic.Span.Length);
+        Assert.Contains(note, diagnostic.Note);
+    }
+
+    [Theory]
+    [InlineData("os == \"windows\" and \"x86_64\" == arch", true)]
+    [InlineData("os == \"linux\" or os == \"macos\" or os == \"none\" or os == \"unknown\"", false)]
+    [InlineData("arch == \"x86\" or arch == \"aarch64\" or arch == \"riscv64\" or arch == \"unknown\"", false)]
+    [InlineData("os != arch and \"window\" != \"windows\"", true)]
+    public void AListedValueAndAComparisonWithoutOsOrArchAreValid(string condition, bool selected)
+    {
+        var compilation = Parse($"#if {condition}\nvar value = 1");
+        Assert.Empty(TestDiagnostics.Of(compilation));
+        Assert.Equal(selected, compilation.Kotonoha.GeneratedFunction is not null);
+    }
+
     [Theory]
     [InlineData("false and true")]
     [InlineData("true or false")]

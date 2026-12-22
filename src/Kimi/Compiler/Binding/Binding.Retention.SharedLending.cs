@@ -262,7 +262,7 @@ public sealed partial class Binding
     {
         var site = this.OpenRetentionSite(callee, output);
         var (at, refused) = this.RunningLimit();
-        var target = this.PositionReferent(layer);
+        var target = this.BorrowLayer(layer, this.retentionViews.Instantiated, out _);
         var limited = this.Limited(at, refused);
         this.Restore(site);
         if (limited || target is not { Part: { } referent } position)

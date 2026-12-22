@@ -260,7 +260,7 @@ public sealed partial class Binding
     // Type (Admitted), any value whose Origin reaches it; else a value of the input's own part, the Origin-erased Types one (a pair layer by
     // an admitted case; an abstract part, any Type an instance makes it, SPEC 15.3.5), or a borrow formed through the source's layer, the
     // position a borrow whose referent's Type is one of the parts the layer's referent holds by value (any Type where the layer is a view
-    // that does not show its object whole, HoldContent.Owned: no referent, Holds' null).
+    // that does not show its object whole: Hold.Shown).
     private bool CanHold(BoundType? position, in RetentionSource source)
     {
         if (position is null || Abstract(position) ||
@@ -269,7 +269,7 @@ public sealed partial class Binding
             return true;
         }
 
-        return source.Through is { } layer && this.BorrowsFrom(position, layer.Holds == HoldContent.Owned ? null : layer.Part, source.Shared, this.retentionViews.Instantiated);
+        return source.Through is { } layer && this.BorrowsFrom(position, layer.Shown, source.Shared, this.retentionViews.Instantiated);
     }
 
     // Whether a position, or a part it carries (Holds), is a borrow of a part a referent holds by value: one formed through a source's
@@ -356,7 +356,7 @@ public sealed partial class Binding
         var cases = this.retentionViews.Instantiated.Cases;
         if (!this.retentionLendAnswers.TryGetValue((input, position, cases), out var lends))
         {
-            var target = this.PositionReferent(position);
+            var target = this.BorrowLayer(position, this.retentionViews.Instantiated, out _);
             var (marks, stamp) = (Reused(ref this.retentionWholeMarks, environment.Closure.NodeCount + 1), (int?)null);
             Debug.Assert(lent.End == lent.PastStart, "Lends alone walks an input here, so its two runs are one.");
             for (var i = lent.Start; !lends && i < lent.PastEnd; i++)
@@ -372,15 +372,6 @@ public sealed partial class Binding
         }
 
         return lends;
-    }
-
-    // The referent entry of an exclusive position's layer (Lends, SPEC 15.5's lenders); null for a part Binding did not bind.
-    private Hold? PositionReferent(BoundType position)
-    {
-        var run = this.BodyRun(position, null, null, this.retentionViews.Instantiated, out _);
-        var target = this.Referent(run, out _);
-        this.retentionHeld.RemoveRange(run.Start, run.End - run.Start);
-        return target;
     }
 
     // Begins Lent's walks of a computation over `inputs` inputs (RetentionRows, LendingRows): no input walked.
@@ -422,9 +413,7 @@ public sealed partial class Binding
         }
 
         var type = this.retentionArguments[input];
-        var own = this.BodyRun(type, null, null, this.retentionViews.Instantiated, out _);
-        var layer = this.Referent(own, out var exclusive);
-        this.retentionHeld.RemoveRange(own.Start, own.End - own.Start);
+        var layer = this.BorrowLayer(type, this.retentionViews.Instantiated, out var exclusive);
         var start = this.retentionLentLayers.Count;
         if (layer is not { } entry)
         {
@@ -645,7 +634,7 @@ public sealed partial class Binding
     // its entry; SPEC 15.6.3, 15.6.4): a part the layer's referent holds by value is a Place of the referent's Type (HoldsFrom, Borrows'
     // fit; any where the layer is a view that does not show its object whole). The shown fit alone: Lends adds the punned Place (P2).
     private bool LayerHolds(in Hold target, in Hold layer)
-        => this.HoldsFrom(layer.Holds == HoldContent.Owned ? null : layer.Part, target, this.retentionViews.Instantiated);
+        => this.HoldsFrom(layer.Shown, target, this.retentionViews.Instantiated);
 
     // One Borrows query (CanHold's borrow fit) from a fresh visit set, kept as HoldsFrom keeps Holds': a no is every state's it met. The
     // answer of a state reads the state, the referent and the source's layer alone (its run, ByValue, its parts, the layer entry's

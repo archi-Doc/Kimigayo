@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -22,7 +23,7 @@ public sealed partial class Binding
     //   Condition is formed from an admitted set whose clauses are not all bound, PairSlotCondition), with the body it is formed in
     //   (formingBody); FormDeferredLayers forms them, in order, each in its body, where the clauses' Types are published (PublishStatedTypes:
     //   before PublishFormations and after each rank of BindBodyFunctionConstraints): the same formation moved in time, never in site (its body is carried).
-    // - Invariants: a selection query's rollback truncates it beside its obligations (EndSelectionQuery); ResetPass clears it.
+    // - Invariants: a selection query appends none (querying); ResetPass clears it.
     // - Removal: at R7-D2 d3 with clausesBindable (COMPILER_ARCHITECTURE ledger, R7-N2d's): a clause bound on demand forms its rows at once
     //   or at its own end.
     private readonly List<(BoundType Type, Koto Use, OriginDischarge Discharge, ExecutableBody Body)> deferredLayers = new();
@@ -335,6 +336,7 @@ public sealed partial class Binding
     {
         if (this.ClausesOpen)
         {
+            Debug.Assert(!this.querying, "A selection query defers no layer (querying; InternalInvariant; PLAN G2945).");
             this.deferredLayers.Add((type, use, discharge, this.formingBody)); // Removed at R7-D2 d3 with clausesBindable (deferredLayers).
             return;
         }
