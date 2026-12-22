@@ -965,6 +965,6 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G1998**: `crL-hdr-v` and `crD-hdr-v` no longer fault and are accepted (`artifacts/units/rs-f9b/attack-probes/`). Found closed at 1d9a598b4 (re-run on ea3d85eb7).
 - **G2743**: its seven valid programs are accepted (`artifacts/units/w629-f/g2743.tsv`). Closed by 5942965c4 (Q-1430, W-628).
 - **G2096**: a nested function takes no premise from an enclosing region's candidate: `i4-varf-i` is refused (3:56), `i4-letf-v` accepted (`artifacts/units/region-solution/tail/p/`). Found closed at 1d9a598b4 (re-run on ea3d85eb7).
-- **G2740**: `flushed()` and `ended()` are INVALID by two blind readers (0.80 to 0.85), so the refusal is right and no valid form is left; what dev accepts of their kind is G2899.
+- **G2740**: closed without a repair: `flushed()` and `ended()` over an unrelated Origin are INVALID (SPEC 15.6.4, the owner's O-1013 (N) and O-922 (h): past a borrowed receiver a storage that names one of its Origins keeps every Loan of a read; two blind readers, 0.66 and 0.85). What dev accepts there is G2899.
 - **G2688**: two blind readers of SPEC 15.6.5 as O-1090 (A) states it (a meet is read in its normal form) find `rsd-i`, `folurs-i` and `g2688-mt-init-raw-i` VALID and `g2688-mt-init-st-v` INVALID, as every compiler answers. Closed without code.
 - **G2750** (the half of G2749's row with a clause for the own layer): `xmu3-let-xq-i` is refused (36:74), `xmu3-let-zu-v` accepted (`artifacts/units/rs-7/c1b-r4/review/r3/p/`). Found closed at 1d9a598b4 (re-run on ea3d85eb7).
