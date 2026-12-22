@@ -91,7 +91,7 @@ public sealed partial class Binding
 
             if (!conditions)
             {
-                this.ValidateConditionalBlock(syntax, container);
+                this.ValidateConditionalBlock(syntax);
                 this.BindConstraint(target, outer);
                 // A subject other than Self is Parsing's record (F.6.2, ParseConformanceConditions); its head rests (the prerequisite above).
                 if (container.BoundSymbol!.Schema!.GenericSlots.Count == 0 || HirTables.Constraint(target) is not { Kind: ConstraintKind.Contract or ConstraintKind.Unresolved } head || premises.Operands.Length == 0)

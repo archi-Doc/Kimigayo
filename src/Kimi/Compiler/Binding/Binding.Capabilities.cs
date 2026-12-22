@@ -859,7 +859,7 @@ public sealed partial class Binding
         var call = work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.CallSignature(work.Type) : null;
         if (call is { Signature: { } own, Binder: var binder } && ReferenceEquals(own, work.Type))
         {
-            var closed = this.ClosedSignature(own, binder);
+            var closed = this.ClosedSignature(own, binder, BoundOrigin.Static);
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
             var signature = this.RequestCapability(closed, work.Intrinsic, work.Scope, QuerySite.Nested);
@@ -931,7 +931,7 @@ public sealed partial class Binding
         {
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
-            var closed = closure.Signature is { } signature ? this.ClosedSignature(signature, closure.Binder) : null;
+            var closed = closure.Signature is { } signature ? this.ClosedSignature(signature, closure.Binder, BoundOrigin.Static) : null;
             var proof = closed is not null ? this.RequestCapability(closed, work.Intrinsic, work.Scope, QuerySite.Nested)
                 : this.ReadVerdict(ConstraintProof.Unknown, work.Site ??= new(this.neededSites) { Use = closure.Binder }, null);
             result = CombineProof(result, proof, true);
@@ -943,24 +943,24 @@ public sealed partial class Binding
 
     // SPEC 15.2.3, 15.6.1 (DECISIONS BU-73): a Type as a borrow layer stores it: a held Function Type is its closed call signature (its
     // fixed Origins are stored, its per-call Origins never are: SPEC 15.3.4), every other Type is itself. The one reading of a held Function
-    // Type for the well-formedness walks of stored Origins: the stored walk (StoredOrigins), which the judged relations (RetainInnerOutlives)
-    // and the premises (InputPremises, AddStoredPremises) read, and a use's walk (WellFormedPremises.EnterStored).
+    // Type for the well-formedness walks of stored Origins: the stored walk (StoredOrigins), which the judged relations (RetainInnerOutlives),
+    // the premises (InputPremises, AddStoredPremises) and the owned image (StoredMeet) read, and a use's walk (WellFormedPremises.EnterStored).
     private BoundType StoredSignature(BoundType type)
-        => type.Kind == BoundTypeKind.Function && type.Binder is { } binder ? this.ClosedSignature(type, binder) : type;
+        => type.Kind == BoundTypeKind.Function && type.Binder is { } binder ? this.ClosedSignature(type, binder, BoundOrigin.Closed) : type;
 
-    // SPEC 15.2.3, 15.8.2 (DECISIONS BU-73): a callable signature is Owned when it is with its own per-call Origins closed to static: its
+    // SPEC 15.2.3, 15.8.2 (DECISIONS BU-73): a callable signature is Owned when it is with its own per-call Origins closed (to `static`): its
     // direct inputs, its receiver, its call result and the fixed Origin that its inferred result publishes (SPEC 15.8.2: "a per-call Origin of
     // the internal call contract"), also another literal's that it names, unless that literal encloses it (PerCallImages); every other Origin it
-    // names is fixed. The closed signature is the part Owned judges, and a held Function Type's part of a borrow layer's well-formedness
-    // (StoredSignature, SPEC 15.6.1). A signature nested in it is closed where its reader visits it as a part.
-    private BoundType ClosedSignature(BoundType signature, Koto binder)
+    // names is fixed. The closed signature is the part Owned judges, and, closed to BoundOrigin.Closed, a held Function Type's part of a borrow layer's
+    // well-formedness (StoredSignature, SPEC 15.6.1). A signature nested in it is closed where its reader visits it as a part.
+    private BoundType ClosedSignature(BoundType signature, Koto binder, BoundOrigin closed)
     {
         var count = InputOriginCount(binder);
         var inputs = this.originScratch.Rent(count);
         try
         {
-            inputs.AsSpan(0, count).Fill(BoundOrigin.Static);
-            var images = new PerCallImages(inputs.AsSpan(0, count), BoundOrigin.Static, BoundOrigin.Static, published: BoundOrigin.Static);
+            inputs.AsSpan(0, count).Fill(closed);
+            var images = new PerCallImages(inputs.AsSpan(0, count), closed, closed, published: closed);
             return this.SubstituteSignature(signature, binder, images);
         }
         finally
