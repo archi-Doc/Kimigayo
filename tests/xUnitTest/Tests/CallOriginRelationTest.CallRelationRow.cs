@@ -156,6 +156,23 @@ public partial class CallOriginRelationTest
     public void ACallsRegionThatReachesNothingBoundsNoCaseOfAnother(string form, string callee, string call, string read)
         => AssertPairCallee(form, callee, call, read);
 
+    // SPEC 15.3.6, 8.15.2 (PLAN G2842's walk over RS-7f c2's rows): e is a `let` whose region has a value in one case alone, m where s is a borrow. So
+    // a, which it bounds, takes part in b's candidate there alone (Binding.Meets asks Stands in the case): t is (y and m) where s is a borrow and
+    // y where it is an owner. A nested body that reads t at y needs `m outlives y` alone; a Borrow at t needs its Origin to outlive y, as `m` is
+    // no bound where s is an owner. Labels: the author's from SPEC (V 0.85, 0.92; I 0.93, 0.88), written before the first run.
+    [Theory]
+    [InlineData("nested-v", "m outlives y", "let k = func [t] () -> ref/i32 during y => t", true)]
+    [InlineData("nested-i", "x outlives y", "let k = func [t] () -> ref/i32 during y => t", false)]
+    [InlineData("borrow-v", "x outlives y", "let u: Option<ref/i32 during t> = .Some(x)", true)]
+    [InlineData("borrow-i", "x outlives m", "let u: Option<ref/i32 during t> = .Some(x)", false)]
+    public void ALetWithAValueInOneCaseBoundsACallsRegionThereAlone(string form, string premise, string read, bool accepted)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            form,
+            "func part<s2/U>(y: s2/U during q) -> Option<ref/i32 during q>\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+            "func mk(p: Option<ref/i32 during a>, q: ref/i32 during b) -> ref/i32 during b\n    origin a outlives b\n    return q\n" +
+            $"func f<s/T>(y: ref/i32, z: s/i32 during m, x: ref/i32) -> i32\n    s is owner or ref\n    origin {premise}\n    let e = part<s/i32>(z@move)\n    let t = mk(e, y)\n    {read}\n    return 0\n{Main}",
+            accepted ? string.Empty : "UnprovenOriginRelation_Kd: " + read);
+
     // SPEC 15.3.6, 15.4.4: an Origin that the local's initializer omits takes bounds until the initializer is bound, also after the call that names it is
     // solved (late), so there it counts as reached (Binding.InitializerForms): the call's variable that it bounds is a bound of b, however the
     // initializer writes that Origin: t is (x and z). -v reads nothing; -i needs `x outlives z` where a nested body reads t at z. none is valid (V 0.8, nothing
