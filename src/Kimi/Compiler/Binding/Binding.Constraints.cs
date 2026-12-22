@@ -143,6 +143,10 @@ public sealed partial class Binding
         => (constraint.Contract is { } contract && IntrinsicContract.Of(contract.Intrinsic).SelfRequirement) ||
         (constraint.Kind == ConstraintKind.Not && constraint.Left?.Contract?.Intrinsic == IntrinsicKind.ObjectPayload);
 
+    // Whether a clause's requirement is the parser's guess of a rejected form (BindRequirement's Error of it).
+    private static bool RequirementIsGuess(IsKoto clause, BoundConstraint requirement)
+        => requirement.Kind == ConstraintKind.Error && IsRecovery(clause.Right, out _);
+
     // SPEC 6.1.4 (8.3.1: one condition of a clause's `and` split): the row of `condition`, a condition of the Contract's or Type
     // declaration's clause `clause`; the one selection. The clause's form first: a Contract's `associate` is an implementation requirement
     // in any binding state (its subject `Self.(C).X`); a `Self` clause whose condition names no Contract's Self (a Type declaration's, or one
@@ -485,10 +489,10 @@ public sealed partial class Binding
     // their headers, since a Type in them may name a body local whose declaration then binds in its body (DECISIONS BU-264): BindConstraints'
     // per-function work for those functions, in its own state (bindingConstraintTypes: a clause keeps its projections as written, and the
     // scope's Contract premises are expanded before any use supplies one, ConstraintEnvironment.Declares; PLAN G2437): passes 0 and 2, their
-    // scopes' Contract premises (ExpandContractPremises'), what waited for the clauses (ClausesOpen: layer rows, object forms and 9.7.3's
-    // judgments, VerifyEarlyProjections; G2588 r2.4) and their
-    // projections' access (ValidateConstraintProjectionAccess'). The functions of laterHeaders are exactly those that BindConstraints leaves
-    // out (BodyFunction).
+    // scopes' Contract premises that no demand expanded (SupplyOwnPremises), the Types that the clauses name (PublishStatedTypes), what
+    // waited for the clauses (ClausesOpen: layer rows, object forms and 9.7.3's judgments, VerifyEarlyProjections; G2588 r2.4) and their
+    // projections' access (ValidateConstraintProjectionAccess').
+    // The functions of laterHeaders are exactly those that BindConstraints leaves out (BodyFunction).
     // SPEC 8.3.3 Finality, 10.1 (PLAN G2497): a demanded body may read any function's Constraints, so the functions whose Constraints enter
     // a body (EntersBody, read before any clause of the step binds) bind after the others: the first half, then the second, each in
     // declaration order with its passes 0 and 2. A first-half Constraint reads no body, so every Constraint a demanded body reads is bound
@@ -527,17 +531,18 @@ public sealed partial class Binding
             }
         }
 
+        (this.bindingConstraintTypes, this.bindingLaterClauses) = (false, false);
         for (var i = 0; i < this.laterHeaders.Count; i++)
         {
             if (this.laterHeaders[i].Declaration is FunctionKoto { TypeConstraints.Count: not 0 } function && HeaderRank(this.laterHeaders[i]) == rank)
             {
                 this.constraintPasses[this.laterHeaders[i]] = 3;
-                this.ExpandScopeContractPremises(this.scopes[function]);
+                _ = this.SupplyOwnPremises(function);
             }
         }
 
-        (this.bindingConstraintTypes, this.bindingLaterClauses, this.suppliedRank) = (false, false, rank);
-        this.SupplyHeld();
+        // The rank's final publication, once every premise around a function is supplied: a form that a demand published before
+        // (SupplyOwnPremises) may lack one of an enclosing function's.
         for (var i = 0; i < this.laterHeaders.Count; i++)
         {
             if (this.laterHeaders[i].Declaration is FunctionKoto function && HeaderRank(this.laterHeaders[i]) == rank)
@@ -897,8 +902,10 @@ public sealed partial class Binding
         // SPEC 8.7.3, 8.7: inside a Contract, `Self is K` for the table's Self requirements and `Self is not ObjectPayload` are
         // Self-dependent implementation requirements: premises for the Contract's own signatures, derived for every Type
         // that the Contract is available for, and obligations of every conformer.
-        var contractSelfClause = scope.Owner is ContractKoto && IsSelfConstraint(clause) && IsSelfRequirement(requirement);
-        var typeInput = scope.Owner is StructKoto or EnumKoto && !IsSelfConstraint(clause) && requirement.ReadsInput;
+        // A guessed requirement holds nothing against the subject: the two propositions that read it are taken to hold.
+        var guess = RequirementIsGuess(clause, requirement);
+        var contractSelfClause = scope.Owner is ContractKoto && IsSelfConstraint(clause) && (guess || IsSelfRequirement(requirement));
+        var typeInput = scope.Owner is StructKoto or EnumKoto && !IsSelfConstraint(clause) && (guess || requirement.ReadsInput);
         var input = symbol is { IsGenericInput: true } || (subject?.Kind == BoundTypeKind.AssociatedProjection && root?.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection);
         input |= typeInput || contractSelfClause;
         var closedSubject = closedScope && subject is not null && !this.DependentType(subject, unresolvedProjection: false);
@@ -928,6 +935,10 @@ public sealed partial class Binding
 
             this.Record(clause, BindingFailure.InvalidConstraint, []);
         }
+        else
+        {
+            this.RestsOnRequirement(clause, requirement); // After the subject, whose own failure is independent of the guess (SPEC 23.1.2).
+        }
 
         HirTables.WriteConstraint(clause, requirement);
         Complete(clause, BoundType.Boolean);
@@ -956,12 +967,26 @@ public sealed partial class Binding
         // Self clauses remain implementation obligations, never assumptions.
     }
 
+    // A clause with a guessed requirement fails resting on its syntax Error, as a recovery clause does, its subject and the requirement's
+    // operands checked on their own (DIAGNOSTICS.md §4.3): asked once the subject holds.
+    private bool RestsOnRequirement(IsKoto clause, BoundConstraint requirement)
+    {
+        if (!RequirementIsGuess(clause, requirement))
+        {
+            return false;
+        }
+
+        this.AddPrerequisite(clause, clause.Right);
+        this.Record(clause, BindingFailure.InvalidConstraint, []);
+        return true;
+    }
+
     // R7-C3 (F's C2 rulings 272-273; PLAN G2437 B7): each failed atom of a requirement's conjunction, the whole requirement included, keeps
     // the clause's bound subject, so each failed fact the environment holds of the clause (AddConjuncts) is a premise of that subject, which
     // every judgment of it consults (the rows, RowKinds). An atom under `not` or `or` is no fact of its own and stays as bound.
     private BoundConstraint WithSubject(BoundConstraint requirement, BoundType subject) => requirement switch
     {
-        { Kind: ConstraintKind.Error, Subject: null } => this.InternConstraint(new(ConstraintKind.Error, subject)),
+        { Kind: ConstraintKind.Error, Subject: null } => this.InternConstraint(new(ConstraintKind.Error, subject, left: requirement.Left)),
         { Kind: ConstraintKind.And, Left: { } left, Right: { } right } when this.WithSubject(left, subject) is var l && this.WithSubject(right, subject) is var r &&
             (!ReferenceEquals(l, left) || !ReferenceEquals(r, right)) => this.InternConstraint(new(ConstraintKind.And, left: l, right: r)),
         _ => requirement,
