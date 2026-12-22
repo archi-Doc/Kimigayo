@@ -83,6 +83,10 @@ public class ConformanceConditionTest
     private const string Zn = "contract Kk\n    associate X\nstruct Zn<T> {o}\n    Self is Kk\n    associate Kk.X is i32\n    public let u: Option<ref/T during o>\nstruct Zh<T>\n    Self is Kk\n    associate Kk.X is i32\n    public let u: Option<T>\n";
     private const string Zx = "(Zn<ref/i32 during a> during b).(Kk).X";
 
+    // A Type whose binding needs `T outlives static`, and a Type whose subject names that binding.
+    private const string Dd = "struct Dd<T>\n    Self is Hh\n    associate Hh.Ih is ref/T during static\n";
+    private const string Dl = "Zh<Dd<ref/i32 during a>.(Hh).Ih>.(Kk).X\n";
+
     // The shapes of ADefinitionChoosesThePathsOnceAndEachUseOwesItsChoice: an input of evidence with two paths in a function (Fw), a requirement
     // and its implementation (Kw, Mw), a method (Gw), a Closure (Cw) and a nested function (Nw), and a use's value (Wpq).
     private const string Ww = "w: Option<Bp<Op<Tw{t}>>>";
@@ -949,6 +953,24 @@ public class ConformanceConditionTest
         var source = $"{Zn}contract Pa\n    associate L\ncontract Ca: Pa\n    associate It\nstruct Sc {{a}}\n    Self is Ca\n    associate Pa.L is Option<(Sc during {at}).(Ca).It>\n    associate Ca.It is (Zn<ref/i32 during a> during static).(Kk).X\n" +
             "    public let x: Option<ref/i32 during a>\nfunc use<T>(t: ref/T) -> i32\n    T is Pa\n    return 0\nfunc u(h: ref/Sc) -> i32 => use(h)\n";
         OriginRelationDiagnosticTest.AssertRecords(at, source, records, null);
+    }
+
+    // SPEC 8.6.1 (`subject/b2/k/p/{rest,ord}-{ev,nm}-*`): what a projection's subject owes as formed is one, whichever path of the pass meets the first
+    // premise. Here `Hh`'s alone has one, and it is declared after the Type whose binding, or the child's that this one names, rests on it, or before.
+    [Theory]
+    [InlineData("the binding's own, last", "    associate Pa.L is " + Dl + "    associate Ca.It is i32\n", false)]
+    [InlineData("the binding's own, first", "    associate Pa.L is " + Dl + "    associate Ca.It is i32\n", true)]
+    [InlineData("a named binding's, last", "    associate Pa.L is Self.(Ca).It\n    associate Ca.It is " + Dl, false)]
+    [InlineData("a named binding's, first", "    associate Pa.L is Self.(Ca).It\n    associate Ca.It is " + Dl, true)]
+    public void AFormedSubjectOwesTheSameWhicheverPathMeetsAPremiseFirst(string form, string bindings, bool first)
+    {
+        foreach (var given in new[] { string.Empty, "    origin t.a outlives static\n" })
+        {
+            var type = $"struct Sc {{a}}\n    Self is Ca\n{bindings}    public let x: Option<ref/i32 during a>\n";
+            var source = $"{Zn}contract Hh\n    associate Ih\ncontract Pa\n    associate L\ncontract Ca: Pa\n    associate It\n{(first ? Dd + type : type + Dd)}" +
+                $"func use<T>(t: ref/T) -> i32\n    T is Pa\n    return 0\nfunc u(h: ref/Sc{{t}}) -> i32\n{given}    return use(h)\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, given.Length == 0 ? "UnprovenOriginRelation_Kd use(h)" : string.Empty, null);
+        }
     }
 
     // SPEC 8.6.1, 8.8.3: the verification of the ancestor's conformance assumes the same (`nx` returns its result at a, L is at b), nothing that only the
