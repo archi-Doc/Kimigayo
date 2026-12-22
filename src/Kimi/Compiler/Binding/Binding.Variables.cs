@@ -186,7 +186,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.formingBody = saved;
+            this.LeaveBody(saved);
         }
 
         // SPEC 15.4.4: the annotation's rows are formed at its declaration, over the Type it resolved, before it fixes its regions.
