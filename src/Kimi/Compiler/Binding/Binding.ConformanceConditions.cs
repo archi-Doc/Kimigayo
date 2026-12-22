@@ -310,11 +310,7 @@ public sealed partial class Binding
         {
             if (node is not null && HirTables.TypeOf(node) is { } type && FormationOwner(node) is (var owner, false) && this.DeclarationTypeRoot(node))
             {
-                this.AddEvidenceParts(null, owner, node, type);
-                if (this.OwedType(type, node) is var owed && !ReferenceEquals(owed, type))
-                {
-                    this.AddEvidenceParts(null, owner, node, owed); // As its rows: written and as stated (AddDeclaredTypeObligations).
-                }
+                this.AddEvidenceParts(null, owner, node, this.OwedType(type, node)); // Its projections are parts of their own (AddProjectionParts).
             }
         }
 
