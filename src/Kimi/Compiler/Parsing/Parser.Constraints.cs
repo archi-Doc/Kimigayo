@@ -119,7 +119,44 @@ public static partial class Parser
             reader.CodeContext.RecordRecovery(name, rejected);
         }
 
-        return FinishConstraint(ref reader, name, lastError, finishLine: false);
+        return RecoverUngroupedNegation(ref reader, FinishConstraint(ref reader, name, lastError, finishLine: false));
+    }
+
+    /// <summary>Judges the IsRequirement of a ConstraintClause or an associated Type's item (SPEC 8.2.2, F.6.2): <c>is not</c> takes one
+    /// requirement, so an <c>and</c> or <c>or</c> after it at its level leaves two groupings open, and the record offers both. The parts of a
+    /// ConditionalConformance have productions of their own (<see cref="ParseConformanceConditions"/>).</summary>
+    /// <param name="reader">The token reader after the Constraint.</param>
+    /// <param name="constraint">The Constraint, recorded as a recovery when its requirement is ungrouped.</param>
+    /// <returns><paramref name="constraint"/>.</returns>
+    internal static IsKoto RecoverUngroupedNegation(ref TokenReader reader, IsKoto constraint)
+    {
+        var requirement = constraint.Right;
+        var first = requirement;
+        while (first is BinaryKoto { Akind: KotoKind.And or KotoKind.Or } combination)
+        {
+            first = combination.Left;
+        }
+
+        if (first != requirement && first is UnaryKoto { Akind: KotoKind.Not } negation && reader.CodeContext.RecoveryCause(constraint) is null)
+        {
+            DiagnosticRepairFact[]? repairs = [.. Group(ref reader, requirement.Span, negation.Span), .. Group(ref reader, requirement.Span, SourceSpan.FromBounds(negation.Operand.Span.Start, requirement.Span.End))];
+            reader.CodeContext.RecordRecovery(constraint, reader.Unexpected(SyntaxForm.UngroupedNegation, requirement.Span, repairs));
+        }
+
+        return constraint;
+
+        // The candidate that writes one part of the requirement in parentheses.
+        static DiagnosticRepairFact[] Group(ref TokenReader reader, SourceSpan whole, SourceSpan part)
+        {
+            if (reader.CodeContext.SourceDocument is not { } document)
+            {
+                return [];
+            }
+
+            var text = document.SourceText;
+            var grouped = $"{text[whole.Start..part.Start]}({text[part.Start..part.End]}){text[part.End..whole.End]}";
+            return [new(RepairKind.ReplaceToken, [text[whole.Start..whole.End], grouped], [reader.Diagnostic.Edit(new(part.Start, 0), "(", document), reader.Diagnostic.Edit(new(part.End, 0), ")", document)], RepairConditionSet.None)];
+        }
     }
 
     /// <summary>Whether an associate item's head is F.6.2's <c>AssociatedTypeName := Name | ContractSelector "." Name</c>, with its Origin
@@ -187,7 +224,7 @@ public static partial class Parser
 
         var previousRequirement = reader.ConstraintRequirement;
         reader.ConstraintRequirement = true;
-        var condition = ParseCondition(ref reader);
+        var condition = ParseOr(ref reader);
         reader.ConstraintRequirement = previousRequirement;
         var constraint = new IsKoto(ref reader, SourceSpan.FromBounds(subject.Span.Start, Math.Max(isRange.End, condition.Span.End)), subject, condition);
         if (ReportedSince(ref reader, lastError, out var cause))
@@ -198,22 +235,12 @@ public static partial class Parser
 
         if (finishLine)
         {
+            RecoverUngroupedNegation(ref reader, constraint);
             reader.ExpectLineEnd();
             ParseCallableEffects(ref reader, constraint);
         }
 
         return constraint;
-
-        static Koto ParseCondition(ref TokenReader reader)
-        {
-            if (reader.CurrentTokenKind == TokenKind.Not)
-            {
-                var notToken = reader.Read();
-                return KotoHelper.NewUnaryKoto(ref reader, notToken, ParseOr(ref reader));
-            }
-
-            return ParseOr(ref reader);
-        }
 
         static Koto ParseOr(ref TokenReader reader)
         {
@@ -258,7 +285,7 @@ public static partial class Parser
                 var region = reader.EnterRegion();
                 var openRange = reader.CurrentTokenRange;
                 reader.Advance();
-                var operand = ParseCondition(ref reader);
+                var operand = ParseOr(ref reader);
                 reader.ExpectCloser(TokenKind.CloseParenthesis, out var closeRange);
                 reader.RestoreRegion(region);
                 return new ParenthesizedKoto(ref reader, SourceSpan.FromBounds(openRange.Start, Math.Max(operand.Span.End, closeRange.End)), operand);

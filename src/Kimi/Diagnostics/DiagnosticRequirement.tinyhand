@@ -170,6 +170,10 @@
     Description="a conformance condition's requirement joins its atoms with and; not and or are unavailable there"
     Phrase="conformance requirement"
 
+  + Name="Syntax.UngroupedNegation"
+    Description="is not takes one requirement; a combination after it is grouped"
+    Phrase="ungrouped 'and' or 'or' after 'is not'"
+
   + Name="Syntax.ExtensionDeclaration"
     Description="no extension declaration is written"
     Phrase="extension declaration"

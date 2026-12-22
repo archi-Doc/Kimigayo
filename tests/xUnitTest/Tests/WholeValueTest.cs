@@ -161,7 +161,7 @@ public class WholeValueTest
     [InlineData("Sealed", false)] // SPEC 8.7.2: Sealed is not object-formation evidence.
     [InlineData("ObjectPayload", false)] // SPEC 13.5.5: the projection still needs Sealed.
     [InlineData("Sealed or ObjectPayload", false)]
-    [InlineData("not Sealed and ObjectPayload", false)]
+    [InlineData("not (Sealed and ObjectPayload)", false)]
     public void ProjectionUsesDeclaredProofRules(string constraint, bool expected)
     {
         var c = CompilationTestHelper.Parse($"func f<T>(x: objref/T) -> ref/T during x\n    T is {constraint}\n    return x@follow@ref");

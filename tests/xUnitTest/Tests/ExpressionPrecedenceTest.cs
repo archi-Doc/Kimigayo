@@ -156,18 +156,55 @@ public class ExpressionPrecedenceTest
     [Fact]
     public void RequirementOperatorsSpanTheirOperands()
     {
-        const string source = "func f<T>(x: T)\n    T is not Copy and Owned or Copy\n    ()";
-        var compilation = Compilation.CreateForTest();
-        compilation.Kotonoha.CreateCodeContext().Parse(compilation.Kotonoha.RootKoto, source);
-        Assert.Empty(TestDiagnostics.Of(compilation));
-        var function = compilation.Kotonoha.GeneratedFunction!.Body!.Items.OfType<FunctionKoto>().Single();
-        var requirement = ParseTestHelper.Unary(KotoKind.Not, Assert.IsType<IsKoto>(Assert.Single(function.TypeConstraints)).Right);
-        var disjunction = ParseTestHelper.Binary(KotoKind.Or, requirement.Operand);
+        const string source = "func f<T>(x: T)\n    T is not (Copy and Owned or Copy)\n    ()";
+        var requirement = ParseTestHelper.Unary(KotoKind.Not, Requirement(source));
+        var disjunction = ParseTestHelper.Binary(KotoKind.Or, Assert.IsType<ParenthesizedKoto>(requirement.Operand).Operand);
         var conjunction = ParseTestHelper.Binary(KotoKind.And, disjunction.Left);
-        Assert.Equal("not Copy and Owned or Copy", source.Substring(requirement.Span.Start, requirement.Span.Length));
+        Assert.Equal("not (Copy and Owned or Copy)", source.Substring(requirement.Span.Start, requirement.Span.Length));
         Assert.Equal("Copy and Owned or Copy", source.Substring(disjunction.Span.Start, disjunction.Span.Length));
         Assert.Equal("Copy and Owned", source.Substring(conjunction.Span.Start, conjunction.Span.Length));
     }
+
+    // SPEC 8.2.2, F.6.2 (IsRequirement := "not" RequirementUnary | PositiveRequirement): an `and` or `or` after `is not` at its level is one
+    // record at the requirement that offers both groupings, wherever a Constraint is written, and Binding judges no part of it.
+    [Theory]
+    [InlineData("func f<T>(x: T)\n    T is {0}\n    ()", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
+    [InlineData("func f<T>(x: T)\n    T is {0}\n    ()", "not Copy and Owned or Copy", "(not Copy) and Owned or Copy", "not (Copy and Owned or Copy)")]
+    [InlineData("func f<T>(x: T)\n    T is {0}\n    ()", "not not Copy and (Owned or Copy)", "(not not Copy) and (Owned or Copy)", "not (not Copy and (Owned or Copy))")]
+    [InlineData("func f<T>(x: T)\n    T is {0}\n    ()", "not (Copy) and Owned", "(not (Copy)) and Owned", "not ((Copy) and Owned)")]
+    [InlineData("func f<s/T>(x: s/T)\n    s is {0}\n    ()", "not obj or rc", "(not obj) or rc", "not (obj or rc)")]
+    [InlineData("struct S<T>\n    T is {0}\n    var x: T", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
+    [InlineData("enum E<T>\n    T is {0}\n    A(T)", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
+    [InlineData("contract C\n    associate Item is {0}", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
+    [InlineData("contract C\n    func f<T>(self: ref/Self, x: T) -> i32\n        T is {0}", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
+    [InlineData("#if false\n    struct S<T>\n        T is {0}\n        var x: T", "not Copy or Owned", "(not Copy) or Owned", "not (Copy or Owned)")]
+    public void ANegatedRequirementTakesNoUngroupedCombination(string declaration, string requirement, string first, string whole)
+    {
+        var source = declaration.Replace("{0}", requirement, StringComparison.Ordinal) + "\n";
+        var compilation = CompilationTestHelper.Parse(source);
+        compilation.Bind();
+        var diagnostic = Assert.Single(CompilationTestHelper.BindingErrors(compilation));
+        Assert.Equal(nameof(DiagnosticCode.MisplacedSyntax_Kd), diagnostic.Code);
+        Assert.Equal(requirement, diagnostic.Text);
+        Assert.Equal([$"Replace '{requirement}' with '{first}'", $"Replace '{requirement}' with '{whole}'"], diagnostic.Repairs!.Select(static x => x.Title));
+        foreach (var (repair, grouped) in diagnostic.Repairs!.Zip([first, whole]))
+        {
+            var repaired = repair.Edits.Reverse().Aggregate(source, static (text, x) => text.Insert(x.Span.Start, x.Text));
+            Assert.Equal(declaration.Replace("{0}", grouped, StringComparison.Ordinal) + "\n", repaired);
+            Assert.Empty(TestDiagnostics.Of(CompilationTestHelper.Parse(repaired)));
+        }
+    }
+
+    // One requirement after `is not`, a grouped combination, a `not` later in a combination, and F.6.2's precedence inside parentheses.
+    [Theory]
+    [InlineData("not Copy", "not Copy")]
+    [InlineData("not not Copy", "not (not Copy)")]
+    [InlineData("not (Copy or Owned)", "not ((Copy) or (Owned))")]
+    [InlineData("(not Copy) or Owned", "((not Copy) or Owned)")]
+    [InlineData("Owned and not Copy or Owned", "(Owned and (not Copy)) or Owned")]
+    [InlineData("(not Copy or Owned)", "((not Copy) or Owned)")]
+    public void GroupsRequirementsLikeExplicitParentheses(string requirement, string grouped)
+        => Assert.Equal(Describe(Requirement($"func f<T>(x: T)\n    T is {grouped}\n    ()")), Describe(Requirement($"func f<T>(x: T)\n    T is {requirement}\n    ()")));
 
     [Fact]
     public void RuntimeIsTestKeepsAdjacentTypeArguments()
@@ -363,6 +400,14 @@ public class ExpressionPrecedenceTest
     {
         Assert.Empty(Parse("let result = " + expression + "\nlet next = 42").Diagnostics);
         Assert.Empty(Parse("#if false\n    let result = " + expression + "\nlet next = 42").Diagnostics);
+    }
+
+    // The requirement of the one Constraint of a function's source.
+    private static Koto Requirement(string source)
+    {
+        var (body, diagnostics) = Parse(source);
+        Assert.Empty(diagnostics);
+        return Assert.IsType<IsKoto>(Assert.Single(body.Items.OfType<FunctionKoto>().Single().TypeConstraints)).Right;
     }
 
     private static Koto ParseExpression(string expression)
