@@ -23,11 +23,11 @@
 // The solve runs in rounds (PLAN G951): Compose is the one read of a body's nodes, and a read of a body A2 does not hold (one built since the
 // driver's last step, with no local facts) misses; the round goes on to its end, so it demands every body it reads, and commits nothing,
 // and the driver steps and runs the next round until one is clean.
-// Atoms compose through each call's substitution into the caller (an atom concrete there is resolved there, one on a projection with a
-// recursive base where it arises, SPEC 15.6.4: the fixed point is finite where the view finds the base, and a base G170 hides still ends at
-// G128's bound), a call atom's signature with its Type; a call through an abstract input takes the bounds of the caller's premises with
-// that signature (TyCtxt.CallableBounds), requirement calls on an abstract Self and virtual calls the bounds of the caller's own premises, a requirement on
-// another Self what its witnesses run; one worklist with recorded dependencies solves
+// Atoms compose through each call's substitution into the caller (an atom concrete there is resolved there; the fixed point is finite but
+// for a family of growing instances, which ends at G128's bound), a call atom's signature with its Type; a call through an abstract input
+// takes the bounds of the caller's premises with that signature (TyCtxt.CallableBounds), requirement calls on an abstract Self and virtual
+// calls the bounds of the caller's own premises, a requirement on another Self what its witnesses run; one worklist with recorded
+// dependencies solves
 // the least fixed point; storage is pooled and reset by counts. The local facts are recorded per
 // segment (PLAN G950): the library segment's nodes first, into a store of their own (Locals) kept while its library segment holds
 // (BeginLibrary; ContinueLibrary appends a kept segment's newly listed bodies, PLAN G951 U2-K), then the program's, into a store cleared

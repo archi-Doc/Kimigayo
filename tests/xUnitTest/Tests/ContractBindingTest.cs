@@ -47,12 +47,12 @@ public class ContractBindingTest
     private const string ViewIsL = "struct View {source}\n    Self is L\n    let data: ref/i32 during source\n";
 
     // C2's clause supplies C2, which refines Named, two Tree steps down: at heights 2 and 4 from a `T is C2`, never at 3.
-    private const string TreeC2 = "contract Tree\n    associate Child is Tree\ncontract Named\n    func name(self: ref/Self) -> i32\n";
-    private const string C2 = "contract C2: Tree, Named\n    Self.(Tree).Child.(Tree).Child is C2\n";
+    private const string TreeC2 = "contract Tree[9]\n    associate Child is Tree\ncontract Named\n    func name(self: ref/Self) -> i32\n";
+    private const string C2 = "contract C2[9]: Tree, Named\n    Self.(Tree).Child.(Tree).Child is C2\n";
     private const string Height4 = "T.(Tree).Child.(Tree).Child.(Tree).Child.(Tree).Child";
 
     // PeekTree's clause proves PeekTree one Tree step down from each row, so at height 2 from a `T is PeekTree` (the Middle's twins).
-    private const string PeekTree = "contract Tree\n    associate Child is Tree\ncontract PeekTree: Tree, Copy\n    Self.(Tree).Child is PeekTree\n" +
+    private const string PeekTree = "contract Tree[9]\n    associate Child is Tree\ncontract PeekTree[9]: Tree, Copy\n    Self.(Tree).Child is PeekTree\n" +
         "    func peek(self: ref/Self) -> ref/i32 during self\n";
 
     private const string PeekProbe = "func probe<T>(a: T.(Tree).Child.(Tree).Child, b: T.(Tree).Child.(Tree).Child) -> i32\n    T is PeekTree\n    var v = a\n";
@@ -1060,7 +1060,7 @@ public class ContractBindingTest
     [InlineData(TreeC2 + "contract Other\n    func name(self: ref/Self) -> i32\n" + C2 + "func f<T>(v: ref/" + Height4 + ") -> i32\n    T is C2\n    " + Height4 + " is Other\n    return v.name()", "AmbiguousBinding_Kd")]
     [InlineData(TreeC2 + C2 + "func f<T>(v: ref/" + Height4 + ") -> i32\n    T is C2\n    " + Height4 + " is Named\n    return v.name()", "")]
     [InlineData(TreeC2 + C2 + "func f<T>(v: ref/T.(Tree).Child.(Tree).Child.(Tree).Child) -> i32\n    T is C2\n    return v.name()", "UnresolvedBinding_Kd")]
-    public void AMemberCallGathersTheRequirementsOfEveryRowAtDepth(string source, string codes) => AssertBindingCodes(source, codes);
+    public void AMemberCallGathersTheRequirementsOfEveryRowAtDepth(string source, string codes) => AssertBindingCodes(ContractChain.Expand(source), codes);
 
     // SPEC 8.3.2, 8.6.4, 15.6: a Contract a clause row proves at depth gives its members (the Middle's R7-C2a a1 consent, R1; an
     // UnresolvedBinding_Kd before R7-C2c2 c2-3a read Enumerate's rows): a member call (f-member-v), one through a stored reference
@@ -1076,7 +1076,7 @@ public class ContractBindingTest
     [InlineData(DepthThreeChain + DepthThreeCap, "UnprovenConstraint_Kd")]
     public void AConformanceProvenAtDepthGivesItsMembers(string source, string codes)
     {
-        var c = MinimalEmissionTest.Check(source);
+        var c = MinimalEmissionTest.Check(ContractChain.Expand(source));
         Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)));
     }
 

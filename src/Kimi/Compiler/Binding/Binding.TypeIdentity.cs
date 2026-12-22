@@ -901,16 +901,16 @@ public sealed partial class Binding
     // shape: a reading cut at it costs no more than about one read whole below it (TypeDagScalingTest.ASupplyPastTheBudgetIsReadToItOnce).
     // Sized so a finite supply that fans out is read whole to eight levels, 2^8 premises from eight Contracts (fan6-v and fan7-v with a
     // level to spare; nine levels are past it: artifacts/units/g1985/c10/fan<d>), the review's chains and wide supplies far below it; a
-    // clause refused at its Contract's declaration (an expanding supply) is not read.
+    // recursive Contract (SPEC 8.3.3) supplies nothing.
     internal const int OriginsAsideBudget = 1 << 12;
 
     // SPEC 8.3.2: each identity that a Contract premise of the view's chain supplies, directly or through the Contract premises so
     // supplied, as a premise of `into`: a worklist over ContractSupply, each Contract premise once. A supplied holder whose associate
     // already stands on its own chain (a recursive supply: `T.(C).Next.(C).Next`) is joined with that earlier projection and read as it:
     // what the Contract supplies at one it supplies at the other, so the worklist ends and the classes hold every deeper identity (and
-    // join the levels past the first, the price). A clause its Contract's declaration refuses (an expanding supply, SPEC 8.3.3: the
-    // premise forming the growing set, FailPremise) supplies nothing, a dependent failure whose record is the Contract's. False past
-    // OriginsAsideBudget. Each supply's Completion is the table's.
+    // join the levels past the first, the price). A clause its Contract's declaration refuses supplies nothing, a dependent
+    // failure whose record is the Contract's, and so does a refused Contract (a recursive one, SPEC 8.3.3). False past OriginsAsideBudget.
+    // Each supply's Completion is the table's.
     private bool AddSuppliedPremises(BindingScope scope, IdentityClasses into)
     {
         for (var current = scope; current is not null; current = current.Parent)

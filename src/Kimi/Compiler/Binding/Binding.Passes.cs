@@ -63,7 +63,6 @@ public sealed partial class Binding
     private readonly LayerList<LibraryImport> libraryImportsView;
     private readonly LayerList<FunctionKoto> virtualDeclarationsView;
     private readonly LayerList<CallableEffectUse> callableEffectUsesView;
-    private readonly LayerList<BoundContract> contractShapesView;
     private readonly LayerList<BoundEffectBound> boundedRequirementsView;
     private readonly LayerList<BindingSymbol> importDeclarationsView;
 

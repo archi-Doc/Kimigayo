@@ -2,6 +2,7 @@
 
 using System.Reflection;
 using System.Text;
+using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
@@ -142,18 +143,10 @@ public partial class KimiLibraryShapeTest
             c.Types.Imports.Where(x => ReferenceEquals(x.Declaration.Kotonoha, c.Library.Kotonoha)).Select(static x => x.Name));
     }
 
-    // PLAN G949 S1-r1b (s1r1-design 8.2, v10): the Contract shapes are a part of each pass, and RecursiveContracts reads every pass's
-    // shapes after a Bind. No library Contract is recursive today (SPEC 8.3.3: none of the library's 24 Contracts constrains an
-    // associated Type of its own to itself), so no program can show a lost library shape: on the trial split without the part, 54
-    // walks after the Bind saw no library shape and no answer moved. The unit that declares the first recursive library Contract
-    // removes this Fact and adds the RecursiveBase row over it (RecursiveContractTest.AProjectionHasARecursiveBase).
+    // SPEC 8.3.3, Recursive Contracts (PLAN G2978): the library's own pass asks the check over the library's Contract shapes, and none is recursive.
     [Fact]
     public void TheLibraryDeclaresNoRecursiveContract()
-    {
-        var c = Bound(string.Empty);
-        var recursive = (List<BindingSymbol>)typeof(Binding).GetMethod("RecursiveContracts", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, null)!;
-        Assert.Empty(recursive.Select(static x => x.Name));
-    }
+        => Assert.DoesNotContain(Bound(string.Empty).Binding.Issues, static x => x.Code == DiagnosticCode.CyclicBinding_Kd);
 
     // PLAN G949 S1-r1b (review-s1r1b Part 2, C1; F's ruling 176): rule (a)'s premise (ImplTable). The base keeps one earlier snapshot per
     // identity and per Type list, exact while every base row registers at point 1 (the Self-clause registrar) or 2 (the conditional

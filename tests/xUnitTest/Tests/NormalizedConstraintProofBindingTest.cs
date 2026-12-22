@@ -12,7 +12,7 @@ public class NormalizedConstraintProofBindingTest
 
     private const string Takes = "group G\n    func take<T>()\n        T is Copy\n        ()\n";
 
-    private const string Trees = "contract Tree\n    associate Child is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\n" +
+    private const string Trees = "contract Tree[9]\n    associate Child is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\n" +
         "contract K\n    associate X\n    Self.(K).X is i32\n";
 
     // R7-C2e2-1's valid twins: `Moved`, a projection's body use, whose fill writes its scope's premises between requests (the view's
@@ -47,7 +47,7 @@ public class NormalizedConstraintProofBindingTest
             var results = string.Join(", ", range.Select(static i => $"T{i}, T{i}"));
             var premises = string.Concat(range.Select(static i => $"    T{i} is CopyTree\n"));
             var copies = string.Join(", ", range.Select(static i => $"v{i}, v{i}"));
-            var c = MinimalEmissionTest.Analyze(Trees + $"func f<{parameters}>({values}) -> ({results})\n{premises}    return ({copies})\n" +
+            var c = MinimalEmissionTest.Analyze(ContractChain.Expand(Trees) + $"func f<{parameters}>({values}) -> ({results})\n{premises}    return ({copies})\n" +
                 "public func main() -> ()\n    return\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.ClosureIndexWork;
@@ -65,7 +65,7 @@ public class NormalizedConstraintProofBindingTest
     public void AViewsIndexIsTheViewsAtItsSerialAndCompletion(string function, string records)
     {
         var twin = records == "clean" ? function : function.Replace("T is CopyTree", "T is Tree", StringComparison.Ordinal);
-        Assert.Equal(records, DiagnosticCorpus.RecordProfile(Trees + twin + "public func main() => ()\n") == "clean" ? "clean" : "invalid");
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(ContractChain.Expand(Trees + twin + "public func main() => ()\n")) == "clean" ? "clean" : "invalid");
     }
 
     // DECISIONS R7-C2e2-1: the pairs the entries index for Moved (the fill moves its view: the entry is formed again at the new serial)
@@ -96,7 +96,7 @@ public class NormalizedConstraintProofBindingTest
     // closure the final publication forgets (after it: 33 without the cut, 19 with it; artifacts/units/g2588/land/phases-*.txt).
     [Fact]
     public void AViewsIndexIsFormedAtEachSerialUntilComplete()
-        => Assert.Equal(95, ClosureWork(Trees + Moved + Derived) - ClosureWork(Trees));
+        => Assert.Equal(95, ClosureWork(ContractChain.Expand(Trees + Moved + Derived)) - ClosureWork(ContractChain.Expand(Trees)));
 
     // R7-C2e2 e2-3a's coverage rows (`coverage-e23.md`): a published read's Completion (W8), W6 the meet of every source read, the
     // walk's Completion admitting its rows, every kept table for one publication. Each program's records, exact (equal under dev's
@@ -250,7 +250,7 @@ public class NormalizedConstraintProofBindingTest
     [Fact]
     public void AWarmRebindThatRebuildsAViewsIndexAllocatesNothing()
     {
-        var c = MinimalEmissionTest.Analyze(Trees + Moved + Derived + "public func main() => ()\n");
+        var c = MinimalEmissionTest.Analyze(ContractChain.Expand(Trees + Moved + Derived + "public func main() => ()\n"));
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
@@ -401,10 +401,10 @@ public class NormalizedConstraintProofBindingTest
     }
 
     private static string Boxed(string premise)
-        => "contract Tree\n    associate Child is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\ncontract C\n" +
+        => ContractChain.Expand("contract Tree[9]\n    associate Child is Tree\ncontract CopyTree[9]: Tree, Copy\n    Self.(Tree).Child is CopyTree\ncontract C\n" +
             "contract K\n    associate X\nstruct Box<T>\n    public let v: i32\n    Self is K when T is C\n        associate K.X is i32\n" +
             "func f<T, U>(a: U.(Tree).Child, b: i32) -> (U.(Tree).Child, U.(Tree).Child)\n    T is U\n    T is CopyTree\n" + premise +
-            "    let p = (a, a)\n    let y: Box<U>.(K).X = b\n    return p\n";
+            "    let p = (a, a)\n    let y: Box<U>.(K).X = b\n    return p\n");
 
     // Closure(view)'s pairs indexed by a compilation of `source` (the class's scaling measure).
     private static int ClosureWork(string source)

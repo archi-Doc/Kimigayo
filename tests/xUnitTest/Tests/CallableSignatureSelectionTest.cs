@@ -16,7 +16,7 @@ public class CallableSignatureSelectionTest
     private const string Main = "public func main() -> ()\n    Console.writeLine(\"done\")\n";
 
     // A Contract whose clause makes `Self.(Holder).F` callable, with requirements whose results are that Type at depth 1, 2 and 3.
-    private const string HolderHead = "contract Holder\n    associate Next is Holder\n    associate F\n";
+    private const string HolderHead = "contract Holder[9]\n    associate Next is Holder\n    associate F\n";
 
     private const string HolderResults = "    func near(self: ref/Self) -> ref/Self.(Holder).F\n    func deep(self: ref/Self) -> ref/Self.(Holder).Next.(Holder).F\n" +
         "    func deep3(self: ref/Self) -> ref/Self.(Holder).Next.(Holder).Next.(Holder).F\n";
@@ -362,7 +362,7 @@ public class CallableSignatureSelectionTest
     [InlineData("na0rn", PickRef + "func probe<G>(g: ref/G) -> i32\n    return pickr(g)\n", "UnprovenConstraint_Kd: return pickr(g)")]
     [InlineData("nw2i", HolderWithoutClause + NoCall + "func probe<T, U>(t: ref/T) -> i32\n    T is Holder\n    U is T\n    U.(Holder).Next.(Holder).F is not Callable<(i32) -> i32>\n    let g = t.deep()\n    return noCall(g)\n", "")]
     public void AContractsCallableClauseIsSuppliedAtEveryDepth(string form, string program, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
+        => CompilationTestHelper.AssertRecordsAtLines(form, ContractChain.Expand(program + "public func main() => ()\n"), records);
 
     // SPEC 10.8 call-signature matching, 10.1 (PLAN G2824): only the parts of S holding an unbound slot are matched; a part with none is
     // no evidence and fits by 10.7, the Callable Constraint at F proven at step 5. A candidate whose clause is Unknown there (T against B:

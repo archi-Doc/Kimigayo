@@ -478,7 +478,6 @@ internal enum AnalysisBound : byte
 {
     PremiseClosure,
     InferenceStates,
-    PassPairs,
 }
 
 /// <summary>A stable in-memory declaration identity, shared by all resolved references.</summary>

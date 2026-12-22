@@ -414,9 +414,9 @@ public sealed partial class MirBuildTest
     [InlineData("takep(p, count(Option<T.(Pq).Up>.None))")]
     public void ACopyOverAnUnnormalizedAssociatedTypeIsAccepted(string call)
     {
-        var source = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
+        var source = ContractChain.Expand("contract Pq[80]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
             "func count<X>(x: X) -> i32 => 0\nfunc takep<T>(p: raw/T, k: i32 = count(Option<T.(Pq).Up>.None))\n    T is Pq\n    return\n" +
-            $"func f<T>(p: raw/T)\n    T is Pq\n    {call}\npublic func main() => ()\n";
+            $"func f<T>(p: raw/T)\n    T is Pq\n    {call}\npublic func main() => ()\n");
         Assert.DoesNotContain(TestDiagnostics.Of(MinimalEmissionTest.Check(source)), static x => x.Severity == DiagnosticSeverity.Error);
     }
 

@@ -215,8 +215,8 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void AStatedTypeOverALimitedIdentityReadingNamesNoPosition()
     {
-        var c = MirBuildTest.Compile("contract Mk\n    associate Next is Mk\n    associate Up\n    Self.(Mk).Next.(Mk).Up is Self\n" +
-            "func f<T>(t: ref/T, u: ref/i32)\n    T is Mk\n    T.(Mk).Up is T\n    return\npublic func main() => ()\n");
+        var c = MirBuildTest.Compile(ContractChain.Expand("contract Mk[9]\n    associate Next is Mk\n    associate Up\n    Self.(Mk).Next.(Mk).Up is Self\n" +
+            "func f<T>(t: ref/T, u: ref/i32)\n    T is Mk\n    T.(Mk).Up is T\n    return\npublic func main() => ()\n"));
         var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").SymbolOf()!;
         Assert.Equal((true, false), (c.Types.StatedSignature(f, 0) is null, c.Types.StatedSignature(f, 1) is null));
     }

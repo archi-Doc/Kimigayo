@@ -889,9 +889,9 @@ public class ConditionalConformanceBindingTest
     [InlineData(true)]
     public void CircularDeclarationsCannotVerifyOneAnother(bool reverse)
     {
-        var a = "struct A<T>\n    Self is C when T is Copy\n    associate C.E is B<T>\n";
-        var b = "struct B<T>\n    Self is C when T is Copy\n    associate C.E is A<T>\n";
-        var c = CompilationTestHelper.ParseSuccess("contract C\n    associate E is C\n" + (reverse ? b + a : a + b));
+        var a = "struct A<T>\n    Self is C when B<T> is D\n";
+        var b = "struct B<T>\n    Self is D when A<T> is C\n";
+        var c = CompilationTestHelper.ParseSuccess("contract C\ncontract D\nfunc needs<V>(v: ref/V)\n    V is C\n    ()\n" + (reverse ? b + a : a + b) + "func use(x: ref/A<i32>) => needs(x)");
         Assert.False(c.Bind().IsComplete);
     }
 

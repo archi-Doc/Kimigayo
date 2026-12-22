@@ -26,7 +26,7 @@ public sealed partial class HirFormsTest
     // PLAN G1895's functions (SPEC 8.3.3, 23.1.1): Pq's path equation makes the class of `T.(Pq).Up` infinite under `T is Pq`, so f's bounded
     // premise closure reaches its limit at its first judgment of that Type against `u8`, `let z: u8 = y@move` (AnalysisLimit_Kd), and each
     // later judgment rests on that one refusal (ReadIdentityLimit).
-    internal const string Pq = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
+    internal const string Pq = "contract Pq[80]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
         "func f<T>(x: T.(Pq).Up, y: T.(Pq).Up, c: bool) -> ";
 
     // The callees of the Keeps rows (ARejectedNodeKeepsWhatItsFormEvaluatesOnEveryPath).
@@ -161,6 +161,7 @@ public sealed partial class HirFormsTest
         "s@move missing")]
     public void ANodeBindingRejectedByRuleWIsAnError(string source, string text, string row, string kept)
     {
+        source = ContractChain.Expand(source);
         var c = MinimalEmissionTest.Analyze(source, output: OutputKind.Library);
         HirTables.Publish(c);
         var node = Reachable(c.Kotonoha).Last(x => source.Substring(x.Span.Start, x.Span.Length) == text);

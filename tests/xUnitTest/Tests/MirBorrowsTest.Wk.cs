@@ -375,12 +375,12 @@ public sealed partial class MirBorrowsTest
             WkForm("makeRawOk", "<T>() -> ()\n    T is MakeW\n", WkRawMake + "consume(t@move)\ny = 5") +
             WkForm("fillRawBad", "<T>(x: T) -> ()\n    T is MakeW\n", WkRawFill("fillRaw") + "y = 5\nconsume(t@move)") +
             WkForm("fillBareLate", "<T>(x: T) -> ()\n", WkRawFill("fillBare") + "y = 5\nconsume(t@move)"),
-        ["rawDepth"] = "contract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\n" +
+        ["rawDepth"] = ContractChain.Expand("contract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\n" +
             "contract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\n" +
             "contract Outer\n    associate Next is Inner\n    func deep(self: ref/Self) -> ref/Self.(Outer).Next.(Inner).F\n" +
             "contract Outer0\n    associate Next is Inner0\ncontract Mid\n    associate Next is Inner\ncontract Outer3\n    associate Next is Mid\n" +
-            "contract Mk\n    associate Next is Mk\n    associate F\n    Self.(Mk).F is Callable<(raw/u8) -> Self>\n    func next(self: ref/Self) -> ref/Self.(Mk).Next\n" +
-            "contract Mk0\n    associate Next is Mk0\n    func next(self: ref/Self) -> ref/Self.(Mk0).Next\n" +
+            "contract Mk[9]\n    associate Next is Mk\n    associate F\n    Self.(Mk).F is Callable<(raw/u8) -> Self>\n    func next(self: ref/Self) -> ref/Self.(Mk).Next\n" +
+            "contract Mk0[9]\n    associate Next is Mk0\n    func next(self: ref/Self) -> ref/Self.(Mk0).Next\n" +
             WkDepth("r", "<T>", "T.(Mk).Next.(Mk).Next", "T is Mk") + WkDepth("rBare", "<T>", "T.(Mk0).Next.(Mk0).Next", "T is Mk0") +
             WkDepth("d1", "<T>", "T", "T is Inner") + WkDepth("h3", "<T>", "T.(Outer).Next", "T is Outer") +
             WkDepth("h3s", "<T>", "T.(Outer).Next", "T is Outer", ", z: ref/T.(Outer).Next.(Inner).F", ", z") +
@@ -392,7 +392,7 @@ public sealed partial class MirBorrowsTest
             WkForm("i3Bad", "<T>(x: T.(Outer).Next) -> ()\n    T is Outer\n", WkRawFill("filli3<T, T.(Outer).Next>") + "y = 5\nconsume(t@move)") +
             WkForm("i3oBad", "<T>(x: T.(Outer).Next) -> ()\n    T is Outer\n", WkRawFill("filli3o<T, T.(Outer).Next>") + "y = 5\nconsume(t@move)") +
             WkForm("i4Bad", "<T>(x: T.(Outer).Next, src: ref/T) -> ()\n    T is Outer\n", WkRawFill("filli4<T, T.(Outer).Next>", "u8", ", src") + "y = 5\nconsume(t@move)") +
-            WkDepth("h3Bare", "<T>", "T.(Outer0).Next", "T is Outer0"),
+            WkDepth("h3Bare", "<T>", "T.(Outer0).Next", "T is Outer0")),
         ["rawIdentity"] = "contract Inner\n    associate F\n    Self.(Inner).F is Callable<(raw/u8) -> Self>\n    func get(self: ref/Self) -> ref/Self.(Inner).F\n" +
             "contract Inner0\n    associate F\n    func get(self: ref/Self) -> ref/Self.(Inner0).F\n" +
             "contract Mid\n    associate Next is Inner\ncontract Outer3\n    associate Next is Mid\ncontract Top\n    associate Next is Outer3\n" +
