@@ -221,4 +221,21 @@ public partial class CallOriginRelationTest
     [InlineData("g2369-srsr-pk", "        let s = if c => D.init(.Some(sv), .Some((*p)@ref)) else => D.init(.Some(sv), pk(.Some((*p)@ref)))\n")]
     public void ARawBorrowThatTakesPartKeepsTheJoinFromStatic(string form, string body)
         => CompilationTestHelper.AssertRecordsAtLines(form, RawJoin + body + "        need(s)\n" + Main, "UnprovenConstraint_Kd: need(s)");
+
+    // SPEC 15.2.3 (a local region is read as its candidate), 15.3.6 (PLAN G2331; the owner's O-984 (A)): h's inner region has an own relation alone,
+    // which gives no candidate, so no Type that reads it is Owned: bare, through a call's region and as both of a call's bounds. Each is valid where
+    // h's declaration gives that region a bound at `static`.
+    [Theory]
+    [InlineData("bare", "need(h)")]
+    [InlineData("call", "need(id(h))")]
+    [InlineData("both", "need(two(h, h))")]
+    public void ARegionWithAnOwnRelationAloneIsNotStatic(string form, string use)
+    {
+        const string Head = "func need<T>(t: T) -> i32\n    T is Owned\n    return 1\nfunc id<T>(x: T) -> T => x@move\nfunc two<T>(a: T, b: T) -> T => a@move\n" +
+            "func sel<T>(t: T) -> i32\n    T is not Owned\n    return 1\nfunc sel<T>(t: T, d: i32 = 0) -> i32 => 2\nfunc use(s: ref/(ref/i32 during static) during static)\n";
+        const string Slot = "    var h: Option<ref/(ref/i32 during static)> = ";
+        var asked = "\n    let z = " + use + "\n" + Main;
+        CompilationTestHelper.AssertRecordsAtLines(form, Head + Slot + ".None" + asked, "UnprovenConstraint_Kd: let z = " + use);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", Head + Slot + ".Some(s)" + asked, string.Empty);
+    }
 }

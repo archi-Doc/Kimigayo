@@ -169,18 +169,18 @@ public sealed partial class Binding
         return ConstraintProof.Unknown;
     }
 
-    // SPEC 15.2.3, 15.3.6, 8.3.3 (DECISIONS: G572 U2a, R7-O2 A1+A2): whether a call's open region of the judgment's body (a region with no
-    // slot value: J2's waited regions, BU-136's), in `origin` or a meet's operand, is `static`, the oracle's reading of it through its sources
-    // (UniversalRelations.Outlives, SourcesOutlive), once its bounds are complete (RegionBounded: its body is bound, or its call completed
-    // it, R1-a), and no own raw anchor is a source of any (OpensOnOwnAnchor: such a region has no candidate, NeverStatic's rule; PLAN
-    // G2274), under the judgment's condition (each source under it with its own Condition, the entry rule). A `var` region of that body
-    // whose bounds are not complete is read so too, by those recorded so far (none: no answer), as a call's region over it is (one Type,
-    // one answer; PLAN G2331). While that body is being bound a later line may take either answer away, so ValueIn's read of it leaves
-    // the deferral fact beside it (StaticOrigin). A region slot or a local input (PLAN G1756) is read through ValueIn alone (its candidate in a body that
-    // reads it so; a region a body only names stays the region, e-ownf). Removed with PLAN G936's late solve.
+    // SPEC 15.2.3, 15.3.6, 8.3.3 (DECISIONS: G572 U2a, R7-O2 A1+A2): whether a call's open region of the judgment's body (a region with no slot
+    // value: J2's waited regions, BU-136's), in `origin` or a meet's operand, is `static`, the oracle's reading of it through its sources
+    // (UniversalRelations.Outlives, SourcesOutlive), once its bounds are complete (RegionBounded: its body is bound, or its call completed it,
+    // R1-a), where each such region has a candidate (OpensWithoutCandidate; PLAN G2274, G2331), under the judgment's condition (each source
+    // under it with its own Condition, the entry rule). A `var` region of that body whose bounds are not complete is read so too, by those
+    // recorded so far (none: no answer), as a call's region over it is (one Type, one answer; PLAN G2331). While that body is being bound a
+    // later line may take either answer away, so ValueIn's read of it leaves the deferral fact beside it (StaticOrigin). A region slot or a
+    // local input (PLAN G1756) is read through ValueIn alone (its candidate in a body that reads it so; a region a body only names stays the
+    // region, e-ownf). Removed with PLAN G936's late solve.
     private bool SolvedStatic(BoundOrigin origin, Koto? function, BorrowPattern condition)
     {
-        if (RegionOperand(origin) is not { Binder: { } binder } region || this.OpensOnOwnAnchor(origin) ||
+        if (RegionOperand(origin) is not { Binder: { } binder } region || this.OpensWithoutCandidate(origin, function, condition) ||
             !(region.IsOpenStandIn ? ReferenceEquals(BodyOwner(binder), function) && this.RegionBounded(region) : this.OwnVarRegion(region, function)))
         {
             return false;
@@ -342,29 +342,21 @@ public sealed partial class Binding
         return FixedByResult(origin) || (origin.Kind == OriginKind.Anchor && FormedIn(origin, body));
     }
 
-    // Whether an open region (SolvedStatic's) that `origin` is or meets has an own raw anchor among the sources that take part in its value
-    // (ValueSources, in whatever case: one present in some case alone is not `static` there), which the oracle's reading takes as above
-    // `static`: one Owned reading for a region, open or solved (design 4.4; F's ruling 14). An anchor that takes no part beside another
-    // source is left out (15.3.6 (E), the owner's O-848); where none takes part, all stay, so a region of raw anchors alone is never Owned.
-    private bool OpensOnOwnAnchor(BoundOrigin origin)
+    // SPEC 15.2.3 ("in an executable body a local region ... is read there as its candidate"), 15.3.6: whether an open region that `origin` is
+    // or meets (a call's, or a `var` region of the body of `function`) has no candidate in the case (HasCandidateByRow), so that it cannot be
+    // `static`, though the oracle reads every recorded bound as a source: an own relation gives none (the owner's O-984 (A)), nor do own raw
+    // Borrows alone (the owner's O-822 (B)): one Owned reading for a region, open or solved (design 4.4; F's ruling 14).
+    private bool OpensWithoutCandidate(BoundOrigin origin, Koto? function, BorrowPattern condition)
     {
         for (var i = 0; i < origin.Operands.Count; i++)
         {
-            if (this.OpensOnOwnAnchor(origin.Operands[i]))
+            if (this.OpensWithoutCandidate(origin.Operands[i], function, condition))
             {
                 return true;
             }
         }
 
-        foreach (var source in origin.IsOpenStandIn ? this.ValueSources(origin) : [])
-        {
-            if (NeverStatic(source.Origin, origin.Body))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return (origin.IsOpenStandIn || this.OwnVarRegion(origin, function)) && !this.HasCandidateByRow(origin, condition);
     }
 
     // StaticOrigin's leaf of HoldsResting: one conjunct's proof against `static` in the judgment's body, or its solved open region. A
