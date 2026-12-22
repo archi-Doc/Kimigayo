@@ -172,7 +172,6 @@ public sealed partial class Binding
             this.retentionPast.AddRange(this.types.HandedSubjects);
             this.retentionViews = (new(this.ConstraintScope(callee), kept, ShownTypes.Kept), view);
             this.DeclareSignature(callee, target, inputs);
-            this.retentionDeclaring = held ?? declaring;
             environment = this.BeginRetention(use, callee, view.Premises!, inputs, result);
             this.retentionParts.Clear();
             foreach (var type in types is null ? [] : types.Types)
@@ -641,7 +640,6 @@ public sealed partial class Binding
         this.retentionErased = false;
         this.retentionInstantiated.Clear();
         this.retentionDeclared.Clear();
-        this.retentionDeclaring = null;
         this.retentionApart.Clear();
         this.retentionCarried.Clear(); // CanCarryLoan's walk holds no Type past its computation (KimiLibraryShapeTest).
         this.retentionHolders.Clear();
@@ -1093,6 +1091,8 @@ public sealed partial class Binding
     // (retentionEvidence); a Type past the height limit has no content (PathConditions and KnownConformance are null there).
     // An ancestor (SPEC 8.8.3) is proven by the paths that `known`'s own clauses entail (RootPath), so their conditions alone are assumed,
     // never those of a clause that names the ancestor itself; their `when` atoms and its supplied premises are `known`'s, read here once.
+    // Those paths are sought under every identity of the Type: a reference with a projection has one for each clause that spells it, and
+    // KnownConformance answers the first, which may be a sibling's.
     // The evidence of `self`'s own formation keeps that limit: a conformance of several paths gives it none (EvidenceUse.Given).
     private void AssumeConformanceConditions(OriginPremiseEnvironment environment, BoundType self, (BoundConformance Identity, BoundType Reference) known, OriginPremiseRule rule)
     {
@@ -1113,11 +1113,14 @@ public sealed partial class Binding
             else if (this.ContractReferenceType(premise.Contract!) is var reference && this.KnownConformance(self, reference) is { } entailed)
             {
                 this.ConformanceArguments(environment, reference, entailed.Reference, rule);
-                foreach (var path in this.impls.PathsOf(entailed.Identity))
+                foreach (var member in this.ConformancesOf(self.Symbol)!)
                 {
-                    if (paths.Exists(own => ReferenceEquals(own.RootPath, path.RootPath)))
+                    foreach (var path in this.impls.PathsOf(member))
                     {
-                        AssumeRows(path);
+                        if (ReferenceEquals(path.Contract.Declaration, premise.Contract!.Declaration) && paths.Exists(own => ReferenceEquals(own.RootPath, path.RootPath)))
+                        {
+                            AssumeRows(path);
+                        }
                     }
                 }
             }

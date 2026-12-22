@@ -289,6 +289,26 @@ public sealed partial class MirBorrowsTest
             "func g(s: ref/Wr<S{u}, S{z}>, m: ref/i32 during w, y: uniq/i32 during v) -> i32\n    origin u.a == v\n    origin u.b == w\n    origin z.a == v\n    origin z.b == w\n" +
             "    var r: ref/i32 during w = m\n    give(s, r@uniq, y@follow@ref)\n    y@follow = 5\n    return r@follow\npublic func main() => ()\n"));
 
+    // The same where another clause of the Type spells the ancestor's reference first (each spelling with a projection is an identity of its
+    // own): Kn's own clause still needs `a outlives static`, so cv's body may store x into o, and r holds y's Loan. Without y's write while r
+    // lives the program is valid.
+    [Theory]
+    [InlineData("", "    y@follow = 91\n    return r@follow\n", "ComparisonLoanConflict_Kd y@follow = 91")] // fx-ctl-i
+    [InlineData("    Self is Kz\n", "    y@follow = 91\n    return r@follow\n", "ComparisonLoanConflict_Kd y@follow = 91")] // fx-sib-i
+    [InlineData("    Self is Mark<ref/Self.(K2).A0 during static, Self.(K2).A0>\n", "    y@follow = 91\n    return r@follow\n", "ComparisonLoanConflict_Kd y@follow = 91")] // fx-before-i
+    [InlineData("    Self is Kz\n", "    let z = r@follow\n    y@follow = 91\n    return z\n", "")] // fx-ctl-v's end
+    public void AnAncestorIsFoundWhicheverClauseSpellsItFirst(string before, string end, string expected)
+        => Assert.Equal(expected, Records("contract Mark<E, X>\n    func get(self: ref/Self, x: X, e: Option<E>) -> ref/i32 during static\ncontract K2\n    associate A0\n" +
+            "contract Kn : K2, Mark<ref/Self.(K2).A0 during static, Self.(K2).A0>\ncontract Kz : K2, Mark<ref/Self.(K2).A0 during static, Self.(K2).A0>\n" +
+            "struct KK {a}\n" + before + "    Self is Kn\n    associate A0 is ref/i32 during a\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n" +
+            "    public func get(self: ref/Self, x: ref/i32 during a, e: Option<ref/(ref/i32 during a) during static>) -> ref/i32 during a => x\n" +
+            "contract Cv<A, B>\n    func cv(self: ref/Self, o: uniq/B, x: A) -> ()\n" +
+            "struct W<N> {w, b}\n    public let z: ref/i32 during b\n    public let n: ref/N during w\n    public init(n: ref/N during w, z: ref/i32 during b)\n        self.n = n\n        self.z = z\n" +
+            "    Self is Cv<N.(K2).A0, ref/i32 during b> when N is Kn\n        public func cv(self: ref/Self, o: uniq/(ref/i32 during b), x: N.(K2).A0) -> () => o@follow = self.n.get(x@move, .None)\n" +
+            "func via<V, A, B>(h: ref/V, o: uniq/B, x: A) -> ()\n    V is Cv<A, B>\n    h.cv(o@move, x@move)\n" +
+            "func g(s: ref/W<KK{u}>{t}, m: ref/i32 during w, y: uniq/i32 during v) -> i32\n    origin u.a == v\n    origin t.b == w\n    origin v outlives static\n" +
+            "    var r: ref/i32 during w = m\n    via(s, r@uniq, y@follow@ref)\n" + end + "public func main() => ()\n"));
+
     // SPEC 15.6.2, 15.6.4 (design-t 14.3): a written storage keeps its argument at one level. set may write only its rc handle and the
     // payload by value, so the T behind the payload's `uniq/T during a` keeps nothing of child (refE-v); a fresh `rc/T` that set may
     // store holds child, so *x keeps v's Loan (rcT-i, G993).
@@ -527,20 +547,24 @@ public sealed partial class MirBorrowsTest
     // k moves its pair-layer input d to g's s2/U, handing a Closure that owns a D<s2/U>{c} (G2423's twins).
     private const string SlotK = "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during e)) -> i32\n    s is owner or uniq\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, p, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n";
 
+    // PLAN G2158 (the owner's O-1019 (A)): SlotK's d is ref/i32 behind s, so U differs by case, and g's Callable clause reads U: the located limit at the call.
+    private const string SlotLimit = "Unsupported_Kd g(pp@uniq, d@move, p, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))";
+
     // SPEC 8.1.1, 15.6.4 "through its writes" (PLAN G2423): the Closure may write through the `uniq` layer D's pair slot (`slot`, its binder
     // admitting `cases`) takes in k's uniq case, and that storage is sited at the declared pair layer read in the case the instance selects
     // (an exclusive layer; v-owncase: the owner case, U itself). One Origin e (v-base; a Tuple around the slot, v-tup; an exclusive layer
     // above D, v-uniqd; {uniq, raw}, v-raw; a nested pair slot, v-nest) is valid; r4-i's d of Origin o gives put's write no o outlives e.
     // v-ref, a shared layer above D, is the guard. Fail-before on 996d4394e: every row but v-ref CheckFaulted_Kd (InternalInvariant).
+    // The five valid rows over SlotK are refused by PLAN G2158's limit until a pair slot binds per case (removal condition: they are accepted again).
     [Theory]
-    [InlineData("ref or uniq", "t/X during r", "D<s2/U>{c}", SlotK, "")] // v-base
-    [InlineData("ref or uniq", "(t/X during r, i32)", "D<s2/U>{c}", SlotK, "")] // v-tup
-    [InlineData("ref or uniq", "t/X during r", "uniq/D<s2/U>{c}", SlotK, "")] // v-uniqd
-    [InlineData("ref or uniq", "t/X during r", "ref/D<s2/U>{c}", SlotK, "")] // v-ref
+    [InlineData("ref or uniq", "t/X during r", "D<s2/U>{c}", SlotK, SlotLimit)] // v-base
+    [InlineData("ref or uniq", "(t/X during r, i32)", "D<s2/U>{c}", SlotK, SlotLimit)] // v-tup
+    [InlineData("ref or uniq", "t/X during r", "uniq/D<s2/U>{c}", SlotK, SlotLimit)] // v-uniqd
+    [InlineData("ref or uniq", "t/X during r", "ref/D<s2/U>{c}", SlotK, SlotLimit)] // v-ref
     [InlineData("uniq or raw", "t/X during r", "D<s2/U>{c}", "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during e)) -> i32\n    s is uniq or raw\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, p, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n", "")] // v-raw
     [InlineData("owner or uniq", "t/X during r", "D<s2/U>{c}", "func k<s/T>(p: ref/i32 during e, d: s/(uniq/(ref/i32 during e) during e, i32)) -> i32\n    s is owner or uniq\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, p, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n", "")] // v-owncase
-    [InlineData("ref or uniq", "t/(t/X during r) during r", "D<s2/U>{c}", SlotK, "")] // v-nest
-    [InlineData("ref or uniq", "t/X during r", "D<s2/U>{c}", "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during o), oo: ref/i32 during o) -> i32\n    s is owner or uniq\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, oo, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n", "UnprovenOriginRelation_Kd vv")] // r4-i
+    [InlineData("ref or uniq", "t/(t/X during r) during r", "D<s2/U>{c}", SlotK, SlotLimit)] // v-nest
+    [InlineData("ref or uniq", "t/X during r", "D<s2/U>{c}", "func k<s/T>(p: ref/i32 during e, d: s/(ref/i32 during o), oo: ref/i32 during o) -> i32\n    s is owner or uniq\n    var pp: ref/i32 during e = p\n    var pq: ref/i32 during e = p\n    return g(pp@uniq, d@move, oo, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv))\n", "Unsupported_Kd g(pp@uniq, d@move, oo, pq@uniq, func [] (yy, vv, ww) => put(ww@move, vv)); UnprovenOriginRelation_Kd vv")] // r4-i
     public void APairSlotsWrittenStorageIsSitedInTheInstancesCase(string cases, string slot, string input, string k, string expected)
         => Assert.Equal(expected, Records(
             $"struct D<t/X> {{r}}\n    t is {cases}\n    public var y: Option<{slot}>\n    public init() => self.y = .None\n" +
