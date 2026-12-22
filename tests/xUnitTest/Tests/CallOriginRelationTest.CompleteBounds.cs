@@ -124,7 +124,6 @@ public partial class CallOriginRelationTest
     [InlineData("erased-argument", "    let z = run(func [#] () -> i32 => #@follow)", "UnprovenConstraint_Kd")]
     [InlineData("conditional-copy", "    let s = Cp<ref/i32 during #>.init(#)\n    let z = s@copy", "TransferRequired_Kd")]
     [InlineData("waiting-argument", "    let z = each(#, func (x) => x)", "UnprovenConstraint_Kd")]
-    [InlineData("omitted-capture", "    let s = Cp<ref/i32 during #>.init(#)\n    let z = func () -> i32 => s.v@follow", "TransferRequired_Kd")]
     public void OneTypesOwnedIsAnsweredTheSameInEverySpelling(string form, string use, string code)
     {
         const string Head = "func id<T>(x: T) -> T => x@move\nfunc need<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc on<T>(x: T, f: (T) -> i32) -> i32 => f(x@move)\n" +

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
@@ -103,6 +104,8 @@ public sealed partial class Binding
         {
             return this.Fail(use, BindingFailure.Unsupported);
         }
+
+        Debug.Assert(this.candidateTrials == 0, "A reference is bound outside every candidate's trial, so what its selection owes is recorded.");
 
         // SV (DECISIONS R7-M132, row 8): the group's rows at S, no receiver; EV: each row's trial in its own frame (R7-M40), which the
         // winner's Item and the one candidate's record read (SPEC 10.5.3), so nothing is tried again.
