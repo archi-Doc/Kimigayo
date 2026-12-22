@@ -178,7 +178,7 @@ public partial class ClosureResultOriginTest
     public void ARegionOfAResultIsNoPerCallOriginYet(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, ValuelessSlots + ValuelessMaker + program + "public func main() => ()\n", records);
 
-    // SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4 step 1 (PLAN G2772; DECISIONS R7-M<m>): a call of the Closure solves the fixed Origin
+    // SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4 step 1 (PLAN G2772; DECISIONS R7-M529): a call of the Closure solves the fixed Origin
     // where its positions in the result's Type have one variance and the per-call table admits every region it stands for (PerCallRows): at a
     // contravariant position a region with no source and no bound (ret-pc, arg-pc; arg-pre, an input whose premise names it, which is no
     // position), at an invariant one a region with no source and no lower bound (x, SPEC's emptySink; inv-if, whose local then has `static`

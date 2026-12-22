@@ -57,7 +57,7 @@ public sealed partial class Binding
         return type;
     }
 
-    // SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4 step 1 (PLAN G2772; DECISIONS R7-M<m>): the per-call table. By the one variance of
+    // SPEC 15.8.2 (the owner's O-1024 (B), O-1028 (B)), 15.6.4 step 1 (PLAN G2772; DECISIONS R7-M529): the per-call table. By the one variance of
     // X's positions in the published Type (RegionPosition.Types: places of the Type, not premise sides), the bounds of a region X stands for
     // (BoundsOf) that keep X from being a per-call Origin, which each call solves: none at a covariant position (`C during X` is a `C during c`
     // there for every c); any bound at a contravariant one (O-1028 (B): a bound-free region; where a bound leads to no fixed or finite Origin

@@ -3854,8 +3854,7 @@ public sealed partial class Binding
     // exactly when `r <= a` and `r <= b`); where no entry of the region is present at `condition`, it stands itself (15.3.6). A lower
     // bound's readers here (CycleConditions, VisitWaiting) read only the set of atoms, which is the union over the cases for any row (a lower
     // row's Floor is RS-7f's). The one composition rule for reading through an earlier `let` region (RS-7f c1 moves PublishRegionValue's
-    // read-through onto it). Until P2 (RS-7f) a row's one entry, at None, is present under every `condition`: the bound read at None,
-    // flattened.
+    // read-through onto it). A row's one entry at None is present under every `condition`: the bound read at None, flattened.
     private void BoundEntries(RegionEntry bound, Koto? body, List<RegionEntry> into)
     {
         var resolved = this.WaitingValue(this.ResolveReceiver(this.CompletedOrigin(bound.Origin)), body);
@@ -4209,8 +4208,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4, 8.15.2 (Rule 3's equality over an up-set; RS-7a, RS-7d): a published row's value in the case `least` (All: in
     // every case), its receivers resolved and its defaults completed: the meet of its entries present there (PresentMeet, RegionValueIn's
-    // raw read), each present in every case until P2 (the equality's arm that needs no premise); null with none. RS-7f adds, for an entry
-    // absent there, the premise-proven arm (AbsentAbove's proof), else the located limit.
+    // raw read); null with none. An entry absent there is not read here: whether the value stands in the cases above too is AbsentAbove's proof.
     private BoundOrigin? PublishedValue(LocalRegion region, BorrowPattern least)
         => this.PresentMeet(region.Published, least) is { } meet ? this.ResolveReceiver(this.CompletedOrigin(region.Value is null ? this.RegionValueIn(meet, region.Body, least) : meet)) : null;
 
@@ -4790,8 +4788,8 @@ public sealed partial class Binding
                 return true;
             }
 
-            // An earlier slot of the same body published at `origin`: some entry of its row is `origin` (one entry until P2; RS-7f keeps or
-            // changes this meaning, since an entry present in some cases only does not say `origin` was followed alone).
+            // An earlier slot of the same body published at `origin`: some entry of its row is `origin`, in every case or in
+            // some alone.
             this.OriginProofMetrics?.CandidateStep();
             for (var i = 0; row is not null && i < row.Targets.Count; i++)
             {
@@ -6427,12 +6425,12 @@ public sealed partial class Binding
 
         // SPEC 15.3.6, 15.4.4, 8.15.2 (RegionSolution Rule 3's floor form, the owner's O-727 (a); RS-7a, DECISIONS R7-M347): what a `let`
         // region's declaration fixes (or an equality, FixedRegion; or a call's region's call, FixCallRegions), as entries (Origin, Condition): in each Semantics case the region's
-        // value outlives the meet of the entries present there, and is that meet for a row reading its upper bounds (every published row
-        // until P2, RS-7f, which adds a lower row's entries per enumerated case with the reading that tells them apart). Written by each
+        // value outlives the meet of the entries present there, and is that meet for a row reading its upper bounds; a lower
+        // `let` row has one exact entry per case (RegionEntry.Absent, Lower; LetEntries). Written by each
         // publication alone (Publish: PublishRegionValue, FixCallRegions, reset with the values by ResetLocalRegions); empty where the declaration fixes no
         // value or none is published. No reader keeps the span across a publication or the pass's reset. Raw: each read completes its
-        // entries (CompletedOrigin), as Final's proof of a deferred default completes an atom with no new publication. Until P2: one entry,
-        // (the value, None), held in the row.
+        // entries (CompletedOrigin), as Final's proof of a deferred default completes an atom with no new publication. A single
+        // entry is held in the row.
         internal ReadOnlySpan<RegionEntry> Published => this.published.Origin is not null ? new(in this.published) : (ReadOnlySpan<RegionEntry>)CollectionsMarshal.AsSpan(this.entries);
 
         // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-6 (d)): the row's one value in every case, null with none (an empty row, a row with an entry per
