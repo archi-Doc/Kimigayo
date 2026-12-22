@@ -807,7 +807,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
         {
             if (token.Kind == TokenKind.Property)
             {
-                // A Property requirement takes no access word (SPEC F.6.2 PropertyRequirement), wherever it is written.
+                // A Property requirement takes no access word (SPEC F.7 PropertyRequirement), wherever it is written.
                 Parser.RejectAccessWord(ref reader);
             }
 

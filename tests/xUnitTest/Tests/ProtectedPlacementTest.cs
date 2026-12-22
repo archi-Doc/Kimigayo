@@ -35,7 +35,7 @@ public sealed class ProtectedPlacementTest(ITestOutputHelper output)
         Assert.Equal(new SourceSpan(source.IndexOf("protected", StringComparison.Ordinal), "protected".Length), record.Span);
     }
 
-    // A requirement's accessor takes no access word in either form (SPEC 11.9, F.6.2): the word is the one record, though a Contract is no struct either.
+    // A requirement's accessor takes no access word in either form (SPEC 11.9, F.7): the word is the one record, though a Contract is no struct either.
     [Theory]
     [InlineData("contract C\n    property p: i32 has get, protected set\n")]
     [InlineData("contract C\n    property p: i32\n        protected get() -> i32\n")]
