@@ -242,7 +242,7 @@ public sealed partial class Binding
         // is `static` (CollectDeclaredRelations, CloseStatics), as a constructor's owner's clauses fix its construction (JoinOwnerBounds).
         internal void BeginDeclaredInference()
         {
-            if (this.OriginInference is null && this.Binding.originDeclarations.GetValueOrDefault(this.Binder) is { Relations.Length: > 0 })
+            if (this.OriginInference is null && this.Binding.StatedClauses(this.Binder) is { Relations.Length: > 0 })
             {
                 this.BeginInference();
             }

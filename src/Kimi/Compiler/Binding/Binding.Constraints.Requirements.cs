@@ -82,7 +82,14 @@ public sealed partial class Binding
                 break;
         }
 
-        if (result.Kind == ConstraintKind.Error)
+        if (IsRecovery(node, out _) && KotoHelper.UnwrapParentheses(node).Akind is KotoKind.And or KotoKind.Or or KotoKind.Not)
+        {
+            // The parser's guess of a rejected form: its operands were checked on their own, above, and its combination is not
+            // (DIAGNOSTICS.md §4.3). The Error keeps the guess for what it names (InaccessibleConstraint).
+            result = this.InternConstraint(new(ConstraintKind.Error, left: result));
+            this.Fail(node, BindingFailure.InvalidConstraint);
+        }
+        else if (result.Kind == ConstraintKind.Error)
         {
             // SPEC 23.1.2: a transparent wrapper is the requirement it wraps, so the failure rests on that node; one that failed already
             // keeps its own record, whatever wraps it. A failure whose check named the part it rests on records that cause; the cause-less
