@@ -261,7 +261,7 @@ public sealed partial class Binding
     private BorrowPattern? cycleConditions; // the partition's followed Conditions in the running close (above).
     private int waitingStart; // the closing reading-cycle set's first index in waitingSet (CycleConditions)
     private int closeStart = -1; // the first entry of pendingCloses the running close fixes (Closing, DeclaredInput; not reentrant); -1: none
-    private ExecutableBody completedBody; // the body whose relations are complete while CompletePendingCloses closes it (RegionBounded)
+    private ExecutableBody completedBody; // the body whose relations are complete while CompletePendingCloses closes it or FitResultSources fits its result (RegionBounded)
 
     // The deferral fact (R7-O2 A1+A2; the owner's O-471 (a)): whether a ValueIn reading since its reader cleared it met a region with no
     // answer yet (NoAnswerYet: a deferred atom or a local region whose bounds are incomplete), which stays the region: the reader's
@@ -5819,14 +5819,14 @@ public sealed partial class Binding
     // (Body.IsBody false) gives none: what a nested named function's signature states (a layer, its result's too, a clause, a Constraint's
     // Type) is its own premise, which each use proves, never a relation of the body whose region it names. So every bound is a relation that
     // its body judges or that the premises at its fit prove, which the readers of a region's bounds rest on (AddRegionBounds, RegionValue).
-    // SPEC 15.8.2, 15.3.6, 15.6.5 (PLAN G2896): the Origin that the body's own result publishes for its regions is no bound of them, alone or as an
-    // operand of a meet (PublishedBy). What stands beside it there may be the region's own value too, so no operand is kept. The row still asks the
-    // relation. This is the one way in of the body's own: its result is fitted once every close of the body has run (LeaveBody, then ClassifyReceiver).
+    // SPEC 15.8.2, 15.3.6, 15.6.5 (PLAN G2896, G1971): the fit of a Closure's own result (FitResultSources names its body in completedBody) asks its
+    // relations and bounds no region of that body, whatever its ends are: the Type it fits to is published from those regions, so a bound taken from
+    // it would prove a region's relation from what was published for it. What two returned values ask of each other is bounded at their join, before.
     // SPEC 15.4.4: an Origin that a local's open declaration still infers is no bound of the other end, where it would stay as an Origin that no
     // walk follows: the row gives that bound once the Origin is a region of the local (RecordReplacedRows).
     private void RecordLocalRegionBound(in BindingObligation obligation)
     {
-        if (obligation is not { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: true, Longer: { } longer, Shorter: { } shorter })
+        if (obligation is not { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: true, Longer: { } longer, Shorter: { } shorter } || obligation.Body == this.completedBody)
         {
             return;
         }
@@ -5844,7 +5844,7 @@ public sealed partial class Binding
 
         void Add(BoundOrigin source, BoundOrigin target)
         {
-            if (!ReferenceEquals(source, target) && !PublishedBy(source, body) && !PublishedBy(target, body))
+            if (!ReferenceEquals(source, target))
             {
                 if (!Omitted(source))
                 {

@@ -30,6 +30,7 @@ namespace Kimi.Compiler;
 // - Prohibitions: no proof or judgment of its own (the proof and the judge decide); no message text (the diagnostics adapter writes it).
 public sealed partial class Binding
 {
+    private readonly Dictionary<BoundOrigin, List<Koto>> itemRegions = new(); // the calls that brought each region (JudgeItemRows)
     private readonly List<(BindingObligation Obligation, BoundOrigin Longer, BoundOrigin Shorter)> fixedRows = new();
 
     // R4-M101 E2 as BU-89 widens it: an end of a declaration's row: an Unbound atom, an Origin fixed in the declaration judge's frame (a
@@ -461,6 +462,42 @@ public sealed partial class Binding
 
         this.unboundRows.Clear();
         this.fixedRows.Clear();
+        this.JudgeItemRows();
+    }
+
+    // SPEC 15.3.4, 15.8.2 (PLAN G2954; until a Function Item's Type lists the Origins around its declaration, R4-M159): a row of a body with an end that,
+    // read at its use, names a region that a called Item's signature brought from another body (itemRegions): A5's view gives that region no
+    // class, so the call is the located limit, and the rows stay for every other judgment. A call that leaves no such row has none.
+    private void JudgeItemRows()
+    {
+        for (var i = 0; i < this.obligationsView.Count && this.itemRegions.Count != 0; i++)
+        {
+            if (this.obligationsView[i] is { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: true, Longer: { } longer, Shorter: { } shorter } row &&
+                this.OriginAtUse(longer, row) is var above && this.OriginAtUse(shorter, row) is var below && !ReferenceEquals(above, below))
+            {
+                Limit(above, row.Body);
+                Limit(below, row.Body);
+            }
+        }
+
+        // Each region once: its calls are limited together.
+        void Limit(BoundOrigin end, ExecutableBody body)
+        {
+            for (var i = 0; i < end.Operands.Count; i++)
+            {
+                Limit(end.Operands[i], body);
+            }
+
+            if (this.itemRegions.TryGetValue(end, out var calls) && end.Body != body && !EnclosingAtom(end, body))
+            {
+                foreach (var call in calls)
+                {
+                    this.RecordBeside(call, BindingFailure.Unsupported, [LocatedFact(call, call.Span)]);
+                }
+
+                this.itemRegions.Remove(end);
+            }
+        }
     }
 
     // Consumes the pass's declaration rows. One whose relation the published premises at its use entail (a signature's well-formed input,
