@@ -93,6 +93,7 @@ struct Labeled<T>
 | `T is A and B` / `T is A or B` | `T` satisfies both / either. |
 | `T is not (A or B)` | `T` satisfies neither. |
 | `T is (not A) or B` | `T` does not satisfy `A`, or satisfies `B`. |
+| `T is (not A and B)` | `T` does not satisfy `A`, and satisfies `B`: `not` binds first, as in an expression ([§13](13-operators-and-assignment.md)). |
 | `T is not A or B` | Error: write one of the two forms above. |
 
 A Requirement Test cannot be part of a Boolean expression such as `(T is A) and enabled`.
@@ -884,7 +885,7 @@ func keyOf<K>(locate: (ref/i32) -> ref/K, values: uniq/Array<i32>)
 
 A generic struct or enum may declare `Self is C when P` at a member position. The Type's Constraints `D` govern every use; `P` governs only this conformance. `P` is a comma-separated list of clauses that must all hold, with subjects among the enclosing parameters, pair binders and targets, and projections, and positive requirements joined by `and` (grammar: `ConformanceCondition`, [§F.6](appendices/F-syntax-summary.md#f6-declarations)); `or`, `not` and value tests are errors. An identity atom between enclosing parameters makes them one Type in the conformance scope ([§8.2.3](#823-type-identity-and-identity-premises)).
 
-An optional indented **implementation block** declares members in the Type's namespace: functions, computed members and associated-Type specifications, but no Fields, Cases, constructors, `drop`, nested Types or conformances. Layout never changes. `P` is a precondition of each block member only. The block may be omitted when existing members or an intrinsic derivation satisfy `C`. There is no external registration, extension declaration or partial specialization.
+An optional indented **implementation block** declares members in the Type's namespace: functions, computed members and associated-Type specifications, but no Fields, Cases, constructors, `drop`, nested Types or conformances. Layout never changes. `P` is a precondition of each block member only. In the block `Self` and the Type's parameters denote what they denote in any other member, and its functions and computed members have `P` as a premise ([§8.8.2](#882-verification-and-use)); an argument written in `C`'s path binds that Contract reference alone ([§8.6.1](#861-conformance-declarations-and-identity)). The block may be omitted when existing members or an intrinsic derivation satisfy `C`. There is no external registration, extension declaration or partial specialization.
 
 ```kimi
 enum Option<T>

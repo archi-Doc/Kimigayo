@@ -1285,5 +1285,9 @@
   { "Name": "plus-plus-in-call", "Source": "func f(x: i32) => ()\npublic func main()\n    var x = 1\n    f(x++)\n", "Intended": "'++' inside an argument list, where the parser expects a comma or the closing parenthesis (SPEC F.2.1)",
     "Records": [ { "Code": "MisplacedSyntax_Kd", "Form": "PlusPlus", "At": "++" } ] },
   { "Name": "updates-and-sign-operators", "Source": "struct P\n    public var x: i32 = 0\npublic func main()\n    var x = 1\n    var a: [2 of i32] = [1, 2]\n    var i: isize = 0\n    var p = P.init()\n    x += 1\n    p.x += 1\n    a[i] -= 1\n    let c = a[0] - -a[1]\n    let d = x + +x\n    let e = - -x\n", "Intended": "an integer Place is updated by '+= 1' and '-= 1' (SPEC 13.7.2), and separated signs nest as prefix operators (SPEC F.9.1, 13.2): the valid counterparts of the '++' and '--' cases",
+    "Records": [] },
+  { "Name": "ungrouped-negated-requirement", "Source": "func f<T>(x: T)\n    T is not Copy or Owned\n    ()\npublic func main() => ()\n", "Intended": "'is not' takes one requirement (SPEC 8.2.2, F.6.2), so an 'or' after it at its level leaves two groupings; one record at the requirement offers both",
+    "Records": [ { "Code": "MisplacedSyntax_Kd", "Form": "UngroupedNegation", "At": "not Copy or Owned", "Repairs": [ { "Kind": "Repair.ReplaceToken", "Edits": [ { "At": "not Copy", "Length": 0, "Text": "(" }, { "After": "not Copy", "Text": ")" } ] }, { "Kind": "Repair.ReplaceToken", "Edits": [ { "At": "Copy or Owned", "Length": 0, "Text": "(" }, { "After": "or Owned", "Text": ")" } ] } ] } ] },
+  { "Name": "grouped-negated-requirements", "Source": "func f<T, U, V>(x: T, y: U, z: V)\n    T is not (Copy or Owned)\n    U is (not Copy) or Owned\n    V is Owned and not Copy\n    ()\npublic func main() => ()\n", "Intended": "the valid counterparts of an ungrouped negated requirement (SPEC 8.2.2, F.6.2): a 'not' later in a combination is one RequirementUnary",
     "Records": [] }
 ]

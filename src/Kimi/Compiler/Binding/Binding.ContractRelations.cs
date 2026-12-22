@@ -277,18 +277,13 @@ public sealed partial class Binding
                 use,
                 comparison) with { Part = part };
 
-    // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses under its solution (`origins`,
-    // `inputs`), each left to the body's rows (LeavesBodyRows, asked first: DECISIONS R7-M516) or proven from the premises at `use`; the
-    // first that is neither, with its substituted ends and its syntax, or null.
+    // SPEC 15.3.7, 15.6.1: a whole-contract comparison owes the implementation's declared clauses (`declaration`) under its solution
+    // (`origins`, `inputs`), each left to the body's rows (LeavesBodyRows, asked first: DECISIONS R7-M516) or proven from the premises at
+    // `use`; the first that is neither, with its substituted ends and its syntax, or null.
     private ComparisonFailure OweClauses(
-        Koto function, BoundOrigin[] origins, BoundOrigin[] inputs, Koto use, BoundType? declaringType, in CallableInstance comparison)
+        Koto function, OriginDeclaration declaration, BoundOrigin[] origins, BoundOrigin[] inputs, Koto use, BoundType? declaringType, in CallableInstance comparison)
     {
         var limit = default(ComparisonFailure);
-        if (!this.originDeclarations.TryGetValue(function, out var declaration))
-        {
-            return limit;
-        }
-
         foreach (var relation in declaration.Relations)
         {
             var a = Substitute(relation.Longer);
@@ -459,7 +454,9 @@ public sealed partial class Binding
             }
         }
 
-        if (Decides(this.OweClauses(function, implementation.Origins!, implementation.Inputs!, use, implementation.Declaring, comparison), comparison, ref limit) is { } clause)
+        // A conformance is no use of its implementation, so a list still being formed is no limit of it: it is Unknown (CompareCallableContracts).
+        if ((implementation.Conforming is null ? this.OwedClauses(function, use) : this.StatedClauses(function)) is { } stated &&
+            Decides(this.OweClauses(function, stated, implementation.Origins!, implementation.Inputs!, use, implementation.Declaring, comparison), comparison, ref limit) is { } clause)
         {
             return clause;
         }

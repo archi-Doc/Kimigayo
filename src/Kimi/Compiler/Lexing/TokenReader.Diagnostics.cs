@@ -215,6 +215,29 @@ public ref partial struct TokenReader
         return [new(RepairKind.ReplaceToken, [text.Substring(span.Start, span.Length), replacement], [this.Diagnostic.Edit(span, edit, document)], RepairConditionSet.None)];
     }
 
+    /// <summary>Forms the repair candidates that each write one part of a form in parentheses (SPEC 23.1.3).</summary>
+    /// <param name="whole">The form, whose text before and after the candidate names it.</param>
+    /// <param name="parts">The parts, one candidate each.</param>
+    /// <returns>The candidates, or <see langword="null"/> when the reader has no document to edit.</returns>
+    internal readonly DiagnosticRepairFact[]? Group(SourceSpan whole, params ReadOnlySpan<SourceSpan> parts)
+    {
+        if (this.CodeContext.SourceDocument is not { } document)
+        {
+            return null;
+        }
+
+        var text = document.SourceText;
+        var candidates = new DiagnosticRepairFact[parts.Length];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var part = parts[i];
+            var grouped = $"{text[whole.Start..part.Start]}({text[part.Start..part.End]}){text[part.End..whole.End]}";
+            candidates[i] = new(RepairKind.ReplaceToken, [text[whole.Start..whole.End], grouped], [this.Diagnostic.Edit(new(part.Start, 0), "(", document), this.Diagnostic.Edit(new(part.End, 0), ")", document)], RepairConditionSet.None);
+        }
+
+        return candidates;
+    }
+
     private static bool IsCloser(SyntaxForm form)
         => form is SyntaxForm.CloseParenthesis or SyntaxForm.CloseBracket or SyntaxForm.CloseBrace or SyntaxForm.CloseAngleBracket;
 
