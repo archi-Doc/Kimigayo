@@ -18,10 +18,9 @@ public sealed partial class Binding
 
     private readonly DiscoveredOriginRows discoveredOrigins;
 
-    // The domains that one walk found (AddDomains) and the subjects of the projections that it met where a domain counts, its caller's until
-    // the next.
+    // The domains that one walk found (AddDomains) and the projections that it met where a domain counts, its caller's until the next.
     private readonly List<OriginRelation> domains = new();
-    private readonly List<BoundType> projectedSubjects = new();
+    private readonly List<BoundType> outsideProjections = new();
     private OriginRewriteVisitor? originRewriteVisitor;
 
     // SPEC 15.3.5, 6.1.3 (R7-P7b-2, the owner's O-560 (a)): a Type's parts as every relation, identity, inference, rewrite and display
@@ -857,7 +856,7 @@ public sealed partial class Binding
     private void StateDomains(Koto signature)
     {
         this.domains.Clear();
-        this.projectedSubjects.Clear();
+        this.outsideProjections.Clear();
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
@@ -906,7 +905,7 @@ public sealed partial class Binding
 
         if (CountsOutside(type, at))
         {
-            this.projectedSubjects.Add(type.Components[0]);
+            this.outsideProjections.Add(type);
         }
 
         for (var i = 0; i < type.Components.Count; i++)

@@ -467,7 +467,7 @@ public sealed partial class Binding
             {
                 this.failedCause = null; // the input's own check (InputRestsOnLimit)
                 var frame = this.BeginJudgment(declaration); // The proof's reads of other nodes (RequireConstraintInFrame).
-                var proof = this.CheckProjectionInputs(use.Type, use.Contract, this.ConstraintScope(use.Use), declaration);
+                var proof = this.CheckProjectionInputs(use, declaration);
                 if (!this.InputRestsOnLimit(proof, frame))
                 {
                     changed |= this.RecordDeclarationInput(use, declaration, proof, mode, frame);
@@ -511,7 +511,7 @@ public sealed partial class Binding
 
             this.failedCause = null; // the input's own check (InputRestsOnLimit)
             var frame = this.BeginJudgment(declaration);
-            var proof = this.CheckProjectionInputs(use.Type, use.Contract, this.ConstraintScope(use.Use), declaration);
+            var proof = this.CheckProjectionInputs(use, declaration);
             if (this.InputRestsOnLimit(proof, frame))
             {
                 continue;
@@ -596,12 +596,12 @@ public sealed partial class Binding
                 // Explicit Type syntax can normalize away the constrained qualifier.
                 if (parent is InvocationKoto call && ReferenceEquals(node, call.Method))
                 {
-                    proof ??= this.CheckProjectionInputs(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use);
+                    proof ??= this.CheckProjectionInputs(use, use.Use);
                     this.RequireConstraint(call, proof.Value, mode);
                 }
                 else if (parent is IsKoto { IsRuntimeTest: true } test && ReferenceEquals(node, test.Right))
                 {
-                    proof ??= this.CheckProjectionInputs(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use);
+                    proof ??= this.CheckProjectionInputs(use, use.Use);
                     this.RequireConstraint(test, proof.Value, mode);
                     if (proof != ConstraintProof.Proven)
                     {
@@ -612,12 +612,15 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.1: a specification's subject is formed where it is written, its relations by the conformance (PublishConformanceConditions).
-    private ConstraintProof CheckProjectionInputs(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
-        => CombineProof(
-            site.Node is IsKoto { IsAssociatedConstraint: true } ? ConstraintProof.Proven : this.CheckTypeConstraints(type, scope, site),
-            this.ProveConformance(type, contract, scope, site),
-            true);
+    // SPEC 8.6.1: what the subject of a projection that fixes an associated Type needs is the conformance's (PublishConformanceConditions), where the
+    // projection counts (OutsideRoot), whoever writes the clause; the subject's Constraints are judged where it is written.
+    private ConstraintProof CheckProjectionInputs((Koto Use, BoundType Type, BindingSymbol Contract) use, QuerySite site)
+    {
+        var scope = this.ConstraintScope(use.Use);
+        var published = OutsideRoot(use.Use) is { } root && FormationEnd(root).Parent is IsKoto { IsAssociatedConstraint: true } clause &&
+            HirTables.Constraint(clause)?.Kind == ConstraintKind.TypeIdentity;
+        return CombineProof(published ? ConstraintProof.Proven : this.CheckTypeConstraints(use.Type, scope, site), this.ProveConformance(use.Type, use.Contract, scope, site), true);
+    }
 
     private bool ValidateClosedTypeConstraints(BindingMode mode)
     {
