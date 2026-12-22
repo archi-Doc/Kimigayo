@@ -422,7 +422,7 @@ public sealed partial class Binding
 
                 return element is null ? null : this.types.Intern(BoundTypeKind.FixedArray, null, SemanticsKind.Owner, [element], length.IsConstant ? length.Value : 0, lengthExpression: length.IsConstant ? null : length);
             case OriginApplicationKoto application:
-                return this.BindAssociatedApplication(application, scope);
+                return this.OweResolved(this.BindAssociatedApplication(application, scope), application, context);
         }
 
         return this.BindNamedType(syntax, scope, context, applyingOrigins);

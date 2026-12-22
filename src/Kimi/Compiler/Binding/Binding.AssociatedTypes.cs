@@ -376,19 +376,23 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.2.3, 15.6.1 (PLAN G3020): the projection that a path writes, as a Type of its own (BindNamedType), a member's or a Case's qualifier
-    // (Member) or a constructor's (ConstructorMember). In a body's expression this node owes every clause of the Type it resolves to: no
-    // node writes that Type's parts, and a Case without a payload has no call that would ask them. A family's application owes at the
-    // application (FormApplicationRows), and a projection that stands in another is not held by the Type that this one resolves to.
+    // SPEC 8.2.3 (PLAN G3020): the projection that a path writes, as a Type of its own (BindNamedType), a member's or a Case's qualifier
+    // (Member) or a constructor's (ConstructorMember).
     private BoundType? BindAssociatedProjection(MemberAccessKoto syntax, BindingScope scope, in TypeBindingContext context, out Koto? recorded)
+        => this.OweResolved(this.FormAssociatedProjection(syntax, scope, out recorded), syntax, context);
+
+    // SPEC 15.6.1 (PLAN G3020): the Type that `use` names through an associated Type, a projection (BindAssociatedProjection) or a family's
+    // application (BindTypeStructure). In a body's expression `use` owes every clause of the whole Type it resolves to: no node writes that
+    // Type's parts, and a Case without a payload has no call that would ask them. One that stands in a projection (Projected) is not held by
+    // the Type that this one resolves to. What a family asks of its own application is FormApplicationRows'.
+    private BoundType? OweResolved(BoundType? resolved, Koto use, in TypeBindingContext context)
     {
-        var projected = this.FormAssociatedProjection(syntax, scope, out recorded);
-        if (projected is not null && this.formingBody.IsBody && !context.Projected && StandsInExpression(syntax, context))
+        if (resolved is not null && this.formingBody.IsBody && !context.Projected && StandsInExpression(use, context))
         {
-            this.AddTypeClauseObligations(projected, syntax);
+            this.AddTypeClauseObligations(resolved, use);
         }
 
-        return projected;
+        return resolved;
     }
 
     // The projection's former. Where it forms nothing, `recorded` says where its failure is recorded, which a miss through it reads

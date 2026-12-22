@@ -615,9 +615,13 @@ public partial class ResultPremiseTest
         "enum Fe<T> {b}\n" +
         "    A(Option<(Zn<T> during b).(Kk).X>)\n" +
         "    B\n" +
+        "contract Fm\n" +
+        "    associate V(o)\n" +
         "struct Zg<T>\n" +
         "    Self is Kk\n" +
         "    associate Kk.X is Option<T>\n" +
+        "    Self is Fm\n" +
+        "    associate Fm.V(o) is Option<T>\n" +
         "    public let u: Option<T>\n" +
         "    public init() => self.u = .None\n" + Annotated;
 
@@ -637,6 +641,8 @@ public partial class ResultPremiseTest
     [InlineData("projection_n", "let z = Option<(Zc<ref/i32 during s> during q).(Kk).X>.None\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s> during q).(Kk).X")]
     [InlineData("case", "origin s outlives q\n    let z = Zg<Zn<ref/i32 during s> during q>.(Kk).X.None\n", "")]
     [InlineData("case_n", "let z = Zg<Zn<ref/i32 during s> during q>.(Kk).X.None\n", "UnprovenOriginRelation_Kd Zg<Zn<ref/i32 during s> during q>.(Kk).X")]
+    [InlineData("family", "origin s outlives q\n    let z = Option<Zg<Zn<ref/i32 during s> during q>.(Fm).V(q)>.None\n", "")]
+    [InlineData("family_n", "let z = Option<Zg<Zn<ref/i32 during s> during q>.(Fm).V(q)>.None\n", "UnprovenOriginRelation_Kd Zg<Zn<ref/i32 during s> during q>.(Fm).V(q)")]
     [InlineData("struct_field", "origin s outlives q\n    let z = Option<Fs<ref/i32 during s> during q>.None\n", "")]
     [InlineData("struct_field_n", "let z = Option<Fs<ref/i32 during s> during q>.None\n", "UnprovenOriginRelation_Kd Fs<ref/i32 during s> during q")]
     [InlineData("enum_payload", "origin s outlives q\n    let z = Option<Fe<ref/i32 during s> during q>.None\n", "")]
@@ -657,12 +663,14 @@ public partial class ResultPremiseTest
 
     // SPEC 15.6.1, 15.6.5: a call's body and a Closure's body assume the Type of a value they take, so the expression that wrote the Type
     // proves it: without the clause each program returned a borrow of `y` as one of `x`, and read freed storage. The Type is written whole,
-    // or it is what a projection that qualifies a Case resolves to, whose value no call makes, also in a default argument.
+    // or it is a part of what a projection that qualifies a Case, whose value no call makes, or a family's application resolves to, also in a
+    // default argument.
     [Theory]
     [InlineData("Call", "Fs<ref/i32 during s> during q", "return out(Option<Fs<ref/i32 during s> during q>.None, y)", "Fs<ref/i32 during s> during q")]
     [InlineData("Capture", "Fs<ref/i32 during s> during q", "let z = Option<Fs<ref/i32 during s> during q>.None\n    let k = func [y, z@move] () -> ref/i32 during q => y\n    return k()", "Fs<ref/i32 during s> during q")]
     [InlineData("Qualifier", "Fs<ref/i32 during s> during q", "return out(Zg<Fs<ref/i32 during s> during q>.(Kk).X.None, y)", "Zg<Fs<ref/i32 during s> during q>.(Kk).X")]
     [InlineData("Library", "ArrayIterator<ref/i32 during s> during q", "let z = Zg<ArrayIterator<ref/i32 during s> during q>.(Kk).X.None\n    let k = func [y, z@move] () -> ref/i32 during q => y\n    return k()", "Zg<ArrayIterator<ref/i32 during s> during q>.(Kk).X")]
+    [InlineData("Family", "Option<Fs<ref/i32 during s> during q>", "return out(Option<Zg<Fs<ref/i32 during s> during q>.(Fm).V(q)>.None, y)", "Zg<Fs<ref/i32 during s> during q>.(Fm).V(q)")]
     [InlineData("Default", "Fs<ref/i32 during s> during q", "return r", "Zg<Fs<ref/i32 during s> during q>.(Kk).X", ", r: ref/i32 during q = out(Zg<Fs<ref/i32 during s> during q>.(Kk).X.None, y)")]
     public void AnUnprovenTypeInAnExpressionGivesNoPremise(string form, string taken, string use, string at, string parameter = "")
     {
