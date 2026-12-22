@@ -15084,6 +15084,10 @@ R8-M* and R9-M* by the stage of the recording unit.
     placed by allocation, is noise unrelated to the code: W-235's Hello cold Bind rose +3.9 ms (B/A′ 1.139) with no per-compilation
     cost of its unit (the Front's probe: GC-free cold Bind CPU B/A′ 0.996-1.008; Hello within ±1 % with blocking GC). A measurement
     taken before the change compares only with one taken under the same setting.
+  - Amended by K (2026-12-22, W-630): every RP8 timing run pins A, B and A′ to `KIMI_CPU=12` in place of 2. Windows puts its light threads on
+    CPU 2 and 3 first, so the sessions' many small processes slowed the pinned thread for seconds at a time: seven slots in a row were void
+    (two copies of one compiler apart by up to 1.71); in the same 40 seconds CPU 2 ran at 68 to 100 % of its speed and CPU 12 at 96 to 100 %.
+    All sixteen cores are of one kind; the bounds and the void rule are unchanged, and a ratio is still taken inside one slot only.
 - **R7-M37 `FnSig`, a callable's declared signature** (2026-11-18; R7-V2d; plan §5.1 V2; Major, behavior-preserving). The view
   formerly named `CallableContract` is `FnSig`, owned by `Binding.Signatures` (BindHeader, the Signature query): a function's or an
   accessor's binder, generic count, Origin count, input count, receiver index, input Types and result, read from what the header
@@ -40543,6 +40547,36 @@ current plan's prefix (R7-M* during R7).
     - A test at each reader of a region's value: the same rule several times.
   - **Owed to PLAN G2878:** its waiting place is an `Unbound` atom of the literal that completes to X. `PublishedBy` takes that atom in the same commit (`sib-wait-i`, `leakbeside-inv-i`).
   - **Stays with PLAN G1982 (1):** the Origin that *another* literal publishes, where it stands fixed (`other-x-nocall-i`), and the 14 `t5-*-vb-tw-i`.
+- **R7-M551 What a borrow layer may lend is its Holdings entry's answer (`Hold.Shown`), for every taker (PLAN G2881)** (Back, 2026-12-22;
+  class 1, native in safe code on dev; Major, an acceptance mover, invalid accepted to rejected; Q-1445; `artifacts/units/g2881/`; SPEC
+  3.3.1, 6.2.2, 6.4.5, 15.6.4). Carries R7-M397's rule to R7-M480's `Meets`; changes neither rule.
+  - **Rule.** The entry of a layer says whether the referent's Type shows all Places of the storage (R7-M397: not behind a view or handle
+    of an open struct). `Hold.Shown` is that answer as a Type, null where no Type shows them, and each fit of a contract's composition
+    reads it for a borrow formed past a layer, never the layer's own Type (a specialization's check does not yet: Not here): the
+    contract's own result and a written storage (`CanHold`), an exclusive layer's lender (`LayerHolds`), a handed callable's parameter, a
+    lent place, a lender's argument and a Closure's capture (`Meets`).
+  - **Cause.** `Meets` took the referent from `BorrowReferent`, the bare Type, so the entry was lost: `f(m: objref/Ba during t, k:
+    (ref/Array<i64> during t) -> K) => k(m.arr())` linked nothing of m to k's argument, while the same borrow given as f's own result kept
+    m. `StandingBound` (R7-M480) does not ask where neither declared Type varies by instance, on the premise that the declared reading has
+    answered; that premise holds again.
+  - **Structure.** `BorrowLayer(type, view, out exclusive)`, beside `Referent`, is the one walk to a Type's own layer; it replaces
+    `PositionReferent` and two inline copies.
+  - **Moves (Q13), against dev 1d9a598b4 with Q-1430:** accepted to refused only: 28 of the unit's programs, each invalid by its label. Of
+    them 20 printed 91 for 5 at O0 and O2 on the base, six are harmless bodies under a refused header (`p-*-i`), two have a body that
+    aborts (`o-uq-i`, `w-ptr-i`). One refused program gains the record (`w-ref-i`). None in `lend1/list-all.txt` (256) and in the rest of
+    `f-joint/review/p` (685).
+  - **Price (no way out missing).** A header that gives a view of an open struct the same named Origin as a borrow place of a handed
+    callable, with an open result or storage, keeps the view whatever its body does. Way out: the view at an Origin of its own (`w:
+    objref/Widget` for `objref/Widget during t`): six forms people write, `g2881/p/p-{gui,visit,log,store,plug,draw}-{i,v}`. An elided
+    Origin in a callable's Type is per call, so a header without named Origins pays nothing.
+  - **Rejected.** A null passed in `Meets` alone: a third copy of the translation. `StandingBound` asked for every view: a second reading
+    for a question that the declared Types answer.
+  - **Not here.** The same loss in a specialization's check (`Converts`, `MirBorrows.Inputs`): with `Hold.Shown` there,
+    `g2881/p/{s-view,s-mid,s-via}-v` are accepted, but `s-give-v` and `s-slot-v`, valid, accepted on dev and printing 5, fall to
+    `Unsupported_Kd`, since `Fit` takes a record that holds the input for no leave; the change is held (`g2881/c3-held.patch`) until
+    `Keeps` has the answer too. `s-put-i`, `s-putn-i` (91 at O0 and O2) are the kin of `g2612/p/pt-ok-i`, with a view or without one.
+    Runtime Contract Views are no Sealed Targets either; when they can be formed, `Layer`'s one test must say so, and every reader
+    follows.
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
