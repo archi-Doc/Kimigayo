@@ -146,7 +146,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2, 8.3.3 (PLAN G2437): expands a body's function's own Contract premises, once its Constraints are bound and before any use
-    // supplies one, then supplies what its header held (SupplyHeld). False while a Constraint is not bound yet.
+    // supplies one, supplies what its header held (SupplyHeld), then publishes the Types that they name (PublishStatedTypes, PLAN G2863), so
+    // no reader of its clauses meets one as written. False while a Constraint is not bound yet.
     private bool SupplyOwnPremises(FunctionKoto function)
     {
         var scope = this.scopes[function];
@@ -169,6 +170,7 @@ public sealed partial class Binding
         (this.bindingConstraintTypes, this.bindingLaterClauses) = (false, false);
         (scope.Constraints ??= new()).MarkSupplied();
         this.SupplyHeld(scope);
+        this.PublishStatedTypes(scope);
         return true;
     }
 }
