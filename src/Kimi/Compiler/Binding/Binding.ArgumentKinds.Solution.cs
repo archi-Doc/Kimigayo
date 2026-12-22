@@ -295,7 +295,14 @@ public sealed partial class Binding
         // SPEC 10.5.1 (D4): whether the result holds a Type or Semantics slot that neither evidence nor a waiting callable fixes with
         // no outer expectation (OpenWaitingSlots), for a call and a Case construction alike; a construction's result holds all its
         // slots (FnSig.ResultHoldsEverySlot). Origin slots are not counted.
-        internal readonly bool ResultHoldsUnsolved()
+        internal readonly bool ResultHoldsUnsolved() => this.ResultHoldsUnsolved(defaults: false);
+
+        // SPEC 14.9.2 step 3, 10.2.1: whether the defaults of the literals inside the call (its literal arguments, the parts of literal
+        // ones and its waiting nested calls that are typed so, TypedByDefaults) would fix every such slot, so that the call resolved with
+        // no expected result has a Type. It applies none (DefaultArguments does).
+        internal readonly bool DefaultsFixResult() => !this.ResultHoldsUnsolved(defaults: true);
+
+        private readonly bool ResultHoldsUnsolved(bool defaults)
         {
             var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
             try
@@ -305,6 +312,13 @@ public sealed partial class Binding
                 for (var i = 0; i < this.Mapping.Length; i++)
                 {
                     this.Binding.TakeWaiting(PartAt(this.Call, i), this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, this.SlotOwner, open);
+                }
+
+                for (var i = 0; defaults && i < this.Mapping.Length; i++)
+                {
+                    var start = this.Binding.OpenPosition(PartAt(this.Call, i));
+                    this.RemoveDefaulted(start, this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, ref unsolved);
+                    this.Binding.ClosePosition(start);
                 }
 
                 return !unsolved.IsEmpty &&

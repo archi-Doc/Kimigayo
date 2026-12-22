@@ -282,7 +282,8 @@ public sealed partial class Binding
     // SPEC 14.9.2 step 3, 4.3.1 Places, 10.2, 10.5.1 (R7-M221; the owner's O-408 (a); the owner's O-679 (B)): the common Type of the own
     // Types of [start, end): its literals' defaults (at every place, a whole's included, they apply first and reach a nested call
     // checkable against them: SPEC 4.3.1 bullet 3, 14.9.2 step 3); with none, those of its waiting parts of the first row of
-    // JoinOwnTypeRows that holds one (its nested calls, else its anonymous functions), which only binding them alone gives, so the walk
+    // JoinOwnTypeRows that holds one (its nested calls typed by their literals' defaults, else its nested calls, else its anonymous
+    // functions), which only binding them alone gives, so the walk
     // gathers them (ownTypeParts) and forms none now, their root taking them (TakeOwnTypes). Never with no part; `conflicts` tells
     // whether the defaults conflict. A literal without a default (`null`), an empty literal, a waiting Case and a reference that needs S
     // have none: step 3 checks them.
@@ -306,7 +307,7 @@ public sealed partial class Binding
             {
                 for (var i = start; i < end; i++)
                 {
-                    if (this.AwaitedKind(this.positionParts[i]) == JoinOwnTypeRows[row])
+                    if (this.AwaitedKind(this.positionParts[i]) == JoinOwnTypeRows[row].Kind && (!JoinOwnTypeRows[row].Defaults || this.TypedByDefaults(this.positionParts[i].Node!)))
                     {
                         this.ownTypeParts.Add(this.positionParts[i].Node!);
                     }

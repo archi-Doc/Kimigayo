@@ -1003,6 +1003,38 @@ public sealed partial class Binding
             return misfit;
         }
 
+        // SPEC 10.2.1, 14.9.2 step 3: removes from `unsolved` the slots that a default at the position [start, end) of positionParts would
+        // bind: its literal's, or that of a waiting nested call typed by its own (DefaultsFixResult's walk over the positions DefaultArguments
+        // takes; a literal-only boundary of a mixed range counts for none).
+        private readonly void RemoveDefaulted(int start, BoundType pattern, ref SlotSet unsolved)
+        {
+            var binding = this.Binding;
+            var end = binding.positionParts.Count;
+            for (var i = start; i < end; i++)
+            {
+                var part = Core(binding.positionParts[i]).Node!;
+                if (binding.KindOf(part) switch { PartKind.Literal => binding.PartDefault(part) is not null, PartKind.Call => binding.TypedByDefaults(part), _ => false })
+                {
+                    for (var slot = 0; slot < CallSlotCount(this.Binder); slot++)
+                    {
+                        if (unsolved.Contains(slot) && binding.HoldsSlot(pattern, this.SlotOwner, slot))
+                        {
+                            unsolved.Remove(slot);
+                        }
+                    }
+
+                    return;
+                }
+            }
+
+            for (var i = 0; !unsolved.IsEmpty && i < binding.ChildPositions(start, end); i++)
+            {
+                var child = binding.positionParts.Count;
+                this.RemoveDefaulted(child, binding.AddChildPosition(start, end, i, pattern) ?? pattern, ref unsolved);
+                binding.ClosePosition(child);
+            }
+        }
+
         // SPEC 4.6.2: a literal-only boundary still unbound takes the other boundary's integer Type, else i32 (rules 2 and 3).
         private readonly Koto? DefaultBoundary(Koto? boundary, Koto? other, BoundType pattern, BoundType omitted, SlotSet unsolved, ref bool applied)
         {

@@ -145,7 +145,7 @@ public sealed partial class Binding
         var kind = binary.Akind;
         if (Parser.IsComparison(kind))
         {
-            HirTables.WriteComparisonActive(binary, active: false);
+            return this.BindComparison(binary, scope);
         }
 
         var assignment = kind is >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals;
@@ -174,7 +174,7 @@ public sealed partial class Binding
             return this.BindBinaryFromRight(binary, scope, expected);
         }
 
-        var context = Parser.IsComparison(kind) || assignment ? null : expected;
+        var context = assignment ? null : expected;
         if (kind is KotoKind.And or KotoKind.Or)
         {
             context = BoundType.Boolean;
@@ -248,7 +248,7 @@ public sealed partial class Binding
         var right = this.ReadReferent(binary.Right, this.BindNode(binary.Right, scope, logical ? BoundType.Boolean : null));
         var decision = right is null ? default : this.OperatorApplicabilityOf(binary, null, right, scope);
         var context = ReferenceEquals(decision.ExpectedOperand, binary.Left) ? decision.Counterpart : null;
-        if (right is null && !Parser.IsComparison(binary.Akind))
+        if (right is null)
         {
             context = expected;
         }
@@ -356,7 +356,7 @@ public sealed partial class Binding
     private BoundType? CompleteBinary(BinaryKoto binary, BoundType left, BoundType right, BindingScope scope, OperatorApplicability decision)
     {
         var operation = OperatorKind(binary);
-        if (ReferenceEquals(decision.ExpectedOperand, binary.Left) && decision.Counterpart is { } fitted)
+        if (ReferenceEquals(decision.ExpectedOperand, binary.Left) && decision.Counterpart is { } fitted && this.FitsType(left, fitted))
         {
             left = fitted;
         }

@@ -539,7 +539,7 @@ public sealed partial class Binding
                 return true;
             }
 
-            if (!this.DeferNestedCall(call, expected))
+            if (!this.DeferNestedCall(call, expected, defaults: false))
             {
                 RecordPair(evaluation, first);
             }
