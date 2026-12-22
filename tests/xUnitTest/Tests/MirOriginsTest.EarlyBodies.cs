@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -151,14 +153,38 @@ public sealed partial class MirOriginsTest
     public void AWrittenLocalAnswersANameOfItWithoutItsInitializer(string body, string records)
         => Assert.Equal(records, MirBorrowsTest.Records($"{Around}{body}public func main() => ()\n"));
 
+    // Whether a local's annotation states every Origin is read in each pass: a row that an earlier one made for an Origin the annotation omitted then
+    // decides nothing after an edit, back and forth. Fail-before on the first form of PLAN G2869: the edited source stayed refused.
+    [Fact]
+    public void AWrittenLocalIsReadAsItStandsInThePass()
+    {
+        const string Omitted = Around + Proven + "    let w: ref/i32 = g(a, b, .None)\n" + NamesW + "    return w\npublic func main() => ()\n";
+        var c = MinimalEmissionTest.Analyze(Omitted);
+        var local = Local(c);
+        var original = local.TypeKoto!;
+        var donor = Local(MinimalEmissionTest.Analyze(Omitted.Replace("w: ref/i32 =", "w: ref/i32 during b =", StringComparison.Ordinal))).TypeKoto!;
+        var written = ParseTestHelper.Detach(donor, new CodeBlockKoto(donor.CodeContext));
+        Assert.False(c.Bind().IsComplete);
+        Assert.True(KotoHelper.Replace(local, original, written));
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.True(c.Bind().IsComplete);
+        Assert.True(KotoHelper.Replace(local, written, original));
+        Assert.False(c.Bind().IsComplete);
+
+        static VariableKoto Local(Compilation c) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "w");
+    }
+
     // SPEC 15.3.3, 15.6.1 (PLAN G2869): `g`'s first clause names the local whose initializer calls `g`. A written local's Type answers it, so the
     // call owes the clause after it too; the header is still open where the local's Origin is the initializer's to give, and the call is the
-    // located limit, valid or not. Fail-before on 155c7149c: the call owed the first clause alone, and each was accepted.
+    // located limit, valid or not (the last pair is valid both ways: the call gives the local nothing). Fail-before on 155c7149c: the call owed the
+    // first clause alone, and each was accepted.
     [Theory]
     [InlineData("    let w: ref/i32 during b = g(a, b, .None)\n", "UnprovenOriginRelation_Kd g(a, b, .None)", "")]
     [InlineData("    let w: ref/i32 = g(a, b, .None)\n", "Unsupported_Kd g(a, b, .None)", "Unsupported_Kd g(a, b, .None)")]
     [InlineData("    let w = g(a, b, .None)\n", "Unsupported_Kd g(a, b, .None)", "Unsupported_Kd g(a, b, .None)")]
     [InlineData("    let f = g\n    let w = f(a, b, .None)\n", "Unsupported_Kd f(a, b, .None)", "Unsupported_Kd f(a, b, .None)")]
+    [InlineData("    func ap(x: ref/i32, y: ref/i32, f: (ref/i32 during x, ref/i32 during y, Option<ref/i32 during y>) -> ref/i32 during y) -> ref/i32 during y => f(x, y, .None)\n    let w = ap(a, b, g)\n", "Unsupported_Kd g", "Unsupported_Kd g")]
+    [InlineData("    func ap(n: i32, y: ref/i32) -> ref/i32 during y => y\n    let w = ap(g(a, b, .None)@follow, b)\n", "Unsupported_Kd g(a, b, .None)", "Unsupported_Kd g(a, b, .None)")]
     [InlineData("    let f: (ref/i32 during a, ref/i32 during b, Option<ref/i32 during b>) -> ref/i32 during b = g\n    let w = f(a, b, .None)\n", "Unsupported_Kd g", "Unsupported_Kd g")]
     public void AUseOwesTheClauseAfterTheOneThatNamesItsLocal(string local, string without, string with)
     {

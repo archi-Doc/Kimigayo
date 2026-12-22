@@ -743,6 +743,9 @@ public sealed partial class Binding
         // One step of ResolveOrigin: the Origin an equality, a completed pending slot or an inferred bound substitutes for `origin`.
         internal BoundOrigin? Substitution(BoundOrigin origin) => this.replacements.GetValueOrDefault(origin);
 
+        // Whether the declaration's own Types name a binding set (SPEC 15.3.4).
+        internal bool HasSets => this.sets.Count != 0;
+
         // The binding set the declaration holds under `label` (SPEC 15.3.4), whatever its completion's outcome.
         internal TypeSemanticsKoto? Set(string label) => this.sets.GetValueOrDefault(label);
 

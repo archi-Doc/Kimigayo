@@ -562,7 +562,7 @@ public sealed partial class Binding
                 this.QueryValueType(symbol);
             }
 
-            carrier = symbol.Type ?? (symbol.Declaration is VariableKoto { TypeKoto: { } type } ? this.BindType(type, current) : null);
+            carrier = symbol.Type ?? (symbol.Declaration is VariableKoto { TypeKoto: { } written } ? this.WrittenLocalType(written, symbol.Scope) : null);
             return true; // An unsuitable nearest candidate never falls through.
         }
 
@@ -571,18 +571,33 @@ public sealed partial class Binding
 
     // SPEC 15.3.4, 15.4.4 (PLAN G2869): whether a local's written Type states each of its Origins: it has no set or clause, it is no array
     // annotation (InferArrayAnnotation) and it omits none, so the initializer gives it nothing and a name of the local reads the Type alone. This
-    // binds that Type, since only its binding tells an omitted Origin (OmittedOrigin, which makes the local's declaration); EntersBody, which
-    // binds nothing, takes every local as one whose declaration is demanded.
+    // binds that Type, since only its binding tells an omitted Origin (OmittedOrigin's atom at a part of the annotation: the local's row in
+    // originDeclarations is kept across passes, so it tells none); EntersBody, which binds nothing, takes every local as one whose declaration is
+    // demanded.
     private bool WrittenLocal(BindingSymbol local)
     {
         if (local is not { Kind: BindingSymbolKind.Local, Type: null, Declaration: FieldKoto { TypeKoto: { } annotation } variable } ||
-            this.originDeclarations.ContainsKey(variable) || ArrayShapeSyntax(annotation) is FixedArrayTypeKoto)
+            OriginClauses.Get(variable).Count != 0 || this.originDeclarations.GetValueOrDefault(variable) is { HasSets: true } || ArrayShapeSyntax(annotation) is FixedArrayTypeKoto)
         {
             return false;
         }
 
         this.StateAround(variable); // As BindVariable's demand.
-        return this.BindType(annotation, local.Scope) is not null && !this.originDeclarations.ContainsKey(variable);
+        return this.WrittenLocalType(annotation, local.Scope) is { } written && this.SummaryOf(written) is var origins &&
+            !Omits(origins.Nodes, annotation) && !Omits(origins.RawNodes, annotation);
+
+        static bool Omits(BoundOrigin[] origins, Koto annotation)
+        {
+            foreach (var origin in origins)
+            {
+                if (origin is { Kind: OriginKind.Inference, Open: false, Binder: { } use } && IsWithin(use, annotation))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     // FindOriginCandidate's lookup, which demands and writes nothing (one lookup, so a reader that asks only where a name leads reads the

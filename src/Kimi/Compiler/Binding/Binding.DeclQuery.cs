@@ -68,8 +68,9 @@ namespace Kimi.Compiler;
 //   and no state: its reads take its declaration's under its substitution (EffectTable, Bounds).
 //   Clauses (Binding.OriginDeclarations.Stated's StateClauses; PLAN G2869): output a named function's or an accessor's
 //   OriginDeclaration.Relations, complete, demanded by every read of a callee's clauses, by a local that a declaration demands early (of
-//   the signatures around it) and in declaration order. Re-entry, and Not ready (a Constraint not bound yet, the header Running): not
-//   Done, which gives a reader none (StatedClauses) and a use that owes them its located limit (OwedClauses). Error none. Frozen: never
+//   the signatures around it), at its statement and in declaration order. Re-entry, and Not ready (a Constraint not bound yet, the header
+//   Running, an input or the result without a Type, which each demand binds again: HeaderTyped): not Done, which gives a reader none
+//   (StatedClauses) and a use that owes them its located limit (OwedClauses). Error none. Frozen: never
 //   asked (complete with the library pass).
 // - Interims (removal stages): BindHeader's guard reads the variable binding's Resolving and BindVariableCore's guard reads
 //   Signature's Running state (its CyclicBinding_Kd, a variable binding re-entered, is the variable binding's) until R7-D2 d4 makes the
