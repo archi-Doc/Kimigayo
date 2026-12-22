@@ -233,8 +233,8 @@ public sealed partial class Binding
         }
     }
 
-    // The judge's state (SPEC 10.1): what a selection holds between its steps, set aside whole while a query evaluates (BeginSelectionQuery)
-    // or a header that a judgment demands binds (BindHeader), and restored by ResumeJudge whatever the outcome: whether a query is open, the
+    // The judge's state (SPEC 10.1): what a selection holds between its steps, set aside while a query evaluates (BeginSelectionQuery) or a
+    // header that a judgment demands binds (BindHeader), and restored by ResumeJudge whatever the outcome: whether a query is open, the
     // deferred acquisition and failed cause EvaluateCallCandidates clears, the requirement reference each candidate sets (null inside: the
     // arguments are the caller's expressions, as in BindCall), an enclosing trial's facts and the proofs' single-slot facts, which a trial
     // replaces (OpenTrial), the walk's open positions, and the waiting parts the enclosing fit met (a fit inside starts its own above them:
