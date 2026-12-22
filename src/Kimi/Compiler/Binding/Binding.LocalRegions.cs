@@ -4208,10 +4208,10 @@ public sealed partial class Binding
             return record;
         }
 
-        var (entries, start, exact, gives) = (this.valueAtoms, this.valueAtoms.Count, false, true);
+        var (entries, start, exact, gives) = (this.valueAtoms, this.valueAtoms.Count, false, false);
         foreach (var entry in value)
         {
-            exact |= !entry.Absent.IsNone;
+            (exact, gives) = (exact || !entry.Absent.IsNone, gives || !(entry.Recorded || this.Region(entry.Origin) is { GivesNothing: true }));
         }
 
         foreach (var entry in value)
@@ -4229,7 +4229,7 @@ public sealed partial class Binding
         if (!exact)
         {
             // SPEC 15.3.6 ("What a bound gives"), in each case apart; for good only where nothing was read that waits.
-            gives = this.KeepGiving(entries, start, region.Body, false, BorrowPattern.None).Gives || this.reachWaits || record.FixedBy != RegionFixing.Declaration;
+            gives &= this.KeepGiving(entries, start, region.Body, false, BorrowPattern.None).Gives || this.reachWaits || record.FixedBy != RegionFixing.Declaration;
         }
 
         for (var i = start; !exact && i < entries.Count; i++)
@@ -5296,13 +5296,15 @@ public sealed partial class Binding
             {
                 var (value, lowers) = this.CaseCandidate(member, variable, body, this.CaseSet(member, variable, body, b));
                 value = lowers || value is null ? value : this.InTurn(value, body, b);
+                var recorded = value is null && lowers;
+                value = recorded ? this.RecordedLower(variable, body, this.CaseSet(member, variable, body, b)) : value;
                 if (value is not null)
                 {
-                    into.Add(new(value, b) { Absent = bits.Less(b), Lower = lowers });
+                    into.Add(new(value, b) { Absent = bits.Less(b), Lower = lowers, Recorded = recorded });
                     more |= !(this.EntryConditions(value, body) & mask).Less(bits).IsNone;
                 }
 
-                one = one && value is not null && ReferenceEquals(value, into[start].Origin);
+                one = one && value is not null && ReferenceEquals(value, into[start].Origin) && recorded == into[start].Recorded;
             }
             while (!(b = b.Next(bits)).IsNone);
             for (var i = start; more && i < into.Count; i++)
@@ -5314,8 +5316,40 @@ public sealed partial class Binding
         if (one)
         {
             into.RemoveRange(start, into.Count - start - 1);
-            into[start] = new(into[start].Origin, BorrowPattern.None);
+            into[start] = new(into[start].Origin, BorrowPattern.None) { Recorded = into[start].Recorded };
         }
+        else
+        {
+            for (var i = into.Count - 1; i >= start; i--)
+            {
+                if (into[i].Recorded)
+                {
+                    into.RemoveAt(i); // what it is read as in some cases alone: no value there
+                }
+            }
+        }
+    }
+
+    // SPEC 15.3.6 ("No candidate": "Where its row has bounds and none gives anything, it is read as what the row forms from them as recorded, if it forms one, as if
+    // that were its candidate"): what a `let` region that reads its lower bounds in the case of `set`, and has no candidate there, is read as: the `var` region that
+    // it is told to outlive, where each bound present is on its reading cycle, so none is "a proven lower bound" (CaseStrongest), and that one alone is no `let`
+    // region, which is read as this one in turn. Null where another bound stands there, or two such regions.
+    private BoundOrigin? RecordedLower(int variable, Koto? body, int set)
+    {
+        var (borrows, bounds, start) = (this.caseSets[set].Borrows, this.valueAtoms, this.valueAtoms.Count);
+        this.CaseTaking(this.CaseRows(set), true, body, bounds);
+        var (recorded, alone) = (default(BoundOrigin?), true);
+        for (var i = start; alone && i < bounds.Count; i++)
+        {
+            if (bounds[i].Condition.PresentIn(borrows) && this.ReadTarget(bounds[i].Origin, body, borrows) is var read && !this.SetNamed(read, set))
+            {
+                alone = read.Kind != OriginKind.Intersection && this.Waiting(read) && !this.InVariable(read, variable) && (!VarRegion(read) || recorded is null || ReferenceEquals(recorded, read));
+                recorded = alone && VarRegion(read) ? read : recorded;
+            }
+        }
+
+        bounds.RemoveRange(start, bounds.Count - start);
+        return alone ? recorded : null;
     }
 
     // SPEC 15.6.5, 8.15.2 (RS-7f c2, R-1's premise axis; RS-6b's Binders column, M's rs-6b ruling 11.1): the pair binders beyond `bits` that a
@@ -6257,6 +6291,10 @@ public sealed partial class Binding
         // SPEC 15.3.6 (RS-7f c2, R-1's side): whether an exact entry is its case's strongest lower bound (false: its upper bounds' meet), which
         // says how it and the region are related above its case (EntryRelations).
         public bool Lower { get; init; }
+
+        // SPEC 15.3.6 ("No candidate"): whether the entry is what a region without a candidate is read as (RecordedLower), which gives another variable's
+        // candidate nothing (LocalRegion.GivesNothing).
+        public bool Recorded { get; init; }
 
         RegionEntry IRegionEntry<RegionEntry>.WithCondition(BorrowPattern condition, bool own, BoundOrigin? through) => this with { Condition = condition, Own = own, Through = through };
 
