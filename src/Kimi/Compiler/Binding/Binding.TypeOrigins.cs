@@ -309,8 +309,8 @@ public sealed partial class Binding
             // formed here, once: by the node that binds its Origins, else, where a qualifier gave them, by the path's node, not by its
             // transparent wrapper or object layer. A path's qualifier is a part of what the path forms, which its use states (a path's
             // Type, above; a construction, FormCallClauses; a member's, TypeSideMember; a projection's subject). A local's annotation
-            // and a nested signature's result are formed whole by their own entries (AddTypeClauseObligations), and a signature's input
-            // is its premise.
+            // and a nested signature's result are formed whole by their own entries (AddTypeClauseObligations), over the resolved Type,
+            // which holds no argument of a subject that a projection drops, and a signature's input is its premise.
             if ((completes || (!objectLayer && TypeKoto.TransparentInner(use) is null)) && !QualifiesPath(use) &&
                 context.Position is not (TypePosition.Parameter or TypePosition.Result) && AnnotatedLocal(use) is null)
             {

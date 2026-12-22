@@ -117,9 +117,11 @@ public sealed partial class Binding
     private static Koto JudgedAt(Koto use) => use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? use.Parent! : OutsideInputs(use);
 
     // SPEC 15.6.1 (PLAN G2995): where a relation at the written Type `site` stands: there, but for one in an input of the innermost nested
-    // signature around it (a Function Type's, a literal's), outside that signature and every Function Type it is written in. Only a projection
-    // owes one there, its subject's and its evidence's: once it is resolved no call can see its conditions, so the inputs do not give them;
-    // any other condition of an input is the signature's premise and forms no row.
+    // signature around it (a Function Type's, a literal's), outside that signature and every Function Type it is written in. Four relations
+    // come from there, each owed by a projection or by what it drops: a clause of its subject, a layer inside the subject, its evidence
+    // (OweEvidence) and a family application's rows (FormApplicationRows): once the projection is resolved no call can see them, so the
+    // inputs do not give them; any other condition of an input is the signature's premise and forms no row. A literal's result is not left:
+    // it may name the literal's own per-call Origin, whose relation only that literal's inputs prove.
     private static Koto OutsideInputs(Koto site)
     {
         var outside = site;
