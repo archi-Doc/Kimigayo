@@ -15084,6 +15084,10 @@ R8-M* and R9-M* by the stage of the recording unit.
     placed by allocation, is noise unrelated to the code: W-235's Hello cold Bind rose +3.9 ms (B/A′ 1.139) with no per-compilation
     cost of its unit (the Front's probe: GC-free cold Bind CPU B/A′ 0.996-1.008; Hello within ±1 % with blocking GC). A measurement
     taken before the change compares only with one taken under the same setting.
+  - Amended by K (2026-12-22, W-630): every RP8 timing run pins A, B and A′ to `KIMI_CPU=12` in place of 2. Windows puts its light threads on
+    CPU 2 and 3 first, so the sessions' many small processes slowed the pinned thread for seconds at a time: seven slots in a row were void
+    (two copies of one compiler apart by up to 1.71); in the same 40 seconds CPU 2 ran at 68 to 100 % of its speed and CPU 12 at 96 to 100 %.
+    All sixteen cores are of one kind; the bounds and the void rule are unchanged, and a ratio is still taken inside one slot only.
 - **R7-M37 `FnSig`, a callable's declared signature** (2026-11-18; R7-V2d; plan §5.1 V2; Major, behavior-preserving). The view
   formerly named `CallableContract` is `FnSig`, owned by `Binding.Signatures` (BindHeader, the Signature query): a function's or an
   accessor's binder, generic count, Origin count, input count, receiver index, input Types and result, read from what the header
