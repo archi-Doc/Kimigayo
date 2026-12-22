@@ -37286,8 +37286,18 @@ edges; the call-region reading (FixedAtCall) stays.
       - Only a written clause of an own set with ONE fixed end (`fixedEnds == 1`: every clause of the set holds under that own value) moves.
         Where its slots take another value, it records at the use of the Type that publishes the first clause joining the own set to the
         value's set (`bridge`).
-      - An own set with two or more fixed ends records at its clauses. `fixedEnds` counts Origins, not the premises' proven equalities: PLAN
-        G2857.
+      - An own set with two or more fixed ends records at its clauses.
+      - **Amended by PLAN G2857 (Back, 12-22; Q-1426): the fixed ends of an own set are counted as Origins, not as names.** An end that the
+        premises prove equal to the set's value in every Semantics case is that one Origin (SPEC 15.2.2, 15.6.1). `CloseEqualities` asks the
+        one owner of the fact (`ProvesOriginOutlives`, both ways, at the declaration, no condition); an equality of one case only does not
+        count.
+        - **One record (SPEC 23.1.2).** The moved clauses of a set name its one Origin (`OneOrigin`, read where the relations are formed,
+          after the closure), so `k.at == p` and `k.at == q` with p == q proven ask one relation at the use and A5 gives one record. An end of
+          a set with two fixed Origins stays as written.
+        - **Not changed:** the attribution of a set's own failing clauses (PLAN G2853, A5); a slot that no own equality fixes
+          (`k.at outlives p`) records at its clause.
+        - **Rejected:** counting alone (two records at the use for one failure); dropping the later clauses' rows (they stay obligations and
+          region bounds, SPEC 15.3.6); a substitution `q := p` for the whole local (its Types would show p where q is written).
     - **Published facts (the read members of `OriginDeclaration`, Binding.Origins.Model.cs; its contract lists them in Outputs).**
       - `ProvenAtUse(clause)` returns `(Use, Condition)`. It sits beside `Equal`. It is the declaration's own lazy list
         `List<(Koto Clause, Koto Use, Koto Condition)>?`, made at the first site, scanned by identity, and cleared by Reset. The list is null for
@@ -37332,7 +37342,7 @@ edges; the call-region reading (FixedAtCall) stays.
       - **Named, off label: `g2514/d41/pub/rr/p/two-inf3-i`** (I). dev and D-pair have `UOR 11:12; UOR 13:9`. The head has `UOR 12:9; UOR 12:9;
         UOR 13:9`. The label wants the `r` pair at the use. That is PLAN G2853.
       - **Named, off label: `g2514/d41/pub/rr/p/two-eq3-i`** (I). dev and D-pair have `UOR 12:12` (the use, at label). The head has `UOR 13:9;
-        UOR 14:9`. That is PLAN G2857, the pub fix's own site rule (the Middle's ruling 07:58), not A5's.
+        UOR 14:9`. Settled by the amendment of Rule (site) above (PLAN G2857).
       - 94a48e918 and f35d5cfbc move nothing: land4 = land5 on land3's 1,667 and in the Ready folders (12,192).
     - **Rejected.**
       - 59bb4faef's `EqualFixedEnds` beside `CloseEqualities`: two owners of one closure.

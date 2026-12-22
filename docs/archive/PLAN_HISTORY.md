@@ -947,3 +947,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G1981** (class 1): `Owned` read a call's Origin free of the Semantics case. Found closed at 155c7149c.
 - **G1925** (classes 1 and 3): a call region whose upper bounds are all case-conditional stayed free. Found closed at 155c7149c.
 - **G2854 (a call's fresh regions fixed by a derived equality; Back):** closed; its one witness `g54-clo-v` is invalid and rightly refused (12-22, blind 0.75); the family's other three programs are rows of PLAN G834's a3-4.
+- **G2857 (the published-condition site rule and the premises' proven equalities; Back, class 4):** closed by Q-1426, 66e35845b (W-627): fixed ends that the premises prove equal are one Origin, so 14 rejected programs give one record per failure instead of two or three; no verdict moves (R7-M500, Rule (site), amended).
