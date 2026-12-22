@@ -31,10 +31,11 @@ public sealed class BoundProperty
 
     public bool IsVerified { get; internal set; }
 
-    // SPEC 11.6, 10.5.4 (G812 ruling 174): the literals of its inferred initializer its header typed with no body (Binding.TypedByHeader),
-    // each with its fixed expectation; cleared by BindPropertyHeader each pass, bound and cleared by the variable binding with its parts
-    // (Binding.BindLeftBodies). The list is kept across passes, cleared, not dropped: one per Property with such a literal.
-    internal List<(FunctionKoto Literal, BoundType? Expected)>? LeftBodies { get; set; }
+    // SPEC 11.6, 10.5, 10.5.4 (G812 ruling 174): the functions of its inferred initializer its header left without a body: a literal it
+    // typed (Binding.TypedByHeader), with its fixed expectation, and a named function, left whole (Binding.BindNamedFunction); cleared by
+    // BindPropertyHeader each pass, bound and cleared by the variable binding with its parts (Binding.BindLeftBodies). The list is kept
+    // across passes, cleared, not dropped: one per Property with such a function.
+    internal List<(FunctionKoto Function, BoundType? Expected)>? LeftBodies { get; set; }
 }
 
 /// <summary>A reusable operation signature, including implicit inputs without synthetic syntax.</summary>
