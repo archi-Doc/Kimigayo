@@ -35679,6 +35679,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - **Price (the owner's answer to `artifacts/units/g2485/owner-q-price-ja.md`, O-986 (A)):** 15 programs, each written by the unit or its reviews, that declare a callable no call could validly use; each has a way out, in most a written `origin q outlives w`.
     **And one shape more (the owner's O-994, found by K's newer-program run and `artifacts/units/g2242/c2/from-w607.md` (j)):** a conformance that states the application in a Function Type, `Self is Mark<(X.(KV).View(q, w)) -> i32>`, without the
     condition in its Type (`artifacts/units/b-w606/s607/p/mg-refn-{call,form,only,res}-v`, UnprovenOriginRelation_Kd 16:13). By 8.6.1 the condition is the conformance's. Way out: `origin q outlives w` in the Type (`mg-refn-*-out-v`). PLAN G2242's second commit gives it back.
+  - Amended by R7-M546: `StateDomains` forms the relation as a step of `DeclQueryKind.Clauses`.
 - **R7-M462 A conformance proves the Types that its implementation's where clause names** (Back, 2026-12-18; PLAN G2485 closes; class 1; 4ac9acde2) SPEC 8.6.3, 15.3.7. `ContractRelations.Owe` judges them as
   the implementation's inputs, before its result (`ComparisonFailureKind.WhereType`, a new member). A comparison at a conformance reads the Constraints of the conformance's own scope, so a `when` proves them. A call and a Function
   Item proved them already (`RequireWhereTypes`).
@@ -35751,6 +35752,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   - Rejected: one step for root and nested functions (20966d681: 47 valid programs lost); a Constraint demanded with the header (6625501c6: a
     false dependency on every overload, 54 lost); nesting levels (a function declared inside the demanded initializer is lost); the owed
     row recorded and judged later (R7-M432 rejected the replay); a located `Unsupported_Kd` (it refuses valid programs).
+  - Amended by R7-M546: a header demanded early waits for its own function's expansion (`SupplyOwnPremises`), not for its rank's.
 - **R7-M458 An implementation has one Origin of its own for each Origin of its original's contract, and its header is compared with that contract (InheritOrigins)** (Front, 2026-12-19; Q-1367, D-2003, W-606; PLAN G2589; class 1, native; Major;
   SPEC 8.13.2, 6.4.1, 6.4.2 (3), 15.3.4, 15.3.7).
   - **Rule.** The map from the original's Origins to an override's or a specialization's is one to one by construction: an input's omitted Origin is that input's own; an aggregate slot takes the header's slot at its place where that
@@ -37562,6 +37564,7 @@ edges; the call-region reading (FixedAtCall) stays.
     `PublishFormations`, inferred stored Property headers, storage, slot properties, the Container steps (gates) through
     `FormLibrarySignatures`, then the document-local ranks (root, then nested: Constraints and headers) and the steps over them; then
     bodies (DECISIONS R7-M432, R7-M456, R7-M525).
+  - Amended by R7-M546: `StateDomains` leaves the list of the steps over the document-local ranks.
 - **R4-M133 gains (under its "Resolution (P5)" bullet):** "Amended by R7-M500: `EqualRaw` reads `ResolveReceiver` over `CompletedOrigin`, as every judging reader does; its Anchor substitution is the identity case of the step."
 - **R4-M222 gains:** "Amended by R7-M516 (PLAN G2819, G2827): a conjunct over a body region that the requirement's own premises do not prove is the body's row whether or not the premises at the use, J1 for a region at the shorter end among them, prove it."
 - **R7-M170 gains:** "Amended by R7-M516: a comparison's conjunct that the premises at the use prove is its body's row through the sink (LeavesBodyRows), unless the requirement's own premises prove it."
@@ -40609,6 +40612,56 @@ current plan's prefix (R7-M* during R7).
   - **Family:** 34 forms (get, set, update; a value, `ref`, `uniq`, `rc`, `arc`, `obj`, a Field, a derived struct; a requirement the Property fulfils; conditions on Owned, on Copy, on another
     conditional conformance; nested declarations). A function, a function reference, a static function, an index and a generic body asked the condition already. An accessor kind other than get and set does not exist.
   - **Rejected:** asking again at the name (`Binding.Names`): a second registration beside the call's own, for one kind of member.
+- **R7-M546 A signature's clauses are one fact, stated before any use reads them** (Back, 2026-12-22; PLAN G2869 closes; class 1, native use of a dead local
+  on dev; an acceptance mover; design `artifacts/units/g2242/c3/window/design.md`, M's review `window/m-review/review.md` ACCEPT IF C1-C6; amends R7-M454
+  (when the domains are stated), R7-M456 (`suppliedRank`) and R7-M525 (`StateDomains` is no step of the document-local ranks)) SPEC 8.5.4, 15.3.3, 15.3.4,
+  15.3.6, 15.4.4, 15.6.1, 15.6.4 step 3, 23.1.1.
+  - **Cause.** A name in an Origin position enters a local's body (`FindOriginCandidate`, `QueryValueType`, `BindVariable`) while the declarations are still
+    bound, and that body uses a document-local function whose list was not complete: its domains were stated after both ranks, and its later written clauses
+    not at all while its header ran. The solve, the call's obligation and the Function Type comparison each read the list as it stood: 22 routes
+    (`window/routes.md`), seven more by M.
+  - **Rule.** `DeclQueryKind.Clauses` (`Binding.OriginDeclarations.Stated.cs`): one query per named function or accessor, Done when the signatures around it were
+    asked first, its own Contract premises expanded with what its header held, its header bound with a Type for each input and the result, and its
+    domains stated. A solve and a retention read the
+    list through `StatedClauses(signature)`, a call's or a comparison's obligations through `OwedClauses(signature, use)`; a local that a declaration demands early binds under the stated clauses of the signatures around it (`StateAround`). The
+    ranks ask each signature in declaration order; the order is the default, never the rule.
+  - **A header without all its Types is not stated** (`HeaderTyped`). A header that names what its evaluating construct has not bound yet (a Pattern or `for`
+    binding, a local whose Type comes from one, a literal's parameter without a written Type; PLAN G230-H (rest)) leaves an input or the result without a
+    Type, and the domain that Type applies would be missing from a list called complete (native use of a dead local on 155c7149c: `pt-dom-i` and seven
+    more, `g2869/review/p/`). So the query is abandoned there, and each demand of it, the function's statement among them, first binds again each part that
+    has no Type: one member for both, in place of `BindFunction`'s loops. A use in the arm before the function's statement then reads the complete list, and
+    its header (`pb-dom-v`, `fb-dom-v`, `pwb-dom-v`, `pa-dom-v`: accepted, refused on 155c7149c). A clause or a Constraint that names such a binding is still
+    not bound again (PLAN G230-H (rest), its own record).
+  - **A Container's header binds once, for good.** So it must find everything that it names: a constructor's and a destructor's implicit `self` takes the
+    complete Self before the header binds (`BindFunctionHeader`), not at the body. Before, an input that names a slot through it (`during self.t`) had no Type
+    at the header and got one at the body, after the list was stated: no use owed its domain (`g2869/rest/p/ctor-self-i`, accepted on ea3d85eb7). A
+    Container's header that still leaves a Type missing has failed at that annotation: its uses read that failure (SPEC 23.1.2), and its list is what the rest
+    of the header states, so a member that names an unknown Type adds no limit at the Contract's requirement.
+  - **No partial list.** Where the query is not Done (re-entry: the use stands in a declaration that the signature itself names; a Constraint not bound
+    yet; or, for a function that a body declares, an input or the result without a Type), no reader is given a part of the list: the solve reads none, and what the same use owes after it, a call's, a value call's or a comparison's, is
+    its located limit, `Unsupported_Kd`. A retention assumes none there. A Function Item's formation reads no clause and asks nothing: its call and its
+    conversion do. The solve itself records nothing: a record made in a candidate's trial would come before the call's own (`wt3-v`: a second record;
+    `wt4-v`: another code).
+  - **A written local's Type answers a name of it** (15.3.4, 15.4.4; `WrittenLocal`): a local with no set or clause whose annotation omits no Origin is read
+    from its annotation, never its initializer. Its Type is the annotation's form in the premises of the local's own scope (8.2.3), one member
+    (`WrittenLocalType`) for the local's binding and for each name of it: read raw, a name of `let w: T` under `T is (ref/i32 during b)` found no Origin (a leak,
+    `wq-dom-i`, and false refusals, `wl-paramc-v`, `wq-early-v`). Whether the annotation omits an Origin is read from that Type in each pass, never from the
+    local's `originDeclarations` row, which is kept across passes. Without it the query would turn valid programs into limits (`wc1-v`, `wc2-v`); by itself it accepts
+    `mc2-lab-v` and `wt1-v`, which dev refused. `EntersBody` keeps the conservative answer: whether an annotation omits an Origin is known only by binding it.
+  - **An inferred stored Property's initializer** (InferredRank) is the one body bound before the Container steps. Its header binds at its rank, or earlier by
+    a demand: a capability judgement of its Type (`T is Owned`, a `when`, `Self is`) or an heir's base. Its uses demand the same query; no program is known on
+    which dev leaked there (`prop-*`, `window/f-sites/`, no move).
+  - **Removes** `suppliedRank`, the rank-wide `SupplyHeld()`, `StateDomains(lowest, highest)` and its second call.
+  - **Rejected.** (A) Hold the obligation and release it after the ranks: the solve reads the clauses as bounds (`dwb-v`), and a `let` region is fixed at its
+    declaration, so the solution would need a second solve. (C) An order (complete a rank before any body it demands): not total, since two signatures may
+    each name a local whose initializer calls the other (`mh-ab`), and a callee may stand in the second half itself (`two-v`). Reading a list as far as stated
+    where the query re-enters (C1).
+  - **Left: the located limit.** Any call or conversion of a function in the initializer of a local that one of the function's own clauses names, or of a local that this
+    initializer needs in turn (`or-cn1-v`), unless the local's written Type alone states its Origins (the way out). Naming the function owes nothing (`li-ref-v`). dev accepts such programs and their invalid twins alike. The narrower class (only where the
+    local's Origin comes from the function's result) is no fact at the demand: what the use gives the local is known only once the initializer is bound; and
+    where it gives nothing, the use still owes the whole list, whose own clause waits for the local. `na-only-v`: g's result is `i32`, and the call owes
+    `w outlives s`. A local whose own written clause fixes the slot (`wf-set-v`) would need its declaration completed without its initializer, a second path
+    through `BindVariableCore`. The list is `artifacts/units/g2869/limit.txt`: 19 hand-written valid programs, none in the library. **The owner took the limit: O-1088 (A)** (2026-12-22): it closes the leaks now; the way out is to write the local's Origin in its annotation. Against a price list of 18,718 programs the unit loses none and gains 18, each VALID by a blind label.
 - **R7-M586 (PLAN G2981; the owner's O-1106 (11) of 12-22; SPEC 8.2.2, F.6.2 `IsRequirement := "not" RequirementUnary |
   PositiveRequirement`): `is not` takes one requirement.** A requirement is parsed by one precedence everywhere (`not` before `and` before
   `or`; the second reading of a leading `not`, `ParseCondition`, is gone), and `Parser.RecoverUngroupedNegation` judges each finished
