@@ -4208,7 +4208,7 @@ public sealed partial class Binding
             return record;
         }
 
-        var (entries, start, exact) = (this.valueAtoms, this.valueAtoms.Count, false);
+        var (entries, start, exact, gives) = (this.valueAtoms, this.valueAtoms.Count, false, true);
         foreach (var entry in value)
         {
             exact |= !entry.Absent.IsNone;
@@ -4228,7 +4228,8 @@ public sealed partial class Binding
 
         if (!exact)
         {
-            _ = this.KeepGiving(entries, start, region.Body, false, BorrowPattern.None); // SPEC 15.3.6 ("What a bound gives"), in each case apart
+            // SPEC 15.3.6 ("What a bound gives"), in each case apart; for good only where nothing was read that waits.
+            gives = this.KeepGiving(entries, start, region.Body, false, BorrowPattern.None).Gives || this.reachWaits || record.FixedBy != RegionFixing.Declaration;
         }
 
         for (var i = start; !exact && i < entries.Count; i++)
@@ -4264,12 +4265,25 @@ public sealed partial class Binding
             }
         }
 
+        for (var i = start; !gives && i < entries.Count; i++)
+        {
+            for (var k = 0; k < (entries[i].Origin.Kind == OriginKind.Intersection ? entries[i].Origin.Operands.Count : 1); k++)
+            {
+                var atom = entries[i].Origin.Kind == OriginKind.Intersection ? entries[i].Origin.Operands[k] : entries[i].Origin;
+                if (IsCallRegion(atom))
+                {
+                    this.WrittenRegion(atom).GivesNothing = true; // what the value of an unbounded slot names too: each later slot of the declaration reads it
+                }
+            }
+        }
+
         // The range stays until the end: a nested reader appends after it and removes its own, so the span reads it as it stands.
         var end = entries.Count;
         ReadOnlySpan<RegionEntry> published = CollectionsMarshal.AsSpan(entries)[start..];
         if (this.ValueReaches(region, this.EveryEntry(published)!))
         {
             record.Publish(published, this.MovingCases(region, record, this.EveryEntry(published)!));
+            record.GivesNothing = !gives;
             if (CasedValue(record))
             {
                 this.valuesByCase = true;
@@ -6428,12 +6442,17 @@ public sealed partial class Binding
         // (ReachedRegion). Reset with Solved.
         internal bool NoPart { get; set; }
 
+        // SPEC 15.3.6, 15.4.4 ("a `let` local's region has only the candidate its declaration fixes"): whether the declaration that published this region, or
+        // published one whose value names it, a call's, found that no entry of the value gives a candidate anything in any case (KeepGiving), reading no
+        // region that waits: it has no candidate, for good. PublishRegionValue writes it; the existence walk ends there (Meets). Reset with Published.
+        internal bool GivesNothing { get; set; }
+
         // Published's one writer (PublishRegionValue, FixCallRegions, ResetLocalRegions): the value the declaration or the call fixes, or null with none,
         // and OneValueInEveryCase by `every`, the case with every pair binder in scope of the region's declaration a borrow (Binding.EveryBorrow),
         // for one entry with no Condition alone (Value).
         internal void Publish(ReadOnlySpan<RegionEntry> value, BorrowPattern every)
         {
-            this.Exact = BorrowPattern.None;
+            (this.Exact, this.GivesNothing) = (BorrowPattern.None, false);
             foreach (var entry in value)
             {
                 this.Exact |= entry.Absent.IsNone ? BorrowPattern.None : entry.Condition | entry.Absent;

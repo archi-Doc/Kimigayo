@@ -202,10 +202,11 @@ public sealed partial class Binding
     // what each gives the variable's candidate in the case whose borrows are `borrows` joined with its Condition: an upper one what Giving says, and an
     // operand that gives nothing there from its least later cases on where it gives something; a lower one (`lower`), whole, itself or nothing. One that
     // gives nothing stays as recorded in the cases where none that gives something stands (LeaveCases). The one former of every such list: a case
-    // variable's bounds (CaseTaking), the entries of a region's value (ValueSources). True where a bound gives less than it is.
-    private bool KeepGiving(List<RegionEntry> bounds, int start, ExecutableBody body, bool lower, BorrowPattern borrows)
+    // variable's bounds (CaseTaking), the entries of a region's value (ValueSources). `Less`: whether a bound gives less than it is; `Gives`: whether an upper
+    // one gives something in some case from there on.
+    private (bool Less, bool Gives) KeepGiving(List<RegionEntry> bounds, int start, ExecutableBody body, bool lower, BorrowPattern borrows)
     {
-        var (work, from, end, less) = (this.givingWork, this.givingWork.Count, bounds.Count, false);
+        var (work, from, end, less, gives) = (this.givingWork, this.givingWork.Count, bounds.Count, false, false);
         for (var i = start; i < end; i++)
         {
             var at = borrows | bounds[i].Condition;
@@ -213,13 +214,14 @@ public sealed partial class Binding
             var given = this.Giving(read, body, at);
             given = lower && given is not null ? read : given;
             work.Add(ReferenceEquals(given, read) ? bounds[i].Origin : given);
-            less |= !ReferenceEquals(given, read);
+            (less, gives) = (less || !ReferenceEquals(given, read), gives || given is not null);
             for (var k = 0; !lower && !ReferenceEquals(given, read) && k < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); k++)
             {
                 var (operand, cases, first) = (read.Kind == OriginKind.Intersection ? read.Operands[k] : read, this.leastCases, this.leastCases.Count);
                 if (!this.Gives(operand, body, at))
                 {
                     this.LeastCases(operand, at, new GivesIn(operand, body), cases);
+                    gives |= cases.Count > first;
                     for (var c = first; c < cases.Count; c++)
                     {
                         if (!(cases[c] & bounds[i].Absent).IsNone)
@@ -251,7 +253,7 @@ public sealed partial class Binding
 
         bounds.RemoveRange(start, less ? count - start : 0);
         work.RemoveRange(from, work.Count - from);
-        return less;
+        return (less, gives);
     }
 
     // SPEC 15.3.6: the bounds that form the candidate of a variable, `members` (a case variable's rows in one case, CaseRows), on the side asked, appended to
@@ -345,7 +347,7 @@ public sealed partial class Binding
 
         var (work, start) = (this.givenWork, this.givenWork.Count);
         work.AddRange(sources);
-        var given = this.KeepGiving(work, start, region.Body, false, BorrowPattern.None) ? work.GetRange(start, work.Count - start) : null;
+        var given = this.KeepGiving(work, start, region.Body, false, BorrowPattern.None).Less ? work.GetRange(start, work.Count - start) : null;
         work.RemoveRange(start, work.Count - start);
         if (this.reachVisits == visits && this.TableHolds() && this.tableAt == began)
         {
@@ -623,6 +625,11 @@ public sealed partial class Binding
         }
 
         var (row, valued) = (this.Region(atom), false);
+        if (!below && row is { GivesNothing: true } && RegionIn(atom, body))
+        {
+            return; // in no case, and for good
+        }
+
         walk.Binders |= row is null ? BorrowPattern.None : row.Row.Covariant.Binders | row.Row.Contravariant.Binders;
         foreach (var entry in this.ValueRow(atom, this.BodyFunction(body)) is { } value ? value.Published : [])
         {
