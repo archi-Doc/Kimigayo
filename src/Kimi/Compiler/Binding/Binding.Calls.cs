@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -271,6 +272,8 @@ public sealed partial class Binding
         }
 
         var evaluation = this.RentEvaluation(call, callee, target, generic, scope, expected, shape);
+        Debug.Assert(this.candidateTrials == 0, "A call selects to publish outside every candidate's trial, so what its selection owes is recorded.");
+        evaluation.Site = QuerySite.Owing(call, call);
         evaluation.Evaluated = evaluated;
         evaluation.Self = self;
         evaluation.Requirements = requirementGroup;

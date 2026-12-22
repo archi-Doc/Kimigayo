@@ -126,7 +126,7 @@ public sealed partial class Binding
                 var function = (FunctionKoto)row.Symbol!.Declaration;
                 var unformedMark = this.unformedWrites;
                 var state = row.Accessible
-                    ? this.FunctionReferenceApplicability(use, ref row, required, scope, this.SelectionSite(use, 0), operations.AsSpan(index * stride, stride - 1), frames[index])
+                    ? this.FunctionReferenceApplicability(use, ref row, required, scope, QuerySite.Owing(use, use), operations.AsSpan(index * stride, stride - 1), frames[index])
                     : CandidateApplicability.Inapplicable;
                 if (row.ReferenceFailure.Slots == ReferenceSlotFailure.SlotVariables)
                 {
@@ -796,7 +796,7 @@ public sealed partial class Binding
 
     // EV (SPEC 10.5.3; DECISIONS R7-M132 row 8): a reference row's trial at S. It returns the row's verdict and writes the facts it
     // failed with (ConstraintFailure, ReferenceFailure); its slots are `boundFrame`, the row's own frame. Its contract is not a call's
-    // trial's (no argument, no adaptation: 10.7 compatibility), so it stays the form's own (TryCandidate is a call's). `site` asks its proofs (SelectionSite in the reference's own selection). With `presolved`,
+    // trial's (no argument, no adaptation: 10.7 compatibility), so it stays the form's own (TryCandidate is a call's). `site` asks its proofs (owing in the reference's own selection, BindFunctionReference). With `presolved`,
     // `boundFrame` already holds the slots and only the substituted signature is checked against S.
     private CandidateApplicability FunctionReferenceApplicability(Koto use, ref EvaluatedCandidate row, BoundType required, BindingScope scope, QuerySite site, Span<BoundArgumentOperation> operations = default, SlotFrame? boundFrame = null, bool presolved = false)
     {

@@ -123,9 +123,12 @@ public partial class CallOriginRelationTest
     [InlineData("written-argument", "    let z = on(#, need<ref/i32 during #>)", "UnprovenConstraint_Kd")]
     [InlineData("erased-argument", "    let z = run(func [#] () -> i32 => #@follow)", "UnprovenConstraint_Kd")]
     [InlineData("conditional-copy", "    let s = Cp<ref/i32 during #>.init(#)\n    let z = s@copy", "TransferRequired_Kd")]
+    [InlineData("waiting-argument", "    let z = each(#, func (x) => x)", "UnprovenConstraint_Kd")]
+    [InlineData("omitted-capture", "    let s = Cp<ref/i32 during #>.init(#)\n    let z = func () -> i32 => s.v@follow", "TransferRequired_Kd")]
     public void OneTypesOwnedIsAnsweredTheSameInEverySpelling(string form, string use, string code)
     {
         const string Head = "func id<T>(x: T) -> T => x@move\nfunc need<T>(t: T) -> i32\n    T is Owned\n    return 0\nfunc on<T>(x: T, f: (T) -> i32) -> i32 => f(x@move)\n" +
+            "func each<T, F>(t: T, f: F) -> i32\n    T is Owned\n    F is Callable<(T) -> T>\n    return 0\n" +
             "func run(g: () -> i32) -> i32 => g()\nstruct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
             "func use(p: ref/i32 during static, b: ref/i32 during b1, c: bool)\n    var v = p\n";
         foreach (var (region, let) in new[] { ("v", string.Empty), ("t", "    let t = id(v)\n"), ("t", "    let t = two(p, .Some(v))\n") })
@@ -301,13 +304,15 @@ public partial class CallOriginRelationTest
     }
 
     // SPEC 8.3.3, 10.4, 13.5.3, 4.7.1, 15.3.6 (PLAN G2331): v's bounds so far answer only a question that is asked again once the body is bound
-    // (QuerySite.Owing). Each of these is asked once: the Copy of a temporary by a fill and by `@copy`, an exclusive index, and a nested call tried
-    // at an outer candidate's parameter, whose dropped clause would drop that candidate. None is accepted before a later `v = b`.
+    // (QuerySite.Owing). Each of these is asked once: the Copy of a temporary by a fill and by `@copy`, an exclusive index, a nested call tried
+    // at an outer candidate's parameter, whose dropped clause would drop that candidate, and an inferred construction's second selection at its
+    // fixed Type (SPEC 10.8.1), whose dropped constructor would make the first the only one. None is accepted before a later `v = b`.
     [Theory]
     [InlineData("fill", "    let a = [2 of Cp<ref/i32 during v>.init(v)]\n", "InvalidConstraint_Kd: let a = [2 of Cp<ref/i32 during v>.init(v)]")]
     [InlineData("copy", "    let a = Cp<ref/i32 during v>.init(v)@copy\n", "NonCopyOperand_Kd: let a = Cp<ref/i32 during v>.init(v)@copy")]
     [InlineData("index", "    var o = Ix<ref/i32 during v>.init(v)\n    o[0] = 1\n", "SharedPathAccess_Kd: o[0] = 1")]
     [InlineData("nested", "    let a = out(mk(v))\n", "AmbiguousBinding_Kd: let a = out(mk(v))")]
+    [InlineData("fixed-binding", "    let a = V.init(x, y, v)\n", "ConstructorSelectionChanged_Kd: let a = V.init(x, y, v)")]
     public void AQuestionAskedOnceTakesNoAnswerByTheBoundsSoFar(string form, string use, string record)
     {
         const string Head = "struct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\n" +
@@ -316,7 +321,9 @@ public partial class CallOriginRelationTest
             "    public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq/i32 during self => self.n@uniq\n" +
             "struct A\n    public init() => ()\nstruct B\n    public init() => ()\nstruct C\n    public init() => ()\n" +
             "func mk<T>(t: T) -> A\n    T is not Owned\n    return A.init()\nfunc mk<T>(t: T, d: i32 = 0) -> B => B.init()\nfunc mk<T>(t: T, d: bool = true) -> C => C.init()\n" +
-            "func out(x: A) -> i32 => 1\nfunc out(x: B) -> i32 => 2\nfunc use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n";
+            "func out(x: A) -> i32 => 1\nfunc out(x: B) -> i32 => 2\n" +
+            "struct V<T, S>\n    public let k: i32\n    public init(x: ref/i32, y: ref/T, s: S)\n        self.k = 0\n    public init(x: ref/T, y: ref/T, s: S)\n        S is not Owned\n        self.k = 1\n" +
+            "func use(p: ref/i32 during static, b: ref/i32 during b1, x: ref/(ref/i32 during w), y: ref/i32)\n    var v = p\n";
         CompilationTestHelper.AssertRecordsAtLines(form, Head + use + "    v = b\n" + Main, record);
     }
 
