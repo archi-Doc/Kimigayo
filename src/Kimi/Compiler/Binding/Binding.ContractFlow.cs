@@ -20,9 +20,9 @@ internal enum FlowState : byte
 
 /// <summary>A relation of a call that lasts (SPEC 15.6): a Loan that comes to the left place later comes to the right one too.</summary>
 /// <param name="LeftInput">The left place's input, or <see cref="ContractFlow.Result"/>.</param>
-/// <param name="LeftPosition">Its position there.</param>
+/// <param name="LeftPosition">The left place's position in that input.</param>
 /// <param name="RightInput">The right place's input, or <see cref="ContractFlow.Result"/>.</param>
-/// <param name="RightPosition">Its position there.</param>
+/// <param name="RightPosition">The right place's position in that input.</param>
 internal readonly record struct FlowTie(short LeftInput, short LeftPosition, short RightInput, short RightPosition);
 
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.

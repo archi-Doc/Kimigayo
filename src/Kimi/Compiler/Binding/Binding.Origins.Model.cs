@@ -301,13 +301,22 @@ public enum PositionLayers : byte
     /// slot that nothing stored shows. A body may write there through a shared layer.</summary>
     Open = 2,
 
-    /// <summary>The outermost borrow layer above the position is a shared one that the Type itself has: past it nothing is written that is not Open.
-    /// Never of a slot: a shared layer in a Field of a declared Type does not count.</summary>
+    /// <summary>The outermost layer above the position that lends or shares is a shared one (`ref`, `objref`, `rc`, `arc`, a Slice): nothing is written past
+    /// it. Of a slot: such a way leads to it through the storage that the declaration shows.</summary>
     BelowShared = 4,
 
-    /// <summary>A stored callable's signature names the slot. That is no storage: it says what a call of the callable writes, whatever layers stand
-    /// above the callable.</summary>
-    Signature = 8,
+    /// <summary>The same with an exclusive one: what stands past a shared layer below it is replaced with that layer's whole value.</summary>
+    BelowExclusive = 8,
+
+    /// <summary>A callable's signature in a Field names it, which says what a call of the callable writes, or no storage that the declaration shows
+    /// leads to it: written whatever stands above. Without Named, that signature alone names it.</summary>
+    Signature = 16,
+
+    /// <summary>It is named otherwise too: behind a raw layer that owns nothing, which is no way to it, or, beside Signature, anywhere else.</summary>
+    Named = 32,
+
+    /// <summary>Of a slot alone: a way leads to it with no layer above it that lends or shares.</summary>
+    Inline = 64,
 }
 
 /// <summary>A declared slot; a pair consumes one argument and retains its whole type.</summary>

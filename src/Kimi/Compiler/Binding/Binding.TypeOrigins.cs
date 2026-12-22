@@ -127,6 +127,15 @@ public sealed partial class Binding
     // later is joined at that later visit (monotone).
     private static bool JoinsAt(StoragePosition position, bool phantom) => position != StoragePosition.Virtual || !phantom;
 
+    // What an occurrence below `layers` joins into the slot it names (PositionLayers): a way to it, or that a signature or a raw layer names it.
+    private static PositionLayers ToSlot(PositionLayers layers)
+        => (layers & ~PositionLayers.Exclusive) == PositionLayers.None ? layers | PositionLayers.Inline : layers;
+
+    // A slot's facts once every way to it is known (SolveSlotProperties' phase 1): where neither a way nor a signature names it, the declaration
+    // does not show how it is stored, and a call may write it whatever stands above.
+    private static PositionLayers Unshown(PositionLayers slot)
+        => (slot & ~PositionLayers.Named) == PositionLayers.None ? PositionLayers.Signature | PositionLayers.Named : slot;
+
     // Joins what stands at an occurrence of an Origin into each slot it names (AccumulateLayers).
     private static void AddLayers(BoundOrigin origin, DeclarationSchema schema, PositionLayers layers, ref bool changed)
     {
@@ -137,9 +146,9 @@ public sealed partial class Binding
 
         for (var i = 0; i < schema.Origins.Count; i++)
         {
-            if (schema.Origins[i] is var slot && ReferenceEquals(slot.Origin, origin) && (layers & ~slot.Layers) != 0)
+            if (schema.Origins[i] is var slot && ReferenceEquals(slot.Origin, origin) && (ToSlot(layers) & ~slot.Layers) != 0)
             {
-                slot.Layers |= layers;
+                slot.Layers |= ToSlot(layers);
                 changed = true;
             }
         }
@@ -590,24 +599,26 @@ public sealed partial class Binding
         return changed;
     }
 
-    // What a layer of its own puts at a Type's position and at those of its target (PositionLayers): Open where the value owns what a raw layer
-    // points to (SPEC 5.7), Exclusive where it is written through in some case. A raw layer that owns nothing opens nothing: what stands behind
-    // it is its unsafe body's.
+    // What a layer of its own puts at the positions of a Type's target (PositionLayers), and at its own what it is alone: Open where the value owns
+    // what a raw layer points to (SPEC 5.7), Exclusive where it is written through in some case, else a shared one (SPEC 15.6.2: `rc` and `arc`
+    // too). A raw layer that owns nothing opens nothing: what stands behind it is its unsafe body's.
     private PositionLayers LayersOf(BoundType type)
     {
-        const SemanticsMask shared = SemanticsMask.Ref | SemanticsMask.ObjRef;
+        const SemanticsMask shared = SemanticsMask.Ref | SemanticsMask.ObjRef | SemanticsMask.Rc | SemanticsMask.Arc;
         if (type.IsPointer && StepOf(type) == HoldStep.Own)
         {
             return PositionLayers.Open;
         }
 
         var semantics = TryPairLayer(type, out _, out _) ? this.LayerAdmitted(type) : type.Semantics.ToMask() & (shared | SemanticsMask.Uniq | SemanticsMask.ObjUniq);
-        return (semantics & ~shared) != 0 || (type.IsPairLayer && semantics == SemanticsMask.None) ? PositionLayers.Exclusive : PositionLayers.None;
+        return (semantics & ~shared) != 0 || (type.IsPairLayer && semantics == SemanticsMask.None) ? PositionLayers.Exclusive | PositionLayers.BelowExclusive
+            : semantics != SemanticsMask.None || type.Kind == BoundTypeKind.Slice ? PositionLayers.BelowShared : PositionLayers.None;
     }
 
     // SPEC 15.6.4 (PLAN G3008): one stored Type's visit of the slot fixed point for each slot's Layers, a walk beside the variance's over stored
     // content: a virtual slot is no storage, and a callable's signature stores nothing, so what it names has Signature alone, whatever stands
-    // above the callable. Each distinct part once per state of what stands above it. An unsettled slot of a nested declaration is read as it stands: it only gains, and its consumers are visited again.
+    // above the callable, and what a raw layer that owns nothing points to has Named alone. Each distinct part once per state of what stands above it.
+    // A slot of a nested declaration is read as it stands, one without a fact not at all: it only gains, and its consumers are visited again.
     private bool AccumulateLayers(BoundType type, DeclarationSchema schema)
     {
         var changed = false;
@@ -629,10 +640,22 @@ public sealed partial class Binding
         if ((above & PositionLayers.Signature) != 0 && above != PositionLayers.Signature)
         {
             this.LayersPart(type, schema, PositionLayers.Signature, ref changed, query); // A nested declaration both stores the slot and names it so.
-            above &= ~PositionLayers.Signature;
+            above &= ~(PositionLayers.Signature | PositionLayers.Named);
         }
 
-        if (!type.CarriesOriginOrSlot || !this.FirstVisit(type, query, (byte)(above == PositionLayers.Signature ? 1 << 7 : 1 << (int)above)))
+        var state = above switch
+        {
+            PositionLayers.None => 0,
+            PositionLayers.Exclusive => 1,
+            PositionLayers.BelowShared => 2,
+            PositionLayers.BelowShared | PositionLayers.Exclusive => 3,
+            PositionLayers.BelowExclusive | PositionLayers.Exclusive => 4,
+            PositionLayers.Open => 5,
+            PositionLayers.Named => 6,
+            PositionLayers.Signature => 7,
+            _ => throw new UnreachableException(),
+        };
+        if (!type.CarriesOriginOrSlot || !this.FirstVisit(type, query, (byte)(1 << state)))
         {
             return;
         }
@@ -641,9 +664,9 @@ public sealed partial class Binding
         {
             for (var i = 0; i < schema.GenericSlots.Count; i++)
             {
-                if (schema.GenericSlots[i] is var slot && ReferenceEquals(slot.Symbol, type.Symbol) && (above & ~slot.Layers) != 0)
+                if (schema.GenericSlots[i] is var slot && ReferenceEquals(slot.Symbol, type.Symbol) && (ToSlot(above) & ~slot.Layers) != 0)
                 {
-                    slot.Layers |= above;
+                    slot.Layers |= ToSlot(above);
                     changed = true;
                 }
             }
@@ -651,24 +674,35 @@ public sealed partial class Binding
 
         // SPEC 8.5.4: what an instance puts in a projection that the declaration leaves one (StoredForm), the declaration does not show, for its
         // subject and for its Origin arguments; nor does it show what a stored Closure holds.
-        var signature = above == PositionLayers.Signature || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem;
-        var own = signature ? PositionLayers.Signature
-            : above | (type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.Closure ? PositionLayers.Open : this.LayersOf(type));
+        PositionLayers? alone = above == PositionLayers.Signature || type.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem ? PositionLayers.Signature
+            : above == PositionLayers.Named || (type.IsPointer && StepOf(type) != HoldStep.Own) ? PositionLayers.Named : null;
+        var layers = type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.RestedProjection or BoundTypeKind.Closure ? PositionLayers.Open : this.LayersOf(type);
+        var own = alone ?? Under(above, layers);
         if (type.Origin is { } origin)
         {
-            AddLayers(origin, schema, own, ref changed);
+            AddLayers(origin, schema, alone ?? Under(above, layers & (PositionLayers.Exclusive | PositionLayers.Open)), ref changed);
         }
 
         var (parts, declared) = (this.PartsOf(type), DeclaredSlots(type));
         for (var i = 0; i < parts.Origins.Count; i++)
         {
-            AddLayers(parts.Origins[i], schema, own | (!signature && i < declared?.Origins.Count ? declared.Origins[i].Layers : PositionLayers.None), ref changed);
+            if (Nested(own, alone is null && i < declared?.Origins.Count ? declared.Origins[i].Layers : null) is { } at)
+            {
+                AddLayers(parts.Origins[i], schema, at, ref changed);
+            }
         }
 
         for (var i = 0; i < parts.Types.Count; i++)
         {
-            this.LayersPart(parts.Types[i], schema, own | (!signature && i < declared?.GenericSlots.Count ? declared.GenericSlots[i].Layers : PositionLayers.None), ref changed, query);
+            if (Nested(own, alone is null && i < declared?.GenericSlots.Count ? declared.GenericSlots[i].Layers : null) is { } at)
+            {
+                this.LayersPart(parts.Types[i], schema, at, ref changed, query);
+            }
         }
+
+        // What stands above an argument below `own` that fills a declaration's slot, or none (null); null where the slot has no fact yet (Unshown).
+        static PositionLayers? Nested(PositionLayers own, PositionLayers? slot)
+            => slot is not { } reached ? own : (reached & ~PositionLayers.Named) == PositionLayers.None ? null : Under(own, AtSlot(reached));
     }
 
     // A part's own layer, reached by one edge of the walk: its occurrence of a slot and its Origin (G1466b). Each edge walks it, revisits

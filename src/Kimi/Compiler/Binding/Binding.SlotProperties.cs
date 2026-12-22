@@ -146,6 +146,7 @@ public sealed partial class Binding
                 schema.GenericSlots[0].OriginVariance = OriginVariance.Covariant;
                 schema.GenericSlots[0].Position = StoragePosition.Stored;
                 schema.GenericSlots[0].OuterPosition = StoragePosition.Stored;
+                schema.GenericSlots[0].Layers = PositionLayers.Inline;
             }
 
             if (!SlotPropertyRows.TryGetValue(node, out var work))
@@ -185,6 +186,10 @@ public sealed partial class Binding
                         {
                             (origin.Variance, origin.Layers) = (OriginVariance.Invariant, origin.Layers | PositionLayers.Open);
                         }
+                        else if (origin.Variance != OriginVariance.Unused)
+                        {
+                            origin.Layers = Unshown(origin.Layers);
+                        }
                     }
 
                     for (var i = 0; i < item.Schema.GenericSlots.Count; i++)
@@ -194,6 +199,10 @@ public sealed partial class Binding
                         if (slot.Phantom)
                         {
                             (slot.OriginVariance, slot.Layers) = (OriginVariance.Invariant, slot.Layers | PositionLayers.Open);
+                        }
+                        else
+                        {
+                            slot.Layers = Unshown(slot.Layers);
                         }
                     }
 

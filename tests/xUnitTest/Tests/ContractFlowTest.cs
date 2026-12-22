@@ -19,7 +19,7 @@ public sealed class ContractFlowTest
         "struct Pair<T, U>\n    public let first: T\n    public let second: U\n    public init(first: T, second: U)\n" +
         "        self.first = first@move\n        self.second = second@move\n" +
         "struct Meet {m, n}\n    public let r: ref/i32 during (m and n)\n    public init(r: ref/i32 during (m and n)) => self.r = r\n" +
-        "contract Lens\n    associate Kept(w)\n";
+        "contract Lens\n    associate Kept(w)\nstruct Handler<X>\n    public let show: (X) -> ()\n    public init(show: (X) -> ()) => self.show = show@move\n";
 
     private const string Instances =
         "struct Zp<T> {q}\n    public let r: ref/T during q\n    public init(r: ref/T during q) => self.r = r\ncontract Src\n    associate Item\n" +
@@ -155,7 +155,7 @@ public sealed class ContractFlowTest
     // SPEC 15.6.4 step 3, 15.6.1: the graph of a declaration's own contract, one row for each source of a relation: the layers of an input and
     // of the result, a meet, a clause, a Type that a clause names, the premise that a part is Owned (its place, marked `=`, is at `static` and
     // leads nowhere, `~`), a projection's Origin argument, which stays where the projection alone is Owned, and a Type that a clause names in
-    // a part's place, which is the part's form.
+    // a part's place, which is the part's form. What a Field's signature alone names is a place too.
     [Theory]
     [InlineData("(v: ref/(ref/i32 during a) during b)", "", "b a;  | a>b")]
     [InlineData("(v: ref/i32 during a, w: ref/i32 during b) -> ref/(ref/i32 during a) during b", "", "a; b; b a | a>b")]
@@ -171,6 +171,7 @@ public sealed class ContractFlowTest
     [InlineData("<K>(v: ref/i32 during a) -> K.Kept(a)", "K is Lens", "a; K.Kept(a) a | ")]
     [InlineData("<T>(m: Option<T>, w: ref/(ref/i32 during a) during b)", "T is ref/i32 during a", "a; b a;  | a>b")]
     [InlineData("(v: ref/i32 during static, w: ref/(ref/i32 during a) during b)", "", "-; b a;  | a>b")]
+    [InlineData("(h: Handler<ref/i32 during k>, v: ref/i32 during a, w: ref/i32 during b)", "origin a outlives k\n    origin k outlives b", "k; a; b;  | k>b a>k a>b")]
     public void ADeclarationsContractRelatesItsOrigins(string signature, string clause, string graph)
     {
         var (c, body) = Built($"{Declarations}contract Mark<E>\nfunc f{signature}\n{(clause.Length == 0 ? string.Empty : $"    {clause}\n")}    $abort(\"x\")\n");
@@ -235,12 +236,14 @@ public sealed class ContractFlowTest
 
     // Where a call may leave a Loan: every position of the result, and of an input an exclusive one that the contract stores through (5.2's
     // Placement writes its place, never its value), below an outermost shared layer only an open one: a shared borrow that stands below an
-    // exclusive one is stored whole, with what stands past it.
+    // exclusive one is stored whole, with what stands past it. What a stored callable's signature names is one whatever stands above.
     [Theory]
     [InlineData("func g<T>(to: uniq/(ref/T during r), from: ref/T during r) => to@follow = from\n", "(v: uniq/(ref/(ref/i32 during a) during b), w: ref/(ref/i32 during a) during b)", "g(v, w)", "-++; --; ")]
     [InlineData("struct Hold<X>\n    public var at: X\n    public init(at: X) => self.at = at@move\n    public func g(self: uniq/Self, v: X) => self.at = v@move\n", "(h: uniq/Hold<ref/(ref/i32 during a) during b>, v: ref/(ref/i32 during a) during b)", "h.g(v)", "-++; --; ")]
     [InlineData("func g<T>(a: ref/T during r, b: uniq/T, c: T) -> ref/i32 during r => $abort(\"x\")\n", "(v: ref/(uniq/(ref/i32 during a) during b), w: uniq/(uniq/(ref/i32 during a) during b), x: uniq/(ref/i32 during a) during b)", "_ = g(v, w, x@move)", "---; -++; -+; +")]
     [InlineData("func g<T>(a: ref/T, b: T) => ()\n", "<U>(v: ref/U, w: U)", "g(v, w@move)", "-+; +; ")]
+    [InlineData("struct Handler<X>\n    let show: (uniq/X) -> ()\nfunc g<X>(h: ref/Handler<X>, v: X) -> Handler<X> => $abort(\"x\")\n", "(h: ref/Handler<ref/i32 during a> during b, v: ref/i32 during a)", "_ = g(h, v)", "-+; -; +")]
+    [InlineData("struct Bare<T>\n    let p: raw/T\nfunc g<T>(b: ref/Bare<T>, v: ref/T) => ()\n", "(k: ref/Bare<ref/i32 during a> during b, v: ref/(ref/i32 during a) during b)", "g(k, v)", "-+; --; ")]
     [InlineData("", "(p: raw/(uniq/(ref/i32 during a) during b), v: uniq/(ref/i32 during a) during b)", "unsafe => Raw.initialize(p, v@move)", "; --; ")]
     public void ACallLeavesALoanAtAnExit(string callee, string signature, string call, string exits)
     {

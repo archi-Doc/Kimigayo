@@ -37,9 +37,13 @@ internal readonly record struct OriginPlace(BoundOrigin? Origin, BoundType? Hidd
     /// <summary>Gets a value indicating whether only shared layers stand there, and it is not open.</summary>
     internal bool Shared => (this.Layers & (PositionLayers.Exclusive | PositionLayers.Open)) == 0;
 
-    /// <summary>Gets a value indicating whether a call that is given the whole may write there: an exclusive position, below an outermost shared layer only an open one or one that a
-    /// stored callable's signature names.</summary>
-    internal bool Written => this.Exclusive && (this.Layers & (PositionLayers.BelowShared | PositionLayers.Open | PositionLayers.Signature)) != PositionLayers.BelowShared;
+    /// <summary>Gets a value indicating whether a value has a Loan that stands there: not at what the declarations name in the signature of a stored
+    /// callable alone, which no storage has. A call still passes Loans on at it.</summary>
+    internal bool Held => this.Layers != PositionLayers.Signature;
+
+    /// <summary>Gets a value indicating whether a call that is given the whole may write there: an exclusive position, below an outermost shared layer
+    /// only one that a stored callable's signature names or that no declaration shows to be stored.</summary>
+    internal bool Written => this.Exclusive && (this.Layers & (PositionLayers.BelowShared | PositionLayers.Signature)) != PositionLayers.BelowShared;
 }
 
 /// <summary>Per position of a part, the positions of the whole Type it stands for, or <see cref="Static"/>; valid until the next pass.</summary>
@@ -178,6 +182,29 @@ public sealed partial class Binding
         return new(null, this.ordinals, first, count);
     }
 
+    // What stands at a place of a part, `inner` in the part, below `outer`: the outermost layer that lends or shares stays. What an Open place is
+    // below is not asked, and what stands in an argument that only a signature names, only that signature names.
+    private static PositionLayers Under(PositionLayers outer, PositionLayers inner)
+    {
+        const PositionLayers first = PositionLayers.BelowShared | PositionLayers.BelowExclusive;
+        var layers = outer | ((outer & first) == PositionLayers.None ? inner : inner & ~first);
+        return outer == PositionLayers.Signature || inner == PositionLayers.Signature ? PositionLayers.Signature
+            : (layers & PositionLayers.Open) != 0 ? PositionLayers.Open : layers;
+    }
+
+    // What a declaration puts above an argument of its slot (SPEC 15.6), by the ways to it that its storage shows: one past an exclusive layer
+    // first decides; then one with no layer first, below which the argument's own layers count; past a shared layer first is then each one.
+    // A signature that names the slot stays beside them (Named); where it alone does, it is all there is.
+    private static PositionLayers AtSlot(PositionLayers slot)
+    {
+        var kept = slot & PositionLayers.Exclusive;
+        kept |= (slot & PositionLayers.Signature) != 0 ? PositionLayers.Signature | PositionLayers.Named : PositionLayers.None;
+        return (slot & PositionLayers.Open) != 0 ? PositionLayers.Open
+            : (slot & PositionLayers.BelowExclusive) != 0 ? kept | PositionLayers.BelowExclusive
+            : (slot & PositionLayers.Inline) != 0 ? kept
+            : (slot & PositionLayers.BelowShared) != 0 ? kept | PositionLayers.BelowShared : slot;
+    }
+
     private BoundType? OwnPartOf(BoundType type, OwnPart part, int index)
     {
         switch (part)
@@ -238,8 +265,7 @@ public sealed partial class Binding
         var layers = this.LayersOf(type);
         if (HasOwnPosition(type))
         {
-            row.Add(new(this.OuterOrigin(type), null, OriginVariance.Covariant, false, layers, TyCtxt.PairBinder(type)));
-            layers |= layers == PositionLayers.None ? PositionLayers.BelowShared : PositionLayers.None;
+            row.Add(new(this.OuterOrigin(type), null, OriginVariance.Covariant, false, layers & (PositionLayers.Exclusive | PositionLayers.Open), TyCtxt.PairBinder(type)));
         }
 
         if (TryPairLayer(type, out _, out var target))
@@ -258,25 +284,23 @@ public sealed partial class Binding
         for (var i = 0; type.Kind != BoundTypeKind.Closure && i < type.OriginArguments.Count; i++)
         {
             var at = ComposeVariance(OriginVariance.Covariant, this.OriginArgumentVariance(type, i, this));
-            row.Add(new(type.OriginArguments[i], null, at, at == OriginVariance.Invariant, schema?.Origins[i].Layers ?? PositionLayers.None));
+            row.Add(new(type.OriginArguments[i], null, at, at == OriginVariance.Invariant, schema is null ? PositionLayers.None : AtSlot(schema.Origins[i].Layers)));
         }
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            this.AddComponent(row, type.Components[i], this.PartVariance(type, i, this, null, default), layers | (schema?.GenericSlots[i].Layers ?? PositionLayers.None));
+            this.AddComponent(row, type.Components[i], this.PartVariance(type, i, this, null, default), schema is null ? layers : AtSlot(schema.GenericSlots[i].Layers));
         }
     }
 
-    // The positions of a component below `layers`, its whole's own layer or what stands above the slot that it fills. The outermost borrow layer
-    // decides BelowShared: through an exclusive one a shared borrow below it is replaced whole, with what stands past that borrow.
+    // The positions of a component below `layers`, its whole's own layer or what stands above the slot that it fills.
     private void AddComponent(TypePositions row, BoundType component, OriginVariance variance, PositionLayers layers)
     {
         row.BeginRun();
-        var kept = layers == PositionLayers.None ? ~PositionLayers.None : ~PositionLayers.BelowShared;
         foreach (var position in this.PositionsOf(component).Positions)
         {
             var at = ComposeVariance(variance, position.Variance);
-            row.Add(position with { Variance = at, Exclusive = position.Exclusive || at == OriginVariance.Invariant, Layers = (position.Layers & kept) | layers });
+            row.Add(position with { Variance = at, Exclusive = position.Exclusive || at == OriginVariance.Invariant, Layers = Under(layers, position.Layers) });
         }
     }
 

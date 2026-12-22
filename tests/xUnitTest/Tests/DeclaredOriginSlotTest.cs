@@ -209,10 +209,12 @@ public class DeclaredOriginSlotTest
     // SPEC 15.6.3, 15.6.4 (PLAN G3008): what stands at each position of a Type, by what its declarations put at their slots: shared layers alone,
     // one that is written through in some case ("uniq"), or what no declaration shows ("open": an abstract part, a projection's, a slot behind a
     // raw layer that the value owns, one that nothing stored shows, and such a slot of a nested declaration); `!` where a call that is given the
-    // whole may write there: not where the outermost borrow layer that the Type itself has above it is a shared one, unless it is open. What
-    // stands past a shared layer below an exclusive one, the Type's own or a slot's, is replaced with that layer's whole value; a shared layer
-    // in a Field of a declared Type does not count (View). What a stored callable's signature names is written by its call, whatever stands
-    // above the callable (Reads, Cb).
+    // whole may write there: not where the outermost borrow layer above it is a shared one (`rc` and `arc` too), unless it is open. What stands
+    // past a shared layer below an exclusive one, the Type's own or a slot's, is replaced with that layer's whole value. At a declaration's slot
+    // each way to it that the Fields show counts, a nested declaration's (Pane, Chain) and a Loan's (Reach) included: all of them past a shared
+    // layer (View, Pen), or some not (Two, Mix, Keep, and Pu, whose pair may be `uniq`). What only a raw layer that owns nothing leads to is
+    // written past any layer (Bare, Raws), through a nested declaration too (Lean, Slack), and so is what a stored callable's signature names
+    // (Reads, Cb, Bag). What such signatures alone name, the value does not hold ("none": Handler, Wrap, Echo, Call, Cb's T).
     [Theory]
     [InlineData("v: ref/(ref/i32 during a) during b", "shared shared")]
     [InlineData("v: uniq/(ref/i32 during a) during b", "uniq uniq!")]
@@ -229,7 +231,24 @@ public class DeclaredOriginSlotTest
     [InlineData("v: uniq/Array<ref/Array<ref/i32 during a> during d> during b", "uniq uniq! uniq!")]
     [InlineData("v: UniqSlice<ref/Array<ref/i32 during a> during d> during b", "uniq uniq! uniq!")]
     [InlineData("v: Two<ref/i32 during a> during b", "uniq uniq!")]
-    [InlineData("v: View<uniq/Array<ref/i32 during a> during d> during b", "shared uniq uniq!")]
+    [InlineData("v: View<uniq/Array<ref/i32 during a> during d> during b", "shared uniq uniq")]
+    [InlineData("v: uniq/(View<uniq/Array<ref/i32 during a> during d> during b) during c", "uniq uniq! uniq! uniq!")]
+    [InlineData("v: Pane<uniq/Array<ref/i32 during a> during d> during b", "shared uniq uniq")]
+    [InlineData("v: Chain<uniq/Array<ref/i32 during a> during d> during b", "shared! uniq uniq")]
+    [InlineData("v: Reach<uniq/Array<ref/i32 during a> during d> during b", "shared uniq uniq")]
+    [InlineData("v: Pen<uniq/Array<ref/i32 during a> during d> during b", "shared uniq uniq")]
+    [InlineData("v: Mix<ref/i32 during a> during b", "uniq uniq!")]
+    [InlineData("v: Strip<ref/Array<ref/i32 during a> during d> during b", "uniq uniq! uniq!")]
+    [InlineData("v: Array<ref/(Mut<ref/i32 during a> during d) during b>", "shared uniq uniq")]
+    [InlineData("v: Dictionary<i32, ref/(Mut<ref/i32 during a> during d) during b>", "shared uniq uniq")]
+    [InlineData("v: Keep<uniq/Array<ref/i32 during a> during d> during b", "shared uniq uniq!")]
+    [InlineData("v: Keep<ref/(Mut<ref/i32 during a> during d) during e> during b", "shared shared uniq uniq")]
+    [InlineData("v: Pu<uniq/i32 during e, ref/i32 during a> during b", "uniq open! uniq!")]
+    [InlineData("v: Ps<ref/i32 during e, uniq/(ref/i32 during a) during d> during b", "shared open! uniq uniq")]
+    [InlineData("v: rc/(Mut<ref/i32 during a> during b)", "uniq uniq")]
+    [InlineData("v: arc/(Mut<ref/i32 during a> during b)", "uniq uniq")]
+    [InlineData("v: uniq/(rc/(Mut<ref/i32 during a> during b)) during c", "uniq uniq! uniq!")]
+    [InlineData("v: Counted<ref/i32 during a> during b", "uniq uniq")]
     [InlineData("v: Loan<uniq/(ref/Array<ref/i32 during a> during d) during b>", "uniq uniq! uniq!")]
     [InlineData("v: Loan<ref/(ref/i32 during a) during b>", "shared shared")]
     [InlineData("v: ref/obj/One during b", "shared shared")]
@@ -243,13 +262,25 @@ public class DeclaredOriginSlotTest
     [InlineData("v: ref/(Reads during a) during b", "shared shared!")]
     [InlineData("v: ref/(uniq/(Reads during a) during c) during b", "shared uniq uniq!")]
     [InlineData("v: ref/(Reader during a) during b", "shared shared!")]
-    [InlineData("v: ref/Call<ref/i32 during a> during b", "shared shared!")]
-    [InlineData("v: ref/Cb<ref/i32 during a, ref/i32 during d> during b", "shared shared! shared!")]
+    [InlineData("v: Handler<ref/i32 during a>", "none")]
+    [InlineData("v: Handler<uniq/Array<ref/i32 during a> during d>", "none none!")]
+    [InlineData("v: uniq/Handler<ref/(uniq/i32 during a) during d> during b", "uniq none! none!")]
+    [InlineData("v: ref/Wrap<ref/i32 during a> during b", "shared none")]
+    [InlineData("v: Echo<ref/i32 during a>", "none!")]
+    [InlineData("v: Bag<ref/i32 during a>", "shared!")]
+    [InlineData("v: ref/Bag<ref/i32 during a> during b", "shared shared!")]
+    [InlineData("v: ref/Call<ref/i32 during a> during b", "shared none!")]
+    [InlineData("v: ref/Cb<ref/i32 during a, ref/i32 during d> during b", "shared shared! none!")]
+    [InlineData("v: Duo<ref/i32 during a> during b", "uniq uniq!")]
+    [InlineData("v: ref/(Cord<ref/i32 during a> during d) during b", "shared uniq open!")]
     [InlineData("v: Cel<ref/i32 during a>", "open!")]
     [InlineData("v: ref/Cel<ref/i32 during a> during b", "shared open!")]
     [InlineData("v: ref/Outer<ref/i32 during a> during b", "shared open!")]
     [InlineData("v: ref/Marker<ref/i32 during a> during b", "shared open!")]
-    [InlineData("v: ref/Bare<ref/i32 during a> during b", "shared shared")]
+    [InlineData("v: ref/Bare<ref/i32 during a> during b", "shared shared!")]
+    [InlineData("v: ref/Raws<ref/i32 during a> during b", "shared shared!")]
+    [InlineData("v: Lean<ref/i32 during a> during b", "shared shared!")]
+    [InlineData("v: ref/(Slack<ref/i32 during a> during d) during b", "shared shared shared!")]
     [InlineData("v: ref/Shelf<Key during a> during b", "shared open!")]
     [InlineData("v: ref/(Lent<Key during a> during b) during c", "shared open! open!")]
     [InlineData("v: ref/(Pr<ref/(ref/i32 during a) during d> during b) during c", "shared uniq shared shared")]
@@ -262,6 +293,13 @@ public class DeclaredOriginSlotTest
             "struct Node {w}\n    let s: ref/i32 during w\n    let next: Option<uniq/(Node during w) during w>\nstruct Reads {w}\n    let r: ref/i32 during w\n    let call: (ref/i32 during w) -> i32\n" +
             "struct Holds<X>\n    let at: X\nstruct Mut<X> {w}\n    let u: Option<uniq/X during w>\n" +
             "struct View<X> {w}\n    let r: ref/X during w\nstruct Two<X> {w}\n    let r: ref/Array<X> during w\n    let u: uniq/Array<X> during w\n" +
+            "struct Pane<X> {w}\n    let v: View<X> during w\nstruct Chain<X> {w}\n    let r: ref/X during w\n    let next: Option<obj/(Chain<X> during w)>\n" +
+            "struct Reach<X> {w}\n    let loan: Loan<ref/X during w>\n    let p: raw/X\nstruct Pen<X> {w}\n    let r: ref/X during w\n    let p: raw/X\n" +
+            "struct Mix<X> {w}\n    let r: ref/Array<X> during w\n    let i: Mut<Array<X>> during w\nstruct Keep<X> {w}\n    let x: X\n    let r: ref/X during w\n" +
+            "struct Pu<s/T, U> {w}\n    s is ref or uniq\n    let p: Option<s/Array<U> during w>\nstruct Ps<s/T, U> {w}\n    s is ref\n    let p: Option<s/Array<U> during w>\nstruct Counted<X> {w}\n    let c: rc/(Mut<X> during w)\n" +
+            "struct Handler<X>\n    let show: (X) -> ()\nstruct Raws<X>\n    let p: raw/X\n    let show: (X) -> ()\nstruct Wrap<X>\n    let h: Handler<X>\nstruct Echo<X>\n    let f: (X) -> X\n" +
+            "struct Bag<T>\n    let item: T\n    let eq: (ref/T, ref/T) -> bool\nstruct Duo<X> {w}\n    let c: Cb<X, i32>\n    let u: uniq/X during w\nstruct Strip<X> {w}\n    let loan: Loan<uniq/X during w>\n    let see: ref/X during w\n" +
+            "struct Cord<X> {w}\n    let a: ref/(uniq/Cel<X> during w) during w\n    let f: (X) -> ()\nstruct Lean<X> {w}\n    let r: ref/Bare<X> during w\nstruct Slack<X> {w}\n    let r: ref/X during w\n    let b: Bare<X>\n" +
             "struct Reader {w}\n    let r: Option<Reads during w>\nstruct Call<X>\n    let f: (uniq/X) -> ()\n" +
             "struct Cb<S, T>\n    let f: (uniq/T, S) -> ()\n    let last: Option<S>\n" +
             "struct Cel<T>\n    let p: raw/T during self\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
@@ -270,7 +308,7 @@ public class DeclaredOriginSlotTest
             "struct Pr<s/T> {w}\n    s is ref or uniq\n    let p: Option<s/T during w>\n";
         var c = CompilationTestHelper.BindSuccess($"{declarations}func f<s/U, r/V>({parameter}) -> i32\n    s is ref or uniq\n    r is ref\n    return 1\n{Main}");
         var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
-        Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => (x.Open ? "open" : x.Shared ? "shared" : "uniq") + (x.Written ? "!" : string.Empty))));
+        Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => (!x.Held ? "none" : x.Open ? "open" : x.Shared ? "shared" : "uniq") + (x.Written ? "!" : string.Empty))));
     }
 
     // A record's 1-based line:column, as the corpus cells write it.
