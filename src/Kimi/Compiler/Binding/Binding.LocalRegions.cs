@@ -844,8 +844,10 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.4 (DECISIONS: G570, R7-M249): a call's open region's value in the cases whose borrows include `borrows`: the meet
     // of its sources present there (LocalRegionSources' entries, BorrowPattern.PresentIn); at All every source's, the reading
-    // Resolve takes for it; Retention's AddRegionMeet reads it at each borrow pattern of its view. Null with none.
-    internal BoundOrigin? SourcesValue(BoundOrigin origin, BorrowPattern borrows) => this.PresentMeet(this.ValueSources(origin), borrows);
+    // Resolve takes for it. Of a region without a value, which retention alone asks (BodyLocal; AddRegionMeet, at each borrow pattern of its view), the meet
+    // of all that its values may hold there (15.8.2), which is no value of it (ValueSources). Null with none.
+    internal BoundOrigin? SourcesValue(BoundOrigin origin, BorrowPattern borrows)
+        => this.PresentMeet(this.SourcesAreValue(origin) || this.Region(origin) is { Published.IsEmpty: false } ? this.ValueSources(origin) : this.LocalRegionSources(origin), borrows);
 
     // SPEC 15.3.6, 15.8.2, 15.6.5 (DECISIONS R7-M249): the position of `origin`, a region of a Closure's body, in `root`, the Type the
     // Closure publishes (OccurrenceOf), once per root (regionPositions, which Resolve clears at its root's query).

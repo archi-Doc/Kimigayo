@@ -307,16 +307,17 @@ public sealed partial class Binding
         return left;
     }
 
-    // SPEC 15.3.6, 15.6.4: the entries that the value of `region` is the meet of, as what each gives it (KeepGiving), the one list for every value reader: a
-    // published value's (LocalRegion.Published; RegionValueIn, PublishedValue, EveryCaseValue, PublishedEntries), else a call's region's sources
-    // (LocalRegionSources; SourcesValue, CandidateEntries, step five's CaseValue, Owned's OpensOnOwnAnchor, a nested body's oracle); from any other start (an
-    // anchor, a `let` region without a candidate: all that its values may hold, 15.8.2) every source. Must not: be read for what a value may hold. A list that
-    // leaves something out is a row of the table (GivenEntries), a new one at each fill, so a reader's span outlives the key.
+    // SPEC 15.3.6, 15.4.4, 15.6.4: the entries that the value of `region` is the meet of, as what each gives it (KeepGiving), the one list for every value
+    // reader: a published value's (LocalRegion.Published; RegionValueIn, PublishedValue, EveryCaseValue, PublishedEntries), else a call's region's sources
+    // (LocalRegionSources; SourcesValue, CandidateEntries, step five's CaseValue, Owned's OpensOnOwnAnchor, a nested body's oracle). Any other region has no
+    // value, so none: a bound that a later use records on a `let` region fixed without a candidate, or on a raw Borrow's, never becomes one. Must not: be read
+    // for what a value may hold (SourcesValue). A list that leaves something out is a row of the table (GivenEntries), a new one at each fill, so a reader's
+    // span outlives the key.
     private ReadOnlySpan<RegionEntry> ValueSources(BoundOrigin region)
     {
         var row = this.Region(region);
-        var sources = row is { Published.IsEmpty: false } ? row.Published : this.LocalRegionSources(region);
-        if (row is null || (row.Published.IsEmpty && !this.SourcesAreValue(region)) || sources.IsEmpty || (sources.Length == 1 && sources[0].Origin.Kind != OriginKind.Intersection))
+        var sources = row is { Published.IsEmpty: false } ? row.Published : this.SourcesAreValue(region) ? this.LocalRegionSources(region) : [];
+        if (sources.IsEmpty || (sources.Length == 1 && sources[0].Origin.Kind != OriginKind.Intersection))
         {
             return sources;
         }
