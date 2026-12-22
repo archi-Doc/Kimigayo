@@ -260,8 +260,8 @@ public class OriginRedesignTest
 
     // SPEC 15.3.4, 8.10 (DECISIONS R7-M579; the owner's O-1106 no. 3): a nested signature's written Origin is fixed, in Callable too, and a set
     // named in one belongs, with its slots, to the enclosing declaration: a function's callers choose a slot that no relation fixes, its
-    // body proves nothing of it, a Type's own is fixed, and a set of a result takes no default. Before, each valid row but the last was
-    // refused, and the last row accepted.
+    // body proves nothing of it, a Type's own is fixed, and a set of a result takes no default, the function's own result included. Before,
+    // each valid row of a set in an input or a Constraint was refused, and the last invalid rows of a result were accepted.
     [Theory]
     [InlineData("func f<F>(x: ref/i32 during k, g: ref/F) -> i32\n    F is Callable<(ref/i32 during k) -> i32>\n    return g(x)", "")]
     [InlineData("func f<F>(x: ref/i32 during k, g: ref/F) -> i32\n    F is Callable<(ref/i32 during k) -> i32>\n    let n: i32 = 1\n    return g(n@ref)", "UnsatisfiedOriginRelation_Kd")]
@@ -274,6 +274,8 @@ public class OriginRedesignTest
     [InlineData("struct H<F>\n    F is Callable<(View<i32>{a}) -> i32>\n    public let f: F", "")]
     [InlineData("func f(g: () -> View<i32>{a}) -> View<i32> during a.source => g()", "")]
     [InlineData("func f(g: () -> View<i32>{a}) -> View<i32> during static => g()", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(h: (ref/i32) -> View<i32>, g: () -> View<i32>) -> () -> View<i32>{a} => g@move", "")]
+    [InlineData("func f(h: (ref/i32) -> View<i32>) -> (ref/i32) -> View<i32>{a} => h@move", "UnprovenOriginContract_Kd")]
     public void ANestedSignaturesSetIsItsDeclarations(string declaration, string codes)
         => Assert.Equal(codes, string.Join(' ', ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code).Order(StringComparer.Ordinal)));
 

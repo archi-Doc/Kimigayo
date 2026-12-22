@@ -686,14 +686,7 @@ public sealed partial class Binding
 
     private BoundOrigin? OmittedOrigin(Koto use, BindingScope scope, TypeBindingContext context, bool exclusive, int aggregateSlot, BindingSymbol? borrowCondition = null)
     {
-        // SPEC 15.3.4 (DECISIONS R7-M579): a set named in a nested signature belongs, with its slots, to the enclosing declaration, whichever
-        // occurrence of its name binds it first: each slot is one of the position the signature stands in, a function's Constraint giving its
-        // callers an Origin of no input; in a body, a region of it. It is written text, so it takes no Origin of an inherited contract, with
-        // which the owning feature compares it.
-        var namesSet = use is TypeSemanticsKoto { BindingSetName: not null };
-        var signature = namesSet && !this.formingBody.IsBody ? PremiseSignature(use) : null;
-        var nested = signature is FunctionTypeKoto or FunctionKoto { IsAnonymous: true };
-        if (!nested && this.inheritedOriginTypes.TryGetValue(use, out var inherited))
+        if (this.inheritedOriginTypes.TryGetValue(use, out var inherited))
         {
             // A Slice's aggregate slot 0 is its Origin (CompleteOrigins).
             var origin = aggregateSlot < 0 || inherited.Kind == BoundTypeKind.Slice ? inherited.Origin
@@ -704,10 +697,14 @@ public sealed partial class Binding
             }
         }
 
-        if (nested)
+        // SPEC 15.3.4, 15.4 (DECISIONS R7-M579): a set named in a nested signature belongs, with its slots, to the enclosing declaration,
+        // whichever occurrence of its name binds it first, and omits none: each slot is one of the position the signature stands in, a
+        // function's Constraint and its result giving its callers an Origin of no input; in a body, a region of it.
+        var namesSet = use is TypeSemanticsKoto { BindingSetName: not null };
+        if (namesSet && !this.formingBody.IsBody && PremiseSignature(use) is (FunctionTypeKoto or FunctionKoto { IsAnonymous: true }) and { } signature)
         {
-            context = this.DeclarationContext(signature!, scope) with { Direct = false };
-            context = context is { Position: TypePosition.Explicit, Owner: FunctionKoto } ? new(TypePosition.Parameter, context.Owner, -1) : context;
+            context = this.DeclarationContext(signature, scope) with { Direct = false };
+            context = context is { Position: TypePosition.Explicit or TypePosition.Result, Owner: FunctionKoto or PropertyAccessorKoto } ? new(TypePosition.Parameter, context.Owner, -1) : context;
         }
 
         if (this.PendingOrigin(use, scope, context, exclusive, aggregateSlot, borrowCondition) is { } pending)

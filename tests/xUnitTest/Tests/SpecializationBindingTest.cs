@@ -135,6 +135,9 @@ public class SpecializationBindingTest
     [InlineData("func c<B>(f: (ref/i32) -> B?, x: ref/i32) -> B? => f(x)\nspecialize func c<ref/i32>(f: (ref/i32) -> ref/i32?, x: ref/i32) -> ref/i32? => f(x)")]
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: (ref/i32) -> View<i32>{c}, d: T) -> i32 => 0\nspecialize func w<i32>(f: (ref/i32) -> View<i32>{c}, d: i32) -> i32 => 0")]
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: (ref/i32) -> View<i32>{c}, d: T) -> i32 => 0\nspecialize func w<i32>(f: (ref/i32) -> View<i32>, d: i32) -> i32 => 0")]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: () -> View<i32>{c}, y: ref/i32, d: T) -> i32\n    origin c.s == y\n    return 0\nspecialize func w<i32>(f: () -> View<i32>{c}, y: ref/i32, d: i32) -> i32 => 0")]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: () -> View<i32>{c}, y: ref/i32, d: T) -> () -> View<i32>{e}\n    origin c.s == y\n    origin e.s == y\n    return f@move\nspecialize func w<i32>(f: () -> View<i32>, y: ref/i32, d: i32) -> () -> View<i32>{e} => f@move")]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nopen struct A\n    public init() => ()\n    public virtual func on(self: objref/Self, f: (ref/i32) -> View<i32>{c}, y: ref/i32) -> i32\n        origin c.s == y\n        return 0\nstruct C: A\n    public init() => ()\n    override func on(self: objref/Self, f: (ref/i32) -> View<i32>{c}, y: ref/i32) -> i32\n        origin c.s == y\n        return 1")]
     public void RestatedFunctionTypesInheritTheOriginalContract(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -146,6 +149,7 @@ public class SpecializationBindingTest
     [Theory]
     [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: (ref/i32) -> View<i32>, d: T) -> i32 => 0\nspecialize func w<i32>(f: (ref/i32) -> View<i32>{c}, d: i32) -> i32 => 0")]
     [InlineData("func each<B>(f: (ref/i32) -> B, x: ref/i32) -> B => f(x)\nspecialize func each<ref/i32>(f: (ref/i32 during q) -> ref/i32 during q, x: ref/i32) -> ref/i32 => f(x)")]
+    [InlineData("struct View<T> {s}\n    public let at: ref/T during s\n    public init(at: ref/T during s) => self.at = at\nfunc w<T>(f: () -> View<i32>{c}, g: () -> View<i32>, y: ref/i32, d: T) -> i32\n    origin c.s == y\n    return 0\nspecialize func w<i32>(f: () -> View<i32>, g: () -> View<i32>{c}, y: ref/i32, d: i32) -> i32 => 0")]
     [InlineData("func pick<B>(f: () -> B, g: () -> B) -> B => f()\nspecialize func pick<ref/i32>(f: () -> ref/i32, g: () -> ref/i32) -> ref/i32\n    let n: i32 = 5\n    return n@ref")]
     public void RestatedFunctionTypesKeepTheOriginalContract(string source)
     {

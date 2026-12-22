@@ -40,11 +40,19 @@ public sealed partial class Binding
     private static bool RestatesSignature(FunctionTypeKoto function, BoundType inherited)
         => inherited.Kind == BoundTypeKind.Function && inherited.Components[0].Components.Count == InputCount(function);
 
+    // SPEC 15.3.4: a set named in a nested signature is its declaration's, so its place gives it no inherited Origin: it is the original's set of
+    // that name (CompleteImplementationOrigins), or one that the header adds, which the comparison finds.
+    private static bool NamesNestedSet(Koto syntax) => syntax is TypeSemanticsKoto { BindingSetName: not null } && PremiseSignature(syntax) is FunctionTypeKoto;
+
     // Supply omission defaults only. Normal Type binding and the owning feature's
     // complete-contract comparison still validate structure and explicit arguments.
     private void InheritOriginContract(Koto syntax, BoundType type)
     {
-        this.inheritedOriginTypes[syntax] = type;
+        if (!NamesNestedSet(syntax))
+        {
+            this.inheritedOriginTypes[syntax] = type;
+        }
+
         switch (syntax)
         {
             case ParenthesizedTypeKoto grouped:
@@ -258,6 +266,17 @@ public sealed partial class Binding
             if (HirTables.Symbol(definition)!.Type is not { } output || BindContractType(output) is not { } result)
             {
                 return false;
+            }
+
+            if (originalDeclaration is not null && inheritedDeclaration is not null)
+            {
+                foreach (var (name, set) in inheritedDeclaration.Forming.Sets)
+                {
+                    if (NamesNestedSet(set) && originalDeclaration.Set(name) is { } named && HirTables.TypeOf(named) is { } type && BindContractType(type) is { } own)
+                    {
+                        this.inheritedOriginTypes[set] = own;
+                    }
+                }
             }
 
             for (var i = 0; i < definition.Parameters.Count; i++)
