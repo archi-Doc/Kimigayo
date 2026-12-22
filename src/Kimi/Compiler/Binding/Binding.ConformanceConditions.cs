@@ -496,30 +496,35 @@ public sealed partial class Binding
         }
     }
 
-    // The conditions of the conformances that prove `clauses`, a callee's own, at the use's substitution.
-    private void OweEvidence(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, Koto use)
+    // The atoms that a use of `member` proves: a function's clauses under `substitution`, and the conditions of the block that holds it at its
+    // declaring Type (SPEC 8.8.2): a call's, or an implementation's in the premises of its requirement.
+    private List<BoundConstraint> MemberAtoms(BindingSymbol member, in CallSubstitution substitution, BoundType? declaringType, BindingScope scope)
     {
-        for (var i = 0; this.publishesConditions != false && i < clauses.Count; i++)
+        List<BoundConstraint> atoms = [];
+        for (var i = 0; member.Declaration is FunctionKoto { TypeConstraints: var clauses } && i < clauses.Count; i++)
         {
             if (clauses[i] is IsKoto clause && HirTables.Constraint(clause) is { } constraint)
             {
-                this.OweEvidence(this.ContractConstraint(this.SubstituteConstraint(constraint, substitution), scope, null), scope, use);
+                atoms.Add(this.ContractConstraint(this.SubstituteConstraint(constraint, substitution), scope, null));
             }
         }
+
+        foreach (var premise in declaringType is not null && member.ConditionalDeclaration?.Operands[1] is SyntaxFormKoto premises ? premises.Operands : [])
+        {
+            if (this.SubstitutedPremise((IsKoto)premise, declaringType!, scope) is { } atom)
+            {
+                atoms.Add(atom);
+            }
+        }
+
+        return atoms;
     }
 
-    // SPEC 8.8.2: those of the conformances that prove a conditional member's conditions, at its declaring Type.
-    private void OweMemberEvidence(BindingSymbol member, BoundType? declaringType, BindingScope scope, Koto use)
+    private void OweMemberEvidence(BindingSymbol member, in CallSubstitution substitution, BoundType? declaringType, BindingScope scope, Koto use)
     {
-        if (this.publishesConditions != false && member.ConditionalDeclaration?.Operands[1] is SyntaxFormKoto premises && declaringType is not null)
+        foreach (var atom in CollectionsMarshal.AsSpan(this.publishesConditions != false ? this.MemberAtoms(member, substitution, declaringType, scope) : null))
         {
-            foreach (var premise in premises.Operands)
-            {
-                if (this.SubstitutedPremise((IsKoto)premise, declaringType, scope) is { } constraint)
-                {
-                    this.OweEvidence(constraint, scope, use);
-                }
-            }
+            this.OweEvidence(atom, scope, use);
         }
     }
 
@@ -561,9 +566,10 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.6.1, 8.6.3 (PLAN G2676): those of the conformances that prove `clauses`, a requirement's own, read at its conformance's reference: no
-    // part of the column, since each call through the Contract owes them (OweEvidence), so the comparison assumes them.
-    private List<OriginRelation>? GivenEvidence(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, Koto use, in CallableInstance comparison)
+    // SPEC 8.6.1, 8.6.3 (PLAN G2676): those of the conformances that prove what a use of `requirement` proves beside its own conformance
+    // (MemberAtoms), read at the bound reference: no part of the column, since each call through the Contract owes them (OweMemberEvidence), so
+    // the comparison assumes them, and the requirement's record holds them (AddEvidence).
+    private List<OriginRelation>? GivenEvidence(BindingSymbol requirement, in CallSubstitution substitution, BindingScope scope, Koto use, in CallableInstance comparison)
     {
         if (this.publishesConditions != true || this.readsGiven)
         {
@@ -573,16 +579,7 @@ public sealed partial class Binding
         this.readsGiven = true;
         try
         {
-            List<BoundConstraint> atoms = [];
-            for (var i = 0; i < clauses.Count; i++)
-            {
-                if (clauses[i] is IsKoto clause && HirTables.Constraint(clause) is { } constraint)
-                {
-                    atoms.Add(this.SubstituteConstraint(constraint, substitution));
-                }
-            }
-
-            return this.EvidenceOf(atoms, new(scope, use, comparison, Given: true));
+            return this.EvidenceOf(this.MemberAtoms(requirement, substitution, null, scope), new(scope, use, comparison, Given: true));
         }
         finally
         {

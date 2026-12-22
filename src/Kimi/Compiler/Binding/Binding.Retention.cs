@@ -404,8 +404,10 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 8.6.1, 8.3.2 (t-restart plan revision 1, R1.2; design-t 13.3, 14.4): whether a handed requirement is read at its
     // conformance (HandedRow.Conformance, TyCtxt.RecordOf's one test): a function requirement, not a Property's accessor, at a Self with no
-    // abstract part whose atom `Self is reference` (EvidenceAtom) has a declared or built-in evidence (HasEvidence); any other entry takes
-    // 15.6.4's erased reading (R4-M52): a known Self whose atom has none is a rejected program's, whose use has its record.
+    // abstract part whose atom `Self is reference` (EvidenceAtom) has a declared or built-in evidence (HasEvidence). That atom alone: it says
+    // which conformance the entry is read at, while a clause of the requirement (AddEvidence) may be about its own Type parameters, for which
+    // its own premise stands at every key, never evidence. Any other entry takes 15.6.4's erased reading (R4-M52): a known Self whose atom
+    // has none is a rejected program's, whose use has its record.
     internal bool HasHandedEvidence(in HandedCallable entry)
         => entry.Function is { Self.HasAbstractPart: false } requirement && this.HasEvidence(this.EvidenceAtom(requirement));
 
@@ -840,7 +842,8 @@ public sealed partial class Binding
     // declaring Type of `types`, the call's Subst, substituted, the callee's own Origins kept as the call's fresh regions, and the
     // well-formedness of the Types its where clause names, instantiated by `types` (AddWherePremises). The retention's key holds both, as
     // the Subst (RetentionKey). The clauses of a callable that a contract hands its body are not read (AddErasedSignature): the
-    // body's call of it proves them from the body's own premises, which the graph holds.
+    // body's call of it proves them from the body's own premises, which the graph holds; but the evidence for one is there no relation, so a
+    // requirement's record at a known Self reads it (AddEvidence).
     private void AddClausePremises(OriginPremiseEnvironment environment, Koto? binder, Subst? types)
     {
         if (binder is null)
@@ -980,18 +983,33 @@ public sealed partial class Binding
         this.retentionRawSources.RemoveRange(raws, this.retentionRawSources.Count - raws);
     }
 
-    // SPEC 8.6.1, 15.6.4: what every use of the evidence for a requirement's atom at a known Self owes (EvidenceAt), so what the requirement's
-    // own contract may assume there beside its inputs' well-formedness, which may complete a chain (`p` above B's Origin, B's above a
-    // per-call one), and what the contract that is handed it may assume of its Origins. First, the well-formedness of each Self read, which the
-    // signature may name below a projection alone (SPEC 15.6.1; T of `gw<T>(x: T.In) -> T.Out`): the callee's own premise, as its where
-    // clause's Types are (AddWherePremises), and under their rule, since a Type is entered once, whatever the rule. A call that has no
-    // Contract reference, a tuple operator's (SPEC 13.4, TyCtxt.Synthesized), names no evidence.
+    // SPEC 8.6.1, 15.6.4: what every use of a requirement at a known Self owes for its evidence (EvidenceAt): its atom's and that of its own
+    // clauses (MemberAtoms, which each call owes and the comparison of its implementation assumes; PLAN G2676), each read by itself, so that one
+    // that has none takes nothing from another. So the requirement's own contract may assume it there beside its inputs' well-formedness,
+    // which may complete a chain (`p` above B's Origin, B's above a per-call one), and the contract that is handed it may assume it of its
+    // Origins. A call that has no Contract reference, a tuple operator's (SPEC 13.4, TyCtxt.Synthesized), names no evidence.
     private void AddEvidence(OriginPremiseEnvironment environment, Subst requirement, OriginPremiseRule rule)
     {
-        var key = (Atom: this.EvidenceAtom(requirement), Scope: this.ConstraintScope(requirement.Target.Declaration), this.RetentionState);
+        var scope = this.ConstraintScope(requirement.Target.Declaration);
+        this.AddEvidence(environment, this.EvidenceAtom(requirement), scope, rule);
+        if (requirement.Target.Declaration is FunctionKoto { TypeConstraints.Count: > 0 })
+        {
+            foreach (var atom in this.MemberAtoms(requirement.Target, this.SubstitutionOf(requirement) with { Self = requirement.Self }, null, scope))
+            {
+                this.AddEvidence(environment, atom, scope, rule);
+            }
+        }
+    }
+
+    // What every use of the evidence for `atom` in `scope` owes (EvidenceAt), kept per state. First, the well-formedness of each Self read,
+    // which the signature may name below a projection alone (SPEC 15.6.1; T of `gw<T>(x: T.In) -> T.Out`): the callee's own premise, as its
+    // where clause's Types are (AddWherePremises), and under their rule, since a Type is entered once, whatever the rule.
+    private void AddEvidence(OriginPremiseEnvironment environment, BoundConstraint atom, BindingScope scope, OriginPremiseRule rule)
+    {
+        var key = (atom, scope, this.RetentionState);
         if (!this.retentionEvidence.TryGetValue(key, out var evidence))
         {
-            this.retentionEvidence.Add(key, evidence = this.EvidenceAt(key.Atom, key.Scope));
+            this.retentionEvidence.Add(key, evidence = this.EvidenceAt(atom, scope));
         }
 
         evidence.Selves.ForEach(x => this.AddTypePremises(environment, x, OriginPremiseRule.Associated));
