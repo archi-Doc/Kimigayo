@@ -313,6 +313,65 @@ public sealed partial class Binding
                 : provider ? CallRelation.Defaults | CallRelation.Provider : CallRelation.Defaults;
         }
 
+        // SPEC 14.9.2 step 3, 10.2.1: the Type the waiting call has when it is resolved with no expected result, where the Types its
+        // arguments' literals and waiting calls take alone bind its result's slots (MeetAlone); null where one stays open or does not
+        // agree, or the Type names an Origin, which only the call's own solve gives. A query: the frame is left as it was.
+        internal readonly BoundType? AloneType()
+        {
+            var binding = this.Binding;
+            var trial = binding.infer.Snapshot();
+            try
+            {
+                for (var i = 0; i < this.Mapping.Length; i++)
+                {
+                    var start = binding.OpenPosition(PartAt(this.Call, i));
+                    var agrees = this.MeetAlone(start, binding.ParameterOf(this.Signature, this.Mapping[i])!);
+                    binding.ClosePosition(start);
+                    if (!agrees)
+                    {
+                        return null;
+                    }
+                }
+
+                var result = this.Binder is FunctionKoto function ? binding.ResultPattern(function) : binding.SelfType(HirTables.Symbol(this.Binder)!);
+                return result is not null && this.FrameType(result) is { CarriesAnyOrigin: false } type ? type : null;
+            }
+            finally
+            {
+                binding.infer.Rollback(trial);
+            }
+        }
+
+        // The slots of `pattern` that no evidence bound take the Type its position's parts take alone (PlaceAlone), at the position or,
+        // where its parts are literals of the pattern's shape, at their places; false where the two disagree.
+        private readonly bool MeetAlone(int start, BoundType pattern)
+        {
+            var binding = this.Binding;
+            var end = binding.positionParts.Count;
+            var target = binding.LiteralInputType(pattern);
+            if (this.FrameType(target) is not null)
+            {
+                return true;
+            }
+
+            var places = target.Kind == BoundTypeKind.Parameter ? 0 : binding.ChildPositions(start, end);
+            if (places == 0)
+            {
+                return binding.PlaceAlone(start, this.Scope, this.Call) is not { } own || IntegerAtWrapping(target, own) ||
+                    binding.Infer(target, own, this.Solve, this.Frame, lengths: true);
+            }
+
+            var agrees = true;
+            for (var i = 0; agrees && i < places; i++)
+            {
+                var child = binding.positionParts.Count;
+                agrees = this.MeetAlone(child, binding.AddChildPosition(start, end, i, target) ?? target);
+                binding.ClosePosition(child);
+            }
+
+            return agrees;
+        }
+
         // SPEC 15.3.6, 10.8: a Callable proof that fails only because a slot holds the open region of an argument's own per-call Origin,
         // and holds once that per-call Origin stands in for it, is no inapplicability: the argument is reported after selection. An
         // instantiation at a required input over a fixed Origin is the call's solve's (PLAN G2342: its evidence variables are valued there).

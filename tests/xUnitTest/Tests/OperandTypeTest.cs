@@ -13,6 +13,12 @@ public class OperandTypeTest
     private const string Declarations = """
         func parse<T>(text: string) -> T => $abort("later")
         func make<T>(value: T) -> T => value@move
+        func wrap<T>(value: T) -> Wrapping<T>
+            T is PrimitiveInteger
+            return value@Wrapping<T>
+        func pair<T>(value: T) -> (T, i64) => (value@move, 3)
+        func flip<T>(value: T) -> (i64, T) => (3, value@move)
+        func two<T, U>(first: T, second: U) -> (T, U) => (first@move, second@move)
         func stop() -> Never => $abort("stop")
         func take(value: i64) -> () => ()
         func takeRef(value: ref/i64) -> () => ()
@@ -84,6 +90,51 @@ public class OperandTypeTest
         Assert.Equal(["NoApplicableOverload_Kd takeText(" + operation + ")"], Records($"takeText({operation})"));
         Assert.Equal(["AmbiguousBinding_Kd choose(" + operation + ")"], Records($"choose({operation})"));
     }
+
+    // SPEC 14.9.2 step 3: of the Types that sources without one of their own have by their literals' defaults, the place takes the one at
+    // which every other checks, on either side and in every form that has such places.
+    [Theory]
+    [InlineData("wrap(5)", "5", "Wrapping<i32>")]
+    [InlineData("wrap(5)", "(1 + 2)", "Wrapping<i32>")]
+    [InlineData("wrap(5)", "make(5)", "Wrapping<i32>")]
+    [InlineData("wrap(5)", "(if c => 5 else => make(6))", "Wrapping<i32>")]
+    [InlineData("(1 + wrap(5))", "5", "Wrapping<i32>")]
+    [InlineData("(-wrap(5))", "5", "Wrapping<i32>")]
+    [InlineData("pair(5)", "(5, 3)", "(i32, i64)")]
+    [InlineData("pair(5)", "two(5, 3)", "(i32, i64)")]
+    [InlineData("pair(5)", "(small, 3)", "(i32, i64)")]
+    [InlineData("(wrap(5), 1)", "(5, make(2))", "(Wrapping<i32>, i32)")]
+    public void TheOneTypeEverySourceFitsIsTaken(string call, string other, string type)
+    {
+        foreach (var (first, second) in new[] { (call, other), (other, call) })
+        {
+            Assert.Empty(Records($"let k: bool = {first} == {second}"));
+            Assert.Empty(Records($"let k = if c => {first} else => {second}\n    let t: {type} = k@move"));
+            Assert.Empty(Records($"let k = [{first}, {second}]\n    let t: Array<{type}> = k@move"));
+        }
+    }
+
+    // The invalid twins: no source has a Type every other fits, so the literals' own stands and the call that does not fit it has the record.
+    [Theory]
+    [InlineData("wrap(5)", "2.0", "NoApplicableOverload_Kd wrap(5)")]
+    [InlineData("make(5)", "2.0", "NoApplicableOverload_Kd make(5)")]
+    [InlineData("pair(5)", "(5, 3, 1)", "NoApplicableOverload_Kd pair(5)")]
+    [InlineData("pair(5)", "(n, 3)", "NoApplicableOverload_Kd pair(5)")]
+    public void ATypeThatASourceDoesNotFitIsNotTaken(string call, string other, string record)
+    {
+        foreach (var (first, second) in new[] { (call, other), (other, call) })
+        {
+            Assert.Contains(record, Records($"let k: bool = {first} == {second}"));
+            Assert.Contains(record, Records($"let k = if c => {first} else => {second}"));
+        }
+    }
+
+    // An operation that waited and is then bound over a failed operand rests on it: no record of its own, nor one of the binding it gives.
+    [Theory]
+    [InlineData("1 + (2.0 * wrap(5))", "TypeMismatch_Kd 2.0", "NoApplicableOverload_Kd wrap(5)")]
+    [InlineData("2.0 + -wrap(5)", "NoApplicableOverload_Kd wrap(5)")]
+    public void AWaitingOperationOverAFailedOperandHasNoRecord(string operation, params string[] records)
+        => Assert.Equal(records.Order(StringComparer.Ordinal), Records($"let k = {operation}"));
 
     // Neither operand gives a Type, or the one that reaches an operand does not fit it: one record each, the same from either side.
     [Theory]

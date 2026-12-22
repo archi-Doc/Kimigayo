@@ -205,15 +205,10 @@ public sealed partial class Binding
             return true;
         }
 
-        var query = this.BeginSelectionQuery();
-        var (writes, adaptations) = (this.lateWrites.Count, this.lateAdaptations.Count);
         var start = this.positionParts.Count;
         this.AddResultPart(operand);
-        var least = ArgumentAdaptation.Exact;
-        var fits = this.FitsPosition(start, expected, ref least);
+        var fits = this.ChecksAt(start, expected);
         this.ClosePosition(start);
-        this.TruncateLate(writes, adaptations);
-        this.EndSelectionQuery(query);
         return fits;
     }
 

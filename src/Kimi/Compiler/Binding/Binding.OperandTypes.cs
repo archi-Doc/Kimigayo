@@ -87,6 +87,21 @@ public sealed partial class Binding
         return alone;
     }
 
+    // SPEC 14.9.2 step 3: the Type waiting operands take together with none from outside (PlaceAlone), which is their operation's.
+    private BoundType? AloneType(Koto first, Koto? second, BindingScope scope)
+    {
+        var start = this.positionParts.Count;
+        this.AddResultPart(first);
+        if (second is not null)
+        {
+            this.AddResultPart(second);
+        }
+
+        var type = this.PlaceAlone(start, scope, first);
+        this.ClosePosition(start);
+        return type;
+    }
+
     // SPEC 13.3.4: binds a waiting operand at the Type it takes alone; null where it does not wait or takes none.
     private BoundType? BindAlone(Koto operation, Koto operand, BindingScope scope)
         => this.Deferred(operand) && this.OperandsType(operation, operand, null) is { } type
@@ -167,9 +182,14 @@ public sealed partial class Binding
         var together = second is null || (shift ? right is not null : (leftWaits || ReferenceEquals(left, BoundType.Never)) && (rightWaits || ReferenceEquals(right, BoundType.Never)));
         var comparison = Parser.IsComparison(operation.Akind);
         var (waiting, other) = leftWaits ? (first, rightWaits ? second : null) : (second!, null);
-        if (together && !comparison && this.DeferNestedCall(operation, expected, this.AloneRelation(waiting, other) & CallRelation.Defaults))
+        if (together && !comparison && expected is null && this.AtClassifiedPosition(operation))
         {
-            return false;
+            return !this.DeferNestedCall(operation, null, this.AloneRelation(waiting, other) & CallRelation.Defaults, this.AloneType(waiting, other, scope));
+        }
+
+        if (this.AwaitsCall(operation))
+        {
+            this.EndAwait(operation); // An operand that fails below is then what the operation rests on (PartFailed).
         }
 
         var common = comparison ? null : this.NumericExpectation(expected, scope, operation);

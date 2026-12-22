@@ -252,7 +252,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.1 (the owner's O-341 (a)): the one writer that ends Awaits: the selected candidate's defaults, or a join's root
-    // (TakeOwnTypes), resolved the waiting part alone (OwnType), so it is no waiting part any more: one that got no Type and no failure
+    // (TakeOwnTypes), resolved the waiting part alone (OwnType), or a waiting operation's operands are bound (BindOperands), so it is no waiting part any more: one that got no Type and no failure
     // of its own (it rests on a part of its own, such as an anonymous function without a Type) is a failed part to its readers (PartFailed), as one with its
     // own failure already is. A failed resolution whose failure is reported, its own record or one it rests on at any depth
     // (FailureReported), is final (SPEC 10.5.1: a failure is an error and never reselects; 23.1.2): it is Invalid, so the call's
@@ -613,8 +613,8 @@ public sealed partial class Binding
 
     // SPEC 10.5.1, 14.9.2 step 3 (R7-M221): at a classified position (AtClassifiedPosition) and without an expectation, a nested call or
     // construction, or an operation none of whose operands has a Type of its own (BindOperands), waits for its outer call, its join's step
-    // 3 or its operator; `alone` is what it has when it is resolved alone (Defaults, Provider).
-    private bool DeferNestedCall(Koto call, BoundType? expected, CallRelation alone)
+    // 3 or its operator; `alone` is what it has when it is resolved alone (Defaults, Provider), and `type` that Type.
+    private bool DeferNestedCall(Koto call, BoundType? expected, CallRelation alone, BoundType? type = null)
     {
         if (expected is not null || !this.AtClassifiedPosition(call))
         {
@@ -627,7 +627,7 @@ public sealed partial class Binding
         }
 
         ref var record = ref this.RecordPart(call, PartKind.Call);
-        record = record with { Relation = record.Relation | alone };
+        record = record with { Relation = record.Relation | alone, Alone = type };
         return true;
     }
 
@@ -652,7 +652,8 @@ public sealed partial class Binding
         var classified = evaluation.Expected is null && this.AtClassifiedPosition(call);
         if (classified && (evaluation.Applicable > 1 || solution.ResultHoldsUnsolved()))
         {
-            this.DeferNestedCall(call, evaluation.Expected, evaluation.Applicable > 1 ? CallRelation.None : solution.AloneRelation());
+            var alone = evaluation.Applicable > 1 ? CallRelation.None : solution.AloneRelation();
+            this.DeferNestedCall(call, evaluation.Expected, alone, alone == CallRelation.None ? null : solution.AloneType());
             Complete(call, null);
             return false;
         }
@@ -800,8 +801,9 @@ public sealed partial class Binding
     }
 
     // A part's kind as the pass recorded it where its syntax does not give it, the default a Literal part takes for the selected
-    // candidate (SPEC 10.2.1), and its relation to its call (CallRelation).
-    private readonly record struct KindRecord(PartKind Kind, BoundType? Default, CallRelation Relation);
+    // candidate (SPEC 10.2.1), its relation to its call (CallRelation), and the Type a waiting call typed by Defaults takes alone (Alone;
+    // SPEC 14.9.2 step 3), null where only binding it tells.
+    private readonly record struct KindRecord(PartKind Kind, BoundType? Default, CallRelation Relation, BoundType? Alone = null);
 
     // A row of the orders in which waiting parts take their own Types: the parts of a kind, of the nested calls only those typed by the
     // defaults of the literals inside them where `Defaults` (TakesOwnType).

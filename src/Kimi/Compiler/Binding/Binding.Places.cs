@@ -27,7 +27,8 @@ namespace Kimi.Compiler;
 //   FormPlaces, whose Standing its whole's root judges, or a decider where one judges the join's places: AtClassifiedPosition); a
 //   position's kind (PositionKind) and FormPlaces (PositionType); the evidence walk's places at a call (AddPartsAt: Positions'
 //   AddEvidencePlace; SPEC 10.5.1 ¶2, PLAN G1841).
-// - Prohibitions: no fit, materialization, relation, record or binding here.
+// - Prohibitions: no materialization, relation, record or binding here, and no fit but the query that chooses among its sources' own
+//   Types (OneSourceType).
 public sealed partial class Binding
 {
     // What prevents a Type formed part by part, beside a conflict among typed parts or shapes (their ComparisonFailureKind): a conflict
@@ -209,6 +210,7 @@ public sealed partial class Binding
     private BoundType? FormPlaces(
         int start, int end, BindingScope scope, QuerySite site, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause)
     {
+        var own = this.ownTypeParts.Count;
         for (var i = start; i < end;)
         {
             if (this.PartFailed(this.positionParts[i]))
@@ -265,7 +267,7 @@ public sealed partial class Binding
                         children[i] = part!;
                     }
 
-                    return formed ? this.ShapeType(fill ?? shape, children.AsSpan(0, count)) : null;
+                    return this.OneSourceType(start, formed ? this.ShapeType(fill ?? shape, children.AsSpan(0, count)) : null, own);
                 }
                 finally
                 {
@@ -276,7 +278,54 @@ public sealed partial class Binding
 
         common = this.DefaultsType(start, end, scope, site, out var conflicts);
         conflict |= conflicts ? PartsConflict.Defaults : PartsConflict.None;
-        return common;
+        return this.OneSourceType(start, common, own);
+    }
+
+    // SPEC 14.9.2 step 3: the Type of a place without a typed part: the one its literals give (`formed`), where every other part checks
+    // there; else the one a call there takes alone (KindRecord.Alone) at which every other part checks. At most one is: where two own
+    // Types differ, one of them is written, not a default, and the call that wrote it checks at no other; so the order of the parts does
+    // not matter. Where none is, `formed` stands and the misfit is its part's record; without it the calls take their own Types
+    // (ownTypeParts from `own` on, TakeOwnTypes). No part is queried while the calls' own Types are `formed`.
+    private BoundType? OneSourceType(int start, BoundType? formed, int own)
+    {
+        var agree = formed is not null;
+        for (var i = start; agree && i < this.positionParts.Count; i++)
+        {
+            agree = this.RecordedPart(this.positionParts[i].Node!).Alone is not { } alone || this.SameBinding(alone, formed!);
+        }
+
+        if (agree || (formed is not null && this.ChecksAt(start, formed)))
+        {
+            return formed;
+        }
+
+        BoundType? tried = null;
+        for (var i = start; i < this.positionParts.Count; i++)
+        {
+            if (this.RecordedPart(this.positionParts[i].Node!).Alone is { } alone && (tried is null || !this.SameBinding(alone, tried)))
+            {
+                if (this.ChecksAt(start, alone))
+                {
+                    this.CloseOwnTypes(own);
+                    return alone;
+                }
+
+                tried = alone;
+            }
+        }
+
+        return formed;
+    }
+
+    // SPEC 14.9.2 step 3, 10.2.1: the Type the parts of the open place from `start` on take with no Type from outside it (FormPlaces); null
+    // where they conflict, one failed or only binding them tells. Binds nothing.
+    private BoundType? PlaceAlone(int start, BindingScope scope, QuerySite site)
+    {
+        var (own, conflict, failure) = (this.ownTypeParts.Count, PartsConflict.None, ComparisonFailureKind.None);
+        Koto? cause = null;
+        var type = this.FormPlaces(start, this.positionParts.Count, scope, site, ref conflict, ref failure, ref cause);
+        this.CloseOwnTypes(own);
+        return conflict == PartsConflict.None && failure == ComparisonFailureKind.None ? type : null;
     }
 
     // SPEC 14.9.2 step 3, 4.3.1 Places, 10.2, 10.5.1 (R7-M221; the owner's O-408 (a); the owner's O-679 (B)): the common Type of the own
