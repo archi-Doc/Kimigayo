@@ -32,8 +32,6 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly BorrowAnnotationVisitor borrowAnnotationVisitor = new();
-
     // The atoms of Closures a value call's result names (CallAtomsOf).
     [Flags]
     private enum CallAtoms : byte
@@ -65,56 +63,6 @@ public sealed partial class Binding
 
     // The unimplemented acquisition of an object callee's payload, as its reason (SPEC 7.3): a temporary handle, a handle reached through
     // a reference or an element, or an Exclusive call of a payload not proven Sealed.
-
-    private BoundConstraint BindCallableRequirement(Koto node, BoundType subject, BindingScope scope, BindingSymbol target)
-    {
-        var syntax = UnwrapTypeSyntax(node);
-        if (syntax is not GenericsKoto { TypeArguments.Count: 1 or 2 } generic)
-        {
-            return this.InternConstraint(new(ConstraintKind.Error));
-        }
-
-        var receiver = SemanticsMask.Ref;
-        if (generic.TypeArguments.Count == 2)
-        {
-            var access = UnwrapTypeSyntax(generic.TypeArguments[0]);
-            var name = access is TypeSemanticsKoto type ? type.Identifier : (access as IdentifierNameKoto)?.IdentifierName;
-            if (!SemanticsMaskHelper.TryParse(name, out receiver) || receiver is not (SemanticsMask.Ref or SemanticsMask.Uniq or SemanticsMask.Owner))
-            {
-                return this.InternConstraint(new(ConstraintKind.Error));
-            }
-
-            Complete(access, BoundType.Unit);
-            Complete(generic.TypeArguments[0], BoundType.Unit);
-        }
-
-        var signature = this.BindType(generic.TypeArguments[^1], scope);
-        this.borrowAnnotationVisitor.Found = false;
-        this.borrowAnnotationVisitor.Visit(generic.TypeArguments[^1]);
-        if (signature?.Kind != BoundTypeKind.Function || this.borrowAnnotationVisitor.Found)
-        {
-            return this.InternConstraint(new(ConstraintKind.Error));
-        }
-
-        HirTables.WriteSymbol(generic.Identifier, target);
-        Complete(generic.Identifier, BoundType.Unit);
-        Complete(generic, BoundType.Boolean);
-        return this.InternConstraint(new(ConstraintKind.Callable, subject, signature, mask: receiver));
-    }
-
-    private sealed class BorrowAnnotationVisitor : KotoVisitor
-    {
-        internal bool Found { get; set; }
-
-        public override void Visit(Koto node)
-        {
-            this.Found |= node is TypeSemanticsKoto { HasOrigin: true, BindingSetName: null };
-            if (!this.Found)
-            {
-                node.VisitChildren(this);
-            }
-        }
-    }
 
     private static bool CallableReceiverFits(SemanticsKind actual, SemanticsMask required)
         => actual == SemanticsKind.Ref || required == SemanticsMask.Owner || (actual == SemanticsKind.Uniq && required == SemanticsMask.Uniq);
@@ -149,6 +97,40 @@ public sealed partial class Binding
             CallResultSlot => CallAtoms.Result,
             _ => CallAtoms.None,
         };
+    }
+
+    private BoundConstraint BindCallableRequirement(Koto node, BoundType subject, BindingScope scope, BindingSymbol target)
+    {
+        var syntax = UnwrapTypeSyntax(node);
+        if (syntax is not GenericsKoto { TypeArguments.Count: 1 or 2 } generic)
+        {
+            return this.InternConstraint(new(ConstraintKind.Error));
+        }
+
+        var receiver = SemanticsMask.Ref;
+        if (generic.TypeArguments.Count == 2)
+        {
+            var access = UnwrapTypeSyntax(generic.TypeArguments[0]);
+            var name = access is TypeSemanticsKoto type ? type.Identifier : (access as IdentifierNameKoto)?.IdentifierName;
+            if (!SemanticsMaskHelper.TryParse(name, out receiver) || receiver is not (SemanticsMask.Ref or SemanticsMask.Uniq or SemanticsMask.Owner))
+            {
+                return this.InternConstraint(new(ConstraintKind.Error));
+            }
+
+            Complete(access, BoundType.Unit);
+            Complete(generic.TypeArguments[0], BoundType.Unit);
+        }
+
+        var signature = this.BindType(generic.TypeArguments[^1], scope);
+        if (signature?.Kind != BoundTypeKind.Function)
+        {
+            return this.InternConstraint(new(ConstraintKind.Error));
+        }
+
+        HirTables.WriteSymbol(generic.Identifier, target);
+        Complete(generic.Identifier, BoundType.Unit);
+        Complete(generic, BoundType.Boolean);
+        return this.InternConstraint(new(ConstraintKind.Callable, subject, signature, mask: receiver));
     }
 
     // An object callee Place the payload lowering reaches only through a reference (the callee's own stored layers included), an object

@@ -48,6 +48,8 @@ public class OriginRedesignTest
     [InlineData("struct Bound {a, b}\n    origin a outlives b\n    let source: ref/i32 during a\n    let view: V<i32>{v}\n        origin v.source == a\n        origin v.source outlives b")]
     [InlineData("func f(x: ref/i32 during a, y: ref/i32 during b)\n    origin a outlives b\n    origin b outlives a\n    ()")]
     [InlineData("func f<F>(x: V<i32>, callback: F)\n    F is Callable<(V<i32>{v}) -> ()>\n    origin v.source == x.source\n    ()")]
+    [InlineData("func f(callback: (ref/i32) -> V<i32>{v}) -> ref/i32 during v.source => $abort(\"bad\")")]
+    [InlineData("func f<F>(x: ref/i32 during a, callback: F)\n    F is Callable<(ref/i32 during a) -> ()>\n    ()")]
     [InlineData("func f(x: uniq/(ref/i32 during a), y: ref/i32 during b) -> uniq/(ref/i32 during b)\n    origin a outlives b\n    origin b outlives a\n    return x")]
     [InlineData("func f(x: ref/i32 during a, y: ref/i32 during b) -> ref/i32 during b\n    origin (a) outlives b\n    return x")]
     [InlineData("struct S {source}\n    let value: ref/i32 during source\n    let source: i32\n    func f(x: V<i32>) -> ref/i32 during source => $abort(\"unused\")")]
@@ -77,13 +79,11 @@ public class OriginRedesignTest
     [InlineData("func f(callback: (ref/i32 during fresh) -> ()) => ()")]
     [InlineData("func f(x: ref/i32)\n    var pending: V<i32>{p}\n        origin p.source outlives x")]
     [InlineData("struct Wrong {a, b}\n    let item: V<i32>{v}\n        origin v.source == a\n        origin a outlives b")]
-    [InlineData("func f(callback: (ref/i32) -> V<i32>{v}) -> ref/i32 during v.source => $abort(\"bad\")")]
     [InlineData("func f(x: ref/i32 during a, y: ref/i32 during b, z: ref/i32 during c) -> ref/i32 during b\n    origin a outlives b and c\n    return x")]
     [InlineData("func f(x: ref/i32)\n    let a: V<i32>{v} = $abort(\"a\")\n        origin v.source == x\n    let b: V<i32>{v} = $abort(\"b\")")]
     [InlineData("struct Marker {a}\nfunc shorten(x: Marker) -> Marker{r}\n    origin x.a outlives r.a\n    return x")]
     [InlineData("func f(x: V<i32>, y: V<i32>)\n    var pending: V<i32>{p}\n        origin x.source outlives p.source")]
     [InlineData("func f(x: ref/i32 during a)\n    let a = 1\n    var pending: ref/i32 during a")]
-    [InlineData("func f<F>(x: ref/i32 during a, callback: F)\n    F is Callable<(ref/i32 during a) -> ()>\n    ()")]
     public void RejectsInvalidOriginDeclarations(string source)
     {
         var c = Compilation.CreateForTest();
@@ -239,8 +239,7 @@ public class OriginRedesignTest
     // A call under another set and two calls prove nothing of it; a recursion names f's own fixed set and is accepted (BU-294 (b)). A
     // body row on it is judged, never the located limit: a `when` block's member, a local from it and an annotated local; a finite
     // Origin never flows into it, and an `outlives` clause is its premise, while storage still hides it. A uniq parameter over it is
-    // valid. Pins: a set inside a Constraint's Callable input stays unbound
-    // (Nested signatures), and a call proving a Constraint over it, one that every choice satisfies with a static argument included,
+    // valid. Pin: a call proving a Constraint over it, one that every choice satisfies with a static argument included,
     // stays UnprovenConstraint_Kd (the call-site gap, STATUS).
     [Theory]
     [InlineData("func f<T>(v: ref/T) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    return 0\nfunc g<U>(u: ref/U) -> i32\n    U is Source\n    U.(Source).Item is (Cursor{m}).Item\n    return f(u)", "UnprovenConstraint_Kd")]
@@ -255,9 +254,27 @@ public class OriginRedesignTest
     [InlineData("func f<T>(v: ref/T, y: ref/i32) -> ref/i32 during y\n    origin k.at outlives y\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    let z: ref/i32 during k.at = y\n    return z", "UnprovenOriginRelation_Kd")]
     [InlineData("struct H<T> {h}\n    origin j.at outlives h\n    T is Source\n    T.(Source).Item is (Cursor{j}).Item\n    public let v: ref/i32 during j.at", "InvalidOriginBinding_Kd")]
     [InlineData("func f<T>(v: ref/T, y: uniq/i32 during k.at) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    y@follow += 1\n    return 0", "")]
-    [InlineData("func f<F>(g: ref/F) -> i32\n    F is Callable<(View<i32>{a}) -> ()>\n    return 0", "InvalidConstraint_Kd InvalidConstraint_Kd MissingOriginBinding_Kd")]
     [InlineData("struct Plain\n    Self is Source\n    associate Item is i32\nfunc f<T>(v: ref/T, y: ref/i32 during k.at) -> i32\n    T is Source\n    T.(Source).Item is not (Cursor{k}).Item\n    return 0\nfunc g(p: ref/Plain, s: ref/i32 during static) -> i32 => f(p, s)", "UnprovenConstraint_Kd")]
     public void AnUnrelatedSetIsAFixedOrigin(string declaration, string codes)
+        => Assert.Equal(codes, string.Join(' ', ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code).Order(StringComparer.Ordinal)));
+
+    // SPEC 15.3.4, 8.10 (DECISIONS R7-M579; the owner's O-1106 no. 3): a nested signature's written Origin is fixed, in Callable too, and a set
+    // named in one belongs, with its slots, to the enclosing declaration: a function's callers choose a slot that no relation fixes, its
+    // body proves nothing of it, a Type's own is fixed, and a set of a result takes no default. Before, each valid row but the last was
+    // refused, and the last row accepted.
+    [Theory]
+    [InlineData("func f<F>(x: ref/i32 during k, g: ref/F) -> i32\n    F is Callable<(ref/i32 during k) -> i32>\n    return g(x)", "")]
+    [InlineData("func f<F>(x: ref/i32 during k, g: ref/F) -> i32\n    F is Callable<(ref/i32 during k) -> i32>\n    let n: i32 = 1\n    return g(n@ref)", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("func f<F>(x: ref/i32 during k, g: ref/F) -> ref/i32 during k\n    F is Callable<(View<i32> during k) -> ref/i32 during k>\n    return g(View.init(x))", "")]
+    [InlineData("func f<F>(g: ref/F) -> i32\n    F is Callable<(ref/i32 during zz) -> i32>\n    return 0", "InvalidConstraint_Kd InvalidConstraint_Kd MissingOriginBinding_Kd")]
+    [InlineData("func f<F>(g: ref/F, x: View<i32> during a.source) -> i32\n    F is Callable<(View<i32>{a}) -> i32>\n    return g(x@move)\nfunc one(x: View<i32>) -> i32 => 1\nfunc use(p: ref/i32) -> i32 => f(one, View.init(p))", "")]
+    [InlineData("func f<F>(g: ref/F, x: View<i32>) -> i32\n    F is Callable<(View<i32>{a}) -> i32>\n    return g(x@move)", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(g: (View<i32>{a}) -> i32, x: View<i32> during a.source) -> i32 => g(x@move)\nfunc one(x: View<i32>) -> i32 => 1\nfunc use(p: ref/i32) -> i32 => f(one, View.init(p))", "")]
+    [InlineData("func f(g: (View<i32>{a}) -> i32) -> i32\n    let n: i32 = 1\n    return g(View.init(n@ref))", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData("struct H<F>\n    F is Callable<(View<i32>{a}) -> i32>\n    public let f: F", "")]
+    [InlineData("func f(g: () -> View<i32>{a}) -> View<i32> during a.source => g()", "")]
+    [InlineData("func f(g: () -> View<i32>{a}) -> View<i32> during static => g()", "UnprovenOriginRelation_Kd")]
+    public void ANestedSignaturesSetIsItsDeclarations(string declaration, string codes)
         => Assert.Equal(codes, string.Join(' ', ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code).Order(StringComparer.Ordinal)));
 
     // SPEC 6.2.2, 15.3.1, 9.7.2 (PLAN G425): a Type occurrence's Constraints hold under its whole substitution, its Origin arguments

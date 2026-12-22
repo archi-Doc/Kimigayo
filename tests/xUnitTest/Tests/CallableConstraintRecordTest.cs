@@ -43,7 +43,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
         Assert.Contains(error.Related!, static x => x.Role == "origin");
         Assert.Contains(note, error.Note, StringComparison.Ordinal);
 
-        // SPEC 8.10: a Callable signature writes no `during`, so no repair candidate is offered.
+        // The declaration writes its Callable signature without a name to relate, so no repair candidate is offered.
         Assert.Null(error.Repairs);
     }
 

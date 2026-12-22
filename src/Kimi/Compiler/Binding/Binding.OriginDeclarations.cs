@@ -1067,7 +1067,7 @@ public sealed partial class Binding
                     if (ReferenceEquals(pending.Origin, origin))
                     {
                         return pending.Context.Position != TypePosition.Expression && !ReferenceEquals(pending.Context.Owner, declaration.Owner) ? 4 :
-                            pending.Context.Position == TypePosition.Parameter ? 2 : 3;
+                            pending.Context is { Position: TypePosition.Parameter, Slot: >= 0 } ? 2 : 3;
                     }
                 }
 

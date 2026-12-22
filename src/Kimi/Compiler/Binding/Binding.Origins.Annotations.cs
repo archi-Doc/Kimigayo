@@ -675,6 +675,16 @@ public sealed partial class Binding
             }
         }
 
+        // SPEC 15.3.4 (DECISIONS R7-M579): a set named in a nested signature belongs, with its slots, to the enclosing declaration, whichever
+        // occurrence of its name binds it first: each slot is one of the position the signature stands in, a function's Constraint giving its
+        // callers an Origin of no input; in a body, a region of it.
+        var namesSet = use is TypeSemanticsKoto { BindingSetName: not null };
+        if (namesSet && !this.formingBody.IsBody && PremiseSignature(use) is (FunctionTypeKoto or FunctionKoto { IsAnonymous: true }) and { } signature)
+        {
+            context = this.DeclarationContext(signature, scope) with { Direct = false };
+            context = context is { Position: TypePosition.Explicit, Owner: FunctionKoto } ? new(TypePosition.Parameter, context.Owner, -1) : context;
+        }
+
         if (this.PendingOrigin(use, scope, context, exclusive, aggregateSlot, borrowCondition) is { } pending)
         {
             return pending;
@@ -727,8 +737,8 @@ public sealed partial class Binding
             return origin;
         }
 
-        if (context.Position == TypePosition.Parameter && (context.Owner is FunctionKoto { IsAnonymous: true } ||
-            (context.Owner is FunctionTypeKoto && OriginOwner(context.Owner) is VariableKoto { InitializerKoto: not null, TypeKoto: { } annotation } && IsWithin(context.Owner, annotation))))
+        if ((namesSet && this.formingBody.IsBody && context.Owner is FunctionTypeKoto or FunctionKoto { IsAnonymous: true }) ||
+            (context.Position == TypePosition.Parameter && (context.Owner is FunctionKoto { IsAnonymous: true } || (context.Owner is FunctionTypeKoto && OriginOwner(context.Owner) is VariableKoto { InitializerKoto: not null, TypeKoto: { } annotation } && IsWithin(context.Owner, annotation)))))
         {
             // SPEC 15.3.4: nested anonymous/local Function input slots are body regions fixed once, never per-call inputs.
             return this.OpenOrigin(use, aggregateSlot, localInput: true);
