@@ -257,7 +257,15 @@ internal sealed partial class TyCtxt
     private void AddBounded(BoundType type, HashSet<BoundType> bounded)
     {
         this.HandedFunctions(type, [], []);
-        bounded.UnionWith(this.handedStates);
+        bounded.UnionWith(this.handedCallables[type].Bounded);
+        foreach (var closure in this.handedHeld)
+        {
+            var environment = this.ClosureEnvironment(closure);
+            for (var i = 0; environment is not null && i < environment.Components.Count; i++)
+            {
+                bounded.UnionWith(this.handedCallables[environment.Components[i]].Bounded);
+            }
+        }
     }
 
     // SPEC 15.6.4 (rule R, the law of a Type): what a declared Type's own Constraints state of its arguments, a body that is given a value of it

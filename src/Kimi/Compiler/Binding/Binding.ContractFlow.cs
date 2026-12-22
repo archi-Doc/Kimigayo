@@ -44,12 +44,19 @@ internal readonly record struct HandedPlace(short Node, short Own, bool Given, b
 /// <param name="Places">Where the two meet.</param>
 internal readonly record struct HandedCall(ContractFlow Contract, HandedPlace[] Places);
 
+/// <summary>A meet at which a declared Type of a contract stores a part (SPEC 15.6): no position of the whole shows it, so a Loan that enters
+/// there enters each slot of the Type that the part stands at.</summary>
+/// <param name="Node">The meet's node.</param>
+/// <param name="Slots">The slots' nodes, two or more.</param>
+internal readonly record struct StoredMeet(short Node, short[] Slots);
+
 // Owns stage 1 of a call's graph (ContractFlow; SPEC 15.6.4; PLAN G3008): which Origins of a contract outlive which by its declarations alone.
 // Input: a contract instantiated by a numbered Subst (TyCtxt.Premises): its inputs and its result in one view, with the callee whose
 // declarations state it (null: a Function value, whose signature is all of it), the Type instance that holds the callee, and the callables
 // that it hands its body, itself among them where its call does not see what runs.
 // Output: the graph; the callables whose own contract is known, as they are (TyCtxt.Handed reads them), and the nodes of each other one, a
-// group. It asks no body and no MIR, so Binding may read it before one is built.
+// group; the meets at which its Types store a part, whose edges back are stage 2's (MirContracts.Enter). It asks no body and no MIR, so Binding
+// may read it before one is built.
 // Invariants: a node is an Origin at a position; the premises are the ones the callee's body may assume, formed by the members that call
 // retention forms them by, in their order (Binding.Retains); each region that numbering leaves among the nodes is read at its value or its
 // sources (AddRegionMeet). An Origin that only a handed callable names has a node besides: two of them may relate the contract's through it.
@@ -62,11 +69,12 @@ public sealed partial class Binding
         FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result, Subst? types, BoundType? held, ReadOnlySpan<HandedCallable> handed, RetentionView view)
     {
         var (index, origins, nodes, starts) = (new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), new List<short>(), new int[inputs.Length + 2]);
-        var exclusive = new List<(short Input, short Position)>();
-        var (exits, symbol) = (new List<bool>(), callee is null ? null : HirTables.Symbol(callee));
+        var (exclusive, exits, symbol) = (new List<(short Input, short Position)>(), new List<bool>(), callee is null ? null : HirTables.Symbol(callee));
+        var meets = new List<StoredMeet>();
         for (var i = 0; i <= inputs.Length; i++)
         {
-            foreach (ref readonly var place in this.Positions(i < inputs.Length ? inputs[i] : result))
+            var type = i < inputs.Length ? inputs[i] : result;
+            foreach (ref readonly var place in this.Positions(type))
             {
                 if (place.Exclusive)
                 {
@@ -78,15 +86,19 @@ public sealed partial class Binding
             }
 
             starts[i + 1] = nodes.Count;
+            if (exits.IndexOf(true, starts[i]) >= 0)
+            {
+                this.AddStoredMeets(type, origin => Node(origin, adds: true), meets);
+            }
         }
 
-        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node));
+        var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, meets));
         if (origins.Count > TyCtxt.FlowBound)
         {
             return ContractFlow.PastNodes;
         }
 
-        var flow = new ContractFlow([.. inputs, result], [.. origins], index, [.. nodes], [.. exits], starts, [.. exclusive]) { Callee = symbol };
+        var flow = new ContractFlow([.. inputs, result], [.. origins], index, [.. nodes], [.. exits], starts, [.. exclusive]) { Callee = symbol, Meets = [.. meets] };
         if (origins.Count < 2)
         {
             return flow; // One node relates to itself alone: no premise and no callable is asked.
@@ -339,8 +351,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, a body that the call does not see: the nodes of a callable's whole signature, the signatures inside it included, without the
     // Origins that it chooses per call. An Origin of it that is no node becomes one; an abstract part that names such an Origin is one only
-    // where the contract names it.
-    private List<short> CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node)
+    // where the contract names it. What the body gives the callable may have a part at a meet too.
+    private List<short> CallableNodes(HandedCallable callable, Func<BoundOrigin, bool, short> node, List<StoredMeet> meets)
     {
         var nodes = new List<short>();
         foreach (var function in this.types.HandedCallables(callable.Signature, out _))
@@ -354,16 +366,91 @@ public sealed partial class Binding
             {
                 foreach (ref readonly var place in this.Positions(type))
                 {
-                    var chosen = place.Hidden is { } hidden ? this.ChoosesIn(hidden, callable.Binder, function.Binder) : Chosen(place.Origin, callable.Binder, function.Binder);
-                    if (this.PlaceOrigin(place) is { Kind: not OriginKind.Static } origin && (!chosen || place.Hidden is not null) && node(origin, !chosen) is >= 0 and var at && !nodes.Contains(at))
+                    if (this.PlaceOrigin(place) is { Kind: not OriginKind.Static } origin && Stated(origin) is >= 0 and var at && !nodes.Contains(at))
                     {
                         nodes.Add(at);
                     }
                 }
+
+                this.AddStoredMeets(type, Stated, meets);
+            }
+
+            short Stated(BoundOrigin origin)
+            {
+                var chosen = origin.OwnedType is { } hidden ? this.ChoosesIn(hidden, callable.Binder, function.Binder) : Chosen(origin, callable.Binder, function.Binder);
+                return chosen && origin.OwnedType is null ? (short)-1 : node(origin, !chosen);
             }
         }
 
         return nodes;
+    }
+
+    // SPEC 15.6: the meets of a Type (StoredMeet), and of what its parts and its Closures' captures store, each Type once at its shallowest depth
+    // (Enters). One with fewer than two positions has none, nor has what it stores. Past HandedBound the graph is Deep by what the same Type hands
+    // (TyCtxt.HandedSubjects).
+    private void AddStoredMeets(BoundType whole, Func<BoundOrigin, short> node, List<StoredMeet> meets)
+    {
+        if (this.Positions(whole).Length < 2)
+        {
+            return;
+        }
+
+        var walked = new Dictionary<BoundType, int>(ReferenceEqualityComparer.Instance);
+        Walk(whole, 0);
+
+        void Walk(BoundType type, int depth)
+        {
+            if (this.Positions(type).Length < 2 || !Enters(ref CollectionsMarshal.GetValueRefOrAddDefault(walked, type, out var met), ref met, depth, TyCtxt.HandedBound))
+            {
+                return;
+            }
+
+            var (parts, below) = type.Kind == BoundTypeKind.Closure ? (this.types.ClosureEnvironment(type)!, 0) : (type, depth + 1);
+            for (var i = 0; i < parts.Components.Count; i++)
+            {
+                Walk(parts.Components[i], below);
+            }
+
+            var cases = AdtDef.CaseTypes(this.types, type);
+            for (var i = 0; i < (cases?.Length ?? AdtDef.Count(type)); i++)
+            {
+                Part(type, cases is null ? OwnPart.Field : OwnPart.Case, i, below);
+            }
+
+            Part(type, OwnPart.Base, 1, below);
+        }
+
+        void Part(BoundType type, OwnPart own, int index, int depth)
+        {
+            if (this.OwnPartOf(type, own, index) is not { } part)
+            {
+                return;
+            }
+
+            for (var i = 0; i < this.Positions(part).Length; i++)
+            {
+                if (this.Positions(part)[i].Origin is not { Operands.Count: > 1 } meet)
+                {
+                    continue;
+                }
+
+                var slots = new List<short>();
+                foreach (var slot in this.StoredPositions(type, own, index).Of(i))
+                {
+                    if (slot >= 0 && this.PlaceOrigin(this.Positions(type)[slot]) is { Kind: not OriginKind.Static } origin && node(origin) is >= 0 and var at && !slots.Contains(at))
+                    {
+                        slots.Add(at);
+                    }
+                }
+
+                if (slots.Count > 1 && node(meet) is >= 0 and var stored)
+                {
+                    meets.Add(new(stored, [.. slots]));
+                }
+            }
+
+            Walk(part, depth);
+        }
     }
 
     private bool ChoosesIn(BoundType hidden, Koto? binder, Koto? inner)
@@ -530,6 +617,9 @@ internal sealed class ContractFlow
     /// <summary>Gets or sets the same, once asked for.</summary>
     internal HandedCall[] Handed { get; set; } = [];
 
+    /// <summary>Gets the meets at which its Types store a part.</summary>
+    internal StoredMeet[] Meets { get; init; } = [];
+
     /// <summary>Gets or sets what the graph is worth.</summary>
     internal FlowState State { get; set; }
 
@@ -602,6 +692,13 @@ internal sealed class ContractFlow
     /// <returns>Whether it may.</returns>
     internal bool Leads(int from, int to) => this.Has(this.leads, from, to);
 
+    /// <summary>Gets whether a graph's rows have an edge.</summary>
+    /// <param name="rows">The rows, in the form of <see cref="Rows"/>.</param>
+    /// <param name="from">The node it begins at.</param>
+    /// <param name="to">The node it ends at.</param>
+    /// <returns>Whether they have it.</returns>
+    internal bool Has(ReadOnlySpan<ulong> rows, int from, int to) => (rows[(from * this.words) + (to >> 6)] & (1UL << to)) != 0;
+
     /// <summary>Relates one node to another: it outlives it.</summary>
     /// <param name="from">The node that outlives.</param>
     /// <param name="to">The node outlived.</param>
@@ -646,6 +743,4 @@ internal sealed class ContractFlow
     }
 
     private int Run(int input) => input < 0 ? this.Inputs : input;
-
-    private bool Has(ReadOnlySpan<ulong> rows, int from, int to) => (rows[(from * this.words) + (to >> 6)] & (1UL << to)) != 0;
 }

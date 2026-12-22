@@ -38,6 +38,13 @@ public sealed class ContractFlowTest
         "    public init(at: ref/i32 during c) => self.at = at\n    public func put(self: uniq/Self, e: ref/i32 during c) -> () => self.at = e\n" +
         "struct Late<V, W>\n    V is Mark<W>\n    public var v: V\n    public var w: Option<W>\n    public init(v: V, w: W)\n        self.v = v@move\n        self.w = .Some(w@move)\n";
 
+    private const string Stores =
+        "struct Nest {x, y}\n    public let at: Meet{q}\n        origin q.m == x\n        origin q.n == y\n    public init(at: Meet{q})\n        origin q.m == x\n        origin q.n == y\n        self.at = at@move\n" +
+        "struct Deep {x, y, o}\n    public let at: Meet{q}\n        origin q.m == (x and y)\n        origin q.n == o\n    public init(at: Meet{q})\n        origin q.m == (x and y)\n        origin q.n == o\n        self.at = at@move\n" +
+        "contract Src\n    associate Item\nstruct Zp {a, b}\n    Self is Src\n    associate Src.Item is ref/i32 during (a and b)\n    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n" +
+        "    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n" +
+        "struct Box<I>\n    I is Src\n    public let item: I.Item\n    public init(item: I.Item) => self.item = item@move\n";
+
     // SPEC 15.6.4: each position has the placeholder of its place, though two places have one Origin; `static` and a hidden part stay, and an
     // Origin that is no position's (behind a raw layer, in a callable's signature) is kept.
     [Theory]
@@ -283,6 +290,7 @@ public sealed class ContractFlowTest
     [InlineData("func g<T, U, F>(f: F, b: T) -> U\n    F is Callable<(T) -> U>\n    return f(b@move)\n", "(b: ref/i32 during a)\n    let h = func [] (z: ref/i32 during a) -> ref/i32 during a => z", "_ = g(h@move, b)", " | #0>#1")]
     [InlineData("func g<F, H, A, B, C>(f: F, h: H, a: A) -> B\n    F is Callable<(A) -> C>\n    H is Callable<(C) -> B>\n    return h(f(a@move))\n", "(b: ref/i32 during a)\n    let h = func [] (z: ref/i32 during a) -> ref/i32 during a => z\n    let k = func [] (z: ref/i32 during a) -> ref/i32 during a => z", "_ = g(h@move, k@move, b)", " | #0>#1 #0>#2 #2>#1")]
     [InlineData("func g<T, F>(xs: uniq/T, f: F)\n    F is Callable<uniq, (uniq/T) -> ()>\n    $abort(\"x\")\n", "(n: uniq/i32 during c, v: uniq/(ref/i32 during a))\n    let h = func [n@move] (x: uniq/(ref/i32 during a)) => n@follow += 1", "g(v, h@move)", "#0>Input | #0>Input")]
+    [InlineData("func g<F, T>(h: uniq/F, v: T)\n    F is Callable<uniq, (T) -> i32>\n    let n = h(v@move)\n", "(x: ref/i32 during a, v: ref/i32 during b)\n    origin b outlives a\n    var last: ref/i32 during a = x\n    var h = func [var last] (value: ref/i32 during a) -> i32\n        let old = last@follow\n        last = value\n        return old", "g(h@uniq, v)", "a>Input | a>Input #1>Input #1>a")]
     [InlineData("func g<T>(t: T) => ()\n", "(l: Late<Cell during a, ref/i32 during a>)", "g(l@move)", " | #1>#0")]
     public void AHandedCallableIsOneMoreCall(string callee, string signature, string call, string row)
     {
@@ -290,6 +298,44 @@ public sealed class ContractFlowTest
         var flow = Called(c, body);
         var stage = new MirContracts(c.Types).Flow(c.BuildMir(), flow);
         Assert.Equal(row, $"{Edges(flow, flow.Leads)} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
+    }
+
+    // SPEC 15.6: a Loan that enters at a meet at which a declared Type stores a part enters each slot that the part stands at: where the Type is in
+    // an exit, in the result or in a callable that is handed over, at any depth, and where the instance alone makes the part such a borrow. What
+    // stands at one slot enters no other one, and the meet of a signature has a place of its own. A place is
+    // its node's number.
+    [Theory]
+    [InlineData("(t: uniq/Meet{q} during z, v: ref/i32 during (q.m and q.n))", "", "0 1 2; 3;  | 1>0 1>3 2>0 2>3 3>0 3>1 3>2")]
+    [InlineData("(x: ref/i32 during a, y: ref/i32 during b, v: ref/i32 during (a and b)) -> Meet{q}", "origin q.m == a\n    origin q.n == b", "0; 1; 2; 0 1 | 0>2 1>2 2>0 2>1")]
+    [InlineData("(t: uniq/Meet{q} during z, v: ref/i32 during c)", "origin c outlives (q.m and q.n)", "0 1 2; 4;  | 1>0 1>3 2>0 2>3 3>0 3>1 3>2 4>0 4>1 4>2 4>3")]
+    [InlineData("(t: uniq/Meet{q} during z, v: ref/i32 during q.m)", "", "0 1 2; 1;  | 1>0 1>3 2>0 2>3 3>0 3>1 3>2")]
+    [InlineData("(t: ref/Meet{q} during z, v: ref/i32 during (q.m and q.n))", "", "0 1 2; 3;  | 1>0 1>3 2>0 2>3 3>0")]
+    [InlineData("(x: uniq/Array<ref/i32 during a> during s, y: uniq/Array<ref/i32 during b> during t) -> ref/i32 during (a and b)", "", "0 1; 2 3; 4 | 1>0 1>4 3>2 3>4")]
+    [InlineData("(t: uniq/Nest{q} during z, v: ref/i32 during (q.x and q.y))", "", "0 1 2; 3;  | 1>0 1>3 2>0 2>3 3>0 3>1 3>2")]
+    [InlineData("(t: uniq/Deep{q} during z, v: ref/i32 during (q.x and q.y and q.o))", "", "0 1 2 3; 5;  | 1>0 1>4 1>5 2>0 2>4 2>5 3>0 3>5 4>0 4>1 4>2 4>5 5>0 5>1 5>2 5>3 5>4")]
+    [InlineData("(t: uniq/Deep{q} during z, v: ref/i32 during (q.x and q.y))", "", "0 1 2 3; 4;  | 1>0 1>4 1>5 2>0 2>4 2>5 3>0 3>5 4>0 4>1 4>2 4>5 5>0 5>1 5>2 5>3 5>4")]
+    [InlineData("(h: (Meet{q}, uniq/(ref/i32 during k)) -> (), x: ref/i32 during a, y: ref/i32 during b, v: ref/i32 during (a and b), o: uniq/(ref/i32 during k))", "origin q.m == a\n    origin q.n == b", "; 0; 1; 2; 3 4;  | 0>2 1>2 2>0 2>1 4>3 {a b k}")]
+    public void WhatEntersAtAStoredMeetEntersEachSlot(string signature, string clause, string row)
+    {
+        var (c, body) = Built($"{Declarations}{Stores}func f{signature}\n{(clause.Length == 0 ? string.Empty : $"    {clause}\n")}    $abort(\"x\")\n");
+        var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
+        var stage = new MirContracts(c.Types).Flow(c.BuildMir(), flow);
+        var nodes = Enumerable.Range(0, flow.Origins.Length).ToArray();
+        var edges = nodes.SelectMany(from => nodes.Where(to => to != from && stage.Edge(from, to)).Select(to => $"{from}>{to}"));
+        Assert.Equal(row, $"{string.Join("; ", Enumerable.Range(0, flow.Inputs).Append(ContractFlow.Result).Select(input => string.Join(" ", flow.Nodes(input).ToArray())))} | {string.Join(" ", edges)}{Groups(flow, stage.Unseen)}");
+    }
+
+    [Theory]
+    [InlineData("func g<I>(it: ref/I during s, v: I.Item) -> Box<I>\n    I is Src\n    return Box<I>.init(v@move)\n", "(z: ref/Zp{q} during a, v: ref/i32 during (q.a and q.b))", "_ = g(z, v)", "s #0 #1; #0 and #1; #0 #1 | #0>s #0>#0 and #1 #1>s #1>#0 and #1 #0 and #1>s #0 and #1>#0 #0 and #1>#1")]
+    [InlineData("func put(t: uniq/Meet{q}, v: ref/i32 during (q.m and q.n)) => ()\nfunc g<F, T, U>(f: F, t: uniq/T, v: U)\n    F is Callable<(uniq/T, U) -> ()>\n    f(t, v@move)\n", "(t: uniq/Meet{q}, v: ref/i32 during (q.m and q.n))", "g(put, t, v)", "; Input #0 #1; #2;  | #0>Input #0>#0 and #1 #1>Input #1>#0 and #1 #0 and #1>Input #0 and #1>#0 #0 and #1>#1 #2>Input #2>#0 #2>#1 #2>#0 and #1")]
+    [InlineData("func g<F, A>(h: uniq/F, a: A) -> Option<A>\n    F is Callable<uniq, (A) -> Option<A>>\n    return h(a@move)\n", "(v: ref/i32 during a, w: ref/i32 during b)\n    var last: Option<ref/i32 during (a and b)> = .None\n    var h = func [var last] (z: ref/i32 during (a and b)) -> Option<ref/i32 during (a and b)>\n        let old = last\n        last = .Some(z)\n        return old", "_ = g(h@uniq, v)", "Input a and b; #1; #1 | a and b>Input a and b>#1 #1>Input #1>a and b")]
+    [InlineData("func take(t: Meet{q}, o: uniq/(ref/i32 during k))\n    origin q.m outlives k\n    origin q.n outlives k\n    o@follow = t.r\nfunc g<F, K>(h: F, t: Meet{q}, v: ref/i32 during (q.m and q.n), o: uniq/K)\n    F is Callable<(Meet{p}, uniq/K) -> ()>\n    origin p.m == q.m\n    origin p.n == q.n\n    $abort(\"x\")\n", "(t: Meet{q}, v: ref/i32 during (q.m and q.n), o: uniq/(ref/i32 during k))\n    origin q.m outlives k\n    origin q.n outlives k", "g(take, t@move, v, o)", "; Input Input; Input and Input; Input #0;  | Input>Input and Input Input>Input Input>#0 Input>Input and Input Input>Input Input>#0 Input and Input>Input Input and Input>Input Input and Input>Input Input and Input>#0 #0>Input")]
+    public void WhatEntersAtAStoredMeetOfAnInstanceEntersEachSlot(string callee, string signature, string call, string row)
+    {
+        var (c, body) = Built($"{Declarations}{Stores}{callee}func f{signature}\n    {call}\n");
+        var flow = Called(c, body);
+        var stage = new MirContracts(c.Types).Flow(c.BuildMir(), flow);
+        Assert.Equal(row, $"{string.Join("; ", Enumerable.Range(0, flow.Inputs).Append(ContractFlow.Result).Select(input => string.Join(" ", flow.Nodes(input).ToArray().Select(x => Name(flow, x)))))} | {Edges(flow, stage.Edge)}{Groups(flow, stage.Unseen)}");
     }
 
     // The handed requirements of one Contract hand each other, and those of a chain of refining Contracts the ones below: their rows are the

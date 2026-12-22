@@ -52,8 +52,7 @@ internal sealed partial class TyCtxt
     // retentions are, and its walk's scratch.
     private readonly Dictionary<BoundType, (BoundType[] Callables, BoundType[] Past, BoundType[] Bounded)> handedCallables = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundType> handedFound = new();
-    private readonly List<BoundType> handedBounded = new(); // The declared Types met whose declaration states a callable of its arguments (States).
-    private readonly List<BoundType> handedStates = new(); // HandedFunctions' such Types, reused.
+    private readonly List<BoundType> handedBounded = new(); // The declared Types met whose declaration states a callable of its arguments (States), empty between queries.
     private readonly Dictionary<BoundType, int> handedSeen = new(ReferenceEqualityComparer.Instance); // Each part's shallowest depth (Binding.Enters).
     private readonly Dictionary<BoundType, bool> handedPast = new(ReferenceEqualityComparer.Instance); // HandedPast's answers, per query.
     private readonly HashSet<BoundType> handedHeld = new(ReferenceEqualityComparer.Instance); // The held Closures HandedFunctions has read, per query.
@@ -345,7 +344,6 @@ internal sealed partial class TyCtxt
         if (!this.handedCallables.TryGetValue(type, out var known))
         {
             this.handedFound.Clear();
-            this.handedBounded.Clear();
             this.handedSeen.Clear();
             this.handedPast.Clear();
             this.Handed(type, 0);
@@ -353,6 +351,7 @@ internal sealed partial class TyCtxt
                 !Binding.Past(this.handedSeen, HandedBound) ? [] : [.. this.handedSeen.Where(static x => x.Value > HandedBound).Select(static x => x.Key)],
                 this.handedBounded.Count == 0 ? [] : [.. this.handedBounded]);
             this.handedCallables.Add(type, known);
+            this.handedBounded.Clear();
         }
 
         past = known.Past;
@@ -367,7 +366,6 @@ internal sealed partial class TyCtxt
     {
         this.handedHeld.Clear();
         this.handedFunctions.Clear();
-        this.handedStates.Clear();
         Read(type);
         return CollectionsMarshal.AsSpan(this.handedFunctions);
 
@@ -375,7 +373,6 @@ internal sealed partial class TyCtxt
         {
             this.HandedWork++;
             var callables = this.HandedCallables(type, out var past);
-            this.handedStates.AddRange(this.handedCallables[type].Bounded);
             foreach (var part in past)
             {
                 subjects.Add((part, cases));
