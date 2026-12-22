@@ -715,14 +715,14 @@ public sealed partial class Binding
             }
 
             solution.LeaveUnbound(ref left);
-            foreach (var kind in OwnTypeSteps)
+            foreach (var row in OwnTypeSteps)
             {
                 if (unsolved.IsEmpty)
                 {
                     break;
                 }
 
-                if (solution.DefaultArguments(kind, out _) is { } misfit)
+                if (solution.DefaultArguments(row, out _) is { } misfit)
                 {
                     this.CompleteDependent(use, misfit); // SPEC 12.3: the literals' own records, on which the construction rests.
                     return false;

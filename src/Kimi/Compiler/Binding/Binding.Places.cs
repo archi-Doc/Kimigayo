@@ -307,7 +307,7 @@ public sealed partial class Binding
             {
                 for (var i = start; i < end; i++)
                 {
-                    if (this.AwaitedKind(this.positionParts[i]) == JoinOwnTypeRows[row].Kind && (!JoinOwnTypeRows[row].Defaults || this.TypedByDefaults(this.positionParts[i].Node!)))
+                    if (this.AwaitsCall(this.positionParts[i]) && this.TakesOwnType(this.positionParts[i].Node!, JoinOwnTypeRows[row]))
                     {
                         this.ownTypeParts.Add(this.positionParts[i].Node!);
                     }

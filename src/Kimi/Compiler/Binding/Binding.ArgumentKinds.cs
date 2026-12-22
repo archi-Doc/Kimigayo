@@ -169,8 +169,12 @@ public sealed partial class Binding
     // its own rows.
     private bool AwaitsParameterType(in ArgumentPart part) => this.AwaitedKind(part) is not (null or PartKind.Join);
 
-    // SPEC 14.9.2 step 3: whether a waiting nested call resolved alone has a Type, by the defaults of the literals inside it (`make(1)`).
+    // SPEC 10.5.1, 14.9.2 step 3: whether a waiting nested call resolved alone has a Type, by the defaults of the literals inside it
+    // (`make(1)`).
     private bool TypedByDefaults(Koto part) => (this.RecordedPart(part).Relation & CallRelation.Defaults) != 0;
+
+    // Whether a part takes its own Type in a row of OwnTypeSteps or JoinOwnTypeRows.
+    private bool TakesOwnType(Koto part, OwnTypeRow row) => this.KindOf(part) == row.Kind && (!row.Defaults || this.TypedByDefaults(part));
 
     // SPEC 10.5.1, 14.9.2 step 3, 13.4 (DECISIONS BU-43, R7-M221), P2: whether an anonymous function or a contextual Case reached without
     // an expected Type is a result of control flow at a classified position (CallableTarget, AtClassifiedPosition), or an operand its
@@ -204,22 +208,22 @@ public sealed partial class Binding
 
     // SPEC 10.5.1 (PLAN G924, the owner's O-408 (a)): the order in which, after selection, the parts at positions that hold a slot still
     // unsolved take their own Types (SlotSolution.DefaultArguments), each step over the slots the steps before it left
-    // unsolved: the literals' defaults, then the waiting nested calls (constructions included), which do not feed each other. The late
+    // unsolved: the literals' defaults, then the waiting nested calls (constructions included) typed by the defaults of the literals
+    // inside them, then the others, each resolved alone where those left its slot unsolved; calls of one step do not feed each other. The late
     // evidence walk that re-runs the candidate after a step takes them in the same order (PLAN G1266): each literal's default where the
     // walk meets it, and every own Type of the call step at the walk's end (ownTypes, SlotSolution.InferGathered). A join's formation
     // takes the same order by structure, with no slot (R7-M221): its literals' defaults first (DefaultsType), then, where they form
     // nothing, the rows of JoinOwnTypeRows, which its root takes (ownTypeParts, TakeOwnTypes).
-    private static readonly PartKind[] OwnTypeSteps = [PartKind.Literal, PartKind.Call];
+    private static readonly OwnTypeRow[] OwnTypeSteps = [new(PartKind.Literal), new(PartKind.Call, Defaults: true), new(PartKind.Call)];
 
     // SPEC 10.5.1, 10.2.1, 7.7.1, 4.3.1, 14.9.2 step 3 (R7-M221): the waiting parts that take their own Types (OwnType) at a join's
     // position where its literals' defaults form none, in 10.5.1's order, each row only where the rows before it hold no part there: a
-    // nested call (constructions included) that the defaults of the literals inside it type (`Defaults`), whose Type then reaches the
-    // parts without one; else every nested call, resolved alone, OwnTypeSteps' call row; then an anonymous function, bound with no expected
+    // nested call, by OwnTypeSteps' two call rows; then an anonymous function, bound with no expected
     // Type (10.2.1: a typed one's fallback is its Concrete Closure Type; an untyped one has none and fails there, 14.9.2 step 4), a row no
     // call has, since a body binds no slot (10.5.4). No other waiting part has an own Type (10.2.1, 6.5.2, 10.5.3): `null`, an empty
     // literal, a Case and a reference that needs S are checked at the Type these rows fix (step 3) or bound at none, or resting on a
     // failed join (BindWaitedSources).
-    private static readonly (PartKind Kind, bool Defaults)[] JoinOwnTypeRows = [(PartKind.Call, true), (PartKind.Call, false), (PartKind.Function, false)];
+    private static readonly OwnTypeRow[] JoinOwnTypeRows = [new(PartKind.Call, Defaults: true), new(PartKind.Call), new(PartKind.Function)];
 
     // SPEC 10.2.1 (PLAN G924, the owner's O-341 (a)): the Type a part that no expected Type reaches takes for the selected candidate of
     // its call (OwnType), once DefaultArguments applied it.
@@ -682,9 +686,9 @@ public sealed partial class Binding
         }
 
         var operations = evaluation.OperationsOf(winner);
-        foreach (var kind in OwnTypeSteps)
+        foreach (var row in OwnTypeSteps)
         {
-            if (solution.DefaultArguments(kind, out var applied) is { } misfit)
+            if (solution.DefaultArguments(row, out var applied) is { } misfit)
             {
                 this.CompleteDependent(call, misfit); // SPEC 12.3: the literal's own record, on which the call rests.
                 return false;
@@ -821,4 +825,8 @@ public sealed partial class Binding
     // A part's kind as the pass recorded it where its syntax does not give it, the default a Literal part takes for the selected
     // candidate (SPEC 10.2.1), and its relation to its call (CallRelation).
     private readonly record struct KindRecord(PartKind Kind, BoundType? Default, CallRelation Relation);
+
+    // A row of the orders in which waiting parts take their own Types: the parts of a kind, of the nested calls only those typed by the
+    // defaults of the literals inside them where `Defaults` (TakesOwnType).
+    private readonly record struct OwnTypeRow(PartKind Kind, bool Defaults = false);
 }
