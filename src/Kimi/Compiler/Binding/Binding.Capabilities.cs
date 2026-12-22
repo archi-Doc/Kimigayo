@@ -55,15 +55,16 @@ public sealed partial class Binding
     /// <returns>The four-valued Sealed proof.</returns>
     public ConstraintProof ProveSealed(BoundType type, Koto context) => this.ProveSealed(type, this.ConstraintScope(context), context);
 
-    // The Copy and Sealed queries under a scope's premises, such as a definition's effect premises (EffectPremises), from `site`
+    // The Copy, Owned and Sealed queries under a scope's premises, such as a definition's effect premises (EffectPremises), from `site`
     // (QuerySite): during the pass a judgment's query runs in its caller's consultation frame, or in a site frame at its node where none
     // is open (BeginProof), so what its proof forms past the height limit is refused at that site (Binding.TypeHeight). MIR's query is
     // QuerySite.AfterPass: after the pass a capability work's evaluation is the innermost after-run owner of a height refusal in it
     // (OpenCapabilityOwner; PLAN G651 U2b, C8 ruling 30), which fails no node: the work answers Unknown with no record, as the round
     // bound's (R7-M38; a lint's, MIR's or the editor's question is no judgment); a formation opened inside it owns its own refusal, which
     // its readers outside the work answer to their own owners, and the instance collector's own formations keep R7-T1's answer.
-    internal ConstraintProof ProveCopy(BoundType type, BindingScope scope, QuerySite site)
-        => this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.Copy)), scope, site);
+    internal ConstraintProof ProveCopy(BoundType type, BindingScope scope, QuerySite site) => this.ProveIntrinsic(type, this.Library.Copy, scope, site);
+
+    internal ConstraintProof ProveOwned(BoundType type, BindingScope scope, QuerySite site) => this.ProveIntrinsic(type, this.Library.Owned, scope, site);
 
     internal ConstraintProof ProveSealed(BoundType type, BindingScope scope, QuerySite site) => this.RequestCapability(type, this.Library.Sealed, scope, site);
 
@@ -292,6 +293,10 @@ public sealed partial class Binding
     // same Type at another slot is another question.
     private (BoundConstraint Proposition, BindingScope Scope, bool Derivation, BorrowPattern Slot) CapabilityKey(BoundType member, BindingSymbol intrinsic, BindingScope scope, bool derivation, BorrowPattern slot)
         => (this.InternConstraint(new(ConstraintKind.Contract, member, contract: intrinsic)), scope, derivation, slot);
+
+    // The proof of an intrinsic Contract's proposition over a Type under a scope's premises (ProveCopy, ProveOwned).
+    private ConstraintProof ProveIntrinsic(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site)
+        => this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: contract)), scope, site);
 
     // A capability request from `site` (QuerySite; PLAN G651 a1): the outermost request drains the engine (a judgment's, or a
     // proposition's atom inside its proof, JudgeConstraintAtom: QuerySite.Nested), a request inside a work's evaluation is the work's

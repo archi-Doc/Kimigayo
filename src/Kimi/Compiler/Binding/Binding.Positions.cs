@@ -64,6 +64,9 @@ public sealed partial class Binding
         Base, // The base, an index of steps up.
     }
 
+    // Whether a Type's first position is its own layer's: a borrow layer, or a Slice.
+    internal static bool HasOwnPosition(BoundType type) => type.Kind == BoundTypeKind.Slice || HasBorrowLayer(type);
+
     internal ReadOnlySpan<OriginPlace> Positions(BoundType? type) => type is null ? [] : this.PositionsOf(type).Positions;
 
     // The positions of component `index`, a layer's target the first, which are a run of the whole's; behind a raw layer they stand for none.
@@ -119,9 +122,6 @@ public sealed partial class Binding
         return (origin.Declaration is { } declaration && ReferenceEquals(declaration, callee?.Declaration)) || !this.ClassedIn(origin, body) ||
             (RoleOf(origin) is ProjectionRole.ClosureValue or ProjectionRole.CallResult && !RunsIn(origin, body));
     }
-
-    // Whether a Type's first position is its own layer's: a borrow layer, or a Slice.
-    private static bool HasOwnPosition(BoundType type) => type.Kind == BoundTypeKind.Slice || HasBorrowLayer(type);
 
     // Whether a Type is a borrow or a pair layer, whose position a pair binder's own Origin is where the Type is the binder's argument.
     private static bool HasBorrowLayer(BoundType type) => type.IsPairLayer || (type.Kind == BoundTypeKind.Semantics && IsBorrow(type.Semantics));

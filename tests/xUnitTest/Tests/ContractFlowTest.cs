@@ -1,0 +1,157 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi.Compiler;
+using Kimi.Compiler.Mir;
+using Kimi.Compiler.Parsing;
+using Xunit;
+
+namespace XunitTest;
+
+/// <summary>What a call's contract allows (SPEC 15.6.4; PLAN G3008): a Type's positions numbered by placeholders (<see cref="TyCtxt.Numbered"/>)
+/// and whether a Loan can stand at a hidden one (<see cref="TyCtxt.Carries"/>).</summary>
+public sealed class ContractFlowTest
+{
+    private const string Main = "public func main() => ()\n";
+
+    private const string Declarations =
+        "struct Own<T>\n    public var p: raw/T\n    public init(p: raw/T) => self.p = p\n" +
+        "struct Cell<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" +
+        "struct Pair<T, U>\n    public let first: T\n    public let second: U\n    public init(first: T, second: U)\n" +
+        "        self.first = first@move\n        self.second = second@move\n" +
+        "struct Meet {m, n}\n    public let r: ref/i32 during (m and n)\n    public init(r: ref/i32 during (m and n)) => self.r = r\n" +
+        "contract Lens\n    associate Kept(w)\n";
+
+    // SPEC 15.6.4: each position has the placeholder of its place, though two places have one Origin; `static` and a hidden part stay, and an
+    // Origin that is no position's (behind a raw layer, in a callable's signature) is kept.
+    [Theory]
+    [InlineData("v: ref/i32 during a", 0, "#0")]
+    [InlineData("v: ref/i32 during (a and b), w: ref/i32 during b", 3, "#3")]
+    [InlineData("v: (ref/i32 during a, uniq/Array<ref/i32 during a> during c)", 2, "#2 #3 #4!")]
+    [InlineData("v: (ref/i32 during static, ref/i32 during a)", 0, "static #1")]
+    [InlineData("v: (raw/(ref/i32 during a), ref/i32 during b)", 0, "#0")]
+    [InlineData("v: ((ref/i32 during a) -> i32, ref/i32 during a)", 0, "#0")]
+    [InlineData("v: Own<ref/i32 during a>", 0, "#0!")]
+    [InlineData("v: Pair<Meet{x}, ref/obj/Cell<ref/i32 during a> during b>", 1, "#1 #2 #3 #4!")]
+    [InlineData("v: ref/T during a", 0, "#0 T!")]
+    [InlineData("v: Pair<T, ref/T during a>", 0, "T! #1 T!")]
+    [InlineData("v: s/U during a", 0, "#0 U!")]
+    [InlineData("v: s/U", 5, "#5 U!")]
+    [InlineData("v: ref/s/U during a", 0, "#0 #1 U!")]
+    [InlineData("v: s/(ref/i32 during a) during b", 0, "#0 #1!")]
+    [InlineData("v: K.Kept(a), w: ref/i32 during a", 0, "K.Kept(#1)! #1!")]
+    [InlineData("v: [2 of ref/i32 during a]", 0, "#0")]
+    [InlineData("v: Slice<ref/i32 during a> during b", 0, "#0 #1")]
+    public void ATypeIsNumberedPlaceByPlace(string parameter, int first, string positions)
+    {
+        var (c, body) = Built(Declarations + $"func f<T, s/U, K>({parameter}) -> i32\n    s is ref or uniq\n    K is Lens\n    return 1\n");
+        var type = body.Locals[1].Type!;
+        var numbered = c.Types.Numbered(type, first);
+        Assert.Equal(positions, Positions(c.Types, numbered));
+        Assert.Equal(c.Types.Positions(type).ToArray().Select(static x => (x.Variance, x.Exclusive)), c.Types.Positions(numbered).ToArray().Select(static x => (x.Variance, x.Exclusive)));
+        Assert.True(MirTypes.Agree(c.Types, type, numbered));
+        Assert.Same(numbered, c.Types.Numbered(type, first));
+    }
+
+    // A Type without a position is its own numbered form, and so is one with more positions than a graph is asked over (FlowBound).
+    [Theory]
+    [InlineData("v: Array<i32>")]
+    [InlineData("v: raw/(ref/i32 during a)")]
+    [InlineData("v: (ref/i32 during a) -> i32, w: ref/i32 during a")]
+    public void ATypeWithoutAPlaceIsItself(string parameter)
+    {
+        var (c, body) = Built(Declarations + $"func f({parameter}) -> i32 => 1\n");
+        Assert.Same(body.Locals[1].Type, c.Types.Numbered(body.Locals[1].Type!));
+    }
+
+    [Fact]
+    public void ATypePastTheBoundIsNotNumbered()
+    {
+        var (c, body) = Built("func f(v: ref/i32 during a) -> i32 => 1\n");
+        var type = body.Locals[1].Type!;
+        for (var count = 1; count < TyCtxt.FlowBound; count *= 2)
+        {
+            type = c.Types.Tuple([type, type]);
+        }
+
+        Assert.Equal(TyCtxt.FlowBound, c.Types.Positions(type).Length);
+        Assert.Equal($"#{TyCtxt.FlowBound - 1}", c.Types.Positions(c.Types.Numbered(type))[^1].Origin!.Name);
+        Assert.Same(type, c.Types.Numbered(type, 1));
+    }
+
+    // A placeholder is no region of a body, not rigid, not at the top, and fixed in every body.
+    [Fact]
+    public void APlaceholderIsAFixedOriginOfNoDeclaration()
+    {
+        var (c, body) = Built("func f(v: ref/i32 during a) -> i32 => 1\n");
+        var origin = c.Types.Numbered(body.Locals[1].Type!, 7).Origin!;
+        Assert.Equal((OriginKind.Input, 7, false, false), (origin.Kind, origin.Slot, origin.IsRigid, origin.IsOwned));
+        Assert.True(origin is { Binder: null, Declaration: null });
+        Assert.False(Binding.IsLocalRegion(origin) || Binding.IsTop(origin));
+        Assert.True(Binding.FixedOrigin(origin));
+    }
+
+    // A Closure keeps its definition's Origins (ClosureEnvironment), so what stands beside it keeps its number.
+    [Fact]
+    public void AClosureKeepsItsDefinitionsOrigins()
+    {
+        var (c, body) = Built("func f(v: ref/i32 during a, w: ref/i32 during b) -> i32\n    let g = (func [v] () -> i32 => v@follow, w)\n    return 1\n");
+        var type = body.Locals.ToArray().First(static x => x.Type is { Kind: BoundTypeKind.Tuple, Components: [{ Kind: BoundTypeKind.Closure }, ..] }).Type!;
+        Assert.Equal("a #1", Positions(c.Types, c.Types.Numbered(type)));
+        Assert.Same(type.Components[0], c.Types.Numbered(type).Components[0]);
+    }
+
+    // The Type arguments of the instance that closed a Closure, which its captures' Types name, are numbered in the Closure's own range, and
+    // its Origins are kept; where the arguments have more positions than the captures, they are kept too.
+    [Theory]
+    [InlineData("x: T", "x@move", "#3 #4")]
+    [InlineData("x: T, y: ref/i32", "x@move, y", "#3 b #5")]
+    [InlineData("x: T, y: ref/i32", "y", "b #4")]
+    [InlineData("x: (T, T)", "x@move", "#3 #3 #5")]
+    public void AClosuresInstanceIsNumbered(string parameters, string captures, string positions)
+    {
+        var (c, body) = Built("func f(v: ref/i32 during a, w: ref/i32 during b) -> i32 => make" + (parameters.Contains("(T", StringComparison.Ordinal) ? "((v, v))" : parameters.Contains('y') ? "(v, y: w)" : "(v)") +
+            $"\nfunc make<T>({parameters}) -> i32\n    let g = func [{captures}] () -> i32 => 1\n    return 1\n");
+        var nodes = KotoTree.Walk(c.Kotonoha.RootKoto).ToArray();
+        var definition = nodes.OfType<FunctionKoto>().Single(static x => x.IsAnonymous).ClosureOf()!.EnvironmentType!;
+        var call = nodes.OfType<InvocationKoto>().Single(static x => x.CallOf()?.Target.Name == "make").CallOf()!;
+        var closed = c.Types.ReadableInstance(definition, c.Types.SubstOf(call)!)!;
+        Assert.NotNull(closed.InstanceContext);
+        Assert.Equal(positions, Positions(c.Types, c.Types.Numbered(c.Types.Tuple([closed, body.Locals[1].Type!]), 3)));
+    }
+
+    // SPEC 15.2.3, 8.7.2: a Loan can stand at a hidden position unless the asking definition's premises prove the part Owned.
+    [Theory]
+    [InlineData("func f<T>(v: T) -> i32\n    return 1\n", true)]
+    [InlineData("func f<T>(v: T) -> i32\n    T is Owned\n    return 1\n", false)]
+    [InlineData("func f<T>(v: T) -> i32\n    T is Copy\n    return 1\n", true)]
+    public void AHiddenPlaceCarriesUnlessItIsOwned(string source, bool carries)
+    {
+        var (c, body) = Built(source);
+        var hidden = c.Types.Positions(body.Locals[1].Type)[0].Hidden!;
+        Assert.Equal(carries, c.Types.Carries(hidden, body.Key.Decl));
+        Assert.True(c.Types.Carries(hidden, null));
+    }
+
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmQuestionAllocatesNothing()
+    {
+        var (c, body) = Built(Declarations + "func f<T>(v: Pair<ref/T during a, Cell<ref/i32 during b>>) -> i32\n    return 1\n");
+        var type = body.Locals[1].Type!;
+        var hidden = c.Types.Positions(type)[1].Hidden!;
+        bool Ask() => ReferenceEquals(c.Types.Numbered(type, 3), type) || !c.Types.Carries(hidden, body.Key.Decl);
+        Assert.False(Ask());
+        Assert.Equal(0, AllocationMeasurement.Measure(() => Ask()));
+    }
+
+    // A Type's positions: each one's Origin or hidden part, an exclusive one marked.
+    private static string Positions(TyCtxt types, BoundType type)
+        => string.Join(" ", types.Positions(type).ToArray().Select(static x => (x.Origin?.Name ?? x.Hidden?.ToString() ?? "none") + (x.Exclusive ? "!" : string.Empty)));
+
+    private static (Compilation C, MirBody Body) Built(string source)
+    {
+        var c = MirBuildTest.Compile(source + Main);
+        Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
+        return (c, c.BuildMir().Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn, Decl.Name: "f" }));
+    }
+}

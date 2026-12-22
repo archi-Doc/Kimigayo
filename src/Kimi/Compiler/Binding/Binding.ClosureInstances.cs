@@ -71,6 +71,11 @@ public sealed partial class Binding
                 "A Closure value's definition has no Signature (InternalInvariant): one without (a failed slot) is only its own body's receiver (BoundClosure.Of).")
             : type.InstanceContext is { } context ? this.types.ReadableInstance(signature, context) : signature;
 
+    // A Closure Type with another context (DECISIONS BU-60: the Type instance a held context holds, which substitution rewrites), every
+    // other part kept.
+    internal BoundType WithContext(BoundType type, Subst? context)
+        => ReferenceEquals(context, type.InstanceContext) ? type : this.WithContext(type, (BoundType[])type.Components, context);
+
     // SPEC 15.3.5: the variance of a Closure Type's Origin argument `index`: the composition of its atom's occurrences in its definition's
     // signature (OccurrenceOf); an argument the signature does not name is invariant. With it, the pair layers whose outer slot those
     // occurrences are, grouped by the Origin that names the atom (RegionPosition, DECISIONS R7-M249, R7-M251, R7-M254): the one walk gives
@@ -337,11 +342,6 @@ public sealed partial class Binding
     // identity substituted by the environment's arguments (StoredType), which the producer (TyCtxt.HeldContext) makes a context or none.
     private BoundType? EnvironmentInstance(BindingSymbol declaration, BoundType? environment)
         => environment is { Symbol: not null } ? this.StoredType(this.SelfType(declaration), environment) : null;
-
-    // A Closure Type with another context (DECISIONS BU-60: the Type instance a held context holds, which substitution rewrites), every
-    // other part kept.
-    private BoundType WithContext(BoundType type, Subst? context)
-        => ReferenceEquals(context, type.InstanceContext) ? type : this.WithContext(type, (BoundType[])type.Components, context);
 
     // The Type with these components and this closure context, every other part kept.
     private BoundType WithContext(BoundType type, ReadOnlySpan<BoundType> components, Subst? context)
