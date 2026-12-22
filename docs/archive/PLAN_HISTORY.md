@@ -990,3 +990,6 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G2335, G2324, G2325** (class 2, valid programs ended in an internal error; Middle): the instance proved a conformance a second time under the library root's premises, where an Origin that only its use can read is unknown. Closed by 2f36d6e2d and 88cc60cec (Q-1452, DECISIONS R7-M557): the instance selects the conformance, the use proves it. 49 valid programs accepted, 11 invalid ones have their Language record.
 - **G2979** (the owner's O-1106 (9); Back): an enum may declare computed Properties. Closed by Q-1477 (DECISIONS R7-M584).
 - **G2871** (class 1, native; Middle): a call's inputs, defaults, where Types, results, getters and constructors owe the binding of a projection whose subject an identity premise makes a constructed Type. Closed by Q-1495 (DECISIONS R7-M601).
+- **G3012** (class 1, native; Front): an argument that never returns proved its input's premises. Closed by Q-1492 (DECISIONS R7-M599).
+- **G2915** (class 2; Front): a Field whose own Type failed with a construct initializer gave InternalInvariant_Kd. Closed by Q-1473 (DECISIONS R7-M64).
+- **G1217, G1181** (an inferred Property's cycles): a stored Property states its Type (SPEC 11.6), so no header infers one. Closed by Q-1473 (DECISIONS R7-M580).

@@ -16492,6 +16492,10 @@ Closure row of `MirCases.Branch`).
   - Amended (Middle, 2026-12-12; PLAN G2012, G2053; R7-I2, Q-1182, Q-1204): `Bounded` also admits the Move of a whole temp of no Type into a whole temp of no Type, a
     transfer's result in transit (SPEC 16.2.2, R5-M50), and the delivery into `_0` (R4-M132) of a value of no Type only where `_0` has none; into a variable or a Field of
     no Type only a write's value in transit (`Assigned`, R7-M88), as before.
+  - Amended (Front, 2026-12-22; PLAN G2915; Q-1473): a transfer's result in transit, a whole temp of no Type, is also moved into a Field of no Type: a constructor's or a layer body's
+    initializer whose construct leaves a scope with its result (`Deliver`'s result temp, SPEC 16.2.2, takes the Destination's Type, none for a Field whose slot failed, R7-M88). A variable
+    of no Type stays closed to it: a declared local whose Type failed is an Error whose kept initializer is evaluated apart, never placed (`AResultOfNoTypeInTransitIsMovedBetweenTempsAlone`).
+    The bodies' independent records (MovedPlace_Kd, ComparisonLoanConflict_Kd in the initializer) are reported now; before, the finding kept the analyses from the body.
 - **R7-M65 The cause contract of derived values and the one `Keeps` rule** (Front with the Middle's builder half, 2026-11-21; R7
   plan stream Z, Z16 (PLAN G396 (4)), Q-583; Major; Z15 2g-D Revision 2 D1-D3; the owner's O-447 (a) and (i); F's G147 rulings 2, 5
   and 27) SPEC 3.4, 12, 13.4, 14, 23.1.2. Amends R4-M88, R5-M63 and BU-106 (their keep rules become cases of `Keeps`); supersedes the
@@ -40809,6 +40813,19 @@ current plan's prefix (R7-M* during R7).
   - **Temporary.** PLAN G2852 removes the second step at an instance (`StorageInstance`) and with it `CallerType`'s `with { Self = .. }`.
   - **Rejected.** A Self mapped after the pass in `RequirementSignatures` alone (the same fault, one level deeper); `StorageInstance` with Self in the
     pass: 4 rows of `MirEffectsTest` lose a library witness (R7-M522 "Kept").
+- **R7-M580 A stored Property states its Type; the parser records the missing one** (Front, 2026-12-22; PLAN G2975; the owner's O-1106 no. 4; Major, an acceptance mover; Q-1473) SPEC 11.6, 23.1.2.
+  - Decision: `ParseProperty` has one arm for every Property without `: Type`, `computed` and stored alike: `Expect(SyntaxForm.TypeAnnotation)` at the end of the name, and a recovery Type that
+    rests on it. The initializer is bound with no expected Type, so its own errors stay; a use of the Property adds no record, but for three readers that report over any failed written Type, on dev too (below). `SyntaxForm.TypeOrInitializer` stays for local bindings.
+  - No repair is offered: the parser knows no Type, and for a Closure none can be written (DIAGNOSTICS rule 11).
+  - Rejected: a record of Binding with the inferred Type in its text (one concept in two forms; the inference would have to stay for it).
+  - Consequence: no header infers a Type any more. A header's length still binds the static that it names, with its initializer, before the proof gate (`EvaluateLength`), so the gate's two arms (`EarlyInferredBody`, the pre-gate walk of a signature) stay until (b) judges the initializer's form first. BU-136, BU-237, BU-267, BU-107, R7-M432, R7-M525, R7-M534 and R7-M549 are superseded in the parts that serve an inferring header; their code goes in
+    the removal (PLAN G2975 (b2), (b1), (b3)), which moves no verdict. A static's Type that names itself in a length is the header cycle that is left.
+- **R7-M599 A part of Type Never proves nothing of its position (PLAN G3012, Front)** (2026-12-23) SPEC 15.6.4 step 3, 15.6.5, 3.8, 10.8. Supersedes R4-M164 F1's "an Origin-free argument's exemption": it took Never's fit for a
+  proof of the input's well-formedness, but no value was formed at that Type, and a result between fixed Origins lends its reader the premise.
+  - `OwnContribution` owns the rule: such a part is Signature. `RequireInputPremises` and `CollectLeafPremises` have no exit of their own for a supplied Type without an Origin.
+  - A Tuple's or Dictionary's place that only such a part fills has its row in `ComposePositionRows`, so the call asks it too.
+  - Rejected: a test for Never in both readers (two owners of one rule); asking the premise at each call's result instead (a call whose result does not show the relation, `-> i32`, stays open: it owes the premise too).
+  - `StatesSlot` and `SolveValueCallOrigins` lose their own tests of the argument's Type. R4-M164 (`docs/dev/decisions/R4.md`) gains "Superseded in part by R7-M599 (an Origin-free argument's exemption)."
 - **R7-M601 The instance decides in which form a use's walk reads a projection** (Middle, 2026-12-23; PLAN G2871 closes, class 1, native; Major, an acceptance mover; **supersedes, in R7-M430, the Rule's sentence on
   `BoundSubject` and the table, "the input and the getter already hand the instance", and the first Rejected bullet; in R7-M544, the Boundary line; in R7-M393's Projection bullet, `BoundSubject` as the reader and "makes the subject … a constructed Type" as its test**) SPEC 8.2.3, 15.2.3, 15.6.1, 15.6.4 step 3.
   - **Reason that no longer holds:** a projection beside another Type could not be read as its binding while the walk was handed the class form, which also replaces a projection that no binding resolves. The calls hand the

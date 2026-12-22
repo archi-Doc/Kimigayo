@@ -319,7 +319,7 @@ is restricted to Parsing/Binding.
   - R7-N2d's, removed at R7-D2 d3 (a conformance's specification read by demand; DECISIONS R7-M9): `clausesBindable` (with its RS-1c readers: RetainLayerOutlives' deferred rows, `deferredLayers` and `FormDeferredLayers`, and PairSlotCondition's assertion; DECISIONS R7-M348), `semanticsBound`, the Semantics sweep (BindSemanticsPremises) and the clause order's Semantics and NamesContract rows, W (NoSupplyReaches) and PairSlotCases' Unsettled answer (DECISIONS R7-M372), `notReadyReads`,
     `earlyReads`, `knownBases`, DirectBase's name read of a clause not yet bound (`BaseLayers.cs`, a `ProbePath`; DECISIONS BU-144's exception E1), `knownMode`, `secondRun`, `verifiedClause`, `StartRuns`, `VerifyEarlyReads`, the loop in `Bind` and the second
     `PublishInheritedOptOuts`;
-  - G2588's, removed at R7-D2 d3 with PLAN G381, G552 (DECISIONS R7-M525): `EarlyInferredBody`'s located `Unsupported_Kd`, three readers (the Unproven selection, the waiting re-trial's Pending, the final unproven requirement) in an inferred stored Property's initializer;
+  - G2588's, removed at R7-D2 d3 with PLAN G381, G552 (DECISIONS R7-M525): `EarlyInferredBody`'s located `Unsupported_Kd`, three readers (the Unproven selection, the waiting re-trial's Pending, the final unproven requirement) in the initializer of a static that a header's length names (removal: PLAN G2975 (b));
   - G600's, removed at R7-D2 d3 with R7-N2d's (DECISIONS BU-137): `earlyObjectForms` and `VerifyEarlyObjectForms`, object forms formed
     before the opt-outs are published, judged again after them;
   - G621's, removed at R7-D2 d3 when conformance declarations are read by demand (DECISIONS BU-140):
