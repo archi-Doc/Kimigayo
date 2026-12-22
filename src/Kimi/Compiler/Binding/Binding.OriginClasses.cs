@@ -545,7 +545,10 @@ public sealed partial class Binding
                     path.RemoveRange(start, path.Count - start);
                     var there = varying.IsNone ? BorrowPattern.All : borrows;
                     this.PathRegions(region, there, scratch.Regions, path);
-                    var value = this.WithoutCandidate(region, there) ? null : varying.IsNone ? this.Table.CaseFreeValue(region) : this.Table.At(region, CaseSet(borrows, varying));
+
+                    // "With no premise from a candidate otherwise": nothing is read in turn from a region that has none in the case (HasCandidate).
+                    var (value, _, lowers) = varying.IsNone ? this.RegionValue(region, null) : this.Table.Request(region, CaseSet(borrows, varying));
+                    value = value is not null && this.ReadsVarPath(region, this.Region(region)) && !this.HasCandidate(region, there, lowers) ? null : value;
                     for (var j = 0; value is not null && j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
                     {
                         var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;

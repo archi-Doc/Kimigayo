@@ -896,13 +896,11 @@ public sealed partial class Binding
     // lower bounds, one entry over that case's up-set (OperandAbove: a larger case without one leaves it none) that is none read as recorded alone
     // (HasCandidateByRow; SPEC 15.3.6, "No candidate"), else by its upper ones
     // (HasUpperCandidate), a variable met that reads its lower bounds judged by its own reader.
-    private bool HasCandidate(BoundOrigin region, BorrowPattern borrows)
-        => this.ReadsLowers(region, borrows) ? this.OperandAbove(region, borrows) is not null && this.HasCandidateByRow(region, borrows & this.PairMask(region)) : this.HasUpperCandidate(region, borrows & this.PairMask(region));
+    private bool HasCandidate(BoundOrigin region, BorrowPattern borrows) => this.HasCandidate(region, borrows, this.ReadsLowers(region, borrows));
 
-    // SPEC 15.6.5 (a region of a body around is there "a fixed Origin: equal to its candidate ... when it has one, each region that the candidate names read in
-    // turn; with no premise from a candidate otherwise"): whether `region` has none in the case whose borrows are `borrows`, so that nothing is read in turn there.
-    private bool WithoutCandidate(BoundOrigin region, BorrowPattern borrows)
-        => this.ReadsVarPath(region, this.Region(region)) && !this.HasCandidate(region, borrows);
+    // HasCandidate by the direction `lowers` (ReadsLowers), which a reader of the region's value has with it (RegionValue), so that no second run asks it.
+    private bool HasCandidate(BoundOrigin region, BorrowPattern borrows, bool lowers)
+        => lowers ? this.OperandAbove(region, borrows) is not null && this.HasCandidateByRow(region, borrows & this.PairMask(region)) : this.HasUpperCandidate(region, borrows & this.PairMask(region));
 
     // SPEC 15.3.6: whether `region`, read by its upper bounds in the case, has a candidate by them, so that it reads its bounds (CaseAtoms) and nothing
     // stands in its place as an operand (OwnEnds); or has no position there (AtNoPosition), so that it is no operand.
