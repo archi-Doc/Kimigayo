@@ -92,8 +92,8 @@ public sealed partial class Binding
 
     // The clause that dropped a candidate of the selection at `use` (OweRefutations), judged with every bound recorded. Unknown: the candidate
     // is unproven, and one is never dropped so that another wins (SPEC 10.1), so the clause's record names it. Proven: the candidate applies,
-    // and a selection is not made again here, so it is the located limit; no program is known to reach it, since an unproven Origin gives
-    // Unknown and never refutes Owned (SPEC 15.2.3), so a later bound turns Refuted into Unknown at most.
+    // and a selection is not made again here, so it is the located limit. A Borrow of a body local refutes Owned (SPEC 15.6.5), but the proof
+    // answers Unknown for it still (PLAN G1032), so such a program, valid by its first candidate, has the clause's record here.
     private void JudgeRefutation(Koto use, ReferenceConstraintFailure clause)
     {
         var proof = this.ProveConstraint(clause.Constraint, this.ConstraintScope(use), use);

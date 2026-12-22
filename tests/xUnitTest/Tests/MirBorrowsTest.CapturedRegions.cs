@@ -473,20 +473,15 @@ public sealed partial class MirBorrowsTest
     // SPEC 10.7, 7.7.4, 15.6.1 (the owner's O-61, verbatim 「O-61 a」; DECISIONS: G570): a comparison with a Function Type is judged by the
     // contract alone: a Callable bound over a `var`'s region (c12) keeps its record. The conversion's Owned condition reads a local `var`
     // region as its candidate once its body is bound (the owner's O-481 (b), verbatim 「O-481 は (b) でよいです」; R7-O2 A1+A2), so its
-    // erasures at a stated `let` (e6v, s2h) are valid (AnErasuresOwnedReadsAVarRegionsCandidateOnceItsBodyIsBound). At a call's or a
-    // constructor's argument (s2c, e6c, s9) the record is at the argument since PLAN G379 (a): applicability reads
-    // the erasure's structural part alone and its Origin part is judged after selection (SPEC 15.6.1, 10.8; DECISIONS R4-M155's t1d_n
-    // precedent). There the region's Owned is decided only once the body is bound, so the erasure is the located Unsupported_Kd at the
-    // argument (the owner's O-406 (a), G379 (a) R4-R5: a part not decidable before finality at applicability), also for a named value in
-    // a nested body over a carried `var` region, which reads as its candidate and has no answer while the body is bound: at a call's
+    // erasures at a stated `let` (e6v, s2h) are valid (AnErasuresOwnedReadsAVarRegionsCandidateOnceItsBodyIsBound), and so are those at a
+    // call's or a constructor's argument (s2c, e6c, s9): applicability answers by the bounds recorded so far and the selected one is judged
+    // again once the body is bound (PLAN G2331; the located limit of the owner's O-406 (a), G379 (a) R4-R5, before). The limit stays for a
+    // named value in a nested body over a carried `var` region, which has no answer while the body is bound: at a call's
     // argument (ag2v) and a constructor's (ag7v), valid, and their invalid twins (ag2n, ag7n; R7-O2 A1+A2 moved all four from
     // UnprovenConstraint_Kd, Q13: dev read no carried `var` region). G572 U1's f3v (an erasure
     // whose input needs `p outlives R`, R's one bound p) is invalid: R is only named by the nested signature, which gives no premise
     // (SPEC 15.6.5's last clause; R7-O2 A1's ruling 2): MirBorrowsTest.Comparisons.cs.
     [Theory]
-    [InlineData(See + "func two(f: () -> ref/i32 during static)\n    see(f())\nfunc t(x: ref/i32 during static)\n    var s = x\n    let c = func [s] () => s\n    two(c@move)\n" + Main, DiagnosticCode.Unsupported_Kd, "c@move", null)] // O-406 (a): the located limit at the argument (G379 (a) R4-R5)
-    [InlineData(See + "struct H\n    public var f: () -> ref/i32 during static\n    public init(f: () -> ref/i32 during static)\n        self.f = f@move\nfunc g(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let h = H.init(c@move)\n    see(h.f())\n" + Main, DiagnosticCode.Unsupported_Kd, "c@move", null)] // O-406 (a): the located limit at the argument (G379 (a) R4-R5)
-    [InlineData(See + "func two(f: () -> ref/i32 during static)\n    see(f())\nfunc k(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let y = c()\n    let g = func [y] () => y\n    two(g@move)\n" + Main, DiagnosticCode.Unsupported_Kd, "g@move", null)] // O-406 (a): the located limit at the argument (G379 (a) R4-R5)
     [InlineData(See + "func apply<F>(g: ref/F) -> i32\n    F is Callable<() -> ref/i32>\n    let w = g()\n    return w@follow\nfunc f(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let n = apply(c@ref)\n    see(n@ref)\n" + Main, DiagnosticCode.UnprovenConstraint_Kd, "apply(c@ref)", null)]
     [InlineData(TakeFn + "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32\n        let g = func [r] () -> i32 => r@follow\n        return takeFn(g@move)\n    r = p\n    return c()\n" + Main, DiagnosticCode.Unsupported_Kd, "g@move", null)]
     [InlineData(TakeFn + "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32\n        let g = func [r] () -> i32 => r@follow\n        return takeFn(g@move)\n    r = n@ref\n    return c()\n" + Main, DiagnosticCode.Unsupported_Kd, "g@move", null)]
@@ -945,6 +940,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("rf2v", CallOfVar + "    let r = need<ref/i32 during b>\n    let r2 = need<ref/i32 during b>\n    b = p\n    return r(b) + r2(b)\n")]
     [InlineData("rfbv", RefBoth + CallOfVar + "    let r = refBoth<ref/i32 during b, i32>\n    b = p\n    return r(b, 1)\n")]
     [InlineData("rfcv", CallOfVar + "    let c = func [b] () -> i32\n        let r = need<ref/i32 during b>\n        return r(b)\n    b = p\n    return c()\n")]
+    [InlineData("s2c", See + "func two(f: () -> ref/i32 during static)\n    see(f())\nfunc t(x: ref/i32 during static)\n    var s = x\n    let c = func [s] () => s\n    two(c@move)\n" + Main)]
+    [InlineData("e6c", See + "struct H\n    public var f: () -> ref/i32 during static\n    public init(f: () -> ref/i32 during static)\n        self.f = f@move\nfunc g(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let h = H.init(c@move)\n    see(h.f())\n" + Main)]
+    [InlineData("s9", See + "func two(f: () -> ref/i32 during static)\n    see(f())\nfunc k(s: ref/i32 during static)\n    var r = s\n    let c = func [r] () => r\n    let y = c()\n    let g = func [y] () => y\n    two(g@move)\n" + Main)]
     public void AnErasuresOwnedReadsAVarRegionsCandidateOnceItsBodyIsBound(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
 
@@ -959,7 +957,8 @@ public sealed partial class MirBorrowsTest
     // ec*n were accepted, and one written in a loop read ended storage natively (g2245/review: -842150451 for 7); so does a function
     // reference whose Constraint asks Owned of that region (ecrefn, SPEC 8.3.3, 10.5). A reference that waited is told once, at the reference
     // (PLAN G2331): the `var` itself, plain and twice (rfn, rf2n: each its own) and in a Closure that carries it (rfcn); beside a clause that
-    // is never proven: FunctionReferenceConditionTest. A refuted clause never waits (rfrn: `uniq/T` is not Copy).
+    // is never proven: FunctionReferenceConditionTest. A refuted clause never waits (rfrn: `uniq/T` is not Copy). An erasure at an argument
+    // is judged again likewise (PLAN G2331; O-406 (a)'s located limit before): s2cn, e6cn, s9n, twins of s2c, e6c, s9.
     [Theory]
     [InlineData("c11own", "func f(p: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = p\n    let outer = func [r] () -> i32\n        let inner = func [r] () -> i32 => r@follow\n        let g: () -> i32 = inner@move\n        return g()\n    r = n@ref\n    return outer()\n" + Main, "UnprovenConstraint_Kd: let g: () -> i32 = inner@move")]
     [InlineData("s2own", "func f(s: ref/i32 during static) -> i32\n    let n: i32 = 1\n    var r = s\n    let c = func [r] () => r\n    let y = c()\n    var g: () -> i32 = func [y] () => y@follow\n    r = n@ref\n    return g()\n" + Main, "UnsatisfiedConstraint_Kd: var g: () -> i32 = func [y] () => y@follow")]
@@ -982,6 +981,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("rf2n", CallOfVar + "    let r = need<ref/i32 during b>\n    let r2 = need<ref/i32 during b>\n    b = n@ref\n    return 0\n", "UnprovenConstraint_Kd: let r = need<ref/i32 during b> | UnprovenConstraint_Kd: let r2 = need<ref/i32 during b>")]
     [InlineData("rfcn", CallOfVar + "    let c = func [b] () -> i32\n        let r = need<ref/i32 during b>\n        return r(b)\n    b = n@ref\n    return c()\n", "UnprovenConstraint_Kd: let r = need<ref/i32 during b>")]
     [InlineData("rfrn", RefBoth + CallOfVar + "    let r = refBoth<ref/i32 during b, uniq/(ref/i32 during b)>\n    b = p\n    return 0\n", "UnsatisfiedConstraint_Kd: let r = refBoth<ref/i32 during b, uniq/(ref/i32 during b)>")]
+    [InlineData("s2cn", See + "func two(f: () -> ref/i32 during static)\n    see(f())\nfunc t(x: ref/i32 during static)\n    let n: i32 = 1\n    var s = x\n    let c = func [s] () => s\n    two(c@move)\n    s = n@ref\n" + Main, "UnsatisfiedConstraint_Kd: two(c@move) | UnsatisfiedOriginRelation_Kd: two(c@move)")]
+    [InlineData("e6cn", See + "struct H\n    public var f: () -> ref/i32 during static\n    public init(f: () -> ref/i32 during static)\n        self.f = f@move\nfunc g(s: ref/i32 during static)\n    let n: i32 = 1\n    var r = s\n    let c = func [r] () => r\n    let h = H.init(c@move)\n    see(h.f())\n    r = n@ref\n" + Main, "UnsatisfiedConstraint_Kd: let h = H.init(c@move) | UnsatisfiedOriginRelation_Kd: let h = H.init(c@move)")]
+    [InlineData("s9n", See + "func two(f: () -> ref/i32 during static)\n    see(f())\nfunc k(s: ref/i32 during static)\n    let n: i32 = 1\n    var r = s\n    let c = func [r] () => r\n    let y = c()\n    let g = func [y] () => y\n    two(g@move)\n    r = n@ref\n" + Main, "UnsatisfiedConstraint_Kd: two(g@move) | UnsatisfiedOriginRelation_Kd: two(g@move)")]
     public void ACarriedVarRegionsCandidateIsReadOnceItsBodyIsBound(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
