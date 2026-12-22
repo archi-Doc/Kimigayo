@@ -824,6 +824,43 @@ public class ConstraintBindingTest
         Assert.Equal(records, string.Join("; ", located.Select(static x => string.Join(' ', x.Split(' ', 3)[..2]))));
     }
 
+    // SPEC 10.1, 11.6, 15.6.1 (DECISIONS R7-M560, PLAN G2945): S's header asks whether a Type containing D is Copy or Owned inside a selection
+    // query (the probe of a nested call; a Case at its expected Type, whose payload is a call or a Place taken by Copy), directly or through
+    // E's inferred Property, and so binds D's inferred Property there. The rows that header leaves are D's and are judged, whichever struct
+    // is declared first (with S first they went with the query's: accepted, 91 printed for 7): an Origin relation (fit), a Type's Origin
+    // clause (clause), a Type role (role), a pair application (pair). Each valid twin has none.
+    [Theory]
+    [InlineData("Q.id<(D during static)>(Q.dup())", "fit")]
+    [InlineData("Q.id<(D during static)>(Q.own())", "fit")]
+    [InlineData("Q.id<Option<(D during static)>>(.Some(Q.dup()))", "fit")]
+    [InlineData("func [] (d: (D during static)) => Q.id<Option<((D during static), i32)>>(.Some((d, 1)))", "fit")]
+    [InlineData("Q.id<(E during static)>(Q.dup())", "fit")]
+    [InlineData("Q.id<(D during static)>(Q.dup())", "clause")]
+    [InlineData("Q.id<D<i32>>(Q.dup())", "role")]
+    [InlineData("Q.id<D<i32>>(Q.dup())", "pair")]
+    public void ADemandedHeadersRowsAreItsDeclarations(string demand, string row)
+    {
+        var (header, broken, valid, record) = row switch
+        {
+            "fit" => ("D {c}", "(x: ref/i32 during c)\n        let q: ref/i32 during static = x\n        return q", "(x: ref/i32 during c)\n        let q = x\n        return q", "UnprovenOriginRelation_Kd x"),
+            "clause" => ("D {c}", "(x: ref/i32 during c)\n        let o = Os.init(x)\n        return 0", "(x: ref/i32 during c)\n        let o = Ho.init(x)\n        return 0", "UnprovenOriginRelation_Kd x"),
+            "role" => ("D<T>", "(x: Option<obj/T>) => 0", "(x: Option<T>) => 0", "UnprovenConstraint_Kd obj/T"),
+            _ => ("D<s/T>", "(x: ref/s/i32) => 0", "(x: ref/s/T) => 0", "MissingOriginBinding_Kd s/i32"),
+        };
+        Assert.Equal((record, record, string.Empty, string.Empty), (Records(true, broken), Records(false, broken), Records(true, valid), Records(false, valid)));
+
+        // The records with S before D (`first`) or after it.
+        string Records(bool first, string body)
+        {
+            var asking = $"struct S\n    public let m = {demand}\n";
+            var asked = $"struct {header}\n    Self is Copy\n    public let n = func [] {body}\n    public init() => ()\n";
+            var source = "group Q\n    public func dup<X>() -> X\n        X is Copy\n        return $abort(\"no\")\n    public func own<X>() -> X\n        X is Owned\n        return $abort(\"no\")\n    public func id<X>(x: X) -> i32 => 0\n" +
+                "struct Os {a}\n    origin a outlives static\n    public init(r: ref/i32 during a) => ()\nstruct Ho {a}\n    public init(r: ref/i32 during a) => ()\n" +
+                (first ? asking + asked : asked + asking) + (demand.Contains("(E ") ? "struct E {c}\n    Self is Copy\n    public let k = Q.id<(D during c)>(Q.dup())\n    public init() => ()\n" : string.Empty) + "public func main() => ()\n";
+            return string.Join("; ", DiagnosticCorpus.LocatedRecords(source).Select(static x => x.Split(", ")[0].Split(' ', 3)).Select(static x => $"{x[0]} {x[2]}"));
+        }
+    }
+
     // SPEC 3.5.2 "only by opt-in", 10.1 (G1220-1 O2): Copy of a struct without a Copy declaration is Refuted from the declaration alone,
     // also while an inferred Property's header types its initializer, so the refuted candidate is inapplicable: c3 selects the fallback
     // (tag: i64; it was rejected, an acceptance mover), and c2's one candidate leaves the call's own record alone (no cycle: no Field read).
