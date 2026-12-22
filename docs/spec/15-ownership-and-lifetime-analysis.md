@@ -408,7 +408,7 @@ A closed condition that depends on no declaration parameter is a definition-time
 
 ### 15.3.4. Names, scope and quantification
 
-In a named callable signature, an unbound simple name in a borrow annotation introduces a universally quantified Origin, also when it appears only in the result. Relations, Constraints and local annotations only reference Origin names. Specializations and inherited stored accessors keep the original contract.
+In a named callable signature, an unbound simple name in a borrow annotation introduces a universally quantified Origin, also when it appears only in the result. Relations, Constraints and local annotations only reference Origin names. An `origin` clause is a premise in every Semantics case ([§8.15.2](08-generics-constraints-and-contracts.md#8152-semantics-cases)), also where an Origin that it names belongs to a pair layer that is no borrow in the case, and a use proves it there. Specializations and inherited stored accessors keep the original contract.
 
 | Name owner | Visible in |
 | --- | --- |
