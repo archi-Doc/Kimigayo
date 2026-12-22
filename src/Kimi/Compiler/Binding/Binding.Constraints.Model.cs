@@ -217,6 +217,9 @@ internal sealed class ConstraintEnvironment
     // R7-C2c2 c2-4b (DECISIONS R4.13): the first Declared of DerivedFacts are the declaration's own supply (Declares).
     internal int Declared { get; private set; }
 
+    // Whether a body's function's own premises are expanded in the pass (Binding.SupplyOwnPremises, the one caller of MarkSupplied).
+    internal bool Supplied { get; private set; }
+
     // R7-C3 (SPEC 8.2.3, 23.1.2; F's C2 rulings 272-273): the premises whose own judgment is Error (FailPremise), their state Failed in
     // the evidence; and what a proof that consults one rests on (PremiseFailure, Use = the declaration that holds the record).
     // Its census (F's C2 ruling 317 (1)): Binding counts each write of this state and of UnprovenInputs in premiseFailures (its
@@ -314,6 +317,8 @@ internal sealed class ConstraintEnvironment
         this.Declared = this.DerivedFacts.Count;
         this.PublishDeclared();
     }
+
+    internal void MarkSupplied() => this.Supplied = true;
 
     /// <summary>Records a Statement of a direct fact (SPEC 6.4.2 step 3): `owner` writes the premise this environment holds as `fact`.
     /// Once: an equal Statement is already in the set. No Version change: no view-keyed table reads one, as with MarkDeclared.</summary>
@@ -459,6 +464,7 @@ internal sealed class ConstraintEnvironment
         this.HeadError = null;
         this.statements?.Clear();
         this.Declared = 0;
+        this.Supplied = false;
         this.FailedPremises?.Clear();
         this.UnprovenInputs?.Clear();
         this.origins?.Clear();
@@ -470,7 +476,7 @@ internal sealed class ConstraintEnvironment
     // the declaration's closure, the one fact a closure's round table reads (ExtendedClassesOf): written, or derived by the
     // declaration's own supply of its written Contract premises; never a use's supply alone. Invariant: the declaration's expansion
     // (ExpandContractPremises) runs before any use supply (Binding.AssociatedTypes holds its supply while bindingConstraintTypes, and a
-    // body's function's until its own rank is expanded, SupplyUse; Binding.ContractCalls' is body time), so every derived fact
+    // body's function's until its own premises are expanded, SupplyUse; Binding.ContractCalls' is body time), so every derived fact
     // written after the mark is a use's (the syntax-triggered supply, staged until C3). Known exception (read, not measured): an
     // override's implementation premises are expanded again after its signature is bound (PrepareVirtualOverridePremises), so there the
     // mark also covers that signature's use supply. Temporary: C3 removes the syntax-triggered supply, after which every derived fact is

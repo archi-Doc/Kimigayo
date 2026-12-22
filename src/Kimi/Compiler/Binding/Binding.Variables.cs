@@ -24,6 +24,7 @@ public sealed partial class Binding
             return null;
         }
 
+        this.StateAround(variable); // SPEC 15.6.1: a body that a declaration demands early assumes the clauses of the signatures around it.
         BoundType? type;
         // What a declaration that a later clause demands demands itself, a callee's header, is no part of that clause's step (ClausesOpen).
         var (saved, later) = (this.EnterBody(body), this.bindingLaterClauses);
@@ -72,6 +73,11 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.2.3: a local's Type from its annotation, one Type in the premises of the scope that declares it, whoever asks: the local's own binding
+    // or a name of it.
+    private BoundType? WrittenLocalType(Koto annotation, BindingScope scope)
+        => this.BindType(annotation, scope) is { } written ? this.ClassForm(written, scope, out _) : null;
+
     private BoundType? BindVariableCore(VariableKoto variable, BindingScope scope)
     {
         if (variable is PropertyKoto)
@@ -116,17 +122,12 @@ public sealed partial class Binding
         // the ones its initializer's close reads (ResolveInitializerOrigins).
         var begin = this.obligations.Count;
         var originDeclaration = this.BeginOriginDeclaration(variable, scope);
-        var declared = symbol.Property is not null ? symbol.Type : variable.TypeKoto is { } type ? this.BindType(type, scope) : null;
-        if (symbol.Kind == BindingSymbolKind.Local && declared is not null)
-        {
-            declared = this.ClassForm(declared, scope, out _); // SPEC 8.2.3: one Type in the premise's scope.
-        }
-
+        var declared = symbol.Property is not null ? symbol.Type : variable.TypeKoto is { } type ? this.WrittenLocalType(type, scope) : null;
         if (originDeclaration is not null)
         {
             this.BindOriginSetTypes(originDeclaration, scope);
             this.CompleteOriginDeclaration(originDeclaration);
-            declared = (variable.TypeKoto is { } written ? HirTables.TypeOf(written) : null) ?? declared;
+            declared = (variable.TypeKoto is { } written ? this.WrittenLocalType(written, scope) : null) ?? declared; // Its regions are its clauses'.
         }
 
         if (declared is not null)
@@ -148,6 +149,14 @@ public sealed partial class Binding
         try
         {
             inferred = variable.InitializerKoto is { } initializer ? this.BindExpected(initializer, scope, fitted ?? declared, variable.TypeKoto) : null;
+            // SPEC 15.3.2, 11.6 (StoredInitializerType): an inferred stored Type the header did not publish, because the header rested, its
+            // query failed, or its own check failed the initializer. The last is load-bearing: a failed node keeps its Type, so BindExpected
+            // returns the region's Type again, which `declared ?? inferred` below would publish; asked again, the same record is kept once.
+            if (symbol.Property is not null && variable.TypeKoto is null && declared is null && variable.InitializerKoto is { } stored)
+            {
+                inferred = this.StoredInitializerType(stored, inferred);
+            }
+
             symbol.Resolving = false;
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {

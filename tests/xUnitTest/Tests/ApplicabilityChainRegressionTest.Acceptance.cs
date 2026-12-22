@@ -242,7 +242,12 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G2793", "q-two-exp-sv-ok2", SelExp + "func g<s/Q, T>(m: s/Q, value: T, tag: i32 = 0) -> s/T\n    s is owner or ref\n    return $abort(\"no\")\nfunc call(x: i32) -> ()\n    let v: ref/i32 = g(1, x)\n", "")]
     [InlineData("G2793", "r2c-two-ok", "func g<s/T>(m: s/T, k: s/T, n: s/i64) -> i32\n    s is ref\n    return 0\nfunc g<s/T>(m: s/T, k: s/T, n: s/i64, tag: i32 = 0) -> i32\n    s is owner\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, 2, y)\n", "")]
     [InlineData("guard", "m-target-lit", "func g<T>(m: T) -> i32\n    T is not PrimitiveInteger\n    return 0\nfunc call() -> ()\n    let v = g(1)\n", "UnsatisfiedConstraint_Kd: let v = g(1)")]
-    [InlineData("guard", "q-two-unk", SelTwo + "func call<t/U>(y: t/i64, u: t/U) -> ()\n    let v = g(1, y)\n", "AmbiguousBinding_Kd: let v = g(1, y)")]
+    // q-two-unk: a record dropped under O-1067 (A) (F s1277, RS-7f c1b-3's landing; blind I 0.75, artifacts/units/f-blind-1221ag/labels.tsv):
+    // AmbiguousBinding_Kd becomes the located Unsupported_Kd at the call. Cause: c1b-3 commit 2's removal of R7-M256's gate (b) (`bounded`)
+    // opens the second candidate's case-limit-only variable, which reaches the located limit before G2793's step 5 compares the two
+    // candidates (artifacts/units/rs-7/c1b3/land/leak-gen1/q-two-unk.md). Way back, as for dir3-v and n3-v: the RS region-value class
+    // (R7-M328 / R7-M350; PLAN G834's row, G2154-b).
+    [InlineData("guard", "q-two-unk", SelTwo + "func call<t/U>(y: t/i64, u: t/U) -> ()\n    let v = g(1, y)\n", "Unsupported_Kd: let v = g(1, y)")]
     [InlineData("guard", "qp4-abs-owner-no", "func g<s/T>(n: s/i64) -> i32\n    s is owner\n    return 0\nfunc call<t/U>(y: t/i64, u: t/U) -> ()\n    t is owner\n    let v = g(y)\n", "UnboundTypeArgument_Kd: let v = g(y)")]
     [InlineData("guard", "q-not-owner-ok", "func g<s/T>(m: s/T, n: s/i64) -> i32\n    s is not owner\n    return 0\nfunc call(y: ref/i64) -> ()\n    let v = g(1, y)\n", "")]
     [InlineData("guard", "q-abs-prim-ok", "func g<s/T, V>(m: s/T, n: s/V) -> i32\n    s is owner\n    return 0\nfunc call<X>(y: X) -> ()\n    X is PrimitiveInteger\n    let v = g(1, y)\n", "")]

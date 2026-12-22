@@ -53,8 +53,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5: a pair layer's slot exists only in its binder's borrow cases, whose premises the relation may use; every caller
-    // states the comparison the relation belongs to (PairSlotCondition), `default` outside any comparison.
-    private static BorrowPattern SlotCondition(BoundType actual, Binding? binding, Koto? use, in CallableInstance comparison)
+    // states the comparison the relation belongs to (PairSlotCondition), `default` outside any comparison. Null (SPEC 8.1.2, PLAN G2454):
+    // no admitted case has the slot, so it gives no bound (PairSlotCondition's null, the one fact; None is every case).
+    private static BorrowPattern? SlotCondition(BoundType actual, Binding? binding, Koto? use, in CallableInstance comparison)
     {
         if (binding is null || use is null || !actual.ContainsPairLayer)
         {
@@ -62,7 +63,7 @@ public sealed partial class Binding
         }
 
         var at = new UseScope(use);
-        return RequiredCondition(binding.PairSlotCondition(actual, ref at, comparison));
+        return binding.PairSlotCondition(actual, ref at, comparison) is { } condition ? RequiredCondition(condition) : null;
     }
 
     // SPEC 8.1.2: a pair's conditional outer Origin participates only in admitted borrow cases. Internal Origins remain checked.

@@ -438,13 +438,12 @@ public sealed partial class Binding
         {
             state[i] = state[n + i] = ++visits;
             state[(3 * n) + depth++] = i;
-            var e = Evidence(i);
-            for (var k = 0; e is not null && k < (e.Kind == OriginKind.Intersection ? e.Operands.Count : 1); k++)
+            Edges(i, Evidence(i));
+            foreach (var (at, bound, condition) in opened)
             {
-                if (Node(e.Kind == OriginKind.Intersection ? e.Operands[k] : e) is (var j, true))
+                if (!condition.IsNone && ReferenceEquals(at, opened[i].Region) && condition.PresentIn(borrows))
                 {
-                    var low = state[j] == 0 ? Visit(j) : state[(2 * n) + j] == 0 ? state[j] : int.MaxValue;
-                    state[n + i] = System.Math.Min(state[n + i], low);
+                    Edges(i, bound); // K1n: a present case limit naming such a region is an edge, as E's operands are.
                 }
             }
 
@@ -474,8 +473,8 @@ public sealed partial class Binding
 
                 foreach (var (at, bound, condition) in opened)
                 {
-                    (meet, reached) = !condition.IsNone && ReferenceEquals(at, opened[member].Region) && condition.PresentIn(borrows)
-                        ? (this.Limited(meet, own, bound, condition, call), true) : (meet, reached);
+                    (meet, reached) = !condition.IsNone && ReferenceEquals(at, opened[member].Region) && condition.PresentIn(borrows) && Read(bound) is { } read
+                        ? (this.Limited(meet, own, read, condition, call), true) : (meet, reached);
                 }
             }
             while (state[(3 * n) + from] != i);
@@ -489,9 +488,44 @@ public sealed partial class Binding
             return state[n + i];
         }
 
+        // Node `i`'s edges through `bound`, E or a present case limit: each operand that is such a region, visited where unvisited.
+        void Edges(int i, BoundOrigin? bound)
+        {
+            for (var k = 0; bound is not null && k < (bound.Kind == OriginKind.Intersection ? bound.Operands.Count : 1); k++)
+            {
+                if (Node(bound.Kind == OriginKind.Intersection ? bound.Operands[k] : bound) is (var j, true))
+                {
+                    var low = state[j] == 0 ? Visit(j) : state[(2 * n) + j] == 0 ? state[j] : int.MaxValue;
+                    state[n + i] = System.Math.Min(state[n + i], low);
+                }
+            }
+        }
+
+        // K1n (rs-7 c1b-3 k1-narrow.md; SPEC 15.3.6, 8.15.2: each case keeps its own bounds, a cycle present in a case is one variable there):
+        // a present case limit read in the case, each operand that is such a region at its set's value as E's operands are (one inside the
+        // set adds nothing; one of a set with none, its representative); null where nothing is left.
+        BoundOrigin? Read(BoundOrigin bound)
+        {
+            BoundOrigin? read = null;
+            for (var k = 0; k < (bound.Kind == OriginKind.Intersection ? bound.Operands.Count : 1); k++)
+            {
+                var operand = bound.Kind == OriginKind.Intersection ? bound.Operands[k] : bound;
+                read = Node(operand) switch
+                {
+                    (var j, true) when state[(2 * n) + j] == 0 => read,
+                    (var j, true) when values[j] is { } value => this.MeetWith(read, value),
+                    (var j, true) => this.MeetWith(read, opened[state[(2 * n) + j] - 1].Region),
+                    _ => this.MeetWith(read, operand),
+                };
+            }
+
+            return read;
+        }
+
         // The node `origin` is: its region's first opening and whether the region has a case limit; -1 where no opening stands for it.
         (int First, bool Case) Node(BoundOrigin origin)
         {
+            this.OriginProofMetrics?.CaseValueStep(n);
             var (first, limited) = (-1, false);
             for (var k = 0; k < n; k++)
             {

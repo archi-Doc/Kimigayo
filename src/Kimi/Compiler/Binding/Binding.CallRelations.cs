@@ -150,9 +150,10 @@ public sealed partial class Binding
         this.CollectFitBounds(operations, argumentCount);
     }
 
-    // J2 (PLAN G936, G1801 (13)): the selected candidate's openings (OriginInference.Opened: a waited or case-limited variable's and a
-    // Type slot's) and the clauses that made its variables `static` (Statics: LocalRegion.StaticClause) become the region graph's records
-    // (RecordOpening), before its fits and clauses are judged; a candidate that opened
+    // J2 (PLAN G936, G1801 (13), G2808): the selected candidate's openings, or a Case construction's (BindEnumConstruction; its one solve,
+    // SolveCallOrigins) (OriginInference.Opened: a waited or case-limited variable's and a Type slot's) and the clauses that made its
+    // variables `static` (Statics: LocalRegion.StaticClause) become the region graph's records (RecordOpening), before its fits and
+    // clauses are judged; a candidate that opened
     // nothing has none (its state is rented clean). An opened variable whose typed bounds are all case limits has no E and no opening
     // (Folded: they are left to its region), so that region is marked here (LocalRegion.Unevidenced; an opening beside E clears the mark):
     // the bounds recorded on it are the same as a region's whose arguments all waited.
@@ -218,7 +219,7 @@ public sealed partial class Binding
     private void FormCallClauses(InvocationKoto call, FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, in CallSubstitution substitution, OriginInference? solved)
     {
         var argumentCount = operations.Length - 1;
-        if (this.originDeclarations.TryGetValue(substitution.Binder, out var declaration))
+        if (this.OwedClauses(substitution.Binder, call) is { } declaration)
         {
             for (var i = 0; i < declaration.Relations.Length; i++)
             {

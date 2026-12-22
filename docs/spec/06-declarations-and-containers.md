@@ -393,7 +393,7 @@ The enum's own Type arguments are inferred as follows:
 2. Construction: when the expected Type is an owned Type of the same enum, its fixed arguments are supplied first; the payload arguments are then adapted to the resulting payload Types ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation), including Function Type erasure [§7.7.4](07-functions-and-callable-values.md#774-function-references-and-erasure)); remaining own slots are inferred from the payload arguments ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference)); a slot still unbound after literal defaults ([§10.2.1](10-overload-resolution-and-inference.md#1021-literals)) is an error. The leading-dot form needs an expected Type that fixes the enum. Explicit arguments that differ from the expected Type's in structure or Semantics are an error; an argument that differs only in its Origins is kept, and the result's fit judges the Origin relation ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference), [§15.6.1](15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness)).
 3. Pattern: a qualified Case Pattern may omit the enum's own arguments; they come from the Type at the Pattern position, and explicit arguments must equal them.
 
-Outer Container arguments are never inferred ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths)). The qualifier writes no Semantics or Origin arguments of the enum and no binding-set suffix (`View<T>{v}.Some(...)` is not a Case reference); complete Types inside its Type arguments keep theirs. Origin arguments are inferred from the expected Type and the payloads, never invented; if these do not determine them, annotate the expected Type.
+Outer Container arguments are never inferred ([§9.7.1](09-names-signatures-and-access.md#971-bound-container-paths)). The qualifier writes no Semantics or Origin arguments of the enum and no binding-set suffix (`View<T>{v}.Some(...)` is not a Case reference); complete Types inside its Type arguments keep theirs. Origin arguments are inferred in each Semantics case ([§8.15.2](08-generics-constraints-and-contracts.md#8152-semantics-cases)) from the expected Type and the payloads, as a call's Origins are, also for a payload-free Case: an Origin that has no candidate is a local region of the construction wherever [§15.3.6](15-ownership-and-lifetime-analysis.md#1536-origin-inference) makes it one, as in an executable body, and is never replaced by `static`; elsewhere annotate the expected Type.
 
 ```kimi
 enum Message
@@ -415,6 +415,14 @@ let n = match a
 func keep(x: ref/i32 during p, y: ref/i32 during q) -> Option<ref/i32 during q>
     origin p outlives q
     return Option<ref/i32 during p>.Some(x)   // OK: only Origins differ; the clause proves the result's fit.
+
+enum Held {a}
+    Some(ref/i32 during a)
+    Empty
+
+func local() -> i32
+    let h = Held.Empty                      // OK: nothing gives `a` a candidate; a local region of the construction (§15.3.6).
+    return 0
 ```
 
 ## 6.6. Bindings

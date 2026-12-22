@@ -16,7 +16,8 @@ namespace Kimi.Compiler;
 // - Must not: form or judge the projection or its subject (a written Type of its own).
 public sealed partial class Binding
 {
-    private readonly List<(Koto Use, BoundType Subject, BindingSymbol Contract)> writtenProjections = [];
+    // Each with the signature that it is written in (SignatureOf), whose statement publishes what it uses (StateProjections).
+    private readonly List<(Koto Use, BoundType Subject, BindingSymbol Contract, Koto? Signature)> writtenProjections = [];
 
     // The root of the written Type that holds `projection` outside every nested signature, as it counts there; null in a nested result.
     private static Koto? OutsideRoot(Koto projection)
@@ -40,7 +41,7 @@ public sealed partial class Binding
 
     // The signature that the written Type of `projection` is a part of: a function's or an accessor's own, and the getter's for the Type of a
     // computed or required Property (SPEC 11.3, 11.4); null for a Type of no signature (an alias's).
-    private static Koto? SignatureOf(Koto projection, BindingScope scope)
+    private Koto? SignatureOf(Koto projection)
     {
         var root = projection;
         while (root.Parent is { } parent and not (DeclarationKoto or IsKoto or SyntaxFormKoto))
@@ -52,12 +53,12 @@ public sealed partial class Binding
         {
             PropertyAccessorKoto accessor => accessor,
             PropertyKoto header when HirTables.Symbol(header)?.Property is { IsStored: false } property => property.Getter.Declaration,
-            _ => scope.Function is { } function ? OriginBinder(function) : null,
+            _ => this.ConstraintScope(projection).Function is { } function ? OriginBinder(function) : null,
         };
     }
 
     // What `projection` uses at `use`: the conformance of its subject, and those that its subject's own formation uses.
-    private void AddProjectionParts(in (Koto Use, BoundType Subject, BindingSymbol Contract) projection, BoundConformancePath? path, Koto owner, Koto use)
+    private void AddProjectionParts(in (Koto Use, BoundType Subject, BindingSymbol Contract, Koto? Signature) projection, BoundConformancePath? path, Koto owner, Koto use)
     {
         this.evidenceParts.Add((path, owner, use, projection.Subject, this.Proposition(projection.Subject, projection.Contract)));
         this.AddEvidenceParts(path, owner, use, projection.Subject);
@@ -104,29 +105,40 @@ public sealed partial class Binding
         return writes;
     }
 
-    // Those of a signature, once every column is published, as its Types' (StateEvidence); any other is owed where it is written, at the
-    // publication (HoldEvidence), or at once after it (StateBoundHeader). Each written projection is stated once.
-    private void StateProjections()
+    // Those of `signature`, as its Types' (StateEvidence), or at the publication (null) of each signature stated by then; any other waits for its
+    // own signature's statement, which reads that signature's complete premises. One in a nested result, or in no signature, is owed where it
+    // is written, at the publication (HoldEvidence), or at once after it. Each written projection is stated once.
+    private void StateProjections(Koto? signature)
     {
-        foreach (var projection in this.writtenProjections)
+        var waiting = 0;
+        for (var i = 0; i < this.writtenProjections.Count; i++)
         {
-            var (root, scope) = (OutsideRoot(projection.Use), this.ConstraintScope(projection.Use));
+            var projection = this.writtenProjections[i];
+            var owner = projection.Signature;
+            if (owner is not null && !(signature is null ? this.Stated(owner) : ReferenceEquals(owner, signature)))
+            {
+                this.writtenProjections[waiting++] = projection;
+                continue;
+            }
+
+            var root = OutsideRoot(projection.Use);
             if (root is not null && FormationOwner(root) is not null)
             {
                 continue;
             }
 
             this.evidenceParts.Clear();
-            if (root is not null && SignatureOf(projection.Use, scope) is { } signature)
+            if (root is not null && owner is not null)
             {
-                var clauses = this.FormingEvidence(signature, false);
+                var clauses = this.FormingEvidence(owner, false);
                 var count = clauses.Count;
-                this.AddProjectionParts(projection, null, signature, signature);
+                this.AddProjectionParts(projection, null, owner, owner);
                 this.StateParts();
-                this.FormingEvidence(signature, true).AddRange(clauses.Skip(count)); // What a call's solve takes as bounds (CollectDeclaredRelations).
+                this.FormingEvidence(owner, true).AddRange(clauses.Skip(count)); // What a call's solve takes as bounds (CollectDeclaredRelations).
                 continue;
             }
 
+            var scope = this.ConstraintScope(projection.Use);
             this.AddProjectionParts(projection, null, projection.Use, projection.Use);
             foreach (var (_, _, use, part, proven) in this.evidenceParts)
             {
@@ -141,6 +153,6 @@ public sealed partial class Binding
             }
         }
 
-        this.writtenProjections.Clear();
+        this.writtenProjections.RemoveRange(waiting, this.writtenProjections.Count - waiting);
     }
 }

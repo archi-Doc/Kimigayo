@@ -1113,11 +1113,7 @@ public sealed partial class Binding
         this.CollectPositionPremises(ref solution);
         try
         {
-            if (solution.OriginInference is null && this.originDeclarations.GetValueOrDefault(function) is { Relations.Length: > 0 })
-            {
-                solution.BeginInference();
-            }
-
+            solution.BeginDeclaredInference();
             for (var i = 0; solution.OriginInference is { } inference && i < function.Parameters.Count; i++)
             {
                 if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } parameter && solution.Pattern(parameter) is { } pattern &&
@@ -1128,41 +1124,7 @@ public sealed partial class Binding
                 }
             }
 
-            BoundType? frame = null;
-            if (solution.OriginInference is { } collected)
-            {
-                this.CollectDeclaredRelations(collected, solution.DeclaringType); // Before the opening, as the result premises' after them (AddResultBounds).
-                if (CarriesResultPremises(function))
-                {
-                    frame = solution.FrameType(HirTables.Symbol(function)!.Type!);
-                    this.AddResultBounds(function, collected, solution.DeclaringType, solution.Pairs, frame);
-                }
-            }
-
-            solution.OpenWaited(); // J2: the Origin parameters' half, after every premise of the solve, before the solve.
-            // G1128 R1.3 (e) 2: the slot variables' values, a span of the width measured at the slot step, for this solve only (the
-            // common path rents nothing).
-            var slotCount = solution.OriginInference?.SlotVariableCount ?? 0;
-            var slotValues = this.originScratch.Rent(slotCount);
-            bool applicable;
-            try
-            {
-                applicable = solution.OriginInference is not { } solved ||
-                    this.SolveCallOriginInference(
-                        solved, solution.Origins, solution.Inputs, slotValues.AsSpan(0, slotCount), solution.DeclaringType, solution.Pairs, frame, select: true);
-                // G1128: the solve's values replace the slot variables; the root rows read them, then J2 opens the waited slots over them.
-                if (solution.RestoreSlotValues(slotValues.AsSpan(0, slotCount)))
-                {
-                    solution.Contribute();
-                }
-            }
-            finally
-            {
-                this.originScratch.Return(slotValues, clearArray: true);
-            }
-
-            solution.OpenWaitedSlots(); // J2: the Type slots' half, before the operations' Types.
-            return applicable;
+            return this.SolveCallOrigins(ref solution);
         }
         finally
         {

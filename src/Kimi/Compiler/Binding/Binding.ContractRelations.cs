@@ -294,7 +294,7 @@ public sealed partial class Binding
     private ComparisonFailure OweClauses(in ComparedContract implementation, Koto use, in CallableInstance comparison)
     {
         var limit = default(ComparisonFailure);
-        if (!this.originDeclarations.TryGetValue(implementation.Definition!, out var declaration))
+        if (this.OwedClauses(implementation.Definition!, use) is not { } declaration)
         {
             return limit;
         }

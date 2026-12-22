@@ -18,6 +18,7 @@ public class ConstructorTypeInferenceTest
     private const string Phantom = "struct P {a}\n    public let n: i32\n    public init() => self.n = 1\n    public func get(self: ref/Self) -> i32 => self.n\n";
     private const string Invariant = "struct U {a}\n    public let r: Option<uniq/(ref/i32 during a) during a>\n    public init(o: Option<uniq/(ref/i32 during a) during a>) => self.r = o@move\n";
     private const string Main = "public func main() => ()\n";
+    private const string Case = "enum E {a}\n    A(ref/i32 during a)\n    B\n";
 
     // An inferred T beside a contextual Case at Option<T>, and its form with two own Origin slots (PLAN G463's G2).
     private const string Paired = "struct Gc<T>\n    public let t: T\n    public let o: Option<T>\n    public init(x: T, o: Option<T>)\n        self.t = x@move\n        self.o = o@move\n";
@@ -212,7 +213,9 @@ public class ConstructorTypeInferenceTest
     // (NoApplicableOverload_Kd before). Rows: Never, `do => return`, `.None` with a method, `.Some(v@ref)`, a Phantom Origin with a method,
     // two slots, a generic structure with explicit and inferred T, and the expected-only slot at a `let`, at results and at an invariant slot.
     // The last row's candidate with the unfixed slot now applies and wins by fewer defaults (10.4 step 4), so `v` is not held by `h`
-    // (ComparisonLoanConflict_Kd before, from the storing candidate).
+    // (ComparisonLoanConflict_Kd before, from the storing candidate). SPEC 6.5.2 (O-1054 (L)): a Case construction is such a construction,
+    // so its unfixed Origin is the construction's region too: a Never payload, a payload-free Case and the concrete Pair whose `r` a later
+    // fit bounds (MissingOriginBinding_Kd before).
     [Theory]
     [InlineData(Held + "func f() -> i32\n    let h = H.init($abort(\"x\"))\n    return 0\n")]
     [InlineData(Held + "func f() -> i32\n    let h = H.init(do => return 7)\n    return 0\n")]
@@ -227,17 +230,19 @@ public class ConstructorTypeInferenceTest
     [InlineData(Phantom + "func g(q: ref/i32) -> P during q => P.init()\n")]
     [InlineData(Invariant + "func g(p: ref/i32) -> U during p => U.init(.None)\n")]
     [InlineData("struct HS {a}\n    public let r: Option<ref/i32 during a>\n    public init(x: ref/i32 during a, y: i32 = 0) => self.r = .Some(x)\n    public func has(self: ref/Self) -> bool\n        return match self.r\n            .Some(_) => true\n            .None => false\n    public init(x: ref/i32) => self.r = .None\nfunc f() -> bool\n    var v: i32 = 1\n    let h = HS.init(v@ref)\n    v = 2\n    return h.has()\n")]
+    [InlineData(Case + "func f() -> i32\n    let e = E.A($abort(\"x\"))\n    return 0\n")]
+    [InlineData(Case + "func f() -> i32\n    let e = E.B\n    return 0\n")]
+    [InlineData("enum Both<s2/U> {r}\n    s2 is owner or ref\n    Pair(s2/U during r)\n    Nil\nfunc f(wa: i32, x: ref/i32 during c) -> i32\n    let t = Both<i32>.Pair(wa@move)\n    let e: Option<ref/i32 during t.r> = .Some(x)\n    return 0\n")]
     public void AnOwnOriginSlotNoArgumentFixesKeepsTheCandidateApplicable(string body)
     {
         var check = DiagnosticCorpus.Check(body + Main);
         Assert.True(check.Accepted, string.Join("\n", check.Diagnostics.Select(static x => $"{x.Code}: {x.Label}")));
     }
 
-    // SPEC 10.4, 10.8, 10.8.1, 15.6, 6.5.2 (PLAN G463): the invalid twins keep their own records (each NoApplicableOverload_Kd before): two
+    // SPEC 10.4, 10.8, 10.8.1, 15.6 (PLAN G463): the invalid twins keep their own records (each NoApplicableOverload_Kd before): two
     // such candidates are ambiguous (10.4 step 2), an unbound T is the inference boundary, a Loan the region holds conflicts with a write
     // or with the local's end where the region outlives the result, and a local's borrow at a slot the expected result fills fails that
-    // relation, as at a slot an argument fixes (also through an invariant slot). Unchanged: a mismatched other argument, and a Case
-    // construction, whose Origins the expected Type and payloads must determine (6.5.2).
+    // relation, as at a slot an argument fixes (also through an invariant slot). Unchanged: a mismatched other argument.
     [Theory]
     [InlineData("struct H {a}\n    public let n: i32\n    public init(x: ref/i32 during a) => self.n = 1\n    public init(x: ref/i64 during a) => self.n = 2\nfunc f() -> i32\n    let h = H.init($abort(\"x\"))\n    return 0\n", new[] { nameof(DiagnosticCode.AmbiguousBinding_Kd) })]
     [InlineData("struct G<T> {a}\n    public let r: ref/T during a\n    public init(x: ref/T during a) => self.r = x\nfunc f() -> i32\n    let g = G.init($abort(\"x\"))\n    return 0\n", new[] { nameof(DiagnosticCode.UnboundTypeArgument_Kd) })]
@@ -250,7 +255,6 @@ public class ConstructorTypeInferenceTest
     [InlineData(Optional + "func g(p: ref/i32) -> H2 during p\n    let v: i32 = 1\n    let h: H2 during p = H2.init(.Some(v@ref))\n    return h@move\n", new[] { nameof(DiagnosticCode.ComparisonLoanConflict_Kd), nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) })]
     [InlineData(Invariant + "func g(p: ref/i32) -> U during p\n    let v: i32 = 1\n    var w = v@ref\n    return U.init(.Some(w@uniq))\n", new[] { nameof(DiagnosticCode.ComparisonLoanConflict_Kd), nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd) })]
     [InlineData("struct H {a}\n    public let r: ref/i32 during a\n    public init(x: ref/i32 during a, y: i32) => self.r = x\nfunc f() -> i32\n    let h = H.init($abort(\"x\"), true)\n    return 0\n", new[] { nameof(DiagnosticCode.NoApplicableOverload_Kd) })]
-    [InlineData("enum E {a}\n    A(ref/i32 during a)\n    B\nfunc f() -> i32\n    let e = E.A($abort(\"x\"))\n    return 0\n", new[] { nameof(DiagnosticCode.MissingOriginBinding_Kd) })]
     // R7-O1 H: the twins went; the Loan conflict at `let v` that the failed node hid is a counted dependent (Q13).
     public void TheTwinsOfAnUnfixedOwnOriginSlotKeepTheirRecords(string body, string[] codes)
         => Assert.Equal(codes, DiagnosticCorpus.Check(body + Main).Diagnostics.Select(static x => x.Code));

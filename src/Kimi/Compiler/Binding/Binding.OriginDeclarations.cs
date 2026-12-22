@@ -209,8 +209,8 @@ public sealed partial class Binding
         => index >= type.OriginArguments.Count ? this.HeldOccurrence(type, index - type.OriginArguments.Count)
             : type.Kind == BoundTypeKind.Closure ? this.ClosureArgumentOccurrence(type, index, binding)
             : type.Symbol?.Schema?.Origins[index] is { Variance: not OriginVariance.Unused } slot
-                ? new RegionPosition(slot.Variance, this.SelectedOccurrences(slot, type))
-            : new RegionPosition(OriginVariance.Invariant, new(true, null));
+                ? new RegionPosition(slot.Variance, this.SelectedOccurrences(slot, type), Types: VarianceSet.Of(slot.Variance))
+            : new RegionPosition(OriginVariance.Invariant, new(true, null), Types: VarianceSet.Of(OriginVariance.Invariant));
 
     // HeldSlotOccurrence's walk (OccurrenceOf's groups joined, Every) and the declaring Type's schema; Unused with none where no Closure
     // signature names the slot. HeldSlotOccurrence's readers (HeldSlotVariance, so PartVariance and its walks, and TypeOrigins' held loops)
@@ -239,7 +239,7 @@ public sealed partial class Binding
     private RegionPosition HeldOccurrence(BoundType type, int slot)
         => this.HeldSlotPosition(type, slot) is ({ At: not OriginVariance.Unused } held, var schema)
             ? held with { Pairs = this.SelectedLayers(schema!, held.Pairs, this.types.HeldInstance(type)!) }
-            : new(OriginVariance.Invariant, new(true, null));
+            : new(OriginVariance.Invariant, new(true, null), Types: VarianceSet.Of(OriginVariance.Invariant));
 
     // A declared slot's occurrences (OriginParameter.Occurrence) in `instance`: its unconditional part, and each pair binder's as the
     // instance's argument selects it (Selected). A slot without Occurrence binders returns at once.
@@ -342,7 +342,7 @@ public sealed partial class Binding
             var parts = owner.PartsOf(type);
             if (Names(type.Origin, atom))
             {
-                position = Join(position, type, null, type.Origin!, atom!, polarity, new(OriginVariance.Covariant, PairOccurrences.Of(type)));
+                position = Join(position, type, null, type.Origin!, atom!, polarity, new(OriginVariance.Covariant, PairOccurrences.Of(type), Types: VarianceSet.Of(OriginVariance.Covariant)));
             }
 
             for (var i = 0; i < parts.Origins.Count; i++)
@@ -357,7 +357,7 @@ public sealed partial class Binding
             {
                 var part = parts.Types[i];
                 var at = ComposeVariance(polarity, owner.PartVariance(type, i, binding, null, default));
-                position = ReferenceEquals(part, parameter) ? position with { At = JoinVariance(position.At, at) } : position;
+                position = ReferenceEquals(part, parameter) ? position with { At = JoinVariance(position.At, at), Types = position.Types.With(VarianceSet.Of(at)) } : position;
                 if (part.CarriesOriginOrSlot && owner.FirstVisit(part, query, (byte)(1 << (int)at)))
                 {
                     Occurrences(part, atom, parameter, at, binding, ref position, owner, query);
@@ -399,7 +399,10 @@ public sealed partial class Binding
             }
 
             // RowOf's count: an Origin argument is a position in every case, its slot's one variance (SPEC 15.3.5); Pairs reads it as a use.
-            position = position.Join(own).Placed(own.Every.At, argument is null ? occurrences.Pairs : new(true, null));
+            position = position.Join(own).Placed(own.Every.At, argument is null ? occurrences.Pairs : new(true, null)) with
+            {
+                Types = position.Types.With(occurrences.Types.Composed(polarity)),
+            };
             return own.Meets is null ? position : position with { Positions = OriginPosition.Join(position.Positions, part, argument, own) };
 
             RegionPosition Add(RegionPosition into, BoundOrigin by, OriginVariance at, PairOccurrences pairs)
@@ -846,22 +849,9 @@ public sealed partial class Binding
     // SPEC 8.5.4, 15.6.1 (PLAN G2498): the domain of each associated Type that a signature's written Types apply (its inputs, the result its
     // definition assumes, the Types its where clause names) is a relation of its contract beside its clauses, formed here once, in its own
     // Origins, so that each reader of a clause assumes, proves, keeps and owes it as one, substituted as a relation: the binding that a
-    // use's Type arguments select need not name the Origins that it relates. One pass over the named signatures, after the headers and
-    // before any comparison, inheritance or body reads a relation; a Closure literal's parts stay abstract in the one body that forms it.
-    // The signatures of the ranks lowest to highest (InRanks); the document-local ranks' follow the bodies they demand, as before
-    // (BindDocumentLocalDeclarations).
-    private void StateDomains(int lowest, int highest)
-    {
-        for (var i = 0; i < this.nodes.Count; i++)
-        {
-            if (this.nodes[i] is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto && InRanks(HirTables.Symbol(this.nodes[i]), lowest, highest))
-            {
-                this.StateDomains(this.nodes[i]);
-            }
-        }
-    }
-
-    // One signature's domains: once a use's substitution has resolved an application, no call of the callable can see its domain.
+    // use's Type arguments select need not name the Origins that it relates (once a use's substitution has resolved an application,
+    // no call of the callable can see its domain). A step of the signature's stated clauses (StateInOrder); a Closure literal's parts stay
+    // abstract in the one body that forms it.
     private void StateDomains(Koto signature)
     {
         this.domains.Clear();
@@ -929,7 +919,8 @@ public sealed partial class Binding
     // initializer (ValidateOriginRelations).
     private void SubstituteOriginEqualities(OriginDeclaration declaration)
     {
-        var (slots, regions, changed) = (declaration.Forming.Pending, 0, false);
+        var forming = declaration.Forming;
+        var (slots, regions, changed) = (forming.Pending, 0, false);
         for (var pass = 0; !declaration.IsLocal && pass <= declaration.Relations.Length; pass++)
         {
             changed = false;
@@ -1005,6 +996,14 @@ public sealed partial class Binding
             }
         }
 
+        for (var i = 0; declaration.IsLocal && i < declaration.Relations.Length; i++)
+        {
+            if (declaration.Relations[i] is var relation && declaration.ProvenAtUse(relation.Syntax) is not null)
+            {
+                forming.Relations[i] = relation with { Longer = this.OneOrigin(relation.Longer), Shorter = this.OneOrigin(relation.Shorter) };
+            }
+        }
+
         CloseStatics(this.statics, this.staticClauses, start);
         this.staticClauses.RemoveRange(start, this.staticClauses.Count - start);
         foreach (var pending in slots)
@@ -1018,7 +1017,7 @@ public sealed partial class Binding
         // An unfixed slot takes `value`: a local's its region, which has that value (FixedRegion).
         void Substitute(BoundOrigin slot, BoundOrigin value)
         {
-            declaration.Forming.Replacements[slot] = declaration.IsLocal ? this.FixedRegion(declaration.Owner, slot, value, -1 - regions++) : value;
+            forming.Replacements[slot] = declaration.IsLocal ? this.FixedRegion(declaration.Owner, slot, value, -1 - regions++) : value;
             this.originStateVersion++;
             changed = true;
         }

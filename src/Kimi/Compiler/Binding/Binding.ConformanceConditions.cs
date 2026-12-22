@@ -12,8 +12,8 @@ namespace Kimi.Compiler;
 //   those Types uses as evidence included, the one writer of the column BoundConformancePath.OriginConditions (PublishConformanceConditions;
 //   O-833 (A)); a struct's or enum's formation publishes those of its stored Types the same way, the one writer of
 //   OriginDeclaration.FormationEvidence (PublishEvidence; SPEC 15.6.1, O-826 (A)); a signature states those of its own Types among its clauses
-//   (StateEvidence) once the columns are published and its header is bound: at the publication, or when its header binds after it
-//   (StateBoundHeader; PLAN G2588's document-local ranks), which its body assumes and every use of it owes; the conditions of the
+//   (StateEvidence) once the columns are published and its other clauses are stated: at the publication, or as the last step of its statement
+//   after it (StateConditions; Binding.OriginDeclarations.Stated), which its body assumes and every use of it owes; the conditions of the
 //   conformances that any other Type's formation uses as evidence are the last rows of the one list of its clauses (NextClause): what a
 //   well-formed Type gives (GivenEvidence) and what a use owes (OwedEvidence); a path's conditions at a Type (PathConditions) and the
 //   supplied premises (SupplyPremises), one level, which select and prove nothing (G2389, O-860 (A)); and whoever proves `T is C` in a body
@@ -308,14 +308,13 @@ public sealed partial class Binding
 
             foreach (var node in this.nodes)
             {
-                if (node is PropertyAccessorKoto || (node is FunctionKoto { IsAnonymous: false } function && HirTables.Symbol(function) is { } symbol &&
-                    this.QueryState(symbol, DeclQueryKind.Signature) == DeclState.Done))
+                if (IsNamedSignature(node) && this.Stated(node))
                 {
-                    this.StateEvidence(node); // A header bound before the publication; one bound after it states its own (StateBoundHeader).
+                    this.StateEvidence(node); // Any other states its own with its clauses (StateConditions).
                 }
             }
 
-            this.StateProjections();
+            this.StateProjections(null);
         }
         finally
         {
@@ -354,16 +353,16 @@ public sealed partial class Binding
         return rows.Count != count;
     }
 
-    // SPEC 15.6.1, 8.6.1 (PLAN G2242, G2588): a header bound after the publication (a document-local rank's, in order or on demand) states
-    // its evidence and the written projections' at once, before any use of it reads its clauses, as the publication states those of the
-    // headers bound before it (PublishEvidence).
-    private void StateBoundHeader(FunctionKoto function)
+    // SPEC 15.6.1, 8.6.1 (PLAN G2242, G2588, G2869): the last step of a signature's clauses (StateInOrder) stated after the publication (a
+    // document-local rank's, in order or on demand): what its Types and its written projections use, by its own premises, complete by
+    // then, before any use reads its clauses. The publication does it for each signature stated before it (PublishEvidence).
+    private void StateConditions(Koto signature)
     {
         if (this.publishesConditions == true)
         {
             var saved = this.EnterBody(ExecutableBody.Declarations);
-            this.StateEvidence(function);
-            this.StateProjections();
+            this.StateEvidence(signature);
+            this.StateProjections(signature);
             this.formingBody = saved;
         }
     }
@@ -372,7 +371,7 @@ public sealed partial class Binding
     // obligations publishes their conjunction", 8.9.2 (O-829 (D); B's ruling of 12-19): what the conformances that the Types of `signature` use as
     // evidence need (its inputs, the result it assumes, the Types its where clause names), the paths chosen once, by its own premises, as clauses
     // of its own beside its domains (StateDomains): its body assumes them, and a call, a Function Item's or a Closure's, a comparison and a
-    // reading of its contract owe or take them substituted, as every clause. A named signature's after the pass's columns; a Closure's, of its
+    // reading of its contract owe or take them substituted, as every clause. A named signature's after the pass's columns (StateConditions); a Closure's, of its
     // inputs, with its header, held until the publication.
     private void StateEvidence(Koto signature)
     {
