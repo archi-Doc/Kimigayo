@@ -192,7 +192,7 @@ public sealed partial class Binding
             this.HandedPremises(environment, bounds);
             this.AddClausePremises(environment, use, clauses);
             this.AddInstancePremises(environment, callee, types);
-            if (callee.IsRequirement && types is not null && this.HasKnownEvidence(types))
+            if (callee.IsRequirement && types is { Self.HasAbstractPart: false, Declaring: not null })
             {
                 this.AddEvidence(environment, types, OriginPremiseRule.Declaration);
             }
@@ -405,7 +405,7 @@ public sealed partial class Binding
     // abstract part whose atom `Self is reference` (EvidenceAtom) has a declared or built-in evidence (HasEvidence); any other entry takes
     // 15.6.4's erased reading (R4-M52): a known Self whose atom has none is a rejected program's, whose use has its record.
     internal bool HasHandedEvidence(in HandedCallable entry)
-        => entry.Function is { } called && this.HasKnownEvidence(called);
+        => entry.Function is { Self.HasAbstractPart: false } requirement && this.HasEvidence(this.EvidenceAtom(requirement));
 
     // Whether the Types that an instance hands its function name an own Origin of `binder`.
     internal bool NamesOwn(Subst types, Koto binder)
@@ -980,7 +980,8 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 15.6.4: what every use of the evidence for a requirement's atom at a known Self owes (EvidenceAt), so what the requirement's
     // own contract may assume there beside its inputs' well-formedness, which may complete a chain (`p` above B's Origin, B's above a
-    // per-call one), and what the contract that is handed it may assume of its Origins.
+    // per-call one), and what the contract that is handed it may assume of its Origins. A call that has no Contract reference, a tuple
+    // operator's (SPEC 13.4, TyCtxt.Synthesized), names no evidence.
     private void AddEvidence(OriginPremiseEnvironment environment, Subst requirement, OriginPremiseRule rule)
     {
         var key = (Atom: this.EvidenceAtom(requirement), Scope: this.ConstraintScope(requirement.Target.Declaration), this.RetentionState);
@@ -1130,10 +1131,6 @@ public sealed partial class Binding
             this.KnownConformance(subject, this.ContractReferenceType(contract), out _) is not null || ImplTable.Builtin(subject, contract).Kind != ImplTable.BuiltinKind.None,
         _ => true,
     };
-
-    // HasHandedEvidence of the requirement that `called` names at its Self, which its own record asks too (Retains); a call that has no Contract
-    // reference, a tuple operator's (SPEC 13.4, TyCtxt.Synthesized), names no evidence.
-    private bool HasKnownEvidence(Subst called) => called is { Self.HasAbstractPart: false, Declaring: not null } && this.HasEvidence(this.EvidenceAtom(called));
 
     // A handed requirement's atom `Self is reference`: its Declaring, a bound reference, or its Contract's own reference as the key binds it.
     private BoundConstraint EvidenceAtom(Subst requirement)
