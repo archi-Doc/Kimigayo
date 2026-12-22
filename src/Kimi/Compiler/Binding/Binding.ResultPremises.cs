@@ -127,7 +127,7 @@ public sealed partial class Binding
 
     // A Type's declared clause as a row of the forming body at `use`, the site that forms the Type.
     private static BindingObligation ClauseRow(Koto use, in OriginRelation clause)
-        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, clause.Longer, clause.Shorter, Equality: clause.Equality, Clause: clause.Syntax, Condition: RequiredCondition(clause.Condition)) { FixedBinders = clause.FixedBinders };
+        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, clause.Longer, clause.Shorter, Equality: clause.Equality, Clause: clause.Syntax, Condition: RequiredCondition(clause.Condition)) { FixedBinders = clause.FixedBinders, OnOpenPath = clause.OnOpenPath };
 
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
@@ -368,7 +368,7 @@ public sealed partial class Binding
         {
             if (premise.Clause is { } clause)
             {
-                this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders));
+                this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath });
             }
             else
             {
@@ -401,7 +401,7 @@ public sealed partial class Binding
 
                     if (premise.Clause is { } clause)
                     {
-                        this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders));
+                        this.RequireClause(use, new(premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Rule, premise.FixedBinders) { OnOpenPath = premise.OnOpenPath });
                     }
                     else
                     {

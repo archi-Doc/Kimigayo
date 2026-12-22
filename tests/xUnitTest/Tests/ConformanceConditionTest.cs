@@ -13,6 +13,12 @@ public class ConformanceConditionTest
     private const string CopyOwners = "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct P<X> {z}\n    Self is K\n    public let v: Option<X>\n    public let y: ref/i32 during z\n    public func mk(self: ref/Self) -> Option<ref/X during z>\n        return .None\n" +
         "struct Q<T>\n    Self is Copy when T is K\n    public let n: i32\nstruct Wc<T>\n    T is Copy\n    public let v: Option<T>\ncontract Kn\n    associate N\n";
 
+    // QQ<T>{a} is Kz where T is Owned, and its evidence needs `a outlives static`.
+    private const string Late = "contract Kz\n    associate W\n    func mk(self: ref/Self) -> ref/i32 during static\nfunc up<N>(n: ref/N) -> ref/i32 during static\n    N is Kz\n    return n.mk()\n" +
+        "struct QQ<T> {a}\n    Self is Kz when T is Owned\n        associate Kz.W is Option<ref/(ref/i32 during a) during static>\n        public func mk(self: ref/Self) -> ref/i32 during a => self.r\n    public let n: Option<T>\n    public let r: ref/i32 during a\n    public init(n: Option<T>, r: ref/i32 during a)\n        self.n = n@move\n        self.r = r\n";
+
+    private const string Open = "    let o: Option<ref/i32 during static> = .None\n    var p = o\n";
+
     private const string K = "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\n    func num(self: ref/Self) -> i32\n";
     private const string Fields = "    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n";
     private const string Members = "    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b>\n        return .None\n    public func num(self: ref/Self) -> i32 => 0\n";
@@ -381,6 +387,56 @@ public class ConformanceConditionTest
             }
 
             OriginRelationDiagnosticTest.AssertRecords(form, head.Append(body).ToString(), given ? string.Empty : $"UnprovenOriginRelation_Kd {use}", null);
+        }
+    }
+
+    // SPEC 8.8.2, 8.9.2, 15.2.3 (PLAN G2794): p's Type is a region of the body until its last use, so where the use stands `T is Owned` is Unknown, and the Final
+    // check proves it. The use owes what the path leaves all the same: `q outlives static`.
+    [Theory]
+    [InlineData("a bound", "", "    let w = QQ.init(p, x)\n    return up(w@ref)\n", "up(w@ref)")]
+    [InlineData("a local borrow", "", "    let w = QQ.init(p, x)\n    let i = w@ref\n    return up(i)\n", "up(i)")]
+    [InlineData("a formation", "struct Bo<S>\n    S is Kz\n    public let s: S\n    public init(s: S) => self.s = s@move\n    public func esc(self: ref/Self) -> ref/i32 during static => self.s.mk()\n", "    let b = Bo.init(QQ.init(p, x))\n    return b.esc()\n", "Bo.init(QQ.init(p, x))")]
+    [InlineData("a conditional member", "contract Any\nstruct QM<S>\n    Self is Any when S is Kz\n        public func esc(self: ref/Self) -> ref/i32 during static => self.s.mk()\n    public let s: S\n    public init(s: S) => self.s = s@move\n", "    let b = QM.init(QQ.init(p, x))\n    return b.esc()\n", "b.esc()")]
+    [InlineData("a condition of a condition", "struct Tw<S>\n    Self is Kz when S is Kz\n        associate Kz.W is i32\n        public func mk(self: ref/Self) -> ref/i32 during static => self.s.mk()\n    public let s: S\n    public init(s: S) => self.s = s@move\n", "    let b = Tw.init(QQ.init(p, x))\n    return up(b@ref)\n", "up(b@ref)")]
+    [InlineData("a Closure's body", "", "    let w = QQ.init(p, x)\n    let c = func [w@move] () -> ref/i32 during static => up(w@ref)\n    return c()\n", "up(w@ref)")]
+    [InlineData("a formatting write", "struct Fo<S>\n    Self is Utf8Format when S is Kz\n        public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull> => .Ok(())\n    public let s: S\n    public init(s: S) => self.s = s@move\n", "    let b = Fo.init(QQ.init(p, x))\n    Console.writeLine(\"\\(b)\")\n    return $abort(\"no\")\n", "\"\\(b)\"")]
+    public void AUseWhosePathIsDecidedLaterOwesWhatThePathLeaves(string form, string declarations, string body, string use)
+    {
+        foreach (var (origin, records) in new[] { ("q", $"UnprovenOriginRelation_Kd {use}"), ("static", string.Empty) })
+        {
+            OriginRelationDiagnosticTest.AssertRecords($"{form}, {origin}", $"{Late}{declarations}func go(x: ref/i32 during {origin}) -> ref/i32 during static\n{Open}{body}", records, null);
+        }
+    }
+
+    // A use that the Final check refuses has no path, so it owes nothing of the open one: one record.
+    [Theory]
+    [InlineData("a body without the premise", "func go<T>(p: Option<T>, x: ref/i32 during q) -> ref/i32 during static\n    let w = QQ.init(p@move, x)\n    return up(w@ref)\n", "UnprovenConstraint_Kd up(w@ref)")]
+    [InlineData("an Origin that is not static", "func go(x: ref/i32 during q, y: ref/i32 during j) -> ref/i32 during static\n    let o: Option<ref/i32 during j> = .Some(y)\n    var p = o\n    let w = QQ.init(p, x)\n    return up(w@ref)\n", "UnprovenConstraint_Kd up(w@ref)")]
+    [InlineData("a local value's", "func go(x: ref/i32 during q) -> ref/i32 during static\n    let n = 1\n    var p: Option<ref/i32> = .None\n    p = .Some(n@ref)\n    let w = QQ.init(p, x)\n    return up(w@ref)\n", "UnprovenConstraint_Kd up(w@ref)")]
+    [InlineData("a part of a written Type", "struct Bo<S>\n    S is Kz\n    public let s: Option<S>\nfunc go(x: ref/i32 during q) -> i32\n    let w: Option<Bo<QQ<ref/i32>{u}>> = .None\n        origin u.a == q\n    return 0\n", "UnprovenConstraint_Kd Bo<QQ<ref/i32>{u}>")]
+    public void AUseThatIsRefusedOwesNothingOfAnOpenPath(string form, string body, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, Late + body, records, null);
+
+    // Of several open paths the use owes what they leave where they leave the same; where they leave different conditions the use is a limit. A path that is
+    // proven where the use stands is taken before an open one. Op<T, X, Y> is PA by CA and by CB, and `X is K` needs `a outlives b`, `Y is K` `c outlives d`.
+    [Theory]
+    [InlineData("T is Owned, X is K", "T is Owned, Y is K", "a, b", "", "UnprovenOriginRelation_Kd need(z@ref)")]
+    [InlineData("T is Owned, X is K", "T is Owned, Y is K", "a, b", "a outlives b", "")]
+    [InlineData("T is Owned, X is K", "T is Owned, Y is K", "c, d", "", "Unsupported_Kd need(z@ref)")]
+    [InlineData("T is Owned, X is K", "T is Owned, Y is K", "c, d", "a outlives b", "Unsupported_Kd need(z@ref)")]
+    [InlineData("T is Owned, X is K", "T is Owned, Y is K", "c, d", "a outlives b; c outlives d", "")]
+    [InlineData("X is K", "T is Owned, Y is K", "c, d", "", "UnprovenOriginRelation_Kd need(z@ref)")]
+    [InlineData("X is K", "T is Owned, Y is K", "c, d", "a outlives b", "")]
+    public void OpenPathsAreOwedWhereTheyLeaveTheSame(string first, string second, string origins, string given, string records)
+    {
+        var y = origins.Split(", ");
+        foreach (var (ca, cb) in new[] { (first, second), (second, first) })
+        {
+            var source = "contract K\n    associate Item\nstruct S {a, b}\n    Self is K\n    associate K.Item is Option<ref/(ref/i32 during a) during b>\n" + Fields + $"contract PA\ncontract CA: PA\ncontract CB: PA\nstruct Op<T, X, Y>\n    Self is CA when {ca}\n    Self is CB when {cb}\n" +
+                "    public let t: Option<T>\n    public let x: X\n    public let y: Y\n    public init(t: Option<T>, x: X, y: Y)\n        self.t = t@move\n        self.x = x@move\n        self.y = y@move\nfunc need<D>(d: ref/D) -> i32\n    D is PA\n    return 0\n" +
+                "func go(xa: ref/i32 during a, xb: ref/i32 during b, xc: ref/i32 during c, xd: ref/i32 during d) -> i32\n" + string.Concat(given.Split("; ", StringSplitOptions.RemoveEmptyEntries).Select(static x => $"    origin {x}\n")) +
+                $"{Open}    let z = Op.init(p, S.init(xa, xb), S.init(x{y[0]}, x{y[1]}))\n    return need(z@ref)\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{ca} / {cb} at {origins}, {given}", source, records, null);
         }
     }
 

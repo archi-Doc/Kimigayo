@@ -56,6 +56,9 @@ public sealed partial class Binding
     // The bindings that the Types of the path being published name, each once, so a circle through a subject ends (PublishConformanceConditions).
     private readonly List<AssociatedBinding> namedBindings = new();
 
+    // The uses whose open paths leave different conditions (AddEvidenceRows): which one a use owes is not known (ProduceFailures).
+    private readonly List<Koto> undecidedUses = new();
+
     // Whether a Type's given conditions are being read (GivenEvidence): a proof that forms its Contract references rests on none of them.
     private bool readsGiven;
 
@@ -95,17 +98,19 @@ public sealed partial class Binding
     // Where the conditions of a conformance are read: as what a use owes there, or (Given) as what a Type that is well formed there gives. Every: a
     // use of a definition whose own choice of the paths is not known yet, which owes each path's. Comparison: that in which the conditions are read and
     // whose Semantics cases number theirs. Verified: the path being verified, no evidence for itself at any Origins or Types (SPEC 8.3.3). Requirement: that
-    // in whose comparison what an implementation uses is read (PartUse; SPEC 8.6.3).
+    // in whose comparison what an implementation uses is read (PartUse; SPEC 8.6.3). Late: a use in a body after the publication, whose Constraint may still
+    // be proven where a region of the body closes: it owes what an open path leaves (AddEvidenceRows).
     private readonly record struct EvidenceUse(
-        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, Koto? Requirement = null)
+        BindingScope Scope, Koto Use, CallableInstance Comparison = default, bool Given = false, bool Every = false, EvidenceRest Verified = default, Koto? Requirement = null, bool Late = false)
     {
         // Where the premises stand that may prove a condition, and whose pair binders number its cases first (PairBinders).
         internal Koto Read => this.Requirement ?? this.Use;
     }
 
-    // What evidence may rest on: the column of the declared `Path`, that of the formation of the Type `Formed`, or else the atom being walked at `Depth`.
+    // What evidence may rest on: the column of the declared `Path`, that of the formation of the Type `Formed`, the atom being walked at `Depth`, or
+    // (Undecided) which of several open paths a late use has.
     // Not that of a conformance: one path at one Type rests on nothing where another, or another Type's, rests on much (SPEC 8.6.1, 8.9.2).
-    private readonly record struct EvidenceRest(BoundConformancePath? Path = null, BindingSymbol? Formed = null, int? Depth = null);
+    private readonly record struct EvidenceRest(BoundConformancePath? Path = null, BindingSymbol? Formed = null, int? Depth = null, bool Undecided = false);
 
     // Each row once: the parts that a Type shares give theirs at every level.
     private static void Join(List<OriginRelation> rows, List<OriginRelation> more)
@@ -791,7 +796,7 @@ public sealed partial class Binding
         }
 
         List<OriginRelation> owed = [];
-        foreach (var row in this.FormationEvidence(type, new(this.ConstraintScope(use), use, comparison, Every: every)))
+        foreach (var row in this.OwingRows(type, null, new(this.ConstraintScope(use), use, comparison, Every: every, Late: this.formingBody.IsBody)))
         {
             if (!this.HoldsInItsCases(row, use, comparison))
             {
@@ -919,7 +924,24 @@ public sealed partial class Binding
             return;
         }
 
-        this.FormEvidence(this.EvidenceOf([constraint], new(scope, OutsideInputs(use))), use);
+        this.FormEvidence(this.OwingRows(null, constraint, new(scope, OutsideInputs(use), Late: this.formingBody.IsBody)), use);
+    }
+
+    // The rows that a use owes of the formation of `formed`, or else of the evidence for `constraint`. One whose open paths leave different ones is kept for
+    // the Final check (undecidedUses), but for a trial's, which owes nothing.
+    private List<OriginRelation> OwingRows(BoundType? formed, BoundConstraint? constraint, in EvidenceUse at)
+    {
+        var enclosing = this.evidenceAwaits;
+        this.evidenceAwaits = [];
+        var rows = formed is null ? this.EvidenceOf([constraint!], at) : this.FormationEvidence(formed, at);
+        if (this.evidenceAwaits.Remove(new(Undecided: true)) && this.RecordsFacts)
+        {
+            this.undecidedUses.Add(at.Use);
+        }
+
+        enclosing.UnionWith(this.evidenceAwaits);
+        this.evidenceAwaits = enclosing;
+        return rows;
     }
 
     // The rows of `atoms`, each once: one walk, apart from one in progress whose proof formed a Type or compared a callable.
@@ -944,7 +966,7 @@ public sealed partial class Binding
         }
         finally
         {
-            enclosing.evidenceAwaits.UnionWith(this.evidenceAwaits.Where(this.evidenceForming.Contains));
+            enclosing.evidenceAwaits.UnionWith(this.evidenceAwaits.Where(x => x.Undecided || this.evidenceForming.Contains(x)));
             (this.evidenceRows, this.evidenceSupplies, this.evidenceAwaits) = enclosing;
         }
     }
@@ -953,7 +975,7 @@ public sealed partial class Binding
     {
         foreach (var row in rows)
         {
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)) { FixedBinders = row.FixedBinders });
+            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)) { FixedBinders = row.FixedBinders, OnOpenPath = row.OnOpenPath });
         }
     }
 
@@ -1012,6 +1034,10 @@ public sealed partial class Binding
     // frees nothing (PublishColumns). What a well-formed Type gives (EvidenceUse.Given) where no definition states it (StateEvidence), as a Function
     // Type's input does not, is what every use that formed it owed, also where a premise proves it, since whoever gave the premise owed it: what the
     // conditions of every available path prove (Common), since a use may have chosen any; a path that is Refuted there is none (Unavailable).
+    // SPEC 8.8.2, 8.9.2, 15.2.3 (PLAN G2794): a late use whose Constraint is Unknown, by an Origin of the reference or a premise over a region that has not
+    // closed, is judged by the Final check, and owes here what its proof there will need. A path whose conditions are Unknown is open; where none is Proven,
+    // the use owes what the open ones leave, if they leave the same, and else its choice is undecided. Where the Final check refuses the use, it owes nothing
+    // of an open path (BindingObligation.OnOpenPath).
     private void AddEvidenceRows(List<OriginRelation> rows, int depth, BoundType type, BindingSymbol contract, in EvidenceUse at)
     {
         if (contract.Contract is not { } shape || this.DeclarationFailed(contract.Declaration) || (!at.Given && this.PremiseRefines(type, contract, at.Scope)))
@@ -1035,13 +1061,20 @@ public sealed partial class Binding
             return;
         }
 
-        if (type.Symbol is null || (at.Given ? this.KnownConformance(type, this.ContractReferenceType(contract), out _)?.Identity : this.SelectConformance(type, contract, at.Scope, at.Use, out _)) is not { Invalid: false } identity)
+        var selected = type.Symbol is null || at.Given ? null : this.SelectConformance(type, contract, at.Scope, at.Use, out _);
+        var open = selected is null && at.Late;
+        if (type.Symbol is not null && (open || at.Given))
         {
-            // No conformance selects, so no row: (a) a Given reading of a Type no declaration states; (b) a call's Constraint whose Step 5
-            // judgment is Unknown, decided by the Final check after publication, which records a refutation itself; (c) a per-call
-            // callable's forced Proven. Temporary: PLAN G2794 owes (b) where the Final check proves it, then a non-Given NULL under a
-            // Proven verdict is InternalInvariant_Kd.
-            return;
+            selected = this.KnownConformance(type, this.ContractReferenceType(contract), out var known)?.Identity;
+            if (open && selected is null && known.Count != 0)
+            {
+                this.evidenceAwaits.Add(new(Undecided: true)); // Which of several references it is, the Final check knows.
+            }
+        }
+
+        if (selected is not { Invalid: false } identity)
+        {
+            return; // No declared conformance: a Type that no declaration states, or a per-call callable, whose comparison is its proof.
         }
 
         var enclosing = this.evidenceSupplies.GetValueOrDefault(identity, (Depth: int.MaxValue, Height: int.MaxValue));
@@ -1061,16 +1094,17 @@ public sealed partial class Binding
         this.evidenceSupplies[identity] = enclosing;
 
         var (awaits, verified) = (this.evidenceAwaits, at.Verified);
-        List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> ways = []; // What each path leaves, and what that rests on.
-        foreach (var path in this.impls.PathsOf(identity))
+        var ways = this.PathsLeave(identity, type, ConstraintProof.Proven, at);
+        if (ways.Count == 0 && at.Late)
         {
-            if (FailedPath(path) is not null || (at.Given ? this.Unavailable(path, type, at.Scope) : this.ProveConformanceConditions(path, type, at.Scope, at.Use) != ConstraintProof.Proven))
+            (open, ways) = (true, this.PathsLeave(identity, type, ConstraintProof.Unknown, at));
+            if (ways.Exists(way => !way.Awaits.SetEquals(ways[0].Awaits) || !Relations(way.Rows).SetEquals(Relations(ways[0].Rows))))
             {
-                continue;
+                ways.Clear();
+                awaits.Add(new(Undecided: true));
             }
 
-            this.evidenceAwaits = [];
-            ways.Add((this.PathRows(path, type, at), this.evidenceAwaits));
+            ways.RemoveRange(Math.Min(ways.Count, 1), Math.Max(ways.Count - 1, 0));
         }
 
         var alone = ways.FindAll(way => !way.Awaits.Any(x => x.Depth is not null || x == verified || this.evidenceHeld.Contains(x)));
@@ -1086,6 +1120,30 @@ public sealed partial class Binding
         Join(rows, owed);
         awaits.UnionWith(alone.Exists(static way => way is { Rows.Count: 0, Awaits.Count: 0 }) ? [] : (alone.Count != 0 ? alone : ways).SelectMany(static way => way.Awaits));
         this.evidenceAwaits = awaits;
+        for (var i = 0; open && i < rows.Count; i++)
+        {
+            rows[i] = rows[i] with { OnOpenPath = true };
+        }
+
+        static HashSet<OriginRelation> Relations(List<OriginRelation> rows) => rows.Select(x => x with { Syntax = rows[0].Syntax }).ToHashSet();
+    }
+
+    // What each path of `identity` whose conditions are `judged` at `type` leaves, and what that rests on; of a Given reading, each that is available there.
+    private List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> PathsLeave(BoundConformance identity, BoundType type, ConstraintProof judged, in EvidenceUse at)
+    {
+        List<(List<OriginRelation> Rows, HashSet<EvidenceRest> Awaits)> ways = [];
+        foreach (var path in this.impls.PathsOf(identity))
+        {
+            if (FailedPath(path) is not null || (at.Given ? this.Unavailable(path, type, at.Scope) : this.ProveConformanceConditions(path, type, at.Scope, at.Use) != judged))
+            {
+                continue;
+            }
+
+            this.evidenceAwaits = [];
+            ways.Add((this.PathRows(path, type, at), this.evidenceAwaits));
+        }
+
+        return ways;
     }
 
     // What each of `ways`, the conditions of each path, gives by itself: a relation that all have, in the Semantics cases of all, and one that

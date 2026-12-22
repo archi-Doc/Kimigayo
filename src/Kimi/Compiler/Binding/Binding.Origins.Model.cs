@@ -507,6 +507,9 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // is owed for says where it holds (OriginRelation.FixedBinders), CaseSet(Condition, FixedBinders). The region graph reads Condition alone (RecordLocalRegionBound).
     internal BorrowPattern FixedBinders { get; init; }
 
+    // OriginRelation.OnOpenPath: a use that the Final check refuses has not the path, so the row asks nothing (PrepareOriginRows).
+    internal bool OnOpenPath { get; init; }
+
     // A Callable comparison's row (Binding.LeavesBodyRows, PLAN G492-a (ii)): its ends are read as the comparison reads them, a `let`
     // region of the use's body as the region (Binding.OriginAtUse with an obligation; the owner's O-363 (a)).
     internal bool Compared { get; init; }
@@ -876,5 +879,9 @@ public sealed partial class Binding
     // never All). One member beside Condition, not one of CaseSet's Type, since only the evidence's rows have it: every reader of a premise takes both
     // (AddPremise), and so does a use that owes the row (BindingObligation.FixedBinders), whose judge asks it in those cases alone.
     internal readonly record struct OriginRelation(
-        BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, OriginPremiseRule? Rule = null, BorrowPattern FixedBinders = default);
+        BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, OriginPremiseRule? Rule = null, BorrowPattern FixedBinders = default)
+    {
+        // Whether the row is a condition of a conformance whose path was open where the use owed it (AddEvidenceRows).
+        internal bool OnOpenPath { get; init; }
+    }
 }
