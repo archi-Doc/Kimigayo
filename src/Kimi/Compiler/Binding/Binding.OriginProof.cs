@@ -943,7 +943,8 @@ public sealed partial class Binding
     // every case (OwnedMeet; SPEC 15.3.6: a meet on the right is never split). SPEC 15.6.1, 15.6.4 step 3, 15.3.6 (o757 ruling 39.3): an
     // empty owned image (OwnedOrigins of the argument is empty, as for `u8`) forms no row, never `static outlives o`, so no reader (a
     // call's solve, its rows, FixCallRegions through them) takes it as a limit or a candidate; a non-empty image's row is the instantiated
-    // well-formedness of 15.6.4 step 3: an upper bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed value.
+    // well-formedness of 15.6.4 step 3: an upper bound of a fresh region, solved by 15.3.6, never a lower bound or a fixed value. A written
+    // `static` makes the image non-empty (as for `ref/i32 during static`): its row holds by itself, and gives the region its candidate.
     private bool NextClause(BoundType type, ref (Koto? Declaration, int Next, int Slot) cursor, Koto use, out OriginRelation clause)
     {
         for (; cursor.Declaration is { } declaration; cursor = (Enclosing(declaration), 0, 0))

@@ -10,7 +10,8 @@ namespace Kimi.Compiler;
 // parameter or a pair's target, whose argument's Origins are stored there: `OwnedOrigins(T)`), its Origin arguments, then its parts
 // (PartCount, Part). An unresolved projection is one item, its atom for what it stores (SPEC 15.2.3; PLAN G2264), never its Origin
 // arguments or what its subject and its Contract reference store. A held Function Type is entered as its closed signature
-// (StoredSignature, BU-73's one owner): its fixed Origins are stored, its per-call Origins never are (SPEC 15.2.3, 15.3.4).
+// (StoredSignature, BU-73's one owner): its fixed Origins are stored, a written `static` included, its per-call Origins never are
+// (SPEC 15.2.3, 15.3.4), so what the signature closes (BoundOrigin.Closed) is no item.
 // Input: the Type, the use whose binders give a pair slot's case (UseScope) and the Callable comparison the walk belongs to
 // (RelationScope; default outside one).
 // Output: StoredOrigin items: the stored Type the Origin was met in (the closed signature for a held Function Type), the Origin (null: that
@@ -18,7 +19,7 @@ namespace Kimi.Compiler;
 // its own contract to BorrowPattern.All), whether it was reached through a held Function Type (Held) and whether it is stored in the walked
 // Type itself rather than in a part (Direct).
 // Consumers: an input's premises (InputPremises, which reads the Type slots too), every other premise's edges (AddStoredPremises), the
-// judged layer rows (RetainInnerOutlives), the owned image's meet (StoredMeetAt) and an associated formation outside a body
+// judged layer rows (RetainInnerOutlives), the owned image's meet (StoredMeet) and an associated formation outside a body
 // (AssociatedOriginsOutlive), which relate Origins alone and skip a Type slot. A use's walk (WellFormedPremises.EnterStored) is
 // another walk, over a callee's pattern part, the Type at the use and the argument part together: it shares StoredSignature, not this one
 // (M ruling 44).
@@ -77,7 +78,7 @@ public sealed partial class Binding
                 var step = frame.Step++;
                 if (step == 0)
                 {
-                    if (this.binding.StoredSlot(type, ref this.use, out var slot, this.comparison) is { } origin)
+                    if (this.binding.StoredSlot(type, ref this.use, out var slot, this.comparison) is { } origin && !ReferenceEquals(origin, BoundOrigin.Closed))
                     {
                         this.Current = new(type, origin, slot, held, this.depth == 1);
                         return true;
@@ -116,6 +117,11 @@ public sealed partial class Binding
                 var i = step - 3;
                 if (i < type.OriginArguments.Count)
                 {
+                    if (ReferenceEquals(type.OriginArguments[i], BoundOrigin.Closed))
+                    {
+                        continue;
+                    }
+
                     this.Current = new(type, type.OriginArguments[i], BorrowPattern.None, held, this.depth == 1);
                     return true;
                 }

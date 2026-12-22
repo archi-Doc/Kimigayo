@@ -247,11 +247,12 @@ public sealed partial class Binding
 
     /// <summary>Gets an end of a formation row at an occurrence of its Type, per Semantics case (SPEC 15.2.3, 15.6.1, 8.1.1, 8.1.2; O-757
     /// (A); DECISIONS R7-M&lt;m&gt; S6): an owned atom of a Type parameter of the occurrence's declaration stands for OwnedOrigins of that
-    /// parameter's Type argument there, the Origins the argument stores (<see cref="StoredMeetAt"/>), each pair slot that only its binder's
+    /// parameter's Type argument there, the Origins the argument stores (<see cref="StoredMeet"/>), each pair slot that only its binder's
     /// borrow cases hold stated apart with those cases, at any depth, the rest met; an identity occurrence (the Type's own
     /// <c>SelfType</c>) and every other Origin keep the end; a meet is rebuilt operand by operand. An empty owned image is no Origin, never
-    /// <c>static</c> (SPEC 15.6.1, 15.3.6; o757 ruling 39.3), and so is one of only <c>static</c>, written or a held Function Type's per-call
-    /// Origin (ruling 41.2): an operand with none is left out of the meet, and an end with none is null.</summary>
+    /// <c>static</c> (SPEC 15.6.1, 15.3.6; o757 ruling 39.3): an operand with none is left out of the meet, and an end with none is null. A
+    /// written <c>static</c> is an Origin the argument stores, in a held Function Type too, so an image of only <c>static</c> is
+    /// <c>static</c> (SPEC 15.2.3; DECISIONS R7-M561).</summary>
     /// <param name="origin">The end, already substituted through the occurrence's Origin and pair arguments.</param>
     /// <param name="type">The occurrence.</param>
     /// <param name="use">The use, whose binders give a pair slot's case.</param>
@@ -280,7 +281,7 @@ public sealed partial class Binding
             return origin; // A projection the completion leaves with no Type rests on that failure's record.
         }
 
-        return this.StoredMeetAt(image, use, ref slots) is { Kind: not OriginKind.Static } stored ? stored : null;
+        return this.StoredMeet(image, use, ref slots);
     }
 
     /// <summary>Gets the outer-Origin slot of a pair occurrence (SPEC 8.1.2): its annotation, the own slot of an application
@@ -678,9 +679,9 @@ public sealed partial class Binding
     // The Origins a Type stores at a use (OwnedOrigins, SPEC 15.2.3, 8.1.2), a fold of the one stored walk (StoredOrigins): the meet of those
     // every Semantics case holds (null where none), each pair slot that only its binder's borrow cases hold (RequiredCondition: neither every
     // case nor a binder the use does not number) going to `slots` with those cases, made at the first (SPEC 8.1.1, 8.1.2, 15.6.1: `o` is
-    // absent in the others). `static`, written or a held Function Type's per-call Origin as the walk closes it, is the meet's identity in
-    // every case, so it is met, never a slot. Its readers: OwnedImage, and an identity premise's ends (OwnedAtomNode, AddMeetPremises).
-    private BoundOrigin? StoredMeetAt(BoundType type, Koto use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
+    // absent in the others). A written `static` is one of them, the whole meet where nothing else is stored. Its readers: OwnedImage, and an
+    // identity premise's ends (OwnedAtomNode, AddMeetPremises).
+    private BoundOrigin? StoredMeet(BoundType type, Koto use, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
     {
         var at = new UseScope(use);
         var meet = (BoundOrigin?)null;
@@ -691,7 +692,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (origin.Kind != OriginKind.Static && RequiredCondition(stored.Case) is { IsNone: false } cases)
+            if (RequiredCondition(stored.Case) is { IsNone: false } cases)
             {
                 (slots ??= new(1)).Add((origin, cases));
             }

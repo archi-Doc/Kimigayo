@@ -419,6 +419,11 @@ public sealed class BoundOrigin
 
     internal static BoundOrigin Holder { get; } = new(OriginKind.Holder, name: "self");
 
+    // SPEC 15.2.3, 15.3.4 (DECISIONS BU-73, R7-M561): what a closed signature (Binding.ClosedSignature, its one writer) holds in the place of each
+    // Origin it closes. It is `static` to every relation and every meet, which read the Kind, but no Origin that a Type stores: the stored
+    // walk (StoredOrigins) leaves it out and gives a written `static`.
+    internal static BoundOrigin Closed { get; } = new(OriginKind.Static, name: "static");
+
     internal Koto? Occurrence { get; init; }
 
     // SPEC 15.2.3, 15.6.1 (PLAN G2134): the abstract Type whose owned atom this is (Binding.OwnedOrigin, its one writer): the meet of
