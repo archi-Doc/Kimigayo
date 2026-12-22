@@ -998,3 +998,9 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G2462** (class 1; Middle): SPEC 15.5's lending fact was hidden by another input's edge. Closed without a unit, 12-23: `n-dev-i` is VALID (blind .75, O-1062 (C)); its stale value comes from its `unsafe` body (SPEC 5.2.2).
 - **G2522** (class 1; Front): the untie test read a `var` region over a raw Borrow with its later bounds. Closed without a unit, 12-23: its witness, spelled for today's syntax (`artifacts/units/o1094/p/t/g2522-re-i`), is VALID (blind .90); its stale value comes from its `unsafe` body (SPEC 5.2.2).
 - **G3044** (an implementation's clause `T is K or Copy` owes nothing): no fault, closed 12-23. By SPEC 8.3.2 an operand of `or` or `not` supplies nothing, so it is no evidence and owes no condition; the sentence goes into 8.6.1 with the joint's words.
+- **G3032** (class 1, native; Middle): an index chose a conformance and then called `index` and `indexUniq` by name. Closed by Q-1497 (DECISIONS R7-M604).
+- **G2927** (class 1; Middle): an index through a conformance whose condition is not proven. Closed by Q-1497 (DECISIONS R7-M604).
+- **G3042** (class 1, no leak; Middle): an index's key was judged by the implementation's wider parameter. Closed by Q-1497 (DECISIONS R7-M604).
+- **G2990** (class 2; Middle): an operator through a conditional conformance over a reference; its compiler fault closed with Q-1452, its false records with Q-1464 (DECISIONS R7-M571).
+- **G2937** (class 2; Middle): an operator over a `var`'s region did not wait for the end. Closed by Q-1464 (DECISIONS R7-M571).
+- **G2968** (class 1, no leak; Middle): under `not` an early answer on `Owned` dropped a candidate for good. Closed by Q-1464 (DECISIONS R7-M588).
