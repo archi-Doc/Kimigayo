@@ -271,7 +271,7 @@ public sealed partial class Binding
         public (BoundOrigin? End, BoundOrigin? Read) End(BorrowPattern s)
         {
             var kept = binding.UpperRow(member, k | s, out var row);
-            Debug.Assert(!kept || (this.CaseMeet(s) is (false, var run) && ReferenceEquals(run, row.Raw)), "A walk's case read from the region table's row is the case variable's meet in the run (InternalInvariant; RS-7f c2 D7).");
+            Debug.Assert(!kept || binding.Unseen((run: this, s, row.Raw), static (_, c) => c.run.CaseMeet(c.s) is (false, var meet) && ReferenceEquals(meet, c.Raw)), "A walk's case read from the region table's row is the case variable's meet in the run (InternalInvariant; RS-7f c2 D7).");
             var (lowers, meet) = kept ? (false, row.Raw) : this.CaseMeet(s);
             if (lowers)
             {

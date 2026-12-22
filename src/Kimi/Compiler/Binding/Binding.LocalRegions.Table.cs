@@ -235,6 +235,22 @@ public sealed partial class Binding
         act.On(this.publishedRows);
     }
 
+    // DEBUG: whether `check` holds over `state`, a check's own reads unseen by what counts or reports the compiler's: no counter counts them, since
+    // a check's work is no work of the compiler (OriginProofMetrics set aside), and the deferral fact stays its reader's (readsUnboundedRegion).
+    private bool Unseen<TState>(TState state, Func<Binding, TState, bool> check)
+    {
+        var (held, metrics) = (this.readsUnboundedRegion, this.OriginProofMetrics);
+        this.OriginProofMetrics = null;
+        try
+        {
+            return check(this, state);
+        }
+        finally
+        {
+            (this.readsUnboundedRegion, this.OriginProofMetrics) = (held, metrics);
+        }
+    }
+
     // DEBUG: the check of a hit, in every context: `row` is what its read answers now, over rows emptied first, so nothing that it reads
     // changed while its key stood; and the read left no other answer (the deferral fact). A hit inside a check reads a row as new as the
     // check: every store is set aside (EachRowStore), the existence rows and TakenBounds' lists included, and the existence walk with its
@@ -259,7 +275,7 @@ public sealed partial class Binding
         this.recomputing = true;
         try
         {
-            return EqualityComparer<T>.Default.Equals(row, read(this, state)) && this.readsUnboundedRegion == held;
+            return this.Unseen((row, state, read, held), static (b, s) => EqualityComparer<T>.Default.Equals(s.row, s.read(b, s.state)) && b.readsUnboundedRegion == s.held);
         }
         finally
         {
@@ -671,7 +687,7 @@ public sealed partial class Binding
         internal BorrowPattern Binders(BoundOrigin region)
         {
             var binders = binding.RegionBinders(region);
-            Debug.Assert(binding.BindersCover(region, binders), "Binders names every binder At(region, ·) depends on (InternalInvariant; RS-6b).");
+            Debug.Assert(binding.Unseen((region, binders), static (b, s) => b.BindersCover(s.region, s.binders)), "Binders names every binder At(region, ·) depends on (InternalInvariant; RS-6b).");
             return binders;
         }
 
