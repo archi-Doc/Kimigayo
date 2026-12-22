@@ -116,6 +116,11 @@ public sealed partial class Binding
         }
 
         this.AddStatedPremises(environment, binder, substitution);
+        if (binder is FunctionKoto { TypeConstraints: { Count: > 0 } where })
+        {
+            this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(this.GivenEvidence(where, substitution, requirement.Scope!, environment.Use, environment.Comparison)));
+        }
+
         this.AddConformingPremises(environment, requirement.Conformance!);
     }
 

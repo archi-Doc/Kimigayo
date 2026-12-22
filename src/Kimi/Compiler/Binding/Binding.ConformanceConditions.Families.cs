@@ -4,8 +4,8 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// What a conformance uses as evidence for its associated Types' bindings and for its Contract's clauses on a family, `associate El(step) is K`
-// (SPEC 8.5.4, 8.6.1; PLAN G2242 part (3)).
+// What a conformance uses as evidence for its Contract's clauses, and for a family's binding and clauses, `associate El(step) is K`, beside its
+// other bindings' (SPEC 8.5.4, 8.6.1; PLAN G2242 part (3), G2676).
 // - Responsibility: each such part is read at the conformance's clause, for the rows without a family's Origin, which are the conformance's (its
 //   column: "the others belong to the conformance"); and a family's at its specification too, for the rows that name its Origins, which that
 //   specification proves for every value, since an implementation cannot add call conditions.
@@ -44,21 +44,22 @@ public sealed partial class Binding
         => this.AssociatedParameters(identity.Symbol.Declaration).Length is > 0 and var count && this.SpecificationPart(path, identity) is { } clause &&
             this.AssociatedParameters(clause).Length == count ? clause : null;
 
-    // Those of `type`, the binding of `identity`.
-    private void AddBindingParts(BoundConformancePath path, BoundRequirement identity, BoundType type)
+    // `type`, the binding of `identity`, as the path's column reads it (PublishConformanceConditions): a family's in the Origins of its specification,
+    // which is asked for what the binding uses too (FormFamilyRows).
+    private BoundType SpecifiedBinding(BoundConformancePath path, BoundRequirement identity, BoundType type)
     {
-        var (owner, family) = (path.Type.Declaration!, this.SpecifiedFamily(path, identity));
-        if (family is not null)
+        if (this.SpecifiedFamily(path, identity) is { } family)
         {
             type = this.SubstituteStoredOrigins(type, identity.Symbol.Declaration, this.AssociatedParameters(family));
-            this.AddEvidenceParts(path, owner, family.Right!, type);
+            this.AddEvidenceParts(path, path.Type.Declaration!, family.Right!, type);
         }
 
-        this.AddEvidenceParts(path, owner, path.Declaration, type);
+        return type;
     }
 
-    // Those of each declared path's clauses on a family, atoms that hold for every value of its Origins, so no use owes one (SupplyPremises).
-    private void AddFamilyParts()
+    // Those of each declared path's own Contract's clauses, which its uses owe and its comparisons assume with its column; one on a family is an atom
+    // that holds for every value of its Origins, so no use owes it (SupplyPremises) and its specification proves its rows.
+    private void AddClauseParts()
     {
         foreach (var path in this.impls.InPass.Paths)
         {
@@ -70,14 +71,14 @@ public sealed partial class Binding
             var (owner, self) = (path.Type.Declaration!, this.SelfType(path.Type));
             foreach (var (ancestor, _, premise, clause) in new ContractSupply(this, path.Contract.Contract!, self, path.Scope))
             {
-                if (ancestor >= 0 || premise is null || clause is null || AssociatedHead(clause) is not OriginApplicationKoto ||
-                    this.AssociatedIdentity(HirTables.TypeOf(clause.Left), path.Contract) is not { } identity)
+                if (ancestor >= 0 || premise is null || clause is null)
                 {
                     continue;
                 }
 
-                var (atom, family) = (this.ContractConstraint(premise, path.Scope, self), this.SpecifiedFamily(path, identity));
-                if (family is not null)
+                var atom = this.ContractConstraint(premise, path.Scope, self);
+                if (AssociatedHead(clause) is OriginApplicationKoto && this.AssociatedIdentity(HirTables.TypeOf(clause.Left), path.Contract) is { } identity &&
+                    this.SpecifiedFamily(path, identity) is { } family)
                 {
                     atom = this.SubstituteConstraint(atom, new CallSubstitution(identity.Symbol.Declaration, default, origins: this.AssociatedParameters(family)));
                     this.evidenceParts.Add((path, owner, family.Right!, self, atom));

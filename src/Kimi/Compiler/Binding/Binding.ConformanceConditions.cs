@@ -187,10 +187,8 @@ public sealed partial class Binding
                 // projection (`associate P.V is I`, a Contract's or a specification's) is the Type it stands for too.
                 if (path.AssociatedStorage.TryGetValue(associated, out var stored) && this.FormedBinding(path, associated) is { } type)
                 {
-                    PublishWellFormed(path, stored);
-                    PublishWellFormed(path, type);
-                    this.AddBindingParts(path, associated, stored);
-                    this.AddBindingParts(path, associated, type);
+                    PublishWellFormed(path, this.SpecifiedBinding(path, associated, stored));
+                    PublishWellFormed(path, this.SpecifiedBinding(path, associated, type));
                 }
             }
 
@@ -198,11 +196,6 @@ public sealed partial class Binding
             var reference = this.ReferenceOf(path.Contract, path.Type);
             PublishWellFormed(path, reference);
             PublishWellFormed(path, this.ContractType(reference, path.Scope));
-            for (var i = 0; i < reference.Components.Count; i++)
-            {
-                this.AddEvidenceParts(path, path.Type.Declaration!, path.Declaration, reference.Components[i]);
-                this.AddEvidenceParts(path, path.Type.Declaration!, path.Declaration, this.ContractType(reference.Components[i], path.Scope));
-            }
         }
 
         if (publishes)
@@ -282,6 +275,8 @@ public sealed partial class Binding
                     Publish(path, premise.Substituted, premise.Value, premise.Condition);
                 }
             }
+
+            this.AddEvidenceParts(path, path.Type.Declaration!, path.Declaration, type);
         }
 
         void Publish(BoundConformancePath path, BoundOrigin longer, BoundOrigin shorter, BorrowPattern condition)
@@ -314,7 +309,7 @@ public sealed partial class Binding
         }
 
         this.AddCopyParts();
-        this.AddFamilyParts();
+        this.AddClauseParts();
         this.AddProjectionParts();
         var saved = this.EnterBody(ExecutableBody.Declarations);
         try
@@ -559,6 +554,35 @@ public sealed partial class Binding
         try
         {
             return this.FormationEvidence(type, new(this.RelationScope(use, comparison)!, use, comparison, Given: true));
+        }
+        finally
+        {
+            this.readsGiven = false;
+        }
+    }
+
+    // SPEC 8.6.1, 8.6.3 (PLAN G2676): those of the conformances that prove `clauses`, a requirement's own, read at its conformance's reference: no
+    // part of the column, since each call through the Contract owes them (OweEvidence), so the comparison assumes them.
+    private List<OriginRelation>? GivenEvidence(IReadOnlyList<Koto> clauses, in CallSubstitution substitution, BindingScope scope, Koto use, in CallableInstance comparison)
+    {
+        if (this.publishesConditions != true || this.readsGiven)
+        {
+            return null;
+        }
+
+        this.readsGiven = true;
+        try
+        {
+            List<BoundConstraint> atoms = [];
+            for (var i = 0; i < clauses.Count; i++)
+            {
+                if (clauses[i] is IsKoto clause && HirTables.Constraint(clause) is { } constraint)
+                {
+                    atoms.Add(this.SubstituteConstraint(constraint, substitution));
+                }
+            }
+
+            return this.EvidenceOf(atoms, new(scope, use, comparison, Given: true));
         }
         finally
         {
@@ -1061,7 +1085,7 @@ public sealed partial class Binding
 
     // SPEC 8.6.1, 8.8.3, 8.3.2: the ancestors of `self is shape`'s reference (what uses `self is shape` may use each) and the premises that it
     // supplies (ContractSupply), each an atom that `scope` only forms, when reached, and whether it is an ancestor's. A clause on a family
-    // (`Elem(step) is K`) holds for every `step`, so the conformance's verification proves it (SPEC 8.5.4; AddFamilyParts). It selects and
+    // (`Elem(step) is K`) holds for every `step`, so the conformance's verification proves it (SPEC 8.5.4; AddClauseParts). It selects and
     // proves nothing.
     private ref struct SupplyPremises(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
