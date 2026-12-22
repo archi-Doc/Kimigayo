@@ -1163,7 +1163,8 @@ public sealed partial class RetentionTest
     // SPEC 10.8, 15.4.4, 15.6.1 (O-757 (A); owner O-877 3 (A)): a written Type whose Origin slot is omitted owes its declaration's clauses,
     // Two's formation `OwnedOrigins(U) outlives o` included, where the slot is bound (the call's result, the local's Type), never with the
     // slot open: at an explicit Type argument, nested in a holder, a Tuple or a result, with an owned atom or a ref layer's Origin (row
-    // 38's family, each V). A written Type whose slots are all bound owes them where it is written (bound-i, I; bound-v, V).
+    // 38's family, each V). A written Type whose slots are all bound owes them where it is written, and the call its formation (bound-i, I;
+    // bound-v, V).
     [Theory]
     [InlineData("t38a", "func g()\n    var a = 1\n    let v: Two<uniq/i32> = make<Two<uniq/i32>>()\n", "")]
     [InlineData("t38c", "func g()\n    var a = 1\n    let v = mkHold<Two<uniq/i32>>()\n", "")]
@@ -1172,7 +1173,7 @@ public sealed partial class RetentionTest
     [InlineData("t38f", "func g()\n    var a = 1\n    let v = make<Two<ref/i32>>()\n", "")]
     [InlineData("t38g", "func g()\n    var a = 1\n    let v = make<Two<Hold<uniq/i32>>>()\n", "")]
     [InlineData("t38j", "func g()\n    var a = 1\n    let v = make<(Two<uniq/i32>, i32)>()\n", "")]
-    [InlineData("bound-i", "func h(p: ref/i32, q: ref/i32)\n    let v = make<Two<ref/i32 during p> during q>()\n", "UnprovenConstraint_Kd: let v = make<Two<ref/i32 during p> during q>()")]
+    [InlineData("bound-i", "func h(p: ref/i32, q: ref/i32)\n    let v = make<Two<ref/i32 during p> during q>()\n", "UnprovenConstraint_Kd: let v = make<Two<ref/i32 during p> during q>() | UnprovenOriginRelation_Kd: let v = make<Two<ref/i32 during p> during q>()")]
     [InlineData("bound-v", "func h(p: ref/i32, q: ref/i32)\n    origin p outlives q\n    let v = make<Two<ref/i32 during p> during q>()\n", "")]
     public void AnOmittedOriginSlotOwesItsClausesWhereItIsBound(string form, string function, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, Unties + function + "public func main() => ()\n", records);

@@ -79,12 +79,12 @@ public partial class ResultPremiseTest
     [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U> {b}\n    s is owner or ref\n    Self is Peek\n    associate Peek.Item(a) is s/(ref/U during b) during a\n    var item: s/T\n    var other: ref/U during b\nfunc f(q: ref/string during c)\n    let h: Option<H<i32, ref/string during c> during static> = .None\n    Console.writeLine(\"g81 \\(q)\")\npublic func main()\n    let t = \"x\"\n    f(t@ref)\n", "UnprovenOriginRelation_Kd@Option<H<i32, ref/string during c> during static>")] // g81-b-i (I)
     [InlineData("contract Peek\n    associate Item(a) for ref/Self during a\nstruct H<s/T, U> {b}\n    s is owner or ref\n    Self is Peek\n    associate Peek.Item(a) is s/(ref/U during b) during a\n    var item: s/T\n    var other: ref/U during b\nfunc f(q: ref/string during c)\n    let h: Option<H<i32, ref/string during c> during c> = .None\n    Console.writeLine(\"g81 \\(q)\")\npublic func main()\n    let t = \"x\"\n    f(t@ref)\n", "")] // g81-b-v (V)
     // R8 F review rows and the Field-initializer rows.
-    [InlineData("contract Into\n    func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x\nstruct Box {a}\n    Self is Into\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x => self.v\nstruct Z<T>\n    T is Into\n    public let d: ref/T during static\n    public func get(z: ref/T, s: ref/i32 during x) -> ref/i32 during x => z@follow.into(.None, s)\nfunc k(p: ref/i32 during e, o: ref/i32) -> ref/i32 during e\n    let bx = Box.init(o)\n    return Z<Box during o>.get(bx@ref, p)\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc outer(w: ref/i32) -> ref/i32 during w\n    let short: i32 = 7\n    return k(w, short@ref)\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1@follow) \\(x1)\")\n", "UnprovenConstraint_Kd@Z<Box during o>.get(bx@ref, p)")] // rf-zst-k-i (I)
+    [InlineData("contract Into\n    func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x\nstruct Box {a}\n    Self is Into\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x => self.v\nstruct Z<T>\n    T is Into\n    public let d: ref/T during static\n    public func get(z: ref/T, s: ref/i32 during x) -> ref/i32 during x => z@follow.into(.None, s)\nfunc k(p: ref/i32 during e, o: ref/i32) -> ref/i32 during e\n    let bx = Box.init(o)\n    return Z<Box during o>.get(bx@ref, p)\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc outer(w: ref/i32) -> ref/i32 during w\n    let short: i32 = 7\n    return k(w, short@ref)\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1@follow) \\(x1)\")\n", "UnprovenOriginRelation_Kd@Z<Box during o>|UnprovenConstraint_Kd@Z<Box during o>.get(bx@ref, p)")] // rf-zst-k-i (I)
     [InlineData("struct S {a, c}\n    public let f: ref/(ref/i32 during c) during a\n    public func up(x: ref/i32 during c, y: ref/i32 during a) -> ref/i32 during a => x\npublic func main() => ()\n", "")] // rf-stat-v (V)
     [InlineData("struct R<T> {b}\n    public let d: ref/T during b\nfunc k(p: ref/i32 during e, o: ref/i32) -> ref/i32 during e\n    let c = func (w: Option<R<ref/i32 during o> during e>, x: ref/i32 during o) -> ref/i32 during e => x\n    return c(.None, o)\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc outer(w: ref/i32) -> ref/i32 during w\n    let short: i32 = 7\n    return k(w, short@ref)\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1@follow) \\(x1)\")\n", "UnprovenOriginRelation_Kd@.None")] // rf-anon-k-i (I)
     [InlineData("struct R<T> {b}\n    public let d: ref/T during b\nfunc gf(x: ref/i32 during o, f: (Option<R<ref/i32 during o> during q>, ref/i32 during o) -> ref/i32 during q) -> ref/i32 during q\n    return f(.None, x)\nfunc k(p: ref/i32 during e, o: ref/i32) -> ref/i32 during e\n    let c = func (w: Option<R<ref/i32 during o> during e>, x: ref/i32 during o) -> ref/i32 during e => x\n    return gf(o, c)\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc outer(w: ref/i32) -> ref/i32 during w\n    let short: i32 = 7\n    return k(w, short@ref)\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1@follow) \\(x1)\")\n", "UnprovenOriginRelation_Kd@.None")] // rf-fval-i (I)
     [InlineData("struct R<T> {b}\n    public let d: ref/T during b\nfunc gf(x: ref/i32 during o, y: ref/i32 during q, f: (i32) -> Option<R<ref/i32 during o> during q>) -> i32\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@Option<R<ref/i32 during o> during q>")] // rf-fres-i (I)
-    [InlineData("struct R<T> {b}\n    public let d: ref/T during b\nfunc h<W>(n: i32) -> i32\n    return n\nfunc f(o: ref/i32, x: ref/i32 during q) -> i32\n    return h<R<ref/i32 during o> during q>(1)\npublic func main() => ()\n", "UnprovenConstraint_Kd@h<R<ref/i32 during o> during q>(1)")] // rf-targ-i (I)
+    [InlineData("struct R<T> {b}\n    public let d: ref/T during b\nfunc h<W>(n: i32) -> i32\n    return n\nfunc f(o: ref/i32, x: ref/i32 during q) -> i32\n    return h<R<ref/i32 during o> during q>(1)\npublic func main() => ()\n", "UnprovenConstraint_Kd@h<R<ref/i32 during o> during q>(1)|UnprovenOriginRelation_Kd@R<ref/i32 during o> during q")] // rf-targ-i (I)
     [InlineData("contract Into\n    func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x\nstruct Box {a}\n    Self is Into\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x => self.v\nstruct R<T> {b}\n    public let d: ref/T during b\nfunc gt<U>(x: ref/i32 during q, w: Option<(R<U> during q, i32)>, z: U) -> ref/i32 during q\n    U is Into\n    return z.into(.None, x)\nfunc k(p: ref/i32 during e, o: ref/i32) -> ref/i32 during e\n    return gt<Box during o>(p, .None, Box.init(o))\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc outer(w: ref/i32) -> ref/i32 during w\n    let short: i32 = 7\n    return k(w, short@ref)\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1@follow) \\(x1)\")\n", "UnprovenOriginRelation_Kd@gt<Box during o>(p, .None, Box.init(o))")] // rf-tup-k-i (I)
     [InlineData("contract Into\n    func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x\nstruct Box {a}\n    Self is Into\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x => self.v\nstruct R<T> {b}\n    public let d: ref/T during b\nfunc gr<U>(x: ref/i32 during q, w: Option<R<U> during q>, z: U) -> ref/i32 during q\n    U is Into\n    return z.into(.None, x)\nfunc k(p: ref/i32 during e, o: ref/i32) -> ref/i32 during e\n    let c = func [p, o] () -> ref/i32 during e => gr<Box during o>(p, .None, Box.init(o))\n    return c()\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc outer(w: ref/i32) -> ref/i32 during w\n    let short: i32 = 7\n    return k(w, short@ref)\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1@follow) \\(x1)\")\n", "UnprovenOriginRelation_Kd@gr<Box during o>(p, .None, Box.init(o))")] // rf-clo-k-i (I)
     [InlineData("contract Into\n    func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x\nstruct Box {a}\n    Self is Into\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n    public func into(self: ref/Self, w: Option<ref/Self during x>, x: ref/i32) -> ref/i32 during x => self.v\nenum E<T> {b}\n    Some(ref/T during b)\n    Nothing\nfunc ge<U>(x: ref/i32 during q, w: Option<E<U> during q>, z: U) -> ref/i32 during q\n    U is Into\n    return z.into(.None, x)\nfunc kg<V>(p: ref/i32 during e, z: V) -> ref/i32 during e\n    V is Into\n    return ge<V>(p, .None, z@move)\nfunc k(p: ref/i32 during e, o: ref/i32) -> ref/i32 during e\n    return kg<Box during o>(p, Box.init(o))\nfunc clobber(a: i32) -> i32\n    var b: i32 = a * 3\n    var c: i32 = b + 1000\n    return b + c\nfunc outer(w: ref/i32) -> ref/i32 during w\n    let short: i32 = 7\n    return k(w, short@ref)\npublic func main()\n    let one: i32 = 1\n    let d1 = outer(one@ref)\n    let x1: i32 = clobber(11)\n    Console.writeLine(\"local7 \\(d1@follow) \\(x1)\")\n", "UnprovenOriginRelation_Kd@ge<V>(p, .None, z@move)")] // rf-enum-g-i (I)
@@ -527,7 +527,7 @@ public partial class ResultPremiseTest
     [InlineData("func f<s/T, U>(p: ref/i32 during b, z: s/i32 during c, h: (i32) -> Option<ref/U during b>) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    return 0\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@ref/U during b")] // decl-res-i (I)
     [InlineData("func f<s/T, U>(z: s/i32 during c, zb: ref/i32 during b, h: (i32) -> Option<ref/U during b>) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    origin c outlives b\n    return 0\npublic func main() => ()\n", "")] // decl-cl-v (V)
     [InlineData("func probe<W>() -> i32 => 0\nstruct H<X> {k}\n    public let v: Option<ref/X during k>\nfunc f<s/T, U>(z: ref/(s/i32 during c) during b) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    let n = probe<H<U> during b>()\n    return n\npublic func main() => ()\n", "")] // form-body-v (V)
-    [InlineData("func probe<W>() -> i32 => 0\nstruct H<X> {k}\n    public let v: Option<ref/X during k>\nfunc f<s/T, U>(z: s/i32 during c, zb: ref/i32 during b) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    let n = probe<H<U> during b>()\n    return n\npublic func main() => ()\n", "UnprovenConstraint_Kd@probe<H<U> during b>()")] // form-body-i (I)
+    [InlineData("func probe<W>() -> i32 => 0\nstruct H<X> {k}\n    public let v: Option<ref/X during k>\nfunc f<s/T, U>(z: s/i32 during c, zb: ref/i32 during b) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    let n = probe<H<U> during b>()\n    return n\npublic func main() => ()\n", "UnprovenConstraint_Kd@probe<H<U> during b>()|UnprovenOriginRelation_Kd@H<U> during b")] // form-body-i (I)
     [InlineData("func probe<W>() -> i32 => 0\nstruct H<X> {k}\n    public let v: Option<ref/X during k>\nfunc f<s/T, U>(z: s/i32 during c, zb: ref/i32 during b) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    origin c outlives b\n    let n = probe<H<U> during b>()\n    return n\npublic func main() => ()\n", "")] // form-cl-v (V)
     [InlineData("func g<X>(v: Option<ref/X during k>, m: uniq/Option<ref/i32 during k>) -> i32 => 0\nfunc f<s/T, U>(z: ref/(s/i32 during c) during b, m: uniq/Option<ref/i32 during b>) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    return g<U>(.None, m)\npublic func main() => ()\n", "")] // solve-v (V)
     [InlineData("func g<X>(v: Option<ref/X during k>, m: uniq/Option<ref/i32 during k>) -> i32 => 0\nfunc f<s/T, U>(z: s/i32 during c, m: uniq/Option<ref/i32 during b>) -> i32\n    s is owner or ref\n    U is s/i32 during c\n    return g<U>(.None, m)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd@.None")] // solve-i (I)
@@ -601,4 +601,84 @@ public partial class ResultPremiseTest
 
     private static void AssertRecords(string program, string records)
         => Assert.Equal(records, string.Join("|", DiagnosticCorpus.Check(program).Diagnostics.Select(x => $"{x.Code}@{Text(program, x.Span)}")));
+
+    // A Type whose formation needs a relation that its own text hides, in a Field's or a payload's projection, and a Contract with an argument.
+    private const string Forming = "contract Cg<A>\n" +
+        "    associate Y\n" +
+        "struct Xg<A>\n" +
+        "    Self is Cg<A>\n" +
+        "    associate Cg<A>.Y is i32\n" +
+        "    public init() => ()\n" +
+        "struct Fs<T> {b}\n" +
+        "    public let u: Option<(Zn<T> during b).(Kk).X>\n" +
+        "    public init() => self.u = .None\n" +
+        "enum Fe<T> {b}\n" +
+        "    A(Option<(Zn<T> during b).(Kk).X>)\n" +
+        "    B\n" +
+        "contract Fm\n" +
+        "    associate V(o)\n" +
+        "struct Zg<T>\n" +
+        "    Self is Kk\n" +
+        "    associate Kk.X is Option<T>\n" +
+        "    Self is Fm\n" +
+        "    associate Fm.V(o) is Option<T>\n" +
+        "    public let u: Option<T>\n" +
+        "    public init() => self.u = .None\n" + Annotated;
+
+    // SPEC 15.6.1 (PLAN G3020): a written Type of a body's expression owes at its own node every relation it needs, between fixed Origins too,
+    // as a local's annotation does; a premise of the body proves it. A constructor's call records the same relation at the call too, and a
+    // projection written in the signature (subject, reference) is no premise yet, so its parts between fixed Origins are not asked.
+    [Theory]
+    [InlineData("whole", "origin s outlives q\n    let z = Option<Zn<ref/i32 during s> during q>.None\n", "")]
+    [InlineData("whole_n", "let z = Option<Zn<ref/i32 during s> during q>.None\n", "UnprovenOriginRelation_Kd Zn<ref/i32 during s> during q")]
+    [InlineData("argument", "origin s outlives q\n    let z = Option<Zh<Zn<ref/i32 during s> during q>>.None\n", "")]
+    [InlineData("argument_n", "let z = Option<Zh<Zn<ref/i32 during s> during q>>.None\n", "UnprovenOriginRelation_Kd Zn<ref/i32 during s> during q")]
+    [InlineData("tuple", "origin s outlives q\n    let z = (1, Option<Zn<ref/i32 during s> during q>.None)\n", "")]
+    [InlineData("tuple_n", "let z = (1, Option<Zn<ref/i32 during s> during q>.None)\n", "UnprovenOriginRelation_Kd Zn<ref/i32 during s> during q")]
+    [InlineData("conditional", "origin s outlives q\n    let z = if true => Option<Zn<ref/i32 during s> during q>.None else => .None\n", "")]
+    [InlineData("conditional_n", "let z = if true => Option<Zn<ref/i32 during s> during q>.None else => .None\n", "UnprovenOriginRelation_Kd Zn<ref/i32 during s> during q")]
+    [InlineData("projection", "origin s outlives q\n    let z = Option<(Zc<ref/i32 during s> during q).(Kk).X>.None\n", "")]
+    [InlineData("projection_n", "let z = Option<(Zc<ref/i32 during s> during q).(Kk).X>.None\n", "UnprovenOriginRelation_Kd (Zc<ref/i32 during s> during q).(Kk).X")]
+    [InlineData("case", "origin s outlives q\n    let z = Zg<Zn<ref/i32 during s> during q>.(Kk).X.None\n", "")]
+    [InlineData("case_n", "let z = Zg<Zn<ref/i32 during s> during q>.(Kk).X.None\n", "UnprovenOriginRelation_Kd Zg<Zn<ref/i32 during s> during q>.(Kk).X")]
+    [InlineData("family", "origin s outlives q\n    let z = Option<Zg<Zn<ref/i32 during s> during q>.(Fm).V(q)>.None\n", "")]
+    [InlineData("family_n", "let z = Option<Zg<Zn<ref/i32 during s> during q>.(Fm).V(q)>.None\n", "UnprovenOriginRelation_Kd Zg<Zn<ref/i32 during s> during q>.(Fm).V(q)")]
+    [InlineData("struct_field", "origin s outlives q\n    let z = Option<Fs<ref/i32 during s> during q>.None\n", "")]
+    [InlineData("struct_field_n", "let z = Option<Fs<ref/i32 during s> during q>.None\n", "UnprovenOriginRelation_Kd Fs<ref/i32 during s> during q")]
+    [InlineData("enum_payload", "origin s outlives q\n    let z = Option<Fe<ref/i32 during s> during q>.None\n", "")]
+    [InlineData("enum_payload_n", "let z = Option<Fe<ref/i32 during s> during q>.None\n", "UnprovenOriginRelation_Kd Fe<ref/i32 during s> during q")]
+    [InlineData("closure_body", "origin s outlives q\n    let k = func () -> i32\n        let z = Option<Zn<ref/i32 during s> during q>.None\n        return 1\n", "")]
+    [InlineData("closure_body_n", "let k = func () -> i32\n        let z = Option<Zn<ref/i32 during s> during q>.None\n        return 1\n", "UnprovenOriginRelation_Kd Zn<ref/i32 during s> during q")]
+    [InlineData("captured", "origin s outlives q\n    let z = Option<Zn<ref/i32 during s> during q>.None\n    let k = func [z@move] (w: ref/i32 during s) -> ref/i32 during q => w\n", "")]
+    [InlineData("captured_n", "let z = Option<Zn<ref/i32 during s> during q>.None\n    let k = func [z@move] (w: ref/i32 during s) -> ref/i32 during q => w\n", "UnprovenOriginRelation_Kd Zn<ref/i32 during s> during q")]
+    [InlineData("static", "let z = Option<Zn<i32> during static>.None\n", "")]
+    [InlineData("static_n", "let z = Option<Zn<ref/i32 during s> during static>.None\n", "UnprovenOriginRelation_Kd Zn<ref/i32 during s> during static")]
+    [InlineData("constructed", "origin s outlives q\n    let z = Zh<Zn<ref/i32 during s> during q>.init()\n", "")]
+    [InlineData("constructed_n", "let z = Zh<Zn<ref/i32 during s> during q>.init()\n", "UnprovenConstraint_Kd Zh<Zn<ref/i32 during s> during q>.init(); UnprovenOriginRelation_Kd Zn<ref/i32 during s> during q")]
+    [InlineData("nested_input", "func g(h: Option<Zn<ref/i32 during s> during q>) -> i32\n        let z = Option<Zn<ref/i32 during s> during q>.None\n        return 1\n", "")]
+    [InlineData("subject", "func g(h: Option<(Zn<ref/i32 during s> during q).(Kk).X>) -> i32\n        let z = Option<(Zn<ref/i32 during s> during q).(Kk).X>.None\n        return 1\n", "")]
+    [InlineData("reference", "func g(h: Option<Xg<Zn<ref/i32 during s> during q>.(Cg<Zn<ref/i32 during s> during q>).Y>) -> i32\n        let z = Option<Xg<Zn<ref/i32 during s> during q>.(Cg<Zn<ref/i32 during s> during q>).Y>.None\n        return 1\n", "")]
+    public void AnExpressionsTypeOwesItsRelationsAtItsNode(string form, string local, string records)
+        => OriginRelationDiagnosticTest.AssertRecords(form, Forming + "    " + local + "    return 1\n", records, null);
+
+    // SPEC 15.6.1, 15.6.5: a call's body and a Closure's body assume the Type of a value they take, so the expression that wrote the Type
+    // proves it: without the clause each program returned a borrow of `y` as one of `x`, and read freed storage. The Type is written whole,
+    // or it is a part of what a projection that qualifies a Case, whose value no call makes, or a family's application resolves to, also in a
+    // default argument.
+    [Theory]
+    [InlineData("Call", "Fs<ref/i32 during s> during q", "return out(Option<Fs<ref/i32 during s> during q>.None, y)", "Fs<ref/i32 during s> during q")]
+    [InlineData("Capture", "Fs<ref/i32 during s> during q", "let z = Option<Fs<ref/i32 during s> during q>.None\n    let k = func [y, z@move] () -> ref/i32 during q => y\n    return k()", "Fs<ref/i32 during s> during q")]
+    [InlineData("Qualifier", "Fs<ref/i32 during s> during q", "return out(Zg<Fs<ref/i32 during s> during q>.(Kk).X.None, y)", "Zg<Fs<ref/i32 during s> during q>.(Kk).X")]
+    [InlineData("Library", "ArrayIterator<ref/i32 during s> during q", "let z = Zg<ArrayIterator<ref/i32 during s> during q>.(Kk).X.None\n    let k = func [y, z@move] () -> ref/i32 during q => y\n    return k()", "Zg<ArrayIterator<ref/i32 during s> during q>.(Kk).X")]
+    [InlineData("Family", "Option<Fs<ref/i32 during s> during q>", "return out(Option<Zg<Fs<ref/i32 during s> during q>.(Fm).V(q)>.None, y)", "Zg<Fs<ref/i32 during s> during q>.(Fm).V(q)")]
+    [InlineData("Default", "Fs<ref/i32 during s> during q", "return r", "Zg<Fs<ref/i32 during s> during q>.(Kk).X", ", r: ref/i32 during q = out(Zg<Fs<ref/i32 during s> during q>.(Kk).X.None, y)")]
+    public void AnUnprovenTypeInAnExpressionGivesNoPremise(string form, string taken, string use, string at, string parameter = "")
+    {
+        const string Clause = "    origin s outlives q\n";
+        const string Run = "let first: i32 = 8\nlet second: i32 = 7\nConsole.writeLine(\"\\(f(first@ref, second@ref)@follow)\")\n";
+        var source = Forming.Replace("func f(", "func out(z: Option<" + taken + ">, y: ref/i32 during s) -> ref/i32 during q => y\nfunc f(", StringComparison.Ordinal)
+            .Replace("y: ref/i32 during s) -> i32\n", "y: ref/i32 during s" + parameter + ") -> ref/i32 during q\n", StringComparison.Ordinal) + Clause + "    " + use + "\n";
+        ScalarEmissionTest.EmitFixture("ResultPremiseExpressionType" + form, source + Run, "7\n");
+        OriginRelationDiagnosticTest.AssertRecords(form, source.Replace(Clause, string.Empty, StringComparison.Ordinal), "UnprovenOriginRelation_Kd " + at, null);
+    }
 }

@@ -134,6 +134,10 @@ public sealed partial class Binding
     private static BindingObligation WellFormedRow(in WellFormedPremise premise, Koto at)
         => new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, premise.Value, premise.Substituted, Equality: premise.Equality, Clause: premise.Clause, WellFormed: premise.Clause is null, Condition: premise.Condition);
 
+    // A Type's declared clause as a row of the forming body at `use`, the site that forms the Type.
+    private static BindingObligation ClauseRow(Koto use, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto clause, BorrowPattern condition)
+        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: equality, Clause: clause, Condition: condition);
+
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
     // SPEC 15.6.5, 15.6.4 step 3 (RS-6h c3): a result premise bounds the call's solve only in its cases stated in the call's terms, which
@@ -460,8 +464,8 @@ public sealed partial class Binding
             row.Pattern is { } pattern && this.HoldsSlot(pattern, owner, slot, query);
 
     // SPEC 15.3.3, 15.6.1, 15.6.4 step 3 (DECISIONS R7-M318, PLAN G2002): the clauses of `formed` that are relations of the forming body, as
-    // rows at `use`, the site that forms the Type there: a construction (a constructor's call, an Enum Case) or a written occurrence in an
-    // expression. A clause is a premise of its definition alone, so no callee states it.
+    // rows at `use`, the site that forms the Type there: a construction (a constructor's call, an Enum Case), an associated application or
+    // a Type that stands in a projection. A clause is a premise of its definition alone, so no callee states it.
     private void FormOwnClauses(BoundType formed, Koto use)
     {
         var cursor = ClausesOf(formed);
@@ -471,9 +475,26 @@ public sealed partial class Binding
         }
     }
 
-    // The clauses of the Type that the occurrence `use` of a body writes (FormOwnClauses), once every Origin of it is bound: a path that
-    // leaves slots open forms no Type, and the construction that solves them does.
+    // SPEC 15.6.1, 15.6.5 (PLAN G3020): the clauses of the Type that the occurrence `use` of a body's expression writes, once every Origin of
+    // it is bound: a path that leaves slots open forms no Type, and the construction that solves them does. The occurrence owes each, one
+    // between fixed Origins too: a formation proof reads a written Type under a call's method alone, and the readers of a value of the
+    // Type take it as well formed, a Closure that captures one (AddReceiverPremises) and a call whose argument it is (RequireInputPremises).
     private void FormWrittenClauses(BoundType formed, Koto use)
+    {
+        if (this.formingBody.IsBody && this.StatesClauses(formed))
+        {
+            var cursor = ClausesOf(formed);
+            while (this.NextClause(formed, ref cursor, use, out var clause))
+            {
+                this.FormBodyRelation(ClauseRow(use, clause.Longer, clause.Shorter, clause.Equality, clause.Syntax, clause.Condition));
+            }
+        }
+    }
+
+    // Those of a Type that stands in a projection (TypeBindingContext.Projected): the relations of the body alone (RequireClause). One
+    // between fixed Origins is asked under a call's method only (ValidateExpressionProjectionInputs), PLAN G3020's limit until a signature's
+    // projection is a premise of its body: no Type of a value holds it, so no reader trusts it.
+    private void FormProjectedClauses(BoundType formed, Koto use)
     {
         if (this.formingBody.IsBody && this.StatesClauses(formed))
         {
@@ -481,18 +502,18 @@ public sealed partial class Binding
         }
     }
 
-    // A Type's clause at the site `use` that forms the Type: a row of the body where it is a relation of the body (ConstrainsRegions: an
-    // end is a region, a finite Origin or an anchor of it), and else the formation proof's, which leaves exactly these
-    // (CheckTypeOriginRelations). The sites: a selected call's result (FormResultPremises) and a construction or a written occurrence
-    // (FormOwnClauses, FormWrittenClauses), of a path the node that forms its Type alone; beside them an input's clauses
-    // (RequireInputPremises), a written Type's of a local or a nested result (AddTypeClauseObligations) and an inferred binding's (PLAN
-    // G1995) are rows of their own sites. Every other Type of a body holds its Origins through one of these, so no derived position asks
-    // again.
+    // A Type's clause at the site `use` that forms the Type, where a formation proof reads the Type too: a row of the body where it is a
+    // relation of the body (ConstrainsRegions: an end is a region, a finite Origin or an anchor of it), which that proof leaves exactly
+    // (CheckTypeOriginRelations). The sites: a selected call's result (FormResultPremises), a construction (FormOwnClauses) and a Type that
+    // stands in a projection (FormProjectedClauses). Every clause is a row of the other sites: a written occurrence's
+    // (FormWrittenClauses), of a path the node that forms its Type alone; an input's (RequireInputPremises), a written Type's of a local
+    // or a nested result (AddTypeClauseObligations) and an inferred binding's (PLAN G1995). Every other Type of a body holds its Origins
+    // through one of these, so no derived position asks again.
     private void RequireClause(Koto use, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto clause, BorrowPattern condition)
     {
         if (ConstrainsRegions(longer, shorter, this.formingBody))
         {
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: equality, Clause: clause, Condition: condition));
+            this.FormBodyRelation(ClauseRow(use, longer, shorter, equality, clause, condition));
         }
     }
 
