@@ -426,8 +426,8 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "e13n", Sources + SourcesBody + "    r = ga<i64>(if c => [u@ref] else => [y])\n    return r\n", "*: r = ga<i64>(if c => [u@ref] else => [y]) | ...")]
     [InlineData("guard", "e17n", Sources + SourcesBody + "    let a: Array<i64> = if c => [u@ref] else => [y]\n    return r\n", "*: let a: Array<i64> = if c => [u@ref] else => [y] | ...")]
 
-    // SPEC 14.9.2 steps 2-3 (PLAN G443): the twins of ALateSourceDifferingInOriginsAloneIsUnsupportedUntilG443's forms. Valid where no such
-    // Origin is needed: a value read (h8), part by part (h9), a declared Type (h10). Structural misfits keep their record (h11, h13).
+    // SPEC 14.9.2 steps 2-3 (PLAN G443): sources that differ in Origins alone, in forms that need no such
+    // Origin: a value read (h8), part by part (h9), a declared Type (h10). Structural misfits keep their record (h11, h13).
     // h14 is valid too (SPEC 3.8, 14.9.2 step 2, 15.3.4, 15.3.6, 15.6.5): Function values relate by subtyping, not by a contract
     // comparison (10.7), and the join's parameter Origin, an inferred region with no contravariant candidate, outlives j and k; it is
     // PLAN G1421's located Unsupported_Kd at the join, as are its both-typed (h14-tw) and bare (h14-f) twins. h12 is valid (SPEC 4.3.1
@@ -446,7 +446,7 @@ public partial class ApplicabilityChainRegressionTest
     // bound whole (a `match` arm, an `exit` or `yield` operand) is checked as an `if` branch is: its structural misfit is the join's record
     // (la-m, la-m3 a middle arm, la-mr the first, la-lp, la-y, la-yr), never an internal fault; la-mg and la-mgi, whose Tuples a slot
     // takes whole, are the call's inapplicable candidate instead (SPEC 4.3.1 Places, 10.5.1; R7-I2 d2 U3). r-tt, r-ttm and r-sc are the
-    // Proof record (SPEC 15.6.1) that ALateSourceDifferingInOriginsAloneIsUnsupportedUntilG443's o-mret forms take from typed sources.
+    // Proof record (SPEC 15.6.1) that the o-mret rows below take where one source is typed.
     [InlineData("guard", "la-m", Sources + SourcesBody + "    let j = match c\n        true => (y, y)\n        false => (2, b)\n    return r\n", "TypeMismatch_Kd: let j = match c")]
     [InlineData("guard", "la-m3", Sources + SourcesBody + "    let j = match x\n        0 => (y, y)\n        1 => (2, b)\n        _ => (y, y)\n    return r\n", "TypeMismatch_Kd: let j = match x")]
     [InlineData("guard", "la-mr", Sources + SourcesBody + "    let j = match c\n        true => (2, b)\n        false => (y, y)\n    return r\n", "TypeMismatch_Kd: let j = match c")]
@@ -766,6 +766,11 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G2947", "await-tuple-i", "func f(c: bool, d: bool, y: ref/i32, w: ref/i32, p: (ref/i32 during y, i64)) -> ref/i32 during y\n    let j = if c => p else => (if d => (y, 1) else => (w, 2))\n    return j.0\n", "UnprovenOriginRelation_Kd: return j.0")]
     [InlineData("G2947", "await-array-i", "func f(c: bool, d: bool, y: ref/i32, w: ref/i32, p: Array<(ref/i32 during y, i64)>) -> ref/i32 during y\n    let j = if c => p@move else => [(y, 1), (w, 2)]\n    return j[0].0\n", "UnprovenOriginRelation_Kd: return j[0].0")]
     [InlineData("G2947", "await-dictionary-i", "func f(c: bool, d: bool, y: ref/i32, w: ref/i32, p: Dictionary<i32, (ref/i32 during y, i64)>) -> ref/i32 during y\n    let j = if c => p@move else => [1: (y, 1), 2: (w, 2)]\n    return j[1].0\n", "UnprovenOriginRelation_Kd: return j[1].0")]
+    // SPEC 14.9.2 step 2, 15.6.1 (PLAN G2947; DECISIONS BU-156): a waiting Tuple beside a typed one that differs in Origins alone, returned at u: the join's
+    // Origin is (u and v), so the return's `v outlives u` is unproven. The rows moved here from BU-156's located limit at the source, as it foretold.
+    [InlineData("G2947", "o-mret-t", OriginResult + "    let t = (y, u)\n    let j = match c\n        true => t\n        false => (2, v)\n    return j\n", "UnprovenOriginRelation_Kd: return j")]
+    [InlineData("G2947", "o-mret-tr", OriginResult + "    let t = (y, u)\n    let j = match c\n        true => (2, v)\n        false => t\n    return j\n", "UnprovenOriginRelation_Kd: return j")]
+    [InlineData("G2947", "o-iret-t", OriginResult + "    let t = (y, u)\n    let j = if c => t else => (2, v)\n    return j\n", "UnprovenOriginRelation_Kd: return j")]
     public void ACommonTypeFormationHasItsVerdict(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
@@ -1283,18 +1288,4 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "o5-mkf", OpenRanks + "    let q = fpk2((mk(), 1))\n    return 0\n", "AmbiguousBinding_Kd: let q = fpk2((mk(), 1))")]
     public void AnOpenLiteralArgumentIsFittedAndRankedAtItsOpenType(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
-
-    // These rows pin a temporary record, not a SPEC verdict (DECISIONS BU-156): a typed source `t` gives the step-2 Type its own Origins
-    // (PLAN G443), so a source that takes it late and differs from it in Origins alone is the located Unsupported_Kd at that source, never
-    // an internal fault. Removal: R7-O2's unit, which forms a typed source's place by its Origins, deletes the interim and moves these
-    // forms to ACommonTypeFormationHasItsVerdict with their records.
-    [Theory]
-    // SPEC 14.9.2 step 4 (PLAN G360, R7-I2 d3): a source step 3 bound whole (a `match` arm) is fitted as its `if` twin's branch is
-    // (o-iret-t), so its Origins-only misfit is this interim at it: Proof errors (SPEC 15.6.1) beside a typed `let` are no longer accepted
-    // (o-mret-t, o-mret-tr).
-    [InlineData("o-mret-t", OriginResult + "    let t = (y, u)\n    let j = match c\n        true => t\n        false => (2, v)\n    return j\n", "Unsupported_Kd: false => (2, v)")]
-    [InlineData("o-mret-tr", OriginResult + "    let t = (y, u)\n    let j = match c\n        true => (2, v)\n        false => t\n    return j\n", "Unsupported_Kd: true => (2, v)")]
-    [InlineData("o-iret-t", OriginResult + "    let t = (y, u)\n    let j = if c => t else => (2, v)\n    return j\n", "Unsupported_Kd: let j = if c => t else => (2, v)")]
-    public void ALateSourceDifferingInOriginsAloneIsUnsupportedUntilG443(string form, string program, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 }
