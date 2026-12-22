@@ -81,8 +81,8 @@ public sealed partial class Binding
     }
 
     // The steps of a signature's clauses, each reading those before it: the signatures around it, its own premises, its header with its written
-    // clauses, its domains. False at the first whose input is still being formed, an input or a result without a Type included, whose domain
-    // would be missing (HeaderTyped). The answer for the signatures around is not read: no clause of theirs is an input of this list, and where one
+    // clauses, its domains. False at the first whose input is still being formed, in a body an input or a result without a Type included, whose
+    // domain would be missing (HeaderTyped). The answer for the signatures around is not read: no clause of theirs is an input of this list, and where one
     // is not complete yet, what binds early in its body assumes less, never more.
     private bool StateInOrder(Koto signature, BindingSymbol symbol)
     {
@@ -102,7 +102,7 @@ public sealed partial class Binding
 
         // Only a body gives a header a Type later (HeaderTyped's Temporary case). A Container's header without one has failed at that
         // annotation, whose record its uses read (SPEC 23.1.2): its list is what the rest of the header states.
-        if (signature is FunctionKoto typed && !this.HeaderTyped(typed, symbol) && HeaderRank(symbol) >= RootRank)
+        if (signature is FunctionKoto typed && !this.HeaderTyped(typed, symbol) && BodyFunction(typed))
         {
             return false;
         }

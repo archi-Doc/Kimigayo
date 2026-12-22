@@ -117,13 +117,6 @@ public sealed partial class Binding
                 this.BindHeader(symbol);
             }
 
-            // The indexing pass only had the nominal shell. A constructor/destructor body sees the complete Self,
-            // including its Type parameters and Origins, just as an explicit receiver does.
-            if (this.SpecialReceiver(function) is { } receiver && symbol is not null && HirTables.Symbol(symbol.Scope.Owner) is { Schema: not null } owner)
-            {
-                receiver.Type = this.DeclarationSelf(owner);
-            }
-
             for (var i = 0; i < function.GenericArguments.Count; i++)
             {
                 this.BindType(function.GenericArguments[i], scope);
@@ -168,8 +161,8 @@ public sealed partial class Binding
     // result that the header failed is bound again only for a local that the demand cannot form before its evaluating construct binds: a
     // Pattern or `for` binding, which has no declaration to demand, or a local of a Closure body whose literal's environment is not ready
     // (FormEnvironment: an omitted parameter Type, SPEC 7.7.1, or a pending entry source such as a `for` binding). The function's statement
-    // (BindFunction) and each demand of its clauses (StateInOrder), which are not stated while a Type is missing, ask it. It goes when the
-    // demand can form both: the Pattern or `for` head bound on demand, and the literal's expected input formed on demand.
+    // (BindFunction) and each demand of its clauses (StateInOrder), which for a body's function are not stated while a Type is missing, ask
+    // it. It goes when the demand can form both: the Pattern or `for` head bound on demand, and the literal's expected input formed on demand.
     private bool HeaderTyped(FunctionKoto function, BindingSymbol symbol)
     {
         var scope = this.scopes[function];
@@ -243,6 +236,13 @@ public sealed partial class Binding
         // outside its parameters' walks are in a site frame at the function whatever frame the demander holds, so a Type past the limit
         // formed there is refused at the function.
         var frame = this.BeginSite(function);
+        // The indexing pass only had the nominal shell. A constructor's or destructor's header, whose inputs may name a slot through it
+        // (`during self.t`), and its body see the complete Self, including its Type parameters and Origins, just as an explicit receiver does.
+        if (this.SpecialReceiver(function) is { } special && HirTables.Symbol(symbol.Scope.Owner) is { Schema: not null } owner)
+        {
+            special.Type = this.DeclarationSelf(owner);
+        }
+
         var header = this.PrepareVirtualHeaderPremises(function, scope); // An override's inputs and result bind under its header layer.
         this.ResumeConsultation(frame);
         var originDeclaration = this.BeginOriginDeclaration(function, scope);
