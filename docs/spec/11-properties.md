@@ -197,7 +197,7 @@ let view = object.position@ref
 
 ## 11.6. Property Types and Origins
 
-A stored Property's Type is its annotation or, without one, the Type of its declaration initializer; a Property with neither is an error. The Type is never inferred from accessors or later assignments. If typing the initializer needs that Type, directly, through another inferred Property, or through a fact about a Type that contains the Property (its Copy, Owned or layout), the Property needs an annotation (error). Cycles between inferred initializers are errors.
+A stored Property's Type is its annotation or, without one, the Type of its declaration initializer; a Property with neither is an error. The Type is never inferred from accessors or later assignments. If typing the initializer needs that Type, directly, through another inferred Property, or through a fact about a Type that contains the Property (its Copy, Owned, layout or variance), the Property needs an annotation (error), also where the initializer's Type does not show that fact. Cycles between inferred initializers are errors.
 
 Storage binds every required Origin explicitly ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)); `self` creates no self-borrowing storage. Accessors introduce per-call Origins through borrow annotations ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), not an Origin list. Attached `origin` clauses precede an accessor's executable items, in source order including excluded syntax ([§19.4](19-compile-time-directives.md#194-excluded-syntax)), and a Property's own clauses precede its accessors. Inherited Origin names cannot be redeclared.
 

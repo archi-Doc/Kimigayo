@@ -556,7 +556,7 @@ public sealed partial class Binding
     // Origin arguments that the caller applies. The written Type it publishes holds no rested projection (TyCtxt.Unrested; the owner's
     // O-690 (a)): a declaration keeps the projection as written, and each reader forms it again in its own query.
     private BoundType NormalizedProjection(BoundType projection, BindingScope scope, bool applyingOrigins)
-        => this.bindingConstraintTypes || applyingOrigins ? projection : this.types.Unrested(this.ContractType(projection, scope));
+        => this.bindingConstraintTypes || applyingOrigins ? projection : this.StatedType(projection, scope);
 
     // One associated search (SearchAssociated): the match, its declaring reference, a second distinct match (a use's search's,
     // SearchAssociatedUse), the match's conformance, the classes its premise rows were read in and the form a failed premise rests on.
@@ -1459,6 +1459,33 @@ public sealed partial class Binding
         valid &= binding.State != 4 || result is null || !this.PendingAssociatedType(result);
         binding.State = valid ? (byte)2 : (byte)3;
         binding.Result = valid ? result : null;
+    }
+
+    // SPEC 8.6.3 (PLAN G2863): the Type that the associated specification `clause` states by `written`: its conformance's binding as formed (FormBinding,
+    // once per pass), read, not formed again. Null where the binding has another candidate or no Type, or where `written` is a part of its Type.
+    private BoundType? SpecifiedForm(IsKoto clause, BoundType written)
+    {
+        var head = clause.Parent is CodeBlockKoto { Parent: SyntaxFormKoto block } ? block : clause.Parent!; // a `when` block's clause states the block's conformance
+        var container = head is SyntaxFormKoto ? head.Parent! : head;
+        if (this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is not { } identity || HirTables.Symbol(container) is not { } owner ||
+            this.ConformancesOf(owner) is not { } identities)
+        {
+            return null;
+        }
+
+        foreach (var conformance in identities)
+        {
+            foreach (var path in this.impls.PathsOf(conformance))
+            {
+                if (path.InheritedFrom is null && ReferenceEquals(path.Declaration.Parent, head) && this.AssociatedBindingOf(path.RootPath, identity) is
+                    { Candidates: [var candidate], Result: { } formed } && ReferenceEquals(candidate, written))
+                {
+                    return this.types.Unrested(formed);
+                }
+            }
+        }
+
+        return null;
     }
 
     // The first candidate of a conformance's binding of `associated` (the identity atom it is formed from), or null.

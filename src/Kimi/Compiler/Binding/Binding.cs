@@ -292,7 +292,6 @@ public sealed partial class Binding
         this.PrepareContracts();
         this.BindConstraints();
         this.clausesBindable = true;
-        this.FormDeferredLayers();
         this.PublishInheritedOptOuts();
         this.VerifyEarlyObjectForms();
         this.RegisterInheritedConformances();
@@ -316,6 +315,8 @@ public sealed partial class Binding
         // binding can enter a body binds after it: an inferred stored Property's header (its initializer, SPEC 11.6), a body's functions'
         // Constraints and headers, and a stored Property's left bodies and accessors (with the bodies, BindStoredParts). The order is the
         // rule; a read before the publication by no ordered step is G2427's to note (PLAN G2427).
+        this.PublishStatedTypes();
+        this.FormDeferredLayers();
         this.PublishFormations();
         this.BindLaterHeaders(InferredRank);
         this.PrepareStorage();

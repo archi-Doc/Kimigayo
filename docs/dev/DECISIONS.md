@@ -34613,7 +34613,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     and the obligation walks judge the whole atom (parts would demand more than SPEC). One decision, FixedNodes; no reader-specific flag."
     Also: OwnerAtom reads a Type argument's value; a formation row bounds a slot through OwnedImage, each pair slot only in its binder's
     borrow cases (J3, ruling 7's three readings); IsOwnedAtom reads the walk's published owned-atom flag (no ArchitectureRules row); the atom
-    step asks nothing inside a bound projection's binding (J1).
+    step asks nothing inside a bound projection's binding (J1; superseded by R7-M543, PLAN G2863).
   - **C1's base: a struct's or enum's formation is published by one producer and read by one enumeration** (O-757 (A), R1; design-r2
     §5, design-r3 §2 and §7.3; M's o757 rulings 21, 24.3; SPEC 15.3.2, 15.3.3, 15.6.1, 8.5.4). `FormationOwner` decides which written Types
     are formation roots (`FormationRoot`: a Field's (instance storage), payload's or associated specification's declared Type, a where
@@ -36876,7 +36876,7 @@ edges; the call-region reading (FixedAtCall) stays.
     them. Named `-v` and invalid by the letter, refused: the landing notice of `price.md` with ways out. Records: CallOriginRelationTest's cn-var2-i moves from
     `Unsupported_Kd` to `UnprovenOriginRelation_Kd` at w, its `let` twin's record (an invalid program's located limit becomes its Language record); open-named-call
     likewise.
-  - **Open:** PLAN G2483 (a call's region over its own result layer alone), G2478, G2749, G2750, G2751, G2814, G2815.
+  - **Open:** PLAN G2483 (a call's region over its own result layer alone), G2478, G2749, G2751, G2814, G2815.
 
 - **R7-M508 An enclosing `let` region with a value per Semantics case is the nested-body limit's, by one published column (RegionSolution
   RS-7f c1b-2, option (A); PLAN G2760)** (Front, 2026-12-20; Q-1402, D-2033; the owner's O-1026 (A); Major; the Middle's cross-session read
@@ -40419,6 +40419,90 @@ current plan's prefix (R7-M* during R7).
   - **Rejected:** a limit at every pair slot bound to `s/V` (the blanket prohibition O-777 excludes, and a plain slot escapes it);
     a list of readers (four kinds of reader outside it leaked, `cc-use-i`); the case written into the Type (A1a: three stops, each a reader
     that had not learned the encoding). A required clause judged per case first (O-1019 (C)): the owner chose (A).
+- **R7-M542 The meet law takes no bound that names every Origin of another bound of the same operand** (Front; the Middle's area, its consent
+  12-20 02:58; 2026-12-22; PLAN G2695 closes; Q-1435, D-2056; Major by its area; design `artifacts/units/g2695/design.md`) SPEC 15.3.6, 15.6.5.
+  - **Rule.** `MirOrigins.Strongest` (MirOrigins.Meets.cs), between an operand's walk and the choices: of the bounds that the walk finds, a meet
+    that names every Origin of another of them is none. That other one outlives the meet (15.3.6: `a outlives (a and b)`; `(a and b) outlives c`
+    exactly when each does), so with the same choices of the other operands the relation to the meet's choice follows from the one that stays.
+  - **Reason.** The bounds of a meet are bounds of each meet whose walk enters it, so a chain of n calls through locals had one relation per set
+    of later calls, 2^n - 1, each a closure of the premise graph; now 2n - 1. A valid chain of 25 calls, or of 12 with two such arguments, was
+    refused with OwnershipStorageLimit_Kd after 40 s and 3.2 GB.
+  - **Supersedes** the ruling (b) of commit 6589655c5, "a weaker choice stays, a redundant consequence of the rows". It was made to keep a close
+    linear in its choices. That reason does not hold for an operand's own bounds, which are compared before any choice is formed.
+  - **What stays.** The product of one meet's operands, guarded by D20's limit, and a choice that only another operand's bounds, or a bound found
+    at a later close, make weaker.
+  - **Cost.** The closures are linear in a chain's calls (one per call and later held Origin where each result is held at a fixed Origin). A5's work
+    is cubic with a small constant, as each call's walk reads the Origins that every later call's value names: 1,011,477 steps at 96 calls, where the
+    law took 125,537 at 12 (`AChainOfCallsThroughLocalsIsJudgedOncePerCall`).
+  - **Records.** One failure against two such bounds is one record: the relation that goes fails only where the kept one fails, so it is no
+    independent requirement (SPEC 23.1.2). Four rows, `cyc_{r,q,static,short}_short` (OriginRelationDiagnosticTest): `short@ref outlives (r and q
+    and e)` goes beside `short@ref outlives (q and e)`, at the same argument.
+    In the heavy list one program's two respellings (`rs-f12/review/p/c54-case-lower-i.{L,V}`, 34:45) have one record for two: `n outlives q`
+    (case ref) joins `n outlives (q and call result)` (case owner), whose note names it (SPEC 8.15).
+  - **Rejected.** The test over all kept choices of a meet (the form before 6589655c5): quadratic in a product's incomparable choices, which
+    `TheMeetLawsWorkIsLinear` forbids, and dependent on their order. Leaving out the bounds of entered meets: 15.6.5 needs them where the operand
+    does not reach their parts itself.
+- **R7-M543 The atom step has no projection and no held-signature exception (PLAN G2863)** (Middle's component, F implements; 2026-12-22; Q-1429, PLAN G2863 closes; supersedes R7-M422's
+  J1 and the held-signature gate that came with it) SPEC 15.6.1, 15.6.4 step 3, 15.2.3, 23.1.2; O-1048 (D′).
+  Below a borrow layer the atom step (`Binding.WellFormedPremises.NextStored` step 1) asks the owned atom of every abstract Type that the
+  walk reads, wherever it reads it: in the pattern, in a slot's solution, in a bound projection's binding and in a held Function Type's
+  closed signature; an unresolved projection there is one question (StatedWhole). Its one exception is a body's inferred Type beside its
+  evidence (G2439). `asked` is one expression, `subject != InferredType || argument is null`. `WellFormedFrame.Projection` means only which
+  Origins of the binding are the callee's (G2227). `WellFormedFrame.Signature` keeps one reader, step 0's end of an inferred Type's walk
+  below a layer (a different decision, unchanged).
+  - **What J1 was for** (O-757 C1 joint fix v10, 12-17, `o757/impl/c1/m/joint/fix/notes.md`): `pp-own`, labelled V in the 12-17 triage,
+    and one record on `pp-ref`, `projpair-cf-v`, `-cp-v`, `-cp-i`, on the reading that "the projection's own question stands for" its
+    binding's atoms. **Why it no longer holds:** (1) O-1048 (D′) keeps OwnedOrigins(U) in the owner case, so `pp-own` is I (blind I 0.85,
+    `f-blind-1221af`), and 43 routes that J1 accepted read dead storage natively (PLAN G2863, `U/g2863/routes.md`); (2) a projection whose
+    subject the call binds asks no question of its own (StatedWhole reads only an unresolved one), so nothing stood for the atom, and J1
+    also kept StatedWhole from an unresolved projection nested in the binding (`U/g2863/m-review/p/nest-i`); (3) the record J1 removed is
+    the atom's own relation, which the identical Type reports through a slot or a written Type on dev (`U/g2863/d/slot-oor`, `writ-oor`,
+    `pp-ref-slot`): an independent record (SPEC 23.1.2).
+  - **Where the held-signature gate came from:** O-757 C1 (`f1709bff46`, R7-M422's landing); no R7-M422 text records it. Its comment ("a
+    callable signature alone stores only its fixed Origins") contradicts SPEC 15.2.3, which counts the fixed Origins of a common Function
+    Type's input and result Types, "OwnedOrigins(U) of an abstract Type U there included". Per-call Origins stay out through
+    StoredSignature's closed signature (BU-73; R7-O3 O3-B), not through the gate: `U/g2863/impl/p/pc-arg-v` (a projection in a held
+    signature naming the callee's per-call Origin) stays accepted. Witnesses: `U/g2863/d/fnslot-own-i`, `fn-own-i` (blind I 0.85),
+    `impl/p/pc-arg-i`.
+  - **Moves** (`U/g2863/impl/`, dev d19ea490d against the head): acceptance, I refused at the call: the 43 routes, `leak-gen1/p-routes/h14-i`,
+    `o757/…/triage/p/pp-own`, `d/proj-own`, `d/proj-{rc,arc,obj}-i`, `d/req-own-i`, `d/fn{,2}-own-i`, `d/fnslot{,2}-own-i`,
+    `m-review/p/nest-i`, `impl/p/pc-arg-i`; records (Q13, counted by code): **+1 UnprovenOriginRelation_Kd at a site that already has one
+    on 144 rejected programs** (`cells-j1side`'s 142, `d/proj-oor`, `d/rp-pair-a`: the atom's relation beside the ref case's slot
+    relation), **+1 at a new site on `p/x02-i` (33:16)** beside its OwnershipDepthLimit_Kd and on `impl/p/pc-res-i` (10:12, beside its
+    callee's declaration record), **0 lost**; 0 V moved (`U/g2863/impl/classify-head.txt`).
+  - **Removes:** J1's clause, the held-signature gate and their comment sentences; `Projection`'s second meaning. **Rejected:** a
+    projection-only grouping (a second path, a clause for one form); one record per layer for every form (a lost independent record on dev's
+    slot and written forms; Q13's record selection, the planning session's); keeping the held-signature gate (an exception SPEC 15.2.3
+    does not give).
+  - **More moves by the rule itself** (accepted on dev, refused now; blind labels where marked): a where Type (`review/p/wt-own-i`; `wt-fn-i`, blind I), a default's Type (`dflt-i`), a Function Item's value
+    call over a held signature (`item-fn-i`), the result under an identity premise (`idn-res-i`), a virtual slot (`r2/p/virt-p-i` 30:89, blind I 0.88), a whole-contract comparison, whose code is
+    **UnprovenOriginContract_Kd** (`cmpfn-i` 2:47, blind I); `box-i`, `clo4-i`, `fnres-i`, `nestres-i`, `percall-i`, `prem-fn-i`.
+- **R7-M544 A clause's Type is read as its projections denote it, published once (PLAN G2863)** (Middle's component; F implements; 2026-12-22; Q-1429) SPEC 8.2.3, 15.6.1, 15.3.3, 15.3.7, 6.4.3.
+  A clause keeps its projections as written while the premises are bound. Its Type is then resolved once in the clause's scope by `StatedType`, the header binding's own reading, and published by
+  `PublishStatedTypes` in the column `ConstraintEnvironment.Stated`: for the declarations right before PublishFormations, for a body's functions with their rank, for an override with its inherited
+  premises. The premises (where Types, Contract facts, an identity's required side, a virtual slot's variance), the uses (RequireWhereTypes, ContractRelations.Owe) and the clause's rows
+  (FormDeferredLayers, AddDeclaredTypeObligations) read that form.
+  - **Reason:** a premise named the atom of `Sq<U>.(Sr).Item` while each use reads U, so valid programs were refused: six of the review's programs on dev, and five more once the atom step asks U at the call.
+  - **Order:** all forms of a scope are computed before one is written; a read before the publication has a true but weaker premise; a changed scope bumps `originStateVersion`.
+  - **As written on purpose:** StateDomains (the application's own domain, SPEC 8.5.4) and an identity's subject.
+  - **Boundary:** no identity table at the input walks (RequireInputPremises, CollectInputPremises): PLAN G2871.
+  - **Rejected:** normalizing in the premise builder (it would ask the solver while an environment is built, per request); resolving in BindType (the identities and inferred bindings are unknown there).
+  - **Removes:** the second place where a resolved form would be made: `NormalizedProjection` calls the same member. When C3 (PLAN G2716) lands, `NamesTypes`' own `ContractType` line goes to it too.
+  - **What a declaration owes (`OwedType`)** is read from the form that its clause published (`StatedForm`) or its conformance bound (`SpecifiedForm`, a `when` block's too); only a part of a written Type and a
+    closed obligation's Type are formed there, at the site of the clause's owner; a Type whose stated form can give no other row is not formed (`NamesStatedType`). Reason: a form made again at each reader ran
+    outside a query site (an InternalInvariant_Kd past the height limit) and beyond the DAG's bound of gate calls.
+  - **Exception, temporary:** the reference of a clause `Self is C` stays as written, whose rows are still judged (`conf-i`, VALID 0.91, stays accepted). SPEC 8.6.1 gives its conditions to the conformance.
+    Removal condition: PLAN G2384, which removes those rows.
+  - **Left as on dev:** `r2/p/asc-p-v` (INVALID 0.88, no leak): PLAN G2874.
+  - **Moves** (`r3/cells.tsv` against dev 155c7149c, with `r2/classify.txt`): 30 valid programs gained (against 8e04482a7), 0 valid lost, 0 invalid opened. Records (Q13): one more TypeHeightLimit_Kd at the clause's
+    owner on three programs that dev refuses too (`r4/review/p/{h-specpart14,h-whenpart14,h-bad14}`), which SPEC does not give.
+    **`e7-req`** (`TypeIdentityTest`, `r3/e7/`; found by the whole suite): AnalysisLimit_Kd at the header -> accepted, V by SPEC 8.2.3 and 8.4 (class 3, counted; `e7-far-v` too); its invalid twins keep
+    the one limit (`e7-{none,far,other}-i`: at the use, no longer at the header). Cause (`r3/trace/requests.log`): PublishStatedTypes reads the function's stated Types before its header, which closes T's class; dev closed it in
+    the header's first proof and read the premises inside that closure, as written, and kept that reading. Now the header reads the premise after it, in its class's form (`T.(Pq).Up is Hm`), which proves
+    the premise's own judgment and the use. No judgment is skipped and no stated form differs from the written Type there. **Counter:** `mate-v`'s IdentityRestarts 6 -> 5 by the same order (the header's
+    request for `T.(Q).B.(Q).Up` reads the filing of the premise's Type); `mate-i` 7 and `mate-sel` 10 stay.
+  - **Known limit, as on dev:** a premise first read inside its subject's closure is kept as written though its class has another form, so which form a view keeps depends on who closes the class first
+    (`Reading` within `CloseRoot`'s GroundsEntry). It loses acceptance past the round bound only as far as these rows show; no unit owns it (PLAN G2906).
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
