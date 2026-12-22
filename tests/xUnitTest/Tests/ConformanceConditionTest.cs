@@ -104,6 +104,17 @@ public class ConformanceConditionTest
     private const string Wt = "    public let s: T\n    public let n: Option<ref/i32 during i>\n";
     private const string Gk1 = "    public func get(self: ref/Self) -> i32\n        T is Ks\n        return 0\n";
 
+    // Wq<X, S{v}> is Mark since S{v} is K, which needs `v.a outlives v.b`, or since X is Run, as Wr2's is since X is Rum. Rn is Run and Ro is Rum, each
+    // by an implementation that uses `Self.E is Mark`.
+    private const string Wq = "contract Mark\ncontract MA: Mark\ncontract MB: Mark\ncontract Run\n    associate E\n    func run<V>(self: ref/Self, v: ref/V) -> i32\n        V is Self.E\ncontract Rum\n    associate E\n    func run<V>(self: ref/Self, v: ref/V) -> i32\n        V is Self.E\n" +
+        "struct Wq<X, Y>\n    Self is MA when Y is K\n    Self is MB when X is Run\n    public let x: Option<X>\n    public let y: Option<Y>\nstruct Wr2<X, Y>\n    Self is MA when Y is K\n    Self is MB when X is Rum\n    public let x: Option<X>\n    public let y: Option<Y>\n";
+
+    private const string Vs = "        origin v.a == a\n        origin v.b == b\n    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n";
+    private const string Rv = "    public func run<V>(self: ref/Self, v: ref/V) -> i32\n        V is Mark\n        return 0\n";
+    private const string Rn = "struct Rn<T> {a, b}\n    Self is Run\n    associate Run.E is ";
+    private const string Wo = "Wr2<Ro<T>{i}, S{v}>\n        origin i.a == a\n        origin i.b == b\n";
+    private const string Ro = "struct Ro<T> {a, b}\n    Self is Rum\n    associate Rum.E is Wq<Rn<T>{i}, S{v}>\n        origin i.a == a\n        origin i.b == b\n" + Vs + Rv;
+
     // SPEC 8.6.3, 15.3.7, 15.6.1 (PLAN G2485): a conformance proves the Types that its implementation's own where clause names, which the
     // implementation's body assumes: from the Type's clauses, the conformance's `when` and the requirement's Constraints. Fail-before on
     // edf248bef: the rows that prove nothing were accepted, and a native lent past its storage.
@@ -155,6 +166,25 @@ public class ConformanceConditionTest
         const string Head = "    func run<U>(self: ref/Self, u: ref/U, z: ref/i32 during c) -> i32\n        U is ";
         var source = Ks + $"contract Run\n{Head}S during c\n{clause}struct R\n    Self is Run\n{Head.Replace("func", "public func", StringComparison.Ordinal)}Ks\n        return 0\n";
         OriginRelationDiagnosticTest.AssertRecords(clause, source, records, null);
+    }
+
+    // SPEC 8.3.3, 8.6.1 (PLAN G3021): a conformance is no evidence for itself, not at other Origins (the use would owe `q outlives p` too) nor at a
+    // taller Type, and conformances that rest on each other free no path of each other, whatever the order of the declarations.
+    [Theory]
+    [InlineData("a family's clause", "contract Rf\n    associate El(e) is Mark\nstruct Rn<T> {a, b}\n    Self is Rf\n    associate Rf.El(e) is Wq<Rn<T>{i}, S{v}>\n        origin i.a == a\n        origin i.b == b\n" + Vs, "Rf")]
+    [InlineData("a binding's formation", "contract Kf\n    associate E\nstruct Hold<X>\n    X is Mark\n    public let x: Option<X>\nstruct Rn<T> {a, b}\n    Self is Kf\n    associate Kf.E is Hold<Wq<Rn<Rn<T>{j}>{i}, S{v}>>\n        origin i.a == a\n        origin i.b == b\n        origin j.a == a\n        origin j.b == b\n" + Vs, "Kf")]
+    [InlineData("an implementation's Constraint", Rn + "Wq<Rn<T>{i}, S{v}>\n        origin i.a == a\n        origin i.b == b\n" + Vs + Rv)]
+    [InlineData("at other Origins", Rn + "Wq<Rn<T>{i}, S{v}>\n        origin i.a == b\n        origin i.b == a\n" + Vs + Rv)]
+    [InlineData("two conformances", Rn + Wo + Vs + Rv + Ro)]
+    [InlineData("two, the other first", Ro + Rn + Wo + Vs + Rv)]
+    public void ConformancesThatRestOnEachOtherFreeNone(string form, string declarations, string contract = "Run")
+    {
+        foreach (var given in new[] { false, true })
+        {
+            var source = S + Wq.Replace("X is Run", $"X is {contract}", StringComparison.Ordinal) + declarations +
+                $"func need<V>(v: ref/V) -> i32\n    V is {contract}\n    return 0\nfunc use(s: ref/Rn<i32>{{t}}, x: ref/i32 during p, y: ref/i32 during q) -> i32\n    origin t.a == p\n    origin t.b == q\n{(given ? "    origin p outlives q\n" : string.Empty)}    return need(s)\n";
+            OriginRelationDiagnosticTest.AssertRecords(form, source, given ? string.Empty : "UnprovenOriginRelation_Kd need(s)", null);
+        }
     }
 
     // SPEC 8.6.1 "Every use of the conformance as evidence, directly or indirectly": each use owes `p outlives q`, one record at `use` where
@@ -533,7 +563,7 @@ public class ConformanceConditionTest
     }
 
     // SPEC 15.3.5 "computed once per declaration ..., never by expanding instantiations": the publication reads each conformance that a
-    // formation uses once a sweep (EvidencePathWork), in as many sweeps for 8 holders as for 32, whatever the order of the declarations, and a
+    // formation uses once (EvidencePathWork), for 8 holders as for 32, whatever the order of the declarations, and a
     // use of the last reads the one relation that each hands on; so does a chain whose every holder stores the next at two Type arguments,
     // which reaches 2^n instances (`g2242/c2/scale/dag`).
     [Fact]
@@ -542,10 +572,10 @@ public class ConformanceConditionTest
         foreach (var n in new[] { 8, 32 })
         {
             string[] chain = [Fl.Replace("Fl ", "H0 ", StringComparison.Ordinal), .. Enumerable.Range(1, n).Select(static i => $"struct H{i} {{c, d}}\n    public let g: Option<H{i - 1}{{h}}>\n        origin h.c == c\n        origin h.d == d\n")];
-            Assert.Equal(4, Work(string.Concat(chain), $"H{n}")); // Two sweeps of H0's and Qh's.
-            Assert.Equal(6, Work(string.Concat(chain.Reverse()), $"H{n}"));
-            Assert.Equal((2 * n) + 2, Work("struct Wd {c, d}\n" + string.Concat(Enumerable.Range(0, n).Select(static i => $"    public let f{i}: Option<Box<St<[{i + 1} of i32]>{{v{i}}}>>\n        origin v{i}.a == c\n        origin v{i}.b == d\n")), "Wd"));
-            Assert.Equal(2, Work(string.Concat(Enumerable.Range(1, n).Select(static i => $"struct T{i}<T> {{c, d}}\n" + string.Concat(new[] { "Option<T>", "(T, T)" }.Select((x, k) => $"    public let g{k}: Option<{(i == 1 ? "Qh" : $"T{i - 1}")}<{x}>{{h{k}}}>\n        origin h{k}.c == c\n        origin h{k}.d == d\n")))), $"T{n}<i32>"));
+            Assert.Equal(2, Work(string.Concat(chain), $"H{n}")); // H0's and Qh's.
+            Assert.Equal(2, Work(string.Concat(chain.Reverse()), $"H{n}"));
+            Assert.Equal(n + 1, Work("struct Wd {c, d}\n" + string.Concat(Enumerable.Range(0, n).Select(static i => $"    public let f{i}: Option<Box<St<[{i + 1} of i32]>{{v{i}}}>>\n        origin v{i}.a == c\n        origin v{i}.b == d\n")), "Wd"));
+            Assert.Equal(1, Work(string.Concat(Enumerable.Range(1, n).Select(static i => $"struct T{i}<T> {{c, d}}\n" + string.Concat(new[] { "Option<T>", "(T, T)" }.Select((x, k) => $"    public let g{k}: Option<{(i == 1 ? "Qh" : $"T{i - 1}")}<{x}>{{h{k}}}>\n        origin h{k}.c == c\n        origin h{k}.d == d\n")))), $"T{n}<i32>"));
         }
 
         static int Work(string declarations, string type)

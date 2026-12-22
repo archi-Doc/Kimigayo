@@ -114,19 +114,19 @@ public sealed partial class Binding
     {
         if (path?.WitnessScopes?.Find(x => x.Requirement.Symbol.Declaration == use).Premises is not { } premises)
         {
-            return new(this.ConstraintScope(use), use);
+            return new(this.ConstraintScope(use), use, Verified: new(path?.Identity));
         }
 
         var (signature, self) = (new FnSig((FunctionKoto)use), this.SelfType(path.Type));
         BoundType[] parts = [.. Enumerable.Range(0, signature.InputCount + 1).Select(i => this.ContractType(this.WrittenSignaturePart(signature, i) ?? BoundType.Unit, premises, self))];
-        return new(premises, path.Declaration, Comparison: this.RequirementComparison(parts.AsSpan(..^1), parts[^1], use, premises, path));
+        return new(premises, path.Declaration, Comparison: this.RequirementComparison(parts.AsSpan(..^1), parts[^1], use, premises, path), Verified: new(path.Identity));
     }
 
-    // The columns stand: forms each row over a family's own Origins at the specification that declares them, and keeps a fixed one's that the
-    // conformance's clause does not prove (ProveFixedFamilies).
-    private void FormFamilyRows()
+    // The columns of `parts` are about to stand (PublishColumns): forms each row over a family's own Origins at the specification that declares them,
+    // and keeps a fixed one's that the conformance's clause does not prove (ProveFixedFamilies).
+    private void FormFamilyRows(List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven)> parts)
     {
-        foreach (var (path, owner, use, part, proven) in this.evidenceParts)
+        foreach (var (path, owner, use, part, proven) in parts)
         {
             if (path is null)
             {
