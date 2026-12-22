@@ -56,22 +56,6 @@ public sealed partial class Binding
     internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows)
         => this.SourcesAreValue(origin) ? this.ValueSources(origin) != this.LocalRegionSources(origin) : RegionVariable(origin) && this.LeavesOut(origin, borrows);
 
-    // Whether `origin`, or an operand of it, is an open region of `call` (BoundOrigin.IsOpenStandIn, its binder the call: the family
-    // FixCallRegions fixes, an annotated outer region included): the one spelling of "a region of the call" for CallRelationRow and the
-    // readers of its answer (LocalRegion.NoPart), so NoPart's invariant holds by this test.
-    private static bool NamesRegionOf(BoundOrigin origin, Koto call)
-    {
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            if (NamesRegionOf(origin.Operands[i], call))
-            {
-                return true;
-            }
-        }
-
-        return origin.IsOpenStandIn && ReferenceEquals(origin.Binder, call);
-    }
-
     // SPEC 8.15.2: each entry of `entries` from `first` on, from the case whose borrows are `borrows` on, loses the cases where `giving` stands, and
     // becomes one entry for each part that is left: without one of the binders that `giving` needs, or with one that it excludes (Absent).
     private static void LeaveCases(List<RegionEntry> entries, int first, RegionEntry giving, BorrowPattern borrows)
@@ -101,10 +85,6 @@ public sealed partial class Binding
 
         entries.RemoveRange(first, count - first);
     }
-
-    // Whether `region` is a region that `call` gave a variable taking no part (CallRelationRow's answer, read, never asked again): the one read of
-    // LocalRegion.NoPart but FixCallRegions' check.
-    private bool TakesNoPartIn(BoundOrigin region, Koto call) => NamesRegionOf(region, call) && this.Region(region) is { NoPart: true };
 
     // SPEC 14.9.2 step 2, 15.3.6: whether one of `types`, a join's sources, names an Origin of the body being bound without a candidate.
     private bool NamesCandidateless(List<BoundType> types)

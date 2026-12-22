@@ -653,7 +653,7 @@ public sealed partial class Binding
             // SPEC 15.6.1, 15.6.4 step 3: as at a selected call, each input's instantiated Type is well formed and each clause holds, also
             // where no input is per-call: a written input's well-formedness is its signature's premise, proven at each call (R4-M137).
             // Each reads the call's kept solve (SolveValueCallOrigins; none where the signature names no per-call Origin), as a selected
-            // call's does: a check over a failed equality's variable rests (Marked), a relation between two variables is one decision (CallRelationRow).
+            // call's does: a check over a failed equality's variable rests (Marked).
             var solved = kept[0];
             for (var i = 0; i < count; i++)
             {
@@ -694,7 +694,7 @@ public sealed partial class Binding
             {
                 var instance = itemInstance is null ? result
                     : this.SubstituteStoredOrigins(itemInstance.Components[1], ownBinder, origins.AsSpan(0, originCount), argumentOrigins.AsSpan(0, inputCount));
-                this.RequireResultPremises(callee, instance, itemClasses, call, pairs, solved);
+                this.RequireResultPremises(callee, instance, itemClasses, call, pairs);
             }
 
             // Every relation of the call is formed (its waiting parts completed and fitted above).
@@ -861,7 +861,7 @@ public sealed partial class Binding
             ? this.Fail(call, BindingFailure.Unsupported) : this.SubstituteStoredOrigins(result, ownBinder, origins, images);
         if ((resultImage is not null || (closure is not null && !origins.IsEmpty)) && imaged is not null)
         {
-            this.FormResultPremises(closure!, result, imaged, null, call, default, solved);
+            this.FormResultPremises(closure!, result, imaged, null, call, default);
         }
 
         return imaged;

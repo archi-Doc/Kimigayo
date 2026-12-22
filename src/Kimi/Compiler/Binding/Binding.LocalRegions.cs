@@ -5514,7 +5514,7 @@ public sealed partial class Binding
             region.Publish([], BorrowPattern.None);
             (region.Equality, region.Merged, region.Named, region.FixedBy) = (false, false, false, RegionFixing.None);
             region.Body = null;
-            (region.Solved, region.Unevidenced, region.StaticClause, region.NoPart) = (null, false, null, false);
+            (region.Solved, region.Unevidenced, region.StaticClause) = (null, false, null);
         }
 
         foreach (var fixedAtCall in this.callFixedRegions.Values)
@@ -5685,15 +5685,10 @@ public sealed partial class Binding
     // (15.3.6: its own fit at an invariant slot reaches nothing). A call's region has no declaring part (its Binder is its call): it is no
     // variable of a declaration's fit but its call's, solved first by its own contract and read as the value that call fixed (15.6.4 step
     // 3), so no declaration test applies to it. What such a source holds is read through its own sources (RegionContains,
-    // JudgeLocalRegion, Retention's AddRegionMeet). SPEC 15.3.6 (PLAN G2090): a region that `from`'s own
-    // call gave a variable taking no part (LocalRegion.NoPart) is a variable of that call, which the call's own variables read as a variable,
-    // never by its value: a source too, read through its own sources, which gives their candidates nothing (Giving).
-    // Its one bound is a value without a candidate that names no region of its call, so no two such ends name each other. Any other region of the call is read
-    // by the test above (ReachedWithoutBound).
+    // JudgeLocalRegion, Retention's AddRegionMeet).
     private bool ReachedRegion(BoundOrigin region, BorrowPattern least, BoundOrigin from)
         => this.SourcesAreValue(from) && !EnclosingAtom(region, from.Body) &&
-            ((this.ReachedWithoutBound(region, least) && (DeclaringPart(region.Binder!) is not { } part || !IsWithin(from.Binder!, part))) ||
-                this.TakesNoPartIn(region, from.Binder!));
+            this.ReachedWithoutBound(region, least) && (DeclaringPart(region.Binder!) is not { } part || !IsWithin(from.Binder!, part));
 
     // A write's row: the one the find returns, else a new row in the running pass's part, so an Origin has one row.
     private LocalRegion WrittenRegion(BoundOrigin origin)
@@ -6086,8 +6081,7 @@ public sealed partial class Binding
     // call's, a place's own variable (IsPlaceVariable: the place's fits, still to come, equate it), or one its call opened without an evidence candidate (Unevidenced) while a bound recorded on it is not fixed (FixedLimit: a
     // `var`'s region, a free call region or a finite Origin): the class of a region fixed at its call is that of its sources, which reads
     // a `var`'s region as its own bounds and so would ask a use of them where the call typed first asks nothing (r-vars-v). A region a
-    // `let` declaration fixed already keeps its fixing. A region that its call gave a variable taking no part (LocalRegion.NoPart) is in no
-    // formed Type, which names that variable's value. Output also (PLAN G2334): the value of each region it fixed whose bounds are complete
+    // `let` declaration fixed already keeps its fixing. Output also (PLAN G2334): the value of each region it fixed whose bounds are complete
     // (CompleteMeet), published in its row; a call's regions are the last of its body's (CallRegionsFixedIn). "The call" is a waited part of a
     // place too (SPEC 14.9.2 step 3; PLAN G2947), its regions PartRegion's, fixed once the part is bound (PlaceWaited): again for a part that is
     // itself a call, which has published its own.
@@ -6217,11 +6211,6 @@ public sealed partial class Binding
                 (row.FixedBy == RegionFixing.CaseLimits || (row.FixedBy == RegionFixing.None && row.Parents.Count != 0 &&
                 (!row.Unevidenced || row.Parents.TrueForAll(bound => this.FixedLimit(bound.Origin))))))
             {
-                if (row.NoPart)
-                {
-                    throw new InvalidOperationException("A formed Type of a call names a region that the call gave a variable taking no part (InternalInvariant; LocalRegion.NoPart).");
-                }
-
                 this.FixAtCall(node, row, RegionFixing.Call);
             }
         }
@@ -6472,13 +6461,6 @@ public sealed partial class Binding
         // SPEC 15.3.6, 8.15.2 (RS-7f c2, R-1): E, the pair binders an exact row's entries (LetEntries) are told apart by, each standing exactly
         // where a case's bits of E are its Condition; None for any other row. Written with Published.
         internal BorrowPattern Exact { get; private set; }
-
-        // SPEC 15.3.6 (PLAN G2090): whether this is a call's region for a callee variable that takes no part in the candidate of another
-        // variable of the call, in any case (OriginInference.Untaken), which a relation of the call names in place of the variable's value
-        // (CallRelationRow, the one writer). Invariant: its bounds are that value alone, which names no region of its call; no formed Type
-        // of the call names it, so nothing fixes or publishes it (FixCallRegions checks). Read else by TakesNoPartIn alone, for the walk's end
-        // (ReachedRegion). Reset with Solved.
-        internal bool NoPart { get; set; }
 
         // SPEC 15.3.6, 15.4.4 ("a `let` local's region has only the candidate its declaration fixes"): whether the declaration that published this region, or
         // published one whose value names it, a call's, found that no entry of the value gives a candidate anything in any case (KeepGiving), reading no

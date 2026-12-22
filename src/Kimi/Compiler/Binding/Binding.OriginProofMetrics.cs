@@ -100,7 +100,7 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the steps of the per-case answers for a call's own regions (O-1048 (D′)): each case <c>Binding.CallTakingCases</c>
     /// enumerates and each row the one reach walk reads while the call's rows are indexed (<c>Binding.ReachRow</c>), so that the walks' cost per call is a
     /// count. Left out: the reads that give the walk its input and hand on its answer, linear per variable or relation in the size of the signature (the
-    /// positions, <c>OriginInference.NamePositions</c> and <c>PlacePositions</c>; the scans of <c>RowOf</c> and <c>Takes</c>).</summary>
+    /// positions, <c>OriginInference.NamePositions</c> and <c>PlacePositions</c>; the scans of <c>RowOf</c>).</summary>
     internal long CallReachSteps { get; private set; }
 
     /// <summary>Gets the openings step five's trial compares to resolve an operand to its node (<c>Binding.CaseValues</c>' Node: one per

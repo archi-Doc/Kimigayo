@@ -6,8 +6,7 @@ namespace Kimi.Compiler;
 
 // Call relations (SPEC 15.6.1, 15.6.5, 10.1): the Origin relations of a selected call, formed after selection at their own sources
 // (the receiver's and each argument's fit to its completed parameter Type, CallFitRow, then each substituted clause,
-// FormCallClauses) as rows of the body, which A5 judges (FormBodyRelation; R7-O1: Binding judges no call position and records none), each
-// relation the call states over its variables, written or published by a Type, through one decision (CallRelationRow, SPEC 15.3.6), a
+// FormCallClauses) as rows of the body, which A5 judges (FormBodyRelation; R7-O1: Binding judges no call position and records none), a
 // fit's `==` with the input that fixed its equality, or a fit with the clause that made its Origin `static` (FixedBy); and the bounds its
 // fits give omitted Origins (CollectFitBounds).
 // Files: this one; .Records.cs (the Origin records).
@@ -208,7 +207,7 @@ public sealed partial class Binding
                 var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
                 var longer = this.SubstituteClauseOrigin(relation.Longer, selected, origins, inputs, declaringType);
                 var shorter = this.SubstituteClauseOrigin(relation.Shorter, selected, origins, inputs, declaringType);
-                this.FormBodyRelation(this.CallRelationRow(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: relation.Equality, Clause: relation.Syntax), relation.Longer, relation.Shorter, solved));
+                this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: relation.Equality, Clause: relation.Syntax));
             }
         }
 
@@ -218,34 +217,6 @@ public sealed partial class Binding
         {
             this.FormOwnClauses(declaringType, call);
         }
-    }
-
-    // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2090): the one decision of the row of a relation that a selected call states over its variables, `row`
-    // in the use's terms, whoever states it and whichever sink forms the row: the callee's written clause (FormCallClauses), a clause or a
-    // borrow layer's relation that a Type of its instantiated inputs, result or where clause publishes (RequireInputPremises, RequireClause,
-    // RequireCallPremise). `variable` and `other`: the row's longer and shorter ends in the callee's terms, none where the statement has
-    // none (a slot's solution); `solved`: the call's kept solve, none where the call solves no Origin. Where the relation puts a variable of
-    // the solve above a region of the call still forming, and that variable takes part in the other's candidate in no case (the one answer,
-    // CallTakingCases, published as OriginInference.Untaken, read here and never asked again), the variable's value would bound that region.
-    // So the relation is two rows: one that this forms, the variable's value above its own region of the call (LocalRegion.NoPart), and the
-    // returned one, which names that region, so it gives the other variable nothing (Giving, ReachedRegion) and the relation is still
-    // judged. Everywhere else, also where the variable's value names a region of the call (it still waits) or the variable takes part in
-    // some case (the case limits' answer, OpenedLimit), it returns `row`. One region per variable, whichever statement forms it first.
-    // The plain row still bounds the other's candidate, a valid program refused, in two cases that this rule does not reach (PLAN G2090): the
-    // variable has no evidence, or `.None` alone, so its value is that region itself; and a value call whose argument is a `let` whose value
-    // came from another `let` without a candidate.
-    private BindingObligation CallRelationRow(in BindingObligation row, BoundOrigin? variable, BoundOrigin? other, OriginInference? solved)
-    {
-        if (row.Equality || variable is null || other is null || solved is null || !solved.IsVariable(variable) || !NamesRegionOf(row.Shorter!, solved.Use) ||
-            NamesRegionOf(row.Longer!, solved.Use) || solved.Takes(variable, other))
-        {
-            return row;
-        }
-
-        var region = this.CallRegion(solved.Use, variable);
-        this.WrittenRegion(region).NoPart = true;
-        this.FormBodyRelation(row with { Shorter = region });
-        return row with { Longer = region };
     }
 
     // SPEC 15.6.4 step 3: an Origin of a callee's declared relation (an accessor's, its binder's) as a call substitutes it: the callee's

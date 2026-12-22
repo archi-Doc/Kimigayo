@@ -591,7 +591,6 @@ public sealed partial class Binding
         inference.Variables.Clear();
         inference.WellFormed.Clear();
         inference.PremiseSolved.Clear();
-        inference.Untaken.Clear();
         inference.OpensRegion.Clear();
         inference.CaseLimited.Clear();
         inference.Quantifiers.Leave(0);
@@ -1973,8 +1972,7 @@ public sealed partial class Binding
     // which the opening reads (CollectCaseLimits; K2) and step five reads per case; the solve reads a lower side wherever it is collected
     // (Floor: one solution for every case, PLAN G2880). Every answer is asked before any bound changes, as each walk reads the bounds as
     // collected. Written at the opening, the one writer, after the run's last bound but the waiting part's, whose variables (`waited`)
-    // give something in every case (IndexCallRows). An upper side that takes part in no case is published (OriginInference.Untaken), which the call's
-    // relations read after the solve (CallRelationRow; PLAN G2090).
+    // give something in every case (IndexCallRows).
     private void TakeCallBounds(OriginInference inference, WaitedNames? waited)
     {
         var (cases, bounds) = (this.takingCases, this.takingBounds);
@@ -2021,11 +2019,6 @@ public sealed partial class Binding
         for (var b = bounds.Count - 1; b >= 0; b--)
         {
             var (index, first, upper, end) = bounds[b];
-            if (first == upper)
-            {
-                inference.Untaken.Add((inference.Bounds[index].Longer, inference.Bounds[index].Shorter));
-            }
-
             var same = upper - first == end - upper;
             for (var k = 0; same && k < upper - first; k++)
             {
@@ -2207,12 +2200,6 @@ public sealed partial class Binding
         // premises (RequireInputPremises). The result's fit at its destination and a construction Type's clause proof read the substituted
         // value instead (PLAN: a dependent record of a failed equality outside the solve's readers).
         internal List<BoundOrigin> Marked { get; } = new();
-
-        // SPEC 15.3.6 (O-1048 (D′)): the solve's published fact, written by its one writer (TakeCallBounds; cleared at the solve's start):
-        // each bound between two of the call's own variables, `Longer outlives Shorter` in the callee's terms, that takes part in its
-        // shorter end's candidate in no Semantics case (Binding.CallTakingCases), so the solve holds no such bound. Read by the call's
-        // relation over the two (Binding.CallRelationRow; PLAN G2090).
-        internal List<(BoundOrigin Longer, BoundOrigin Shorter)> Untaken { get; } = new();
 
         // G944 (SPEC 15.3.6, 8.15.2, 15.6.5; the owner's O-710 (a), O-712 (a), O-713 (a')): the solve's published fact, written by each
         // solve (cleared at its start; a failed solve's is read by none): each variable to which the one solve for every Semantics case
@@ -2542,20 +2529,6 @@ public sealed partial class Binding
         // Whether `origin` is a variable of this solve: the binder's own (IsOwnVariable), or a call's slot variable it values
         // (SolvesSlotVariable): the one test of Discover, the solver's Resolve and NamesVariable.
         internal bool IsVariable(BoundOrigin origin) => IsOwnVariable(origin, this.Binder) || this.SolvesSlotVariable(origin);
-
-        // Whether `longer outlives shorter`, two of the call's own variables, takes part in `shorter`'s candidate in no case (Untaken).
-        internal bool Takes(BoundOrigin longer, BoundOrigin shorter)
-        {
-            foreach (var (left, right) in this.Untaken)
-            {
-                if (ReferenceEquals(left, longer) && ReferenceEquals(right, shorter))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
 
         // Whether `origin` or an operand of its meet is a variable of this solve (IsVariable; CollectCaseLimits).
         internal bool NamesVariable(BoundOrigin origin)

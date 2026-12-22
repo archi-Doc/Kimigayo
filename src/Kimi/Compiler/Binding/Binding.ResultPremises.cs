@@ -311,13 +311,12 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.7: the selected call's obligations for its substituted result (FormResultPremises), where its callee's definition assumes
-    // them; `classes`: the table its view's form of the result was read in (WellFormedPremises' input), none where it formed none; `solved`:
-    // the call's kept solve, none where it keeps none (CallRelationRow).
-    private void RequireResultPremises(FunctionKoto function, BoundType result, IdentityClasses? classes, Koto use, in CallSubstitution pairs, OriginInference? solved)
+    // them; `classes`: the table its view's form of the result was read in (WellFormedPremises' input), none where it formed none.
+    private void RequireResultPremises(FunctionKoto function, BoundType result, IdentityClasses? classes, Koto use, in CallSubstitution pairs)
     {
         if (CarriesResultPremises(function))
         {
-            this.FormResultPremises(function, HirTables.Symbol(function)!.Type!, result, classes, use, pairs, solved);
+            this.FormResultPremises(function, HirTables.Symbol(function)!.Type!, result, classes, use, pairs);
         }
     }
 
@@ -325,27 +324,25 @@ public sealed partial class Binding
     // call's obligation; SPEC 15.3.3 (J2, PLAN G936): with them the clauses of the result's Types that are the body's relations, down
     // to its slots, as rows of the call (RequireClause), which A5 judges with the call's other rows (FormBodyRelation). Its callers:
     // RequireResultPremises, and a value call whose result names its Closure's call result Origin (ValueCallResult).
-    private void FormResultPremises(FunctionKoto function, BoundType pattern, BoundType result, IdentityClasses? classes, Koto use, in CallSubstitution pairs, OriginInference? solved)
+    private void FormResultPremises(FunctionKoto function, BoundType pattern, BoundType result, IdentityClasses? classes, Koto use, in CallSubstitution pairs)
     {
         foreach (var premise in new WellFormedPremises(this, pattern, pairs, result, classes, null, WellFormedSubject.CallResult, CalleeDefinition(function), use, default))
         {
-            this.RequireCallPremise(premise, use, solved);
+            this.RequireCallPremise(premise, use);
         }
     }
 
     // A premise a selected call owes of a Type it forms (a result's, FormResultPremises; a slot solution's, RequireSlotSolutions, which
-    // names no variable of the call): a clause (RequireClause) or a borrow layer's relation, each the call's relation over its variables
-    // too (CallRelationRow; `solved`, its kept solve), its rows the Type's obligations.
-    private void RequireCallPremise(in WellFormedPremise premise, Koto use, OriginInference? solved)
+    // names no variable of the call): a clause (RequireClause) or a borrow layer's relation, its rows the Type's obligations.
+    private void RequireCallPremise(in WellFormedPremise premise, Koto use)
     {
         if (premise.Clause is { } clause)
         {
-            this.RequireClause(use, premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition, premise.Longer, premise.Outer, solved);
+            this.RequireClause(use, premise.Value, premise.Substituted, premise.Equality, clause, premise.Condition);
         }
         else
         {
-            var row = this.CallRelationRow(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, premise.Type, premise.Value, premise.Substituted, WellFormed: true, Condition: premise.Condition), premise.Longer, premise.Outer, solved);
-            this.RequireResultOutlives(premise.Type, row.Longer!, premise.Substituted, use, premise.Condition);
+            this.RequireResultOutlives(premise.Type, premise.Value, premise.Substituted, use, premise.Condition);
         }
     }
 
@@ -368,7 +365,7 @@ public sealed partial class Binding
                 {
                     if (!BoundBySignature(premise.Value) && !BoundBySignature(premise.Substituted))
                     {
-                        this.RequireCallPremise(premise, use, null);
+                        this.RequireCallPremise(premise, use);
                     }
                 }
             }
@@ -426,21 +423,7 @@ public sealed partial class Binding
         var cursor = ClausesOf(formed);
         while (this.NextClause(formed, ref cursor, use, out var clause))
         {
-            this.RequireClause(use, clause.Longer, clause.Shorter, clause.Equality, clause.Syntax, clause.Condition, null, null, null);
-        }
-    }
-
-    // SPEC 15.6.4 step 3, 10.8.1, 6.5.2 (PLAN G2090): the clauses of the Type `formed` that the construction `use` forms. A construction is a
-    // call, so each is that call's relation over the variables that `pattern`, the declaration's own Type, states it between, decided with
-    // `solved`, its kept solve, as a callee's written clause (CallRelationRow). A row of some Semantics cases (a pair slot's, a formation's)
-    // is the formed Type's obligation and names no variable.
-    private void FormConstructionClauses(BoundType pattern, BoundType formed, Koto use, OriginInference? solved)
-    {
-        var cursor = ClausesOf(formed);
-        while (this.NextClause(formed, ref cursor, use, out var clause))
-        {
-            var stated = clause.Condition.IsNone ? this.StatedClause(pattern, formed, cursor, use) : null;
-            this.RequireClause(use, clause.Longer, clause.Shorter, clause.Equality, clause.Syntax, clause.Condition, stated?.Longer, stated?.Shorter, solved);
+            this.RequireClause(use, clause.Longer, clause.Shorter, clause.Equality, clause.Syntax, clause.Condition);
         }
     }
 
@@ -460,13 +443,12 @@ public sealed partial class Binding
     // (FormOwnClauses, FormWrittenClauses), of a path the node that forms its Type alone; beside them an input's clauses
     // (RequireInputPremises), a written Type's of a local or a nested result (AddTypeClauseObligations) and an inferred binding's (PLAN
     // G1995) are rows of their own sites. Every other Type of a body holds its Origins through one of these, so no derived position asks
-    // again. The row is the call's relation (CallRelationRow): `variable` and `other`, the clause's longer and shorter ends in the callee's
-    // terms, and `solved`, the call's kept solve, none where the site has none.
-    private void RequireClause(Koto use, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto clause, BorrowPattern condition, BoundOrigin? variable, BoundOrigin? other, OriginInference? solved)
+    // again.
+    private void RequireClause(Koto use, BoundOrigin longer, BoundOrigin shorter, bool equality, Koto clause, BorrowPattern condition)
     {
         if (ConstrainsRegions(longer, shorter, this.formingBody))
         {
-            this.FormBodyRelation(this.CallRelationRow(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: equality, Clause: clause, Condition: condition), variable, other, solved));
+            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: equality, Clause: clause, Condition: condition));
         }
     }
 
@@ -611,7 +593,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                this.FormBodyRelation(this.CallRelationRow(WellFormedRow(premise, at), premise.Longer, premise.Outer, solved));
+                this.FormBodyRelation(WellFormedRow(premise, at));
             }
         }
     }
