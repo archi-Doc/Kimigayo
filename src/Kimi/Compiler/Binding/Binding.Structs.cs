@@ -626,7 +626,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < count; i++)
             {
-                origins[i] ??= i < supplied?.Count ? supplied[i] : this.ConstructionRegion(call, i);
+                origins[i] ??= i < supplied?.Count ? supplied[i] : this.DeclaringSlotRegion(call, i);
             }
 
             return this.WithOrigins(type, null, origins.AsSpan(0, count));
@@ -731,7 +731,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < origins.Length; i++)
             {
-                rented[i] = Written(i) ? type.OriginArguments[i] : this.ConstructionRegion(call, i); // Apart from a Type argument's Origin of the slot's name.
+                rented[i] = Written(i) ? type.OriginArguments[i] : this.DeclaringSlotRegion(call, i); // Apart from a Type argument's Origin of the slot's name.
             }
 
             var formed = this.WithOrigins(type, null, rented.AsSpan(0, origins.Length));
@@ -781,7 +781,7 @@ public sealed partial class Binding
                     {
                         // SPEC 15.3.6: a value without a candidate proves no bound, and the meet leaves it out where it takes no part (CandidateMeet)
                         // beside a bound other than `static`: `bounds` holds `static` for a slot that nothing gives, standing for the slot's own region
-                        // (ConstructionRegion), which no bound reaches (ruling 8.2), so nothing remains beside the value. Temporary (PLAN G2267):
+                        // (DeclaringSlotRegion), which no bound reaches (ruling 8.2), so nothing remains beside the value. Temporary (PLAN G2267):
                         // it goes once `bounds` holds that region, or none, for such a slot and CandidateMeet and Candidateless decide.
                         if (ReferenceEquals(owner.Schema!.Origins[i].Origin, shorter) && !Written(i) &&
                             (value ? longer : this.SubstituteStoredOrigin(longer, owner.Declaration, bounds)) is var bound &&

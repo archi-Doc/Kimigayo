@@ -71,7 +71,7 @@ public sealed partial class Binding
             return false; // A pair's outer Origin `o` is bound by its Type argument, never solved by a call (SPEC 8.1.1).
         }
 
-        if (!origin.IsRigid && ReferenceEquals(origin.Binder, inference.Binder) && origin.Kind is OriginKind.Parameter or OriginKind.Input)
+        if (IsOwnVariable(origin, inference.Binder))
         {
             if (origin.Kind == OriginKind.Parameter && discover)
             {
@@ -532,7 +532,7 @@ public sealed partial class Binding
                 DiscoverPremiseOrigin(solution, inference, origin.Operands[i]);
             }
 
-            if (origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, inference.Binder) && !inference.PremiseSolved.Contains(origin) &&
+            if (origin.Kind == OriginKind.Parameter && IsOwnVariable(origin, inference.Binder) && !inference.PremiseSolved.Contains(origin) &&
                 !solution.EvidenceNamed.Contains(origin.Slot))
             {
                 inference.Discover(origin, 0);

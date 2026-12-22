@@ -148,7 +148,7 @@ public sealed partial class Binding
 
             foreach (var (variable, clause) in inference.Statics)
             {
-                if (clause is not null && ReferenceEquals(variable.Binder, inference.Binder))
+                if (clause is not null && IsOwnVariable(variable, inference.Binder))
                 {
                     this.WrittenRegion(this.CallRegion(call, variable)).StaticClause = clause;
                 }

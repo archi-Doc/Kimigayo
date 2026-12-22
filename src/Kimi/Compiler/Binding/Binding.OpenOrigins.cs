@@ -33,15 +33,15 @@ public sealed partial class Binding
     // between SlotRegion's range (SlotRegionKey - 2^28, SlotRegionKey] and SlotVariable's (SlotVariableKey - 2^26, SlotVariableKey]: below
     // UnsolvedKey / 2 (IsCallRegion), above UnsolvedKey, so no input key UnsolvedKey - 1 - i of any arity, and reached by a parameter key
     // UnsolvedKey + i only past i = 2^28 - 1, beyond the parameters that already stay below SlotVariable's range. Below SlotVariable's
-    // range, ConstructionRegion's keys run down from ConstructionSlotKey.
+    // range, DeclaringSlotRegion's keys run down from DeclaringSlotKey.
     private const int CallResultKey = SlotRegionKey - (1 << 28);
 
     // G1128 (C1): the count of a call's slot variables its key range holds (IsSlotVariable); past it the call is the located limit.
     private const int MaxSlotVariables = 1 << 26;
 
-    // PLAN G1862 (SPEC 10.8.1): the top of the keys of a construction's regions for its declaring Type's own slots (ConstructionRegion), just
+    // PLAN G1862 (SPEC 10.8.1): the top of the keys of a call's regions for its declaring Type's own slots (DeclaringSlotRegion), just
     // below SlotVariable's range (SlotVariableKey - MaxSlotVariables, SlotVariableKey], far above the CallRegion keys of any arity.
-    private const int ConstructionSlotKey = SlotVariableKey - MaxSlotVariables;
+    private const int DeclaringSlotKey = SlotVariableKey - MaxSlotVariables;
 
     // J2: the polarity of a walk that names every callee variable a Type holds, whatever its position's polarity: a position without
     // evidence's and a Constraint's (CollectPositionNames), beside 1, -1 and 0.
@@ -266,7 +266,7 @@ public sealed partial class Binding
     {
         foreach (var origin in this.SummaryOf(type).Nodes)
         {
-            if (origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, binder) && origin.Slot == slot)
+            if (origin.Kind == OriginKind.Parameter && origin.Slot == slot && IsOwnVariable(origin, binder))
             {
                 return true;
             }
@@ -312,11 +312,11 @@ public sealed partial class Binding
     // input that J2 opens and the solve leaves unsolved (a Never argument's) is that one region.
     private BoundOrigin CallRegion(Koto call, BoundOrigin variable) => this.CallRegion(call, variable.Kind == OriginKind.Input ? -1 - variable.Slot : variable.Slot);
 
-    // SPEC 10.8.1, 15.3.6, 15.6.4 step 1 (PLAN G1862): the region of construction `call` for its declaring Type's own slot `index` that
-    // no argument and no expected owner Type fixes (ConstructorType), keyed by the call, so that the call is its binder as for every other
-    // region of the call (CallRegionComplete, FixCallRegions); apart from the constructor's own Origin parameters'
+    // SPEC 10.8.1, 15.3.6, 15.6.4 step 1 (PLAN G1862): the region of `call` for its declaring Type's own slot `index` that no argument and
+    // no expected Type fixes (a construction's, ConstructorType), keyed by the call, so that the call is its binder as for every other
+    // region of the call (CallRegionComplete, FixCallRegions); apart from the callee's own Origin parameters'
     // keys (CallRegion). IsCallRegion holds; IsSlotRegion and IsSlotVariable do not.
-    private BoundOrigin ConstructionRegion(InvocationKoto call, int index) => this.OpenOrigin(call, ConstructionSlotKey - index);
+    private BoundOrigin DeclaringSlotRegion(InvocationKoto call, int index) => this.OpenOrigin(call, DeclaringSlotKey - index);
 
     // SPEC 15.3.6, 15.4.4, 15.6.4, 15.6.5 (R1-a, PLAN G2334, G2369; Binding.LocalRegions' RegionBounded reads it): whether a call's region
     // has every bound its candidate reads, so that the candidate has an answer before the body is bound. Three answers. **Its value:** the
@@ -328,7 +328,7 @@ public sealed partial class Binding
     // safe answer, undecided. The answer is a function of final rows (no bound is recorded after the call), so it is read, not stored.
     // No candidate: its binder node is bound and its bound Type names the
     // region only at covariant positions (OccurrenceVariance), and the region has no recorded upper bound or is so fixed. The binder node is the call
-    // (its result; a construction's unsupplied slot too, ConstructionRegion), or for the regions keyed
+    // (its result; a construction's unsupplied slot too, DeclaringSlotRegion), or for the regions keyed
     // elsewhere: an interpolation's segment call (Binding.Interpolation), a function reference's use (Binding.OriginInference); the
     // composition of variances keeps each safe: a callee's Function Type composes its result covariantly and its inputs contravariantly, and
     // a region its node's Type does not name is Unused, not complete. Such a region is no destination: a later use relates it as the longer

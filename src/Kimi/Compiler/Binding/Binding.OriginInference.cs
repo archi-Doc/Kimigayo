@@ -176,9 +176,17 @@ public sealed partial class Binding
         return values[VariableIndex(origin, values)];
     }
 
-    // An Origin parameter's or per-call input's index in its solve's span: IsVariable admits a slot of 0 and up, and the caller makes
-    // the span as wide as the binder's Origins (`function.Origins.Count`) or per-call inputs (`InputOriginCount`), so a slot past either
-    // end is a broken contract (PLAN G2758), as a slot variable's is (SlotVariableIndex).
+    // SPEC 15.3.6, 15.6.4 step 1: whether `origin` is one that a solve of `binder` values in the binder's own spans: its Origin parameter or
+    // per-call input with a slot of 0 and up (VariableIndex, OriginNameIndex). The one test of a binder's own variable, for the solve, its
+    // evidence, its openings and their records. A rigid atom of the binder is a fixed Origin of the solve (a required side opened with the
+    // binder's own syntax, RR-1 c2 design 3.2), and so is a pair's outer Origin (PairOuterOrigin, a negative slot): one Origin of the
+    // callee's body per pair binder, which a call reads through the pair's Type argument (SPEC 8.1.1, PairOuterImage; PLAN G2758).
+    private static bool IsOwnVariable(BoundOrigin origin, Koto binder)
+        => origin is { Kind: OriginKind.Parameter or OriginKind.Input, IsRigid: false, Slot: >= 0 } && ReferenceEquals(origin.Binder, binder);
+
+    // An own variable's index in its solve's span (IsOwnVariable admits a slot of 0 and up), which the caller makes as wide as the binder's
+    // Origins (CallOriginCount) or per-call inputs (InputOriginCount), so a slot past either end is a broken contract (PLAN G2758), as a
+    // slot variable's is (SlotVariableIndex).
     private static int VariableIndex(BoundOrigin origin, ReadOnlySpan<BoundOrigin> values)
         => (uint)origin.Slot < (uint)values.Length ? origin.Slot
             : throw new InvalidOperationException("A variable of the call solve is read and written only within its span (InternalInvariant; OriginInference.IsVariable).");
@@ -2521,20 +2529,14 @@ public sealed partial class Binding
             return false;
         }
 
-        // J2 (SPEC 15.3.6; PLAN G936, G1801 (13), G441): whether `variable` is one the call may open as its region: an Origin parameter or
-        // per-call input of the binder that no argument's evidence fixes or bounds from below (polarity 0, named by a premise, a clause or
+        // J2 (SPEC 15.3.6; PLAN G936, G1801 (13), G441): whether `variable` is one the call may open as its region: an own variable of the
+        // binder that no argument's evidence fixes or bounds from below (polarity 0, named by a premise, a clause or
         // the expected result alone, or 1; SlotSolution.OpenWaited, CollectCaseLimits): the one shape test of an opening.
-        internal bool Openable((BoundOrigin Origin, int Polarity) variable)
-            => variable is { Polarity: 0 or 1, Origin.Kind: OriginKind.Parameter or OriginKind.Input } && ReferenceEquals(variable.Origin.Binder, this.Binder);
+        internal bool Openable((BoundOrigin Origin, int Polarity) variable) => variable.Polarity is 0 or 1 && IsOwnVariable(variable.Origin, this.Binder);
 
-        // Whether `origin` is a variable of this solve: the binder's Origin parameter or per-call input with a slot of 0 and up (an
-        // index of the solve's spans, SolvedValue and Set), or a call's slot variable it values (SolvesSlotVariable): the one test of
-        // Discover, the solver's Resolve and NamesVariable. A rigid atom of the binder is a fixed Origin of the solve (a required side
-        // opened with the binder's own syntax, RR-1 c2 design 3.2), and so is a pair's outer Origin (PairOuterOrigin, a negative slot):
-        // one Origin of the callee's body per pair binder, which a call reads through the pair's Type argument (SPEC 8.1.1,
-        // PairOuterImage; PLAN G2758).
-        internal bool IsVariable(BoundOrigin origin)
-            => (!origin.IsRigid && origin.Slot >= 0 && ReferenceEquals(origin.Binder, this.Binder) && origin.Kind is OriginKind.Parameter or OriginKind.Input) || this.SolvesSlotVariable(origin);
+        // Whether `origin` is a variable of this solve: the binder's own (IsOwnVariable), or a call's slot variable it values
+        // (SolvesSlotVariable): the one test of Discover, the solver's Resolve and NamesVariable.
+        internal bool IsVariable(BoundOrigin origin) => IsOwnVariable(origin, this.Binder) || this.SolvesSlotVariable(origin);
 
         // Whether `longer outlives shorter`, two of the call's own variables, takes part in `shorter`'s candidate in no case (Untaken).
         internal bool Takes(BoundOrigin longer, BoundOrigin shorter)
