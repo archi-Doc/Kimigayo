@@ -106,6 +106,10 @@ public sealed partial class Binding
 
         internal OriginPremiseRule? Rule { get; init; } // The clause's own (OriginRelation.Rule).
 
+        internal BorrowPattern FixedBinders { get; init; } // The clause's own (OriginRelation.FixedBinders).
+
+        internal (BorrowPattern Condition, BorrowPattern FixedBinders) Cases => (this.Condition, this.FixedBinders);
+
         // The stored end in the callee's terms, or null: an end read without a pattern end is the callee's where the bound projection names it
         // (Names). Only a call's solve asks (CallBound), whose binding still holds the callee's Origin; the walk itself names none,
         // since its rows after the solve would skip a pattern end that the definition proves, though it is the caller's in a recursive call.
@@ -425,8 +429,8 @@ public sealed partial class Binding
                 {
                     // No premise of the definition proves it for the use (SPEC 15.6.1); as a bound it is the callee's, as a layer's relation is.
                     this.Current = this.subject == WellFormedSubject.Bounds
-                        ? new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, null, clause.Equality) { Rule = clause.Rule }
-                        : new(null, null, clause.Longer, clause.Shorter, RequiredCondition(clause.Condition), frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule };
+                        ? new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, null, clause.Equality) { Rule = clause.Rule, FixedBinders = clause.FixedBinders }
+                        : new(null, null, clause.Longer, clause.Shorter, RequiredCondition(clause.Condition), frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule, FixedBinders = clause.FixedBinders };
                     return true;
                 }
 

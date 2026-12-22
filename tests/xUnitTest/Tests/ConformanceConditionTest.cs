@@ -9,6 +9,10 @@ namespace XunitTest;
 // conditions that a conformance's associated-Type bindings need belong to the conformance, and each use of it as evidence owes them.
 public class ConformanceConditionTest
 {
+    // Q<P<X> during z> is Copy where P<X> is K, so where `X outlives z`, and Wc needs the Copy of its argument.
+    private const string CopyOwners = "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\nstruct P<X> {z}\n    Self is K\n    public let v: Option<X>\n    public let y: ref/i32 during z\n    public func mk(self: ref/Self) -> Option<ref/X during z>\n        return .None\n" +
+        "struct Q<T>\n    Self is Copy when T is K\n    public let n: i32\nstruct Wc<T>\n    T is Copy\n    public let v: Option<T>\ncontract Kn\n    associate N\n";
+
     private const string K = "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\n    func num(self: ref/Self) -> i32\n";
     private const string Fields = "    public let x: ref/i32 during a\n    public let y: ref/i32 during b\n    public init(x: ref/i32 during a, y: ref/i32 during b)\n        self.x = x\n        self.y = y\n";
     private const string Members = "    public func mk(self: ref/Self) -> Option<ref/(ref/i32 during a) during b>\n        return .None\n    public func num(self: ref/Self) -> i32 => 0\n";
@@ -286,6 +290,24 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords(given, $"{Source}{given}    let h: Option<Hold<R<i32>{{k}}>> = .None\n        origin k.a == p\n    return 0\n", proven ? string.Empty : "UnprovenOriginRelation_Kd Option<Hold<R<i32>{k}>>", null);
     }
 
+    // The owner case of a pair is numbered the same way (3.5.2; PLAN G2957): the requirement's Qo<w/W, Self> needs the Copy of `P<Self>`'s holder where w is an
+    // owner, so R<s, r> owes `p outlives static` where the binder that it gives for w is one, whatever the other is, and nothing where that is a borrow.
+    [Theory]
+    [InlineData("w/W", "i32, ref/i32 during static", false)]
+    [InlineData("w/W", "ref/i32 during static, i32", true)]
+    [InlineData("x/Y", "i32, ref/i32 during static", true)]
+    [InlineData("x/Y", "ref/i32 during static, i32", false)]
+    [InlineData("t/V", "ref/i32 during static, ref/i32 during static", false)]
+    public void AConditionOfAnOwnerCaseIsOwedInTheCaseOfTheTypesOwnPair(string pair, string arguments, bool proven)
+    {
+        const string Signature = "func run<U, t/V>(self: ref/Self during m, u: ref/U, v: Option<t/V>) -> i32\n        t is owner or ref\n";
+        var source = CopyOwners + "struct Qo<s/T, X> {c}\n    s is owner or ref\n    Self is Kn\n    associate Kn.N is Option<Wc<s/Q<P<X> during static> during c>>\n    public let t: Option<s/T>\n    public let x: Option<X>\n    public let e: ref/i32 during c\n" +
+            $"contract Run<w/W, x/Y>\n    {Signature}        w is owner or ref\n        x is owner or ref\n        U is Qo<{pair}, Self>{{i}}\n        origin i.c == m\n" +
+            $"struct R<s/T, r/M> {{a}}\n    s is owner or ref\n    r is owner or ref\n    Self is Run<s/T, r/M>\n    public let n: Option<s/T>\n    public let o: Option<r/M>\n    public let q: ref/i32 during a\n    public {Signature}        U is Kn\n        return 0\n" +
+            $"struct Hold<D, X, Y>\n    D is Run<X, Y>\n    public let d: Option<D>\nfunc use(x: ref/i32 during p) -> i32\n    let h: Option<Hold<R<{arguments}>{{k}}, {arguments}>> = .None\n        origin k.a == p\n    return 0\n";
+        OriginRelationDiagnosticTest.AssertRecords($"{pair}, {arguments}", source, proven ? string.Empty : $"UnprovenOriginRelation_Kd Option<Hold<R<{arguments}>{{k}}, {arguments}>>", null);
+    }
+
     // SPEC 8.3.3, 15.3.5 (PLAN G3021): `TB<.., S during a> is Pb` rests on `TA<..> is Pa` and that on it. What the walk of one of them left out for
     // the other is read anew once that walk ends, so the order of two clauses decides nothing: Fm needs both Origins to outlive `static` where Y
     // is S, and neither where Y is Fr, which frees the first path of TA.
@@ -442,6 +464,27 @@ public class ConformanceConditionTest
                 $"func use<s/T>(z: ref/Vz<Qs<s/T>{{i}}, Qr{{j}}>, x: {first}, y: {second}) -> i32\n    s is owner or ref\n" +
                 "    origin i.a == a\n    origin i.b == b\n    origin j.c == c\n    origin j.d == d\n    return need(z)\n";
             OriginRelationDiagnosticTest.AssertRecords($"{first}, {second}, {a}", source, records, null);
+        }
+    }
+
+    // The path by X owes its relation where s is a borrow and the path by Y its own where its binder is an owner (15.6.5, 3.5.2; PLAN G2957): of one binder, each
+    // case has a path with nothing left; of two, the case of both owes both.
+    [Theory]
+    [InlineData("s/T", "")]
+    [InlineData("ref/i32 during static", "")]
+    [InlineData("t/U", "UnprovenOriginRelation_Kd need(z); UnprovenOriginRelation_Kd need(z)")]
+    [InlineData("i32", "UnprovenOriginRelation_Kd need(z); UnprovenOriginRelation_Kd need(z)")]
+    public void PathsThatOweInOppositeCasesFreeEachOther(string pair, string records)
+    {
+        foreach (var (a, b) in new[] { ("X", "Y"), ("Y", "X") })
+        {
+            var source = CopyOwners + "contract Mark\ncontract MA: Mark\ncontract MB: Mark\n" +
+                "struct Qs<s/T> {a, b}\n    Self is Kn\n    associate Kn.N is Option<ref/(s/i32 during a) during b>\n    public let t: Option<s/T>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n" +
+                "struct Qo<s/T> {c, d, e}\n    s is owner or ref\n    Self is Kn\n    associate Kn.N is Option<Wc<s/Q<P<ref/i32 during c> during d> during e>>\n    public let t: Option<s/T>\n    public let v: ref/i32 during c\n    public let w: ref/i32 during d\n    public let x: ref/i32 during e\n" +
+                $"struct Vz<X, Y>\n    Self is MA when {a} is Kn\n    Self is MB when {b} is Kn\n    public let x: Option<X>\n    public let y: Option<Y>\nfunc need<D>(d: ref/D) -> i32\n    D is Mark\n    return 0\n" +
+                $"func use<s/T, t/U>(z: ref/Vz<Qs<s/T>{{i}}, Qo<{pair}>{{j}}>, x: (ref/i32 during a, ref/i32 during b), y: (ref/i32 during c, ref/i32 during d, ref/i32 during e)) -> i32\n    s is owner or ref\n    t is owner or ref\n" +
+                "    origin c outlives e\n    origin d outlives e\n    origin i.a == a\n    origin i.b == b\n    origin j.c == c\n    origin j.d == d\n    origin j.e == e\n    return need(z)\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{pair}, {a}", source, records, null);
         }
     }
 

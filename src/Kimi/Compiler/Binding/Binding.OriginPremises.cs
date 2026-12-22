@@ -176,10 +176,10 @@ public sealed partial class Binding
     // its own body (OriginPremiseRule.Anchor; PLAN G2477): a raw Borrow's region is an inferred one that a use may narrow, so its length
     // proves nothing. What the body requires of it is AnswerRequired's, what the body states of it OrderedInBody's. Otherwise one environment
     // collects the catalog's premises (OriginPremiseRule) as the edges of a finite graph over the Origin expressions they name,
-    // and the closure from `shorter` decides the relation in each case that has `condition`'s borrows (OriginPremiseClosure.Entails); its
+    // and the closure from `shorter` decides the relation in each case that has `condition`'s borrows and none of `fixedBinders`' (OriginPremiseClosure.Entails); its
     // work is linear in the graph. The closure reaches no node by a rule of `excluded`, as an edge or as a top seed (the empty set excludes
     // none). `body` is the body the request is made in.
-    private OriginEntailment EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRules excluded = default)
+    private OriginEntailment EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRules excluded = default, BorrowPattern fixedBinders = default)
     {
         if (OriginOutlives(longer, shorter))
         {
@@ -193,7 +193,7 @@ public sealed partial class Binding
         try
         {
             var closure = environment.Closure;
-            entailed = closure.Entails(closure.Node(longer, out _), closure.Node(shorter, out _), CaseSet(condition, BorrowPattern.None), excluded.With(OriginPremiseRule.Anchor));
+            entailed = closure.Entails(closure.Node(longer, out _), closure.Node(shorter, out _), CaseSet(condition, fixedBinders), excluded.With(OriginPremiseRule.Anchor));
             this.OriginProofMetrics?.Closure(closure, this.originPremiseDepth > 1, Stopwatch.GetTimestamp() - start);
         }
         finally
@@ -214,7 +214,7 @@ public sealed partial class Binding
             entailed = OriginEntailment.Proven;
             for (var i = 0; i < longer.Operands.Count && entailed != OriginEntailment.Unproven; i++)
             {
-                entailed = Least(entailed, this.EntailsOrigin(longer.Operands[i], shorter, use, body, comparison, condition, excluded));
+                entailed = Least(entailed, this.EntailsOrigin(longer.Operands[i], shorter, use, body, comparison, condition, excluded, fixedBinders));
             }
 
             return entailed;
@@ -222,7 +222,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < shorter.Operands.Count && entailed != OriginEntailment.Proven; i++)
         {
-            var operand = this.EntailsOrigin(longer, shorter.Operands[i], use, body, comparison, condition, excluded);
+            var operand = this.EntailsOrigin(longer, shorter.Operands[i], use, body, comparison, condition, excluded, fixedBinders);
             entailed = operand > entailed ? operand : entailed;
         }
 
@@ -932,15 +932,16 @@ public sealed partial class Binding
         while (!(pattern = pattern.Next(varying)).IsNone);
     }
 
-    // A premise in the Semantics cases `condition` (None: every case; a formation row's, SPEC 15.6.5).
-    private void AddPremise(OriginPremiseEnvironment environment, BoundOrigin longer, BoundOrigin shorter, bool equality, OriginPremiseRule rule, BorrowPattern condition)
+    // A premise in the Semantics cases CaseSet(`condition`, `fixedBinders`) (None and none: every case; a published row's, SPEC 15.6.5).
+    private void AddPremise(
+        OriginPremiseEnvironment environment, BoundOrigin longer, BoundOrigin shorter, bool equality, OriginPremiseRule rule, BorrowPattern condition, BorrowPattern fixedBinders = default)
     {
         var a = this.PremiseNode(environment, longer);
         var b = this.PremiseNode(environment, shorter);
-        AddPremiseEdge(environment, a, b, rule, CaseSet(condition, BorrowPattern.None));
+        AddPremiseEdge(environment, a, b, rule, CaseSet(condition, fixedBinders));
         if (equality)
         {
-            AddPremiseEdge(environment, b, a, rule, CaseSet(condition, BorrowPattern.None));
+            AddPremiseEdge(environment, b, a, rule, CaseSet(condition, fixedBinders));
         }
     }
 
@@ -1228,7 +1229,7 @@ public sealed partial class Binding
     {
         foreach (var relation in relations)
         {
-            this.AddPremise(environment, relation.Longer, relation.Shorter, relation.Equality, PremiseRule(relation.Rule, OriginPremiseRule.Declaration), relation.Condition);
+            this.AddPremise(environment, relation.Longer, relation.Shorter, relation.Equality, PremiseRule(relation.Rule, OriginPremiseRule.Declaration), relation.Condition, relation.FixedBinders);
         }
     }
 
@@ -1327,13 +1328,7 @@ public sealed partial class Binding
         {
             if (premise.Longer is { } longer)
             {
-                var (a, b) = (this.PremiseNode(environment, longer), this.PremiseNode(environment, premise.Shorter));
-                var by = PremiseRule(premise.Rule, rule);
-                AddPremiseEdge(environment, a, b, by, CaseSet(premise.Condition, BorrowPattern.None));
-                if (premise.Equality)
-                {
-                    AddPremiseEdge(environment, b, a, by, CaseSet(premise.Condition, BorrowPattern.None));
-                }
+                this.AddPremise(environment, longer, premise.Shorter, premise.Equality, PremiseRule(premise.Rule, rule), premise.Condition, premise.FixedBinders);
             }
         }
     }
@@ -1361,7 +1356,7 @@ public sealed partial class Binding
         {
             if (!this.AwaitsPublication(cursor))
             {
-                this.AddPremise(environment, clause.Longer, clause.Shorter, clause.Equality, PremiseRule(clause.Rule, rule), clause.Condition);
+                this.AddPremise(environment, clause.Longer, clause.Shorter, clause.Equality, PremiseRule(clause.Rule, rule), clause.Condition, clause.FixedBinders);
             }
         }
     }

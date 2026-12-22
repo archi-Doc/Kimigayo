@@ -652,7 +652,7 @@ public sealed partial class Binding
         return this.StoredMeet(image, use, comparison, ref slots);
     }
 
-    // SPEC 8.6.3, 15.6.5: `condition`, numbered in `comparison` at its `requirement`, in the numbers of `owner`, the conforming declaration's, for a
+    // SPEC 8.6.3, 15.6.5: `condition`, either half of a row's cases (OriginRelation), numbered in `comparison` at its `requirement`, in the numbers of `owner`, the conforming declaration's, for a
     // relation over its Origins alone. A case of the requirement's own binder is one that some use of it takes, so the relation is owed whatever that binder is.
     private BorrowPattern CasesAt(BorrowPattern condition, Koto requirement, in CallableInstance comparison, Koto owner)
     {
@@ -679,40 +679,46 @@ public sealed partial class Binding
     // clause there, so the declaration's); the Type argument each binder has at the occurrence (CallSubstitution.Slot) selects them: a
     // pair layer that binder's Bit at `use` (PairSlotCondition: All for one the use does not number, which a premise never uses and a
     // bound never reads), and any other Type every case where it takes a borrow (TakesBorrow). A binder the occurrence does not bind keeps no bit. Null where an argument selects no borrow case, so the row never applies. A
-    // declared clause holds in every case (None).
-    private BorrowPattern? FormationCase(in CallSubstitution occurrence, in OriginRelation row, Koto use, in CallableInstance comparison)
+    // declared clause holds in every case (None). Its FixedBinders are read by the same answer from the other side: an argument that is always a borrow
+    // selects none of the row's cases, one that is never one all of them, and a pair layer those where its own binder is none; one that the occurrence
+    // does not bind is itself there. A row that is given in no case (All) stays so at every occurrence.
+    private (BorrowPattern Condition, BorrowPattern FixedBinders)? FormationCase(in CallSubstitution occurrence, in OriginRelation row, Koto use, in CallableInstance comparison)
     {
-        if (row.Condition.IsNone)
+        if ((row.Condition | row.FixedBinders).IsNone)
         {
-            return BorrowPattern.None;
+            return (BorrowPattern.None, BorrowPattern.None);
         }
 
         var binders = this.RentBinders();
         try
         {
             this.PairBinders(row.Rule == OriginPremiseRule.Evidence ? occurrence.Binder : row.Syntax, binders);
-            var condition = BorrowPattern.None;
+            var given = row.Condition == BorrowPattern.All ? BorrowPattern.None : row.Condition;
+            var (condition, fixedBinders) = (row.Condition.Less(given), BorrowPattern.None);
             for (var i = 0; i < binders.Count; i++)
             {
                 ReadOnlySpan<BoundType?> column = default;
-                var slot = binders[i].Bit.IsNone || !binders[i].Bit.PresentIn(row.Condition) ? -1 : occurrence.Slot(binders[i].Target, out column, out _);
-                if (slot < 0)
+                var slot = binders[i].Bit.IsNone || !binders[i].Bit.PresentIn(given | row.FixedBinders) ? -1 : occurrence.Slot(binders[i].Target, out column, out _);
+                if (slot < 0 && (binders[i].Bit.IsNone || !binders[i].Bit.PresentIn(row.FixedBinders)))
                 {
                     continue;
                 }
 
-                var argument = (slot < column.Length ? column[slot] : null) ?? binders[i].Target.WholeType!;
+                var argument = ((uint)slot < (uint)column.Length ? column[slot] : null) ?? binders[i].Target.WholeType!;
                 var at = new UseScope(use);
                 BorrowPattern? selected = TryPairLayer(argument, out _, out _) ? this.PairSlotCondition(argument, ref at, comparison) : this.TakesBorrow(argument) ? BorrowPattern.None : null;
-                if (selected is not { } bit || bit == BorrowPattern.All)
+                var borrows = binders[i].Bit.PresentIn(given);
+                if (borrows ? selected is null : selected is { IsNone: true })
                 {
-                    return selected; // No borrow case, or a binder the use does not number (PairSlotCondition's contract).
+                    return null; // The argument selects none of the row's cases.
                 }
 
-                condition |= bit;
+                // All: a binder the use does not number, whose row is given in no case (PairSlotCondition's contract), whichever side it names.
+                var bit = selected ?? BorrowPattern.None;
+                (condition, fixedBinders) = borrows || bit == BorrowPattern.All ? (condition | bit, fixedBinders) : (condition, fixedBinders | bit);
             }
 
-            return condition;
+            return condition == BorrowPattern.All || (condition & fixedBinders).IsNone ? (condition, fixedBinders) : null; // One binder at both sides: in no case.
         }
         finally
         {

@@ -530,16 +530,16 @@ public sealed partial class Binding
     // owner's (a)); outside a comparison it is the default instance. `excluded` holds the premise rules the relation may not rest on
     // (EntailsOrigin; a definition's set-aside, WellFormedPremises.DefinitionProves).
     private bool ProvesOriginOutlives(
-        BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition = default, OriginPremiseRules excluded = default)
-        => this.AnswerOriginOutlives(longer, shorter, use, body, comparison, condition, excluded) == OriginEntailment.Proven;
+        BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition = default, OriginPremiseRules excluded = default, BorrowPattern fixedBinders = default)
+        => this.AnswerOriginOutlives(longer, shorter, use, body, comparison, condition, excluded, fixedBinders) == OriginEntailment.Proven;
 
     // SPEC 15.2.2: whether the meet `longer` outlives `shorter`, where each operand does, proven by the same request.
     private bool ProvesByOperands(
-        BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRules excluded)
+        BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRules excluded, BorrowPattern fixedBinders)
     {
         for (var i = 0; i < longer.Operands.Count; i++)
         {
-            if (!this.ProvesOriginOutlives(longer.Operands[i], shorter, use, body, comparison, condition, excluded))
+            if (!this.ProvesOriginOutlives(longer.Operands[i], shorter, use, body, comparison, condition, excluded, fixedBinders))
             {
                 return false;
             }
@@ -550,16 +550,17 @@ public sealed partial class Binding
 
     // The question's answer, for the readers that record a failure, which a limit is not (JudgeOriginAtoms, CheckTypeOriginRelations and
     // AssociatedOriginsOutlive); every other reader needs the proof alone.
-    private OriginEntailment AnswerOriginOutlives(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRules excluded)
+    private OriginEntailment AnswerOriginOutlives(
+        BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, BorrowPattern condition, OriginPremiseRules excluded, BorrowPattern fixedBinders = default)
     {
         var version = this.originStateVersion;
         longer = this.OriginAtUse(longer, use, comparison, condition);
         shorter = this.OriginAtUse(shorter, use, comparison, condition);
         this.OriginProofMetrics?.Enter(this.originPremiseDepth);
-        var answer = this.EntailsOrigin(longer, shorter, use, body, comparison, condition, excluded);
+        var answer = this.EntailsOrigin(longer, shorter, use, body, comparison, condition, excluded, fixedBinders);
 
         // A projection's atom at the longer end needs no step of its own: its parts are edges of the graph (AddProjectionPremises).
-        if (answer != OriginEntailment.Proven && longer.Kind == OriginKind.Intersection && this.ProvesByOperands(longer, shorter, use, body, comparison, condition, excluded))
+        if (answer != OriginEntailment.Proven && longer.Kind == OriginKind.Intersection && this.ProvesByOperands(longer, shorter, use, body, comparison, condition, excluded, fixedBinders))
         {
             answer = OriginEntailment.Proven;
         }
@@ -991,7 +992,7 @@ public sealed partial class Binding
     {
         image = default;
         next = 0;
-        if (this.FormationCase(occurrence, relation, use, comparison) is not { } condition)
+        if (this.FormationCase(occurrence, relation, use, comparison) is not var (condition, fixedBinders))
         {
             return false;
         }
@@ -1010,8 +1011,9 @@ public sealed partial class Binding
             Longer = slot == 0 ? owned! : slots![slot - 1].Slot,
             Shorter = this.OwnedMeet(this.Substitute(relation.Shorter, occurrence), occurrence, use, comparison),
             Condition = slot == 0 ? condition : condition | slots![slot - 1].Case,
+            FixedBinders = fixedBinders,
         };
-        return true;
+        return image.Condition == BorrowPattern.All || (image.Condition & fixedBinders).IsNone; // A slot of the borrow cases has no row in the others.
     }
 
     // SPEC 15.3.3, 15.6.1: the declared Origin relations of an instantiated Type, proven from the premises at `at` (a scope's owner for

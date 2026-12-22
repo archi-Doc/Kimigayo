@@ -249,7 +249,7 @@ public sealed partial class Binding
 
         foreach (var premise in inference.WellFormed)
         {
-            cased |= !premise.Condition.IsNone;
+            cased |= !premise.Cases.Condition.IsNone;
         }
 
         if (bound.Equality || !cased || FormingPart(inference.Use) is null)
@@ -280,7 +280,7 @@ public sealed partial class Binding
     // variable's own row"): whether the bounds of `start`, a variable of the solve, present in the case `borrows`, lead there to an Origin
     // of the body that has a candidate (not Candidateless: a fixed or finite Origin, `static`, a region fixed at its call), not passing
     // `other` or `start`: every bound of the start, each other variable met by its own row (its polarity's bits; none or both: both).
-    // The input premises (WellFormed) are upper limits of their shorter end alone. A variable the waiting set names (`waited`, J2's) reaches:
+    // The input premises (WellFormed) are upper limits of their shorter end alone, read by their borrows: a case taken is taken with every case above it. A variable the waiting set names (`waited`, J2's) reaches:
     // its bounds come after the opening, so none is known to reach nothing.
     private bool CallReaches(OriginInference inference, BoundOrigin start, BoundOrigin other, BorrowPattern borrows, WaitedNames? waited)
     {
@@ -319,7 +319,7 @@ public sealed partial class Binding
 
                 foreach (var premise in inference.WellFormed)
                 {
-                    if ((row & 1) != 0 && premise.Condition.PresentIn(borrows) && ReferenceEquals(premise.Shorter, at) && Reaches(premise.Longer, premise.LongerVariable))
+                    if ((row & 1) != 0 && premise.Cases.Condition.PresentIn(borrows) && ReferenceEquals(premise.Shorter, at) && Reaches(premise.Longer, premise.LongerVariable))
                     {
                         return true;
                     }

@@ -776,15 +776,20 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 3, 10.8 (PLAN G2242): what the enum's formation needs beside its clauses, its rows and the conditions of the conformances
     // that it uses as evidence, shortens the construction's own Origins, as a struct's does (JoinOwnerBounds); one on a Type parameter's
     // Origins bounds none (O-831 (B)). The construction owes the same list (FormOwnClauses).
-    private void CollectFormationBounds(OriginInference inference, InvocationKoto call)
+    private void CollectFormationBounds(OriginInference inference, InvocationKoto call, in CallSubstitution pairs)
     {
         var self = this.SelfType(HirTables.Symbol(inference.Binder)!);
-        var cursor = this.GivenClauses(self, call, default);
+        for (var (i, rows) = (0, this.BoundingEvidence(self, inference.Binder, pairs, call, default)); i < rows?.Count; i++)
+        {
+            this.BoundOrigins(inference, (rows[i].Longer, false, rows[i].Shorter, false), result: false, (rows[i].Condition, rows[i].FixedBinders));
+        }
+
+        var cursor = ClausesOf(self);
         while (this.NextClause(self, ref cursor, call, default, out var clause))
         {
-            if ((clause.Rule == OriginPremiseRule.Evidence || this.FormationOf(cursor) is not null) && !BoundsNone(clause.Longer, clause.Shorter))
+            if (this.FormationOf(cursor) is not null && !BoundsNone(clause.Longer, clause.Shorter))
             {
-                this.BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), result: false, clause.Condition);
+                this.BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), result: false, (clause.Condition, clause.FixedBinders));
             }
         }
     }

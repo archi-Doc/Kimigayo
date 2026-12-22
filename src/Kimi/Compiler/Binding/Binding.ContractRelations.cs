@@ -307,7 +307,7 @@ public sealed partial class Binding
         foreach (var row in new RelationImages(this, SubstitutionOf(implementation.Definition!, implementation.Declaring, pairs.Types, pairs.Lengths, implementation.Origins, implementation.Inputs!), declaration.Relations, use, comparison))
         {
             var condition = RequiredCondition(row.Condition);
-            if (!Holds(row.Longer, row.Shorter, comparison) || (row.Equality && !Holds(row.Shorter, row.Longer, comparison)))
+            if (!this.HoldsInItsCases(row, use, comparison) && (!Holds(row.Longer, row.Shorter, comparison) || (row.Equality && !Holds(row.Shorter, row.Longer, comparison))))
             {
                 var kind = this.ComparedRegionLimit(row.Longer, row.Shorter, row.Equality, use, comparison, condition) ? ComparisonFailureKind.Limit : ComparisonFailureKind.Clause;
                 if (Decides(new(kind, row.Longer, row.Shorter, row.Equality, comparison) { Clause = row.Syntax }, comparison, ref limit) is { } failure)
@@ -497,7 +497,7 @@ public sealed partial class Binding
         // conformance does not publish as its Type's own: as read when its column stood (PartRows), never by which conformances are verified by now.
         foreach (var (requirement, row) in CollectionsMarshal.AsSpan(comparison.Conforming?.PlacedConditions))
         {
-            if (ReferenceEquals(requirement, comparison.ExpectedBinder) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison, RequiredCondition(row.Condition), row.Syntax))
+            if (ReferenceEquals(requirement, comparison.ExpectedBinder) && !this.HoldsInItsCases(row, use, comparison) && !this.ComparedFit(row.Longer, row.Shorter, use, comparison, RequiredCondition(row.Condition), row.Syntax))
             {
                 return new(ComparisonFailureKind.Clause, row.Longer, row.Shorter, false, comparison) { Clause = row.Syntax };
             }

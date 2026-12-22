@@ -136,8 +136,8 @@ public sealed partial class Binding
                 {
                     this.FormEvidence([row], at);
                 }
-                else if (at is not FunctionKoto && path.Use.BindingFailure == BindingFailure.None && !this.ProvesOriginOutlives(row.Longer, row.Shorter, at, default, row.Condition) &&
-                    !this.ProvesOriginOutlives(row.Longer, row.Shorter, (FixedFamily(row.Longer) ?? FixedFamily(row.Shorter))!, default, row.Condition))
+                else if (at is not FunctionKoto && path.Use.BindingFailure == BindingFailure.None && !this.ProvesOriginOutlives(row.Longer, row.Shorter, at, default, default, row.Condition, fixedBinders: row.FixedBinders) &&
+                    !this.ProvesOriginOutlives(row.Longer, row.Shorter, (FixedFamily(row.Longer) ?? FixedFamily(row.Shorter))!, default, default, row.Condition, fixedBinders: row.FixedBinders))
                 {
                     this.Fail(path.Use, BindingFailure.Unsupported);
                 }
