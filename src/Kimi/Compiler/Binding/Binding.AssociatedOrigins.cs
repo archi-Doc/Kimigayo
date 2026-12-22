@@ -252,8 +252,7 @@ public sealed partial class Binding
             this.associatedApplications.Add((application, projection, this.formingBody));
             if (this.formingBody.IsBody)
             {
-                var (use, premises) = (application, scope); // Captured in a body alone: no header allocates.
-                this.FormAtSite(projection, target, (binding, applied, _) => binding.FormApplicationRows(applied, use, premises));
+                this.FormAtSite(projection, target, static (binding, applied, site) => binding.FormApplicationRows(applied, site));
             }
 
             HirTables.WriteSymbol(target, associated);
@@ -272,8 +271,16 @@ public sealed partial class Binding
     // (AppliedFormation) need of the body are rows at the application, a layer's by the layer's one formation (RetainLayerOutlives; one that
     // CompleteOrigins forms here too is the same obligation), and the proof at the pass's end leaves them (ValidateAssociatedApplications).
     // A signature's input, and a named function's result, is its premise and an obligation of each call, as a written Type there is.
-    private void FormApplicationRows(BoundType projection, OriginApplicationKoto application, BindingScope scope)
+    // `target` is the application's projection, which holds `projection`, a transparent wrapper between the two or not (FormAtSite).
+    private void FormApplicationRows(BoundType projection, Koto target)
     {
+        var application = target.Parent!;
+        while (application is not OriginApplicationKoto)
+        {
+            application = application.Parent!;
+        }
+
+        var scope = this.ConstraintScope(application);
         var context = this.TypeContext(application, scope);
         if (context.Position == TypePosition.Parameter || (context.Position == TypePosition.Result && AssumesResult(context.Owner)))
         {
