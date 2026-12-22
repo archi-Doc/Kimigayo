@@ -175,7 +175,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("PLAN G2977", "mp", "func id<T>(v: T) -> T => v@move\nfunc make<T>() -> T => $abort(\"make\")\nfunc k(c: bool) -> i32\n    let y = if c => id(1) else => make()\n    let z: i32 = y\n    return z\n", "")] // SPEC 14.9.2 step 3: a default inside a call reaches the call without one, from either side (pm), through nested calls.
     [InlineData("PLAN G2977", "pm", "func id<T>(v: T) -> T => v@move\nfunc make<T>() -> T => $abort(\"make\")\nfunc k(c: bool) -> i32\n    let y = if c => make() else => id(id(1))\n    let z: i32 = y\n    return z\n", "")]
     [InlineData("PLAN G2977", "pp", "func make<T>() -> T => $abort(\"make\")\nfunc k(c: bool) -> i32\n    let y = if c\n        make()\n    else\n        (make())\n    return 0\n", "UnboundTypeArgument_Kd: make() | UnboundTypeArgument_Kd: (make())")]
-    [InlineData("guard", "rv-tcn","func id<T>(v: T) -> T => v@move\nfunc k(c: bool, x: i64) -> i64\n    let y = if c => (x, id(1)) else => (x, id(2))\n    return y.0\n", "")]
+    [InlineData("guard", "rv-tcn", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, x: i64) -> i64\n    let y = if c => (x, id(1)) else => (x, id(2))\n    return y.0\n", "")]
     [InlineData("guard", "rv-cc", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool) -> i32\n    let y = if c => id(1) else => id(2)\n    let z: i32 = y\n    return z\n", "")]
     [InlineData("guard", "fr-clos1", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool) -> i32\n    let f = func [] () => id(1)\n    let z: i32 = f()\n    return z\n", "")]
     [InlineData("guard", "fr-cons1", "func k(c: bool) -> i32\n    let f = func [] () => Option.Some(1)\n    let z: Option<i32> = f()\n    return 0\n", "")]

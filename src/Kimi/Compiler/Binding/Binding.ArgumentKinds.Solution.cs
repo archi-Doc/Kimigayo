@@ -302,34 +302,6 @@ public sealed partial class Binding
         // no expected result has a Type. It applies none (DefaultArguments does).
         internal readonly bool DefaultsFixResult() => !this.ResultHoldsUnsolved(defaults: true);
 
-        private readonly bool ResultHoldsUnsolved(bool defaults)
-        {
-            var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
-            try
-            {
-                this.Binding.UnsolvedSlots(this.Call, this.Signature, this.Types, this.Lengths, this.Mapping, ref unsolved);
-                var open = new OpenWaitingSlots(ref unsolved, this);
-                for (var i = 0; i < this.Mapping.Length; i++)
-                {
-                    this.Binding.TakeWaiting(PartAt(this.Call, i), this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, this.SlotOwner, open);
-                }
-
-                for (var i = 0; defaults && i < this.Mapping.Length; i++)
-                {
-                    var start = this.Binding.OpenPosition(PartAt(this.Call, i));
-                    this.RemoveDefaulted(start, this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, ref unsolved);
-                    this.Binding.ClosePosition(start);
-                }
-
-                return !unsolved.IsEmpty &&
-                    (this.Signature.ResultHoldsEverySlot || (HirTables.Symbol(this.Function)?.Type is { } result && this.Binding.MentionsSlots(result, this.SlotOwner, unsolved)));
-            }
-            finally
-            {
-                this.Binding.ReturnSlotSet(unsolved);
-            }
-        }
-
         // SPEC 15.3.6, 10.8: a Callable proof that fails only because a slot holds the open region of an argument's own per-call Origin,
         // and holds once that per-call Origin stands in for it, is no inapplicability: the argument is reported after selection. An
         // instantiation at a required input over a fixed Origin is the call's solve's (PLAN G2342: its evidence variables are valued there).
@@ -656,6 +628,34 @@ public sealed partial class Binding
         // The binder's input Origins: none when the call solves no Origins (its input scratch is empty), else every input of the binder,
         // which the call's width covers (RequireOriginWidths).
         internal readonly Span<BoundOrigin> InputSpan() => this.Inputs.IsEmpty ? this.Inputs : this.Inputs.Slice(0, InputOriginCount(this.Binder));
+
+        private readonly bool ResultHoldsUnsolved(bool defaults)
+        {
+            var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
+            try
+            {
+                this.Binding.UnsolvedSlots(this.Call, this.Signature, this.Types, this.Lengths, this.Mapping, ref unsolved);
+                var open = new OpenWaitingSlots(ref unsolved, this);
+                for (var i = 0; i < this.Mapping.Length; i++)
+                {
+                    this.Binding.TakeWaiting(PartAt(this.Call, i), this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, this.SlotOwner, open);
+                }
+
+                for (var i = 0; defaults && i < this.Mapping.Length; i++)
+                {
+                    var start = this.Binding.OpenPosition(PartAt(this.Call, i));
+                    this.RemoveDefaulted(start, this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, ref unsolved);
+                    this.Binding.ClosePosition(start);
+                }
+
+                return !unsolved.IsEmpty &&
+                    (this.Signature.ResultHoldsEverySlot || (HirTables.Symbol(this.Function)?.Type is { } result && this.Binding.MentionsSlots(result, this.SlotOwner, unsolved)));
+            }
+            finally
+            {
+                this.Binding.ReturnSlotSet(unsolved);
+            }
+        }
 
         // Whether the callable value converts to the common Function Type: a function group by one of its functions (SPEC 7.7.4).
         private readonly bool FitsCallable(Koto node, BoundType type)
