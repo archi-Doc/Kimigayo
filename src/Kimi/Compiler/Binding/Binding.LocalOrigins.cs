@@ -163,7 +163,17 @@ public sealed partial class Binding
             part ??= IsWithin(variable.Binder!, type) ? type : null;
         }
 
-        declaration.Forming.Replacements[variable] = part is null ? this.LocalRegionSlot(local, slot, this.originRows.GetValueOrDefault(variable)) : this.RestingSlot(local, slot, part);
+        declaration.Forming.Replacements[variable] = part is null ? this.DeclaredRegion(local, slot, this.originRows.GetValueOrDefault(variable), variable) : this.RestingSlot(local, slot, part);
+    }
+
+    // SPEC 15.3.6, 15.4.4: the region `slot` of `local`, with its row, that `variable`, an Origin its declaration leaves open, becomes: an
+    // Origin its initializer infers, a slot its annotation omits or one an equality fixes (FixedRegion). The one formation of such a region,
+    // which publishes whether a binding set names it (LocalRegion.Named).
+    private BoundOrigin DeclaredRegion(Koto local, int slot, RegionRow row, BoundOrigin variable)
+    {
+        var region = this.LocalRegionSlot(local, slot, row);
+        this.Region(region)!.Named = variable.Binder is TypeSemanticsKoto { BindingSetName: not null };
+        return region;
     }
 
     // SPEC 23.1.2 (PLAN G2166; DECISIONS R4-M118): the Unbound image of the region `slot` that `local` would have, resting on `part`, which failed
@@ -295,7 +305,7 @@ public sealed partial class Binding
                     var taken = actual is not null && this.initializerOrigins.TryGetValue(owner, out var initializer) &&
                         initializer.Substitution(pending) is { } made && ReferenceEquals(made.Binder, owner) ? made : null;
                     var row = actual is null ? default : (rows ??= this.RowsOf(declared)).GetValueOrDefault(pending);
-                    declaration.Forming.Replacements[pending] = taken ?? (actual is null ? this.RestingSlot(owner, slot--, owner.InitializerKoto!) : this.LocalRegionSlot(owner, slot--, row));
+                    declaration.Forming.Replacements[pending] = taken ?? (actual is null ? this.RestingSlot(owner, slot--, owner.InitializerKoto!) : this.DeclaredRegion(owner, slot--, row, pending));
                     if (taken is not null && SlotRegion(taken))
                     {
                         this.JoinRow(taken, row);

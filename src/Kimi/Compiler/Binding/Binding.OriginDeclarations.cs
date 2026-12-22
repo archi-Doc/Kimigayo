@@ -1143,7 +1143,7 @@ public sealed partial class Binding
     private BoundOrigin FixedRegion(Koto local, BoundOrigin pending, BoundOrigin value, int slot)
     {
         var row = (local as VariableKoto)?.TypeKoto is { } annotation && HirTables.TypeOf(annotation) is { } type ? this.RowOf(type, pending) : default;
-        var region = this.LocalRegionSlot(local, slot, row == default ? RegionRow.Of(OriginVariance.Invariant) : row);
+        var region = this.DeclaredRegion(local, slot, row == default ? RegionRow.Of(OriginVariance.Invariant) : row, pending);
         var published = this.PublishRegionValue(region, value, local);
         if (published.FixedBy == RegionFixing.Pending)
         {

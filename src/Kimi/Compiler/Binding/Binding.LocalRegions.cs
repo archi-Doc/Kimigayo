@@ -5468,7 +5468,7 @@ public sealed partial class Binding
             region.Row = default;
             region.Version = -1;
             region.Publish([], BorrowPattern.None);
-            (region.Equality, region.Merged, region.FixedBy) = (false, false, RegionFixing.None);
+            (region.Equality, region.Merged, region.Named, region.FixedBy) = (false, false, false, RegionFixing.None);
             region.Body = null;
             (region.Solved, region.Unevidenced, region.StaticClause) = (null, false, null);
         }
@@ -6349,6 +6349,11 @@ public sealed partial class Binding
         // by a name outside its body alone (UnmergedSelection: its path region, PLAN G922 U2, or the owner's O-534 (a) interim limit). Written
         // with the value (PublishRegionValue resets it).
         internal bool Merged { get; set; }
+
+        // SPEC 15.3.1, 15.4.4 ("set names in an initializer's written Type expressions belong to the local declaration"): whether a binding set
+        // of the local's declaration names the region, a slot of the set's Type (`y.s` after `D{y}`). Written where the declaration forms the
+        // region of an Origin it leaves open (DeclaredRegion), reset with the values; read by MarkMerged.
+        internal bool Named { get; set; }
 
         // SPEC 15.3.6, 15.4.4 (DECISIONS R8-M56, R7-M225, R7-M256 as amended, R7-M305): whether a `let` region's declaration has fixed it
         // (Declaration, PublishRegionValue; with no Value: FixedWithNoCandidate), and how a call's region is fixed: by a `let` declaration
