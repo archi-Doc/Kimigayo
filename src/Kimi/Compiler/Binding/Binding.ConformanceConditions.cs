@@ -179,7 +179,7 @@ public sealed partial class Binding
         }
 
         var publishes = false; // Assigned after the walk, so an owe during it is held as any before it.
-        var related = false; // Whether a Type of some path has a premise.
+        var related = false; // Whether a formed subject can have a row: a Type of some path has a premise, or names a projection of the library's.
         this.evidenceParts.Clear();
         foreach (var path in this.impls.InPass.Paths)
         {
@@ -217,9 +217,9 @@ public sealed partial class Binding
             PublishNamed(path);
         }
 
-        // A formed subject has a row only where the Type as written has a premise over the projection in it, or where the binding it stands for
-        // has one, which its own path published above. So a pass that meets none forms none: each asks the gate again (GateCalls), once a level
-        // of a doubling binding.
+        // A formed subject has a row only where the Type as written has a premise over the projection in it, or where a binding it stands for
+        // has one, which that binding's path published above, or the library's pass, for a projection of a library Contract. So a pass that
+        // meets neither forms none: each asks the gate again (GateCalls), once a level of a doubling binding.
         for (var i = 0; related && i < this.restingSubjects.Count; i++)
         {
             var (path, projection) = this.restingSubjects[i];
@@ -283,6 +283,7 @@ public sealed partial class Binding
             foreach (var projection in this.outsideProjections)
             {
                 PublishParts(path, projection.Components[0]);
+                related |= projection.Symbol!.Declaration.Kotonoha.Syntax.IsLibrary;
                 if (related || !projection.Components[0].NamesAssociatedProjection)
                 {
                     PublishSubject(path, projection);

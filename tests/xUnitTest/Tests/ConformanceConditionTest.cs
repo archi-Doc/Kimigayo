@@ -87,6 +87,10 @@ public class ConformanceConditionTest
     private const string Dd = "struct Dd<T>\n    Self is Hh\n    associate Hh.Ih is ref/T during static\n";
     private const string Dl = "Zh<Dd<ref/i32 during a>.(Hh).Ih>.(Kk).X\n";
 
+    // A Type whose subject names the library's binding, whose Type needs `a outlives b`, and a Type of the program whose binding names one.
+    private const string Al = "Zh<Array<ref/i32 during a>.(Iterable).IteratorType(b)>.(Kk).X";
+    private const string Di = "struct Di<T>\n    Self is Hh\n    T is Iterable\n    associate Hh.Ih is T.(Iterable).IteratorType(static)\n";
+
     // The shapes of ADefinitionChoosesThePathsOnceAndEachUseOwesItsChoice: an input of evidence with two paths in a function (Fw), a requirement
     // and its implementation (Kw, Mw), a method (Gw), a Closure (Cw) and a nested function (Nw), and a use's value (Wpq).
     private const string Ww = "w: Option<Bp<Op<Tw{t}>>>";
@@ -654,6 +658,22 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 15.6.1, 15.3.4 (PLAN G3020; `projleak/p/pj-{ann,opt}-*`, `g3052/p3/pj-top-i`): a local's Type owes what a projection in it stands for,
+    // though its subject's Origins are all given. W-636's dev accepts both, and natively the Closure's result reads freed storage (91 for 5): z's Type
+    // alone would relate s and q. With `origin s outlives q` they are valid and print 5.
+    [Theory]
+    [InlineData("an annotation", ": Option<(In<ref/i32 during s> during q).(Kk).X> = .None")]
+    [InlineData("an expression's written Type", " = Option<(In<ref/i32 during s> during q).(Kk).X>.None")]
+    public void ALocalOwesWhatTheProjectionInItsTypeStandsFor(string form, string written)
+    {
+        foreach (var given in new[] { string.Empty, "    origin s outlives q\n" })
+        {
+            var source = "contract Kk\n    associate X\nstruct In<T> {b}\n    Self is Kk\n    associate Kk.X is Option<ref/T during b>\n    public init() => ()\n" +
+                $"func f(x: ref/i32 during q, y: ref/i32 during s) -> ref/i32 during q\n{given}    let z{written}\n    let k = func [y, z@move] () -> ref/i32 during q => y\n    return k()\n";
+            OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd (In<ref/i32 during s> during q).(Kk).X", null);
+        }
+    }
+
     // SPEC 8.6.1, 8.3.2 "This applies also to inherited conformances and paths through parent Contracts" (PLAN G2242; `g2242/review-m/p/n13-io-i`,
     // `n15-ioex-i`): what proves `T is Chi<A>` proves T's conformance to each ancestor as Chi instantiates it, whose reference has conditions of
     // its own, whether or not T declares it too. Each lent past its storage on d33b668fb; with `p outlives static` it is valid.
@@ -970,6 +990,26 @@ public class ConformanceConditionTest
             var source = $"{Zn}contract Hh\n    associate Ih\ncontract Pa\n    associate L\ncontract Ca: Pa\n    associate It\n{(first ? Dd + type : type + Dd)}" +
                 $"func use<T>(t: ref/T) -> i32\n    T is Pa\n    return 0\nfunc u(h: ref/Sc{{t}}) -> i32\n{given}    return use(h)\n";
             OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, given.Length == 0 ? "UnprovenOriginRelation_Kd use(h)" : string.Empty, null);
+        }
+    }
+
+    // SPEC 8.6.1 (`subject/b2/k/p3`, the reviewer's `k3-lib-*`): nor does it depend on a conformance that nothing here names. The premise is that of a
+    // library Type's binding, which no path of the program has; the program's one premise, if any, is `Un`'s, declared before or after.
+    [Theory]
+    [InlineData("a binding", "", "    associate Pa.L is " + Al + "\n", "UnprovenOriginRelation_Kd use(h)", "")]
+    [InlineData("a bound reference", "contract Rr<T>\n    associate Y\n", "    associate Pa.L is i32\n    Self is Rr<" + Al + ">\n    associate Rr<" + Al + ">.Y is i32\n", "", "")]
+    [InlineData("a binding of the program that names the library's", Di, "    associate Pa.L is Zh<Di<Array<ref/i32 during a>>.(Hh).Ih>.(Kk).X\n", "InvalidOriginBinding_Kd T.(Iterable).IteratorType(static); UnprovenOriginRelation_Kd use(h)", "InvalidOriginBinding_Kd T.(Iterable).IteratorType(static)")]
+    public void AnUnrelatedConformanceDecidesNothing(string form, string declared, string bindings, string open, string given)
+    {
+        const string Un = "contract Uu\n    associate U\nstruct Un {c}\n    Self is Uu\n    associate Uu.U is Option<ref/(ref/i32 during static) during c>\n    public let z: Option<ref/i32 during c>\n";
+        foreach (var (before, after) in new[] { (string.Empty, string.Empty), (Un, string.Empty), (string.Empty, Un) })
+        {
+            foreach (var (clause, records) in new[] { (string.Empty, open), ("    origin t.a outlives static\n", given) })
+            {
+                var source = $"{Zn}contract Hh\n    associate Ih\ncontract Pa\n    associate L\n{before}{declared}struct Sc {{a, b}}\n    Self is Pa\n{bindings}    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n" +
+                    $"{after}func use<T>(t: ref/T) -> i32\n    T is Pa\n    return 0\nfunc u(h: ref/Sc{{t}}) -> i32\n{clause}    return use(h)\n";
+                OriginRelationDiagnosticTest.AssertRecords($"{form} {before.Length} {after.Length} {clause}", source, records, null);
+            }
         }
     }
 
