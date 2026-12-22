@@ -181,8 +181,9 @@ public sealed partial class Binding
             var parameter = function.Parameters[i];
             if (parameter.DefaultValue is { } value)
             {
-                this.formingBody = new(symbol, i);
+                var saved = this.EnterBody(new(symbol, i));
                 this.RequireType(value, scope, this.ParameterOf(new FnSig(function), i));
+                this.LeaveBody(saved);
             }
         }
 

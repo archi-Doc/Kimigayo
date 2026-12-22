@@ -124,6 +124,24 @@ public partial class LocalRegionInferenceTest
     public void AComparisonOverAWaitingSlotIsDecidedAtItsClose(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, SlotOwners + program + "public func main() => ()\n", records);
 
+    // SPEC 15.3.6, 15.4.4, 11.8, 7.2.3 (O-799 (P)): each executable body closes its waiting slot at its own end, valid and invalid: a
+    // static Property's or a Field's initializer, a parameter's default, a Closure in an initializer that has a waiting slot too, and a function
+    // whose slot a nested function's header names, so that it waits before any body is bound, beside another such function's.
+    [Theory]
+    [InlineData("property", "group G\n    public let n: i32 = label m: do\n", 2, "        exit to m 0\n")]
+    [InlineData("field", "struct H\n    public let n: i32 = label m: do\n", 2, "        exit to m 0\n    public init() => ()\n")]
+    [InlineData("default", "func h(\n    k: i32 = label m: do\n", 2, "        exit to m 0\n) -> i32 => k\n")]
+    [InlineData("closure", "group G\n    public let n: i32 = label m: do\n        let b: i32 = 1\n        var ee = b@ref\n        let gg: Option<C{y}> = .None\n            origin y.s outlives ee\n        let k = func [] () -> i32\n", 3, "            return 0\n        let r = k()\n        exit to m 0\n")]
+    [InlineData("header", "func t() -> i32\n", 1, "    func h(r: ref/i32 during x.s) -> i32 => 0\n    return 0\nfunc u() -> i32\n    let b: i32 = 1\n    var ee = b@ref\n    let gg: Option<C{y}> = .None\n        origin y.s outlives ee\n    func h(r: ref/i32 during y.s) -> i32 => 0\n    return 0\n")]
+    public void EachBodyClosesItsWaitingSlotAtItsEnd(string form, string before, int depth, string after)
+    {
+        var line = new string(' ', 4 * depth);
+        var slot = Callback + before + $"{line}let a: i32 = 1\n{line}var cc = a@ref\n{line}let g: Option<C{{x}}> = .None\n{line}    origin x.s outlives cc\n";
+        const string Escape = "let d = func [g@move] (zz: ref/i32 during x.s) -> ref/i32 during static => zz";
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", slot + after + "public func main() => ()\n", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form + "-i", slot + line + Escape + "\n" + after + "public func main() => ()\n", "UnprovenOriginRelation_Kd: " + Escape);
+    }
+
     // A warm re-bind of a body whose end closes a waiting slot, a slot equal to it and a slot that this one bounds allocates nothing (the
     // close's tables and lists are reused).
     [Fact]

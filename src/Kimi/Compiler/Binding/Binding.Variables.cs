@@ -43,7 +43,7 @@ public sealed partial class Binding
     }
 
     // A stored Property's parts, bound with the bodies (BindContainedDeclarations, a conformance block's walk), never with its Type (PLAN
-    // G2426: no body binds before the formations are published): the literal bodies its header left and its accessors' bodies.
+    // G2426: no body binds before the formations are published): the bodies its header left and its accessors' bodies.
     private void BindStoredParts(Koto member, BindingScope scope)
     {
         if (member is PropertyKoto property && HirTables.Symbol(property)?.Property is { IsStored: true })
@@ -53,7 +53,7 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2 (DECISIONS G52-1): a Property's verdict, stored or computed, reads no binding result of its accessors (its Type is its
-    // header's or its initializer's, SPEC 11.4, 11.6), nor of the literal bodies its header left (G812 ruling 174, SPEC 10.5.4), so they
+    // header's or its initializer's, SPEC 11.4, 11.6), nor of the bodies its header left (G812 ruling 174, SPEC 10.5, 10.5.4), so they
     // are bound outside its frame, as a container's declarations are (BindContainedDeclarations).
     private void BindPropertyParts(PropertyKoto property, BindingScope scope)
     {
@@ -94,7 +94,7 @@ public sealed partial class Binding
         // SPEC 11.6, 23.1.2 (DECISIONS BU-105; G812 rulings 173, 174): a header whose query failed (Error, its re-entry's cycle) is final in
         // the pass, even where the computation the re-entry interrupted formed its Type: the declaration rests at that record and records
         // nothing more but its case bound (CheckCaseBound: the count reads the binders, not the header; SPEC 8.15.2, 23.1.2); its Type
-        // stays the header's and it is not completed, while its parts are still bound (the initializer, the literal bodies its header left
+        // stays the header's and it is not completed, while its parts are still bound (the initializer, the bodies its header left
         // and the accessor bodies), so their independent records stay visible.
         var rests = false;
         var signaturesWait = false;
@@ -186,7 +186,7 @@ public sealed partial class Binding
         }
         finally
         {
-            this.formingBody = saved;
+            this.LeaveBody(saved);
         }
 
         // SPEC 15.4.4: the annotation's rows are formed at its declaration, over the Type it resolved, before it fixes its regions.
