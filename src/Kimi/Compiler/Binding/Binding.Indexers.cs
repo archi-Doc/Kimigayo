@@ -155,9 +155,9 @@ public sealed partial class Binding
         if (element is not null && conformance is not null)
         {
             // SPEC 4.7.1: the element's stored Type is Element. The implementation's own result may be finer, and what index lends as `during
-            // static` indexUniq may lend as `during a`, so no use reads it: the calls agree on Element alone (PLAN G3032). What Element
-            // needs to be well formed, the call owes with the conformance's other conditions (OweEvidence; SPEC 8.6.1).
+            // static` indexUniq may lend as `during a`, so no use reads it: the calls agree on Element alone (PLAN G3032).
             element = this.ConformanceBinding(conformance, core, scope, source, out var path) ?? this.CompleteDependent(source, path.Use);
+            this.OweStatement(shared!, element, scope); // For indexUniq too: it is of the same conformance (step 3).
         }
 
         if (element is null)
@@ -290,6 +290,29 @@ public sealed partial class Binding
 
         // Like every synthesized call, its own failure is a published fact that the index expression rests on.
         return this.BindSynthesizedCall(source, call, scope) is null ? null : call;
+    }
+
+    // SPEC 4.7.1 step 1, 8.6.1, 15.6.1 (PLAN G3032): the comparison of 8.6.3 proves that a member gives what its conformance states, by which
+    // the index reads the element, only for a key that fits `key: ref/Key` and where Key and Element are well formed at this Self. The
+    // member's own call shows neither: its key may be wider and its result finer. So the index owes them beside the conformance's conditions
+    // (OweEvidence): at the key its fit, by variance as any argument's, and at the call what Key and Element need. An abstract Self owes
+    // none: whoever gave its premise did.
+    // Temporary, until PLAN G2242's second commit: the last two, once a conformance publishes the conditions of a specification that stands
+    // in a `when` block or in a Contract.
+    private void OweStatement(InvocationKoto call, BoundType? element, BindingScope scope)
+    {
+        var (plan, argument) = (this.CallOf(call)!, call.Arguments[0]);
+        var key = this.ContractType(plan.Rests!.Value.Contract.Type!.Components[0], scope);
+        if (plan.ArgumentOperations[0].AdaptedType?.SafeReferent is { } supplied && !this.FitsValueAt(supplied, key, argument, out var failure))
+        {
+            this.FailMismatch(argument, argument, supplied, key, failure);
+        }
+
+        this.RequireInputPremises(call, key, default, key, null, Contribution.Signature, null);
+        if (element is not null)
+        {
+            this.RequireInputPremises(call, element, default, element, null, Contribution.Signature, null);
+        }
     }
 
     // A user or view index expression's UniqIndexable fact (uniqIndexing).
