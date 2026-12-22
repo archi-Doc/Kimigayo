@@ -993,3 +993,4 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G3012** (class 1, native; Front): an argument that never returns proved its input's premises. Closed by Q-1492 (DECISIONS R7-M599).
 - **G2915** (class 2; Front): a Field whose own Type failed with a construct initializer gave InternalInvariant_Kd. Closed by Q-1473 (DECISIONS R7-M64).
 - **G1217, G1181** (an inferred Property's cycles): a stored Property states its Type (SPEC 11.6), so no header infers one. Closed by Q-1473 (DECISIONS R7-M580).
+- **G2995** (class 2, internal errors on valid programs, and class 1; Front): a local's annotation whose nested signature or projection owes a clause at an open Origin. Closed by Q-1493 (DECISIONS R7-M600).
