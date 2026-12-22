@@ -1371,12 +1371,12 @@ public sealed partial class Binding
     // node `shorter`, under `rule`: a result's, a local Place's and a Closure environment's walk (an input's is InputPremises').
     // `condition` is the Semantics case of the storage itself; a stored slot holds only in its binder's borrow cases (its item's Case),
     // while every other stored Origin holds in every case (SPEC 15.6.5). A revisit would add the same edges, which the closure reaches
-    // anyway (DECISIONS BU-19, PLAN G309).
+    // anyway (DECISIONS BU-19, PLAN G309), and `static`, a closed call signature's per-call Origins, outlives every node with no edge.
     private void AddStoredPremises(OriginPremiseEnvironment environment, BoundType type, int shorter, OriginPremiseRule rule, BorrowPattern condition = default)
     {
         foreach (var stored in new StoredOrigins(this, type, ref environment.At, environment.Comparison))
         {
-            if (stored.Origin is { } longer)
+            if (stored.Origin is { Kind: not OriginKind.Static } longer)
             {
                 AddPremiseEdge(environment, this.PremiseNode(environment, longer), shorter, rule, CaseSet(condition | stored.Case, BorrowPattern.None));
             }

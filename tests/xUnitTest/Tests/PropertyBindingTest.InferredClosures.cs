@@ -68,7 +68,7 @@ public partial class PropertyBindingTest
     [InlineData("L2i", CbView + Local + "    view.cb(r)\n    return 1", null)]
     [InlineData("L2j", CbView + Static + "    return need(view.cb)", null)]
     [InlineData("L2k", CbView + Static + "    let k = need(view.data)\n    return need(view@move)", null)]
-    [InlineData("R1", CbView + Local + "    let g: (ref/i32 during r) -> () = view.cb\n    return 1", "UnprovenConstraint_Kd: view.cb")]
+    [InlineData("R1", CbView + Local + "    let g: (ref/i32 during r) -> () = view.cb\n    return 1", null)]
     [InlineData("R2", CbView + "func take(v: View) -> i32 => 1\n\n" + Local + "    return take(view@move)", null)]
     [InlineData("R3", CbView + Local + "    let c = view.cb\n    return 1", null)]
     [InlineData("R3c", CbView + Local + "    let c = view.cb\n    c(r)\n    return 1", null)]
@@ -128,18 +128,18 @@ public partial class PropertyBindingTest
 
     // The owner's O-560 (a) (R7-P7b-2 commit 2; it removes O-262 (a)'s limit, PLAN G300): a held instance with an Origin position is no
     // longer withheld, so a Field Closure read through an instance holds that instance's Origins and T (SPEC 3.2.1, 6.1.3, 15.2.3), and
-    // its Owned premise or erasure is judged at the use (SPEC 7.7.4), not at the definition. The invalid programs, whose instance holds
-    // a per-call Origin, get UnprovenConstraint_Kd there: O3 and O4 (`View {source}` read through a local view), n2 (`Outer.Inner
-    // during r` inherits Outer's slot), N4b (`Box<ref/i32>`'s T), and x1pk, x3pk, x5pk and x9pk (pk's Item inherits `source`; the
-    // owner's O-277 (a): the records at the use). Their valid twins, a `static` instance, are accepted: O3static, O4static, n2b,
+    // its Owned premise or erasure is judged at the use (SPEC 7.7.4), not at the definition. A Closure or Item whose signature names the
+    // instance's per-call Origin or its T is not Owned: UnprovenConstraint_Kd at the use (N4b, x1pk, x3pk, x5pk); one whose signature names neither
+    // is (O3, O4, n2), and an erasure asks nothing of an Item (x9pk) or of a Closure without captures (R1; SPEC 7.7.4, 15.2.3; the owner's
+    // O-1112 question 1 (A), DECISIONS R7-M595, which supersedes the inherited argument's record there: the five were UnprovenConstraint_Kd). Their valid twins, a `static` instance, are accepted: O3static, O4static, n2b,
     // n1static, N4 and x3bpkstatic (design-b2a §4). C17 w13fieldItemRaw (`S<raw/u8>`; pk's signature names no Origin) is accepted, by
     // run (design-b2a §4); it was the limit at `func pk` beside the gap at `s.p()`.
     [Theory]
-    [InlineData("O3", ViewHead + "cb = func (y: ref/i32 during static) => ()" + ViewInit + Local + "    return need(view.cb)", "UnprovenConstraint_Kd: need(view.cb)")]
+    [InlineData("O3", ViewHead + "cb = func (y: ref/i32 during static) => ()" + ViewInit + Local + "    return need(view.cb)", null)]
     [InlineData("O3static", ViewHead + "cb = func (y: ref/i32 during static) => ()" + ViewInit + Static + "    return need(view.cb)", null)]
-    [InlineData("O4", ViewHead + "cb = func (y: ref/i32) => ()" + ViewInit + Local + "    view.cb(r)\n    return need(view.cb)", "UnprovenConstraint_Kd: need(view.cb)")]
+    [InlineData("O4", ViewHead + "cb = func (y: ref/i32) => ()" + ViewInit + Local + "    view.cb(r)\n    return need(view.cb)", null)]
     [InlineData("O4static", ViewHead + "cb = func (y: ref/i32) => ()" + ViewInit + Static + "    view.cb(r)\n    return need(view.cb)", null)]
-    [InlineData("n2", OuterInner + "func f(r: ref/i32, i: Outer.Inner during r) -> i32\n    return need(i.cb)", "UnprovenConstraint_Kd: need(i.cb)")]
+    [InlineData("n2", OuterInner + "func f(r: ref/i32, i: Outer.Inner during r) -> i32\n    return need(i.cb)", null)]
     [InlineData("n2b", OuterInner + "func f(i: Outer.Inner during static) -> i32\n    return need(i.cb)", null)]
     [InlineData("n1static", OuterInner + "func f(i: ref/(Outer during static).Inner) -> i32 => need(i.cb)", null)]
     [InlineData("N4", BoxOf + "func f(r: ref/i32 during static) -> i32\n    let b = Box.init(r)\n    return need(b.cb)", null)]
@@ -148,7 +148,7 @@ public partial class PropertyBindingTest
     [InlineData("x3pk", PkView + "func f(v: ref/(View during a)) -> i32 => need(v.p())", "UnprovenConstraint_Kd: need(v.p())")]
     [InlineData("x3bpkstatic", PkView + "func f(v: ref/(View during static)) -> i32 => need(v.p())", null)]
     [InlineData("x5pk", GroupNeed + ViewHead + PkField + "\n    public func m(self: ref/Self) -> i32 => N.need(self.p())" + ViewInit, "UnprovenConstraint_Kd: N.need(self.p())")]
-    [InlineData("x9pk", PkView + "func f(v: ref/(View during a)) -> i32\n    let e: (ref/i32 during a) -> i32 = v.p()\n    return 0", "UnprovenConstraint_Kd: v.p()")]
+    [InlineData("x9pk", PkView + "func f(v: ref/(View during a)) -> i32\n    let e: (ref/i32 during a) -> i32 = v.p()\n    return 0", null)]
     [InlineData("C17 w13fieldItemRaw", GroupNeed + "struct S<T>\n    public let p = func ()\n        func pk() -> i32 => 0\n        return pk\n    public init() => ()\ngroup U\n    public func use(s: ref/S<raw/u8>) -> i32\n        let f = s.p()\n        return N.need(f)", null)]
     public void AFieldClosureReadThroughAnInstanceIsJudgedAtItsUse(string id, string declarations, string? record)
         => Assert.Equal([id, .. new[] { record }.OfType<string>()], [id, .. RawPointerSyntaxTest.Records(ConcreteClosureTest.NeedOwned + declarations)]);

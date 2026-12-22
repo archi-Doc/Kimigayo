@@ -904,10 +904,15 @@ public sealed partial class Binding
 
         internal void AddPart(BoundType part, bool signature)
         {
-            if (!this.Parts.Contains((part, signature)))
+            foreach (var known in this.Parts)
             {
-                this.Parts.Add((part, signature));
+                if (known.Signature == signature && ReferenceEquals(known.Type, part))
+                {
+                    return;
+                }
             }
+
+            this.Parts.Add((part, signature));
         }
 
         internal void AddInstance(BoundType type)

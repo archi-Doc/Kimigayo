@@ -295,14 +295,14 @@ public class GenericFunctionReferenceTest
 
     // G1128 R1.3 (h): the limit's controls, valid by SPEC (labels before any run). A slot whose Type carries no Origin takes no variables
     // (c-fr0, accepted); one covariant binding (c-fr1), two bindings of one Type (c-fr0r, c-fr2: by the shortcut theorem their solve is
-    // that binding) and written Type arguments, which fix the slot (c-fr2x), keep dev's result, no limit. Dev's UnprovenConstraint_Kd
-    // on these valid programs is its own (with one binding too, c-fr1), not G1128's: reported to F.
+    // that binding) and written Type arguments, which fix the slot (c-fr2x), are accepted: an Item holds nothing, so its
+    // erasure asks nothing of the argument (SPEC 7.7.4; DECISIONS R7-M595; they were UnprovenConstraint_Kd).
     [Theory]
     [InlineData("c-fr0", "func pick2<T>(x: T, y: T) -> i32 => 0\nfunc u() -> i32\n    let f: (i32, i32) -> i32 = pick2\n    return 0", "")]
-    [InlineData("c-fr1", "func id1<T>(x: T) -> i32 => 0\nfunc u(w: ref/i32 during a) -> i32\n    let f: (ref/i32 during a) -> i32 = id1\n    return 0", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
-    [InlineData("c-fr0r", "func pick2<T>(x: T, y: T) -> i32 => 0\nfunc u(w: ref/i32 during a) -> i32\n    let f: (ref/i32 during a, ref/i32 during a) -> i32 = pick2\n    return 0", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
-    [InlineData("c-fr2", Identity + "func u(w: ref/i32 during a) -> i32\n    let f: (ref/i32 during a) -> ref/i32 during a = identity\n    return 0", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
-    [InlineData("c-fr2x", Identity + "func u(w: ref/i32 during a) -> i32\n    let f: (ref/i32 during a) -> ref/i32 during a = identity<ref/i32 during a>\n    return 0", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData("c-fr1", "func id1<T>(x: T) -> i32 => 0\nfunc u(w: ref/i32 during a) -> i32\n    let f: (ref/i32 during a) -> i32 = id1\n    return 0", "")]
+    [InlineData("c-fr0r", "func pick2<T>(x: T, y: T) -> i32 => 0\nfunc u(w: ref/i32 during a) -> i32\n    let f: (ref/i32 during a, ref/i32 during a) -> i32 = pick2\n    return 0", "")]
+    [InlineData("c-fr2", Identity + "func u(w: ref/i32 during a) -> i32\n    let f: (ref/i32 during a) -> ref/i32 during a = identity\n    return 0", "")]
+    [InlineData("c-fr2x", Identity + "func u(w: ref/i32 during a) -> i32\n    let f: (ref/i32 during a) -> ref/i32 during a = identity<ref/i32 during a>\n    return 0", "")]
     public void AReferenceSlotWithoutVariablesKeepsItsResult(string name, string source, string codes)
     {
         var c = MinimalEmissionTest.Analyze(source + "\npublic func main() => ()");

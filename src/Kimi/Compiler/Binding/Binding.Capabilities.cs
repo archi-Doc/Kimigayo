@@ -231,6 +231,7 @@ public sealed partial class Binding
         this.capabilityEdges.Clear();
         this.dependentCapabilities.Clear();
         this.capabilityEvaluated.Clear();
+        this.heldByCaptured.Clear();
         this.assumptionQueue.Clear();
         this.assuming = false;
         this.capabilityConsumer = null;

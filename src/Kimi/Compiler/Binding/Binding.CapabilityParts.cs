@@ -20,6 +20,9 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    // What each captured Closure holds (ErasureSubject), found once a pass: a Closure captured twice at each of n levels has 2^n paths.
+    private readonly Dictionary<BoundType, BoundType> heldByCaptured = new(ReferenceEqualityComparer.Instance);
+
     // Whether a capability judgment reads a Type's declaration (a struct, enum or other container) rather than its parts (SPEC 4.5: a
     // collection by its element Types, whatever its Symbol).
     private static bool JudgedByDeclaration(BoundType type)
@@ -33,14 +36,19 @@ public sealed partial class Binding
 
     // SPEC 7.7.4 (DECISIONS R7-M595): what a callable's value holds, an erasure's one subject: a Closure's captures as a Tuple, capture i its
     // component i, where a captured Function Item or common Function value holds nothing (its own environment was Owned at its erasure) and a
-    // captured Closure holds what its own captures do; Unit for a callable that holds nothing, which no work needs to judge, also
-    // before the engine judges (an inferred Field's header, SPEC 11.6). No argument and no Origin that a call signature or the body
+    // captured Closure holds what its own captures do; Unit for a callable that holds nothing (a scalar
+    // capture is nothing that Owned asks), which no work needs to judge, also before the engine judges (an inferred Field's header, SPEC 11.6). No argument and no Origin that a call signature or the body
     // names is a part: the required Function Type states the signature.
     private BoundType ErasureSubject(BoundType callable)
     {
         if (callable.Kind != BoundTypeKind.Closure)
         {
             return callable.Kind == BoundTypeKind.FunctionItem ? BoundType.Unit : callable;
+        }
+
+        if (this.heldByCaptured.TryGetValue(callable, out var found))
+        {
+            return found;
         }
 
         var held = this.RentTypes(callable.Components.Count);
@@ -51,10 +59,12 @@ public sealed partial class Binding
             {
                 var capture = callable.Components[i];
                 held[i] = capture.Kind == BoundTypeKind.Function ? BoundType.Unit : this.ErasureSubject(capture);
-                holds |= !ReferenceEquals(held[i], BoundType.Unit);
+                holds |= held[i] is { Kind: not BoundTypeKind.Primitive } or { Semantics: not SemanticsKind.Owner };
             }
 
-            return holds ? this.types.Tuple(held.AsSpan(0, callable.Components.Count)) : BoundType.Unit;
+            var subject = holds ? this.types.Tuple(held.AsSpan(0, callable.Components.Count)) : BoundType.Unit;
+            this.heldByCaptured.Add(callable, subject);
+            return subject;
         }
         finally
         {
