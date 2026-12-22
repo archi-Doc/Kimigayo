@@ -228,6 +228,11 @@ public sealed partial class Binding
                 var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
                 foreach (var row in new RelationImages(this, substitution, declaration.Relations.Slice(i, 1), call, default))
                 {
+                    if (this.HoldsInItsCases(row, call, default))
+                    {
+                        continue;
+                    }
+
                     this.OweOverMarks(solved, relation.Longer, relation.Shorter, new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Equality: row.Equality, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)));
                 }
             }

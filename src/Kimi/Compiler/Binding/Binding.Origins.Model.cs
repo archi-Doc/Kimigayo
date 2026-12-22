@@ -867,5 +867,9 @@ public sealed partial class Binding
     // well-formedness that it is (CollectDeclaredRelations). Evidence: a condition of a conformance (a path's OriginConditions, FormationEvidence, a
     // signature's StateEvidence), which bounds a solve with the part that uses the conformance (BoundingEvidence; a written projection's, with the
     // clauses) and fixes no slot.
-    internal readonly record struct OriginRelation(BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, OriginPremiseRule? Rule = null);
+    // The cases that a row holds in are CaseSet(Condition, FixedBinders): Condition's binders borrows, FixedBinders' none (the owner case's, AddCopyRows;
+    // never All). One member beside Condition, not one of CaseSet's Type, since only the evidence's rows have it: every reader of a premise takes both
+    // (AddPremise); a body's row names borrows alone, so a use that owes a row with it proves it in its cases (HoldsInItsCases) or owes it in every one.
+    internal readonly record struct OriginRelation(
+        BoundOrigin Longer, BoundOrigin Shorter, bool Equality, Koto Syntax, BorrowPattern Condition = default, OriginPremiseRule? Rule = null, BorrowPattern FixedBinders = default);
 }

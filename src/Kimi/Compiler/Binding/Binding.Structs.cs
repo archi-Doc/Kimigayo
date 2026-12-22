@@ -693,22 +693,17 @@ public sealed partial class Binding
             // slot apart in its binder's borrow cases, the only cases that store it (OwnedImage, as NextClause states the row at a use; SPEC
             // 8.1.1); as a static clause and an equality, the meet (OwnedMeet). A row of some Semantics cases is no bound and fixes no slot
             // (bounds are optional; FormOwnClauses judges it).
-            // A conformance's condition bounds the slots as a well-formedness does and fixes none; one on a Type parameter's Origins bounds none
-            // (SPEC 15.6.4 step 3, O-831 (B); PLAN G2242).
+            // A conformance's condition bounds the slots as a well-formedness does, in the cases that the arguments select, and fixes none; one on a
+            // Type parameter's Origins bounds none (BoundingEvidence; SPEC 15.6.4 step 3, O-831 (B); PLAN G2242).
             var occurrence = OccurrenceOf(type, [BoundOrigin.Static]);
-            var cursor = this.GivenClauses(self, call, default);
+            for (var (i, rows) = (0, this.BoundingEvidence(self, owner.Declaration, occurrence, call, default)); i < rows?.Count; i++)
+            {
+                this.ownerBounds.Add((rows[i].Longer, false, rows[i].Shorter, rows[i].Condition));
+            }
+
+            var cursor = ClausesOf(self);
             while (this.NextClause(self, ref cursor, call, default, out var clause))
             {
-                if (clause.Rule == OriginPremiseRule.Evidence)
-                {
-                    if (!BoundsNone(clause.Longer, clause.Shorter))
-                    {
-                        this.ownerBounds.Add((clause.Longer, false, clause.Shorter, clause.Condition));
-                    }
-
-                    continue;
-                }
-
                 if (!clause.Condition.IsNone)
                 {
                     continue;

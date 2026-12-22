@@ -106,7 +106,7 @@ public sealed partial class Binding
                 {
                     this.FormEvidence([row], use);
                 }
-                else if ((FixedFamily(row.Longer) ?? FixedFamily(row.Shorter)) is { } declared && !this.ProvesOriginOutlives(row.Longer, row.Shorter, use, default, row.Condition))
+                else if ((FixedFamily(row.Longer) ?? FixedFamily(row.Shorter)) is { } declared && !this.HoldsInItsCases(row, use, default) && !this.ProvesOriginOutlives(row.Longer, row.Shorter, use, default, row.Condition))
                 {
                     this.fixedFamilyRows.Add((path, row, declared));
                 }
@@ -119,7 +119,7 @@ public sealed partial class Binding
     {
         foreach (var (path, row, declared) in this.fixedFamilyRows)
         {
-            if (path.Use.BindingFailure == BindingFailure.None && !this.ProvesOriginOutlives(row.Longer, row.Shorter, declared, default, row.Condition))
+            if (path.Use.BindingFailure == BindingFailure.None && !this.HoldsInItsCases(row, declared, default) && !this.ProvesOriginOutlives(row.Longer, row.Shorter, declared, default, row.Condition))
             {
                 this.Fail(path.Use, BindingFailure.Unsupported);
             }

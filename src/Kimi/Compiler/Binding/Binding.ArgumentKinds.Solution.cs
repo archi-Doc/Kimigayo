@@ -80,7 +80,7 @@ public sealed partial class Binding
             }
             else if (solution.Binder is EnumKoto && solution.Call is { } construction)
             {
-                this.CollectFormationBounds(collected, construction);
+                this.CollectFormationBounds(collected, construction, solution.Pairs);
             }
         }
 

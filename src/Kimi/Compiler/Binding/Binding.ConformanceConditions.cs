@@ -337,7 +337,7 @@ public sealed partial class Binding
         {
             if (path.OriginConditions.Count != 0)
             {
-                path.OriginConditions.RemoveAll(row => !ReferenceEquals(row.Syntax, path.Declaration) && HoldsEqual(this.FormingEvidence(path.Type.Declaration!, true), row.Longer, row.Shorter, row.Equality, row.Condition));
+                path.OriginConditions.RemoveAll(row => !ReferenceEquals(row.Syntax, path.Declaration) && HoldsEqual(this.FormingEvidence(path.Type.Declaration!, true), row.Longer, row.Shorter, row.Equality, row.Condition, fixedBinders: row.FixedBinders));
             }
         }
     }
@@ -350,7 +350,7 @@ public sealed partial class Binding
         var count = rows.Count;
         foreach (var row in this.PartRows(owner, use, part, proven, own: true))
         {
-            if (!this.Holds(rows, row.Longer, row.Shorter, new(BindingObligationKind.OriginOutlives, use, default, Longer: row.Longer, Shorter: row.Shorter, Condition: row.Condition)))
+            if (!HoldsEqual(rows, row.Longer, row.Shorter, row.Equality, row.Condition, domain: false, row.FixedBinders) && !this.Holds(rows, row.Longer, row.Shorter, new(BindingObligationKind.OriginOutlives, use, default, Longer: row.Longer, Shorter: row.Shorter, Condition: row.Condition)))
             {
                 rows.Add(row);
             }
@@ -557,7 +557,7 @@ public sealed partial class Binding
     private List<OriginRelation>? BoundingEvidence(BoundType pattern, Koto? definition, in CallSubstitution pairs, Koto use, in CallableInstance comparison)
     {
         var signature = definition is FunctionKoto function ? OriginBinder(function) : definition;
-        var rows = signature is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto
+        var rows = signature is FunctionKoto { IsAnonymous: false } or PropertyAccessorKoto or DeclarationContainerKoto // Numbered where `pairs` binds them.
             ? this.publishesConditions == true && this.UsesEvidence(pattern) ? this.FormationEvidence(pattern, new(this.ConstraintScope(signature), signature)) : null
             : this.GivenEvidence(pattern, use, comparison);
         if (rows is null)
@@ -581,12 +581,12 @@ public sealed partial class Binding
     // the solve of a call under its binding `pairs`: those in which the call then owes it (RelationAt); null where the binding selects none.
     // Without a binding (a comparison's inputs) the condition is read at its own signature.
     private BorrowPattern? BoundingCase(in OriginRelation row, in CallSubstitution pairs, Koto use, in CallableInstance comparison)
-        => pairs.Binder is null ? row.Condition : this.FormationCase(pairs, row, use, comparison);
+        => pairs.Binder is null ? row.Condition : this.FormationCase(pairs, row, use, comparison)?.Condition;
 
     // SPEC 15.6.1, 15.3.2, 8.6.1 (the owner's O-826 (A); DECISIONS R7-M460): those that a use of `type` at `use` owes, as every use of a
     // conformance does; none for a Type that the definition there assumes, and none at a formation root of a declaration or at a conformance's
     // clause, which the publication reads (PublishEvidence). Before the publication they are held for it; `every`: a definition's part, whose choice of the paths
-    // is published there too (StateEvidence), so the early use owes each path's.
+    // is published there too (StateEvidence), so the early use owes each path's. A row that the premises there prove in its own cases is none (HoldsInItsCases).
     private List<OriginRelation>? OwedEvidence(BoundType type, Koto use, in CallableInstance comparison, bool every = false)
     {
         if (this.publishesConditions == false || !this.UsesEvidence(type) || AssumesFormation(use))
@@ -604,7 +604,16 @@ public sealed partial class Binding
             return null;
         }
 
-        return this.FormationEvidence(type, new(this.ConstraintScope(use), use, comparison, Every: every));
+        List<OriginRelation> owed = [];
+        foreach (var row in this.FormationEvidence(type, new(this.ConstraintScope(use), use, comparison, Every: every)))
+        {
+            if (!this.HoldsInItsCases(row, use, comparison))
+            {
+                owed.Add(row);
+            }
+        }
+
+        return owed;
     }
 
     // Whether the formation of `type` may use a conformance as evidence: it stores an Origin, its slots are bound, and its declaration or one
@@ -756,6 +765,11 @@ public sealed partial class Binding
     {
         foreach (var row in rows)
         {
+            if (this.HoldsInItsCases(row, use, default))
+            {
+                continue;
+            }
+
             this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Syntax, Condition: RequiredCondition(row.Condition)));
         }
     }
@@ -906,7 +920,7 @@ public sealed partial class Binding
 
     // What each of `ways`, the conditions of each path, gives by itself: a relation that all have, in the Semantics cases of all, and one that
     // each proves in every case, through others too (ProvenByEach, as a record's evidence reads its paths). One that a path proves only through
-    // others and only in some cases is left out: the reader assumes less. Each end is read as a comparison reads it at `use`
+    // others and only in some cases is left out, and so is one that no case of all has: the reader assumes less. Each end is read as a comparison reads it at `use`
     // (ComparedAtUse): two slots of an annotation that equalities make one Origin are one.
     private List<OriginRelation> Common(List<List<OriginRelation>> ways, Koto use)
     {
@@ -915,12 +929,13 @@ public sealed partial class Binding
         for (var i = 1; i < ways.Count; i++)
         {
             var way = ways[i];
-            common = [.. common.SelectMany(x => way.Where(y => x == y with { Syntax = x.Syntax, Condition = x.Condition }).Select(y => x with { Condition = x.Condition | y.Condition })).Distinct()];
+            common = [.. common.SelectMany(x => way.Where(y => x == y with { Syntax = x.Syntax, Condition = x.Condition, FixedBinders = x.FixedBinders })
+                .Select(y => x with { Condition = x.Condition | y.Condition, FixedBinders = x.FixedBinders | y.FixedBinders })).Where(static x => (x.Condition & x.FixedBinders).IsNone).Distinct()];
         }
 
-        var each = this.ProvenByEach(ways.ConvertAll(static way => way.Where(static x => x.Condition == BorrowPattern.None)
+        var each = this.ProvenByEach(ways.ConvertAll(static way => way.Where(static x => (x.Condition | x.FixedBinders).IsNone)
             .SelectMany(static x => x.Equality ? new[] { (x.Longer, x.Shorter), (x.Shorter, x.Longer) } : [(x.Longer, x.Shorter)]).ToList()));
-        Join(common, [.. each.Select(x => ways[0][0] with { Longer = x.Longer, Shorter = x.Shorter, Equality = false, Condition = BorrowPattern.None })]);
+        Join(common, [.. each.Select(x => ways[0][0] with { Longer = x.Longer, Shorter = x.Shorter, Equality = false, Condition = BorrowPattern.None, FixedBinders = BorrowPattern.None })]);
         return common;
     }
 
@@ -958,6 +973,19 @@ public sealed partial class Binding
         var (longer, shorter, body) = (this.RegionValueAtUse(row.Longer, use, default), this.RegionValueAtUse(row.Shorter, use, default), this.formingBody);
         return !HeldAlone(longer, shorter) && longer.Kind != OriginKind.Static && !(FixedIn(longer, body) && BodyLocalIn(shorter, body)) &&
             (ConstrainsRegions(longer, shorter, body) || !this.ProvesOriginOutlives(row.Longer, row.Shorter, use, body, default, excluded: OriginPremiseRules.Of(OriginPremiseRule.Evidence)));
+    }
+
+    // SPEC 15.6.5: whether a row of cases where some binder is no borrow (OriginRelation.FixedBinders) holds at `use` by the premises there, the evidence of
+    // the definition's own Types among them: they prove it in those cases, so a use owes nothing of it in any. A relation of the body (ConstrainsRegions)
+    // is never decided so. Asked where a row is about to be owed (never where a path is chosen, Remains), since a body's row names borrows alone.
+    private bool HoldsInItsCases(OriginRelation row, Koto use, CallableInstance comparison)
+    {
+        var body = this.formingBody;
+        return !row.FixedBinders.IsNone && !ConstrainsRegions(this.RegionValueAtUse(row.Longer, use, default), this.RegionValueAtUse(row.Shorter, use, default), body) &&
+            Proves(row.Longer, row.Shorter) && (!row.Equality || Proves(row.Shorter, row.Longer));
+
+        bool Proves(BoundOrigin longer, BoundOrigin shorter)
+            => this.AnswerOriginOutlives(longer, shorter, use, body, comparison, RequiredCondition(row.Condition), default, row.FixedBinders) == OriginEntailment.Proven;
     }
 
     // SPEC 15.6.1, "Conditions of a conformance path", one level: the path read at its declared path and Self (DeclaredPathAt), its own

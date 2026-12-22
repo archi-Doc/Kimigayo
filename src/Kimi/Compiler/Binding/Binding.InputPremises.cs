@@ -44,8 +44,9 @@ public sealed partial class Binding
             : null;
 
     // A premise of an input: `Longer outlives Shorter` (both ways where Equality), or `OwnedOrigins(Slot) outlives Shorter` for a Type
-    // slot stored below a layer, in the Semantics cases Condition (None for every case); Rule: a clause's own (OriginRelation.Rule).
-    private readonly record struct InputPremise(BoundOrigin? Longer, BoundType? Slot, BoundOrigin Shorter, bool Equality, BorrowPattern Condition, OriginPremiseRule? Rule = null);
+    // slot stored below a layer, in the Semantics cases Condition (None for every case); Rule and FixedBinders: a clause's own (OriginRelation).
+    private readonly record struct InputPremise(
+        BoundOrigin? Longer, BoundType? Slot, BoundOrigin Shorter, bool Equality, BorrowPattern Condition, OriginPremiseRule? Rule = null, BorrowPattern FixedBinders = default);
 
     // A premise a Constraint gives a body (SPEC 15.2.3): every Origin in OwnedOrigins(Longer) outlives the meet of OwnedOrigins(Shorter),
     // `static` where Shorter is null. A Type at either end (PLAN G2278).
@@ -169,7 +170,7 @@ public sealed partial class Binding
             {
                 if (!this.binding.AwaitsPublication(frame.Clauses))
                 {
-                    this.Current = new(clause.Longer, null, clause.Shorter, clause.Equality, clause.Condition, clause.Rule);
+                    this.Current = new(clause.Longer, null, clause.Shorter, clause.Equality, clause.Condition, clause.Rule, clause.FixedBinders);
                     return true;
                 }
             }
