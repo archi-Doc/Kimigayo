@@ -15,8 +15,7 @@ namespace Kimi.Compiler;
 //   omitted Origin's own bounds to its region, the one hand-over, before FixDeclaredRegions fixes a `let` local's regions in one close
 //   (Binding.LocalRegions.cs).
 // - Inputs: the local's declared and initializer Types, the bounds its initializer's fits recorded, and its declaration's rows (a nested
-//   body's published bounds; the own relations of the Types written in its initializer, O-1041 (B), which the one row writer records on
-//   its regions).
+//   body's published bounds; those over an Origin that the declaration replaced, which the one row writer records again on both ends).
 // - Outputs: the replacements of the local's two Origin declarations, the local's rewritten Types and annotation nodes, the discharged
 //   inference obligations of resolved Origins, and the region bounds that publish their resolutions.
 // - Invariants: a local's Origins are resolved once, when its initializer is bound, before any later use reads its Type; the
@@ -68,8 +67,8 @@ public sealed partial class Binding
     // local's at its declaration with the annotation's slots (FixDeclaredRegions' one close), a `var` local's at its body's end. Each such Origin's
     // inference obligation is discharged, its resolution published as a region bound (kept as its producers read it at their uses: a fit's
     // bound, a reference's binding; the owner's O-385 (a): never read again here). The bounds recorded on it stay on its record until both
-    // of the local's declarations are resolved (HandOmittedBounds); the own relations among the declaration's rows join them at its block
-    // (RecordOwnRows). `slot` is the local's next region slot (BindVariableCore). A body inside the initializer bounds an Origin by its rows
+    // of the local's declarations are resolved (HandOmittedBounds); the declaration's rows over them join them at its block
+    // (RecordReplacedRows). `slot` is the local's next region slot (BindVariableCore). A body inside the initializer bounds an Origin by its rows
     // over it, read first: each with what that body, by now bound and classified, publishes of its longer end (PublishedBound; SPEC 15.8.2;
     // PLAN G2269). `begin` is the obligations' count before the local's declaration bound: a set Type written in the initializer is bound
     // with the declaration's sets (SPEC 15.4.4), before the initializer, and forms its published conditions there.
@@ -113,42 +112,27 @@ public sealed partial class Binding
         return this.RewriteOrigins(type, declaration);
     }
 
-    // SPEC 15.3.6, 15.4.4 (the owner's O-1041 (B)): the rows of `local`'s declaration from `begin` on, of its declaring body, that have an own
-    // relation's form (a layer's well-formedness, a declared Type's published condition) and name, as their use now reads them, a slot region
-    // of `local`, recorded again through the one row writer (RecordLocalRegionBound), which reads them as own relations of the local
-    // (OwnRelation): formed before those regions existed, they recorded no bound on the Origins they name. Read once both of its declarations
-    // are resolved (an annotation's set that the initializer names included, InferLocalOrigins) and before the declaration fixes its
-    // regions (BindVariableCore's declaration block).
-    private void RecordOwnRows(VariableKoto local, int begin)
+    // SPEC 15.3.6, 15.4.4: the rows of a local's declaration from `begin` on, of its declaring body, that were formed over an Origin that the
+    // declaration then replaced with a region of the local, recorded again over that region through the one row writer
+    // (RecordLocalRegionBound), which gives both ends their bound: at its formation the row bounded no other end, so without this
+    // `var y: Option<C{b}> = .Some(x@move)` leads from `b` to no region of x; a layer's or a declared Type's relation is an own relation of the
+    // local there (OwnRelation; the owner's O-1041 (B)). Read once both of its declarations are resolved (an annotation's set that the
+    // initializer names included, InferLocalOrigins) and before the declaration fixes its regions (BindVariableCore's declaration block).
+    private void RecordReplacedRows(int begin)
     {
         for (var i = begin; i < this.obligations.Count; i++)
         {
             if (this.obligations[i] is not { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { } shorter, Body.IsBody: true } row ||
-                !OwnRelationForm(row) || row.Body != this.formingBody)
+                row.Body != this.formingBody)
             {
                 continue;
             }
 
-            var taken = row with { Longer = this.SuppliedAtUse(longer, row), Shorter = this.SuppliedAtUse(shorter, row) };
-            if (SlotOf(taken.Longer!) || SlotOf(taken.Shorter!))
+            var taken = row with { Longer = this.DeclaredAtUse(longer, row.Use), Shorter = this.DeclaredAtUse(shorter, row.Use) };
+            if (!ReferenceEquals(taken.Longer, longer) || !ReferenceEquals(taken.Shorter, shorter))
             {
                 this.RecordLocalRegionBound(taken);
             }
-        }
-
-        // Whether `end` is or has as an operand a slot region of `local`.
-        bool SlotOf(BoundOrigin end)
-        {
-            for (var k = 0; k < (end.Kind == OriginKind.Intersection ? end.Operands.Count : 1); k++)
-            {
-                var atom = end.Kind == OriginKind.Intersection ? end.Operands[k] : end;
-                if (SlotRegion(atom) && ReferenceEquals(atom.Binder, local))
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
     }
 

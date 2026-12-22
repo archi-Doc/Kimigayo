@@ -16,6 +16,11 @@ public partial class LocalRegionInferenceTest
     // A covariant slot (View), a contravariant one (Sink) and a Type parameter at an input (Reader).
     private const string SinkReader = "struct View<T> {source}\n    public let data: ref/T during source\nstruct Sink<T> {input}\n    public let call: (View<T> during input) -> ()\nstruct Reader<T>\n    public let call: (T) -> i32\n";
 
+    // hq leads to v0's region v through the local w0 that takes v0: a region p that v outlives is at the published result of f.
+    private const string Lead = "struct Inv {s}\n    public var f: Option<(ref/i32 during s) -> (ref/i32 during s)>\n    public init() => self.f = .None\n" + ViewD +
+        "func k(y: ref/i32, ha: ref/i32, hq: ref/i32) -> i32\n    origin y outlives hq\n    origin hq outlives ha\n    let f = func [] ()\n        let v0: Inv{v} = Inv.init()\n        var pp: Option<D{p}> = .None\n" +
+        "        let e1: Option<ref/(ref/i32 during v.s) during p.s> = .None\n";
+
     // SPEC 15.3.6, 15.4.4 (PLAN G2813, init-regions): every Origin that a local's initializer infers is a region of the local, whose bounds its
     // declaration's one close solves with the annotation's: the attached relations among them, an Origin without a bound none of them, and
     // no region a bound of itself. Its row holds each position that the declaration places it at, in the local's Type and in every Type
@@ -127,6 +132,15 @@ public partial class LocalRegionInferenceTest
         // a slot whose positions vary by case and that has a value in some cases alone is read at the value of each case (PLAN G2760).
         { "r13-pcu-v", CallC + "func f<s/T>(hr: C, z: ref/i32) -> i32\n    s is owner or ref\n    origin z outlives hr.s\n    let b = (Option<C{x}>.Some(hr@move), Option<s/i32 during x.s>.None)\n        origin z outlives x.s\n    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during (hr.s and z) => w\n    return 0\n", string.Empty },
         { "r13-pcu-i", CallC + "func f<s/T>(hr: C, z: ref/i32) -> i32\n    s is owner or ref\n    origin z outlives hr.s\n    let b = (Option<C{x}>.Some(hr@move), Option<s/i32 during x.s>.None)\n        origin z outlives x.s\n    let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during z => w\n    return 0\n", "UnprovenOriginRelation_Kd: let d = func [b@move] (w: ref/i32 during x.s) -> ref/i32 during z => w" },
+        // the fit of a value to an annotation is formed over the Origins that the annotation omits, and bounds both of its ends: v and w are one
+        // variable, so hq leads to v and to p as it does where v's relation names v itself (15.3.6, 15.8.2; `init-regions/stack-f/fix2.md`).
+        { "lead-some-v", Lead + "        let e0: Option<ref/(ref/i32 during ha) during p.s> = .None\n        var w0: Option<Inv{w}> = .Some(v0@move)\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] () -> i32 => 7\n    let g = f@move()\n    return g()\n", string.Empty },
+        { "lead-nest-v", Lead + "        let e0: Option<ref/(ref/i32 during ha) during p.s> = .None\n        var w0: Option<Option<Inv{w}>> = .Some(.Some(v0@move))\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] () -> i32 => 7\n    let g = f@move()\n    return g()\n", string.Empty },
+        { "lead-if-v", Lead + "        let e0: Option<ref/(ref/i32 during ha) during p.s> = .None\n        var w0: Option<Inv{w}> = if true => .Some(v0@move) else => .None\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] () -> i32 => 7\n    let g = f@move()\n    return g()\n", string.Empty },
+        { "lead-arg-v", Lead + "        var w0: Option<Inv{w}> = .Some(v0@move)\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] (a: ref/i32 during p.s) -> i32 => a@follow\n    let g = f@move()\n    return g(y)\n", string.Empty },
+        { "lead-var-v", Lead.Replace("let v0", "var v0", StringComparison.Ordinal) + "        var w0: Option<Inv{w}> = .Some(v0@move)\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] (a: ref/i32 during p.s) -> i32 => a@follow\n    let g = f@move()\n    return g(y)\n", string.Empty },
+        { "lead-var-i", Lead.Replace("let v0", "var v0", StringComparison.Ordinal) + "        var w0: Option<Inv{w}> = .Some(v0@move)\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] (a: ref/i32 during p.s) -> i32 => a@follow\n    let g = f@move()\n    return g(ha)\n", "UnprovenOriginRelation_Kd: return g(ha)" },
+        { "lead-arg-i", Lead + "        var w0: Option<Inv{w}> = .Some(v0@move)\n        let e8: Option<ref/(ref/i32 during hq) during w.s> = .None\n        return func [e1@move] (a: ref/i32 during p.s) -> i32 => a@follow\n    let g = f@move()\n    return g(ha)\n", "UnprovenOriginRelation_Kd: return g(ha)" },
     };
 
     [Theory]

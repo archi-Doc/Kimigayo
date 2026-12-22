@@ -5798,7 +5798,7 @@ public sealed partial class Binding
 
     // Whether `end`, as a row of `body` at `use` names it, holds a slot region of the local, one that no equality fixes, whose Type `use` is or
     // lies in, or at a row of the region's body whose use lies within the local's initializer: a Type written in a local's initializer is the
-    // local's (SPEC 15.4.4, the owner's O-1041 (B); its declaration block records such rows over its regions again, RecordOwnRows).
+    // local's (SPEC 15.4.4, the owner's O-1041 (B); its declaration block records such rows over its regions again, RecordReplacedRows).
     private bool OwnEnd(BoundOrigin end, Koto use, ExecutableBody body)
     {
         for (var i = 0; i < end.Operands.Count; i++)
@@ -5822,6 +5822,8 @@ public sealed partial class Binding
     // SPEC 15.8.2, 15.3.6, 15.6.5 (PLAN G2896): the Origin that the body's own result publishes for its regions is no bound of them, alone or as an
     // operand of a meet (PublishedBy). What stands beside it there may be the region's own value too, so no operand is kept. The row still asks the
     // relation. This is the one way in of the body's own: its result is fitted once every close of the body has run (LeaveBody, then ClassifyReceiver).
+    // SPEC 15.4.4: an Origin that a local's open declaration still infers is no bound of the other end, where it would stay as an Origin that no
+    // walk follows: the row gives that bound once the Origin is a region of the local (RecordReplacedRows).
     private void RecordLocalRegionBound(in BindingObligation obligation)
     {
         if (obligation is not { Kind: BindingObligationKind.OriginOutlives, Body.IsBody: true, Longer: { } longer, Shorter: { } shorter })
@@ -5844,9 +5846,30 @@ public sealed partial class Binding
         {
             if (!ReferenceEquals(source, target) && !PublishedBy(source, body) && !PublishedBy(target, body))
             {
-                this.RecordRowParent(row, source, target, condition, own);
-                this.RecordRegionTarget(source, target, condition, body, own); // A fixed region is judged there, as a fixed Origin is.
+                if (!Omitted(source))
+                {
+                    this.RecordRowParent(row, source, target, condition, own);
+                }
+
+                if (!Omitted(target))
+                {
+                    this.RecordRegionTarget(source, target, condition, body, own); // A fixed region is judged there, as a fixed Origin is.
+                }
             }
+        }
+
+        // Whether `end` is, or has as an operand, an Origin that the open declaration of a local of `body` still infers; in a nested body it is fixed.
+        bool Omitted(BoundOrigin end)
+        {
+            for (var i = 0; i < end.Operands.Count; i++)
+            {
+                if (Omitted(end.Operands[i]))
+                {
+                    return true;
+                }
+            }
+
+            return end is { Kind: OriginKind.Inference, Open: false } && end.Body == body && this.OpenInitializer(end, row.Use) is { } local && this.symbols[local].Property is null;
         }
     }
 

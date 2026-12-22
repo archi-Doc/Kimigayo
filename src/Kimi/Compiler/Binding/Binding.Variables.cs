@@ -203,7 +203,7 @@ public sealed partial class Binding
                     }
                 }
 
-                this.RecordOwnRows(variable, begin); // SPEC 15.3.6, 15.4.4: its own relations over its regions.
+                this.RecordReplacedRows(begin); // SPEC 15.3.6, 15.4.4: its rows over the Origins that became its regions.
                 this.FixDeclaredRegions(variable); // SPEC 15.3.6: the declaration fixes its regions.
                 this.AddOwnAtomRows();
             }
