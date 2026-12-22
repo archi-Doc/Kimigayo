@@ -1280,12 +1280,12 @@ func tied(count: uniq/i32)
 ```kimi
 func inspect<T>(value: ref/T) => ()
 
-func put(slot: uniq/(ref/u32 during a) during q, x: ref/i32 during a)
-    unsafe => slot@follow = (*(x@follow@raw@raw/u32))@ref
+func put(slot: uniq/(ref/u8 during a) during q, x: ref/i32 during a)
+    unsafe => slot@follow = (*(x@follow@raw@raw/u8))@ref
 
 func storedBorrow() -> ()
     var v: i32 = 1
-    var w: u32 = 0
+    var w: u8 = 0
     var s = w@ref
     put(s@uniq, v@ref)
     v = 2                             // Error: s may keep a borrow formed in v's storage, and it is used below.
