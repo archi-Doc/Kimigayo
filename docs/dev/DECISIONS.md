@@ -35847,6 +35847,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
     - Leaving the region out of a meet, as before: the meet would prove `Owned` by its other operands alone.
     - For X itself: a `Parameter` with a foreign Binder (a second meaning of the kind); a `Projection` (each call images it); a raw anchor (no class in the caller).
   - Amended by R7-M529: the call solves X by PerCallRows (one variance of its Type positions; a contravariant region with no bound, an invariant one with no source and no lower bound). X stays permanent where a fixed or finite Origin leads to a region at a contravariant position; temporary for several variances and an invariant lower bound (PLAN G1982 (1)), and for a contravariant bound that leads to none and an invariant well-formedness source (PLAN G2769). Its rejected 'parameter at positions that are contravariant alone' is superseded for bound-free regions (O-1028 (B)).
+  - Amended by R7-M550: the Origin that a body's own result publishes is recorded as no bound of that body's regions.
 - **R7-M470 At a caller, an abstract Type stands for every binding its premises admit (PLAN G2615 closes)** (Front, 2026-12-19; Q-1375, D-2010; class 1, 70 native reads of freed storage in safe code on dev; the owner's O-968 Q1 (a);
   Major, an acceptance mover with a price; `artifacts/units/o968-q1/design.md`, `attack/attack.md`, `review-impl/review.md`; a7d22be86, 15922eb21, 95aabaf52) SPEC 15.6.4, 8.15.1, 8.7.5, 8.1.1. **Supersedes R4-M154 rule 2** where it compares the
   Types "as they stand" at a callee the call fixes, and **the part of R7-M386** by which a named callee keeps that test. R7-M448 (a specialization's bound) stays whole.
@@ -40143,6 +40144,7 @@ current plan's prefix (R7-M* during R7).
     - The graph's upper bound as the invariant row's column: it refuses blind-V claims whose upper bound is a call's region (`a-min-v`, `x-at-v`,
       `same-abe-v`, `pt0-inv-q`; probe r5).
     - A per-call fit in this unit: no program on U2 observes it (M's ruling 2; moved to G2769).
+  - Amended by R7-M550: the Origin that a body's own result publishes is recorded as no bound of that body's regions.
 - **R7-M530 In its own body, a call's region fixed at its call with no bound in a case counts as reached there, as a `let`
   region with no candidate does: one test of both kinds' own-body half** (2026-12-21; Q-1424, D-2055; Front, Binding, RegionSolution; RS-7f c1b-3
   commit C, 8a83c66a2 and its review commit 9b266940e; M's ruling C of 12-21 08:3x (`rs-7/c1b3/m-ruling.md`, "M on F 08:31"); trace
@@ -40525,6 +40527,22 @@ current plan's prefix (R7-M* during R7).
   - **Not covered:** the literal's own statements under an omitted result, which do type it: they read a slot of a container whose slots are not solved (PLAN G1973, its next piece).
   - **Rejected:** leaving the body alone (the function's Constraints then bind in the header, before their step: a false `InvalidTypeFormation_Kd`, `gen-v`); binding the header at the leaving (a header that stands on its own Constraint, `proj-v`, would form before it); the test inside `BindFunction` (it answers for the call from `BindLeftBodies` too, so in a failed header the function is left again without end: `cyb-i` reached 4 GB on the prototype); solving the slots in passes over the headers (RS-F9b c3's third design).
   - **Moves:** the commit names them; `artifacts/units/rs-f9b/p1/docs.md` section 5.
+- **R7-M550 The Origin that a body's own inferred result publishes is no bound of that body's regions** (Front, 2026-12-22; PLAN G2896 closes; Q-1444; design `artifacts/units/percall-leak/design.md`, rulings `m-ruling.md` and `m-ruling-3.md` there) SPEC 15.8.2 (such an Origin
+  "is no end of a chain of a region that the result names"), 15.6.5, 15.3.6. Amends R7-M529 and R7-M466.
+  - **Rule.** `RecordLocalRegionBound` records no bound that names X, the fixed Origin that the body's own result publishes for its regions, at either end, alone or as an operand of a meet (`PublishedBy(origin, body)`, beside `FixedByResult`). The row stays an obligation, which A5 judges.
+  - **Representation:** none new. X enters the region graph through that one member: a result is fitted in `ClassifyReceiver`, after `LeaveBody` has run every close of the body, so the writers that a close or a declaration calls (`HandBound`, `RecordAfterClose`, `RecordRegionBound`,
+    `RecordOmittedOwnBound`) never see the body's own X.
+  - **Reason that no longer holds:** R7-M466 and R7-M529 took X, once recorded as a bound by the result's own fit, for harmless, since no caller but `static` reached it. Since R7-M529 a call solves X, so a nested body that read a captured region as X proved any relation from it, and safe code
+    returned what it had freed (O0 and O2, since W-626).
+  - **Rejected:**
+    - A meet of X keeps its other operands as an upper bound. An operand can be part of the region's OWN published value (`(ha.s and v.s)` is m.s's one lower bound, v.s without a candidate): the fit hands it back as an upper bound, and m.s proves `ha.s` from itself. Five programs read freed
+      storage (`review-r1/p/lk-*-i`). The recorder cannot tell such an operand from another returned value's Origin.
+    - X not top inside its literal: two regions of one result stay equal through X.
+    - `PerCallRows` refuses a captured region: loses R7-M529's gains and leaves the nested body accepted.
+    - A fit that records no bound: loses the bound that another returned value gives (`inv-two-nocall-v`, `fit-eq-nocall-v`).
+    - A test at each reader of a region's value: the same rule several times.
+  - **Owed to PLAN G2878:** its waiting place is an `Unbound` atom of the literal that completes to X. `PublishedBy` takes that atom in the same commit (`sib-wait-i`, `leakbeside-inv-i`).
+  - **Stays with PLAN G1982 (1):** the Origin that *another* literal publishes, where it stands fixed (`other-x-nocall-i`), and the 14 `t5-*-vb-tw-i`.
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
