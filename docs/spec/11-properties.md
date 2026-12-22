@@ -13,7 +13,7 @@ A concrete Property is `let` (immutable storage), `var` (mutable storage) or `co
 | `computed` | Body required | Optional; body required | Forbidden |
 | Contract `property` | Required | Optional | Forbidden |
 
-- Instance Properties belong in a struct, static Properties in a group or rootgroup. A group nested in a struct adds no instance Field; its Properties stay static ([§22.4.4](22-core-execution-and-foreign-functions.md#2244-static-storage-keys)). Enums have no Properties. Local `let`/`var` are bindings; a local `computed` is forbidden.
+- Instance Properties belong in a struct or enum, static Properties in a group or rootgroup; an enum has only computed ones ([§6.5.1](06-declarations-and-containers.md#651-cases-and-payloads)). A group nested in a struct adds no instance Field; its Properties stay static ([§22.4.4](22-core-execution-and-foreign-functions.md#2244-static-storage-keys)). Local `let`/`var` are bindings; a local `computed` is forbidden.
 - Properties share the Value namespace. Attributes follow [§6.7](06-declarations-and-containers.md#67-attributes); inline `has` is only for requirements.
 - A **Stored Property** is a `let` or `var` with one storage slot, its **Field**. The declaration, never an accessor body, makes it stored. All source access to a Field obeys its Property's accessors.
 
@@ -197,21 +197,17 @@ let view = object.position@ref
 
 ## 11.6. Property Types and Origins
 
-A stored Property's Type is its annotation or, without one, the Type of its declaration initializer; a Property with neither is an error. The Type is never inferred from accessors or later assignments. If typing the initializer needs that Type, directly, through another inferred Property, or through a fact about a Type that contains the Property (its Copy, Owned, layout or variance), the Property needs an annotation (error), also where the initializer's Type does not show that fact. Cycles between inferred initializers are errors.
+A stored Property states its Type, and its declaration initializer is checked against that Type. Nothing is inferred from the initializer, an accessor or an assignment.
 
 Storage binds every required Origin explicitly ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)); `self` creates no self-borrowing storage. Accessors introduce per-call Origins through borrow annotations ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), not an Origin list. Attached `origin` clauses precede an accessor's executable items, in source order including excluded syntax ([§19.4](19-compile-time-directives.md#194-excluded-syntax)), and a Property's own clauses precede its accessors. Inherited Origin names cannot be redeclared.
 
 A stored custom accessor's `value` and result inherit omitted Origins from the storage Type `T` (not from `self`), before function elision; written bindings are checked against it. No accessor parameter may narrow the calls the storage allows. Computed and required accessors use ordinary function elision: a getter whose only borrowed input is `self` may elide its result Origin to `self`.
 
 ```kimi
-group Tags
-    public func tagOf<T>() -> i32
-        T is Owned
-        return 0
-
-struct Entry
-    var tag = Tags.tagOf<Entry>()        // Error: proving Entry is Owned needs tag's inferred Type.
-    // var tag: i32 = Tags.tagOf<Entry>() // OK: the annotation breaks the cycle.
+struct Clock
+    public var ticks: i64 = 0                         // 0 adopts i64.
+    public var onTick: (i32) -> i32 = func (n) => n   // Erased to the stated Type (§7.7.4), so it can be replaced.
+    // public var count = 0                           // Error: count states no Type.
 ```
 
 ## 11.7. Construction and destruction
