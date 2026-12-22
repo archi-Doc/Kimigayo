@@ -231,12 +231,14 @@ public sealed partial class MirOriginsTest
     }
 
     // SPEC 8.3.3, 11.6 (PLAN G2588, G381, G552): a stored Property's initializer binds with the bodies, after the proof gate, so a Constraint
-    // of its call is judged there: `Lo is KP` holds, `No is KP` does not, and `(i32, i32)` is Copy.
+    // of its call is judged there: `Lo is KP` holds, `No is KP` does not, and `(i32, i32)` is Copy. Known limit (PLAN G2975 (b)): the initializer of a
+    // static that a header's length names binds before the gate, so u-len-cpy-i has a located Unsupported_Kd beside the length's own error.
     [Theory]
     [InlineData("rw-fld-lit-v", "contract KP\nstruct Lo\n    Self is KP\n    public init() => ()\ngroup G\n    public func g<T>(o: T, m: i32) -> i32\n        T is KP\n        return m\nstruct S\n    public var x: i32 = G.g(Lo.init(), 1)\n    public init() => ()\nlet s = S.init()\nConsole.writeLine(\"x \\(s.x)\")\n", "")]
     [InlineData("rw-fld-none-v", "contract KP\nstruct Lo\n    Self is KP\n    public init() => ()\ngroup G\n    public func g<T>(o: T, m: Option<i32>) -> i32\n        T is KP\n        return 1\nstruct S\n    public var x: i32 = G.g(Lo.init(), .None)\n    public init() => ()\nlet s = S.init()\nConsole.writeLine(\"x \\(s.x)\")\n", "")]
     [InlineData("rw-fld-none-i", "contract KP\nstruct Lo\n    Self is KP\n    public init() => ()\nstruct No\n    public init() => ()\ngroup G\n    public func g<T>(o: T, m: Option<i32>) -> i32\n        T is KP\n        return 1\nstruct S\n    public var x: i32 = G.g(No.init(), .None)\n    public init() => ()\nlet s = S.init()\nConsole.writeLine(\"x \\(s.x)\")\n", "NoApplicableOverload_Kd 12:25")]
     [InlineData("u-fld-cpy-v", "group G\n    public func take<T>(v: T, m: Option<i32>) -> i32\n        T is Copy\n        return 5\nstruct S\n    public var x: i32 = G.take((1, 2), .None)\n    public init() => ()\nlet s = S.init()\nConsole.writeLine(\"x \\(s.x)\")\n", "")]
+    [InlineData("u-len-cpy-i", "group Q\n    public func take<T>(v: T, m: Option<i32>) -> i32\n        T is Copy\n        return 5\ngroup G\n    public let n: i32 = Q.take((1, 2), .None)\nstruct S\n    public var a: [G.n of i32]\npublic func main() => ()\n", "InvalidTypeFormation_Kd 8:20 | Unsupported_Kd 6:25")]
     public void AFieldsInitializerIsJudgedAfterTheProofGate(string id, string source, string records)
         => Assert.Equal((id, records), (id, LocatedCodes(source)));
 

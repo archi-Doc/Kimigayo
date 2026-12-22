@@ -783,14 +783,14 @@ public class ConstraintBindingTest
     }
 
     // SPEC 3.5.2 "only by opt-in", 10.1 (G1220-1 O2): Copy of a struct without a Copy declaration is Refuted from the declaration alone,
-    // also in a stored Property's initializer, so the refuted candidate is inapplicable: c3 selects the fallback
-    // (tag: i64; it was rejected, an acceptance mover), and c2's one candidate leaves the call's own record alone (no cycle: no Field read).
+    // so the refuted candidate is inapplicable: c3 selects the fallback, whose i64 the second local shows without an expected Type at the call,
+    // and c2's one candidate leaves the call's own record alone.
     [Theory]
     [InlineData("    public func dupOf<T>(extra: i32 = 0) -> i64\n        return 0\n", "")] // c3
-    [InlineData("", "NoApplicableOverload_Kd 6:20 Tags.dupOf<Entry>()")] // c2
+    [InlineData("", "NoApplicableOverload_Kd 8:13 Tags.dupOf<Entry>()")] // c2
     public void ACopyRequestWithoutTheOptInIsRefutedByTheDeclaration(string fallback, string records)
     {
-        var source = "group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n" + fallback + "struct Entry\n    var tag: i64 = Tags.dupOf<Entry>()\npublic func main() => ()\n";
+        var source = "group Tags\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n" + fallback + "struct Entry\n    var tag: i64 = 0\nfunc f() -> i32\n    let a = Tags.dupOf<Entry>()\n    let b: i64 = a\n    return 0\npublic func main() => ()\n";
         Assert.Equal(records, string.Join("; ", DiagnosticCorpus.LocatedRecords(source).Select(static x => x.Split(", ")[0])));
     }
 
