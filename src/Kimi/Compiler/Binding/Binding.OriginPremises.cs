@@ -761,7 +761,7 @@ public sealed partial class Binding
         }
 
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var meet = this.StoredMeetAt(image, from, ref slots);
+        var meet = this.StoredMeet(image, from, ref slots);
         for (var i = 0; i < (slots?.Count ?? 0); i++)
         {
             meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
@@ -777,7 +777,7 @@ public sealed partial class Binding
     // 8.1.2). Forward: OwnedOrigins(other) is S, what it stores in every case, plus each pair slot where its binder is a borrow; for each
     // borrow pattern B over the binders j the slots name, `atom(side) outlives` the meet of S and the slots present in B, under CaseSet(B, j
     // less B): exact in each case, so a request in every case is proven case by case (OriginPremiseClosure.Entails, A5's classes). The slots'
-    // binders mix in the constraint scope of `from` (StoredMeetAt), so a layer, a Field and a function's own node need no rule of their own.
+    // binders mix in the constraint scope of `from` (StoredMeet), so a layer, a Field and a function's own node need no rule of their own.
     // Where j has more patterns than PairBinder.CaseBound, one every-case edge meets every slot in, which only shortens the right end. Back:
     // each Origin `other` stores outlives `atom(side)`, a pair slot only in its binder's borrow cases. The edges are of rule Identity, which
     // identity's own Origin judgment (a class's compared attributes, a path head's `origin` relation; OriginOutlivesAt) excludes, "never
@@ -862,7 +862,7 @@ public sealed partial class Binding
     private void AddMeetPremises(OriginPremiseEnvironment environment, int longer, BoundType within, IReadOnlyList<BoundOrigin> arguments, OriginPremiseRule rule, Koto from)
     {
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var stored = this.StoredMeetAt(within, from, ref slots);
+        var stored = this.StoredMeet(within, from, ref slots);
         for (var i = 0; i < arguments.Count; i++)
         {
             stored = stored is null ? arguments[i] : this.Meet(stored, arguments[i]);

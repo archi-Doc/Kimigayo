@@ -161,7 +161,8 @@ func duplicate<T>(value: T) -> (T, T)
   Instance accessor receivers are always shared for get and exclusive for set; a written receiver can only add
   an Origin. Updates and consumption are functions. Custom getters return values.
 - Enums declare `Name` or `Name(T, U)` Cases. Construct `Outcome<i32>.Value(1)` or `.Value(1)` with a known
-  expected enum Type. Payload-free Cases have no parentheses. Enums have no stored/computed Properties.
+  expected enum Type. Payload-free Cases have no parentheses. An enum may declare computed Properties
+  but no stored ones.
 - `<T>` binds a complete Type, including references. `<s/T>` binds one argument, split into Semantics `s`
   and target `T`; constrain `s` before using target-specific operations. `<length N>` is function-only.
 - Put constraints first in the body: `T is Copy`, `T is Equatable and Owned`. Generic bodies must be valid
