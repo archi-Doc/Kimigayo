@@ -230,7 +230,7 @@ public sealed partial class Binding
         }
 
         inference.Source = default;
-        this.CollectDeclaredRelations(inference, declaringType);
+        this.CollectDeclaredRelations(inference, declaringType, pairs);
         return inference.Binder is FunctionKoto
             ? this.SolveCallOriginInference(inference, origins, inputs, [], declaringType, pairs, bound)
             : this.SolveOriginInference(inference, origins, inputs, []);

@@ -72,7 +72,7 @@ public sealed partial class Binding
         BoundType? frame = null;
         if (solution.OriginInference is { } collected)
         {
-            this.CollectDeclaredRelations(collected, solution.DeclaringType); // Before the opening, as the result premises' after them (AddResultBounds).
+            this.CollectDeclaredRelations(collected, solution.DeclaringType, solution.Pairs); // Before the opening, as the result premises' after them (AddResultBounds).
             if (solution.Binder is FunctionKoto function && CarriesResultPremises(function))
             {
                 frame = solution.FrameType(HirTables.Symbol(function)!.Type!);

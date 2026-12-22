@@ -723,7 +723,7 @@ public sealed partial class Binding
     // but a call's result premises (AddResultBounds) and before its solve, a call before its opening too, which reads them
     // (SlotSolution.OpenWaited: CollectCaseLimits). A run's bounds are cleared at its begin (BeginOriginInference), so a run collects them
     // once; a second collection in a run adds no bound (Add), and its clauses close the same (StaticClauses, CloseStatics).
-    private void CollectDeclaredRelations(OriginInference inference, BoundType? declaringType)
+    private void CollectDeclaredRelations(OriginInference inference, BoundType? declaringType, in CallSubstitution pairs)
     {
         if (this.StatedClauses(inference.Binder) is not { } declaration)
         {
@@ -763,14 +763,15 @@ public sealed partial class Binding
         }
 
         // SPEC 15.6.4 step 3, 10.8 (O-831 (B); PLAN G2242): a conformance's condition that a written projection uses (StateProjections), which no part
-        // of the resolved signature shows, shortens the callee's own Origins and never fails the solve; one on a Type argument's bounds none.
+        // of the resolved signature shows, shortens the callee's own Origins and never fails the solve, in the cases that the call's binding
+        // `pairs` selects (BoundingCase); one on a Type argument's bounds none.
         foreach (var relation in declaration.FormationEvidence)
         {
             var (longer, shorter) = (Project(relation.Longer), Project(relation.Shorter));
-            if (!BoundsNone(longer, shorter))
+            if (!BoundsNone(longer, shorter) && this.BoundingCase(relation, pairs, inference.Use) is { } condition)
             {
                 inference.Source = (0, relation.Syntax, relation.Equality);
-                this.BoundOrigins(inference, (longer, false, shorter, false), result: false, relation.Condition);
+                this.BoundOrigins(inference, (longer, false, shorter, false), result: false, condition);
             }
         }
 

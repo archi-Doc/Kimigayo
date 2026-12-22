@@ -818,7 +818,7 @@ public sealed partial class Binding
                 this.CollectExpectedResult(ref waited, result, this.ExpectedResultRead(waited, result, expected), origins, inputs, use);
             }
 
-            this.CollectDeclaredRelations(inference, null); // Before the opening, as the result premises' after them (AddResultBounds).
+            this.CollectDeclaredRelations(inference, null, pairs); // Before the opening, as the result premises' after them (AddResultBounds).
             if (function is not null && CarriesResultPremises(function))
             {
                 this.AddResultBounds(function, inference, null, pairs, result);

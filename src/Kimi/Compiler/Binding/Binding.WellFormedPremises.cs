@@ -407,7 +407,7 @@ public sealed partial class Binding
         {
             if (this.subject == WellFormedSubject.Bounds)
             {
-                return pattern is null ? null : this.binding.BoundingEvidence(pattern, this.definition ?? this.pairs.Binder, this.use);
+                return pattern is null ? null : this.binding.BoundingEvidence(pattern, this.definition ?? this.pairs.Binder, this.pairs, this.use);
             }
 
             var (stated, published) = (pattern is not null && this.definition is not null, this.binding.publishesConditions is not null);

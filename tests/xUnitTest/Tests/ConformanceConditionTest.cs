@@ -950,6 +950,22 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
     }
 
+    // SPEC 15.6.4 step 3, 8.15.2 (PLAN G2242): a callee's condition bounds the solve in the Semantics cases that the call's binding selects, as the
+    // call owes it: `p outlives t` where s is a borrow. The callee's s and the caller's r stand at different places among their binders.
+    [Theory]
+    [InlineData("a borrow", "func g(m: ref/i32 during c, o: ref/i32 during d, n: ref/i32) -> i32\n    let r = f(m, o, n, .None)\n", "    let k: Option<ref/i32 during r> = .None\n    return 0\n", "")]
+    [InlineData("a borrow, t fixed", "func g(m: ref/i32 during c, o: ref/i32 during d, n: ref/i32) -> ref/i32 during c\n", "    return f(m, o, n, .None)\n", "UnprovenOriginRelation_Kd f(m, o, n, .None)")]
+    [InlineData("an owner", "func g(m: ref/i32 during c, o: ref/i32 during d) -> ref/i32 during c\n", "    return f(m, o, 1, .None)\n", "")]
+    [InlineData("the caller's pair", "func g<q/W, r/V>(m: ref/i32 during c, o: ref/i32 during d, a: q/W, n: r/V) -> i32\n    q is ref or owner\n    r is ref or owner\n", "    let l = f(m, o, n@move, .None)\n    let k: Option<ref/i32 during l> = .None\n    return 0\n", "")]
+    [InlineData("the caller's pair, an owner alone", "func g<q/W, r/V>(m: ref/i32 during c, o: ref/i32 during d, a: q/W, n: r/V) -> ref/i32 during c\n    q is ref or owner\n    r is owner\n", "    return f(m, o, n@move, .None)\n", "")]
+    public void AConditionBoundsACallInTheCasesItsBindingSelects(string form, string header, string end, string records)
+    {
+        var body = "contract MA\n    associate Wa\nstruct Pc<s/T> {a, b}\n    s is ref or owner\n    Self is MA\n    associate MA.Wa is Option<s/(ref/i32 during a) during b>\n    public let z: Option<s/T>\n" +
+            "    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\nstruct Hm<T>\n    T is MA\n    public let v: Option<T>\n" +
+            "func f<s/U>(x: ref/i32 during t, y: ref/i32 during p, u: s/U, w: Option<Hm<Pc<s/U>{e}>>) -> ref/i32 during t\n    s is ref or owner\n    origin e.a == p\n    origin e.b == t\n    return x\n" + header + end;
+        OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
+    }
+
     // SPEC 8.4.3, 8.6.1, 8.8.3 (the owner's O-833 (A); PLAN G2242 (7), G2716): the conditions of the reference that a refinement entails,
     // read at the conforming Type, are the conformance's and owed at each use of the child's evidence, by whatever the reference names: a
     // parameter, `Self`, an associated Type, through a parent's parent, below a structure, behind a `when` and as a `when` premise's or an
