@@ -40612,6 +40612,26 @@ current plan's prefix (R7-M* during R7).
   - **Family:** 34 forms (get, set, update; a value, `ref`, `uniq`, `rc`, `arc`, `obj`, a Field, a derived struct; a requirement the Property fulfils; conditions on Owned, on Copy, on another
     conditional conformance; nested declarations). A function, a function reference, a static function, an index and a generic body asked the condition already. An accessor kind other than get and set does not exist.
   - **Rejected:** asking again at the name (`Binding.Names`): a second registration beside the call's own, for one kind of member.
+- **R7-M557 G2335: an instance proves nothing again; the use proves `Self is C` at Final for every requirement call on a Self with no abstract part** (Middle, 2026-12-22; closes PLAN G2335, G2324, G2325;
+  Major, an acceptance mover; `artifacts/units/g2335/{design,m-ruling}.md`) SPEC 8.3.3, 8.6.1, 8.6.4, 8.8.2, 8.9.1, 8.9.2, 13.3.3, 13.4.1, 15.3.6.
+  - **Cause:** `Binding.ResolveRequirementWitness` proved the conformance a second time, under the library root's premises. A Self with no abstract part
+    may still name an Origin that only its use can read (a body's region, an Origin with a premise of the calling function, an Origin of the function around a Closure). There
+    the condition was Unknown, so a valid program ended in `InternalInvariant_Kd` or `CheckFaulted_Kd`, and an invalid one had no Language record.
+  - **Rule 1, the instance (`Binding.WitnessPath`, `Binding.InstanceProof`):** the Type and the Contract reference select the conformance (`SelectConformance`); its condition
+    excludes a path only where it is Refuted; Error stays Error. A Self with an abstract part keeps the proof under the definition's premises (8.2.3, 8.11.3). Functions and Properties read the same member. A path answers only once it `IsVerified`: a Proven that an open request holds (R7-M271, an inherited path's eligibility) has no readable mapping yet.
+  - **Rule 2, the use (`Binding.RequirementPremise`):** `CheckCallObligation` conjoins the premise that the call's Self conforms to its Contract reference (8.6.4), for every requirement call whose Self has no abstract part,
+    by parts for a composite comparison (13.4.1). An operator asks the same member when it is bound, to know whether it applies; a later assignment can still
+    bound a region that its operand names, so that answer is no proof for the instance. One failure gives one record, at the operator.
+    A call on an abstract Self is not judged again: its only evidence is a premise (8.2.3), which its binding read, the caller forwards it (8.15), and no instance rests on it;
+    a second proof ended at the bound of the closure of its Type (`TypeIdentityTest` `e7-req`, a valid program).
+    `SelectArithmetic` keeps its own proof: it chooses among several references of one Contract declaration (`ArithmeticSelection_Kd`) before any call exists.
+  - **What it leaves:** the reference is still compared with its Origins. A reference that names an Origin of the function around a nested one (`C is K<ref/i32 during b>`, PLAN G2258) selects no conformance in the
+    instance; by the design the faults unit's Rule 2 (the instance read at static Origins) closes it, which nobody has measured yet. A virtual slot's condition (`Binding.VirtualApplicability`) is the same second proof and is that unit's too (`pa-virt-v`).
+  - **It cannot choose wrongly:** two direct conformances collide whatever their conditions (8.9.1); two paths of one that may meet agree (8.9.2), and where dev cannot tell their heads
+    apart it refuses the declaration; a condition is positive (8.8.1).
+  - **Moves:** see the commit. Accepted: valid programs that ended in an internal error. Refused with a record: invalid operator programs that ended in one (`fq-{eq,eqtup,add}-i`, `op-{add,neg}-i`).
+  - **Rejected:** the proof on the Origin-erased Self (`claude/m-g2335`@056e36f27: nine valid programs lost, a Closure's signature names Origins that no argument of its Type holds);
+    one resolved Type published with the instance (the key drops Origins, so the first request would decide for all; `fx-prem` names no region at all; A5 needs the use's Origins); Rule 1 alone (it accepts the five invalid operator programs).
 - **R7-M561 What a Type argument stores has one walk: the owned image and an associated formation fold `StoredOrigins`** (Q-1456, 2026-12-22; Front, Binding; class 1, native; an acceptance mover both ways; PLAN G2946, G2215;
   `artifacts/units/g2215r3/`, design `artifacts/units/own-contract/c3/owing/r3/design.md`; o757 ruling 41 (FOLD), 41.2, 39.3) SPEC 15.2.3, 15.3.4, 15.6.1, 15.6.5, 8.5.4.
   - **Defect.** Two hand copies of the stored walk were left beside `StoredOrigins`: `StoredMeet`, the image of a formation row's owned atom at an occurrence, and `AssociatedOriginsOutlive`, a header's associated formation.
