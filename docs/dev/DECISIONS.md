@@ -40399,6 +40399,26 @@ current plan's prefix (R7-M* during R7).
   - **Rule.** The last key is the node's `SyntaxId`. An atom's owner has its id from the atom's own row, a binder from its source's numbering or its own HIR row; a renumbering keeps the relative order. A Debug assertion in `MeetOf` states
     that no two atoms of a meet compare equal.
   - **Rejected.** An order by creation: it differs between a cold and a warm Bind. An order by address: it differs between two runs.
+- **R7-M541 G2158: a case-dependent split is the located limit where the declaration reads it** (Front, 2026-12-22; Q-1434, W-628; **PLAN G2158 stays open** for the binding per case;
+  Major, an acceptance mover; the owner's O-1019 (A), a departure from O-772 A (2); `artifacts/units/g2158/mixed/`) SPEC 8.1.1, 8.15.1, 7.2.3, 23.1.1.
+  - **Rule:** where an argument `s/V` splits differently by case (s admits owner beside another Semantics, V not proven owner) and the slot's
+    declaration reads the split, the definition that puts the argument there gets one located `Unsupported_Kd`. A declaration reads a slot's
+    split (`ReadsSlotSplit(D, slot)`, one memoized fact per declaration and slot, pair or plain) when a Type its header keeps names the slot
+    other than whole, or hands it whole to a slot that reads it; a default is read by the call that omits it. Owner: `Binding.PairCases.cs`
+    (`LimitSplits` in ProduceFailures' Final loop; `ReadsSlotSplit`, `HoldsSlotSplit`, `SlotSplitHeader`, `CallPart`). No Type, selection or record of dev changes.
+  - **Cause:** Binding read U as `ref/X` in every case (`DirectTarget`'s application arm); the owner instance binds U = X. A required clause
+    (`U is Copy`), a result, a parameter, a Field, a Function Item, a pair layer and an omitted default then read the wrong Type: 19 native programs and `mk-con-i`
+    (double frees, crashes, reads of dead storage in safe code), and wrong output in valid ones (`f7k-v`).
+  - **Temporary. Removal condition: the binding per case, for which PLAN G2158 stays open** (a pair slot bound to `CaseType(argument, m)` in each case, after PLAN G2467 and
+    RegionSolution's per-case position, RS-7f). It deletes `LimitSplits`, `ReadsSlotSplit` and their helpers and accepts again what the limit refuses.
+  - **Condition:** the header walk reads Types and bound clauses, not Origin relations, because a relation binds only Origins its header Types
+    hold (every relation naming a pair whole is `InvalidOriginBinding_Kd`). The change that lets a relation name a pair whole's `o` adds
+    `OriginDeclaration.Relations` to the walk in the same unit, with `rel-o-i` and `rel-all-i` as its invalid twins.
+  - **Moves:** refused, valid: the five rows of `MirBorrowsTest.APairSlotsWrittenStorageIsSitedInTheInstancesCase` (v-base, v-tup, v-uniqd, v-ref,
+    v-nest) and the probes counted in PLAN G2158; `Unsupported_Kd` beside dev's records on refused programs (Q13). Closed: the 19 leaks, the 70 Origin routes, `mk-con-i`.
+  - **Rejected:** a limit at every pair slot bound to `s/V` (the blanket prohibition O-777 excludes, and a plain slot escapes it);
+    a list of readers (four kinds of reader outside it leaked, `cc-use-i`); the case written into the Type (A1a: three stops, each a reader
+    that had not learned the encoding). A required clause judged per case first (O-1019 (C)): the owner chose (A).
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
