@@ -197,7 +197,7 @@ public readonly record struct BorrowPattern
 /// with another Semantics (<see cref="MixesBorrow"/>), n below 64; <see cref="BorrowPattern.All"/> for such a binder from the 65th on (no
 /// number, the located limit of a definition with parts, <c>Binding.CheckCaseBound</c>); <see cref="BorrowPattern.None"/> for one that does
 /// not mix there. Written by <c>Binding.PairBinders</c> alone; one scope for every reader, so an enclosing scope's numbers are a prefix of an
-/// inner one's.</param>
+/// inner one's, and a comparison's own scope adds its binders after its use's (<c>Binding.PairSlotCondition</c>).</param>
 internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask Admitted, BorrowPattern Bit)
 {
     /// <summary>The finite Semantics cases verified by the shared ownership engine, including object creation and acquisition

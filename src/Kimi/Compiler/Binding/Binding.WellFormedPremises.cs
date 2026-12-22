@@ -407,11 +407,11 @@ public sealed partial class Binding
         {
             if (this.subject == WellFormedSubject.Bounds)
             {
-                return pattern is null ? null : this.binding.BoundingEvidence(pattern, this.definition ?? this.pairs.Binder, this.pairs, this.use);
+                return pattern is null ? null : this.binding.BoundingEvidence(pattern, this.definition ?? this.pairs.Binder, this.pairs, this.use, this.comparison);
             }
 
             var (stated, published) = (pattern is not null && this.definition is not null, this.binding.publishesConditions is not null);
-            return (published ? stated : InComparison(this.comparison) && !this.binding.formingBody.IsBody) ? null : this.binding.OwedEvidence(type, this.use, stated);
+            return (published ? stated : InComparison(this.comparison) && !this.binding.formingBody.IsBody) ? null : this.binding.OwedEvidence(type, this.use, this.comparison, stated);
         }
 
         // One step of a part above a borrow layer: its Type's next clause, in the pattern part's terms (the same clause of the pattern
@@ -427,14 +427,14 @@ public sealed partial class Binding
         private bool NextPart(ref WellFormedFrame frame)
         {
             var pattern = frame.Pattern;
-            if (this.binding.NextClause(frame.Type, ref frame.Clauses, this.use, out var clause))
+            if (this.binding.NextClause(frame.Type, ref frame.Clauses, this.use, this.comparison, out var clause))
             {
                 if (clause.Rule == OriginPremiseRule.Evidence)
                 {
                     // No premise of the definition proves it for the use (SPEC 15.6.1); as a bound it is the callee's, as a layer's relation is.
                     this.Current = this.subject == WellFormedSubject.Bounds
                         ? new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, null, clause.Equality) { Rule = clause.Rule }
-                        : new(null, null, clause.Longer, clause.Shorter, clause.Condition, frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule };
+                        : new(null, null, clause.Longer, clause.Shorter, RequiredCondition(clause.Condition), frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule };
                     return true;
                 }
 
@@ -451,7 +451,7 @@ public sealed partial class Binding
                     // A pair-slot clause's counterpart is the pattern part's row (S6): its longer end holds the owned atom whose image at
                     // the use the slot is an operand of, so its consumer reads the use's end (CallBound's HoldsOwnedAtom arm).
                     frame.PatternClauses = new(frame.Clauses.Declaration, frame.Clauses.Next - 1, 0);
-                    own = this.binding.NextClause(pattern, ref frame.PatternClauses, this.use, out var stated) && frame.PatternClauses.Next == frame.Clauses.Next ? stated
+                    own = this.binding.NextClause(pattern, ref frame.PatternClauses, this.use, this.comparison, out var stated) && frame.PatternClauses.Next == frame.Clauses.Next ? stated
                         : throw new InvalidOperationException($"The pattern `{pattern}` does not state the clause of `{frame.Type}` at its position (InternalInvariant; O-757).");
                 }
 
@@ -461,7 +461,7 @@ public sealed partial class Binding
                     return false;
                 }
 
-                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, clause.Condition, frame.Type, clause.Syntax, clause.Equality);
+                this.Current = new(own?.Longer, own?.Shorter, clause.Longer, clause.Shorter, RequiredCondition(clause.Condition), frame.Type, clause.Syntax, clause.Equality);
                 return true;
             }
 

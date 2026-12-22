@@ -788,7 +788,7 @@ public sealed partial class Binding
         }
 
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var meet = this.StoredMeet(image, from, ref slots);
+        var meet = this.StoredMeet(image, from, environment.Comparison, ref slots);
         for (var i = 0; i < (slots?.Count ?? 0); i++)
         {
             meet = meet is null ? slots![i].Slot : this.Meet(meet, slots![i].Slot);
@@ -889,7 +889,7 @@ public sealed partial class Binding
     private void AddMeetPremises(OriginPremiseEnvironment environment, int longer, BoundType within, IReadOnlyList<BoundOrigin> arguments, OriginPremiseRule rule, Koto from)
     {
         var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-        var stored = this.StoredMeet(within, from, ref slots);
+        var stored = this.StoredMeet(within, from, environment.Comparison, ref slots);
         for (var i = 0; i < arguments.Count; i++)
         {
             stored = stored is null ? arguments[i] : this.Meet(stored, arguments[i]);
@@ -1001,7 +1001,7 @@ public sealed partial class Binding
             // The conditions of the conformances that its formation uses as evidence, the last rows of the same list (NextClause; PLAN G2242).
             if (own && (node is StructKoto or EnumKoto))
             {
-                this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(this.GivenEvidence(this.SelfType(HirTables.Symbol(node)!), node)));
+                this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(this.GivenEvidence(this.SelfType(HirTables.Symbol(node)!), node, default)));
             }
 
             own &= node is not DeclarationContainerKoto;
@@ -1342,8 +1342,8 @@ public sealed partial class Binding
     // InputPremises' (R2).
     private void AddTypeClausePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
     {
-        var cursor = this.GivenClauses(type, environment.Use);
-        while (this.NextClause(type, ref cursor, environment.Use, out var clause))
+        var cursor = this.GivenClauses(type, environment.Use, environment.Comparison);
+        while (this.NextClause(type, ref cursor, environment.Use, environment.Comparison, out var clause))
         {
             if (!this.AwaitsPublication(cursor))
             {

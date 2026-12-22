@@ -779,8 +779,8 @@ public sealed partial class Binding
     private void CollectFormationBounds(OriginInference inference, InvocationKoto call)
     {
         var self = this.SelfType(HirTables.Symbol(inference.Binder)!);
-        var cursor = this.GivenClauses(self, call);
-        while (this.NextClause(self, ref cursor, call, out var clause))
+        var cursor = this.GivenClauses(self, call, default);
+        while (this.NextClause(self, ref cursor, call, default, out var clause))
         {
             if ((clause.Rule == OriginPremiseRule.Evidence || this.FormationOf(cursor) is not null) && !BoundsNone(clause.Longer, clause.Shorter))
             {
