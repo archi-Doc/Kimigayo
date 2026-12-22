@@ -13,10 +13,11 @@ namespace Kimi.Compiler;
 // - Outputs: OriginDeclaration.Relations, complete where the query is Done.
 // - Invariants: no reader has a clause list that is not complete. Where the signature is still being formed (a Constraint not bound yet, its
 //   header Running, or an input or its result without a Type), its solve reads none, and what the use owes, asked after the solve, is its located
-//   limit (OwedClauses). A retention assumes none there. The limit is any use of the signature in the initializer of a local that one of its own
-//   clauses names, unless the local's written Type alone states its Origins (WrittenLocal): what the use gives the local, if anything, is known
-//   only once that initializer is bound, and the list, which the use owes whatever it gives, is complete only after the local. A signature states
-//   its own clauses once per pass; an override and a specialization then take their original's in place of them (CompleteImplementationOrigins).
+//   limit (OwedClauses). A retention assumes none there. The limit is any call or conversion of the signature in the initializer of a local that
+//   one of its own clauses names, or of a local that this initializer needs in turn, unless the local's written Type alone states its Origins
+//   (WrittenLocal): what the use gives the local, if anything, is known only once that initializer is bound, and the list, which the use owes
+//   whatever it gives, is complete only after the local. Naming the signature owes nothing. A signature states its own clauses once per pass; an
+//   override and a specialization then take their original's in place of them (CompleteImplementationOrigins).
 // - Must not: judge a relation; record but that limit; be asked by the signature's own formation.
 public sealed partial class Binding
 {
