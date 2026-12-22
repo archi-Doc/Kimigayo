@@ -171,7 +171,7 @@ public sealed partial class Binding
 
         for (var i = 0; IsBoundContractReference(conformance.Contract) && i < conformance.Contract.Type!.Components.Count; i++)
         {
-            this.AddTypePremises(environment, conformance.Contract.Type!.Components[i], OriginPremiseRule.Associated);
+            this.AddTypePremises(environment, this.ReferenceOf(conformance.Contract, conformance.Type).Components[i], OriginPremiseRule.Associated);
         }
 
         if (this.publishesConditions == true)

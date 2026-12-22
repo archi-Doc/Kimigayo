@@ -7,8 +7,8 @@ namespace Kimi.Compiler;
 
 // A conformance's Origin conditions (SPEC 8.6.1, 8.8.2, 8.9.2, 15.6.1, 15.6.4 step 3; the owner's O-820 (B'), O-829 (D), O-831 (B); PLAN
 // G2242).
-// - Responsibility: each declared path publishes the Origin relations that its associated-Type bindings and its bound reference's Type
-//   arguments need to be well formed and that its Type's premises do not prove, the conditions of the conformances that the formation of
+// - Responsibility: each declared path publishes the Origin relations that its associated-Type bindings and its bound reference, read at
+//   its Type, need to be well formed and that its Type's premises do not prove, the conditions of the conformances that the formation of
 //   those Types uses as evidence included, the one writer of the column BoundConformancePath.OriginConditions (PublishConformanceConditions;
 //   O-833 (A)); a struct's or enum's formation publishes those of its stored Types the same way, the one writer of
 //   OriginDeclaration.FormationEvidence (PublishEvidence; SPEC 15.6.1, O-826 (A)); a signature states those of its own Types among its clauses
@@ -24,10 +24,10 @@ namespace Kimi.Compiler;
 //   conformance's clause related.
 // - Invariants: the conditions take no part in selection, applicability or a slot's solution: they are owed after the call's solve, and one
 //   can bound a local region alone. A subject that a premise of the scope proves owes nothing: whoever gave the premise did. What an atom
-//   supplies to the callee (ContractSupply: `contract Use<E>` with `E is K`, `associate Elem is K`) is owed as an atom of its own. No pass
-//   that publishes no condition walks anything (publishesConditions). What is owed before the pass publishes is held and owed at the
-//   publication, never dropped but by a selection query's rollback, as its rows would be (EndSelectionQuery); only BindDeclarations holds
-//   one, and it ends with none held. No reader takes a condition from beside the lists, and what is given is owed: the paths of a
+//   supplies to the callee (ContractSupply: its ancestors, SPEC 8.8.3; `contract Use<E>` with `E is K`, `associate Elem is K`) is owed as an
+//   atom of its own. No pass that publishes no condition walks anything (publishesConditions). What is owed before the pass publishes is
+//   held and owed at the publication, never dropped but by a selection query's rollback, as its rows would be (EndSelectionQuery); only
+//   BindDeclarations holds one, and it ends with none held. No reader takes a condition from beside the lists, and what is given is owed: the paths of a
 //   conformance are chosen once (O-829 (D)), by the declaration that publishes or states the result, whose uses owe it and choose nothing,
 //   and else where the Type is formed. So a conformance of several paths has three readings (EvidenceUse): owed, none where the use frees a
 //   path and else every path's; Given, by a Type that no declaration states (a Function Type's input), a single path's alone; Every, by a use
@@ -156,9 +156,9 @@ public sealed partial class Binding
     // SPEC 15.3.3, 8.6.1 (O-820 (B'), O-833 (A); DECISIONS R7-M460): the column of every declared path of the pass, once its Types and
     // premises are formed and before any body that the publication does not depend on; an owe before it (earlyEvidence) is owed here, in its
     // body. A path's column is the well-formedness of each of its bindings, written or inferred, and of each Type argument of its bound
-    // reference, in every Semantics case: its own rows (FormationRow over the conforming declaration, as a formation's; a family's are its
-    // specification's, SPEC 8.5.4, and one over a projection without evidence rests on that projection's record), less those its
-    // declaration's premises prove. Its declaration walk formed the same rows at their roots and left them (MoveFormationRows). An inherited
+    // reference read at the conforming Type (ReferenceOf), as written and as formed, in every Semantics case: its own rows (FormationRow over
+    // the conforming declaration, as a formation's; a family's are its specification's, SPEC 8.5.4, and one over a projection without
+    // evidence rests on that projection's record), less those its declaration's premises prove. Its declaration walk formed the same rows at their roots and left them (MoveFormationRows). An inherited
     // path's is its declared path's, at the declared Self (EvidenceRows).
     private void PublishConformanceConditions()
     {
@@ -190,7 +190,9 @@ public sealed partial class Binding
 
             for (var i = 0; IsBoundContractReference(path.Contract) && i < path.Contract.Type!.Components.Count; i++)
             {
-                PublishWellFormed(path, path.Contract.Type!.Components[i]);
+                var part = this.ReferenceOf(path.Contract, path.Type).Components[i];
+                PublishWellFormed(path, part);
+                PublishWellFormed(path, this.ContractType(part, path.Scope));
             }
         }
 
@@ -778,7 +780,7 @@ public sealed partial class Binding
         }
 
         this.evidenceSupplies[identity] = (depth, type.Height);
-        foreach (var premise in new SupplyPremises(this, shape, type, at.Scope))
+        foreach (var (premise, _) in new SupplyPremises(this, shape, type, at.Scope))
         {
             Join(rows, this.EvidenceRows(premise, at));
         }
@@ -909,15 +911,15 @@ public sealed partial class Binding
         return (path, type);
     }
 
-    // SPEC 8.6.1, 8.3.2: the premises that `self is shape`'s reference supplies (ContractSupply), each an atom that `scope` only forms, when
-    // reached: the conformance to each ancestor as `shape` instantiates it (what uses `self is shape` may use it), the Contracts' input
-    // Constraints and their associated Constraints. A clause on a family (`Elem(step) is K`) holds for every `step`, so its specification proves it (SPEC 8.5.4; PLAN G2242's
-    // second commit). It selects and proves nothing.
+    // SPEC 8.6.1, 8.8.3, 8.3.2: the ancestors of `self is shape`'s reference (what uses `self is shape` may use each) and the premises that it
+    // supplies (ContractSupply), each an atom that `scope` only forms, when reached, and whether it is an ancestor's. A clause on a family
+    // (`Elem(step) is K`) holds for every `step`, so its specification proves it (SPEC 8.5.4; PLAN G2242's part (3)). It selects and proves
+    // nothing.
     private ref struct SupplyPremises(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private ContractSupply supply = new(binding, shape, self, scope);
 
-        public BoundConstraint Current { get; private set; } = null!;
+        public (BoundConstraint Atom, bool Ancestor) Current { get; private set; }
 
         public readonly SupplyPremises GetEnumerator() => this;
 
@@ -928,7 +930,8 @@ public sealed partial class Binding
                 var (ancestor, inherited, premise, clause) = this.supply.Current;
                 if (premise is null ? ancestor >= 0 : clause is not null && AssociatedHead(clause) is not OriginApplicationKoto)
                 {
-                    this.Current = binding.ContractConstraint(premise ?? binding.InternConstraint(new(ConstraintKind.Contract, self, contract: inherited.Symbol)), scope, self);
+                    var atom = premise ?? binding.InternConstraint(new(ConstraintKind.Contract, self, contract: inherited.Symbol));
+                    this.Current = (binding.ContractConstraint(atom, scope, self), premise is null);
                     return true;
                 }
             }
