@@ -31,7 +31,7 @@ namespace Kimi.Compiler;
 //   BindDeclarations holds one, and it ends with none held. No reader takes a condition from beside the lists, and what is given is owed: the paths of a
 //   conformance are chosen once (O-829 (D)), by the declaration that publishes or states the result, whose uses owe it and choose nothing,
 //   and else where the Type is formed. So a conformance of several paths has three readings (EvidenceUse): owed, none where the use frees a
-//   path and else every path's; Given, by a Type that no declaration states (a Function Type's input), what every available path has
+//   path and else every path's; Given, by a Type that no declaration states (a Function Type's input), what every available path proves
 //   (one that is Refuted there is none, Unavailable); Every, by a use of a definition whose choice is not published yet, each path's. A condition is a premise under its own rule
 //   (OriginPremiseRule.Evidence): it chooses no path (Remains) and no identity, and no applicability reads it.
 // - No Contract is named where a value is Copied (Binding.ConformanceConditions.Copies), and no resolved Type shows what a projection written in
@@ -807,8 +807,8 @@ public sealed partial class Binding
     // the use's premises prove; none where a path has none left, else every path's. No order, trial or comparison of two paths decides. A
     // path that rests on the evidence that it is to give is none (SPEC 8.3.3). What a well-formed Type gives (EvidenceUse.Given) where no definition
     // states it (StateEvidence), as a Function Type's input does not, is what every use that formed it owed, also where a premise proves it, since
-    // whoever gave the premise owed it: the conditions that every available path of the conformance has, since a use may have chosen any
-    // of them, and none has one that is Refuted there (Unavailable).
+    // whoever gave the premise owed it: what the conditions of every available path of the conformance prove (Common), since a use may
+    // have chosen any of them; a path that is Refuted there is none (Unavailable).
     private void AddEvidenceRows(List<OriginRelation> rows, int depth, BoundType type, BindingSymbol contract, in EvidenceUse at)
     {
         if (contract.Contract is not { } shape || this.DeclarationFailed(contract.Declaration) || (!at.Given && this.PremiseRefines(type, contract, at.Scope)))
@@ -897,7 +897,7 @@ public sealed partial class Binding
 
         if (ways.Count > 0)
         {
-            owed = ways is [var only] ? only : this.Common(ways);
+            owed = ways is [var only] ? only : this.Common(ways, at.Use);
         }
 
         Join(rows, available ? owed : at.Given ? [] : rested); // Where no path stands alone, what the walk in progress lacks is still owed.
@@ -906,9 +906,11 @@ public sealed partial class Binding
 
     // What each of `ways`, the conditions of each path, gives by itself: a relation that all have, in the Semantics cases of all, and one that
     // each proves in every case, through others too (ProvenByEach, as a record's evidence reads its paths). One that a path proves only through
-    // others and only in some cases is left out: the reader assumes less.
-    private List<OriginRelation> Common(List<List<OriginRelation>> ways)
+    // others and only in some cases is left out: the reader assumes less. Each end is read as a comparison reads it at `use`
+    // (ComparedAtUse): two slots of an annotation that equalities make one Origin are one.
+    private List<OriginRelation> Common(List<List<OriginRelation>> ways, Koto use)
     {
+        ways = ways.ConvertAll(way => way.ConvertAll(x => x with { Longer = this.ComparedAtUse(x.Longer, use, x.Condition), Shorter = this.ComparedAtUse(x.Shorter, use, x.Condition) }));
         var common = ways[0];
         for (var i = 1; i < ways.Count; i++)
         {

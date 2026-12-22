@@ -1017,6 +1017,27 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 8.9.2, 15.3.6: two slots of an annotation that its clauses make one Origin are one Origin to the comparison of the paths: Name's owes
+    // `a outlives b`, Text's `a outlives c`, and b and c are both q (`joint-1222/review-last/p/a5-day-{v,i}`). Without its clause c is another Origin.
+    [Theory]
+    [InlineData("        origin s.c == q\n", "")]
+    [InlineData("", "UnprovenOriginContract_Kd func [] (t, a, b) => a")]
+    public void ThePathsOfAnAnnotationAreComparedOverItsOrigins(string clause, string records)
+    {
+        string[] clauses = ["    Self is ShowName when E is Name\n", "    Self is ShowText when E is Text\n"];
+        foreach (var paths in new[] { clauses[0] + clauses[1], clauses[1] + clauses[0] })
+        {
+            var source =
+                "contract Name\n    associate N\ncontract Text\n    associate X\ncontract Show\ncontract ShowName: Show\ncontract ShowText: Show\n" +
+                "struct Pair {a, b, c}\n    Self is Name\n    associate Name.N is Option<ref/(ref/i32 during a) during b>\n    Self is Text\n    associate Text.X is Option<ref/(ref/i32 during a) during c>\n" +
+                "    public let x: Option<ref/i32 during a>\n    public let y: Option<ref/i32 during b>\n    public let z: Option<ref/i32 during c>\n" +
+                $"struct List<E>\n{paths}    public let e: Option<E>\nstruct Page<T>\n    T is Show\n    public let v: Option<T>\n" +
+                "func h(x: ref/i32 during p, y: ref/i32 during q) -> i32\n    let g: (Option<Page<List<Pair{s}>>>, ref/i32 during p, ref/i32 during q) -> ref/i32 during q = func [] (t, a, b) => a\n" +
+                $"        origin s.a == p\n        origin s.b == q\n{clause}    return 7\n";
+            OriginRelationDiagnosticTest.AssertRecords(paths, source, records, null);
+        }
+    }
+
     // The same where CC's condition is a Callable one over a region that g's Type leaves open (SPEC 15.6.1: an Origin is never a difference of two
     // signatures): a use may have proven it, as where the region is bound, so CC counts and the input gives nothing (`joint-1222/review/p3/rl-min-call*`).
     [Theory]

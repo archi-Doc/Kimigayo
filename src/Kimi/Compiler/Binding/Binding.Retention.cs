@@ -132,7 +132,8 @@ public sealed partial class Binding
     // The retention computations begun (BeginRetention), a test-visible work count (TyCtxt.Record's fixpoint: records computed per round).
     internal int RetentionWork { get; private set; }
 
-    // The closures by which the records' evidence compared the paths of a conformance (ProvenByEach), a test-visible work count.
+    // The closures that compared the paths of a conformance (ProvenByEach), for the records' evidence and for what a Type gives (Common), a
+    // test-visible work count.
     internal int EvidenceCloseWork { get; private set; }
 
     // CI-F3 R3-Q1 (DECISIONS R7-M208): the cases of a callee's kept reading (Kept; the subjects HandedSignatures reads before the
@@ -1357,7 +1358,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.6.1, 8.8.2, 8.9.2, 15.6.4 (PLAN G2923): the relations that each of `ways`, what a path owes, proves by itself (15.3.6), over the
-    // Origins that any of them names: one member serves every path of a conformance and is checked under each, so its body has only these.
+    // Origins that any of them names: one member serves every path of a conformance and is checked under each, so its body has only these; and
+    // a Type that no declaration states was formed by a use that may have chosen any of them (Common), so its reader has only these too.
     // No other premise of the record counts: that a Type argument is well formed is no premise of the member.
     private HashSet<(BoundOrigin Longer, BoundOrigin Shorter)> ProvenByEach(List<List<(BoundOrigin Longer, BoundOrigin Shorter)>> ways)
     {

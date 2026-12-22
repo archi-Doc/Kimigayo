@@ -382,7 +382,10 @@ public sealed partial class Binding
     // value: RegionValueAtUse's one exception. A region equal to its value is read as it (EqualValue). Outside a comparison it is
     // OriginAtUse.
     private BoundOrigin OriginAtUse(BoundOrigin origin, Koto use, in CallableInstance comparison, BorrowPattern least)
-        => InComparison(comparison) ? this.ResolveReceiver(this.EqualValue(this.DeclaredAtUse(origin, use), use, least)) : this.OriginAtUse(origin, use, least);
+        => InComparison(comparison) ? this.ComparedAtUse(origin, use, least) : this.OriginAtUse(origin, use, least);
+
+    // That reading by itself: what the paths of a conformance state is compared so too (Common), since a use may have chosen any of them.
+    private BoundOrigin ComparedAtUse(BoundOrigin origin, Koto use, BorrowPattern least) => this.ResolveReceiver(this.EqualValue(this.DeclaredAtUse(origin, use), use, least));
 
     // An end of a body row at its use, as the row's producer read it (the owner's O-385 (a): one reading per stored Origin): a Callable
     // comparison's row (Compared) as the comparison does, the slot unless it equals its value (EqualValue), every other row as its value
