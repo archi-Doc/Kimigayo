@@ -960,3 +960,12 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
 - **G1972**: `letpub-i` and `letpub2-i` are refused and `letpub-v` is accepted (`artifacts/units/region-solution/cells-rows-1222.tsv`). Found closed at 1d9a598b4.
 - **G2189**: `p2-k5-nl-i` and `p2-k5t-i` give one record each again (17:74, 20:74; the same cells). Found closed at 1d9a598b4.
 - **G2872** (class 4): two atoms of one position compared equal, so one set of Origins had two meets. Closed by e4c2294e4 (Q-1428, W-628; DECISIONS R7-M539).
+- **G2083**: `d-w-v` and `d-wvc-v` are accepted, `d-w-h-i` and `d-wvc-h-i` refused at `return r` (9:12, 10:12; `artifacts/units/rs-f4/review-refresh/`). Found closed at 1d9a598b4 (re-run on ea3d85eb7).
+- **G1952**: an Origin set written in an initializer's Type reaches the local's region: `init-v` and `ctlcov-v` are accepted, `ctlcov-i` is refused (22:75; `artifacts/units/rs-f5/`, `artifacts/units/region-solution/f-tail/p/`). Found closed at 1d9a598b4 (re-run on ea3d85eb7).
+- **G1998**: `crL-hdr-v` and `crD-hdr-v` no longer fault and are accepted (`artifacts/units/rs-f9b/attack-probes/`). Found closed at 1d9a598b4 (re-run on ea3d85eb7).
+- **G2743**: its seven valid programs are accepted (`artifacts/units/w629-f/g2743.tsv`). Closed by 5942965c4 (Q-1430, W-628).
+- **G2096**: a nested function takes no premise from an enclosing region's candidate: `i4-varf-i` is refused (3:56), `i4-letf-v` accepted (`artifacts/units/region-solution/tail/p/`). Found closed at 1d9a598b4 (re-run on ea3d85eb7).
+- **G2688**: two blind readers of SPEC 15.6.5 as O-1090 (A) states it (a meet is read in its normal form) find `rsd-i`, `folurs-i` and `g2688-mt-init-raw-i` VALID and `g2688-mt-init-st-v` INVALID, as every compiler answers. Closed without code.
+- **G2750** (the half of G2749's row with a clause for the own layer): `xmu3-let-xq-i` is refused (36:74), `xmu3-let-zu-v` accepted (`artifacts/units/rs-7/c1b-r4/review/r3/p/`). Found closed at 1d9a598b4 (re-run on ea3d85eb7).
+- **G2695 (Front, class 2 by growth, A5's meet law, dev's own, 12-20):** closed by W-629 (Q-1435; `claude/f-g2695-land`; DECISIONS R7-M542): a chain of n calls through locals was judged once per set of calls (2^n - 1 closures; 25 calls refused with OwnershipStorageLimit_Kd), now once per call.
+- **G2863** (class 1, native): inside a bound projection's binding the owned atom of an abstract Type was never asked. Closed by 9970896c6 (Q-1429, W-629; DECISIONS R7-M543, R7-M544).
