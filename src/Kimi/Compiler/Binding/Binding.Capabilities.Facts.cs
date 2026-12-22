@@ -103,20 +103,27 @@ public sealed partial class Binding
         var resolved = origin is null ? null : this.ResolveReceiver(this.CompletedOrigin(origin));
         var proven = resolved is not null;
         Koto? rests = null; // the part a pattern that held only by a resting end rests on
+        Koto? function = scope.Function; // the function whose body asks, as RegionBody names a body
         if (proven)
         {
-            // SPEC 15.3.6, 15.6.1 (PLAN G2990): when no body asks, an Origin is read in the function that binds it or forms its region, with that
-            // function's premises and cases; its value is final once no body is being bound. MIR asks so of an instance's Type, whose Self can
-            // hold the Origins of several functions, none of them the instance's (TyCtxt.Dispatch).
-            if (scope.Function is null && (RegionOperand(resolved!) is { Binder: { } binder } ? BodyOwner(binder) : resolved!.Binder as FunctionKoto) is { } home)
+            // SPEC 15.3.6, 15.6.1 (PLAN G2990): the body being bound asks, whatever its kind: a module's top-level statements, an accessor and an
+            // initializer have no function of their own in their scope, so it is named as RegionBody names a region's. When no body is bound, a
+            // question without a function is MIR's, of an instance's Type, whose Self can hold the Origins of several functions, none of them the
+            // instance's (TyCtxt.Dispatch): each is read in the function that binds it or forms its region, with that function's premises and cases,
+            // its value being final.
+            if (function is null && this.formingBody.IsBody)
             {
-                scope = !this.formingBody.IsBody ? this.ConstraintScope(home)
-                    : throw new InvalidOperationException("A question no body asks read a function's Origin while a body is being bound (InternalInvariant; PLAN G2990).");
+                function = this.formingBody.Definition?.Declaration is not FunctionKoto ? this.BodyFunction(this.formingBody)
+                    : throw new InvalidOperationException("A function's body being bound asked through a scope that is not its own (InternalInvariant; PLAN G2990).");
+            }
+            else if (function is null && (RegionOperand(resolved!) is { Binder: { } binder } ? BodyOwner(binder) : resolved!.Binder as FunctionKoto) is { } home)
+            {
+                (function, scope) = (home, this.ConstraintScope(home));
             }
 
             var definition = Definition(JudgedAt(scope));
             var cases = this.VaryingBinders(definition);
-            var (read, cased) = this.ValueIn(resolved!, scope.Function, slot & cases.GetValueOrDefault());
+            var (read, cased) = this.ValueIn(resolved!, function, slot & cases.GetValueOrDefault());
             if (cased && cases is null)
             {
                 this.readsUnboundedRegion = held;
@@ -127,7 +134,7 @@ public sealed partial class Binding
 
             var use = JudgedAt(scope);
             var body = this.JudgedBody(scope);
-            var leaf = new StaticLeaf(this, use, body, scope.Function);
+            var leaf = new StaticLeaf(this, use, body, function);
             var borrows = slot & varying;
             while (true)
             {
@@ -149,7 +156,7 @@ public sealed partial class Binding
                     break;
                 }
 
-                read = this.ValueIn(resolved!, scope.Function, borrows).Read;
+                read = this.ValueIn(resolved!, function, borrows).Read;
             }
         }
 
