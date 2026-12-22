@@ -307,11 +307,13 @@ public class ConformanceConditionTest
     }
 
     // SPEC 8.9.2, 15.3.5: the path by X owes `a outlives b` where s is a borrow, the path by Y `c outlives d` in every case. Where s is an owner the
-    // first is free, so each is owed in the borrow cases alone, in which x's and y's layers give them.
+    // first is free, so each is owed in the borrow cases alone. A layer of s/ gives its relation in these, and a path that has nothing left in any
+    // case frees the conformance, whatever the others owe (g2677/rescope/review1/p/own3-i).
     [Theory]
-    [InlineData("s/(ref/i32 during c) during d", "")]
-    [InlineData("(ref/i32 during c, ref/i32 during d)", "UnprovenOriginRelation_Kd need(z)")]
-    public void ARelationOfOnePathIsOwedInTheCasesOfEveryOther(string input, string records)
+    [InlineData("s/(ref/i32 during a) during b", "s/(ref/i32 during c) during d", "")]
+    [InlineData("s/(ref/i32 during a) during b", "(ref/i32 during c, ref/i32 during d)", "")]
+    [InlineData("(ref/i32 during a, ref/i32 during b)", "(ref/i32 during c, ref/i32 during d)", "UnprovenOriginRelation_Kd need(z); UnprovenOriginRelation_Kd need(z)")]
+    public void ARelationOfOnePathIsOwedInTheCasesOfEveryOther(string first, string second, string records)
     {
         foreach (var (a, b) in new[] { ("X", "Y"), ("Y", "X") })
         {
@@ -319,10 +321,28 @@ public class ConformanceConditionTest
                 "struct Qs<s/T> {a, b}\n    Self is Kn\n    associate Kn.N is Option<ref/(s/i32 during a) during b>\n    public let t: Option<s/T>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n" +
                 "struct Qr {c, d}\n    Self is Kn\n    associate Kn.N is Option<ref/(ref/i32 during c) during d>\n    public let v: ref/i32 during c\n    public let w: ref/i32 during d\n" +
                 $"struct Vz<X, Y>\n    Self is MA when {a} is Kn\n    Self is MB when {b} is Kn\n    public let x: Option<X>\n    public let y: Option<Y>\nfunc need<D>(d: ref/D) -> i32\n    D is Mark\n    return 0\n" +
-                $"func use<s/T>(z: ref/Vz<Qs<s/T>{{i}}, Qr{{j}}>, x: s/(ref/i32 during a) during b, y: {input}) -> i32\n    s is owner or ref\n" +
+                $"func use<s/T>(z: ref/Vz<Qs<s/T>{{i}}, Qr{{j}}>, x: {first}, y: {second}) -> i32\n    s is owner or ref\n" +
                 "    origin i.a == a\n    origin i.b == b\n    origin j.c == c\n    origin j.d == d\n    return need(z)\n";
-            OriginRelationDiagnosticTest.AssertRecords($"{input}, {a}", source, records, null);
+            OriginRelationDiagnosticTest.AssertRecords($"{first}, {second}, {a}", source, records, null);
         }
+    }
+
+    // The same with a third path, by Z, whose row is owed where t is a borrow and given there by w's layer (`own3-i`, `own3-v`, `own3-pure-i`): one
+    // path with nothing left in any case is enough among three, and with none each owes its row.
+    [Theory]
+    [InlineData("s/(ref/i32 during a) during b", "(ref/i32 during c, ref/i32 during d)", "t/(ref/i32 during e) during f", "")]
+    [InlineData("s/(ref/i32 during a) during b", "s/(ref/i32 during c) during d", "t/(ref/i32 during e) during f", "")]
+    [InlineData("s/(ref/i32 during a) during b", "(ref/i32 during c, ref/i32 during d)", "(ref/i32 during e, ref/i32 during f)", "")]
+    [InlineData("(ref/i32 during a, ref/i32 during b)", "(ref/i32 during c, ref/i32 during d)", "(ref/i32 during e, ref/i32 during f)", "UnprovenOriginRelation_Kd need(z); UnprovenOriginRelation_Kd need(z); UnprovenOriginRelation_Kd need(z)")]
+    public void OneFreePathIsEnoughAmongThree(string first, string second, string third, string records)
+    {
+        var source = "contract Mark\ncontract MA: Mark\ncontract MB: Mark\ncontract MC: Mark\ncontract Kn\n    associate N\n" +
+            "struct Qs<s/T> {a, b}\n    Self is Kn\n    associate Kn.N is Option<ref/(s/i32 during a) during b>\n    public let t: Option<s/T>\n    public let v: ref/i32 during a\n    public let w: ref/i32 during b\n" +
+            "struct Qr {c, d}\n    Self is Kn\n    associate Kn.N is Option<ref/(ref/i32 during c) during d>\n    public let v: ref/i32 during c\n    public let w: ref/i32 during d\n" +
+            "struct Vz<X, Y, Z>\n    Self is MA when X is Kn\n    Self is MB when Y is Kn\n    Self is MC when Z is Kn\n    public let x: Option<X>\n    public let y: Option<Y>\n    public let z: Option<Z>\nfunc need<D>(d: ref/D) -> i32\n    D is Mark\n    return 0\n" +
+            $"func use<s/T, t/U>(z: ref/Vz<Qs<s/T>{{i}}, Qr{{j}}, Qs<t/U>{{k}}>, x: {first}, y: {second}, w: {third}) -> i32\n    s is owner or ref\n    t is owner or ref\n" +
+            "    origin i.a == a\n    origin i.b == b\n    origin j.c == c\n    origin j.d == d\n    origin k.a == e\n    origin k.b == f\n    return need(z)\n";
+        OriginRelationDiagnosticTest.AssertRecords($"{first}, {second}, {third}", source, records, null);
     }
 
     // SPEC 8.9.2 inside the evidence for a `when` premise: Wr<W> is Z when W is PA, and Op reaches PA by CA (`p outlives q`) and by CB

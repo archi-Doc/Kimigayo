@@ -1001,16 +1001,16 @@ public sealed partial class Binding
         return rows;
     }
 
-    // O-829 (D) point 2: nothing is left of a relation between fixed Origins that the premises established at the use prove, nor of one that
+    // O-829 (D) point 2: nothing is left of a relation between fixed Origins that the premises established at the use prove in its Semantics cases, nor of one that
     // holds in every body and constrains none of its regions: `static` outlives every Origin and a fixed Origin each Borrow of a local
     // (SPEC 15.6.5). Any other relation of the body is left, whatever the body has related its regions to so far, and so is one that only the
     // evidence of the definition's own Types gives (OriginPremiseRule.Evidence): the body's judge reads that premise, the choice of a path does not.
     private bool Remains(in OriginRelation row, in EvidenceUse at)
     {
         var use = at.Comparison.ExpectedBinder ?? at.Use;
-        var (longer, shorter, body) = (this.RegionValueAtUse(row.Longer, use, default), this.RegionValueAtUse(row.Shorter, use, default), this.formingBody);
+        var (longer, shorter, body) = (this.RegionValueAtUse(row.Longer, use, row.Condition), this.RegionValueAtUse(row.Shorter, use, row.Condition), this.formingBody);
         return !HeldAlone(longer, shorter) && longer.Kind != OriginKind.Static && !(FixedIn(longer, body) && BodyLocalIn(shorter, body)) &&
-            (ConstrainsRegions(longer, shorter, body) || !this.ProvesOriginOutlives(row.Longer, row.Shorter, use, body, at.Comparison, excluded: OriginPremiseRules.Of(OriginPremiseRule.Evidence)));
+            (ConstrainsRegions(longer, shorter, body) || !this.ProvesOriginOutlives(row.Longer, row.Shorter, use, body, at.Comparison, row.Condition, OriginPremiseRules.Of(OriginPremiseRule.Evidence)));
     }
 
     // SPEC 15.6.1, "Conditions of a conformance path", one level: the path read at its declared path and Self (DeclaredPathAt), its own
