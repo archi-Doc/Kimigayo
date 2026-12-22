@@ -862,7 +862,7 @@ public sealed partial class Binding
         }
 
         var substitution = types is null ? SubstitutionOf(binder, null, default, default) : SubstitutionOf(binder, types.Declaring, types.Types, types.Lengths);
-        foreach (var row in new RelationImages(this, substitution, declaration.Relations, environment.Use))
+        foreach (var row in new RelationImages(this, substitution, declaration.Relations, environment.Use, environment.Comparison))
         {
             this.AddPremise(environment, row.Longer, row.Shorter, row.Equality, PremiseRule(row.Rule, OriginPremiseRule.Declaration), row.Condition);
         }
@@ -1311,14 +1311,14 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.PathConditions(path, self, scope, self.Symbol.Declaration) is not { } conditions || this.DeclaredPathAt(path, self) is not { Type: var declared })
+            if (this.PathConditions(path, self, scope, self.Symbol.Declaration, default) is not { } conditions || this.DeclaredPathAt(path, self) is not { Type: var declared })
             {
                 ways.Add(new([], [node], Kept: false));
                 continue;
             }
 
             EvidenceWay way = new([], [.. conditions.Premises.Select(x => at(x, scope))], conditions.Premises.TrueForAll(this.HasEvidence)) { Given = [this.TypeClauses(self, at), this.TypeClauses(declared, at)] };
-            List<OriginRelation> rows = [.. conditions.Rows, .. entailed.Where(x => ReferenceEquals(x.RootPath, path.RootPath)).SelectMany(x => this.PathConditions(x, self, scope, self.Symbol.Declaration)?.Rows ?? [])];
+            List<OriginRelation> rows = [.. conditions.Rows, .. entailed.Where(x => ReferenceEquals(x.RootPath, path.RootPath)).SelectMany(x => this.PathConditions(x, self, scope, self.Symbol.Declaration, default)?.Rows ?? [])];
             rows.ForEach(x => AddOwed(way.Rows, x.Longer, x.Shorter));
             ways.Add(way);
         }
@@ -1340,7 +1340,7 @@ public sealed partial class Binding
 
         EvidenceWay way = new([], [], Kept: false);
         node.Ways = [way];
-        for (var cursor = this.GivenClauses(type, declaration); this.NextClause(type, ref cursor, declaration, out var clause);)
+        for (var cursor = this.GivenClauses(type, declaration, default); this.NextClause(type, ref cursor, declaration, default, out var clause);)
         {
             if (!this.AwaitsPublication(cursor))
             {

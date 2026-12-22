@@ -457,7 +457,7 @@ public sealed partial class Binding
     private void FormOwnClauses(BoundType formed, Koto use)
     {
         var cursor = this.OwedClauses(formed, use);
-        while (this.NextClause(formed, ref cursor, use, out var clause))
+        while (this.NextClause(formed, ref cursor, use, default, out var clause))
         {
             this.RequireClause(use, clause);
         }
@@ -484,7 +484,7 @@ public sealed partial class Binding
     {
         if (clause.Rule == OriginPremiseRule.Evidence || ConstrainsRegions(clause.Longer, clause.Shorter, this.formingBody))
         {
-            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, clause.Longer, clause.Shorter, Equality: clause.Equality, Clause: clause.Syntax, Condition: clause.Condition));
+            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, clause.Longer, clause.Shorter, Equality: clause.Equality, Clause: clause.Syntax, Condition: RequiredCondition(clause.Condition)));
         }
     }
 

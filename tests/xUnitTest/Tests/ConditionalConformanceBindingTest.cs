@@ -9,6 +9,12 @@ namespace XunitTest;
 
 public class ConditionalConformanceBindingTest
 {
+    // `P<X>` is `K` where `OwnedOrigins(X) outlives z` (its `Item`), and the formation of `Wk<P<X>>` uses that conformance as evidence (PLAN G2242).
+    private const string EvidenceTypes = "contract K\n    associate Item\n    func mk(self: ref/Self) -> Self.Item\n" +
+        "struct P<X> {z}\n    Self is K\n    public let v: Option<X>\n    public let y: ref/i32 during z\n" +
+        "    public func mk(self: ref/Self) -> Option<ref/X during z>\n        return .None\n" +
+        "struct Wk<T>\n    T is K\n    public let v: Option<T>\n";
+
     private const string BorrowCasePremise = "x: t/(ref/i32 during p) during q, ";
     private const string PinnedQ = "z: uniq/(ref/i32 during q), ";
 
@@ -697,7 +703,7 @@ public class ConditionalConformanceBindingTest
     [InlineData(BorrowCasePremise + "y: ref/i32 during p) -> ref/i32 during q", BorrowCasePremise + "y: ref/i32 during p) -> ref/i32 during p", "return y", "1*IncompatibleContractImplementation_Kd")]
     [InlineData(PinnedQ + BorrowCasePremise + "y: ref/i32 during p) -> i32", PinnedQ + BorrowCasePremise + "y: ref/i32 during q) -> i32", "return 0", "1*IncompatibleContractImplementation_Kd")]
     public void ARequirementBindersBorrowCasePremiseProvesTheBoundsOfThatCase(string required, string written, string body, string records, string borrow = "ref")
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+        => Assert.Equal(records, ProfileOfEitherBinder(
             $"contract M\n    func put<t/U>(self: uniq/Self, p: ref/i32, q: ref/i32, {required}\n        t is owner or {borrow}\n" +
             $"struct H\n    Self is M\n    public func put<t/U>(self: uniq/Self, p: ref/i32, q: ref/i32, {written}\n        t is owner or {borrow}\n        {body}\n"));
 
@@ -715,7 +721,7 @@ public class ConditionalConformanceBindingTest
             "x2: s/(ref/i32 during l2) during f, y2: ref/(ref/i32 during u) during f, ";
         var required = swapped ? "c: s/i32 during l2, b: t/i32 during l1" : "b: t/i32 during l1, c: s/i32 during l2";
         var written = swapped ? "c: s/i32 during a, b: t/i32 during a" : "b: t/i32 during a, c: s/i32 during a";
-        Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+        Assert.Equal(records, ProfileOfEitherBinder(
             $"contract M\n    func put<t/U, s/W>(self: uniq/Self, {premises}{premise}a: ref/i32 during u, {required}) -> s/i32 during f\n" +
             "        t is owner or ref\n        s is owner or ref\n" +
             $"struct H\n    Self is M\n    public func put<t/U, s/W>(self: uniq/Self, {premises}{premise}a: ref/i32, {written}) -> s/i32 during a\n" +
@@ -733,7 +739,7 @@ public class ConditionalConformanceBindingTest
     {
         var inputs = "u: ref/i32, l: ref/i32, l2: ref/i32, f: ref/i32, w: t/(ref/i32 during l2) during l, " +
             "y2: ref/(ref/i32 during u) during f, x3: ref/(ref/i32 during l) during f, ";
-        Assert.Equal("1*IncompatibleContractImplementation_Kd", DiagnosticCorpus.RecordProfile(
+        Assert.Equal("1*IncompatibleContractImplementation_Kd", ProfileOfEitherBinder(
             $"contract M\n    func put<t/U, s/W>(self: uniq/Self, {inputs}a: ref/i32 during u, b: t/i32 during l, c: {binder}/i32 during l, " +
             "d: t/i32 during l2) -> ref/i32 during f\n        t is owner or ref\n        s is owner or ref\n" +
             $"struct H\n    Self is M\n    public func put<t/U, s/W>(self: uniq/Self, {inputs}a: ref/i32, b: t/i32 during a, c: {binder}/i32 during a, " +
@@ -750,7 +756,7 @@ public class ConditionalConformanceBindingTest
     public void ABoundRequiredInSeveralCaseSetsIsProvenInEachFromItsPremises(string premise, string records)
     {
         var inputs = $"u: ref/i32, l: ref/i32, f: ref/i32, w: t/(ref/i32 during l) during u, {premise}y2: ref/(ref/i32 during u) during f, ";
-        Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+        Assert.Equal(records, ProfileOfEitherBinder(
             $"contract M\n    func put<t/U, s/W>(self: uniq/Self, {inputs}a: ref/i32 during u, b: t/i32 during l, c: s/i32 during l) -> ref/i32 during f\n" +
             "        t is owner or ref\n        s is owner or ref\n" +
             $"struct H\n    Self is M\n    public func put<t/U, s/W>(self: uniq/Self, {inputs}a: ref/i32, b: t/i32 during a, c: s/i32 during a) -> ref/i32 during a\n" +
@@ -764,7 +770,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("w: t/(ref/i32 during l) during f, ", "clean")]
     [InlineData("", "1*IncompatibleContractImplementation_Kd")]
     public void WithoutAnEveryCaseUpperBoundEveryConditionalOneJoins(string premise, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+        => Assert.Equal(records, ProfileOfEitherBinder(
             $"contract M\n    func put<t/U>(self: uniq/Self, l: ref/i32, f: ref/i32, {premise}b: t/i32 during l) -> t/i32 during f\n        t is owner or ref\n" +
             $"struct H\n    Self is M\n    public func put<t/U>(self: uniq/Self, l: ref/i32, f: ref/i32, {premise}b: t/i32 during a) -> t/i32 during a\n" +
             "        t is owner or ref\n        return b@move\n"));
@@ -773,11 +779,86 @@ public class ConditionalConformanceBindingTest
     // takes the invariant row's candidate, and no equality is proven: rejected with or without a pair layer at `b`.
     [Fact]
     public void AnOriginOfBothPolaritiesNeedsAnEqualityProof()
-        => Assert.Equal("1*IncompatibleContractImplementation_Kd", DiagnosticCorpus.RecordProfile(
+        => Assert.Equal("1*IncompatibleContractImplementation_Kd", ProfileOfEitherBinder(
             "contract M\n    func put<t/U>(self: uniq/Self, l: ref/i32, f: ref/i32, w: t/(ref/i32 during l) during f, b: t/i32 during l, " +
             "g: (ref/i32 during f) -> i32) -> i32\n        t is owner or ref\n" +
             "struct H\n    Self is M\n    public func put<t/U>(self: uniq/Self, l: ref/i32, f: ref/i32, w: t/(ref/i32 during l) during f, " +
             "b: t/i32 during a, g: (ref/i32 during a) -> i32) -> i32\n        t is owner or ref\n        return 0\n"));
+
+    // SPEC 15.3.7, 15.6.5, 8.1.2 (PLAN G2957): a binder of the conforming Type has its number in the comparison, though the requirement's node
+    // does not see it: what a slot of `u` gives, it gives in `u`'s borrow cases alone. `y` gives `q outlives z` there and the result needs it in
+    // every case (accepted before G2957: a dangling read through `X is Sh`); a result under the same slot, or a binder of borrows only, needs no more.
+    [Theory]
+    [InlineData("owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "clean")]
+    [InlineData("ref or uniq", "ref/i32 during z", "ref/i32 during q", "d", "clean")]
+    public void AConformingTypesBinderGivesARelationInItsBorrowCasesAlone(string admitted, string required, string written, string value, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(NumberedBinders(0, admitted, required, written, value)));
+
+    // SPEC 15.3.7, 15.6.5 (PLAN G2957): the same through an argument's clause: the result `Gz<t/i32 during q> during (z and q)` owes `q outlives z`
+    // in `t`'s borrow cases, which `w` gives in its own binder's: `t`'s proves it, the unrelated `p`'s does not (accepted before G2957).
+    [Theory]
+    [InlineData("t", "u", "clean")]
+    [InlineData("p", "o", "1*IncompatibleContractImplementation_Kd")]
+    public void APremiseOfOneConformingBinderProvesNothingUnderAnother(string required, string written, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            "struct Gz<s/T> {z}\n    s is owner or ref\n    public let v: Option<ref/(s/T) during z>\n    public init(v: Option<ref/(s/T) during z>) => self.v = v\n" +
+            $"contract Sh<t/W, p/B>\n    func sh(self: ref/Self, y: t/i32 during q, w: {required}/(ref/i32 during q) during z, put: uniq/(t/i32 during z)) -> Option<Gz<t/i32 during q> during (z and q)>\n" +
+            "        t is owner or ref\n        p is owner or ref\n" +
+            "struct Cx<u/V, o/C>\n    u is owner or ref\n    o is owner or ref\n    Self is Sh<u/V, o/C>\n" +
+            $"    public func sh(self: ref/Self, y: u/i32 during q, w: {written}/(ref/i32 during q) during z, put: uniq/(u/i32 during z)) -> Option<Gz<u/i32 during q> during z>\n" +
+            "        put@follow = y@move\n        return .None\n"));
+
+    // SPEC 15.6.1, 15.3.7, 15.6.5 (PLAN G2957, G2242): the same for a condition of a conformance that the required signature's Type uses as evidence:
+    // `P is K` needs `OwnedOrigins(X) outlives z`, so `y` gives `q outlives x` in `t`'s borrow cases: no result needs it in the others (a
+    // dangling read through `X is Sh`), and one that needs it in those alone has it.
+    [Theory]
+    [InlineData("owner or ref", "ref/i32 during x", "ref/i32 during q", "d", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("owner or ref", "Option<ref/(t/i32 during q) during x>", "Option<ref/(u/i32 during q) during x>", ".None", "clean")]
+    [InlineData("ref", "ref/i32 during x", "ref/i32 during q", "d", "clean")]
+    public void AConformancesConditionIsGivenInTheConformingBindersBorrowCases(string admitted, string required, string written, string value, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            EvidenceTypes +
+            $"contract Sh<t/W>\n    func sh(self: ref/Self, y: Wk<P<t/i32 during q> during x>, d: ref/i32 during q, e: ref/i32 during x) -> {required}\n        t is {admitted}\n" +
+            $"struct Cx<u/V>\n    u is {admitted}\n    Self is Sh<u/V>\n" +
+            $"    public func sh(self: ref/Self, y: Wk<P<u/i32 during q> during x>, d: ref/i32 during q, e: ref/i32 during x) -> {written}\n        return {value}\n"));
+
+    // The same premise from the required result, against a clause that the implementation states in every case.
+    [Theory]
+    [InlineData("owner or ref", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("ref", "clean")]
+    public void ARequiredResultGivesAConformancesConditionInTheConformingBindersBorrowCases(string admitted, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            EvidenceTypes +
+            $"contract Sh<t/W>\n    func sh(self: ref/Self, d: ref/i32 during q, e: ref/i32 during x) -> Option<Wk<P<t/i32 during q> during x>>\n        t is {admitted}\n" +
+            $"struct Cx<u/V>\n    u is {admitted}\n    Self is Sh<u/V>\n" +
+            "    public func sh(self: ref/Self, d: ref/i32 during q, e: ref/i32 during x) -> Option<Wk<P<u/i32 during q> during x>>\n        origin q outlives x\n        return .None\n"));
+
+    // SPEC 8.6.1, 15.3.7, 15.6.5 (PLAN G2957, G2242): the comparisons of a conformance assume its own published conditions: the binding of `Item` needs
+    // `a outlives z` in `u`'s borrow cases. They are numbered where it is declared, and the comparison numbers the requirement's binders first:
+    // `sh`'s own `t` is another binder, though each is the first of its list.
+    [Theory]
+    [InlineData("Z", "<t/W>", "ref/i32 during z", "t", "        t is owner or ref\n", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData("Z, t/W", "", "ref/i32 during z, u/V", "u", "", "clean")]
+    public void AConformancesOwnConditionIsReadInTheComparisonsNumbers(string contract, string method, string arguments, string binder, string clause, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
+            "struct Gz<s/T> {z}\n    s is owner or ref\n    public let v: Option<ref/(s/T) during z>\n" +
+            $"contract Sh<{contract}>\n    associate Item\n    func sh{method}(self: ref/Self, y: ref/Z during m) -> Option<t/i32 during m>\n        t is owner or ref\n" +
+            $"struct Cx<u/V> {{a, z}}\n    u is owner or ref\n    Self is Sh<{arguments}>\n    associate Item is Gz<u/i32 during a> during z\n" +
+            "    public let r: Option<ref/i32 during a>\n    public let k: Option<ref/i32 during z>\n" +
+            $"    public func sh{method}(self: ref/Self, y: ref/(ref/i32 during z) during m) -> Option<{binder}/i32 during a>\n{clause}        return .None\n"));
+
+    // SPEC 23.1.1, 8.15.2 (PLAN G2957): the comparison numbers the requirement's binders, then the conforming Type's: after 62 others `t` and `u`
+    // are the 63rd and 64th, judged as ever; after 63 `u` has no number, which is the conformance's one located limit, whatever the
+    // relation, but only where a slot of the signature needs that number.
+    [Theory]
+    [InlineData(62, "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*IncompatibleContractImplementation_Kd")]
+    [InlineData(62, "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "clean")]
+    [InlineData(63, "owner or ref", "ref/i32 during z", "ref/i32 during q", "d", "1*Unsupported_Kd")]
+    [InlineData(63, "owner or ref", "Fz<t/i32 during q> during z", "Fz<u/i32 during q> during z", "y@move", "1*Unsupported_Kd")]
+    [InlineData(63, "ref or uniq", "ref/i32 during z", "ref/i32 during q", "d", "clean")]
+    public void ABinderWithoutANumberIsTheConformancesLimit(int others, string admitted, string required, string written, string value, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(NumberedBinders(others, admitted, required, written, value)));
 
     [Fact]
     public void StandardGetterCanUseTheConformanceCondition()
@@ -1241,6 +1322,28 @@ public class ConditionalConformanceBindingTest
         => "contract Named\n    func name(self: ref/Self) -> i32\ncontract Tagged: Named\n    func tag(self: ref/Self) -> i32\nstruct Box<T>\n" + own +
             "    Self is Named when T is Copy\n        public func name(self: ref/Self) -> i32 => 5\n" +
             $"    Self is Tagged when {child}\n        public func tag(self: ref/Self) -> i32 => 1\n";
+
+    // A contract over `others` unrelated pairs and `t/W`, conformed to by `Cx<u/V>`, whose `y` stores `u`'s slot below `z` (PLAN G2957).
+    private static string NumberedBinders(int others, string admitted, string required, string written, string value)
+        => "struct Fz<T> {z}\n    public let v: Option<ref/T during z>\n    public init(v: Option<ref/T during z>) => self.v = v\n" +
+            $"contract Sh<{string.Concat(Enumerable.Range(0, others).Select(static i => $"x{i}/X{i}, "))}t/W>\n" +
+            $"    func sh(self: ref/Self, y: Fz<t/i32 during q> during z, d: ref/i32 during q) -> {required}\n        t is {admitted}\n" +
+            $"struct Cx<u/V>\n    u is {admitted}\n    Self is Sh<{string.Concat(Enumerable.Repeat("i32, ", others))}u/V>\n" +
+            $"    public func sh(self: ref/Self, y: Fz<u/i32 during q> during z, d: ref/i32 during q) -> {written}\n        return {value}\n";
+
+    // The records of a conformance whose method declares the pair binders, asserted to be those of the same one whose contract and Type declare
+    // them (PLAN G2957): where a binder is declared changes no verdict.
+    private static string ProfileOfEitherBinder(string source)
+    {
+        var profile = DiagnosticCorpus.RecordProfile(source);
+        var at = source.IndexOf("put<", StringComparison.Ordinal) + 3;
+        var binders = source[at..(source.IndexOf('>', at) + 1)];
+        var clauses = string.Concat(source.Split('\n').Where(static x => x.StartsWith("        ", StringComparison.Ordinal) && x.Contains(" is ", StringComparison.Ordinal)).Distinct().Select(static x => x[4..] + "\n"));
+        Assert.Equal(profile, DiagnosticCorpus.RecordProfile(source.Replace("put" + binders, "put", StringComparison.Ordinal)
+            .Replace("contract M\n", $"contract M{binders}\n", StringComparison.Ordinal)
+            .Replace("struct H\n    Self is M\n", $"struct H{binders}\n{clauses}    Self is M{binders}\n", StringComparison.Ordinal)));
+        return profile;
+    }
 
     private static DeclarationContainerKoto Container(Compilation c, string name) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<DeclarationContainerKoto>().Single(x => x.Name == name);
 
