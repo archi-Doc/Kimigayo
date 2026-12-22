@@ -574,7 +574,7 @@ public sealed partial class Binding
             var function = this.Function;
             var constructor = function.IsConstructor;
             var arguments = constructor ? this.Types[..CallSlotCount(function)] : slots;
-            binding.BeginProof(this.Call); // A candidate's applicability is one conjunction (DECISIONS BU-22), judged at its call.
+            binding.BeginProof(binding.SelectionSite(this.Call, 1)); // A candidate's applicability is one conjunction (DECISIONS BU-22), judged at its call.
             var closedOwner = this.DeclaringType is { } declaringType
                 ? (constructor ? binding.ConstructionType(function, declaringType, this.Types) : declaringType) : null;
             var kept = this.Kept is [{ } state] ? state : null; // A candidate that opened nothing holds no region of its call (G944).

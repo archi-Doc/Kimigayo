@@ -111,6 +111,11 @@ public sealed partial class Binding
         return StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, true));
     }
 
+    // SPEC 10.1, 10.4, 8.3.3 (PLAN G2331): the site of a trial of the selection at `use`, which owes its winner's clauses and each clause that
+    // dropped a candidate. One made while a candidate around it is tried (`own`: the evaluations open in a selection of its own, a call's 1, a
+    // reference's 0) owes nothing: what it answers drops or keeps that candidate, and no obligation names it.
+    private QuerySite SelectionSite(Koto use, int own) => this.candidateTrials == own ? QuerySite.Owing(use, use) : use;
+
     // SPEC 10.1, 8.3.3 (PLAN G2968): the selection committed at `use` dropped each candidate that a clause refuted. Refuted by the bounds
     // that a region had so far (ClauseFact.SoFar: `not` of a Proven that a later line may take away), the clause is owed: it must refute the
     // candidate still at Final (JudgeRefutation). Nothing is owed where the winner is better whatever the clause says (SPEC 10.4), nor

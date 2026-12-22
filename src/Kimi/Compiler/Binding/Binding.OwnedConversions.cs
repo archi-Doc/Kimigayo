@@ -433,7 +433,7 @@ public sealed partial class Binding
     private ConstraintProof ProveErasedOwned(BoundType actual, Koto node, ExecutableBody body, out OwnedFact owned)
     {
         this.failedCause = null;
-        var proof = this.ProveOwned(this.ErasureSubject(actual), node, out var rest);
+        var proof = this.ProveOwned(this.ErasureSubject(actual), QuerySite.Owing(node, node), out var rest);
         owned = proof == ConstraintProof.Proven ? default : this.OwnedMember(proof == ConstraintProof.Error ? this.HoldCause() : null, rest, node, body);
         return proof;
     }

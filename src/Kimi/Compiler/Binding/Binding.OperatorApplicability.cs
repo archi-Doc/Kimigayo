@@ -103,7 +103,7 @@ public sealed partial class Binding
             left = this.OperandTerminal(source, left);
         }
 
-        var decision = this.LeftOperatorApplicability(left, kind, scope, operation);
+        var decision = this.LeftOperatorApplicability(left, kind, scope, QuerySite.Owing(operation, operation));
         if (decision.Failure != BindingFailure.None)
         {
             return decision with { Operand = operand };
@@ -174,7 +174,7 @@ public sealed partial class Binding
             right = this.OperandTerminal(binary.Right, right);
         }
 
-        var decision = this.LeftOperatorApplicability(right, kind, scope, binary);
+        var decision = this.LeftOperatorApplicability(right, kind, scope, QuerySite.Owing(binary, binary));
         if (arithmetic && !right.IsNumeric && !right.HasIntegerArithmetic && decision.Proof != ConstraintProof.Proven)
         {
             return default;

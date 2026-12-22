@@ -83,6 +83,9 @@ public sealed partial class Binding
     // null: none opened.
     private (int Start, QuerySite Site, bool Held, Koto? Judged)? proofSite;
 
+    // What the running judgment owes (QuerySite.Owed of its outermost scope); null for one that is asked once.
+    private Koto? proofOwed;
+
     // What the proof scope in progress read: the slot of the channel's stack at its depth.
     private ref ProofReads ScopeReads => ref this.proofScopes[this.proofNesting];
 
@@ -118,6 +121,7 @@ public sealed partial class Binding
 
             this.judgmentEnclosing = this.OpenFrame();
             this.proofSite = this.OpenQuerySite(site);
+            this.proofOwed = site.Owed;
         }
 
         if (++this.proofNesting == this.proofScopes.Length)
@@ -140,6 +144,7 @@ public sealed partial class Binding
             this.CloseFrame(this.judgmentEnclosing);
             this.CloseQuerySite(this.proofSite);
             this.proofSite = null;
+            this.proofOwed = null;
         }
 
         if (this.Combined)

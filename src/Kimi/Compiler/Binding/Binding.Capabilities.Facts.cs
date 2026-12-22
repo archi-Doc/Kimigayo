@@ -92,8 +92,8 @@ public sealed partial class Binding
     // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding (SPEC
     // 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned; the owner's
     // O-471 (a), O-481 (b)); the fact stays set for that asker, and beside a Proven that such a region's bounds recorded so far give
-    // (SolvedStatic): a later line may take that one away, so it depends on the body's binding too (EndAnswer), and every asker asks again at
-    // Final, also where `not` of it dropped a candidate (OweRefutations). A function's scope judges in its body (JudgedAt): its literal stands
+    // (SolvedStatic): a later line may take that one away, so it depends on the body's binding too (EndAnswer), and it is given
+    // only to an asker that hands over what is asked again at Final (QuerySite.Owing); any other has the Unknown. A function's scope judges in its body (JudgedAt): its literal stands
     // in the enclosing body, whose `let` regions are not its values (D-862's e-owsin), and its proof is made in the scope's body. A question
     // about the literal's own value is asked in the scope around it (EvaluatedAt).
     private ConstraintProof StaticOrigin(BoundOrigin? origin, BindingScope scope, BorrowPattern slot)
@@ -181,14 +181,15 @@ public sealed partial class Binding
     // (UniversalRelations.Outlives, SourcesOutlive), once its bounds are complete (RegionBounded: its body is bound, or its call completed it,
     // R1-a), where each such region has a candidate (OpensWithoutCandidate; PLAN G2274, G2331), under the judgment's condition (each source
     // under it with its own Condition, the entry rule). A `var` region of that body whose bounds are not complete is read so too, by those
-    // recorded so far (none: no answer), as a call's region over it is (one Type, one answer; PLAN G2331). While that body is being bound a
+    // recorded so far (none: no answer), for a question that owes its second one (proofOwed; PLAN G2331), else it has no answer yet. While that body is being bound a
     // later line may take either answer away, so ValueIn's read of it leaves the deferral fact beside it (StaticOrigin). A region slot or a
     // local input (PLAN G1756) is read through ValueIn alone (its candidate in a body that reads it so; a region a body only names stays the
     // region, e-ownf). Removed with PLAN G936's late solve.
     private bool SolvedStatic(BoundOrigin origin, Koto? function, BorrowPattern condition)
     {
         if (RegionOperand(origin) is not { Binder: { } binder } region || this.OpensWithoutCandidate(origin, function, condition) ||
-            !(region.IsOpenStandIn ? ReferenceEquals(BodyOwner(binder), function) && this.RegionBounded(region) : this.OwnVarRegion(region, function)))
+            !(region.IsOpenStandIn ? ReferenceEquals(BodyOwner(binder), function) && this.RegionBounded(region)
+                : this.proofOwed is not null && this.OwnVarRegion(region, function)))
         {
             return false;
         }
@@ -200,11 +201,11 @@ public sealed partial class Binding
 
     // An Owned query that also returns its subject's rest (R4-M161): the work that judged it, whose parts are those it found not Proven;
     // none without a work (a context that is not resolved returns before one exists).
-    private ConstraintProof ProveOwned(BoundType type, Koto context, out OwnedRest rest)
+    private ConstraintProof ProveOwned(BoundType type, QuerySite site, out OwnedRest rest)
     {
         var proposition = this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.Owned));
-        var scope = this.ConstraintScope(EvaluatedAt(context));
-        var proof = this.ProveConstraint(proposition, scope, context);
+        var scope = this.ConstraintScope(EvaluatedAt(site.Node!));
+        var proof = this.ProveConstraint(proposition, scope, site);
         rest = new(this.OwnedWork(type, scope, BorrowPattern.None), scope);
         return proof;
     }

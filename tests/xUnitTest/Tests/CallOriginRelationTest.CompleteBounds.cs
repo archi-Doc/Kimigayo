@@ -177,25 +177,23 @@ public partial class CallOriginRelationTest
     // SPEC 15.3.6, 15.6.1, 15.6.5, 8.8.2 (PLAN G2990): MIR reads each Origin of an instance's Self where it is bound or formed, with that function's
     // premises and cases: in the body of a generic called with it, a caller's region, and a caller's parameter by its premise; a join of two
     // premised parameters; the regions of two bodies in one Self; and a call's region whose value differs by s's case. Without the premise
-    // each of the premised ones is refused where its conformance is asked.
+    // each of the premised ones is refused where its conformance is asked, and so is each of the caller's regions that a later line gives b.
     [Theory]
-    [InlineData("caller-region", "func use(p: ref/i32 during static)\n    var v = p\n    let s = E.init(two(p, .Some(v)))\n    let r = same(s@ref, s@ref)\n", null)]
-    [InlineData("two-bodies", "func pair<T>(x: ref/T, p: ref/i32 during static) -> bool\n    T is Owned\n    T is Copy\n    let d = D.init(x@follow, p)\n    return d == d\nfunc use(p: ref/i32 during static)\n    var v = p\n    let t = two(p, .Some(v))\n    let r = pair(t@ref, p)\n", null)]
+    [InlineData("caller-region", "func use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n    let s = E.init(two(p, .Some(v)))\n    let r = same(s@ref, s@ref)\n    v = p\n", "let r = same(s@ref, s@ref)")]
+    [InlineData("two-bodies", "func pair<T>(x: ref/T, p: ref/i32 during static) -> bool\n    T is Owned\n    T is Copy\n    let d = D.init(x@follow, p)\n    return d == d\nfunc use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n    let t = two(p, .Some(v))\n    let r = pair(t@ref, p)\n    v = p\n", "let r = pair(t@ref, p)")]
     [InlineData("premise", "func use(x: ref/i32 during a)\n    origin a outlives static\n    let s = E.init(x)\n    let r = s == s\n", "let r = s == s")]
     [InlineData("caller-premise", "func use(x: ref/i32 during a)\n    origin a outlives static\n    let s = E.init(x)\n    let r = same(s@ref, s@ref)\n", "let r = same(s@ref, s@ref)")]
     [InlineData("premise-join", "func use(x: ref/i32 during a, y: ref/i32 during a, c: bool)\n    origin a outlives static\n    let s = E.init(if c => x else => y)\n    let r = s == s\n", "let r = s == s")]
     [InlineData("cases", "func by<s/T>(p: ref/i32 during static, z: Option<s/T during a>)\n    s is owner or ref\n    origin a outlives static\n    T is Owned\n    let e = E.init(pick(p, z@move))\n    let r = e == e\nfunc use(p: ref/i32 during static)\n    by(p, Option.Some(p))\n    by(p, Option.Some(1@i32))\n", "let r = e == e")]
-    public void AnInstancesConformanceIsReadWhereItsOriginsAreBound(string form, string use, string? unpremised)
+    public void AnInstancesConformanceIsReadWhereItsOriginsAreBound(string form, string use, string refused)
     {
         const string Head = TwoFrom + Conditional + "func same<T>(a: ref/T, b: ref/T) -> bool\n    T is Equatable\n    return a == b\n" +
             "struct D<T, U>\n    Self is Equatable when T is Owned, U is Owned\n    public let v: T\n    public let u: U\n    public init(v: T, u: U)\n        self.v = v@move\n        self.u = u@move\n" +
             "    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n" +
             "func pick<s/T>(x: ref/i32 during q, y: Option<s/T during q>) -> ref/i32 during q\n    s is owner or ref\n    return x\n";
         CompilationTestHelper.AssertRecordsAtLines(form, Head + use + Main, string.Empty);
-        if (unpremised is not null)
-        {
-            CompilationTestHelper.AssertRecordsAtLines(form + "-i", Head + use.Replace("    origin a outlives static\n", string.Empty) + Main, "UnprovenConstraint_Kd: " + unpremised);
-        }
+        var twin = use.Replace("    origin a outlives static\n", string.Empty).Replace("    v = p\n", "    v = b\n");
+        CompilationTestHelper.AssertRecordsAtLines(form + "-i", Head + twin + Main, "UnprovenConstraint_Kd: " + refused);
     }
 
     // SPEC 15.3.6, 15.6.5, 5.2.2 (PLAN G2369; O-848 (V)): a call's region whose every end is a shared raw Borrow that its own declaration
@@ -300,5 +298,64 @@ public partial class CallOriginRelationTest
             CompilationTestHelper.AssertRecordsAtLines(form, TwoFrom + asked + "b\n" + Main, owed ? "UnprovenConstraint_Kd: " + use.Replace("#", region).Trim() : string.Empty);
             CompilationTestHelper.AssertRecordsAtLines(form + "-v", TwoFrom + asked + "p\n" + Main, string.Empty);
         }
+    }
+
+    // SPEC 8.3.3, 10.4, 13.5.3, 4.7.1, 15.3.6 (PLAN G2331): v's bounds so far answer only a question that is asked again once the body is bound
+    // (QuerySite.Owing). Each of these is asked once: the Copy of a temporary by a fill and by `@copy`, an exclusive index, and a nested call tried
+    // at an outer candidate's parameter, whose dropped clause would drop that candidate. None is accepted before a later `v = b`.
+    [Theory]
+    [InlineData("fill", "    let a = [2 of Cp<ref/i32 during v>.init(v)]\n", "InvalidConstraint_Kd: let a = [2 of Cp<ref/i32 during v>.init(v)]")]
+    [InlineData("copy", "    let a = Cp<ref/i32 during v>.init(v)@copy\n", "NonCopyOperand_Kd: let a = Cp<ref/i32 during v>.init(v)@copy")]
+    [InlineData("index", "    var o = Ix<ref/i32 during v>.init(v)\n    o[0] = 1\n", "SharedPathAccess_Kd: o[0] = 1")]
+    [InlineData("nested", "    let a = out(mk(v))\n", "AmbiguousBinding_Kd: let a = out(mk(v))")]
+    public void AQuestionAskedOnceTakesNoAnswerByTheBoundsSoFar(string form, string use, string record)
+    {
+        const string Head = "struct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\n" +
+            "struct Ix<T>\n    Self is Indexable<i32>\n    associate Element is i32\n    Self is UniqIndexable<i32> when T is Owned\n    let v: T\n    var n: i32\n" +
+            "    public init(v: T)\n        self.v = v@move\n        self.n = 0\n    public func index(self: ref/Self, key: ref/i32) -> ref/i32 during self => self.n@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq/i32 during self => self.n@uniq\n" +
+            "struct A\n    public init() => ()\nstruct B\n    public init() => ()\nstruct C\n    public init() => ()\n" +
+            "func mk<T>(t: T) -> A\n    T is not Owned\n    return A.init()\nfunc mk<T>(t: T, d: i32 = 0) -> B => B.init()\nfunc mk<T>(t: T, d: bool = true) -> C => C.init()\n" +
+            "func out(x: A) -> i32 => 1\nfunc out(x: B) -> i32 => 2\nfunc use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, Head + use + "    v = b\n" + Main, record);
+    }
+
+    // SPEC 3.5, 13.5.3, 8.3.3 (PLAN G2331): the Copy of a Place by the same two forms and by a Consuming call is judged again by its acquisition.
+    [Theory]
+    [InlineData("fill", "    let a = [2 of w]\n")]
+    [InlineData("copy", "    let a = w@copy\n")]
+    [InlineData("callee", "    let h = func [w@move] () -> i32 => take(w@move)\n    let a = h()\n")]
+    public void ACopyOfAPlaceIsJudgedAgainOnceTheBodyIsBound(string form, string use)
+    {
+        const string Head = "struct Cp<T>\n    Self is Copy when T is Copy, T is Owned\n    let v: T\n    public init(v: T) => self.v = v@move\nfunc take<T>(t: T) -> i32 => 1\n" +
+            "func use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n    let w = Cp<ref/i32 during v>.init(v)\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, Head + use + "    v = b\n" + Main, "TransferRequired_Kd: " + use.TrimEnd()[(use.TrimEnd().LastIndexOf('\n') + 1)..].Trim());
+        CompilationTestHelper.AssertRecordsAtLines(form + "-v", Head + use + "    v = p\n" + Main, string.Empty);
+    }
+
+    // SPEC 8.6.1, 14.6.2, 8.3.3 (PLAN G2990): a loop's entry is its Subject's by a conformance conditional on Owned over v's region: a later `v = b`
+    // refuses the loop.
+    [Theory]
+    [InlineData("v")]
+    [InlineData("two(p, .Some(v))")]
+    public void ALoopsConformanceIsJudgedAgainOnceTheBodyIsBound(string value)
+    {
+        const string Head = TwoFrom + "struct Counter\n    Self is Iterator\n    associate Iterator.Item is i32\n    var n: i32 = 0\n    public init() => ()\n" +
+            "    public func next(self: uniq/Self) -> Option<i32>\n        require self.n < 3 else => return .None\n        self.n += 1\n        return .Some(self.n)\n" +
+            "struct Bag<T>\n    let value: T\n    Self is IntoIterable when T is Owned\n        associate IntoIterable.IteratorType is Counter\n" +
+            "        public func intoIterator(self: Self) -> Counter => Counter.init()\n    public init(value: T) => self.value = value@move\n" +
+            "func use(p: ref/i32 during static, b: ref/i32 during b1)\n    var v = p\n    let g = Bag.init(";
+        const string Loop = ")\n    for n in g@move\n        let k = n\n    v = ";
+        CompilationTestHelper.AssertRecordsAtLines("i", Head + value + Loop + "b\n" + Main, "UnprovenConstraint_Kd: for n in g@move");
+        CompilationTestHelper.AssertRecordsAtLines("v", Head + value + Loop + "p\n" + Main, string.Empty);
+    }
+
+    // SPEC 8.5, 15.2.3 (PLAN G2990): a declaration's own conformance, first asked inside a function's body, is judged in the declaration's scope.
+    [Fact]
+    public void ADeclarationsConformanceAskedInABodyIsJudgedInItsOwnScope()
+    {
+        const string Asked = "contract C\n    associate Item is Owned\nfunc need<T>(t: T) -> i32\n    T is C\n    return 1\nfunc use(p: ref/i32 during static)\n    let z = need(S.init(p))\n";
+        const string Declared = "struct S {a}\n    Self is C\n    associate C.Item is ref/i32 during a\n    let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n";
+        CompilationTestHelper.AssertRecordsAtLines("item", Asked + Declared + Main, "UnprovenConstraint_Kd: Self is C");
     }
 }

@@ -458,7 +458,7 @@ public sealed partial class Binding
 
             // SPEC 7.7.3: a Consuming call Copies a Copy closure; a Non-Copy closure Place needs c@move().
             return receiverType.Semantics == SemanticsKind.Owner && this.IsBarePlace(call.Method!) &&
-                (copy = this.ProveCopy(receiverType, this.ConstraintScope(call), call)) != ConstraintProof.Proven ? CalleeOutcome.TransferRequired : CalleeOutcome.Formed;
+                (copy = this.ProveCopy(receiverType, this.ConstraintScope(call), this.CopySite(call, call.Method!))) != ConstraintProof.Proven ? CalleeOutcome.TransferRequired : CalleeOutcome.Formed;
         }
 
         if (layers != 0)
