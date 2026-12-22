@@ -132,10 +132,11 @@ internal sealed partial class TyCtxt
         return this.statedParts.TryGetValue(asked, out var parts) ? parts : this.statedParts[asked] = binding.StatedParts(function, type, others, other, asked.Cases);
     }
 
-    // SPEC 15.6.4, 8.4 (β′, DECISIONS R4-M154): the erased signatures of a Contract's requirements on a Self, each `(inputs) -> result` with
-    // Self and the Contract reference's bindings substituted (a function requirement's parameters and result, a Property requirement's
-    // present accessors' receiver, input and result) and the declaration binding its per-call Origins (the requirement, or the
-    // accessor, else its Property), into `signatures`; whether every one substitutes (false: CallRetention.Limit).
+    // SPEC 15.6.4, 8.4 (β′, DECISIONS R4-M154): the erased signatures of the requirements that a Contract itself declares, on a Self, each
+    // `(inputs) -> result` with Self and the Contract reference's bindings substituted, in the terms of the code at `scope` (Binding.CallerType;
+    // PLAN G2883): a function requirement's parameters and result, a Property requirement's present accessors' receiver, input and result, and
+    // the declaration binding its per-call Origins (the requirement, or the accessor, else its Property), into `signatures`; whether every one
+    // substitutes (false: CallRetention.Limit). An inherited requirement is read at its ancestor's own reference, so the caller hands each ancestor too.
     internal bool RequirementSignatures(BoundType self, BindingSymbol contract, BindingScope scope, List<Binding.HandedCallable> signatures)
     {
         var reference = ReferenceEquals(HirTables.Symbol(contract.Declaration), contract) ? this.SelfType(contract) : contract.Type;

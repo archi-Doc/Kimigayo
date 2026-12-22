@@ -2230,12 +2230,14 @@ public sealed partial class RetentionTest
 
     // SPEC 8.3.2 ("Contract refinement"), 8.4.3, 15.6.4 (PLAN G2883): `Self.Elem is Kn` in Src hands `get` of Kn's parent Mark with E the
     // argument at `Self.Elem`, so at S, whose Elem is KK, `elem`'s record reads E at KK. Src's own Self in that argument is not mapped to
-    // `get`'s Self again (fail-before on ea3d85eb7: KK.Elem, whose storage is Rejected, a fault). `pass` returns a static borrow, which retains nothing.
+    // `get`'s Self again (fail-before on ea3d85eb7: KK.Elem, whose storage is Rejected, a fault).
     [Theory]
-    [InlineData("Self")]
-    [InlineData("Option<Self>")]
-    [InlineData("ref/Self during static")]
-    public void AHandedRequirementReadsItsReferenceAtItsSubject(string argument)
+    [InlineData("i32", "result {0 Content}")] // No Self: no fault before this unit.
+    [InlineData("Self", "result {0 Content}")]
+    [InlineData("Option<Self>", "result {0 Content}")]
+    [InlineData("ref/i32 during static", "result {0 Content}")] // No Self: no fault before this unit.
+    [InlineData("ref/Self during static", "result {0 Chain}")] // KK stands behind a borrow in get's result, a read further than by value. Covers Content; the same Loans for this S.
+    public void AHandedRequirementReadsItsReferenceAtItsSubject(string argument, string expected)
     {
         var c = Bind($"contract Mark<E>\n    func get(self: ref/Self) -> (Option<E>, ref/i32 during static)\ncontract Kn : Mark<{argument}>\n    func tag(self: ref/Self) -> i32\n" +
             "struct KK {a}\n    Self is Kn\n    public let v: ref/i32 during static\n    public let w: ref/i32 during a\n" +
@@ -2247,8 +2249,31 @@ public sealed partial class RetentionTest
             "    public func elem(self: ref/Self) -> KK during a => KK.init(self.v, self.w)\n" +
             "func pass<M>(m: ref/M) -> ref/i32 during static\n    M is Src\n    let e = m.elem()\n    return e.get().1\n" +
             "func k(n0: ref/i32 during static) -> i32\n    let s: S during static = S.init(n0, n0)\n    let r = pass(s@ref)\n    return r@follow\n");
-        Assert.Equal(string.Empty, Calls(c, "k")[^1]);
+        Assert.Equal([expected], Calls(c, "pass"));
     }
+
+    // The same where the handed requirement stores (PLAN G2883): `X is Kw<T>` hands `put` of Kw's grandparent Sink with E read at T, so bag may
+    // keep what t borrows, and the Loan of c lives while bag is read after the write; nothing is left where bag is read before it. `M is Src`
+    // hands `get` of Kn's grandparent beside it, E at Self (fail-before on ea3d85eb7: CheckFaulted_Kd, both rows).
+    [Theory]
+    [InlineData("    c@follow = [1, 2, 3, 4]\n    return bag.v@follow + r@follow\n", "ComparisonLoanConflict_Kd c@follow = [1, 2, 3, 4]")]
+    [InlineData("    let n = bag.v@follow + r@follow\n    c@follow = [1, 2, 3, 4]\n    return n\n", "")]
+    public void AHandedAncestorsRequirementStoresAtItsOwnReference(string use, string records)
+        => Assert.Equal(records, MirBorrowsTest.Records(
+            "contract Mark<E>\n    func get(self: ref/Self) -> (Option<E>, ref/i32 during static)\ncontract Km : Mark<Self>\ncontract Kn : Km\n    func tag(self: ref/Self) -> i32\n" +
+            "struct KK {a}\n    Self is Kn\n    public let v: ref/i32 during a\n    public let z: ref/i32 during static\n" +
+            "    public init(v: ref/i32 during a, z: ref/i32 during static)\n        self.v = v\n        self.z = z\n" +
+            "    public func tag(self: ref/Self) -> i32 => 1\n    public func get(self: ref/Self) -> (Option<KK during a>, ref/i32 during static) => (.None, self.z)\n" +
+            "contract Src\n    associate Elem is Kn\n    func elem(self: ref/Self) -> Self.Elem\n" +
+            "struct S {a}\n    Self is Src\n    associate Elem is KK during a\n    public let v: ref/i32 during a\n    public let z: ref/i32 during static\n" +
+            "    public init(v: ref/i32 during a, z: ref/i32 during static)\n        self.v = v\n        self.z = z\n" +
+            "    public func elem(self: ref/Self) -> KK during a => KK.init(self.v, self.z)\n" +
+            "contract Sink<E>\n    func put(self: uniq/Self, e: E) -> i32\ncontract Kv<E> : Sink<E>\ncontract Kw<E> : Kv<E>\n" +
+            "struct Bag {b}\n    Self is Kw<ref/i32 during b>\n    public var v: ref/i32 during b\n    public init(v: ref/i32 during b) => self.v = v\n" +
+            "    public func put(self: uniq/Self, e: ref/i32 during b) -> i32\n        self.v = e\n        return 0\n" +
+            "func pass<M, X, T>(m: ref/M, x: uniq/X, t: T) -> ref/i32 during static\n    M is Src\n    X is Kw<T>\n    let e = m.elem()\n    _ = x.put(t@move)\n    return e.get().1\n" +
+            "func k0(c: uniq/Array<i32> during q, d: ref/i32 during q, five: ref/i32 during static) -> i32\n    let s: S during static = S.init(five, five)\n" +
+            "    var bag: Bag during q = Bag.init(d)\n    let r = pass(s@ref, bag@uniq, c@follow[0]@ref)\n" + use + "public func main() => ()\n"));
 
     // SPEC 15.6.4, O-840 (A) (design-t section 2, "of a Function value by its own Type"; PLAN G2301): a Callable bound's record, where
     // its instance is a concrete Function Type, is that Type's erased record (its stated result, its per-call Origins with its Binder), not
