@@ -397,10 +397,8 @@ public sealed partial class Binding
 
                 if ((ReferenceEquals(current, origin) || this.FollowsRow(current, origin)) && this.Region(current) is { } parents)
                 {
-                    // A call's region reads a node met past its start by its candidate (SourcesAreValue), so by the bounds that form it. A meet has no
-                    // candidate: one followed from there holds the start and is one variable with it (FollowsRow), so its own bounds join the start's.
-                    var bounds = !ReferenceEquals(current, origin) && this.SourcesAreValue(origin)
-                        ? this.TakenBounds(current, current.Kind == OriginKind.Intersection ? origin : current) : CollectionsMarshal.AsSpan(parents.Parents);
+                    // A call's region reads a node met past its start by its candidate (SourcesAreValue), so by the bounds that form it.
+                    var bounds = !ReferenceEquals(current, origin) && this.SourcesAreValue(origin) ? this.TakenBounds(current) : CollectionsMarshal.AsSpan(parents.Parents);
                     for (var i = bounds.Length - 1; i >= 0; i--)
                     {
                         this.sourceWork.Add(new(this.ResolveReceiver(this.CompletedOrigin(bounds[i].Origin)), condition | bounds[i].Condition));

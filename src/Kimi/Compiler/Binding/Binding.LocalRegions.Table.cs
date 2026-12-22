@@ -50,7 +50,7 @@ namespace Kimi.Compiler;
 // writes and no candidate reads; PLAN G2420), and the existence rows (reachRows: (region, side, borrows) to whether the region has a
 // candidate by that side's ordinary bounds there, HasCandidateBy, Exclusion.cs; the RS chain's one key, which c1b-1's own key and ends
 // gave way to), with the walk that answered them, kept for the next question as the Chains walk is (reachExists, reachStanding), and the
-// upper bounds a candidate reads by them (takenRows: region and variable to their list, TakenBounds). A solver call's
+// upper bounds a candidate reads by them (takenRows: region to its list, TakenBounds). A solver call's
 // per-call scratch is no row: it is Binding's nested scratch (RentRegionScratch). The case-free value (D1) is the null request's row (M2's
 // one rule). A region with no answer yet (NoAnswerYet) has no row: its reads keep that gate inside them.
 // Validity (RS-4b c3b): one table in every context, whose key names all that a row reads there, so a nested body's rows hold while its
@@ -101,7 +101,7 @@ public sealed partial class Binding
 
     // The existence rows and the upper bounds a candidate reads by them (above; Exclusion.cs, HasCandidateBy, TakenBounds).
     private readonly Dictionary<(BoundOrigin Region, bool Lowers, BorrowPattern Borrows), bool> reachRows = new();
-    private readonly Dictionary<(BoundOrigin Region, BoundOrigin Variable), List<RegionBound>> takenRows = new();
+    private readonly Dictionary<BoundOrigin, List<RegionBound>> takenRows = new();
 
     // StandingCandidate by operand and case, kept as strongestRows.
     private readonly Dictionary<(BoundOrigin Operand, BorrowPattern Borrows), BoundOrigin?> standingRows = new();

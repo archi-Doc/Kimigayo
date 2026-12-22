@@ -850,13 +850,10 @@ public sealed partial class Binding
     // (CandidateCases); none of a contravariant region, whose upper bounds only check the fit. The row's own list where none is own, else a row of the table
     // (takenRows), read and written as the existence rows are, a new list at each fill, as a reader may hold the last one's span while it publishes another
     // region (VisitWaiting): the one allocation, per fill of a row with an own bound.
-    private ReadOnlySpan<RegionBound> TakenBounds(BoundOrigin region) => this.TakenBounds(region, region);
-
-    // TakenBounds over the row of `region` for the candidate of `variable`: the region itself, or, for a meet that a call's region is one variable with
-    // (LocalRegionSources), that region. A candidate is a variable's (SPEC 15.3.6), so a meet is never asked for one: its row is an edge.
-    private ReadOnlySpan<RegionBound> TakenBounds(BoundOrigin region, BoundOrigin variable)
+    // A meet's row gives its ordinary bounds alone: a candidate is a variable's, and an own relation recorded on a meet joins that of the local's
+    // variable that it names. Read from a call's region (LocalRegionSources), which its call fixed before that variable existed (15.6.4 step 3), it is none.
+    private ReadOnlySpan<RegionBound> TakenBounds(BoundOrigin region)
     {
-        Debug.Assert(variable.Kind != OriginKind.Intersection, "A meet has no candidate (SPEC 15.3.6; InternalInvariant).");
         var row = this.Region(region);
         if (row is null || !row.Parents.Exists(static x => x.Own))
         {
@@ -865,9 +862,9 @@ public sealed partial class Binding
 
         this.KeepTable();
         var (began, visits) = (this.tableAt, this.reachVisits);
-        if (this.TableHolds() && this.takenRows.TryGetValue((region, variable), out var known))
+        if (this.TableHolds() && this.takenRows.TryGetValue(region, out var known))
         {
-            Debug.Assert(this.ExclusionOpen || this.Recomputes(true, (region, variable, known), static (b, s) => b.TakenBounds(s.region, s.variable).SequenceEqual(CollectionsMarshal.AsSpan(s.known))), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
+            Debug.Assert(this.ExclusionOpen || this.Recomputes(true, (region, known), static (b, s) => b.TakenBounds(s.region).SequenceEqual(CollectionsMarshal.AsSpan(s.known))), "A row is what its read answers now: its key names all that it reads (InternalInvariant; RS-4b c3b).");
             return CollectionsMarshal.AsSpan(known);
         }
 
@@ -882,17 +879,13 @@ public sealed partial class Binding
 
         for (var i = 0; i < count; i++)
         {
-            if (!row.Parents[i].Own || this.Region(variable)!.Row.At(BorrowPattern.All) == OriginVariance.Contravariant)
+            if (!row.Parents[i].Own || region.Kind == OriginKind.Intersection || row.Row.At(BorrowPattern.All) == OriginVariance.Contravariant)
             {
                 continue;
             }
 
             var (bound, from) = (row.Parents[i], cases.Count);
-            if (this.HasCandidateBy(variable, false, this.PairMask(variable)))
-            {
-                this.LeastCases(variable, bound.Condition, new UpperCandidate(variable), cases); // CandidateCases, whose CandidateLasts asks this for an own bound of its own row
-            }
-
+            this.CandidateCases(region, bound.Condition, cases);
             for (var k = from; k < cases.Count; k++)
             {
                 taken.Add(bound with { Condition = cases[k] });
@@ -903,7 +896,7 @@ public sealed partial class Binding
 
         if (this.reachVisits == visits && this.TableHolds() && this.tableAt == began)
         {
-            this.takenRows[(region, variable)] = taken;
+            this.takenRows[region] = taken;
         }
 
         return CollectionsMarshal.AsSpan(taken);

@@ -99,24 +99,27 @@ public partial class CallOriginRelationTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
     // SPEC 15.3.6, 15.6.5: a relation whose shorter end is a meet (`y and` a region of the call) is recorded on the meet, an own relation of the local
-    // too; a meet has no candidate of its own (a candidate is a variable's), so its own bound is the call region's that it is one variable with
-    // (Binding.TakenBounds), in the cases of its operands (Binding.PairMask), never a question put to the meet, which has no binder. Each result states the
+    // too. It joins the candidate of the local's own variable, which it names; a call's region is fixed before the local's Type exists (15.6.4 step 3), so
+    // the meet, read from such a region, gives its operands and its ordinary bounds, never that own one (Binding.TakenBounds). Each result states the
     // cycle of two of the call's Origins by a clause and a layer (clause-upper, clause-lower, value), by its two layers alone (layers) or through Types
-    // that relate or equate them (published, equal). -v holds `premise`; -i does not. equal-v is refused as before PLAN G2090: `u0.s` is the region of a
-    // `let` without a candidate, which a nested body does not know to outlive y; so is published-v, whose smallest form, a clause cycle with such a
-    // region, is refused without a meet too (no blind label). Labels: blind for clause-upper, clause-lower, layers and equal
-    // (`artifacts/units/m-blind-1222w`), the reviewer's (`artifacts/units/g2090/land/attack9b`) for value and published.
+    // that relate or equate them (published, equal); in cycle and cycle-type an earlier `let` without a candidate is the own bound of the meet that the
+    // cycle's value is. -v holds `premise`; -i does not. equal-v is refused as before PLAN G2090: `u0.s` is the region of a
+    // `let` without a candidate, which a nested body does not know to outlive y; so is published-v, rightly: its value has such a region as a bound of its
+    // variable (invalid, blind 0.88: `fzb-108`). Labels: blind for clause-upper, clause-lower, layers and equal
+    // (`artifacts/units/m-blind-1222w`), the reviewer's (`artifacts/units/g2090/land/attack9b`, `r2-review`) for value, published, cycle and cycle-type.
     [Theory]
     [InlineData("clause-upper", "func mk<s2/U>(p1: ref/i32 during a1, p0: s2/U during a0) -> (s2/U during a0, Option<ref/(Option<ref/i32 during a0>) during a1>)\n    s2 is owner or ref\n    origin a1 outlives a0\n    return (p0@move, .None)\n", "let t = mk<s/i32>(y, v@move)", "t.0")]
     [InlineData("clause-lower", "func mk<s2/U>(p1: ref/i32 during a1, p0: s2/U during a0) -> (s2/U during a0, Option<ref/(Option<ref/i32 during a1>) during a0>)\n    s2 is owner or ref\n    origin a0 outlives a1\n    return (p0@move, .None)\n", "let t = mk<s/i32>(y, v@move)", "t.0")]
     [InlineData("value", "func mk<s2/U>(p1: s2/U during a1, p0: ref/i32 during a0) -> (Option<ref/i32 during a0>, s2/U during a1, Option<ref/(Option<ref/i32 during a1>) during a0>, Option<ref/(Option<ref/i32 during a0>) during a1>)\n    s2 is owner or ref\n    origin a1 outlives a0\n    return (.Some(p0), p1@move, .None, .None)\n", "let g = mk<s/i32>\n    let t = g(v@move, y)", "t.1")]
     [InlineData("layers", "func mk<s2/U>(p1: ref/i32 during a1, p0: s2/U during a0) -> (s2/U during a0, Option<ref/(Option<ref/i32 during a0>) during a1>, Option<ref/(Option<ref/i32 during a1>) during a0>)\n    s2 is owner or ref\n    return (p0@move, .None, .None)\n", "let t = mk<s/i32>(y, v@move)", null)]
     [InlineData("published", "func mk<s2/U>(p3: Option<ref/i32 during a3>, p2: Option<ref/i32 during a2>, p1: s2/U during a1) -> (Option<ref/i32 during a0>, s2/U during a1, Option<ref/i32 during a2>, Option<ref/i32 during a3>, Option<ref/(Option<ref/i32 during a3>) during a1>, Option<R2{z0}>, Option<R2{z1}>, Option<R2{z2}>)\n    s2 is owner or ref\n    origin a3 outlives a1\n    origin z0.a == a1\n    origin z0.b == a2\n    origin z1.a == a0\n    origin z1.b == a3\n    origin a1 outlives a3\n    origin z2.a == a1\n    origin z2.b == a3\n    return (.None, p1@move, p2, p3, .None, .None, .None, .None)\n", "let e3: Option<ref/i32> = .None\n    let t = mk<s/i32>(e3, none(), v@move)", "t.1", false)]
-    public void AMeetsOwnBoundIsTheRegionsItIsOneVariableWith(string form, string callee, string call, string? read, bool accepted = true)
+    [InlineData("cycle", "func mk<s2/U>(p1: Option<D{h1}>, p3: ref/i32 during a3, p0: s2/U during a0, p2: ref/i32 during a2) -> (s2/U during a0, Option<ref/(Option<ref/i32 during h1.s>) during a2>)\n    s2 is owner or ref\n    origin a0 outlives a3\n    origin a3 outlives a0\n    origin a3 outlives a2\n    return (p0@move, .None)\n", "let e1: Option<D{u1}> = .None\n    let t = mk<s/i32>(e1, y, v@move, y)", "t.0")]
+    [InlineData("cycle-type", "func mk<s2/U>(p1: Option<D{h1}>, p3: ref/i32 during a3, p0: s2/U during a0, p2: ref/i32 during a2) -> (s2/U during a0, Option<Q2{z0}>, Option<R2{z1}>, Option<ref/(Option<ref/i32 during h1.s>) during a2>)\n    s2 is owner or ref\n    origin z0.a == a0\n    origin z0.b == a3\n    origin z1.a == a3\n    origin z1.b == a2\n    return (p0@move, .None, .None, .None)\n", "let e1: Option<D{u1}> = .None\n    let t = mk<s/i32>(e1, y, v@move, y)", "t.0")]
+    public void AMeetsOwnBoundIsNoBoundOfACallsRegion(string form, string callee, string call, string? read, bool accepted = true)
         => AssertPairCallee(form, callee, call, read, accepted);
 
     [Fact]
-    public void AMeetsOwnBoundThroughAnEqualityIsTheRegionsItIsOneVariableWith()
+    public void AMeetsOwnBoundThroughAnEqualityIsNoBoundOfACallsRegion()
     {
         const string Callee =
             "func mk<s2/U>(p0: Option<D{h0}>, p3: s2/U during a3, p1: ref/i32 during a1) -> (Option<ref/i32 during h0.s>, Option<ref/i32 during a1>, Option<ref/i32 during a2>, s2/U during a3, Option<R2{z0}>, Option<Q2{z1}>)\n" +
