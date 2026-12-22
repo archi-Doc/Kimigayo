@@ -40419,6 +40419,29 @@ current plan's prefix (R7-M* during R7).
   - **Rejected:** a limit at every pair slot bound to `s/V` (the blanket prohibition O-777 excludes, and a plain slot escapes it);
     a list of readers (four kinds of reader outside it leaked, `cc-use-i`); the case written into the Type (A1a: three stops, each a reader
     that had not learned the encoding). A required clause judged per case first (O-1019 (C)): the owner chose (A).
+- **R7-M542 The meet law takes no bound that names every Origin of another bound of the same operand** (Front; the Middle's area, its consent
+  12-20 02:58; 2026-12-22; PLAN G2695 closes; Q-1435, D-2056; Major by its area; design `artifacts/units/g2695/design.md`) SPEC 15.3.6, 15.6.5.
+  - **Rule.** `MirOrigins.Strongest` (MirOrigins.Meets.cs), between an operand's walk and the choices: of the bounds that the walk finds, a meet
+    that names every Origin of another of them is none. That other one outlives the meet (15.3.6: `a outlives (a and b)`; `(a and b) outlives c`
+    exactly when each does), so with the same choices of the other operands the relation to the meet's choice follows from the one that stays.
+  - **Reason.** The bounds of a meet are bounds of each meet whose walk enters it, so a chain of n calls through locals had one relation per set
+    of later calls, 2^n - 1, each a closure of the premise graph; now 2n - 1. A valid chain of 25 calls, or of 12 with two such arguments, was
+    refused with OwnershipStorageLimit_Kd after 40 s and 3.2 GB.
+  - **Supersedes** the ruling (b) of commit 6589655c5, "a weaker choice stays, a redundant consequence of the rows". It was made to keep a close
+    linear in its choices. That reason does not hold for an operand's own bounds, which are compared before any choice is formed.
+  - **What stays.** The product of one meet's operands, guarded by D20's limit, and a choice that only another operand's bounds, or a bound found
+    at a later close, make weaker.
+  - **Cost.** The closures are linear in a chain's calls (one per call and later held Origin where each result is held at a fixed Origin). A5's work
+    is cubic with a small constant, as each call's walk reads the Origins that every later call's value names: 1,011,477 steps at 96 calls, where the
+    law took 125,537 at 12 (`AChainOfCallsThroughLocalsIsJudgedOncePerCall`).
+  - **Records.** One failure against two such bounds is one record: the relation that goes fails only where the kept one fails, so it is no
+    independent requirement (SPEC 23.1.2). Four rows, `cyc_{r,q,static,short}_short` (OriginRelationDiagnosticTest): `short@ref outlives (r and q
+    and e)` goes beside `short@ref outlives (q and e)`, at the same argument.
+    In the heavy list one program's two respellings (`rs-f12/review/p/c54-case-lower-i.{L,V}`, 34:45) have one record for two: `n outlives q`
+    (case ref) joins `n outlives (q and call result)` (case owner), whose note names it (SPEC 8.15).
+  - **Rejected.** The test over all kept choices of a meet (the form before 6589655c5): quadratic in a product's incomparable choices, which
+    `TheMeetLawsWorkIsLinear` forbids, and dependent on their order. Leaving out the bounds of entered meets: 15.6.5 needs them where the operand
+    does not reach their parts itself.
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
