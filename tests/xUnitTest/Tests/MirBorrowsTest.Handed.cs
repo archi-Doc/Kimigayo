@@ -266,6 +266,26 @@ public sealed partial class MirBorrowsTest
             "func g(s: ref/Wr<S{u}, S{z}>, m: ref/i32 during w, y: uniq/i32 during v) -> i32\n    origin u.a == v\n    origin u.b == w\n    origin z.a == v\n    origin z.b == w\n" +
             "    var r: ref/i32 during w = m\n    give(s, r@uniq, y@follow@ref)\n    y@follow = 5\n    return r@follow\npublic func main() => ()\n"));
 
+    // The same where another clause of the Type spells the ancestor's reference first (each spelling with a projection is an identity of its
+    // own): Kn's own clause still needs `a outlives static`, so cv's body may store x into o, and r holds y's Loan. Without y's write while r
+    // lives the program is valid.
+    [Theory]
+    [InlineData("", "    y@follow = 91\n    return r@follow\n", "ComparisonLoanConflict_Kd y@follow = 91")] // fx-ctl-i
+    [InlineData("    Self is Kz\n", "    y@follow = 91\n    return r@follow\n", "ComparisonLoanConflict_Kd y@follow = 91")] // fx-sib-i
+    [InlineData("    Self is Mark<ref/Self.(K2).A0 during static, Self.(K2).A0>\n", "    y@follow = 91\n    return r@follow\n", "ComparisonLoanConflict_Kd y@follow = 91")] // fx-before-i
+    [InlineData("    Self is Kz\n", "    let z = r@follow\n    y@follow = 91\n    return z\n", "")] // fx-ctl-v's end
+    public void AnAncestorIsFoundWhicheverClauseSpellsItFirst(string before, string end, string expected)
+        => Assert.Equal(expected, Records("contract Mark<E, X>\n    func get(self: ref/Self, x: X, e: Option<E>) -> ref/i32 during static\ncontract K2\n    associate A0\n" +
+            "contract Kn : K2, Mark<ref/Self.(K2).A0 during static, Self.(K2).A0>\ncontract Kz : K2, Mark<ref/Self.(K2).A0 during static, Self.(K2).A0>\n" +
+            "struct KK {a}\n" + before + "    Self is Kn\n    associate A0 is ref/i32 during a\n    public let v: ref/i32 during a\n    public init(v: ref/i32 during a) => self.v = v\n" +
+            "    public func get(self: ref/Self, x: ref/i32 during a, e: Option<ref/(ref/i32 during a) during static>) -> ref/i32 during a => x\n" +
+            "contract Cv<A, B>\n    func cv(self: ref/Self, o: uniq/B, x: A) -> ()\n" +
+            "struct W<N> {w, b}\n    public let z: ref/i32 during b\n    public let n: ref/N during w\n    public init(n: ref/N during w, z: ref/i32 during b)\n        self.n = n\n        self.z = z\n" +
+            "    Self is Cv<N.(K2).A0, ref/i32 during b> when N is Kn\n        public func cv(self: ref/Self, o: uniq/(ref/i32 during b), x: N.(K2).A0) -> () => o@follow = self.n.get(x@move, .None)\n" +
+            "func via<V, A, B>(h: ref/V, o: uniq/B, x: A) -> ()\n    V is Cv<A, B>\n    h.cv(o@move, x@move)\n" +
+            "func g(s: ref/W<KK{u}>{t}, m: ref/i32 during w, y: uniq/i32 during v) -> i32\n    origin u.a == v\n    origin t.b == w\n    origin v outlives static\n" +
+            "    var r: ref/i32 during w = m\n    via(s, r@uniq, y@follow@ref)\n" + end + "public func main() => ()\n"));
+
     // SPEC 15.6.2, 15.6.4 (design-t 14.3): a written storage keeps its argument at one level. set may write only its rc handle and the
     // payload by value, so the T behind the payload's `uniq/T during a` keeps nothing of child (refE-v); a fresh `rc/T` that set may
     // store holds child, so *x keeps v's Loan (rcT-i, G993).
