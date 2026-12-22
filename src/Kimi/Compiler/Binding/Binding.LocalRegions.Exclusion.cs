@@ -846,7 +846,10 @@ public sealed partial class Binding
                 this.ExpandBound(this.reachExists, question, (region, false, borrows, region.Body), row, i);
             }
 
-            this.OriginProofMetrics?.CandidateStep();
+            if (!this.reachExists.Reached(question))
+            {
+                this.OriginProofMetrics?.CandidateStep(); // a row one of whose bounds is an end itself answers alone: the reader that takes its bounds counts it
+            }
         }
 
         var has = this.CloseQuestion(question);
