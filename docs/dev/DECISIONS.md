@@ -33667,6 +33667,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     projection as its binding (`BoundSubject`), the caller's pair included: a layer over it owes the binding's Origins, at a result, an
     input, a method and a getter, above a layer only beside an argument, as a slot. It asks the Contract solver nothing. Over an
     abstract subject it stays unread (O-810 (A); O-757 C1's atom; PLAN G2227's open half).
+  - **Superseded in part by R7-M601:** the Projection bullet's reader (`BoundSubject`) and its test of a constructed subject.
   - **Superseded in part by R7-M430:** its sentence "Over an abstract subject it stays unread" (the walk reads the call's instance, whose
     atom C1's proof decides; a subject identical with a constructed Type is a constructed subject).
   - **The projection's own Origin argument** (`P.(K).X(y)`) is the callee's until the solve substitutes it: a premise carries the
@@ -34955,6 +34956,7 @@ AComparisonAsksTheWholeWhereEveryEndIsFixed)), `OriginProofScalingTest.AChainOfN
   Type is its binding** (Middle, 2026-12-17; PLAN G2227's abstract half, class 1, native leak; Major, an acceptance mover; review
   `artifacts/units/g2227b/review/review.md`; **supersedes R7-M393's sentence "Over an abstract subject it stays unread (O-810 (A); O-757 C1's atom;
   PLAN G2227's open half)"**) SPEC 15.6.1, 15.6.4 step 3, 15.2.3, 8.2.3.
+  - **Superseded in part by R7-M601** (the Rule's sentence on `BoundSubject` and the table, "the input and the getter already hand the instance", and the first Rejected bullet).
   - **Reason that no longer holds:** the sentence stood because reading the class form over an abstract subject (design-2c's row 10) needed 15.2.3 as a
     premise edge (E1) to keep a-projly-i (V, O-810 (A)). The instance keeps the projection, whose atom C1's proof decides (identity edges; RetainParts'
     15.2.3 parts), so no E1 is needed.
@@ -40502,7 +40504,7 @@ current plan's prefix (R7-M* during R7).
   - **Reason:** a premise named the atom of `Sq<U>.(Sr).Item` while each use reads U, so valid programs were refused: six of the review's programs on dev, and five more once the atom step asks U at the call.
   - **Order:** all forms of a scope are computed before one is written; a read before the publication has a true but weaker premise; a changed scope bumps `originStateVersion`.
   - **As written on purpose:** StateDomains (the application's own domain, SPEC 8.5.4) and an identity's subject.
-  - **Boundary:** no identity table at the input walks (RequireInputPremises, CollectInputPremises): PLAN G2871.
+  - **Boundary:** closed by R7-M601.
   - **Rejected:** normalizing in the premise builder (it would ask the solver while an environment is built, per request); resolving in BindType (the identities and inferred bindings are unknown there).
   - **Removes:** the second place where a resolved form would be made: `NormalizedProjection` calls the same member. When C3 (PLAN G2716) lands, `NamesTypes`' own `ContractType` line goes to it too.
   - **What a declaration owes (`OwedType`)** is read from the form that its clause published (`StatedForm`) or its conformance bound (`SpecifiedForm`, a `when` block's too); only a part of a written Type and a
@@ -40807,6 +40809,26 @@ current plan's prefix (R7-M* during R7).
   - **Temporary.** PLAN G2852 removes the second step at an instance (`StorageInstance`) and with it `CallerType`'s `with { Self = .. }`.
   - **Rejected.** A Self mapped after the pass in `RequirementSignatures` alone (the same fault, one level deeper); `StorageInstance` with Self in the
     pass: 4 rows of `MirEffectsTest` lose a library witness (R7-M522 "Kept").
+- **R7-M601 The instance decides in which form a use's walk reads a projection** (Middle, 2026-12-23; PLAN G2871 closes, class 1, native; Major, an acceptance mover; **supersedes, in R7-M430, the Rule's sentence on
+  `BoundSubject` and the table, "the input and the getter already hand the instance", and the first Rejected bullet; in R7-M544, the Boundary line; in R7-M393's Projection bullet, `BoundSubject` as the reader and "makes the subject … a constructed Type" as its test**) SPEC 8.2.3, 15.2.3, 15.6.1, 15.6.4 step 3.
+  - **Reason that no longer holds:** a projection beside another Type could not be read as its binding while the walk was handed the class form, which also replaces a projection that no binding resolves. The calls hand the
+    instance since R7-M430, so another Type stands there where ContractType resolved the projection.
+  - **Cause:** the walk asked again, through `BoundSubject`, whether the subject was constructed: with no table at the input walks, with none at the result walk where the instance has no abstract part, and at a chain's
+    root alone. Where it disagreed with the instance the shapes differed and the part was dropped, so no relation was owed.
+  - **Rule:** `WellFormedPremises.PatternPart`: a projection of the pattern that the Type at the use does not keep is its binding there; one that it keeps is asked as its atom. ContractType is the one resolver, for a use's
+    instance as for a clause's stated Type (R7-M544's StatedType).
+  - **Two entries still hand the class form** (found by reading; named in the walk's contract): a root comparison's result (`RelationWalk.Compare` forms the pair by ClassForm before `Owe`) and the bounds of a value
+    call's solve (`BindValueCall`, the signature's result). No verdict rests on the difference in what was measured: the identity's premises and 15.2.3's first implication (PLAN G2452) prove the class form's relation as
+    they prove the atom's (`g2871/pe/pr-b-o`), and a throwaway compiler that hands the class form at every call entry gives the same records on 52 programs (`g2871/cells-mut.tsv`, `cells-comp.tsv`, `cells-prove.tsv`).
+  - **Removes:** `BoundSubject`, the walk's identity table and its plumbing (Calls, ValueCalls, CallableSelection, Keys.cs), MemberOf's overload over a table; reader rows: a class's Member, Keys.cs 3 -> 1 and
+    WellFormedPremises.cs none; a class's form, Keys.cs 7 -> 5.
+  - **Moves** (dev 396dfce4e against the head; 6,719 programs with frame V, `g2871/{cells-wide.tsv,wide-moves.txt}`): 52 INVALID accepted before are refused, UnprovenOriginRelation_Kd at the use or, for a
+    whole-contract comparison of a Function Item under an identity premise (`pe/cp-fix-i`, `cp-fixn-i`), UnprovenConstraint_Kd at the call; all 52 have a blind label INVALID (sets before, 1224-m-zt, 1224-m-zx);
+    0 VALID lost; 0 opened; one more record on four rejected programs (`pc-enm-i`, `norg-i`, `nwis-i`, `x04-i`; Q13). Natives on dev: of the 40 that
+    print, all 40 read dead storage at O2 (`nat-wide.tsv`).
+  - **Rejected:** handing each input walk the table its Type was formed in: ContractType reads one table per subject, so no producer holds it, and the result walk, served that way, stayed open (`fx-res-i`: no table is
+    formed; `pc-res-i`: the chain's root is abstract).
+  - **Order:** it needs R7-M544: alone it refuses `qw-w-v`, `qw-s-v`, `qw-ty-v`, `qw-swh-v`.
 
 ## commit B ("E", e1fa9aeae; F impl seat 1, 12-21 10:5x): draft paragraph for c1b-3's entry (K lands)
 
