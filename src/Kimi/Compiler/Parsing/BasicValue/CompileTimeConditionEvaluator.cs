@@ -145,7 +145,10 @@ internal static class CompileTimeConditionEvaluator
         }
 
         text.AddDiagnostic(
-            DiagnosticCode.InvalidCompileTimeCondition_Kd, note: $"'{identifier.IdentifierName}' is one of \"{string.Join("\", \"", listed)}\"");
+            DiagnosticCode.UnlistedCompileTimeValue_Kd,
+            text.Literal,
+            identifier.IdentifierName,
+            $"'{identifier.IdentifierName}' is one of \"{string.Join("\", \"", listed)}\"");
         return text;
     }
 

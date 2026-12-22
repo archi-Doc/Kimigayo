@@ -46,6 +46,7 @@ public enum DiagnosticCode
     ConditionMustBeBool_Kd,
     InvalidCompileTimeCondition_Kd,
     UnknownCompileTimeName_Kd,
+    UnlistedCompileTimeValue_Kd,
     InvalidCompileTimeSetting_Kd,
     UnsupportedLanguageVersion_Kd,
     CompileTimeCaseOutsideSwitch_Kd,

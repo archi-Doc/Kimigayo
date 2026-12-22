@@ -307,7 +307,8 @@ public class DirectiveConditionValidationTest
     {
         var source = directives + "\nvar value = 1";
         var diagnostic = Assert.Single(TestDiagnostics.Of(Parse(source)));
-        Assert.Equal(nameof(DiagnosticCode.InvalidCompileTimeCondition_Kd), diagnostic.Code);
+        Assert.Equal(nameof(DiagnosticCode.UnlistedCompileTimeValue_Kd), diagnostic.Code);
+        Assert.StartsWith($"{literal} is not a value of '{note.Split('\'')[1]}'", diagnostic.Message, StringComparison.Ordinal);
         Assert.Equal(source.IndexOf(literal, StringComparison.Ordinal), diagnostic.Span.Start);
         Assert.Equal(literal.Length, diagnostic.Span.Length);
         Assert.Contains(note, diagnostic.Note);
