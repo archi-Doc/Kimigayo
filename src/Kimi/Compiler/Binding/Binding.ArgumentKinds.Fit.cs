@@ -20,7 +20,7 @@ public sealed partial class Binding
     private readonly List<WaitingPart> waitingParts = new();
 
     // Where the current fit's waiting parts start: those below are an enclosing fit's, which a query inside it keeps
-    // (BeginSelectionQuery sets it, EndSelectionQuery restores it).
+    // (SuspendJudge sets it, ResumeJudge restores it).
     private int waitingBase;
 
     // DECISIONS BU-240 (the owner's O-392 (c), G812 rulings 109, 111; temporary, removed with (R)): the components down to the part
