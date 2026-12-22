@@ -940,6 +940,17 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Equal(("relation", "origin a outlives static"), (related.Role, Text(source, related.Span)));
     }
 
+    // SPEC 15.4.3 rule 1, 23.1 (DECISIONS R7-M406): f's result omits its Origin, which is x's pair Origin `o`; SS's clause puts it above
+    // `static`, so p's fit relates that clause, as the fit to a written Origin does. `o` is no variable of the solve (IsOwnVariable).
+    [Fact]
+    public void AFitToAPairsOriginRelatesTheClauseThatFixedIt()
+    {
+        const string source = "struct SS {a}\n    origin a outlives static\n    public let d: ref/i32 during a\nstruct Inv<T>\n    public let f: (T) -> T\nfunc f<s/T>(x: s/T, y: Inv<s/T>) -> Option<SS>\n    s is ref\n    return .None\nfunc g<k/V>(p: k/V during q, c: Inv<k/V during static>) -> i32\n    k is ref\n    let r = f(p, c@move)\n    return 0\n" + Main;
+        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics, static x => x.Severity == DiagnosticSeverity.Error);
+        Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p"), (error.Code, Text(source, error.Span)));
+        Assert.Equal([("relation", "origin a outlives static")], (error.Related ?? []).Select(x => (x.Role, Text(source, x.Span))));
+    }
+
     // SPEC 23.1, 15.3.6 (the owner's O-835 (A)): a construction's fit to a slot that its Type's clause made `static` relates that clause,
     // as a call's does (ADeclaredRelationRelatesItsClause): a struct's constructor, positional and named, and its own clause (Pl). An enum
     // Case's payload fit relates none yet (null: class 4, PLAN row pending).

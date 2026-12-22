@@ -178,7 +178,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.6.4 step 1: whether `origin` is one that a solve of `binder` values in the binder's own spans: its Origin parameter or
     // per-call input with a slot of 0 and up (VariableIndex, OriginNameIndex). The one test of a binder's own variable, for the solve, its
-    // evidence, its openings and their records. A rigid atom of the binder is a fixed Origin of the solve (a required side opened with the
+    // evidence and its openings; the clause that made an end `static` is published for a pair's `o` too (RecordOpenings). A rigid atom of the binder is a fixed Origin of the solve (a required side opened with the
     // binder's own syntax, RR-1 c2 design 3.2), and so is a pair's outer Origin (PairOuterOrigin, a negative slot): one Origin of the
     // callee's body per pair binder, which a call reads through the pair's Type argument (SPEC 8.1.1, PairOuterImage; PLAN G2758).
     private static bool IsOwnVariable(BoundOrigin origin, Koto binder)

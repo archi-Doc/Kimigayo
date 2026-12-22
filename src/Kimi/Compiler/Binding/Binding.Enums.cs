@@ -450,7 +450,7 @@ public sealed partial class Binding
         var owner = target.Owner;
         var inferred = reference is MemberAccessKoto qualified && this.inferredConstructionTargets.Contains(qualified.Left);
         var slots = HirTables.Symbol(declaration)!.Schema!.GenericSlots.Count;
-        var originCount = HirTables.Symbol(declaration)!.Schema!.Origins.Count;
+        var originCount = CallOriginCount(declaration);
         var frame = this.infer.Rent(slots, use, scope);
         var origins = this.originScratch.Rent(originCount);
         var operations = this.argumentOperationScratch.Rent(count);
