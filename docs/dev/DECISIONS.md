@@ -36876,7 +36876,7 @@ edges; the call-region reading (FixedAtCall) stays.
     them. Named `-v` and invalid by the letter, refused: the landing notice of `price.md` with ways out. Records: CallOriginRelationTest's cn-var2-i moves from
     `Unsupported_Kd` to `UnprovenOriginRelation_Kd` at w, its `let` twin's record (an invalid program's located limit becomes its Language record); open-named-call
     likewise.
-  - **Open:** PLAN G2483 (a call's region over its own result layer alone), G2478, G2749, G2750, G2751, G2814, G2815.
+  - **Open:** PLAN G2483 (a call's region over its own result layer alone), G2478, G2749, G2751, G2814, G2815.
 
 - **R7-M508 An enclosing `let` region with a value per Semantics case is the nested-body limit's, by one published column (RegionSolution
   RS-7f c1b-2, option (A); PLAN G2760)** (Front, 2026-12-20; Q-1402, D-2033; the owner's O-1026 (A); Major; the Middle's cross-session read
