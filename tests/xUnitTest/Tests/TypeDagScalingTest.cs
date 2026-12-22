@@ -125,16 +125,17 @@ public partial class TypeDagScalingTest
     // SPEC 11.6 (DECISIONS BU-267; G1220-1 C11): the header walk visits each Type once per request, so its visits per
     // added declaration stay flat: an inferred Property requesting Owned and Copy of a chain of N stored declarations (chain), N
     // Properties each requesting one 32-deep chain (fan), and N inferred Properties each typed through the next's header (nested, SPEC
-    // 11.6's demand of another header, f2's twin). Each program is valid: no request's Type contains its Property.
+    // 11.6's demand of another header, f2's twin; queried, the same inside a selection query, PLAN G2945). Each program is valid: no request's Type contains its Property.
     [Theory]
     [InlineData("chain")]
     [InlineData("fan")]
     [InlineData("nested")]
+    [InlineData("queried")]
     public async Task AnInferredHeaderVisitsEachContainedPartOncePerRequest(string shape)
     {
-        const string Tags = "group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n";
+        const string Tags = "group Tags\n    public func tagOf<T>() -> i32\n        T is Owned\n        return 0\n    public func dupOf<T>() -> i32\n        T is Copy\n        return 0\n    public func id<T>(x: T) -> i32 => 0\n";
         var cancel = TestContext.Current.CancellationToken;
-        var sizes = shape == "nested" ? new[] { 16, 32, 64 } : new[] { 16, 64, 256 };
+        var sizes = shape is "nested" or "queried" ? new[] { 16, 32, 64 } : new[] { 16, 64, 256 };
         var counts = new List<(int N, int Visits)>();
         foreach (var n in sizes)
         {
@@ -142,7 +143,7 @@ public partial class TypeDagScalingTest
             {
                 "chain" => Chain(n) + "struct Entry\n    var tag = Tags.tagOf<D0>()\n    var dup = Tags.dupOf<D0>()\n",
                 "fan" => Chain(32) + string.Concat(Enumerable.Range(0, n).Select(static j => $"struct E{j}\n    var tag = Tags.tagOf<D0>()\n")),
-                _ => string.Concat(Enumerable.Range(0, n).Select(i => i + 1 < n ? $"struct A{i}\n    var a = Tags.tagOf<A{i + 1}>()\n" : $"struct A{i}\n    var a = 0\n")),
+                _ => string.Concat(Enumerable.Range(0, n).Select(i => $"struct A{i}\n    var a = {(i + 1 == n ? "0" : shape == "nested" ? $"Tags.tagOf<A{i + 1}>()" : $"Tags.id<Option<i32>>(.Some(Tags.tagOf<A{i + 1}>()))")}\n")),
             };
             var run = Task.Run(
                 () =>
