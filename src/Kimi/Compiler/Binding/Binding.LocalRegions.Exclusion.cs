@@ -1140,7 +1140,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.4: the sources that a call's region's value is the meet of, the one list of them for every value reader (SourcesValue,
-    // CandidateEntries (the column's fill, which ReadEntries reads through the Floor), step five's CaseValue, a nested
+    // CandidateEntries (the column's fill, which ReadEntries reads through the Floor), step five's CaseValue, Owned's OpensWithoutCandidate, a nested
     // body's oracle): LocalRegionSources, those that take part, into the row's own list (Taking): one met through a `var` region's row as that
     // region's candidate reads it (InTurn), first; past them (`tail`) every other as the region's own exclusion reads it (LeaveOut); from any
     // other start (an anchor, a `let` region without a candidate: all that its values may hold, 15.8.2) every source. Must not: be read for
