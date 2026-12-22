@@ -1462,6 +1462,33 @@ public sealed partial class Binding
         binding.Result = valid ? result : null;
     }
 
+    // SPEC 8.6.3 (PLAN G2863): the Type that the associated specification `clause` states by `written`: its conformance's binding as formed (FormBinding,
+    // once per pass), read, not formed again. Null where the binding has another candidate or no Type, or where `written` is a part of its Type.
+    private BoundType? SpecifiedForm(IsKoto clause, BoundType written)
+    {
+        var head = clause.Parent is CodeBlockKoto { Parent: SyntaxFormKoto block } ? block : clause.Parent!; // a `when` block's clause states the block's conformance
+        var container = head is SyntaxFormKoto ? head.Parent! : head;
+        if (this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is not { } identity || HirTables.Symbol(container) is not { } owner ||
+            this.ConformancesOf(owner) is not { } identities)
+        {
+            return null;
+        }
+
+        foreach (var conformance in identities)
+        {
+            foreach (var path in this.impls.PathsOf(conformance))
+            {
+                if (path.InheritedFrom is null && ReferenceEquals(path.Declaration.Parent, head) && this.AssociatedBindingOf(path.RootPath, identity) is
+                    { Candidates: [var candidate], Result: { } formed } && ReferenceEquals(candidate, written))
+                {
+                    return this.types.Unrested(formed);
+                }
+            }
+        }
+
+        return null;
+    }
+
     // The first candidate of a conformance's binding of `associated` (the identity atom it is formed from), or null.
     // Not AssociatedBinding.Specification: possibly a Contract's identity Constraint, a conformance-scope read until O-639 (e) A4.
     private BoundType? SpecifiedBinding(BoundConformancePath path, BoundRequirement associated)

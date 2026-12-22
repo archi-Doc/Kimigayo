@@ -242,9 +242,9 @@ public sealed partial class Binding
     private void AddDeclaredTypeObligations(BoundType type, Koto node)
     {
         this.AddTypeClauseObligations(type, node);
-        if (type.NamesAssociatedProjection)
+        if (this.OwedType(type, node) is var owed && !ReferenceEquals(owed, type))
         {
-            this.AddTypeClauseObligations(this.OwedType(type, node), node);
+            this.AddTypeClauseObligations(owed, node);
         }
     }
 

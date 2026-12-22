@@ -254,10 +254,13 @@ internal sealed class ConstraintEnvironment
     internal IsKoto? HeadError { get; private set; }
 
     // SPEC 8.2.3, 15.6.1 (PLAN G2863): the Type that a fact names (Binding.WhereType), `written`, as the declaration's contract states it
-    // (Binding.StatedType): what the declaration's premises and each use's proof of them read. The Type as written before the publication, whose
-    // premises are true but weaker (SPEC 15.2.3: the atom of the projection), and where nothing is resolved. Written by Binding.PublishStatedTypes
-    // alone, for the Types it changes; Reset clears it and keeps its capacity.
-    internal BoundType Stated(BoundType written) => this.stated is { } forms && forms.TryGetValue(written, out var form) ? form : written;
+    // (Binding.StatedType): what the declaration's premises, its own rows and each use's proof of them read. The Type as written before the
+    // publication, whose premises are true but weaker (SPEC 15.2.3: the atom of the projection), and where nothing is resolved. Written by
+    // Binding.PublishStatedTypes alone, for the Types it changes; Reset clears it and keeps its capacity.
+    internal BoundType Stated(BoundType written) => this.StatedForm(written) ?? written;
+
+    // Stated's published form, or null where the publication formed none.
+    internal BoundType? StatedForm(BoundType written) => this.stated?.GetValueOrDefault(written);
 
     internal void State(BoundType written, BoundType form) => (this.stated ??= new())[written] = form;
 

@@ -72,6 +72,11 @@ public sealed partial class Binding
     // (Binding.ConformanceArguments).
     internal BoundType? ConformanceReference(BoundType self, BoundType reference) => this.KnownConformance(self, reference)?.Reference;
 
+    // Whether `type`'s form as its contract states it (StatedType) can give another row than `type` as written: it names a projection, and an Origin or
+    // an input whose atom one is (BoundType.AtomRoot). Another Type's form may name one through an identity premise, but where that premise holds, its
+    // closed subject's binding names `static` alone, whose relations all hold (SPEC 15.2.3).
+    private static bool NamesStatedType(BoundType type) => type.NamesAssociatedProjection && (type.CarriesAnyOrigin || type.AtomRoot is not null);
+
     // SPEC 8.6.1, 8.2.3 (design-t 15.1, M's C12): the declared conformance of `self` that a handed requirement's Contract reference
     // `reference` selects, with its reference at `self` as ContractType forms it in the scope of `self`'s declaration (ConformanceInstance,
     // its associated projections normalized; t-restart revision 1, R1.1): of `reference`'s Contract declaration, and one Type with
@@ -118,16 +123,18 @@ public sealed partial class Binding
     // SPEC 8.2.3 (PLAN G2863): the Type `type`, written in `scope`, as a declaration's contract states it: each projection in it resolved there, on
     // a constructed subject or one identical with one, and none left in a rested form, whose reader forms it again in its own query (TyCtxt.Unrested).
     // The one reading of a written Type: where it is bound (NormalizedProjection) or, for a clause, which keeps its projections as written while the
-    // premises it is resolved by are bound, once they are (PublishStatedTypes, OwedType).
+    // premises it is resolved by are bound, once they are (PublishStatedTypes, OwedType). An associated specification's is formed the same way as its
+    // conformance's binding (FormBinding), where OwedType reads it (SpecifiedForm).
     private BoundType StatedType(BoundType type, BindingScope scope)
         => type.NamesAssociatedProjection ? this.types.Unrested(this.ContractType(type, scope)) : type;
 
-    // SPEC 15.6.1, 8.6.1 (PLAN G2863): the Type whose rows the declaration owes where `node` writes `type`: as its contract states it. The reference
-    // of a clause `Self is C` owes none: its conditions are the conformance's, which each use proves. So it stays as written, whose rows are still
-    // judged (PLAN G2384 removes them, and this exception with them).
+    // SPEC 15.6.1, 8.6.1 (PLAN G2863): the Type whose rows the declaration owes where `node` writes `type`: as its contract states it, the published
+    // form of a clause's (PublishStatedTypes) or of an associated specification's (SpecifiedForm), else (a part of a written Type, a closed
+    // obligation's) formed here, at the site of the clause's owner or `node`. The reference of a clause `Self is C` owes none: its conditions are the
+    // conformance's, which each use proves. So it stays as written, whose rows are still judged (PLAN G2384 removes them, and this exception with them).
     private BoundType OwedType(BoundType type, Koto node)
     {
-        if (!type.NamesAssociatedProjection)
+        if (!NamesStatedType(type))
         {
             return type;
         }
@@ -138,7 +145,26 @@ public sealed partial class Binding
             current = current.Parent;
         }
 
-        return current is IsKoto clause && IsSelfConstraint(clause) ? type : this.StatedType(type, this.ConstraintScope(node));
+        if (current is IsKoto clause && IsSelfConstraint(clause))
+        {
+            return type;
+        }
+
+        var scope = this.ConstraintScope(node);
+        if ((scope.Constraints?.StatedForm(type) ?? (current is IsKoto { IsAssociatedConstraint: true } specification ? this.SpecifiedForm(specification, type) : null)) is { } form)
+        {
+            return form;
+        }
+
+        var site = this.OpenQuerySite(current is IsKoto ? scope.Owner : node);
+        try
+        {
+            return this.StatedType(type, scope);
+        }
+        finally
+        {
+            this.CloseQuerySite(site);
+        }
     }
 
     // ContractType's answer with its Completion (W4, ContractSolver's): Complete for its own image, else ContractTypeCore's; the

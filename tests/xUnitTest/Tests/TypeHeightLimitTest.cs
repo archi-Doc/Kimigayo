@@ -93,6 +93,25 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
         Assert.True(records.Length >= 2, "the conformance's record and the use's own");
     }
 
+    // PLAN G2863 (SPEC 8.6.1, 15.6.1, 23.1.2): the Type a clause or an associated specification states through a projection past the limit is formed once,
+    // where the clause or the conformance gives its record; what the declaration owes for it is read from that form, so no reader adds a record
+    // (a `when` block's specification too) or, without a site of its own, an InternalInvariant_Kd (M's r2-height; G2863 r3 before the site).
+    [Theory]
+    [InlineData("contract Keep<X>\n    func size(self: ref/Self) -> i32\n", "func f<T, K>(k: ref/K, p: ref/i32 during e) -> i32\n    K is Keep<ref/({0}) during e>\n    return 0\n", "K is Keep<", 3)]
+    [InlineData("contract Gv\n    associate Got\n", "struct G<T> {c}\n    Self is Gv\n    associate Got is ref/({0}) during c\n    public init() => ()\n", "Self is Gv", 2)]
+    [InlineData("contract Mark\ncontract Gv\n    associate Got\n", "struct G<T> {c}\n    Self is Gv when T is Mark\n        associate Got is ref/({0}) during c\n    public init() => ()\n", "Self is Gv", 2)]
+    public void AStatedTypePastTheLimitIsRecordedWhereItIsFormed(string contracts, string form, string at, int count)
+    {
+        Assert.Empty(this.Compile(Doubling(11) + contracts + form.Replace("{0}", "D11<T>.Item", StringComparison.Ordinal) + Main).Records);
+
+        var source = Doubling(14) + contracts + form.Replace("{0}", "D14<T>.Item", StringComparison.Ordinal) + Main;
+        var records = this.Compile(source).Records;
+        Assert.All(records, AssertHeightCode);
+        var start = source.IndexOf(at, StringComparison.Ordinal);
+        Assert.Single(records, x => x.Span.Start >= start);
+        Assert.Equal(count, records.Length);
+    }
+
     // An invalid twin keeps its independent record (q) beside the height record; the mismatch that reads the refused `y` rests on it.
     // Under the limit both mismatches are reported (a shallow twin: the adapter's Type text of a deep Type is outside this unit).
     [Fact]

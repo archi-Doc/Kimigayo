@@ -565,7 +565,7 @@ public sealed partial class Binding
         {
             foreach (var fact in environment.Facts)
             {
-                if (WhereType(fact) is { } written && this.StatedType(written, scope) is var form && !ReferenceEquals(form, written))
+                if (WhereType(fact) is { } written && NamesStatedType(written) && this.StatedType(written, scope) is var form && !ReferenceEquals(form, written))
                 {
                     this.statedForms.Add((written, form));
                 }
