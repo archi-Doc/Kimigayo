@@ -76,6 +76,14 @@ public class IndexableContractTest
 
     private const string Generic = "func f<X>(o: uniq/X, n: ref/i32 during q) -> ()\n    X is UniqIndexable<i32>\n    X.(Indexable<i32>).Element is i32\n    X is Other<Option<ref/i32 during q>>\n";
 
+    // Two references of the premises that `k@ref` fits, two that a literal fits, and one that offers no indexUniq beside one that does.
+    private const string Fits = "func f<X>(o: uniq/X, k: ref/i32 during q, n: ref/i32 during q) -> ()\n    X is Indexable<ref/i32 during q>\n    X is UniqIndexable<i32>\n" +
+        "    X.(Indexable<ref/i32 during q>).Element is Option<ref/i32 during q>\n    X.(Indexable<i32>).Element is Option<ref/i32 during static>\n";
+
+    private const string Numbers = "func f<X>(o: uniq/X) -> ()\n    X is UniqIndexable<i32>\n    X is UniqIndexable<i64>\n    X.(Indexable<i32>).Element is i32\n    X.(Indexable<i64>).Element is i32\n";
+
+    private const string Beside = "func f<X>(o: uniq/X) -> ()\n    X is Indexable<i32>\n    X is UniqIndexable<bool>\n    X.(Indexable<i32>).Element is i32\n    X.(Indexable<bool>).Element is i32\n";
+
     private const string FirstUniq =
         "func firstUniq<S>(items: uniq/S) -> uniq/S.Element during items\n    S is UniqIndexable<isize>\n    return items[0]@uniq\n";
 
@@ -438,7 +446,7 @@ public class IndexableContractTest
     // SPEC 4.7.1 step 1, 8.3.3 (PLAN G2927): an index selects its Self's Indexable conformance, so the use proves that conformance at Final,
     // its condition included, as a written requirement call's does (DECISIONS R7-M557): refuted, unproven in a generic body, and decided
     // only by a later assignment (`late`: the condition is Owned, and `b` may hold a borrow of `n`). Each row's valid twin differs in the
-    // use alone. On dev 7a1e66423 every invalid row was accepted.
+    // use alone. On dev 7a1e66423 every invalid row was accepted, but the refuted write, whose one record was the path's.
     [Theory]
     [InlineData("refuted, a read", "    let o = Ix.init(Nc.init())\n    let r = o[0]\n", "UnsatisfiedConstraint_Kd: let r = o[0]")]
     [InlineData("a read", "    let o = Ix.init(1)\n    let r = o[0]\n", "")]
@@ -497,6 +505,23 @@ public class IndexableContractTest
             use + "public func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
+
+    // SPEC 4.7.1 steps 1 and 3 (PLAN G3032): the key fits exactly one conformance of an abstract Self too, several being an ambiguity, and
+    // indexUniq is of that one. Ranked by SPEC 10.4, `k@ref` selected index of Indexable<ref/i32> and fitted indexUniq of UniqIndexable<i32>,
+    // so one conformance typed the element that the other lent. On dev ba6f3a4d3 each row that two fit was accepted, but the literal's,
+    // and the read that Indexable alone fits was refused, since no indexUniq fitted its key.
+    [Theory]
+    [InlineData("a write that two fit", Fits + "    o[k@ref] = .Some(n)\n", "AmbiguousBinding_Kd: o[k@ref] = .Some(n)")]
+    [InlineData("an exclusive borrow that two fit", Fits + "    let e = o[k@ref]@uniq\n", "AmbiguousBinding_Kd: let e = o[k@ref]@uniq")]
+    [InlineData("a read that two fit", Fits + "    let e = o[k@ref]@ref\n", "AmbiguousBinding_Kd: let e = o[k@ref]@ref")]
+    [InlineData("a write that one fits", Fits + "    o[0] = .None\n", "")]
+    [InlineData("a literal that two fit", Numbers + "    o[0] = 7\n", "AmbiguousBinding_Kd: o[0] = 7")]
+    [InlineData("a typed literal", Numbers + "    o[0@i64] = 7\n", "")]
+    [InlineData("a read that Indexable alone fits", Beside + "    let e = o[0]\n", "")]
+    [InlineData("a write that Indexable alone fits", Beside + "    o[0] = 7\n", "SharedPathAccess_Kd: o[0] = 7")]
+    [InlineData("a write that UniqIndexable fits", Beside + "    o[true] = 7\n", "")]
+    public void AnAbstractSelfIndexesThroughOneConformance(string form, string source, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, source + "public func main() => ()\n", records);
 
     // SPEC 4.7.1 (PLAN G3032): the element's stored Type is the conformance's Element, whichever call the use selects. `index` may return a
     // finer Type (8.6.3), here `during static` for `during a`, which indexUniq does not lend: read at index's own result, an element that

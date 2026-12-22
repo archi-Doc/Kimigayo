@@ -94,6 +94,29 @@ public class ConformanceConditionTest
         }
     }
 
+    // SPEC 4.7.1 step 3, 8.6.1 (PLAN G3032): an index uses the conformance of each call that it selects, so one that only reads owes nothing of
+    // UniqIndexable, whose indexUniq it does not run, whether that member stands in the conditional block or beside it. On dev ba6f3a4d3 a
+    // read owed the block's member, and no use the conformance.
+    [Theory]
+    [InlineData("a read", "    return s[0]\n", "")]
+    [InlineData("a shared borrow", "    let r = s[0]@ref\n    return r@follow\n", "")]
+    [InlineData("a write", "    s[0] = 1\n    return 0\n", "UnprovenOriginRelation_Kd s[0]")]
+    [InlineData("a compound assignment", "    s[0] += 1\n    return 0\n", "UnprovenOriginRelation_Kd s[0]")]
+    [InlineData("an exclusive borrow", "    let e = s[0]@uniq\n    e@follow = 1\n    return 0\n", "UnprovenOriginRelation_Kd s[0]")]
+    [InlineData("a read, then a write", "    let a = s[0]\n    s[0] = 1\n    return a\n", "UnprovenOriginRelation_Kd s[0]")]
+    public void AnIndexOwesTheConditionsOfTheCallItSelects(string form, string body, string records)
+    {
+        const string Member = "public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq/i32 during self => self.n@uniq\n";
+        foreach (var inside in new[] { false, true })
+        {
+            var source = S + "struct Op<T> {o}\n    Self is Indexable<i32>\n" + (inside ? string.Empty : "    Self is UniqIndexable<i32> when T is K\n") +
+                "    associate Indexable<i32>.Element is i32\n    public var n: i32\n    public let v: ref/T during o\n    public func index(self: ref/Self, key: ref/i32) -> ref/i32 during self => self.n@ref\n" +
+                (inside ? "    Self is UniqIndexable<i32> when T is K\n        " + Member : "    " + Member) +
+                "func k(p: ref/i32, q: ref/i32, s: uniq/Op<S{t}>) -> i32\n    origin t.a == p\n    origin t.b == q\n" + body;
+            OriginRelationDiagnosticTest.AssertRecords($"{form}, inside the block: {inside}", source, records, null);
+        }
+    }
+
     // SPEC 8.6.3, 15.3.3, 15.6.1 (owner O-866 (A), 12-17; PLAN G1459; fix1 trace-int F-INT2): an instance's evidence rests on its
     // declaration's Constraints alone. Its Origin clauses and formation rows are each use's obligations and decide no conformance, so a
     // closed Self's witness (`Op<S{t}>` is Addable when S{t} is K) is found in any scope; only S's conformance owes `p outlives q`.

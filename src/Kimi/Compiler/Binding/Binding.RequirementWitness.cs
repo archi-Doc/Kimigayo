@@ -147,9 +147,10 @@ public sealed partial class Binding
 
     // SPEC 8.8.2, 8.9.2: the path of `conformance` that a form of syntax reads at `self`, as the path that declares it and the Type of `self`
     // that declares it (DeclaredPathAt). Of several the first whose conditions `self` does not refute stands for those that may meet, which
-    // agree (VerifyConformanceAgreement), else the last. It proves nothing: the use proves the conformance at Final, that condition included
-    // (RequirementPremise, CallPlan.Rests).
-    private (BoundConformancePath Path, BoundType Type)? ConformancePathAt(BoundConformance conformance, BoundType self, BindingScope scope, QuerySite site)
+    // agree (VerifyConformanceAgreement), else the last. An inherited path that fails at the derived Type owes no agreement; no use reads it
+    // beside a path of the Type's own, since those are registered first. It proves nothing: the use proves the conformance at Final, that
+    // condition included (RequirementPremise, CallPlan.Rests). No Type where the declaring one does not form.
+    private (BoundConformancePath Path, BoundType? Type) ConformancePathAt(BoundConformance conformance, BoundType self, BindingScope scope, QuerySite site)
     {
         var paths = this.impls.PathsOf(conformance);
         var p = 0;
@@ -158,22 +159,26 @@ public sealed partial class Binding
             p++;
         }
 
-        return this.DeclaredPathAt(paths[p], self);
+        return this.DeclaredPathAt(paths[p], self) is var (path, type) ? (path, type) : (paths[p], null);
     }
 
     // SPEC 4.7.1 step 3, 8.6.1: the member `conformance` maps a function requirement of its Contract to (IdentifyRequirement), for a form of
-    // syntax that calls it on `self`; none where no one member is identified, which is the conformance's own record.
-    private MemberSelection ConformanceMember(BoundConformance conformance, BindingSymbol requirement, BoundType self, BindingScope scope, QuerySite site)
-        => this.ConformancePathAt(conformance, self, scope, site) is var (path, _) &&
-            this.IdentifyRequirement(path, new(requirement, path.Contract)) is { State: RequirementMatchState.Unique, Member: { } member }
+    // syntax that calls it on `self`; none where no one member is identified, which is the record of `path`, the one read.
+    private MemberSelection ConformanceMember(BoundConformance conformance, BindingSymbol requirement, BoundType self, BindingScope scope, QuerySite site, out BoundConformancePath path)
+    {
+        (path, var type) = this.ConformancePathAt(conformance, self, scope, site);
+        return type is not null && this.IdentifyRequirement(path, new(requirement, path.Contract)) is { State: RequirementMatchState.Unique, Member: { } member }
             ? this.InheritedWitnessSelection(self, member) : default;
+    }
 
     // SPEC 4.7.1, 8.5.5: the binding of its Contract's one associated Type that `conformance` gives at `self`, which a member's own result may
-    // refine; none where it has no Type, which is the conformance's own record.
-    private BoundType? ConformanceBinding(BoundConformance conformance, BoundType self, BindingScope scope, QuerySite site)
-        => this.ConformancePathAt(conformance, self, scope, site) is var (path, type) && this.FormedBinding(path, path.Contract.Contract!.AssociatedStorage[0]) is { } binding &&
-            this.StoredType(binding, type) is { } stored
+    // refine; none where it has no Type, which is the record of `path`, the one read.
+    private BoundType? ConformanceBinding(BoundConformance conformance, BoundType self, BindingScope scope, QuerySite site, out BoundConformancePath path)
+    {
+        (path, var type) = this.ConformancePathAt(conformance, self, scope, site);
+        return type is not null && this.FormedBinding(path, path.Contract.Contract!.AssociatedStorage[0]) is { } binding && this.StoredType(binding, type) is { } stored
             ? this.ContractType(stored, scope) : null;
+    }
 
     // SPEC 11.9.2: the verified operation a conformance maps a Property requirement's accessor to, and the instance of the Type that
     // implements it. A standard witness is a member of the conforming Type itself, so only an accessor call can be inherited (OCC-X as above).

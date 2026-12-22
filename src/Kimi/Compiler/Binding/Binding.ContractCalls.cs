@@ -78,8 +78,9 @@ public sealed partial class Binding
     }
 
     // SPEC 9.6, 8.4.3: the requirements of `name` that the premises at `use` supply for `type`, each with the bound reference that supplied
-    // it, into `group`, and the premise rows' classes; with `contract`, those that it declares alone (SPEC 4.7.1: the index of an abstract
-    // Self calls the requirement of its Indexable premises, whatever other Contracts name).
+    // it, into `group`, and the premise rows' classes; with `contract`, those that it declares alone, or that one bound reference of it
+    // supplies (SPEC 4.7.1: an abstract Self calls index of its Indexable premises, whatever other Contracts name, then indexUniq of the
+    // same conformance).
     private IdentityClasses? GatherRequirements(RequirementGroup group, Koto use, BindingScope scope, BoundType type, string? name, BindingSymbol? contract)
     {
         if ((type.Symbol?.SelfOf ?? type.Symbol)?.Contract is { } own)
@@ -149,7 +150,8 @@ public sealed partial class Binding
         void Consider(BoundRequirement identity)
         {
             var requirement = identity.Symbol;
-            if (contract is not null && !ReferenceEquals(identity.Contract.Declaration, contract.Declaration))
+            if (contract is not null && (IsBoundContractReference(contract) ? !this.SameConformanceType(identity.Contract.Type, contract.Type, scope, use)
+                : !ReferenceEquals(identity.Contract.Declaration, contract.Declaration)))
             {
                 return;
             }
