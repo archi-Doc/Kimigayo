@@ -134,14 +134,19 @@ public sealed partial class Binding
             return this.Gives(bound, body, borrows) ? bound : null;
         }
 
-        var (given, every) = ((BoundOrigin?)null, true);
-        for (var i = 0; i < bound.Operands.Count; i++)
+        var every = true;
+        for (var i = 0; every && i < bound.Operands.Count; i++)
         {
-            var (operand, gives) = (bound.Operands[i], this.Gives(bound.Operands[i], body, borrows));
-            (given, every) = (!gives ? given : given is null ? operand : this.Meet(given, operand), every && gives);
+            every = this.Gives(bound.Operands[i], body, borrows);
         }
 
-        return every ? bound : given;
+        var given = every ? bound : null; // each gives, as almost always: no meet is formed
+        for (var i = 0; !every && i < bound.Operands.Count; i++)
+        {
+            given = !this.Gives(bound.Operands[i], body, borrows) ? given : given is null ? bound.Operands[i] : this.Meet(given, bound.Operands[i]);
+        }
+
+        return given;
     }
 
     // SPEC 15.3.6: whether `atom`, an Origin that bounds a variable of `body`, gives the variable's candidate something in the case: the existence walk's
