@@ -769,40 +769,19 @@ public sealed partial class Binding
     // instantiates them as the contract's inputs are and `rule` is Associated: such a Type relates Origins, but no value of it is an input,
     // so it ties nothing (TieLeavesOut). Each use proves them substituted (RequireWhereTypes). A container's where Types are its formation
     // (PublishFormations).
-    // SPEC 8.8.3, 8.6.1, 15.6.1 (PLAN G2242 row 9, a measurement): and so are those that its Constraints supply (SPEC 8.3.2), an ancestor's
-    // reference included, with those of the conditional conformance and the containers that declare it: whoever proves `T is C` proves the
-    // conditions of what C supplies with it (OweEvidence, SupplyPremises), so no use is asked for them again. As there, a clause on a family is
-    // none (SPEC 8.5.4), nor is what a use alone supplied (ConstraintEnvironment.Declared).
     private void AddWherePremises(OriginPremiseEnvironment environment, Koto signature, Subst? types, OriginPremiseRule rule)
     {
-        for (var scope = this.scopes.GetValueOrDefault(signature) ?? this.ConstraintScope(signature); scope is not null && (scope.Owner is not FunctionKoto || ReferenceEquals(scope.Owner, signature)); scope = scope.Parent)
+        if (this.scopes.GetValueOrDefault(signature)?.Constraints is not { } clauses)
         {
-            if (scope.Constraints is not { } clauses)
-            {
-                continue;
-            }
-
-            foreach (var fact in clauses.DirectFacts)
-            {
-                this.AddWherePremise(environment, clauses, fact, types, rule);
-            }
-
-            for (var i = 0; i < clauses.Declared; i++)
-            {
-                if (clauses.DerivedFacts[i] is var supplied && (supplied.Origin is not { } clause || AssociatedHead(clause) is not OriginApplicationKoto))
-                {
-                    this.AddWherePremise(environment, clauses, supplied.Fact, types, rule);
-                }
-            }
+            return;
         }
-    }
 
-    // The Type that one fact names (WhereType), as `types` instantiates it (AddWherePremises).
-    private void AddWherePremise(OriginPremiseEnvironment environment, ConstraintEnvironment clauses, BoundConstraint fact, Subst? types, OriginPremiseRule rule)
-    {
-        if (WhereType(fact) is { } named && this.Instantiated(clauses.Stated(named), types) is { } type)
+        foreach (var fact in clauses.DirectFacts)
         {
-            this.AddTypePremises(environment, type, rule);
+            if (WhereType(fact) is { } named && this.Instantiated(clauses.Stated(named), types) is { } type)
+            {
+                this.AddTypePremises(environment, type, rule);
+            }
         }
     }
 
